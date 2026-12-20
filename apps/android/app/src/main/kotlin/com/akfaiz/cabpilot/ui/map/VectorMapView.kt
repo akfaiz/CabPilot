@@ -69,6 +69,9 @@ private const val FOLLOW_ZOOM = 15.5
 private const val FOLLOW_TILT = 45.0
 private const val LOOK_AHEAD = 0.28
 
+/** The camera glides to each new position of the truck instead of jumping, so the road ahead moves smoothly. */
+private const val FOLLOW_GLIDE_MS = 280
+
 /** Drives a [MapView]'s lifecycle from a Compose lifecycle, never calling a step twice or out of order. */
 private class MapViewDriver(private val view: MapView) {
     private var level = 0 // 0 none, 1 created, 2 started, 3 resumed
@@ -125,6 +128,8 @@ fun VectorMapView(
     val currentLongPress by rememberUpdatedState(onLongPress)
     val routeColor = MaterialTheme.colorScheme.tertiary.toArgb()
     val pinColor = MaterialTheme.colorScheme.error.toArgb()
+    // The edge of the route is the page's own surface: white on the light map, deep navy on the dark one, never a glare.
+    val routeEdge = MaterialTheme.colorScheme.surface.toArgb()
 
     val mapView = remember(pkg) {
         MapLibre.getInstance(context.applicationContext)
@@ -200,7 +205,7 @@ fun VectorMapView(
                 style.addSource(pin)
                 style.addLayer(
                     LineLayer(ROUTE_CASING_LAYER, ROUTE_SOURCE).withProperties(
-                        PropertyFactory.lineColor(android.graphics.Color.WHITE),
+                        PropertyFactory.lineColor(routeEdge),
                         PropertyFactory.lineWidth(10f),
                         PropertyFactory.lineCap("round"),
                         PropertyFactory.lineJoin("round"),
@@ -218,7 +223,7 @@ fun VectorMapView(
                     CircleLayer(DESTINATION_LAYER, DESTINATION_SOURCE).withProperties(
                         PropertyFactory.circleRadius(9f),
                         PropertyFactory.circleColor(pinColor),
-                        PropertyFactory.circleStrokeColor(android.graphics.Color.WHITE),
+                        PropertyFactory.circleStrokeColor(routeEdge),
                         PropertyFactory.circleStrokeWidth(4f),
                     ),
                 )
@@ -280,16 +285,16 @@ fun VectorMapView(
         if (following) {
             val current = ready.cameraPosition
             val zoom = if (truckZoomed) current.zoom else FOLLOW_ZOOM.coerceIn(manifest.tiles.minZoom.toDouble(), manifest.tiles.maxZoom + 4.0)
-            ready.moveCamera(
-                CameraUpdateFactory.newCameraPosition(
-                    CameraPosition.Builder().target(LatLng(marker.lat, marker.lon)).zoom(zoom)
-                        .tilt(if (headingUp) FOLLOW_TILT else 0.0)
-                        .bearing(if (headingUp) marker.bearingDegrees else 0.0)
-                        // Turning with the truck, it sits in the lower part of the screen so the road ahead shows.
-                        .padding(0.0, if (headingUp) mapView.height * LOOK_AHEAD else 0.0, 0.0, 0.0)
-                        .build(),
-                ),
+            val update = CameraUpdateFactory.newCameraPosition(
+                CameraPosition.Builder().target(LatLng(marker.lat, marker.lon)).zoom(zoom)
+                    .tilt(if (headingUp) FOLLOW_TILT else 0.0)
+                    .bearing(if (headingUp) marker.bearingDegrees else 0.0)
+                    // Turning with the truck, it sits in the lower part of the screen so the road ahead shows.
+                    .padding(0.0, if (headingUp) mapView.height * LOOK_AHEAD else 0.0, 0.0, 0.0)
+                    .build(),
             )
+            // The first placement is a cut; after it, the camera glides.
+            if (truckZoomed) ready.animateCamera(update, FOLLOW_GLIDE_MS) else ready.moveCamera(update)
             placedCamera = true
             truckZoomed = true
         }

@@ -1,6 +1,14 @@
 package com.akfaiz.cabpilot.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,17 +53,26 @@ fun Page(content: @Composable () -> Unit) {
     }
 }
 
+/** A problem in words, in the problem color. It eases in and out, so a message never makes the screen jump. */
 @Composable
 fun Problem(text: UiText?) {
-    if (text != null) {
-        val words = text.asString()
-        val description = stringResource(R.string.problem_description, words)
-        Text(
-            words,
-            color = StatusColors.problem,
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.padding(vertical = 12.dp).semantics { contentDescription = description },
-        )
+    AnimatedContent(
+        targetState = text,
+        transitionSpec = {
+            (fadeIn(tween(180)) + expandVertically(tween(220))) togetherWith (fadeOut(tween(120)) + shrinkVertically(tween(180)))
+        },
+        label = "problem",
+    ) { shown ->
+        if (shown != null) {
+            val words = shown.asString()
+            val description = stringResource(R.string.problem_description, words)
+            Text(
+                words,
+                color = StatusColors.problem,
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.padding(vertical = 12.dp).semantics { contentDescription = description },
+            )
+        }
     }
 }
 
@@ -95,7 +112,7 @@ fun InfoCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().animateContentSize(),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { content() }
     }

@@ -1,16 +1,18 @@
 package com.akfaiz.cabpilot.ui.maps
 
-import androidx.compose.foundation.background
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -42,6 +44,7 @@ import com.akfaiz.cabpilot.core.domain.ProfileRef
 import com.akfaiz.cabpilot.ui.components.InfoCard
 import com.akfaiz.cabpilot.ui.components.Page
 import com.akfaiz.cabpilot.ui.components.Problem
+import com.akfaiz.cabpilot.ui.components.StatusDot
 import com.akfaiz.cabpilot.ui.components.ScreenHeader
 import com.akfaiz.cabpilot.ui.theme.StatusColors
 
@@ -76,55 +79,66 @@ fun MapsScreen(
             }
             Problem(state.problem)
             val downloading = state.downloading
-            if (downloading != null) {
-                Text(stringResource(R.string.maps_downloading, (state.progress * 100).toInt()), style = MaterialTheme.typography.titleMedium)
-                LinearProgressIndicator(progress = { state.progress }, modifier = Modifier.fillMaxWidth())
-                OutlinedButton(onClick = onCancelDownload) { Text(stringResource(R.string.maps_cancel_download)) }
-            } else {
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Heading(R.string.maps_saved_heading)
-                    if (state.saved.isEmpty()) Note(stringResource(R.string.maps_saved_empty))
-                    state.saved.forEach { item ->
-                        val manifest = item.manifest
-                        MapCard(
-                            title = stringResource(R.string.map_title_line, manifest.game.uppercase(), manifest.module),
-                            sizeBytes = manifest.packageSize,
-                            profile = manifest.profile,
-                            sourceMapId = manifest.sourceMapId,
-                            live = live,
-                        ) {
-                            Button(onClick = { onOpen(item) }, enabled = state.opening == null) {
-                                Text(stringResource(if (state.opening == item) R.string.maps_opening else R.string.maps_open))
-                            }
-                            TextButton(onClick = { deleting = item }, enabled = state.opening == null) {
-                                Text(stringResource(R.string.maps_delete))
-                            }
-                        }
+            val progress by animateFloatAsState(state.progress, tween(250), label = "downloadProgress")
+            // The list and the download panel trade places with a fade, not a cut.
+            AnimatedContent(
+                targetState = downloading != null,
+                modifier = Modifier.weight(1f),
+                transitionSpec = { fadeIn(tween(220, delayMillis = 60)) togetherWith fadeOut(tween(120)) },
+                label = "mapsPanel",
+            ) { isDownloading ->
+                if (isDownloading) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(stringResource(R.string.maps_downloading, (state.progress * 100).toInt()), style = MaterialTheme.typography.titleMedium)
+                        LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                        OutlinedButton(onClick = onCancelDownload) { Text(stringResource(R.string.maps_cancel_download)) }
                     }
-                    Heading(R.string.maps_available_heading)
-                    val available = state.available
-                    // A map already saved here is not offered again: it is listed above, with Open.
-                    val toDownload = available?.filter { offered -> state.saved.none { it.manifest.sha256 == offered.sha256 } }
-                    when {
-                        available == null && state.listFailed -> Note(stringResource(R.string.maps_pc_unreachable))
-                        available == null && state.problem == null -> Note(stringResource(R.string.maps_loading))
-                        available == null -> Unit
-                        available.isEmpty() -> Note(stringResource(R.string.maps_none_published))
-                        toDownload.isNullOrEmpty() -> Note(stringResource(R.string.maps_all_saved))
-                        else -> toDownload.forEach { item ->
+                } else {
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Heading(R.string.maps_saved_heading)
+                        if (state.saved.isEmpty()) Note(stringResource(R.string.maps_saved_empty))
+                        state.saved.forEach { item ->
+                            val manifest = item.manifest
                             MapCard(
-                                title = stringResource(
-                                    R.string.map_title_line,
-                                    (item.game ?: stringResource(R.string.map_default_name)).uppercase(),
-                                    item.module ?: stringResource(R.string.map_unknown_region),
-                                ),
-                                sizeBytes = item.packageSize,
-                                profile = item.profile,
-                                sourceMapId = item.sourceMapId,
+                                title = stringResource(R.string.map_title_line, manifest.game.uppercase(), manifest.module),
+                                sizeBytes = manifest.packageSize,
+                                profile = manifest.profile,
+                                sourceMapId = manifest.sourceMapId,
                                 live = live,
                             ) {
-                                Button(onClick = { onDownload(item) }, enabled = state.opening == null) {
-                                    Text(stringResource(R.string.maps_download))
+                                Button(onClick = { onOpen(item) }, enabled = state.opening == null) {
+                                    Text(stringResource(if (state.opening == item) R.string.maps_opening else R.string.maps_open))
+                                }
+                                TextButton(onClick = { deleting = item }, enabled = state.opening == null) {
+                                    Text(stringResource(R.string.maps_delete))
+                                }
+                            }
+                        }
+                        Heading(R.string.maps_available_heading)
+                        val available = state.available
+                        // A map already saved here is not offered again: it is listed above, with Open.
+                        val toDownload = available?.filter { offered -> state.saved.none { it.manifest.sha256 == offered.sha256 } }
+                        when {
+                            available == null && state.listFailed -> Note(stringResource(R.string.maps_pc_unreachable))
+                            available == null && state.problem == null -> Note(stringResource(R.string.maps_loading))
+                            available == null -> Unit
+                            available.isEmpty() -> Note(stringResource(R.string.maps_none_published))
+                            toDownload.isNullOrEmpty() -> Note(stringResource(R.string.maps_all_saved))
+                            else -> toDownload.forEach { item ->
+                                MapCard(
+                                    title = stringResource(
+                                        R.string.map_title_line,
+                                        (item.game ?: stringResource(R.string.map_default_name)).uppercase(),
+                                        item.module ?: stringResource(R.string.map_unknown_region),
+                                    ),
+                                    sizeBytes = item.packageSize,
+                                    profile = item.profile,
+                                    sourceMapId = item.sourceMapId,
+                                    live = live,
+                                ) {
+                                    Button(onClick = { onDownload(item) }, enabled = state.opening == null) {
+                                        Text(stringResource(R.string.maps_download))
+                                    }
                                 }
                             }
                         }
@@ -178,7 +192,7 @@ private fun MapCard(
         Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Text(profileLine(profile, live), style = MaterialTheme.typography.bodyMedium)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.size(8.dp).background(fit.color(), CircleShape))
+            StatusDot(fit.color())
             Text(stringResource(fit.words), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Text(

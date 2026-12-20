@@ -3,12 +3,20 @@ package com.akfaiz.cabpilot
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -33,6 +41,21 @@ import com.akfaiz.cabpilot.ui.uiText
 
 /** Where the signed-in screens are. Maps and Settings return to Home, which is the open map or the dashboard. */
 private enum class Destination { HOME, MAPS, SETTINGS }
+
+/** Every screen AppRoot can show. [depth] is how far in from Home it is: a deeper screen slides in, a shallower one slides back. */
+private enum class Screen(val depth: Int) {
+    LOADING(0), CONFIRM(1), SCAN(1), ONBOARDING(0), PERMISSION(0), DASHBOARD(0), MAP(0), MAPS(1), SETTINGS(1),
+}
+
+/** The last value that was not null: a screen that is fading out still needs what it showed, though the state has moved on. */
+private class Last<T : Any>(var value: T? = null)
+
+@Composable
+private fun <T : Any> rememberLast(value: T?): T? {
+    val last = remember { Last<T>() }
+    if (value != null) last.value = value
+    return last.value
+}
 
 /**
  * Chooses the screen. What the screens show comes from the view models; what each action does is theirs too. This
@@ -75,62 +98,103 @@ fun AppRoot(
     val toHome = { destination = Destination.HOME }
     val toMaps = { destination = Destination.MAPS }
     val toSettings = { destination = Destination.SETTINGS }
-    when {
-        !state.loaded -> Unit
-        offer != null -> ConfirmScreen(
-            offer = offer,
-            state = state,
-            onConfirm = { network.withPermission { model.confirmPairing() } },
-            onCancel = model::cancelOffer,
-        )
-        paired == null && scanning -> ScanScreen(
-            onCode = { text ->
-                scanning = false
-                network.withPermission { model.submitLink(text) }
-            },
-            onCancel = { scanning = false },
-        )
-        paired == null -> OnboardingScreen(
-            state = state,
-            onScan = {
-                val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-                if (granted) scanning = true else cameraLauncher.launch(Manifest.permission.CAMERA)
-            },
-            onPaste = { link, host -> network.withPermission { model.submitLink(link, host) } },
-        )
-        !network.isGranted -> PermissionScreen(onRequest = { network.withPermission { } })
-        destination == Destination.SETTINGS -> SettingsScreen(
-            settings = settings,
-            paired = paired,
-            version = version,
-            onTheme = settingsModel::setTheme,
-            onKeepScreenOn = settingsModel::setKeepScreenOn,
-            onHeadingUp = settingsModel::setHeadingUp,
-            onForget = forget,
-            onBack = toHome,
-        )
-        terminal -> DashboardScreen(paired, state, onMaps = {}, onSettings = toSettings, onForget = forget)
-        destination == Destination.MAPS -> MapsScreen(
-            paired = paired,
-            live = state.live,
-            state = maps,
-            onRefresh = mapsModel::refresh,
-            onOpen = mapsModel::open,
-            onDelete = mapsModel::delete,
-            onDownload = mapsModel::download,
-            onCancelDownload = mapsModel::cancelDownload,
-            onCloseMap = mapsModel::close,
-            onBack = toHome,
-        )
-        maps.opened != null -> MapScreen(
-            pkg = maps.opened!!,
-            live = state.live,
-            headingUpByDefault = settings.headingUp,
-            onMaps = toMaps,
-            onSettings = toSettings,
-            onSetDestination = model::setDestination,
-            onClearDestination = model::clearDestination,
-        )
-        else -> DashboardScreen(paired = paired, state = state, onMaps = toMaps, onSettings = toSettings, onForget = forget)
+    val screen = when {
+        !state.loaded -> Screen.LOADING
+        offer != null -> Screen.CONFIRM
+        paired == null && scanning -> Screen.SCAN
+        paired == null -> Screen.ONBOARDING
+        !network.isGranted -> Screen.PERMISSION
+        destination == Destination.SETTINGS -> Screen.SETTINGS
+        terminal -> Screen.DASHBOARD
+        destination == Destination.MAPS -> Screen.MAPS
+        maps.opened != null -> Screen.MAP
+        else -> Screen.DASHBOARD
+    }
+    val lastOffer = rememberLast(offer)
+    val lastPaired = rememberLast(paired)
+    val lastMap = rememberLast(maps.opened)
+
+    AnimatedContent(
+        targetState = screen,
+        transitionSpec = {
+            val deeper = targetState.depth - initialState.depth
+            if (deeper == 0) {
+                fadeIn(tween(240, delayMillis = 60)) togetherWith fadeOut(tween(140))
+            } else {
+                // Going in, the new screen comes from the side it is reached from; going back, it returns that way.
+                val way = if (deeper > 0) 1 else -1
+                (fadeIn(tween(240, delayMillis = 60)) + slideInHorizontally(tween(300)) { way * it / 14 }) togetherWith
+                    (fadeOut(tween(140)) + slideOutHorizontally(tween(300)) { -way * it / 14 })
+            }
+        },
+        label = "screen",
+    ) { shown ->
+        when (shown) {
+            Screen.LOADING -> Unit
+            Screen.CONFIRM -> lastOffer?.let { shownOffer ->
+                ConfirmScreen(
+                    offer = shownOffer,
+                    state = state,
+                    onConfirm = { network.withPermission { model.confirmPairing() } },
+                    onCancel = model::cancelOffer,
+                )
+            }
+            Screen.SCAN -> ScanScreen(
+                onCode = { text ->
+                    scanning = false
+                    network.withPermission { model.submitLink(text) }
+                },
+                onCancel = { scanning = false },
+            )
+            Screen.ONBOARDING -> OnboardingScreen(
+                state = state,
+                onScan = {
+                    val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+                    if (granted) scanning = true else cameraLauncher.launch(Manifest.permission.CAMERA)
+                },
+                onPaste = { link, host -> network.withPermission { model.submitLink(link, host) } },
+            )
+            Screen.PERMISSION -> PermissionScreen(onRequest = { network.withPermission { } })
+            Screen.SETTINGS -> SettingsScreen(
+                settings = settings,
+                paired = lastPaired,
+                version = version,
+                onTheme = settingsModel::setTheme,
+                onKeepScreenOn = settingsModel::setKeepScreenOn,
+                onHeadingUp = settingsModel::setHeadingUp,
+                onLanguage = settingsModel::setLanguage,
+                onForget = forget,
+                onBack = toHome,
+            )
+            Screen.DASHBOARD -> lastPaired?.let { shownPaired ->
+                // With no usable link, "Choose a map" is not offered, so there is nothing for it to do.
+                DashboardScreen(shownPaired, state, onMaps = if (terminal) ({}) else toMaps, onSettings = toSettings, onForget = forget)
+            }
+            Screen.MAPS -> lastPaired?.let { shownPaired ->
+                MapsScreen(
+                    paired = shownPaired,
+                    live = state.live,
+                    state = maps,
+                    onRefresh = mapsModel::refresh,
+                    onOpen = mapsModel::open,
+                    onDelete = mapsModel::delete,
+                    onDownload = mapsModel::download,
+                    onCancelDownload = mapsModel::cancelDownload,
+                    onCloseMap = mapsModel::close,
+                    onBack = toHome,
+                )
+            }
+            Screen.MAP -> lastMap?.let { shownMap ->
+                MapScreen(
+                    pkg = shownMap,
+                    live = state.live,
+                    headingUpByDefault = settings.headingUp,
+                    onMaps = toMaps,
+                    onSettings = toSettings,
+                    onSetDestination = model::setDestination,
+                    onClearDestination = model::clearDestination,
+                )
+            }
+        }
     }
 }

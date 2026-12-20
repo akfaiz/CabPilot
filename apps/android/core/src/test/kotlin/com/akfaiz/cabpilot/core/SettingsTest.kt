@@ -3,6 +3,7 @@ package com.akfaiz.cabpilot.core
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import com.akfaiz.cabpilot.core.domain.AppLanguage
 import com.akfaiz.cabpilot.core.domain.AppSettings
 import com.akfaiz.cabpilot.core.domain.ThemeMode
 
@@ -16,9 +17,20 @@ class SettingsTest {
     }
 
     @Test
+    fun a_language_is_found_by_its_key_and_anything_else_means_the_device_language() {
+        for (language in AppLanguage.entries) assertEquals(language, AppLanguage.fromKey(language.key))
+        assertEquals(AppLanguage.SYSTEM, AppLanguage.fromKey(null))
+        assertEquals(AppLanguage.SYSTEM, AppLanguage.fromKey("klingon"))
+        assertEquals(AppLanguage.entries.size, AppLanguage.entries.map { it.key }.toSet().size)
+        assertEquals(null, AppLanguage.SYSTEM.tag)
+        assertTrue(AppLanguage.entries.filter { it != AppLanguage.SYSTEM }.all { it.tag != null })
+    }
+
+    @Test
     fun a_tablet_on_the_dash_stays_awake_and_the_map_turns_with_the_truck_by_default() {
         val settings = AppSettings()
         assertEquals(ThemeMode.SYSTEM, settings.theme)
+        assertEquals(AppLanguage.SYSTEM, settings.language)
         assertTrue(settings.keepScreenOn)
         assertTrue(settings.headingUp)
     }

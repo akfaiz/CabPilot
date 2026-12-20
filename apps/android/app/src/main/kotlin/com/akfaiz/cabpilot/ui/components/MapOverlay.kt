@@ -1,5 +1,13 @@
 package com.akfaiz.cabpilot.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -13,11 +21,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.clickable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -39,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
 import com.akfaiz.cabpilot.R
+import com.akfaiz.cabpilot.ui.theme.TabularNumbers
 import com.akfaiz.cabpilot.core.domain.DestinationSource
 import com.akfaiz.cabpilot.core.presentation.Display
 import com.akfaiz.cabpilot.core.presentation.RouteOnMap
@@ -57,22 +66,32 @@ fun OverlayButton(
     emphasized: Boolean = false,
     content: @Composable (Color) -> Unit,
 ) {
-    val container = if (emphasized) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface
-    val contentColor = if (emphasized) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+    val container by animateColorAsState(
+        if (emphasized) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+        tween(200),
+        label = "overlayButtonContainer",
+    )
+    val contentColor by animateColorAsState(
+        if (emphasized) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+        tween(200),
+        label = "overlayButtonContent",
+    )
+    // The surface itself takes the press, so the ripple is clipped round, not a square over the corners.
     Surface(
+        onClick = onClick,
         shape = CircleShape,
         color = container,
         contentColor = contentColor,
         shadowElevation = 6.dp,
-        modifier = modifier.size(ButtonSize).semantics { contentDescription = description; role = Role.Button }.clickable(onClick = onClick),
+        modifier = modifier.size(ButtonSize).semantics { contentDescription = description; role = Role.Button },
     ) {
         Box(Modifier.size(ButtonSize), contentAlignment = Alignment.Center) { content(contentColor) }
     }
 }
 
-/** The state line at the top of the map: a dot in the state's color and its words, never the color alone. */
+/** The state line at the top of the map: a dot in the state's color and its words, never the color alone. The dot breathes while [pulsing] (the app is still trying to connect). */
 @Composable
-fun StatusChip(words: String, color: Color, modifier: Modifier = Modifier, detail: String? = null) {
+fun StatusChip(words: String, color: Color, modifier: Modifier = Modifier, detail: String? = null, pulsing: Boolean = false) {
     Surface(
         shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surface,
@@ -80,7 +99,7 @@ fun StatusChip(words: String, color: Color, modifier: Modifier = Modifier, detai
         modifier = modifier.widthIn(max = 420.dp),
     ) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(10.dp).background(color, CircleShape))
+            StatusDot(color, pulsing = pulsing)
             Spacer(Modifier.width(10.dp))
             Column {
                 Text(words, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -90,6 +109,20 @@ fun StatusChip(words: String, color: Color, modifier: Modifier = Modifier, detai
             }
         }
     }
+}
+
+/** The dot of a status: it eases from one state's color to the next, and breathes while [pulsing]. */
+@Composable
+fun StatusDot(color: Color, pulsing: Boolean = false, modifier: Modifier = Modifier) {
+    val shown by animateColorAsState(color, tween(300), label = "statusDot")
+    val breath = rememberInfiniteTransition(label = "statusDotBreath")
+    val pulse by breath.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.35f,
+        animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "statusDotPulse",
+    )
+    Box(modifier.size(10.dp).alpha(if (pulsing) pulse else 1f).background(shown, CircleShape))
 }
 
 /** A banner under the status chip that says why the truck is not on the map. */
@@ -123,15 +156,16 @@ fun SpeedCard(
     description: String,
     modifier: Modifier = Modifier,
 ) {
+    val visibility by animateFloatAsState(if (fresh) 1f else 0.6f, tween(300), label = "speedCardFresh")
     Surface(
         shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surface,
         shadowElevation = 8.dp,
-        modifier = modifier.alpha(if (fresh) 1f else 0.6f).semantics(mergeDescendants = true) { contentDescription = description },
+        modifier = modifier.alpha(visibility).semantics(mergeDescendants = true) { contentDescription = description },
     ) {
         Row(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(speed, fontSize = 48.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, textAlign = TextAlign.Center)
+                Text(speed, fontSize = 48.sp, fontWeight = FontWeight.SemiBold, style = TabularNumbers, maxLines = 1, softWrap = false, textAlign = TextAlign.Center)
                 Text(speedUnit, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Small(gear, gearUnit)
@@ -143,7 +177,7 @@ fun SpeedCard(
 @Composable
 private fun Small(value: String, unit: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+        Text(value, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, style = TabularNumbers, maxLines = 1, softWrap = false)
         Text(unit, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -288,7 +322,7 @@ fun RouteCard(route: RouteOnMap, turn: Guidance?, onClear: () -> Unit, modifier:
                     Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (amounts != null) {
-                    Text(amounts, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+                    Text(amounts, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, style = TabularNumbers, maxLines = 1, softWrap = false)
                 }
                 if (note != null) {
                     Text(note.trim(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
@@ -297,9 +331,10 @@ fun RouteCard(route: RouteOnMap, turn: Guidance?, onClear: () -> Unit, modifier:
             if (route.source == DestinationSource.USER) {
                 Spacer(Modifier.width(12.dp))
                 Surface(
+                    onClick = onClear,
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.surfaceVariant,
-                    modifier = Modifier.size(48.dp).semantics { contentDescription = clearWords; role = Role.Button }.clickable(onClick = onClear),
+                    modifier = Modifier.size(48.dp).semantics { contentDescription = clearWords; role = Role.Button },
                 ) {
                     Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                         val ink = MaterialTheme.colorScheme.onSurfaceVariant

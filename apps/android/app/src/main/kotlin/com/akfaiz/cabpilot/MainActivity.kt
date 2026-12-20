@@ -2,6 +2,11 @@ package com.akfaiz.cabpilot
 
 import android.content.Intent
 import android.os.Bundle
+import android.content.Context
+import androidx.compose.runtime.LaunchedEffect
+import com.akfaiz.cabpilot.core.domain.AppLanguage
+import com.akfaiz.cabpilot.settings.SettingsRepository
+import com.akfaiz.cabpilot.settings.inLanguage
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -18,6 +23,14 @@ class MainActivity : ComponentActivity() {
     private val settingsModel: SettingsViewModel by viewModels { AppViewModelFactory }
     private val mapsModel: MapsViewModel by viewModels { AppViewModelFactory }
 
+    /** The language this window's words were made in; a different choice recreates the window. */
+    private var appliedLanguage = AppLanguage.SYSTEM
+
+    override fun attachBaseContext(newBase: Context) {
+        appliedLanguage = SettingsRepository.storedLanguage(newBase)
+        super.attachBaseContext(newBase.inLanguage(appliedLanguage))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -25,6 +38,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) handle(intent)
         setContent {
             val settings by settingsModel.settings.collectAsStateWithLifecycle()
+            LaunchedEffect(settings.language) { if (settings.language != appliedLanguage) recreate() }
             CabPilotTheme(settings.theme) { AppRoot(model, mapsModel, settingsModel, settings, versionName()) }
         }
     }

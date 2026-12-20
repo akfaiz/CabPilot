@@ -14,6 +14,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
 import androidx.core.view.WindowCompat
 import com.akfaiz.cabpilot.core.domain.ThemeMode
 
@@ -78,6 +79,9 @@ private val DarkScheme = darkColorScheme(
     error = Color(0xFFFF9A8F),
     onError = Color(0xFF561E18),
 )
+
+/** Digits of one width, so a speed that changes every moment doesn't make its neighbors shift. */
+val TabularNumbers = TextStyle(fontFeatureSettings = "tnum")
 
 /** Whether the app is drawn dark: its own choice, or the device's when the choice is System. */
 val LocalDarkTheme = staticCompositionLocalOf { true }

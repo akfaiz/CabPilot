@@ -39,19 +39,19 @@
             ]
           ],
           -75,
-          "#5fb36a",
+          "#b9dcc4",
           0,
-          "#77c571",
+          "#c6e3c3",
           40,
-          "#afd35f",
+          "#dbebbf",
           80,
-          "#ece75b",
+          "#eeeec0",
           120,
-          "#d2b446",
+          "#e6dcb4",
           160,
-          "#bf9c4a",
+          "#dccbab",
           220,
-          "#ac792d"
+          "#cfb79a"
         ],
         "fill-antialias": false,
         "fill-opacity": [
@@ -63,9 +63,9 @@
             "zoom"
           ],
           6,
-          0.7,
+          0.85,
           9,
-          0.55,
+          0.7,
           11,
           0
         ]
@@ -1099,7 +1099,7 @@
         "text-font": [
           "NotoSans-Bold"
         ],
-        "text-size": 11,
+        "text-size": 12,
         "text-variable-anchor": [
           "left",
           "right",
@@ -1205,7 +1205,7 @@
         "text-padding": 10
       },
       "paint": {
-        "text-color": "#5f7a8e",
+        "text-color": "#4d6a80",
         "text-halo-color": "#e9f1f6",
         "text-halo-width": 1.6,
         "text-halo-blur": 0.5

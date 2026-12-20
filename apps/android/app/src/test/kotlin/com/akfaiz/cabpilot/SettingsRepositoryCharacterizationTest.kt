@@ -1,5 +1,6 @@
 package com.akfaiz.cabpilot
 
+import com.akfaiz.cabpilot.core.domain.AppLanguage
 import com.akfaiz.cabpilot.core.domain.AppSettings
 import com.akfaiz.cabpilot.core.domain.ThemeMode
 import org.junit.After
@@ -19,14 +20,17 @@ class SettingsRepositoryCharacterizationTest {
     @After fun tearDown() = app.cleanUp()
 
     @Test
-    fun an_empty_store_gives_the_defaults_system_theme_screen_on_heading_up() {
+    fun an_empty_store_gives_the_defaults_system_theme_and_language_screen_on_heading_up() {
         assertEquals(AppSettings(ThemeMode.SYSTEM, keepScreenOn = true, headingUp = true), SettingsRepository(app).settings.value)
     }
 
     @Test
-    fun it_reads_the_three_keys_from_the_preferences_file_named_settings() {
-        app.prefs("settings").edit().putString("theme", "dark").putBoolean("keep_screen_on", false).putBoolean("heading_up", false).apply()
-        assertEquals(AppSettings(ThemeMode.DARK, keepScreenOn = false, headingUp = false), SettingsRepository(app).settings.value)
+    fun it_reads_the_four_keys_from_the_preferences_file_named_settings() {
+        app.prefs("settings").edit().putString("theme", "dark").putBoolean("keep_screen_on", false).putBoolean("heading_up", false).putString("language", "id").apply()
+        assertEquals(
+            AppSettings(ThemeMode.DARK, keepScreenOn = false, headingUp = false, language = AppLanguage.INDONESIAN),
+            SettingsRepository(app).settings.value,
+        )
     }
 
     @Test
@@ -38,6 +42,15 @@ class SettingsRepositoryCharacterizationTest {
     }
 
     @Test
+    fun an_unknown_language_key_falls_back_to_the_device_language_and_is_readable_before_any_view_model() {
+        val prefs = app.prefs("settings")
+        prefs.edit().putString("language", "klingon").apply()
+        assertEquals(AppLanguage.SYSTEM, SettingsRepository.storedLanguage(app))
+        prefs.edit().putString("language", "id").apply()
+        assertEquals(AppLanguage.INDONESIAN, SettingsRepository.storedLanguage(app))
+    }
+
+    @Test
     fun nothing_is_written_until_the_first_update() {
         val prefs = app.prefs("settings")
         SettingsRepository(app)
@@ -45,12 +58,12 @@ class SettingsRepositoryCharacterizationTest {
     }
 
     @Test
-    fun an_update_changes_the_flow_at_once_and_writes_all_three_keys_with_apply_not_commit() {
+    fun an_update_changes_the_flow_at_once_and_writes_all_four_keys_with_apply_not_commit() {
         val prefs = app.prefs("settings")
         val repository = SettingsRepository(app)
         repository.update { it.copy(theme = ThemeMode.LIGHT) }
         assertEquals(ThemeMode.LIGHT, repository.settings.value.theme)
-        assertEquals(mapOf("theme" to "light", "keep_screen_on" to true, "heading_up" to true), prefs.values)
+        assertEquals(mapOf("theme" to "light", "keep_screen_on" to true, "heading_up" to true, "language" to "system"), prefs.values)
         assertEquals(1, prefs.applies)
         assertEquals(0, prefs.commits)
     }
@@ -59,9 +72,9 @@ class SettingsRepositoryCharacterizationTest {
     fun every_setting_is_written_under_its_own_key() {
         val prefs = app.prefs("settings")
         val repository = SettingsRepository(app)
-        repository.update { AppSettings(ThemeMode.DARK, keepScreenOn = false, headingUp = false) }
-        assertEquals(mapOf("theme" to "dark", "keep_screen_on" to false, "heading_up" to false), prefs.values)
-        assertEquals(AppSettings(ThemeMode.DARK, false, false), SettingsRepository(app).settings.value)
+        repository.update { AppSettings(ThemeMode.DARK, keepScreenOn = false, headingUp = false, language = AppLanguage.ENGLISH) }
+        assertEquals(mapOf("theme" to "dark", "keep_screen_on" to false, "heading_up" to false, "language" to "en"), prefs.values)
+        assertEquals(AppSettings(ThemeMode.DARK, false, false, AppLanguage.ENGLISH), SettingsRepository(app).settings.value)
     }
 
     @Test
@@ -95,12 +108,13 @@ class SettingsRepositoryCharacterizationTest {
         viewModel.setTheme(ThemeMode.DARK)
         viewModel.setKeepScreenOn(false)
         viewModel.setHeadingUp(false)
-        assertEquals(AppSettings(ThemeMode.DARK, keepScreenOn = false, headingUp = false), viewModel.settings.value)
+        viewModel.setLanguage(AppLanguage.INDONESIAN)
+        assertEquals(AppSettings(ThemeMode.DARK, keepScreenOn = false, headingUp = false, language = AppLanguage.INDONESIAN), viewModel.settings.value)
         viewModel.setKeepScreenOn(true)
         assertTrue(viewModel.settings.value.keepScreenOn)
         assertFalse(viewModel.settings.value.headingUp)
         assertEquals(
-            mapOf("theme" to "dark", "keep_screen_on" to true, "heading_up" to false),
+            mapOf("theme" to "dark", "keep_screen_on" to true, "heading_up" to false, "language" to "id"),
             app.prefs("settings").values,
         )
     }

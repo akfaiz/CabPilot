@@ -2,6 +2,7 @@ package com.akfaiz.cabpilot.settings
 
 import android.content.Context
 import androidx.core.content.edit
+import com.akfaiz.cabpilot.core.domain.AppLanguage
 import com.akfaiz.cabpilot.core.domain.AppSettings
 import com.akfaiz.cabpilot.core.domain.ThemeMode
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,6 +21,7 @@ class SettingsRepository(context: Context) {
             theme = ThemeMode.fromKey(prefs.getString(THEME, null)),
             keepScreenOn = prefs.getBoolean(KEEP_SCREEN_ON, defaults.keepScreenOn),
             headingUp = prefs.getBoolean(HEADING_UP, defaults.headingUp),
+            language = AppLanguage.fromKey(prefs.getString(LANGUAGE, null)),
         )
     }
 
@@ -30,13 +32,19 @@ class SettingsRepository(context: Context) {
             putString(THEME, next.theme.key)
             putBoolean(KEEP_SCREEN_ON, next.keepScreenOn)
             putBoolean(HEADING_UP, next.headingUp)
+            putString(LANGUAGE, next.language.key)
         }
     }
 
-    private companion object {
-        const val FILE = "settings"
-        const val THEME = "theme"
-        const val KEEP_SCREEN_ON = "keep_screen_on"
-        const val HEADING_UP = "heading_up"
+    companion object {
+        private const val FILE = "settings"
+        private const val THEME = "theme"
+        private const val KEEP_SCREEN_ON = "keep_screen_on"
+        private const val HEADING_UP = "heading_up"
+        private const val LANGUAGE = "language"
+
+        /** The chosen language, read straight from the file: the window needs it before any view model exists. */
+        fun storedLanguage(context: Context): AppLanguage =
+            AppLanguage.fromKey(context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(LANGUAGE, null))
     }
 }

@@ -13,6 +13,22 @@ enum class ThemeMode(val key: String) {
     }
 }
 
+/**
+ * The language of the app's words: the device's own, or one the app has a translation for. [key] is what is kept on
+ * disk; [tag] is the BCP 47 tag of the language, or null to follow the device.
+ */
+enum class AppLanguage(val key: String, val tag: String?) {
+    SYSTEM("system", null),
+    ENGLISH("en", "en"),
+    INDONESIAN("id", "id"),
+    ;
+
+    companion object {
+        /** An unknown or missing key means the device's language, so a damaged preference never breaks the app. */
+        fun fromKey(key: String?): AppLanguage = entries.firstOrNull { it.key == key } ?: SYSTEM
+    }
+}
+
 /** What the driver chose on this device. */
 data class AppSettings(
     val theme: ThemeMode = ThemeMode.SYSTEM,
@@ -20,4 +36,5 @@ data class AppSettings(
     val keepScreenOn: Boolean = true,
     /** While following the truck the map turns with it, as a navigation app does. */
     val headingUp: Boolean = true,
+    val language: AppLanguage = AppLanguage.SYSTEM,
 )

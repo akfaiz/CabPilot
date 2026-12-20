@@ -12,6 +12,14 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.remember
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -33,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.akfaiz.cabpilot.core.domain.PairedInfo
 import com.akfaiz.cabpilot.R
+import com.akfaiz.cabpilot.core.domain.AppLanguage
 import com.akfaiz.cabpilot.core.domain.AppSettings
 import com.akfaiz.cabpilot.core.domain.ThemeMode
 import com.akfaiz.cabpilot.ui.components.Page
@@ -46,6 +55,7 @@ fun SettingsScreen(
     onTheme: (ThemeMode) -> Unit,
     onKeepScreenOn: (Boolean) -> Unit,
     onHeadingUp: (Boolean) -> Unit,
+    onLanguage: (AppLanguage) -> Unit,
     onForget: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -69,6 +79,12 @@ fun SettingsScreen(
                         )
                     }
                 }
+                HorizontalDivider()
+                Heading(R.string.settings_language)
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(stringResource(R.string.settings_language_note), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                LanguageDropdown(settings.language, onLanguage)
                 HorizontalDivider()
                 Heading(R.string.settings_display)
                 SwitchRow(R.string.settings_keep_awake, R.string.settings_keep_awake_note, settings.keepScreenOn, onKeepScreenOn)
@@ -102,6 +118,43 @@ fun SettingsScreen(
             dismissButton = { TextButton(onClick = { confirmingForget = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
+}
+
+/** The language as a closed field that opens a list: each language is written in itself, so it can be found in any language. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LanguageDropdown(selected: AppLanguage, onSelect: (AppLanguage) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    ExposedDropdownMenuBox(expanded = open, onExpandedChange = { open = it }) {
+        OutlinedTextField(
+            value = stringResource(languageName(selected)),
+            onValueChange = {},
+            readOnly = true,
+            singleLine = true,
+            label = { Text(stringResource(R.string.settings_language)) },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = open) },
+            modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth(),
+        )
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.exposedDropdownSize()) {
+            for (language in AppLanguage.entries) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(languageName(language))) },
+                    onClick = {
+                        open = false
+                        if (language != selected) onSelect(language)
+                    },
+                    contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                )
+            }
+        }
+    }
+}
+
+private fun languageName(language: AppLanguage): Int = when (language) {
+    AppLanguage.SYSTEM -> R.string.language_system
+    AppLanguage.ENGLISH -> R.string.language_english
+    AppLanguage.INDONESIAN -> R.string.language_indonesian
 }
 
 private fun themeName(mode: ThemeMode): Int = when (mode) {

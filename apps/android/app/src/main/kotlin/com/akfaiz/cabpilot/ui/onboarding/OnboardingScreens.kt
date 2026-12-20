@@ -1,5 +1,10 @@
 package com.akfaiz.cabpilot.ui.onboarding
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,6 +50,7 @@ import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.ui.components.InfoCard
 import com.akfaiz.cabpilot.ui.components.Page
 import com.akfaiz.cabpilot.ui.components.Problem
+import com.akfaiz.cabpilot.ui.theme.Brand
 
 @Composable
 fun OnboardingScreen(
@@ -89,37 +95,50 @@ fun OnboardingScreen(
             Button(onClick = onScan, enabled = !state.busy, modifier = Modifier.fillMaxWidth().height(56.dp)) {
                 Text(stringResource(R.string.onboarding_scan))
             }
-            Problem(state.problem)
-            if (state.busy) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                CircularProgressIndicator(Modifier.padding(4.dp))
-                Text(stringResource(R.string.onboarding_reaching))
+            // One block, so the animated parts that are empty at rest do not each add a gap between the spaced children.
+            Column {
+                Problem(state.problem)
+                Busy(state.busy, R.string.onboarding_reaching)
+                TextButton(onClick = { typing = !typing }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.onboarding_paste_heading))
+                }
+                AnimatedVisibility(visible = typing, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+                    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        OutlinedTextField(
+                            value = link,
+                            onValueChange = { link = it },
+                            label = { Text(stringResource(R.string.onboarding_link_label)) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            value = host,
+                            onValueChange = { host = it },
+                            label = { Text(stringResource(R.string.onboarding_address_label)) },
+                            supportingText = { Text(stringResource(R.string.onboarding_address_hint)) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Button(
+                            onClick = { onPaste(link, host.ifBlank { null }) },
+                            enabled = link.isNotBlank() && !state.busy,
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                        ) { Text(stringResource(R.string.action_continue)) }
+                    }
+                }
             }
-            TextButton(onClick = { typing = !typing }, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.onboarding_paste_heading))
-            }
-            if (typing) {
-                OutlinedTextField(
-                    value = link,
-                    onValueChange = { link = it },
-                    label = { Text(stringResource(R.string.onboarding_link_label)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = host,
-                    onValueChange = { host = it },
-                    label = { Text(stringResource(R.string.onboarding_address_label)) },
-                    supportingText = { Text(stringResource(R.string.onboarding_address_hint)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Button(
-                    onClick = { onPaste(link, host.ifBlank { null }) },
-                    enabled = link.isNotBlank() && !state.busy,
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
-                ) { Text(stringResource(R.string.action_continue)) }
-            }
+        }
+    }
+}
+
+/** A spinner and what is happening, easing in while the app waits on the PC. */
+@Composable
+private fun Busy(busy: Boolean, words: Int) {
+    AnimatedVisibility(visible = busy, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            CircularProgressIndicator(Modifier.padding(4.dp))
+            Text(stringResource(words))
         }
     }
 }
@@ -145,7 +164,7 @@ private fun Step(number: Int, text: Int) {
 @Composable
 fun ScanScreen(onCode: (String) -> Unit, onCancel: () -> Unit) {
     // Over the camera picture the panels are dark in either theme, so white words always read.
-    val panel = Color(0xCC112536)
+    val panel = Brand.CabNavy.copy(alpha = 0.8f)
     Box(Modifier.fillMaxSize()) {
         QrScanner(onCode = onCode, modifier = Modifier.fillMaxSize())
         Column(
@@ -178,10 +197,9 @@ fun ConfirmScreen(offer: PairingOffer, state: AppUiState, onConfirm: () -> Unit,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Problem(state.problem)
-            if (state.busy) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                CircularProgressIndicator(Modifier.padding(4.dp))
-                Text(stringResource(R.string.confirm_waiting))
+            Column {
+                Problem(state.problem)
+                Busy(state.busy, R.string.confirm_waiting)
             }
             Button(onClick = onConfirm, enabled = !state.busy, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text(stringResource(R.string.confirm_pair)) }
             OutlinedButton(onClick = onCancel, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_cancel)) }

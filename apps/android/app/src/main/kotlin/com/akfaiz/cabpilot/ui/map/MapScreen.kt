@@ -1,5 +1,15 @@
 package com.akfaiz.cabpilot.ui.map
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -113,13 +123,16 @@ fun MapScreen(
                 words = statusWords,
                 color = statusColor,
                 detail = listOfNotNull(manifest.game.uppercase(), manifest.module).joinToString(" · "),
+                pulsing = live.link == LinkState.CONNECTING || live.link == LinkState.WAITING_TO_RETRY,
             )
-            noticeWords(notice)?.let { NoticeBanner(it) }
-            when (routeNotice) {
-                RouteStatus.NO_ROUTE -> NoticeBanner(stringResource(R.string.nav_no_route))
-                RouteStatus.NO_ROUTE_DATA -> NoticeBanner(stringResource(R.string.nav_no_route_data))
-                else -> Unit
-            }
+            Banner(noticeWords(notice))
+            Banner(
+                when (routeNotice) {
+                    RouteStatus.NO_ROUTE -> stringResource(R.string.nav_no_route)
+                    RouteStatus.NO_ROUTE_DATA -> stringResource(R.string.nav_no_route_data)
+                    else -> null
+                },
+            )
             Problem(problem)
             Problem(live.routeProblem)
         }
@@ -131,7 +144,7 @@ fun MapScreen(
         ) {
             OverlayButton(stringResource(R.string.map_action_maps), onMaps) { tint -> MapsGlyph(tint) }
             OverlayButton(stringResource(R.string.map_action_settings), onSettings) { tint -> SettingsGlyph(tint) }
-            if (route != null) {
+            Appear(visible = route != null) {
                 OverlayButton(
                     description = stringResource(if (voiceOn) R.string.nav_voice_off else R.string.nav_voice_on),
                     onClick = { voiceOn = !voiceOn },
@@ -145,7 +158,7 @@ fun MapScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             horizontalAlignment = Alignment.End,
         ) {
-            if (!following && marker != null) {
+            Appear(visible = !following && marker != null) {
                 OverlayButton(stringResource(R.string.map_action_recenter), { following = true }, emphasized = true) { tint -> RecenterGlyph(tint) }
             }
             OverlayButton(
@@ -157,14 +170,23 @@ fun MapScreen(
             ) { tint -> OrientationGlyph(headingUp, tint) }
         }
 
-        if (route != null) {
-            RouteCard(
-                route = route,
-                turn = turn,
-                onClear = onClearDestination,
-                modifier = Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(16.dp)
-                    .padding(start = 200.dp, end = 80.dp),
-            )
+        // The card keeps its last route while it slides away, so it never collapses to nothing mid-motion.
+        var lastRoute by remember { mutableStateOf(route) }
+        if (route != null) lastRoute = route
+        AnimatedVisibility(
+            visible = route != null,
+            enter = slideInVertically(tween(260)) { it / 2 } + fadeIn(tween(260)),
+            exit = slideOutVertically(tween(200)) { it / 2 } + fadeOut(tween(160)),
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
+            lastRoute?.let { shown ->
+                RouteCard(
+                    route = shown,
+                    turn = turn,
+                    onClear = onClearDestination,
+                    modifier = Modifier.safeDrawingPadding().padding(16.dp).padding(start = 200.dp, end = 80.dp),
+                )
+            }
         }
 
         SpeedCard(
@@ -179,6 +201,30 @@ fun MapScreen(
             modifier = Modifier.align(Alignment.BottomStart).safeDrawingPadding().padding(16.dp),
         )
     }
+}
+
+/** A banner that eases in under the status chip, and out again, when there is something to say. */
+@Composable
+private fun Banner(words: String?) {
+    var last by remember { mutableStateOf(words) }
+    if (words != null) last = words
+    AnimatedVisibility(
+        visible = words != null,
+        enter = fadeIn(tween(200)) + expandVertically(tween(220)),
+        exit = fadeOut(tween(140)) + shrinkVertically(tween(180)),
+    ) {
+        last?.let { NoticeBanner(it) }
+    }
+}
+
+/** A button that pops in and out of the stack of buttons instead of appearing at once. */
+@Composable
+private fun Appear(visible: Boolean, content: @Composable () -> Unit) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = scaleIn(tween(180), initialScale = 0.6f) + fadeIn(tween(180)),
+        exit = scaleOut(tween(140), targetScale = 0.6f) + fadeOut(tween(120)),
+    ) { content() }
 }
 
 @Composable

@@ -18,7 +18,7 @@
     <string name="onboarding_body">See your truck on a live map while you drive. First, pair this device with your PC.</string>
     <string name="onboarding_step_1">On your PC, open CabPilot and go to Devices.</string>
     <string name="onboarding_step_2">Choose Add device. A code appears.</string>
-    <string name="onboarding_step_3">Tap Scan the code below and point the camera at it.</string>
+    <string name="onboarding_step_3">Tap “Scan the code” below and aim the camera at it.</string>
     <string name="onboarding_same_wifi">Both devices must be on the same Wi-Fi.</string>
     <string name="onboarding_scan">Scan the code</string>
     <string name="onboarding_reaching">Reaching the PC…</string>
@@ -28,7 +28,7 @@
     <string name="onboarding_address_hint">Only needed if the address in the code does not work.</string>
     <string name="scan_hint">Point the camera at the code on your PC</string>
     <string name="confirm_title">Pair with “%1$s”?</string>
-    <string name="confirm_body">Next, approve this device on your PC: a request appears in CabPilot there. After you approve it, this device can show your truck\'s live data.</string>
+    <string name="confirm_body">Now approve this device on your PC. A request appears in CabPilot there. Once you approve it, this device can show your truck’s live data.</string>
     <string name="confirm_pair">Pair with this PC</string>
     <string name="confirm_address">Address %1$s:%2$d</string>
     <string name="confirm_waiting">Waiting for you to approve it on the PC…</string>
@@ -37,27 +37,27 @@
     <string name="permission_denied">CabPilot needs permission to reach devices on your network. Allow it and try again.</string>
 
     <!-- Problems while connecting -->
-    <string name="error_wrong_pc">This is not the PC the code was made for.</string>
-    <string name="error_pin_mismatch">This PC\'s identity is not the one in the code. Make a new code on the PC.</string>
-    <string name="error_unreachable">Can\'t reach the PC. Check that both are on the same Wi-Fi and that CabPilot is running on the PC.</string>
+    <string name="error_wrong_pc">This code was made for a different PC.</string>
+    <string name="error_pin_mismatch">This PC doesn’t match the one in the code. Make a new code on the PC.</string>
+    <string name="error_unreachable">Can’t reach the PC. Check that both are on the same Wi-Fi and that CabPilot is running on the PC.</string>
     <string name="error_pairing_unavailable">This code has expired or was already used. Make a new code on the PC.</string>
-    <string name="error_pairing_rejected">The code was not accepted. Make a new code on the PC.</string>
-    <string name="error_pairing_denied">The PC did not approve this device. Try again and choose Allow on the PC.</string>
+    <string name="error_pairing_rejected">The code wasn’t accepted. Make a new code on the PC.</string>
+    <string name="error_pairing_denied">The PC didn’t approve this device. Try again and choose Allow on the PC.</string>
     <string name="error_too_many_connections">The PC is busy. Try again in a moment.</string>
     <string name="error_refused">The PC refused the request (%1$d).</string>
-    <string name="error_protocol">That does not look like a CabPilot PC.</string>
+    <string name="error_protocol">That doesn’t look like a CabPilot PC.</string>
     <string name="error_generic">Something went wrong. Try again.</string>
-    <string name="error_not_pairing_code">That is not a CabPilot pairing code.</string>
+    <string name="error_not_pairing_code">That isn’t a CabPilot pairing code.</string>
     <string name="error_damaged_code">That pairing code is damaged or from a newer version.</string>
 
     <!-- Live status -->
     <string name="status_removed">This device was removed on the PC. Pair again.</string>
-    <string name="status_identity_changed">This PC\'s identity changed. Pair again to trust it.</string>
+    <string name="status_identity_changed">This PC’s identity changed. Pair again to trust it.</string>
     <string name="status_connecting">Connecting…</string>
     <string name="status_retrying">PC not reachable. Retrying…</string>
     <string name="status_paused">Game paused</string>
     <string name="status_live">Live</string>
-    <string name="status_stale">No new data — showing the last values</string>
+    <string name="status_stale">No new data. Showing the last values.</string>
     <string name="status_waiting_game">Waiting for the game to start</string>
 
     <!-- Dashboard -->
@@ -80,7 +80,7 @@
     <string name="maps_saved_empty">No maps on this device yet. Download one from your PC below.</string>
     <string name="maps_available_heading">On your PC</string>
     <string name="maps_loading">Loading maps from the PC…</string>
-    <string name="maps_pc_unreachable">Can\'t reach the PC. Maps on this device still open.</string>
+    <string name="maps_pc_unreachable">Can’t reach the PC. Maps on this device still open.</string>
     <string name="maps_none_published">No maps on the PC yet. On the PC, open CabPilot, go to Maps and choose Build map.</string>
     <string name="maps_all_saved">Every map on your PC is already on this device.</string>
     <string name="maps_open">Open</string>
@@ -101,19 +101,19 @@
     <string name="map_source_matches">Matches the map in your game</string>
     <string name="map_source_differs">Built for different mods or game files</string>
     <string name="maps_damaged">This saved map is damaged and was removed. Download it again.</string>
-    <string name="maps_cannot_open">Can\'t open the map</string>
-    <string name="maps_cannot_list">Can\'t list maps</string>
+    <string name="maps_cannot_open">Can’t open the map</string>
+    <string name="maps_cannot_list">Can’t load the list of maps</string>
     <string name="maps_changed">Map changed. Refresh the list before downloading.</string>
 
     <!-- The map screen -->
-    <string name="map_notice_unknown">The game\'s map isn\'t known yet, so your truck is hidden.</string>
-    <string name="map_notice_unknown_game">The game\'s map isn\'t known yet, so your truck is hidden. CabPilot on the PC says why.</string>
-    <string name="map_notice_mismatch">This map doesn\'t match your game, so your truck is hidden. Choose another map in Maps.</string>
-    <string name="map_notice_waiting">Waiting for your truck\'s position…</string>
+    <string name="map_notice_unknown">The game’s map isn’t known yet, so your truck is hidden.</string>
+    <string name="map_notice_unknown_game">The game’s map isn’t known yet, so your truck is hidden. CabPilot on the PC says why.</string>
+    <string name="map_notice_mismatch">This map doesn’t match your game, so your truck is hidden. Choose another map in Maps.</string>
+    <string name="map_notice_waiting">Waiting for your truck’s position…</string>
     <string name="map_notice_outside">Your truck is outside this map.</string>
-    <string name="map_cannot_start">Can\'t start the map</string>
-    <string name="map_cannot_style">Can\'t load the map style</string>
-    <string name="map_action_recenter">Recenter</string>
+    <string name="map_cannot_start">Can’t start the map</string>
+    <string name="map_cannot_style">Can’t load the map style</string>
+    <string name="map_action_recenter">Center on truck</string>
     <string name="map_action_north_up">North up</string>
     <string name="map_action_heading_up">Heading up</string>
     <string name="map_action_maps">Maps</string>
@@ -128,10 +128,10 @@
     <string name="nav_summary">%1$s · %2$s</string>
     <string name="nav_summary_description">%1$s: %2$s, %3$s left</string>
     <string name="nav_planned">Planned route</string>
-    <string name="nav_off_route">Off the planned route — finding a new one</string>
+    <string name="nav_off_route">Off route. Finding a new one…</string>
     <string name="nav_arrived">You have arrived</string>
     <string name="nav_clear_description">Clear the destination</string>
-    <string name="nav_no_route">No road found to this place from here</string>
+    <string name="nav_no_route">Can’t find a road to that place from here</string>
     <string name="nav_no_route_data">This map has no route data on the PC. Build the map again on the PC.</string>
     <string name="nav_in_distance">in %1$s</string>
     <string name="nav_maneuver_left">Turn left</string>
@@ -172,10 +172,15 @@
     <string name="settings_title">Settings</string>
     <string name="settings_appearance">Appearance</string>
     <string name="settings_theme">Theme</string>
-    <string name="settings_theme_note">System follows your device\'s light or dark setting.</string>
+    <string name="settings_theme_note">System follows your device’s light or dark setting.</string>
     <string name="theme_system">System</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_language_note">System follows your device’s language. If the app has no translation for it, English is shown.</string>
+    <string name="language_system">System</string>
+    <string name="language_english">English</string>
+    <string name="language_indonesian">Bahasa Indonesia</string>
     <string name="settings_display">Display</string>
     <string name="settings_keep_awake">Keep the screen on</string>
     <string name="settings_keep_awake_note">The screen stays on while CabPilot is open, so the map never goes dark on the dash.</string>
