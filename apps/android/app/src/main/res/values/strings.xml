@@ -1,0 +1,191 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Every word the app shows. Names say where a string is used. Arguments are always numbered (%1$s), so a
+    translation can reorder them. To add a language, copy this file to values-<code>/strings.xml and translate it;
+    StringsTest checks that the arguments still match.
+-->
+<resources>
+    <string name="app_name">CabPilot</string>
+
+    <!-- Shared actions -->
+    <string name="action_cancel">Cancel</string>
+    <string name="action_continue">Continue</string>
+    <string name="action_back">Back</string>
+    <string name="problem_description">Problem: %1$s</string>
+
+    <!-- Connect to a PC -->
+    <string name="onboarding_title">Connect to your PC</string>
+    <string name="onboarding_body">See your truck on a live map while you drive. First, pair this device with your PC.</string>
+    <string name="onboarding_step_1">On your PC, open CabPilot and go to Devices.</string>
+    <string name="onboarding_step_2">Choose Add device. A code appears.</string>
+    <string name="onboarding_step_3">Tap Scan the code below and point the camera at it.</string>
+    <string name="onboarding_same_wifi">Both devices must be on the same Wi-Fi.</string>
+    <string name="onboarding_scan">Scan the code</string>
+    <string name="onboarding_reaching">Reaching the PC…</string>
+    <string name="onboarding_paste_heading">No camera? Enter the pairing link instead</string>
+    <string name="onboarding_link_label">Pairing link</string>
+    <string name="onboarding_address_label">PC address (optional)</string>
+    <string name="onboarding_address_hint">Only needed if the address in the code does not work.</string>
+    <string name="scan_hint">Point the camera at the code on your PC</string>
+    <string name="confirm_title">Pair with “%1$s”?</string>
+    <string name="confirm_body">Next, approve this device on your PC: a request appears in CabPilot there. After you approve it, this device can show your truck\'s live data.</string>
+    <string name="confirm_pair">Pair with this PC</string>
+    <string name="confirm_address">Address %1$s:%2$d</string>
+    <string name="confirm_waiting">Waiting for you to approve it on the PC…</string>
+    <string name="permission_title">Allow access to devices on your network</string>
+    <string name="permission_body">Android asks before an app can talk to other devices on your Wi-Fi. CabPilot only talks to your PC, and nothing leaves your home network.</string>
+    <string name="permission_denied">CabPilot needs permission to reach devices on your network. Allow it and try again.</string>
+
+    <!-- Problems while connecting -->
+    <string name="error_wrong_pc">This is not the PC the code was made for.</string>
+    <string name="error_pin_mismatch">This PC\'s identity is not the one in the code. Make a new code on the PC.</string>
+    <string name="error_unreachable">Can\'t reach the PC. Check that both are on the same Wi-Fi and that CabPilot is running on the PC.</string>
+    <string name="error_pairing_unavailable">This code has expired or was already used. Make a new code on the PC.</string>
+    <string name="error_pairing_rejected">The code was not accepted. Make a new code on the PC.</string>
+    <string name="error_pairing_denied">The PC did not approve this device. Try again and choose Allow on the PC.</string>
+    <string name="error_too_many_connections">The PC is busy. Try again in a moment.</string>
+    <string name="error_refused">The PC refused the request (%1$d).</string>
+    <string name="error_protocol">That does not look like a CabPilot PC.</string>
+    <string name="error_generic">Something went wrong. Try again.</string>
+    <string name="error_not_pairing_code">That is not a CabPilot pairing code.</string>
+    <string name="error_damaged_code">That pairing code is damaged or from a newer version.</string>
+
+    <!-- Live status -->
+    <string name="status_removed">This device was removed on the PC. Pair again.</string>
+    <string name="status_identity_changed">This PC\'s identity changed. Pair again to trust it.</string>
+    <string name="status_connecting">Connecting…</string>
+    <string name="status_retrying">PC not reachable. Retrying…</string>
+    <string name="status_paused">Game paused</string>
+    <string name="status_live">Live</string>
+    <string name="status_stale">No new data — showing the last values</string>
+    <string name="status_waiting_game">Waiting for the game to start</string>
+
+    <!-- Dashboard -->
+    <string name="dashboard_settings">Settings</string>
+    <string name="dashboard_pair_again">Pair again</string>
+    <string name="dashboard_no_map_title">No map open yet</string>
+    <string name="dashboard_no_map_body">Choose a map to follow your truck on it while you drive.</string>
+    <string name="dashboard_open_maps">Choose a map</string>
+    <string name="unit_kmh">km/h</string>
+    <string name="unit_gear">gear</string>
+    <string name="unit_rpm">rpm</string>
+    <string name="unit_heading">heading</string>
+    <string name="readout_description">%1$s %2$s</string>
+
+    <!-- Maps -->
+    <string name="maps_title">Maps</string>
+    <string name="maps_refresh">Refresh</string>
+    <string name="maps_close_map">Close map</string>
+    <string name="maps_saved_heading">On this device</string>
+    <string name="maps_saved_empty">No maps on this device yet. Download one from your PC below.</string>
+    <string name="maps_available_heading">On your PC</string>
+    <string name="maps_loading">Loading maps from the PC…</string>
+    <string name="maps_pc_unreachable">Can\'t reach the PC. Maps on this device still open.</string>
+    <string name="maps_none_published">No maps on the PC yet. On the PC, open CabPilot, go to Maps and choose Build map.</string>
+    <string name="maps_all_saved">Every map on your PC is already on this device.</string>
+    <string name="maps_open">Open</string>
+    <string name="maps_opening">Opening…</string>
+    <string name="maps_delete">Delete</string>
+    <string name="maps_delete_title">Delete this map?</string>
+    <string name="maps_delete_body">It is removed from this device. You can download it again from your PC.</string>
+    <string name="maps_download">Download</string>
+    <string name="maps_downloading">Downloading map… %1$d%%</string>
+    <string name="maps_cancel_download">Cancel</string>
+    <string name="map_title_line">%1$s · %2$s</string>
+    <string name="map_default_name">Map</string>
+    <string name="map_unknown_region">Unknown region</string>
+    <string name="map_size_line">%1$s MB</string>
+    <string name="map_profile_line">Profile: %1$s</string>
+    <string name="map_profile_playing">Profile: %1$s · playing now</string>
+    <string name="map_source_unknown">Start the game to check that this map fits it</string>
+    <string name="map_source_matches">Matches the map in your game</string>
+    <string name="map_source_differs">Built for different mods or game files</string>
+    <string name="maps_damaged">This saved map is damaged and was removed. Download it again.</string>
+    <string name="maps_cannot_open">Can\'t open the map</string>
+    <string name="maps_cannot_list">Can\'t list maps</string>
+    <string name="maps_changed">Map changed. Refresh the list before downloading.</string>
+
+    <!-- The map screen -->
+    <string name="map_notice_unknown">The game\'s map isn\'t known yet, so your truck is hidden.</string>
+    <string name="map_notice_unknown_game">The game\'s map isn\'t known yet, so your truck is hidden. CabPilot on the PC says why.</string>
+    <string name="map_notice_mismatch">This map doesn\'t match your game, so your truck is hidden. Choose another map in Maps.</string>
+    <string name="map_notice_waiting">Waiting for your truck\'s position…</string>
+    <string name="map_notice_outside">Your truck is outside this map.</string>
+    <string name="map_cannot_start">Can\'t start the map</string>
+    <string name="map_cannot_style">Can\'t load the map style</string>
+    <string name="map_action_recenter">Recenter</string>
+    <string name="map_action_north_up">North up</string>
+    <string name="map_action_heading_up">Heading up</string>
+    <string name="map_action_maps">Maps</string>
+    <string name="map_action_settings">Settings</string>
+    <string name="nav_title_job">Job destination</string>
+    <string name="nav_title_user">Chosen point</string>
+    <string name="nav_title_unknown">Destination</string>
+    <string name="nav_distance_m">%1$s m</string>
+    <string name="nav_distance_km">%1$s km</string>
+    <string name="nav_time_min">%1$d min</string>
+    <string name="nav_time_h_min">%1$d h %2$02d min</string>
+    <string name="nav_summary">%1$s · %2$s</string>
+    <string name="nav_summary_description">%1$s: %2$s, %3$s left</string>
+    <string name="nav_planned">Planned route</string>
+    <string name="nav_off_route">Off the planned route — finding a new one</string>
+    <string name="nav_arrived">You have arrived</string>
+    <string name="nav_clear_description">Clear the destination</string>
+    <string name="nav_no_route">No road found to this place from here</string>
+    <string name="nav_no_route_data">This map has no route data on the PC. Build the map again on the PC.</string>
+    <string name="nav_in_distance">in %1$s</string>
+    <string name="nav_maneuver_left">Turn left</string>
+    <string name="nav_maneuver_right">Turn right</string>
+    <string name="nav_maneuver_slight_left">Bear left</string>
+    <string name="nav_maneuver_slight_right">Bear right</string>
+    <string name="nav_maneuver_sharp_left">Sharp left</string>
+    <string name="nav_maneuver_sharp_right">Sharp right</string>
+    <string name="nav_maneuver_uturn">Turn around</string>
+    <string name="nav_maneuver_roundabout">Roundabout</string>
+    <string name="nav_maneuver_roundabout_exit">Roundabout, exit %1$d</string>
+    <string name="nav_maneuver_arrive">Arrive</string>
+    <string name="nav_voice_on">Turn voice guidance on</string>
+    <string name="nav_voice_off">Turn voice guidance off</string>
+    <!-- What the voice says: whole phrases, so a language can order its words its own way -->
+    <string name="speak_left">turn left</string>
+    <string name="speak_right">turn right</string>
+    <string name="speak_slight_left">bear left</string>
+    <string name="speak_slight_right">bear right</string>
+    <string name="speak_sharp_left">turn sharp left</string>
+    <string name="speak_sharp_right">turn sharp right</string>
+    <string name="speak_uturn">turn around</string>
+    <string name="speak_roundabout">enter the roundabout</string>
+    <string name="speak_roundabout_exit_1">at the roundabout take the first exit</string>
+    <string name="speak_roundabout_exit_2">at the roundabout take the second exit</string>
+    <string name="speak_roundabout_exit_3">at the roundabout take the third exit</string>
+    <string name="speak_roundabout_exit_4">at the roundabout take the fourth exit</string>
+    <string name="speak_roundabout_exit_5">at the roundabout take the fifth exit</string>
+    <string name="speak_roundabout_exit_n">at the roundabout take exit %1$d</string>
+    <string name="speak_arrive">you will arrive</string>
+    <plurals name="speak_in_meters">
+        <item quantity="one">In %1$d meter, %2$s</item>
+        <item quantity="other">In %1$d meters, %2$s</item>
+    </plurals>
+    <string name="map_speed_description">Speed %1$s kilometres per hour</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_theme">Theme</string>
+    <string name="settings_theme_note">System follows your device\'s light or dark setting.</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="settings_display">Display</string>
+    <string name="settings_keep_awake">Keep the screen on</string>
+    <string name="settings_keep_awake_note">The screen stays on while CabPilot is open, so the map never goes dark on the dash.</string>
+    <string name="settings_heading_up">Turn the map with the truck</string>
+    <string name="settings_heading_up_note">While following the truck. Off keeps north at the top.</string>
+    <string name="settings_pc_heading">Paired PC</string>
+    <string name="settings_forget">Forget this PC</string>
+    <string name="settings_forget_note">This device stops showing your truck until you pair it again.</string>
+    <string name="settings_forget_title">Forget this PC?</string>
+    <string name="settings_forget_confirm">Forget</string>
+    <string name="settings_about">About</string>
+    <string name="settings_version">CabPilot %1$s</string>
+</resources>

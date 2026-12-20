@@ -1,0 +1,63 @@
+package com.akfaiz.cabpilot.core
+
+import kotlin.math.PI
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class DisplayTest {
+    private fun bearing(headingRad: Double) = Display.compassBearingDegrees(headingRad)
+
+    @Test
+    fun the_protocol_headings_become_the_compass_directions_people_expect() {
+        // docs/protocol/lan-api-v1.md: 0 north, pi/2 west, pi south, 3pi/2 east (counterclockwise).
+        assertEquals(0.0, bearing(0.0), 1e-9)
+        assertEquals(270.0, bearing(PI / 2), 1e-9)
+        assertEquals(180.0, bearing(PI), 1e-9)
+        assertEquals(90.0, bearing(3 * PI / 2), 1e-9)
+        assertEquals("N", Display.compassPoint(bearing(0.0)))
+        assertEquals("W", Display.compassPoint(bearing(PI / 2)))
+        assertEquals("S", Display.compassPoint(bearing(PI)))
+        assertEquals("E", Display.compassPoint(bearing(3 * PI / 2)))
+    }
+
+    @Test
+    fun the_bearing_is_always_in_zero_to_under_360() {
+        var h = -1.0
+        while (h < 14.0) {
+            val b = bearing(h)
+            assertTrue(b >= 0.0 && b < 360.0, "heading $h gave $b")
+            h += 0.0137
+        }
+        // Just below a full turn must not print as 360.
+        assertTrue(bearing(2 * PI - 1e-12) < 360.0)
+        assertTrue(bearing(1e-18) < 360.0)
+    }
+
+    @Test
+    fun points_round_to_the_nearest_eighth() {
+        assertEquals("N", Display.compassPoint(359.0))
+        assertEquals("N", Display.compassPoint(22.4))
+        assertEquals("NE", Display.compassPoint(22.6))
+        assertEquals("NE", Display.compassPoint(45.0))
+        assertEquals("NW", Display.compassPoint(315.0))
+        assertEquals("N", Display.compassPoint(-10.0))
+    }
+
+    @Test
+    fun a_real_recorded_row_points_where_the_drive_went() {
+        // docs/protocol/fixtures/heading-convention.csv: the real drive headed roughly east-northeast
+        // at the start; the exact check is in the Rust tests. Here: a heading of 0.25 turns is west.
+        assertEquals("W", Display.compassPoint(bearing(0.25 * 2 * PI)))
+    }
+
+    @Test
+    fun gears_and_speed() {
+        assertEquals("R2", Display.gearLabel(-2))
+        assertEquals("N", Display.gearLabel(0))
+        assertEquals("12", Display.gearLabel(12))
+        assertEquals("–", Display.gearLabel(null))
+        assertEquals(81, Display.speedKmh(22.5f))
+        assertEquals(0, Display.speedKmh(0f))
+    }
+}

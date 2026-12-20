@@ -1,0 +1,12 @@
+{
+  "allowedLicenses": [
+    { "moduleLicense": "Apache License, Version 2.0" },
+    { "moduleLicense": "The 3-Clause BSD License" },
+    { "moduleLicense": "The 2-Clause BSD License" },
+    { "moduleLicense": "MIT License" },
+    {
+      "moduleName": "jakarta.inject:jakarta.inject-api",
+      "moduleLicense": "GNU GENERAL PUBLIC LICENSE, Version 2 + Classpath Exception"
+    }
+  ]
+}

@@ -1,0 +1,227 @@
+package com.akfaiz.cabpilot.ui.maps
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.akfaiz.cabpilot.LinkState
+import com.akfaiz.cabpilot.LiveState
+import com.akfaiz.cabpilot.MapsUiState
+import com.akfaiz.cabpilot.PairedServer
+import com.akfaiz.cabpilot.R
+import com.akfaiz.cabpilot.core.AvailableMap
+import com.akfaiz.cabpilot.core.Freshness
+import com.akfaiz.cabpilot.core.LocalMap
+import com.akfaiz.cabpilot.core.ProfileRef
+import com.akfaiz.cabpilot.ui.components.InfoCard
+import com.akfaiz.cabpilot.ui.components.Page
+import com.akfaiz.cabpilot.ui.components.Problem
+import com.akfaiz.cabpilot.ui.components.ScreenHeader
+import com.akfaiz.cabpilot.ui.theme.StatusColors
+
+/**
+ * The map library. "On this tablet" lists the maps already downloaded, which open without the PC; "On your PC" lists
+ * the maps the PC offers that are not here yet and downloads one on request. Downloads are explicit, and
+ * leaving cancels a transfer.
+ */
+@Composable
+fun MapsScreen(
+    paired: PairedServer,
+    live: LiveState,
+    state: MapsUiState,
+    onRefresh: () -> Unit,
+    onOpen: (LocalMap) -> Unit,
+    onDelete: (LocalMap) -> Unit,
+    onDownload: (AvailableMap) -> Unit,
+    onCancelDownload: () -> Unit,
+    onCloseMap: () -> Unit,
+    onBack: () -> Unit,
+) {
+    // Ask the PC when the library is first shown; leaving cancels a transfer that is still running.
+    LaunchedEffect(paired) { onRefresh() }
+    DisposableEffect(Unit) { onDispose { onCancelDownload() } }
+    var deleting by remember { mutableStateOf<LocalMap?>(null) }
+
+    Page {
+        Column(Modifier.fillMaxSize().widthIn(max = 640.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ScreenHeader(stringResource(R.string.maps_title), onBack) {
+                if (state.opened != null) TextButton(onClick = onCloseMap) { Text(stringResource(R.string.maps_close_map)) }
+                TextButton(onClick = onRefresh, enabled = state.downloading == null) { Text(stringResource(R.string.maps_refresh)) }
+            }
+            Problem(state.problem)
+            val downloading = state.downloading
+            if (downloading != null) {
+                Text(stringResource(R.string.maps_downloading, (state.progress * 100).toInt()), style = MaterialTheme.typography.titleMedium)
+                LinearProgressIndicator(progress = { state.progress }, modifier = Modifier.fillMaxWidth())
+                OutlinedButton(onClick = onCancelDownload) { Text(stringResource(R.string.maps_cancel_download)) }
+            } else {
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Heading(R.string.maps_saved_heading)
+                    if (state.saved.isEmpty()) Note(stringResource(R.string.maps_saved_empty))
+                    state.saved.forEach { item ->
+                        val manifest = item.manifest
+                        MapCard(
+                            title = stringResource(R.string.map_title_line, manifest.game.uppercase(), manifest.module),
+                            sizeBytes = manifest.packageSize,
+                            profile = manifest.profile,
+                            sourceMapId = manifest.sourceMapId,
+                            live = live,
+                        ) {
+                            Button(onClick = { onOpen(item) }, enabled = state.opening == null) {
+                                Text(stringResource(if (state.opening == item) R.string.maps_opening else R.string.maps_open))
+                            }
+                            TextButton(onClick = { deleting = item }, enabled = state.opening == null) {
+                                Text(stringResource(R.string.maps_delete))
+                            }
+                        }
+                    }
+                    Heading(R.string.maps_available_heading)
+                    val available = state.available
+                    // A map already saved here is not offered again: it is listed above, with Open.
+                    val toDownload = available?.filter { offered -> state.saved.none { it.manifest.sha256 == offered.sha256 } }
+                    when {
+                        available == null && state.listFailed -> Note(stringResource(R.string.maps_pc_unreachable))
+                        available == null && state.problem == null -> Note(stringResource(R.string.maps_loading))
+                        available == null -> Unit
+                        available.isEmpty() -> Note(stringResource(R.string.maps_none_published))
+                        toDownload.isNullOrEmpty() -> Note(stringResource(R.string.maps_all_saved))
+                        else -> toDownload.forEach { item ->
+                            MapCard(
+                                title = stringResource(
+                                    R.string.map_title_line,
+                                    (item.game ?: stringResource(R.string.map_default_name)).uppercase(),
+                                    item.module ?: stringResource(R.string.map_unknown_region),
+                                ),
+                                sizeBytes = item.packageSize,
+                                profile = item.profile,
+                                sourceMapId = item.sourceMapId,
+                                live = live,
+                            ) {
+                                Button(onClick = { onDownload(item) }, enabled = state.opening == null) {
+                                    Text(stringResource(R.string.maps_download))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    deleting?.let { map ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text(stringResource(R.string.maps_delete_title)) },
+            text = { Text(stringResource(R.string.maps_delete_body)) },
+            confirmButton = {
+                TextButton(onClick = { deleting = null; onDelete(map) }) { Text(stringResource(R.string.maps_delete)) }
+            },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.action_cancel)) } },
+        )
+    }
+}
+
+@Composable
+private fun Heading(id: Int) {
+    Text(
+        stringResource(id),
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(top = 8.dp),
+    )
+}
+
+@Composable
+private fun Note(text: String) {
+    Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** One map: what it is, whose profile it is for, whether it fits the game that is running, and what to do with it. */
+@Composable
+private fun MapCard(
+    title: String,
+    sizeBytes: Long,
+    profile: ProfileRef,
+    sourceMapId: String,
+    live: LiveState,
+    actions: @Composable () -> Unit,
+) {
+    val fit = sourceFit(sourceMapId, live)
+    InfoCard {
+        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text(profileLine(profile, live), style = MaterialTheme.typography.bodyMedium)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.size(8.dp).background(fit.color(), CircleShape))
+            Text(stringResource(fit.words), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text(
+            stringResource(R.string.map_size_line, "%.1f".format(sizeBytes / 1_000_000.0)),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { actions() }
+    }
+}
+
+/** The last snapshot, but only from a PC that is connected with fresh data: one that went away says nothing about the active map. */
+private fun currentSnapshot(live: LiveState) =
+    live.snapshot?.takeIf { live.link == LinkState.CONNECTED && live.freshness == Freshness.LIVE }
+
+/** The profile a map was built for, and whether that is the one in the game now. */
+@Composable
+private fun profileLine(profile: ProfileRef, live: LiveState): String {
+    val playing = currentSnapshot(live)?.profile?.id == profile.id
+    return stringResource(if (playing) R.string.map_profile_playing else R.string.map_profile_line, profile.name)
+}
+
+/** Whether a map fits the game that is running, by its source identity: the words and the dot's color. */
+private enum class Fit(val words: Int) {
+    UNKNOWN(R.string.map_source_unknown),
+    MATCHES(R.string.map_source_matches),
+    DIFFERS(R.string.map_source_differs),
+}
+
+@Composable
+private fun Fit.color() = when (this) {
+    Fit.UNKNOWN -> StatusColors.offline
+    Fit.MATCHES -> StatusColors.live
+    Fit.DIFFERS -> StatusColors.stale
+}
+
+private fun sourceFit(sourceMapId: String, live: LiveState): Fit {
+    val current = currentSnapshot(live)?.sourceMapId
+    return when {
+        current == null -> Fit.UNKNOWN
+        sourceMapId == current -> Fit.MATCHES
+        else -> Fit.DIFFERS
+    }
+}

@@ -1,0 +1,58 @@
+package com.akfaiz.cabpilot.core
+
+import kotlin.math.roundToInt
+
+/** A length for people: whole [value] in metres, or kilometres with one decimal below 100 km. */
+data class DistanceText(val value: String, val kilometres: Boolean)
+
+/** A time for people: [hours] may be 0; [minutes] is 0..59. */
+data class DurationText(val hours: Int, val minutes: Int)
+
+fun Display.distance(meters: Float): DistanceText = when {
+    !meters.isFinite() || meters < 0f -> DistanceText("–", false)
+    meters < 1000f -> DistanceText((((meters / 10f).roundToInt()) * 10).toString(), false)
+    meters < 100_000f -> DistanceText("%.1f".format(java.util.Locale.ROOT, meters / 1000f), true)
+    else -> DistanceText((meters / 1000f).roundToInt().toString(), true)
+}
+
+/** Rounded up to the minute, so a route is never shown as shorter than it is. */
+fun Display.duration(seconds: Float): DurationText {
+    val total = if (seconds.isFinite() && seconds > 0f) kotlin.math.ceil(seconds / 60f).toInt() else 0
+    return DurationText(total / 60, total % 60)
+}
+
+/** The route as the map draws it: synthetic longitude and latitude, and what the card says. */
+class RouteOnMap(
+    /** `lon, lat` pairs, in order. */
+    val line: List<LonLat>,
+    val destination: LonLat?,
+    val label: String?,
+    val source: DestinationSource?,
+    /** Null while the progress in the snapshots is not for this route (a route that just changed) or not live. */
+    val progress: RouteProgress?,
+    val lengthM: Float?,
+    val timeS: Float?,
+)
+
+/**
+ * What of the PC's route may be drawn on this map: only a route that is ready, only while the game runs the
+ * mods and files this package was built from (the same identity rule as the truck), and only the points
+ * inside the package. Progress counts only when it is measured on this very route and is fresh.
+ */
+fun VectorManifest.routeOnMap(snapshot: TelemetrySnapshot?, route: RouteUpdate?, fresh: Boolean): RouteOnMap? {
+    if (route == null || !route.isReady || !matchesMap(snapshot)) return null
+    val points = ArrayList<LonLat>(route.line.size / 2)
+    for (i in 0 until route.line.size - 1 step 2) {
+        val x = route.line[i].toDouble()
+        val z = route.line[i + 1].toDouble()
+        projection.toLonLat(x, z)?.let(points::add)
+    }
+    if (points.size < 2) return null
+    val destination = route.destination?.let { projection.toLonLat(it.x, it.z) }
+    val progress = snapshot?.route?.takeIf { fresh && it.revision == route.revision }
+    return RouteOnMap(points, destination, route.destination?.label, route.destination?.source, progress, route.lengthM, route.timeS)
+}
+
+/** A long press at [lon], [lat] asks for a route there: only on a map the game runs, inside the package. */
+fun VectorManifest.destinationAt(snapshot: TelemetrySnapshot?, lon: Double, lat: Double): GamePoint? =
+    if (matchesMap(snapshot)) projection.fromLonLat(lon, lat) else null

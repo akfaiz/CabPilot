@@ -1,0 +1,38 @@
+package com.akfaiz.cabpilot.ui.map
+
+import com.akfaiz.cabpilot.R
+import com.akfaiz.cabpilot.core.guidance.Spoken
+import com.akfaiz.cabpilot.core.guidance.Turn
+
+/**
+ * The words of one announcement. [string] turns a string resource and its arguments into text in the language
+ * the voice will speak (and [inMeters] puts a distance in front, a plural in some languages), so the choice of phrase is here, where it can be tested, and the phrases are in
+ * `strings.xml`, where they can be translated whole: a language may order the words its own way.
+ */
+internal fun spokenWords(
+    spoken: Spoken,
+    string: (id: Int, args: List<Any>) -> String,
+    inMeters: (meters: Int, what: String) -> String,
+): String {
+    val what = when (spoken.turn) {
+        null -> string(R.string.speak_arrive, emptyList())
+        Turn.LEFT -> string(R.string.speak_left, emptyList())
+        Turn.RIGHT -> string(R.string.speak_right, emptyList())
+        Turn.SLIGHT_LEFT -> string(R.string.speak_slight_left, emptyList())
+        Turn.SLIGHT_RIGHT -> string(R.string.speak_slight_right, emptyList())
+        Turn.SHARP_LEFT -> string(R.string.speak_sharp_left, emptyList())
+        Turn.SHARP_RIGHT -> string(R.string.speak_sharp_right, emptyList())
+        Turn.UTURN -> string(R.string.speak_uturn, emptyList())
+        Turn.ROUNDABOUT -> when (spoken.exit) {
+            1 -> string(R.string.speak_roundabout_exit_1, emptyList())
+            2 -> string(R.string.speak_roundabout_exit_2, emptyList())
+            3 -> string(R.string.speak_roundabout_exit_3, emptyList())
+            4 -> string(R.string.speak_roundabout_exit_4, emptyList())
+            5 -> string(R.string.speak_roundabout_exit_5, emptyList())
+            in 6..Int.MAX_VALUE -> string(R.string.speak_roundabout_exit_n, listOf(spoken.exit))
+            else -> string(R.string.speak_roundabout, emptyList())
+        }
+    }
+    val meters = spoken.inMeters ?: return what
+    return inMeters(meters, what)
+}

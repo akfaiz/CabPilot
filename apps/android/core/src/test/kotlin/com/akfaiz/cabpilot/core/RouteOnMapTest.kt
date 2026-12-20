@@ -1,0 +1,96 @@
+package com.akfaiz.cabpilot.core
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+
+class RouteOnMapTest {
+    private val manifest = manifestFor(ByteArray(8) { it.toByte() })
+
+    private fun snapshot(source: String? = manifest.sourceMapId, progress: RouteProgress? = null) = TelemetrySnapshot(
+        schemaVersion = 1, sessionId = "s", sequence = 1, timestampMs = 1, gameStatus = GameStatus.DRIVING,
+        game = GameKind.ETS2, vehicle = Vehicle(), navigation = Navigation(), sourceMapId = source, route = progress,
+    )
+
+    private fun route(
+        status: RouteStatus = RouteStatus.READY,
+        line: List<Float> = listOf(0f, 0f, 100f, 0f, 200f, 50f),
+    ) = RouteUpdate(
+        revision = 7, status = status, line = line, lengthM = 2500f, timeS = 150f,
+        destination = Destination(200.0, 50.0, DestinationSource.JOB, "Tradeaux, Lyon"),
+    )
+
+    private val progress = RouteProgress(7, 1200f, 90f, 2f, false)
+
+    @Test
+    fun a_ready_route_on_the_right_map_is_drawn_with_its_destination() {
+        val shown = assertNotNull(manifest.routeOnMap(snapshot(progress = progress), route(), fresh = true))
+        assertEquals(3, shown.line.size)
+        assertEquals(manifest.projection.toLonLat(200.0, 50.0), shown.destination)
+        assertEquals("Tradeaux, Lyon", shown.label)
+        assertEquals(DestinationSource.JOB, shown.source)
+        assertEquals(progress, shown.progress)
+    }
+
+    @Test
+    fun nothing_is_drawn_for_another_map_or_a_route_that_is_not_ready() {
+        assertNull(manifest.routeOnMap(snapshot(source = "changed-mods"), route(), true))
+        assertNull(manifest.routeOnMap(snapshot(source = null), route(), true))
+        assertNull(manifest.routeOnMap(null, route(), true))
+        assertNull(manifest.routeOnMap(snapshot(), null, true))
+        for (status in listOf(RouteStatus.IDLE, RouteStatus.NO_ROUTE, RouteStatus.NO_ROUTE_DATA, RouteStatus.UNKNOWN)) {
+            assertNull(manifest.routeOnMap(snapshot(), route(status = status), true), status.name)
+        }
+        assertNull(manifest.routeOnMap(snapshot(), route(line = listOf(1f, 2f)), true), "one point is no line")
+        assertNull(manifest.routeOnMap(snapshot(), route(line = listOf(1f, 2f, 3f)), true), "odd length is damaged")
+    }
+
+    @Test
+    fun points_outside_the_package_are_left_out_and_never_clamped() {
+        val shown = assertNotNull(manifest.routeOnMap(snapshot(), route(line = listOf(0f, 0f, 1.0e7f, 0f, 100f, 0f)), true))
+        assertEquals(2, shown.line.size)
+    }
+
+    @Test
+    fun progress_counts_only_when_it_is_fresh_and_belongs_to_this_route() {
+        assertNull(manifest.routeOnMap(snapshot(progress = progress), route(), fresh = false)!!.progress)
+        assertNull(manifest.routeOnMap(snapshot(progress = progress.copy(revision = 6)), route(), true)!!.progress)
+        assertNull(manifest.routeOnMap(snapshot(progress = null), route(), true)!!.progress)
+    }
+
+    @Test
+    fun a_long_press_chooses_a_point_only_on_the_map_the_game_runs() {
+        val at = manifest.projection.toLonLat(300.0, -40.0)!!
+        val point = assertNotNull(manifest.destinationAt(snapshot(), at.lon, at.lat))
+        assertEquals(300.0, point.x, 0.01)
+        assertEquals(-40.0, point.z, 0.01)
+        assertNull(manifest.destinationAt(snapshot(source = "changed-mods"), at.lon, at.lat))
+        assertNull(manifest.destinationAt(null, at.lon, at.lat))
+        assertNull(manifest.destinationAt(snapshot(), 170.0, 80.0), "outside the package")
+    }
+
+    @Test
+    fun distances_and_times_are_rounded_for_reading() {
+        assertEquals(DistanceText("450", false), Display.distance(448f))
+        assertEquals(DistanceText("0", false), Display.distance(2f))
+        assertEquals(DistanceText("12.3", true), Display.distance(12_340f))
+        assertEquals(DistanceText("123", true), Display.distance(123_400f))
+        assertEquals(DistanceText("–", false), Display.distance(Float.NaN))
+        assertEquals(DurationText(0, 1), Display.duration(1f))
+        assertEquals(DurationText(0, 45), Display.duration(2700f))
+        assertEquals(DurationText(2, 5), Display.duration(7500f))
+        assertEquals(DurationText(0, 0), Display.duration(-3f))
+    }
+
+    @Test
+    fun the_messages_of_the_stream_decode() {
+        val ready = decodeStreamEvent(
+            """{"type":"navigation.route","revision":3,"status":"ready","line":[0.0,0.0,5.0,5.0],"lengthM":7.0}""",
+        ) as StreamEvent.Route
+        assertEquals(RouteStatus.READY, ready.route.status)
+        assertEquals(true, ready.route.isReady)
+        val body = ProtocolJson.encodeToString(SetDestination.serializer(), SetDestination(1.5, -2.0))
+        assertEquals("""{"x":1.5,"z":-2.0}""", body)
+    }
+}

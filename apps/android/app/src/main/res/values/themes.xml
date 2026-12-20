@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The window before Compose draws: Ice White in the light, Cab Navy's deep shade in the dark (values-night). -->
+    <style name="Theme.CabPilot" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F5FBFF</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>

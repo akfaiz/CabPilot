@@ -1,0 +1,132 @@
+package com.akfaiz.cabpilot.core
+
+import java.io.File
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class VectorStyleTest {
+    private val path = "/data/user/0/com.akfaiz.cabpilot/files/maps/" + "ab12".repeat(16) + ".pmtiles"
+    private val styles = File("../app/src/main/assets/styles")
+
+    private fun template(name: String) = File(styles, "$name.json").also { assertTrue(it.isFile, "$it") }.readText()
+
+    /** The shipped styles are the ones the app loads; they must pass the same checks as any template. */
+    @Test
+    fun the_shipped_styles_build_into_a_local_only_style() {
+        for (name in listOf("light", "dark")) {
+            val built = Json.parseToJsonElement(VectorStyle.build(template(name), path)).jsonObject
+            val source = built.getValue("sources").jsonObject.getValue("map").jsonObject
+            assertEquals("pmtiles://file://$path", source.getValue("url").jsonPrimitive.content)
+            assertEquals("vector", source.getValue("type").jsonPrimitive.content)
+            assertFalse(VectorStyle.PLACEHOLDER in built.toString())
+            assertFalse("sprite" in built)
+            assertEquals(VectorStyle.GLYPHS, built.getValue("glyphs").jsonPrimitive.content)
+            assertTrue(File("../app/src/main/assets/glyphs/NotoSans-Bold/0-255.pbf").isFile, "the glyph files the style names are in the APK")
+            assertFalse(Regex("https?:").containsMatchIn(built.toString()), "$name mentions a network URL")
+            val layers = built.getValue("layers").jsonArray.map { it.jsonObject }
+            val ids = layers.map { it.getValue("id").jsonPrimitive.content }
+            assertEquals("background", ids.first())
+            // The ground colored by height is the first thing drawn, under the areas.
+            assertEquals("contours", ids[1], "$ids")
+            // The coast line lies right over the bands, which end on it, and under everything else.
+            assertEquals("coast", ids[2], "$ids")
+            // Areas are drawn under every road.
+            assertTrue(ids.indexOfLast { it.startsWith("prefabs-") } < ids.indexOfFirst { it.startsWith("roads-") }, "$ids")
+            assertEquals(setOf("contours", "coast", "roads", "prefabs", "buildings", "routes", "pois", "logos", "places"), layers.mapNotNull { it["source-layer"]?.jsonPrimitive?.content }.toSet())
+            // Building footprints lie under the roads; the 3D walls stand over them and under the icons.
+            assertTrue(ids.indexOf("buildings-footprint") < ids.indexOfFirst { it.startsWith("roads-") }, "$ids")
+            assertTrue(ids.indexOf("buildings-3d") in (ids.indexOfLast { it.startsWith("roads-") } + 1) until ids.indexOf("pois"), "$ids")
+            // Ferry and train lines are under the roads; their names are over the roads and under the city names.
+            assertTrue(ids.indexOf("routes") < ids.indexOfFirst { it.startsWith("roads-") }, "$ids")
+            assertTrue(ids.indexOf("routes-names") in (ids.indexOfLast { it.startsWith("roads-") } + 1) until ids.indexOf("places"), "$ids")
+            // Country names (places of rank 0) have their own layer, under the city names.
+            assertTrue(ids.indexOf("countries") in (ids.indexOfLast { it.startsWith("roads-") } + 1) until ids.indexOf("places"), "$ids")
+            // Road casings lie under every road fill; secret roads (dashed) lie over the normal ones and under the 3D walls.
+            for (name2 in listOf("local", "junction", "main", "motorway")) {
+                assertTrue(ids.indexOf("casing-$name2") < ids.indexOfFirst { it.startsWith("roads-") && it != "roads-hidden" }, "casing-$name2")
+                assertTrue(ids.indexOf("casing-$name2") > ids.indexOf("roads-hidden"), "casing-$name2")
+                assertTrue(ids.indexOf("secret-roads-$name2") in (ids.indexOf("roads-motorway") + 1) until ids.indexOf("buildings-3d"), "secret-roads-$name2")
+            }
+            // Every class and color the builder writes has a layer.
+            for (name2 in listOf("local", "junction", "main", "motorway")) assertTrue("roads-$name2" in ids, name2)
+            for (name2 in listOf("light", "dark", "green", "other")) assertTrue("prefabs-$name2" in ids, name2)
+            // Icons are drawn over the roads and under the labels.
+            assertTrue(ids.indexOf("pois") in (ids.indexOfLast { it.startsWith("roads-") } + 1) until ids.indexOf("places"), "$ids")
+            // The names of dealers, viewpoints and landmarks sit with the icons, under the city names.
+            assertTrue(ids.indexOf("pois-names") in (ids.indexOf("pois") + 1) until ids.indexOf("places"), "$ids")
+            // Logos sit between the icons and the names: a name wins a collision with a logo.
+            assertTrue(ids.indexOf("logos") in (ids.indexOf("pois") + 1) until ids.indexOf("places"), "$ids")
+            // Labels are drawn over the roads, and every font a layer names is bundled.
+            assertTrue(ids.indexOf("places") > ids.indexOfLast { it.startsWith("roads-") }, "$ids")
+            for (layer in layers) {
+                val fonts = layer["layout"]?.jsonObject?.get("text-font")?.jsonArray?.map { it.jsonPrimitive.content } ?: continue
+                for (font in fonts) assertTrue(File("../app/src/main/assets/glyphs/$font").isDirectory, "font $font is not bundled")
+            }
+        }
+    }
+
+    /** Like the game's own map: every road class, junctions included, is one color; only the width tells them apart. */
+    @Test
+    fun every_road_class_has_the_same_single_color() {
+        for (name in listOf("light", "dark")) {
+            val built = Json.parseToJsonElement(VectorStyle.build(template(name), path)).jsonObject
+            val roads = built.getValue("layers").jsonArray.map { it.jsonObject }
+                // The hidden roads are drawn fainter on purpose: a second tier.
+                .filter { it["id"]!!.jsonPrimitive.content.let { id -> id.startsWith("roads-") && id != "roads-hidden" } }
+            assertEquals(4, roads.size, name)
+            val colors = roads.map { it.getValue("paint").jsonObject.getValue("line-color").jsonPrimitive.content }.toSet()
+            assertEquals(1, colors.size, "$name road colors: $colors")
+            assertTrue(roads.none { "line-gap-width" in it.getValue("paint").jsonObject }, "$name fill has a gap")
+            // The outline is a separate layer per class: a band beside the fill, of one darker color.
+            val casings = built.getValue("layers").jsonArray.map { it.jsonObject }.filter { it["id"]!!.jsonPrimitive.content.startsWith("casing-") }
+            assertEquals(4, casings.size, name)
+            assertTrue(casings.all { "line-gap-width" in it.getValue("paint").jsonObject }, "$name casing has no gap width")
+            assertEquals(1, casings.map { it.getValue("paint").jsonObject.getValue("line-color").jsonPrimitive.content }.toSet().size, name)
+        }
+    }
+
+    private fun base(extra: String = "", source: String = """{"type":"vector","url":"{{TILES_URL}}"}""", layer: String = """{"id":"b","type":"background"}""") =
+        """{"version":8,$extra"sources":{"map":$source},"layers":[$layer]}"""
+
+    @Test
+    fun a_template_that_could_reach_the_network_is_refused() {
+        VectorStyle.build(base(), path) // the minimal form is fine
+        VectorStyle.build(base("\"glyphs\":\"${VectorStyle.GLYPHS}\","), path) // so is the bundled glyph location
+        val bad = mapOf(
+            "glyphs" to base("\"glyphs\":\"https://example.com/{fontstack}/{range}.pbf\","),
+            "other local glyphs" to base("\"glyphs\":\"asset://elsewhere/{fontstack}/{range}.pbf\","),
+            "sprite" to base("\"sprite\":\"https://example.com/sprite\","),
+            "remote url" to base(source = """{"type":"vector","url":"https://example.com/tiles.json"}"""),
+            "tile list" to base(source = """{"type":"vector","url":"{{TILES_URL}}","tiles":["https://example.com/{z}/{x}/{y}.pbf"]}"""),
+            "raster source" to base(source = """{"type":"raster","url":"{{TILES_URL}}"}"""),
+            "no url" to base(source = """{"type":"vector"}"""),
+            "another layer source" to base(layer = """{"id":"x","type":"fill","source":"other","source-layer":"roads"}"""),
+            "version 7" to base().replace("\"version\":8", "\"version\":7"),
+            "two sources" to base().replace("\"sources\":{", "\"sources\":{\"extra\":{\"type\":\"geojson\",\"data\":\"https://example.com/a.json\"},"),
+            "no sources" to """{"version":8,"layers":[]}""",
+            "no layers" to """{"version":8,"sources":{"map":{"type":"vector","url":"{{TILES_URL}}"}}}""",
+        )
+        for ((why, template) in bad) {
+            assertFailsWith<Exception>(why) { VectorStyle.build(template, path) }
+        }
+        assertFailsWith<Exception> { VectorStyle.build("not json", path) }
+    }
+
+    @Test
+    fun only_a_plain_absolute_package_path_becomes_a_source_url() {
+        assertEquals("pmtiles://file://$path", VectorStyle.sourceUrl(path))
+        for (bad in listOf(
+            "relative/x.pmtiles", "/a/../b.pmtiles", "/a/b.png", "/a b/x.pmtiles", "/a/x.pmtiles?x=1",
+            "/a/x.pmtiles#f", "/a/%2e%2e/x.pmtiles", "/a/\"x.pmtiles", "http://example.com/x.pmtiles", "/a/b\\c.pmtiles", "",
+        )) {
+            assertFailsWith<IllegalArgumentException>(bad) { VectorStyle.sourceUrl(bad) }
+        }
+    }
+}
