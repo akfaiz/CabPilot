@@ -1,0 +1,107 @@
+package com.akfaiz.cabpilot
+
+import com.akfaiz.cabpilot.core.domain.AppSettings
+import com.akfaiz.cabpilot.core.domain.ThemeMode
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import com.akfaiz.cabpilot.settings.SettingsRepository
+import com.akfaiz.cabpilot.settings.SettingsViewModel
+
+/** [SettingsRepository] and [SettingsViewModel] as they behave today. */
+class SettingsRepositoryCharacterizationTest {
+    private lateinit var app: FakeApplication
+
+    @Before fun setUp() { app = FakeApplication() }
+    @After fun tearDown() = app.cleanUp()
+
+    @Test
+    fun an_empty_store_gives_the_defaults_system_theme_screen_on_heading_up() {
+        assertEquals(AppSettings(ThemeMode.SYSTEM, keepScreenOn = true, headingUp = true), SettingsRepository(app).settings.value)
+    }
+
+    @Test
+    fun it_reads_the_three_keys_from_the_preferences_file_named_settings() {
+        app.prefs("settings").edit().putString("theme", "dark").putBoolean("keep_screen_on", false).putBoolean("heading_up", false).apply()
+        assertEquals(AppSettings(ThemeMode.DARK, keepScreenOn = false, headingUp = false), SettingsRepository(app).settings.value)
+    }
+
+    @Test
+    fun an_unknown_theme_key_falls_back_to_system_without_rewriting_the_file() {
+        val prefs = app.prefs("settings")
+        prefs.edit().putString("theme", "sepia").apply()
+        assertEquals(ThemeMode.SYSTEM, SettingsRepository(app).settings.value.theme)
+        assertEquals("sepia", prefs.values["theme"])
+    }
+
+    @Test
+    fun nothing_is_written_until_the_first_update() {
+        val prefs = app.prefs("settings")
+        SettingsRepository(app)
+        assertTrue(prefs.values.isEmpty())
+    }
+
+    @Test
+    fun an_update_changes_the_flow_at_once_and_writes_all_three_keys_with_apply_not_commit() {
+        val prefs = app.prefs("settings")
+        val repository = SettingsRepository(app)
+        repository.update { it.copy(theme = ThemeMode.LIGHT) }
+        assertEquals(ThemeMode.LIGHT, repository.settings.value.theme)
+        assertEquals(mapOf("theme" to "light", "keep_screen_on" to true, "heading_up" to true), prefs.values)
+        assertEquals(1, prefs.applies)
+        assertEquals(0, prefs.commits)
+    }
+
+    @Test
+    fun every_setting_is_written_under_its_own_key() {
+        val prefs = app.prefs("settings")
+        val repository = SettingsRepository(app)
+        repository.update { AppSettings(ThemeMode.DARK, keepScreenOn = false, headingUp = false) }
+        assertEquals(mapOf("theme" to "dark", "keep_screen_on" to false, "heading_up" to false), prefs.values)
+        assertEquals(AppSettings(ThemeMode.DARK, false, false), SettingsRepository(app).settings.value)
+    }
+
+    @Test
+    fun an_update_that_changes_nothing_is_still_written() {
+        val prefs = app.prefs("settings")
+        val repository = SettingsRepository(app)
+        repository.update { it }
+        repository.update { it }
+        assertEquals(2, prefs.applies)
+    }
+
+    @Test
+    fun the_file_is_read_once_so_a_later_outside_change_is_not_seen() {
+        val prefs = app.prefs("settings")
+        val repository = SettingsRepository(app)
+        prefs.edit().putString("theme", "dark").apply()
+        assertEquals(ThemeMode.SYSTEM, repository.settings.value.theme)
+    }
+
+    @Test
+    fun two_repositories_over_one_file_do_not_see_each_others_updates() {
+        val first = SettingsRepository(app)
+        val second = SettingsRepository(app)
+        first.update { it.copy(headingUp = false) }
+        assertTrue(second.settings.value.headingUp)
+    }
+
+    @Test
+    fun the_view_model_setters_each_change_one_setting() {
+        val viewModel = SettingsViewModel(SettingsRepository(app))
+        viewModel.setTheme(ThemeMode.DARK)
+        viewModel.setKeepScreenOn(false)
+        viewModel.setHeadingUp(false)
+        assertEquals(AppSettings(ThemeMode.DARK, keepScreenOn = false, headingUp = false), viewModel.settings.value)
+        viewModel.setKeepScreenOn(true)
+        assertTrue(viewModel.settings.value.keepScreenOn)
+        assertFalse(viewModel.settings.value.headingUp)
+        assertEquals(
+            mapOf("theme" to "dark", "keep_screen_on" to true, "heading_up" to false),
+            app.prefs("settings").values,
+        )
+    }
+}

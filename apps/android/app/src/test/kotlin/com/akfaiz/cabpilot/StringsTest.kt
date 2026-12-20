@@ -4,6 +4,7 @@ import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.akfaiz.cabpilot.ui.UiText
 
 /**
  * The rules that keep the app ready for a second language: every word lives in `strings.xml`, each translation

@@ -15,6 +15,22 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import com.akfaiz.cabpilot.core.data.PinMismatchException
+import com.akfaiz.cabpilot.core.data.PinnedTrust
+import com.akfaiz.cabpilot.core.domain.ApiError
+import com.akfaiz.cabpilot.core.domain.Credential
+import com.akfaiz.cabpilot.core.domain.DestinationSource
+import com.akfaiz.cabpilot.core.domain.GameStatus
+import com.akfaiz.cabpilot.core.domain.GameStatusReport
+import com.akfaiz.cabpilot.core.domain.PairRequest
+import com.akfaiz.cabpilot.core.domain.PairingLink
+import com.akfaiz.cabpilot.core.domain.ProtocolException
+import com.akfaiz.cabpilot.core.domain.ProtocolJson
+import com.akfaiz.cabpilot.core.domain.RouteStatus
+import com.akfaiz.cabpilot.core.domain.ServerInfo
+import com.akfaiz.cabpilot.core.domain.StreamEvent
+import com.akfaiz.cabpilot.core.domain.TelemetrySnapshot
+import com.akfaiz.cabpilot.core.domain.decodeStreamEvent
 
 class PairingLinkFixtureTest {
     @Test

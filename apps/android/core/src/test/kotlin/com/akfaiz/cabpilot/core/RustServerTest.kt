@@ -20,6 +20,22 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assume.assumeTrue
+import com.akfaiz.cabpilot.core.data.LanClient
+import com.akfaiz.cabpilot.core.data.MapFiles
+import com.akfaiz.cabpilot.core.data.fileMatchesDigest
+import com.akfaiz.cabpilot.core.domain.ErrorCode
+import com.akfaiz.cabpilot.core.domain.GameStatus
+import com.akfaiz.cabpilot.core.domain.LanException
+import com.akfaiz.cabpilot.core.domain.MercatorProjection
+import com.akfaiz.cabpilot.core.domain.Navigation
+import com.akfaiz.cabpilot.core.domain.PairingLink
+import com.akfaiz.cabpilot.core.domain.ProfileRef
+import com.akfaiz.cabpilot.core.domain.ProtocolJson
+import com.akfaiz.cabpilot.core.domain.RouteStatus
+import com.akfaiz.cabpilot.core.domain.ServerEndpoint
+import com.akfaiz.cabpilot.core.domain.StreamEvent
+import com.akfaiz.cabpilot.core.domain.VectorManifest
+import com.akfaiz.cabpilot.core.domain.VectorTiles
 
 /**
  * The Kotlin client against the real Rust server process (`cargo build -p companion-server

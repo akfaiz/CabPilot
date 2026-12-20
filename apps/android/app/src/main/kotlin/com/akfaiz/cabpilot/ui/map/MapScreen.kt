@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.akfaiz.cabpilot.core.guidance.GuidanceSession
+import com.akfaiz.cabpilot.core.domain.guidance.GuidanceSession
 import com.akfaiz.cabpilot.ui.components.VoiceGlyph
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -20,18 +20,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.akfaiz.cabpilot.LinkState
-import com.akfaiz.cabpilot.LiveState
+import com.akfaiz.cabpilot.core.domain.LinkState
+import com.akfaiz.cabpilot.connection.LiveState
 import com.akfaiz.cabpilot.R
-import com.akfaiz.cabpilot.UiText
-import com.akfaiz.cabpilot.VectorPackage
-import com.akfaiz.cabpilot.core.Display
-import com.akfaiz.cabpilot.core.Freshness
-import com.akfaiz.cabpilot.core.MapNotice
-import com.akfaiz.cabpilot.core.RouteStatus
-import com.akfaiz.cabpilot.core.destinationAt
-import com.akfaiz.cabpilot.core.routeOnMap
-import com.akfaiz.cabpilot.core.noticeFor
+import com.akfaiz.cabpilot.ui.UiText
+import com.akfaiz.cabpilot.core.data.VectorPackage
+import com.akfaiz.cabpilot.core.presentation.Display
+import com.akfaiz.cabpilot.core.presentation.MapNotice
+import com.akfaiz.cabpilot.core.domain.RouteStatus
+import com.akfaiz.cabpilot.core.presentation.destinationAt
+import com.akfaiz.cabpilot.core.presentation.routeOnMap
+import com.akfaiz.cabpilot.core.presentation.noticeFor
 import com.akfaiz.cabpilot.ui.components.MapsGlyph
 import com.akfaiz.cabpilot.ui.components.NoticeBanner
 import com.akfaiz.cabpilot.ui.components.OrientationGlyph
@@ -64,7 +63,7 @@ fun MapScreen(
     var headingUp by rememberSaveable(headingUpByDefault) { mutableStateOf(headingUpByDefault) }
     var problem by remember { mutableStateOf<UiText?>(null) }
 
-    val fresh = live.link == LinkState.CONNECTED && live.freshness == Freshness.LIVE
+    val fresh = live.isFresh
     val marker = manifest.liveMarker(live.snapshot, fresh)
     val notice = manifest.noticeFor(live.snapshot, fresh, marker)
     val (statusWords, statusColor) = statusLabel(live)

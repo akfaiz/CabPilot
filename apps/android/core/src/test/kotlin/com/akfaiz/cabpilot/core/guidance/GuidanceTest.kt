@@ -1,17 +1,17 @@
 package com.akfaiz.cabpilot.core.guidance
 
-import com.akfaiz.cabpilot.core.Destination
-import com.akfaiz.cabpilot.core.DestinationSource
-import com.akfaiz.cabpilot.core.GameKind
-import com.akfaiz.cabpilot.core.GameStatus
-import com.akfaiz.cabpilot.core.Navigation
-import com.akfaiz.cabpilot.core.Position
-import com.akfaiz.cabpilot.core.RouteStatus
-import com.akfaiz.cabpilot.core.RouteStretch
-import com.akfaiz.cabpilot.core.RouteUpdate
-import com.akfaiz.cabpilot.core.StretchKind
-import com.akfaiz.cabpilot.core.TelemetrySnapshot
-import com.akfaiz.cabpilot.core.Vehicle
+import com.akfaiz.cabpilot.core.domain.Destination
+import com.akfaiz.cabpilot.core.domain.DestinationSource
+import com.akfaiz.cabpilot.core.domain.GameKind
+import com.akfaiz.cabpilot.core.domain.GameStatus
+import com.akfaiz.cabpilot.core.domain.Navigation
+import com.akfaiz.cabpilot.core.domain.Position
+import com.akfaiz.cabpilot.core.domain.RouteStatus
+import com.akfaiz.cabpilot.core.domain.RouteStretch
+import com.akfaiz.cabpilot.core.domain.RouteUpdate
+import com.akfaiz.cabpilot.core.domain.StretchKind
+import com.akfaiz.cabpilot.core.domain.TelemetrySnapshot
+import com.akfaiz.cabpilot.core.domain.Vehicle
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
@@ -20,6 +20,11 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import com.akfaiz.cabpilot.core.domain.guidance.Guidance
+import com.akfaiz.cabpilot.core.domain.guidance.GuidanceRoute
+import com.akfaiz.cabpilot.core.domain.guidance.GuidanceSession
+import com.akfaiz.cabpilot.core.domain.guidance.Maneuver
+import com.akfaiz.cabpilot.core.domain.guidance.Turn
 
 class GuidanceTest {
     /** A road from [start] along [legs]: each leg is a heading (degrees clockwise from north) and a length, corners rounded. */

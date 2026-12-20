@@ -2,7 +2,7 @@
 
 How CabPilot turns the game's own files into one map package for a game profile, and how the tablet draws it. Everything here is checked against the code (`map-tiles`, `scs-world`, `crates/map-build`, `companion-service`, `scs-vfs`, the Android styles). Statements not grounded in code are marked ASSUMPTION; numbers that were measured once are marked with what they were measured on.
 
-Related documents: the file format is [protocol/map-package.md](protocol/map-package.md); byte-level formats of the game files are in [game-formats.md](game-formats.md); the route graph written beside the package is in [navigation.md](navigation.md); live telemetry and the heading rule are in [telemetry.md](telemetry.md); the app sides are [desktop-app.md](desktop-app.md) and [android-app.md](android-app.md); trust boundaries are in [security.md](security.md); checks and tests are in [development.md](development.md) and [testing.md](testing.md).
+Related documents: the file format is [protocol/map-package.md](protocol/map-package.md); byte-level formats of the game files are in [game-formats.md](game-formats.md); the route graph written beside the package is in [navigation.md](navigation.md); live telemetry and the heading rule are in [telemetry.md](telemetry.md); the app sides are [desktop-app.md](desktop-app.md) and [apps/android/README.md](../apps/android/README.md); trust boundaries are in [security.md](security.md); checks and tests are in [development.md](development.md) and [testing.md](testing.md).
 
 ## Summary
 
@@ -253,7 +253,7 @@ The [package specification](protocol/map-package.md#package-archive) defines the
 
 ## Rendering on Android
 
-The [Android map screen](android-app.md#5-map-screen) describes styles, overlays and camera behavior. The [desktop preview](desktop-app.md#8-map-preview) renders a built package without live tracking.
+The [Android map screen](../apps/android/README.md#5-map-screen) describes styles, overlays and camera behavior. The [desktop preview](desktop-app.md#8-map-preview) renders a built package without live tracking.
 
 ## Accuracy evidence
 

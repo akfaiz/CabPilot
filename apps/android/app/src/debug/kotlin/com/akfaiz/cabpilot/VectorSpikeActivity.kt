@@ -16,9 +16,10 @@ import android.view.Gravity
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.core.graphics.createBitmap
-import com.akfaiz.cabpilot.core.Display
-import com.akfaiz.cabpilot.core.VectorManifest
-import com.akfaiz.cabpilot.core.fileMatchesDigest
+import com.akfaiz.cabpilot.core.presentation.Display
+import com.akfaiz.cabpilot.core.domain.VectorManifest
+import com.akfaiz.cabpilot.core.data.VectorPackage
+import com.akfaiz.cabpilot.core.data.fileMatchesDigest
 import java.io.File
 import kotlinx.serialization.json.Json
 import org.maplibre.android.MapLibre

@@ -23,18 +23,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.akfaiz.cabpilot.AppUiState
-import com.akfaiz.cabpilot.LinkState
-import com.akfaiz.cabpilot.PairedServer
+import com.akfaiz.cabpilot.connection.AppUiState
+import com.akfaiz.cabpilot.core.domain.LinkState
+import com.akfaiz.cabpilot.core.domain.PairedInfo
 import com.akfaiz.cabpilot.R
-import com.akfaiz.cabpilot.core.Display
-import com.akfaiz.cabpilot.core.Freshness
+import com.akfaiz.cabpilot.core.presentation.Display
+import com.akfaiz.cabpilot.core.domain.Freshness
 import com.akfaiz.cabpilot.ui.components.Page
 import com.akfaiz.cabpilot.ui.statusLabel
 
 /** The live readouts, the home screen until a map is opened. */
 @Composable
-fun DashboardScreen(paired: PairedServer, state: AppUiState, onMaps: () -> Unit, onSettings: () -> Unit, onForget: () -> Unit) {
+fun DashboardScreen(paired: PairedInfo, state: AppUiState, onMaps: () -> Unit, onSettings: () -> Unit, onForget: () -> Unit) {
     val live = state.live
     // After "removed" or "identity changed" nothing from before may look current, so show dashes.
     val terminal = live.link == LinkState.NEEDS_REPAIR || live.link == LinkState.IDENTITY_CHANGED

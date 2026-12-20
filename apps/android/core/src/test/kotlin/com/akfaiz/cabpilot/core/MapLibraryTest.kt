@@ -8,6 +8,12 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import com.akfaiz.cabpilot.core.data.MapFiles
+import com.akfaiz.cabpilot.core.data.MapLibrary
+import com.akfaiz.cabpilot.core.domain.LocalMap
+import com.akfaiz.cabpilot.core.domain.ProfileRef
+import com.akfaiz.cabpilot.core.domain.ProtocolJson
+import com.akfaiz.cabpilot.core.domain.VectorManifest
 
 class MapLibraryTest {
     private lateinit var dir: File

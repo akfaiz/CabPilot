@@ -5,6 +5,13 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import com.akfaiz.cabpilot.core.domain.Freshness
+import com.akfaiz.cabpilot.core.domain.GameKind
+import com.akfaiz.cabpilot.core.domain.GameStatus
+import com.akfaiz.cabpilot.core.domain.Navigation
+import com.akfaiz.cabpilot.core.domain.TelemetrySnapshot
+import com.akfaiz.cabpilot.core.domain.TelemetryTracker
+import com.akfaiz.cabpilot.core.domain.Vehicle
 
 class TelemetryTrackerTest {
     private var now = 10_000L

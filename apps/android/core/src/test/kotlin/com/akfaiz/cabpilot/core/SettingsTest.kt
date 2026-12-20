@@ -3,6 +3,8 @@ package com.akfaiz.cabpilot.core
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import com.akfaiz.cabpilot.core.domain.AppSettings
+import com.akfaiz.cabpilot.core.domain.ThemeMode
 
 class SettingsTest {
     @Test

@@ -6,6 +6,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.kotlin.serialization)
+    `java-test-fixtures`
 }
 
 java {
@@ -27,6 +28,9 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(kotlin("test"))
     testImplementation(libs.kotlinx.coroutines.test)
+    // Test fixtures: a local TLS server that stands in for the PC, and the map package fixture. :app's tests use them too.
+    testFixturesApi(libs.okhttp.mockwebserver)
+    testFixturesApi(libs.okhttp.tls)
 }
 
 tasks.test {

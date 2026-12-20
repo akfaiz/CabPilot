@@ -10,6 +10,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import com.akfaiz.cabpilot.core.presentation.VectorStyle
 
 class VectorStyleTest {
     private val path = "/data/user/0/com.akfaiz.cabpilot/files/maps/" + "ab12".repeat(16) + ".pmtiles"

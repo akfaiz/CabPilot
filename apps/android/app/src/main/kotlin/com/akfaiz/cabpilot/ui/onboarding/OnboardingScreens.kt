@@ -39,8 +39,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import com.akfaiz.cabpilot.AppUiState
-import com.akfaiz.cabpilot.PairingOffer
+import com.akfaiz.cabpilot.connection.AppUiState
+import com.akfaiz.cabpilot.connection.PairingOffer
 import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.ui.components.InfoCard
 import com.akfaiz.cabpilot.ui.components.Page

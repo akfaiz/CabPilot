@@ -32,15 +32,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.akfaiz.cabpilot.LinkState
-import com.akfaiz.cabpilot.LiveState
-import com.akfaiz.cabpilot.MapsUiState
-import com.akfaiz.cabpilot.PairedServer
+import com.akfaiz.cabpilot.connection.LiveState
+import com.akfaiz.cabpilot.maps.MapsUiState
+import com.akfaiz.cabpilot.core.domain.PairedInfo
 import com.akfaiz.cabpilot.R
-import com.akfaiz.cabpilot.core.AvailableMap
-import com.akfaiz.cabpilot.core.Freshness
-import com.akfaiz.cabpilot.core.LocalMap
-import com.akfaiz.cabpilot.core.ProfileRef
+import com.akfaiz.cabpilot.core.domain.AvailableMap
+import com.akfaiz.cabpilot.core.domain.LocalMap
+import com.akfaiz.cabpilot.core.domain.ProfileRef
 import com.akfaiz.cabpilot.ui.components.InfoCard
 import com.akfaiz.cabpilot.ui.components.Page
 import com.akfaiz.cabpilot.ui.components.Problem
@@ -54,7 +52,7 @@ import com.akfaiz.cabpilot.ui.theme.StatusColors
  */
 @Composable
 fun MapsScreen(
-    paired: PairedServer,
+    paired: PairedInfo,
     live: LiveState,
     state: MapsUiState,
     onRefresh: () -> Unit,
@@ -194,7 +192,7 @@ private fun MapCard(
 
 /** The last snapshot, but only from a PC that is connected with fresh data: one that went away says nothing about the active map. */
 private fun currentSnapshot(live: LiveState) =
-    live.snapshot?.takeIf { live.link == LinkState.CONNECTED && live.freshness == Freshness.LIVE }
+    live.snapshot?.takeIf { live.isFresh }
 
 /** The profile a map was built for, and whether that is the one in the game now. */
 @Composable

@@ -1,0 +1,305 @@
+package com.akfaiz.cabpilot.core
+
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import com.akfaiz.cabpilot.core.domain.AvailableMap
+import com.akfaiz.cabpilot.core.domain.ConnectionManager
+import com.akfaiz.cabpilot.core.domain.Credential
+import com.akfaiz.cabpilot.core.domain.DiscoveredServer
+import com.akfaiz.cabpilot.core.domain.Freshness
+import com.akfaiz.cabpilot.core.domain.GameKind
+import com.akfaiz.cabpilot.core.domain.GameStatus
+import com.akfaiz.cabpilot.core.domain.GameStatusReport
+import com.akfaiz.cabpilot.core.domain.HostPort
+import com.akfaiz.cabpilot.core.domain.LanApi
+import com.akfaiz.cabpilot.core.domain.LanException
+import com.akfaiz.cabpilot.core.domain.LinkState
+import com.akfaiz.cabpilot.core.domain.LiveConnection
+import com.akfaiz.cabpilot.core.domain.Navigation
+import com.akfaiz.cabpilot.core.domain.PairedServer
+import com.akfaiz.cabpilot.core.domain.RouteStatus
+import com.akfaiz.cabpilot.core.domain.RouteUpdate
+import com.akfaiz.cabpilot.core.domain.ServerEndpoint
+import com.akfaiz.cabpilot.core.domain.ServerInfo
+import com.akfaiz.cabpilot.core.domain.StreamEvent
+import com.akfaiz.cabpilot.core.domain.TelemetrySnapshot
+import com.akfaiz.cabpilot.core.domain.VectorManifest
+import com.akfaiz.cabpilot.core.domain.Vehicle
+
+/**
+ * [ConnectionManager] on virtual time with a fake PC: no sockets, no Android. The reconnect rules
+ * that the view-model tests only reach through a real server are checked here in milliseconds.
+ *
+ * Test data is made up.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class ConnectionManagerTest {
+    private val paired = PairedServer("sid", "My PC", "192.168.1.5", 7443, "pin", "dev", "token")
+
+    /** A [LanApi] whose only working call is the stream; [onStream] decides what each attempt does. */
+    private class FakeApi(private val endpoint: ServerEndpoint, private val onStream: (ServerEndpoint) -> Flow<StreamEvent>) : LanApi {
+        override fun stream(token: String): Flow<StreamEvent> = onStream(endpoint)
+        override suspend fun serverInfo(): ServerInfo = error("unused")
+        override suspend fun pair(secret: String, deviceName: String): Credential = error("unused")
+        override suspend fun refresh(token: String): Credential = error("unused")
+        override suspend fun gameStatus(token: String): GameStatusReport = error("unused")
+        override suspend fun snapshot(token: String): TelemetrySnapshot = error("unused")
+        override suspend fun route(token: String): RouteUpdate = error("unused")
+        override suspend fun setDestination(token: String, x: Double, z: Double) = error("unused")
+        override suspend fun clearDestination(token: String) = error("unused")
+        override suspend fun maps(token: String): List<AvailableMap> = error("unused")
+        override suspend fun mapManifest(token: String, id: String): VectorManifest = error("unused")
+        override suspend fun downloadMap(token: String, manifest: VectorManifest, directory: File, progress: (Long, Long) -> Unit): File =
+            error("unused")
+    }
+
+    private class Harness(scope: TestScope, onStream: (ServerEndpoint) -> Flow<StreamEvent>, found: List<DiscoveredServer> = emptyList()) {
+        val attempts = mutableListOf<ServerEndpoint>()
+        var asked = 0
+        val moved = mutableListOf<HostPort>()
+        var routes = 0
+        val manager = ConnectionManager(
+            lan = { endpoint ->
+                attempts += endpoint
+                FakeApi(endpoint, onStream)
+            },
+            finder = { _, _ ->
+                asked++
+                found
+            },
+            clockMs = { scope.currentTime },
+        )
+    }
+
+    private fun TestScope.harness(found: List<DiscoveredServer> = emptyList(), onStream: (ServerEndpoint) -> Flow<StreamEvent>) =
+        Harness(this, onStream, found)
+
+    private fun Harness.start(scope: TestScope, server: PairedServer = paired) =
+        manager.start(scope.backgroundScope, server, onMoved = { moved += it }, onRoute = { routes++ })
+
+    private fun hello() = StreamEvent.Hello(1, "sid", "dev")
+
+    private fun snapshot(sequence: Long) = TelemetrySnapshot(
+        1, "s", sequence, 0, GameStatus.DRIVING, GameKind.ETS2, Vehicle(), null, Navigation(),
+    )
+
+    private fun route(revision: Long) = RouteUpdate(revision, RouteStatus.IDLE)
+
+    private val unreachable = LanException.Unreachable(RuntimeException("no route to host"))
+
+    @Test
+    fun a_hello_connects_and_a_snapshot_is_live_until_it_is_a_second_old() = runTest {
+        val open = CompletableDeferred<Unit>()
+        val h = harness { flow { emit(hello()); emit(StreamEvent.Snapshot(snapshot(1))); open.await() } }
+        assertNull(h.manager.activeLink())
+        h.start(this)
+        runCurrent()
+        assertEquals(LinkState.CONNECTED, h.manager.state.value.link)
+        assertEquals(1L, h.manager.state.value.snapshot?.sequence)
+        assertTrue(h.manager.state.value.isFresh)
+        assertNotNull(h.manager.activeLink())
+        advanceTimeBy(1_300)
+        assertEquals(Freshness.STALE, h.manager.state.value.freshness)
+        assertTrue(!h.manager.state.value.isFresh)
+    }
+
+    @Test
+    fun a_stream_that_ends_waits_one_second_and_connects_again() = runTest {
+        var round = 0
+        val open = CompletableDeferred<Unit>()
+        val h = harness { flow { emit(hello()); if (++round > 1) open.await() } }
+        h.start(this)
+        runCurrent()
+        assertEquals(LinkState.WAITING_TO_RETRY, h.manager.state.value.link)
+        assertNull(h.manager.activeLink(), "no connection to ask things of")
+        advanceTimeBy(999)
+        assertEquals(1, h.attempts.size)
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(2, h.attempts.size)
+        assertEquals(LinkState.CONNECTED, h.manager.state.value.link)
+    }
+
+    @Test
+    fun the_wait_doubles_while_the_pc_stays_away_and_stops_growing_at_fifteen_seconds() = runTest {
+        val h = harness { flow { throw unreachable } }
+        fun after(ms: Long) {
+            advanceTimeBy(ms)
+            runCurrent()
+        }
+        h.start(this)
+        runCurrent()
+        assertEquals(1, h.attempts.size)
+        // Attempts begin at 0, 1 s, 3 s, 7 s, 15 s, 30 s, 45 s: waits of 1, 2, 4, 8, 15, 15 seconds.
+        var expected = 1
+        for (wait in listOf(1_000L, 2_000L, 4_000L, 8_000L, 15_000L, 15_000L)) {
+            after(wait - 1)
+            assertEquals(expected, h.attempts.size, "one millisecond before the $wait ms wait ends")
+            after(1)
+            expected++
+            assertEquals(expected, h.attempts.size, "when the $wait ms wait ends")
+        }
+    }
+
+    @Test
+    fun a_pc_that_no_longer_knows_the_device_ends_the_loop_in_needs_repair() = runTest {
+        val h = harness { flow { throw LanException.Api(401, "unauthorized") } }
+        h.start(this)
+        runCurrent()
+        assertEquals(LinkState.NEEDS_REPAIR, h.manager.state.value.link)
+        advanceTimeBy(120_000)
+        assertEquals(1, h.attempts.size, "never retried")
+        assertEquals(0, h.asked, "discovery is not asked when the PC answered")
+    }
+
+    @Test
+    fun answers_with_another_key_everywhere_end_the_loop_as_identity_changed() = runTest {
+        val h = harness { flow { throw LanException.PinMismatch(RuntimeException("different key")) } }
+        h.start(this)
+        runCurrent()
+        assertEquals(LinkState.IDENTITY_CHANGED, h.manager.state.value.link)
+        advanceTimeBy(120_000)
+        assertEquals(1, h.attempts.size, "never retried")
+    }
+
+    @Test
+    fun other_api_errors_count_as_unreachable_and_are_retried() = runTest {
+        val h = harness { flow { throw LanException.Api(503, "internal_error") } }
+        h.start(this)
+        runCurrent()
+        assertEquals(LinkState.WAITING_TO_RETRY, h.manager.state.value.link)
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertEquals(2, h.attempts.size)
+    }
+
+    @Test
+    fun a_pc_that_moved_is_found_by_discovery_tried_at_once_and_its_address_is_reported_once() = runTest {
+        val open = CompletableDeferred<Unit>()
+        val announced = DiscoveredServer("My PC", "sid", "192.168.1.9", 7443)
+        val h = harness(found = listOf(announced)) { endpoint ->
+            flow {
+                if (endpoint.host != "192.168.1.9") throw unreachable
+                emit(hello())
+                open.await()
+            }
+        }
+        h.start(this)
+        runCurrent()
+        assertEquals(LinkState.CONNECTED, h.manager.state.value.link)
+        assertEquals(listOf("192.168.1.5", "192.168.1.9"), h.attempts.map { it.host })
+        assertEquals(1, h.asked)
+        assertEquals(listOf(HostPort("192.168.1.9", 7443)), h.moved)
+    }
+
+    @Test
+    fun an_announcement_on_a_public_address_or_for_another_pc_is_ignored() = runTest {
+        val found = listOf(
+            DiscoveredServer("My PC", "sid", "8.8.8.8", 7443),
+            DiscoveredServer("Other", "other", "192.168.1.9", 7443),
+        )
+        val h = harness(found) { flow { throw unreachable } }
+        h.start(this)
+        runCurrent()
+        assertEquals(1, h.asked)
+        assertEquals(1, h.attempts.size)
+        assertTrue(h.moved.isEmpty())
+    }
+
+    @Test
+    fun a_discovery_that_fails_is_the_same_as_finding_nothing() = runTest {
+        val manager = ConnectionManager(
+            lan = { endpoint -> FakeApi(endpoint) { flow { throw unreachable } } },
+            finder = { _, _ -> error("no network service") },
+            clockMs = { currentTime },
+        )
+        manager.start(backgroundScope, paired, {}, {})
+        runCurrent()
+        assertEquals(LinkState.WAITING_TO_RETRY, manager.state.value.link)
+    }
+
+    @Test
+    fun a_route_replaces_the_old_one_tells_the_caller_and_a_new_connection_forgets_it() = runTest {
+        var round = 0
+        val open = CompletableDeferred<Unit>()
+        val h = harness {
+            flow {
+                emit(hello())
+                if (++round == 1) {
+                    emit(StreamEvent.Route(route(4)))
+                } else {
+                    open.await()
+                }
+            }
+        }
+        h.start(this)
+        runCurrent()
+        assertEquals(4L, h.manager.state.value.route?.revision)
+        assertEquals(1, h.routes)
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertNull(h.manager.state.value.route, "the new hello cleared the route")
+    }
+
+    @Test
+    fun an_unknown_or_status_event_changes_nothing() = runTest {
+        val open = CompletableDeferred<Unit>()
+        val h = harness { flow { emit(hello()); emit(StreamEvent.Unknown("future")); emit(StreamEvent.Bye("bye")); open.await() } }
+        h.start(this)
+        runCurrent()
+        assertEquals(LinkState.CONNECTED, h.manager.state.value.link)
+        assertNull(h.manager.state.value.snapshot)
+    }
+
+    @Test
+    fun starting_twice_runs_one_loop() = runTest {
+        val open = CompletableDeferred<Unit>()
+        val h = harness { flow { emit(hello()); open.await() } }
+        h.start(this)
+        h.start(this)
+        runCurrent()
+        assertEquals(1, h.attempts.size)
+    }
+
+    @Test
+    fun stopping_ends_the_loop_but_leaves_the_last_state_and_reset_clears_it() = runTest {
+        val open = CompletableDeferred<Unit>()
+        val h = harness { flow { emit(hello()); emit(StreamEvent.Snapshot(snapshot(7))); open.await() } }
+        h.start(this)
+        runCurrent()
+        h.manager.stop()
+        runCurrent()
+        assertNull(h.manager.activeLink())
+        assertEquals(LinkState.CONNECTED, h.manager.state.value.link)
+        advanceTimeBy(60_000)
+        assertEquals(1, h.attempts.size, "no further attempts")
+        h.manager.reset()
+        assertEquals(LiveConnection(), h.manager.state.value)
+    }
+
+    @Test
+    fun a_loop_can_start_again_after_it_was_stopped() = runTest {
+        val open = CompletableDeferred<Unit>()
+        val h = harness { flow { emit(hello()); open.await() } }
+        h.start(this)
+        runCurrent()
+        h.manager.stop()
+        runCurrent()
+        h.start(this)
+        runCurrent()
+        assertEquals(2, h.attempts.size)
+    }
+}

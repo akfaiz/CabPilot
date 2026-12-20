@@ -19,6 +19,18 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import com.akfaiz.cabpilot.core.domain.EARTH_RADIUS_M
+import com.akfaiz.cabpilot.core.domain.GameKind
+import com.akfaiz.cabpilot.core.domain.GameStatus
+import com.akfaiz.cabpilot.core.domain.MercatorProjection
+import com.akfaiz.cabpilot.core.domain.Navigation
+import com.akfaiz.cabpilot.core.domain.Position
+import com.akfaiz.cabpilot.core.domain.ProfileRef
+import com.akfaiz.cabpilot.core.domain.TelemetrySnapshot
+import com.akfaiz.cabpilot.core.domain.TileId
+import com.akfaiz.cabpilot.core.domain.VectorManifest
+import com.akfaiz.cabpilot.core.domain.Vehicle
+import com.akfaiz.cabpilot.core.presentation.Display
 
 class VectorMapTest {
     private val fixture = Fixtures.json("mercator.json")

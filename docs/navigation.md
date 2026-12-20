@@ -112,9 +112,9 @@ Turns are found in the app (`core/guidance`), from the line and the stretches th
 
 **Announcements.** Cues at 800, 300 and 80 m before a maneuver, each once, only at distances that fit the stretch since the previous maneuver (a short stretch gets one cue at its end). The spoken distance is left out for the last cue and for stretches too short to name one. What is announced is data (`Spoken`: turn, exit, distance); the words are in `strings.xml`, one phrase per turn, one whole phrase for each of the first five roundabout exits, a numbered phrase for later ones, and a plural for the distance.
 
-**Language and voice.** Voice is off by default and its toggle is session-only. The app asks Android's `TextToSpeech` engine to use the device language; if that voice is unavailable, it uses both English words and the English voice. See the [Android string resources](android-app.md#8-strings-and-languages).
+**Language and voice.** Voice is off by default and its toggle is session-only. The app asks Android's `TextToSpeech` engine to use the device language; if that voice is unavailable, it uses both English words and the English voice. See the [Android string resources](../apps/android/README.md#8-strings-and-languages).
 
-The route card shows an arrow, the maneuver and the distance to it, and the destination, distance and time left; a clear button removes a chosen point. Where the route is drawn on the map is described in [android-app.md](android-app.md).
+The route card shows an arrow, the maneuver and the distance to it, and the destination, distance and time left; a clear button removes a chosen point. Where the route is drawn on the map is described in [apps/android/README.md](../apps/android/README.md).
 
 ## Route quality check: `map-check route-sim`
 

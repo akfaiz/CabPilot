@@ -4,6 +4,27 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import com.akfaiz.cabpilot.core.domain.Destination
+import com.akfaiz.cabpilot.core.domain.DestinationSource
+import com.akfaiz.cabpilot.core.domain.GameKind
+import com.akfaiz.cabpilot.core.domain.GameStatus
+import com.akfaiz.cabpilot.core.domain.Navigation
+import com.akfaiz.cabpilot.core.domain.ProtocolJson
+import com.akfaiz.cabpilot.core.domain.RouteProgress
+import com.akfaiz.cabpilot.core.domain.RouteStatus
+import com.akfaiz.cabpilot.core.domain.RouteUpdate
+import com.akfaiz.cabpilot.core.domain.SetDestination
+import com.akfaiz.cabpilot.core.domain.StreamEvent
+import com.akfaiz.cabpilot.core.domain.TelemetrySnapshot
+import com.akfaiz.cabpilot.core.domain.Vehicle
+import com.akfaiz.cabpilot.core.domain.decodeStreamEvent
+import com.akfaiz.cabpilot.core.presentation.Display
+import com.akfaiz.cabpilot.core.presentation.DistanceText
+import com.akfaiz.cabpilot.core.presentation.DurationText
+import com.akfaiz.cabpilot.core.presentation.destinationAt
+import com.akfaiz.cabpilot.core.presentation.distance
+import com.akfaiz.cabpilot.core.presentation.duration
+import com.akfaiz.cabpilot.core.presentation.routeOnMap
 
 class RouteOnMapTest {
     private val manifest = manifestFor(ByteArray(8) { it.toByte() })

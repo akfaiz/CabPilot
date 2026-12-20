@@ -26,8 +26,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
-import com.akfaiz.cabpilot.core.guidance.Guidance
-import com.akfaiz.cabpilot.core.guidance.Turn
+import com.akfaiz.cabpilot.core.domain.guidance.Guidance
+import com.akfaiz.cabpilot.core.domain.guidance.Turn
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -39,11 +39,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
 import com.akfaiz.cabpilot.R
-import com.akfaiz.cabpilot.core.DestinationSource
-import com.akfaiz.cabpilot.core.Display
-import com.akfaiz.cabpilot.core.RouteOnMap
-import com.akfaiz.cabpilot.core.distance
-import com.akfaiz.cabpilot.core.duration
+import com.akfaiz.cabpilot.core.domain.DestinationSource
+import com.akfaiz.cabpilot.core.presentation.Display
+import com.akfaiz.cabpilot.core.presentation.RouteOnMap
+import com.akfaiz.cabpilot.core.presentation.distance
+import com.akfaiz.cabpilot.core.presentation.duration
 
 /** The size of a floating button on the map: well above the 48 dp touch minimum, because this is read on a dash. */
 private val ButtonSize = 56.dp

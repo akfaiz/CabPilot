@@ -1,0 +1,42 @@
+package com.akfaiz.cabpilot.core.domain
+
+import java.io.File
+import kotlinx.coroutines.flow.Flow
+
+/** What a device asks of one CabPilot PC over LAN API v1. [LanClient] is the real one. */
+interface LanApi {
+    suspend fun serverInfo(): ServerInfo
+
+    /** Redeem the QR code's one-use [secret]. Returns after the administrator approved this device. */
+    suspend fun pair(secret: String, deviceName: String): Credential
+
+    suspend fun refresh(token: String): Credential
+
+    suspend fun gameStatus(token: String): GameStatusReport
+
+    suspend fun snapshot(token: String): TelemetrySnapshot
+
+    suspend fun route(token: String): RouteUpdate
+
+    suspend fun setDestination(token: String, x: Double, z: Double)
+
+    suspend fun clearDestination(token: String)
+
+    suspend fun maps(token: String): List<AvailableMap>
+
+    suspend fun mapManifest(token: String, id: String): VectorManifest
+
+    suspend fun downloadMap(
+        token: String,
+        manifest: VectorManifest,
+        directory: File,
+        progress: (Long, Long) -> Unit = { _, _ -> },
+    ): File
+
+    fun stream(token: String): Flow<StreamEvent>
+}
+
+/** Makes the client for one PC address; every connection is pinned to the endpoint's key. */
+fun interface LanApiFactory {
+    fun create(endpoint: ServerEndpoint): LanApi
+}

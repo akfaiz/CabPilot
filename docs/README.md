@@ -7,7 +7,7 @@ The docs describe the project as it is now. When behavior, a format or a protoco
 | Understand the parts and how they talk | [architecture.md](architecture.md) |
 | Know what the plugin reads from the game and how it reaches the PC | [telemetry.md](telemetry.md) |
 | Work on the desktop app | [desktop-app.md](desktop-app.md) |
-| Work on the Android app | [android-app.md](android-app.md) |
+| Work on the Android app | [apps/android/README.md](../apps/android/README.md) |
 | Understand how a map is built and drawn | [map-pipeline.md](map-pipeline.md) |
 | Parse or debug SCS game files | [game-formats.md](game-formats.md) |
 | Work on routes and guidance | [navigation.md](navigation.md) |

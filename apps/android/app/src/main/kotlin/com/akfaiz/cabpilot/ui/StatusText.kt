@@ -3,11 +3,11 @@ package com.akfaiz.cabpilot.ui
 import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
-import com.akfaiz.cabpilot.LinkState
-import com.akfaiz.cabpilot.LiveState
+import com.akfaiz.cabpilot.core.domain.LinkState
+import com.akfaiz.cabpilot.connection.LiveState
 import com.akfaiz.cabpilot.R
-import com.akfaiz.cabpilot.core.Freshness
-import com.akfaiz.cabpilot.core.GameStatus
+import com.akfaiz.cabpilot.core.domain.Freshness
+import com.akfaiz.cabpilot.core.domain.GameStatus
 import com.akfaiz.cabpilot.ui.theme.StatusColors
 
 /** What to tell the driver about the connection, in words first, with a color as a second signal. */

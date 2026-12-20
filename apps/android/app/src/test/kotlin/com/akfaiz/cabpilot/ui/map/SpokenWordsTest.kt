@@ -1,8 +1,8 @@
 package com.akfaiz.cabpilot.ui.map
 
 import com.akfaiz.cabpilot.R
-import com.akfaiz.cabpilot.core.guidance.Spoken
-import com.akfaiz.cabpilot.core.guidance.Turn
+import com.akfaiz.cabpilot.core.domain.guidance.Spoken
+import com.akfaiz.cabpilot.core.domain.guidance.Turn
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

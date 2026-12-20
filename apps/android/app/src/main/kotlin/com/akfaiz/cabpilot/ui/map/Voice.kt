@@ -12,7 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import com.akfaiz.cabpilot.R
-import com.akfaiz.cabpilot.core.guidance.Spoken
+import com.akfaiz.cabpilot.core.domain.guidance.Spoken
 import java.util.Locale
 
 /**

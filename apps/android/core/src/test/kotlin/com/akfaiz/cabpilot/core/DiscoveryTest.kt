@@ -8,6 +8,10 @@ import kotlin.test.assertTrue
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import com.akfaiz.cabpilot.core.domain.DiscoveredServer
+import com.akfaiz.cabpilot.core.domain.Discovery
+import com.akfaiz.cabpilot.core.domain.EndpointSelector
+import com.akfaiz.cabpilot.core.domain.HostPort
 
 class DiscoveryRecordFixtureTest {
     private fun records(case: kotlinx.serialization.json.JsonElement): Map<String, String> =

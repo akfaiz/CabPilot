@@ -79,6 +79,11 @@ android {
     buildFeatures {
         compose = true
     }
+    testOptions {
+        // The characterization tests build the real view models, which ask Android for services (NsdManager) in their
+        // constructors. On the JVM those calls return null instead of throwing "not mocked".
+        unitTests.isReturnDefaultValues = true
+    }
     lint {
         warningsAsErrors = true
         abortOnError = true
@@ -107,4 +112,7 @@ dependencies {
     implementation(libs.maplibre.android)
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
+    // The local TLS server that stands in for the PC, and the map package fixture, shared with :core's tests.
+    testImplementation(testFixtures(project(":core")))
 }

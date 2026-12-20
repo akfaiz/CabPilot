@@ -15,7 +15,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
-import com.akfaiz.cabpilot.core.ThemeMode
+import com.akfaiz.cabpilot.core.domain.ThemeMode
 
 /** The brand kit's colors (cabpilot-brand-assets/brand/palette.json). */
 object Brand {

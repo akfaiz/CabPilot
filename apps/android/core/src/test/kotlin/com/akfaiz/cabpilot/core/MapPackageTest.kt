@@ -9,6 +9,17 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import com.akfaiz.cabpilot.core.data.MapFiles
+import com.akfaiz.cabpilot.core.domain.GameKind
+import com.akfaiz.cabpilot.core.domain.GameStatus
+import com.akfaiz.cabpilot.core.domain.MercatorProjection
+import com.akfaiz.cabpilot.core.domain.Navigation
+import com.akfaiz.cabpilot.core.domain.Position
+import com.akfaiz.cabpilot.core.domain.ProfileRef
+import com.akfaiz.cabpilot.core.domain.TelemetrySnapshot
+import com.akfaiz.cabpilot.core.domain.VectorManifest
+import com.akfaiz.cabpilot.core.domain.VectorTiles
+import com.akfaiz.cabpilot.core.domain.Vehicle
 
 internal fun manifestFor(bytes: ByteArray): VectorManifest = VectorManifest(
     3, "blake3:test", "ets2", "europe", "base_game", null, "0.1.0", 2,

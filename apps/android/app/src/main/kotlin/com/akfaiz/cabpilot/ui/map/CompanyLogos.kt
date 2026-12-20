@@ -2,7 +2,7 @@ package com.akfaiz.cabpilot.ui.map
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import com.akfaiz.cabpilot.core.PmtilesArchive
+import com.akfaiz.cabpilot.core.data.PmtilesArchive
 import java.io.File
 
 /**

@@ -1,0 +1,244 @@
+package com.akfaiz.cabpilot.connection
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.akfaiz.cabpilot.core.domain.ActiveLink
+import com.akfaiz.cabpilot.core.domain.ConnectionManager
+import com.akfaiz.cabpilot.core.domain.ErrorCode
+import com.akfaiz.cabpilot.core.domain.Freshness
+import com.akfaiz.cabpilot.core.domain.HostPort
+import com.akfaiz.cabpilot.core.domain.LanApiFactory
+import com.akfaiz.cabpilot.core.domain.LanException
+import com.akfaiz.cabpilot.core.domain.LinkState
+import com.akfaiz.cabpilot.core.domain.LiveConnection
+import com.akfaiz.cabpilot.core.domain.PairedInfo
+import com.akfaiz.cabpilot.core.domain.PairedServer
+import com.akfaiz.cabpilot.core.domain.PairedSession
+import com.akfaiz.cabpilot.core.domain.info
+import com.akfaiz.cabpilot.core.domain.PairingLink
+import com.akfaiz.cabpilot.core.domain.RouteUpdate
+import com.akfaiz.cabpilot.core.domain.ServerEndpoint
+import com.akfaiz.cabpilot.core.domain.TelemetrySnapshot
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import com.akfaiz.cabpilot.R
+import com.akfaiz.cabpilot.ui.UiText
+import com.akfaiz.cabpilot.ui.uiText
+
+/** The user is looking at a PC they have not paired with yet. */
+data class PairingOffer(val link: PairingLink, val serverName: String)
+
+/** What the screens know of the live link: the connection itself, and why the last destination was refused. */
+data class LiveState(
+    val connection: LiveConnection = LiveConnection(),
+    /** Why the PC did not take the last destination request; cleared by the next request. */
+    val routeProblem: UiText? = null,
+) {
+    val link: LinkState get() = connection.link
+    val snapshot: TelemetrySnapshot? get() = connection.snapshot
+    val freshness: Freshness get() = connection.freshness
+
+    /** The CabPilot route the PC works out; null until the stream has sent it. */
+    val route: RouteUpdate? get() = connection.route
+
+    /** Connected to the PC and the latest data is current: the only state in which a truck may be drawn. */
+    val isFresh: Boolean get() = connection.isFresh
+}
+
+data class AppUiState(
+    val loaded: Boolean = false,
+    val paired: PairedInfo? = null,
+    val offer: PairingOffer? = null,
+    val busy: Boolean = false,
+    /** A pairing link arrived from outside the app and waits for the network permission. */
+    val hasIncomingLink: Boolean = false,
+    /** A problem to show on the pairing screens. */
+    val problem: UiText? = null,
+    val live: LiveState = LiveState(),
+)
+
+/**
+ * Pairing and the screens' view of the connection. The reconnect loop itself is [ConnectionManager]; this class
+ * turns what it reports, and what goes wrong, into state and words for the UI.
+ */
+class ConnectionViewModel(
+    private val session: PairedSession,
+    private val lan: LanApiFactory,
+    private val connections: ConnectionManager,
+    /** What this device calls itself when it asks to pair. */
+    private val deviceName: () -> String,
+) : ViewModel() {
+    private val _state = MutableStateFlow(AppUiState())
+    val state: StateFlow<AppUiState> = _state.asStateFlow()
+
+    // A link from another app holds a one-use secret: kept in memory only, never in saved state.
+    private var incomingLink: String? = null
+
+    init {
+        _state.value = AppUiState(loaded = true, paired = session.server.value?.info())
+        viewModelScope.launch {
+            connections.state.collect { live -> _state.update { it.copy(live = it.live.copy(connection = live)) } }
+        }
+    }
+
+    /**
+     * Starts or stops the live connection. The screen calls this when it knows the local network
+     * permission state, because Android 17 blocks LAN traffic without it.
+     */
+    fun setLocalNetworkAllowed(allowed: Boolean) {
+        val paired = session.server.value
+        if (allowed && paired != null) startConnection(paired) else connections.stop()
+    }
+
+    // ---- pairing ----
+
+    /** A pairing link opened from outside the app. It is looked at only after [takeIncomingLink]. */
+    fun offerIncomingLink(text: String) {
+        incomingLink = text
+        _state.update { it.copy(hasIncomingLink = true) }
+    }
+
+    fun takeIncomingLink() {
+        val text = incomingLink ?: return
+        incomingLink = null
+        _state.update { it.copy(hasIncomingLink = false) }
+        submitLink(text)
+    }
+
+    fun showProblem(text: UiText) = _state.update { it.copy(problem = text) }
+
+    /** Look at a scanned or pasted link: reach the PC with its pinned key and show who it is. */
+    fun submitLink(text: String, hostOverride: String? = null) {
+        if (_state.value.busy) return
+        val link = try {
+            PairingLink.parse(text.trim())
+        } catch (error: PairingLink.Error) {
+            _state.update { it.copy(problem = describeLinkError(error.code)) }
+            return
+        }
+        val host = hostOverride?.trim()?.takeIf { it.isNotEmpty() } ?: link.host
+        viewModelScope.launch {
+            _state.update { it.copy(busy = true, problem = null) }
+            try {
+                val info = lan.create(ServerEndpoint(host, link.port, link.pin)).serverInfo()
+                if (info.serverId != link.serverId) {
+                    fail(uiText(R.string.error_wrong_pc))
+                    return@launch
+                }
+                _state.update {
+                    it.copy(busy = false, offer = PairingOffer(link.withHost(host), info.displayName))
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                fail(describe(error))
+            }
+        }
+    }
+
+    fun cancelOffer() = _state.update { it.copy(offer = null, problem = null) }
+
+    fun confirmPairing() {
+        val offer = _state.value.offer ?: return
+        if (_state.value.busy) return
+        viewModelScope.launch {
+            _state.update { it.copy(busy = true, problem = null) }
+            try {
+                val link = offer.link
+                val endpoint = ServerEndpoint(link.host, link.port, link.pin)
+                val credential = lan.create(endpoint).pair(link.secret, deviceName())
+                val paired = PairedServer(
+                    serverId = link.serverId,
+                    displayName = offer.serverName,
+                    host = link.host,
+                    port = link.port,
+                    pin = link.pin,
+                    deviceId = credential.deviceId,
+                    token = credential.token,
+                )
+                session.pair(paired)
+                connections.reset()
+                _state.update { AppUiState(loaded = true, paired = paired.info()) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _state.update { it.copy(busy = false, offer = null, problem = describe(error)) }
+            }
+        }
+    }
+
+    /** Forget this PC on this device. The PC keeps listing the device until the administrator removes it. */
+    fun forgetServer() {
+        connections.stop()
+        session.forget()
+        connections.reset()
+        _state.value = AppUiState(loaded = true)
+    }
+
+    // ---- live connection ----
+
+    private fun startConnection(paired: PairedServer) = connections.start(
+        scope = viewModelScope,
+        paired = paired,
+        onMoved = { moved -> remember(paired, moved) },
+        onRoute = { _state.update { it.copy(live = it.live.copy(routeProblem = null)) } },
+    )
+
+    /** The PC moved and answered at [moved] with the right key: keep the new address. */
+    private fun remember(paired: PairedServer, moved: HostPort) {
+        val updated = paired.copy(host = moved.host, port = moved.port)
+        // A failed write only means we ask the network again next time; the connection is fine.
+        if (runCatching { session.moved(updated) }.isSuccess) {
+            _state.update { it.copy(paired = updated.info()) }
+        }
+    }
+
+    // ---- navigation ----
+
+    /** Lead to the world point ([x] east, [z] south, meters). The PC answers with a route on the stream. */
+    fun setDestination(x: Double, z: Double) = navigate { it.setDestination(x, z) }
+
+    /** Forget the chosen point; the job's destination leads again. */
+    fun clearDestination() = navigate { it.clearDestination() }
+
+    private fun navigate(request: suspend (ActiveLink) -> Unit) {
+        val link = connections.activeLink() ?: return
+        _state.update { it.copy(live = it.live.copy(routeProblem = null)) }
+        viewModelScope.launch {
+            try {
+                request(link)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _state.update { it.copy(live = it.live.copy(routeProblem = describe(error))) }
+            }
+        }
+    }
+
+    private fun fail(message: UiText) = _state.update { it.copy(busy = false, problem = message) }
+
+    override fun onCleared() {
+        connections.stop()
+    }
+
+    private fun describe(error: Throwable): UiText = when (error) {
+        is LanException.PinMismatch -> uiText(R.string.error_pin_mismatch)
+        is LanException.Unreachable -> uiText(R.string.error_unreachable)
+        is LanException.Api -> when (error.code) {
+            ErrorCode.PAIRING_UNAVAILABLE -> uiText(R.string.error_pairing_unavailable)
+            ErrorCode.PAIRING_REJECTED -> uiText(R.string.error_pairing_rejected)
+            ErrorCode.PAIRING_DENIED -> uiText(R.string.error_pairing_denied)
+            ErrorCode.TOO_MANY_CONNECTIONS -> uiText(R.string.error_too_many_connections)
+            else -> uiText(R.string.error_refused, error.status)
+        }
+        is LanException.Protocol -> uiText(R.string.error_protocol)
+        else -> uiText(R.string.error_generic)
+    }
+
+    private fun describeLinkError(code: String): UiText =
+        if (code == "NotAPairingLink") uiText(R.string.error_not_pairing_code) else uiText(R.string.error_damaged_code)
+}

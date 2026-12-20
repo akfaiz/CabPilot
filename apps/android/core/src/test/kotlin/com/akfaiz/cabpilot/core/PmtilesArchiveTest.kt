@@ -6,6 +6,7 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import com.akfaiz.cabpilot.core.data.PmtilesArchive
 
 /** Reads the archive the Rust writer wrote (docs/protocol/fixtures/package.pmtiles, kept current by a Rust test). */
 class PmtilesArchiveTest {

@@ -2,6 +2,14 @@ package com.akfaiz.cabpilot.core
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import com.akfaiz.cabpilot.core.domain.GameKind
+import com.akfaiz.cabpilot.core.domain.GameStatus
+import com.akfaiz.cabpilot.core.domain.LiveMarker
+import com.akfaiz.cabpilot.core.domain.Navigation
+import com.akfaiz.cabpilot.core.domain.TelemetrySnapshot
+import com.akfaiz.cabpilot.core.domain.Vehicle
+import com.akfaiz.cabpilot.core.presentation.MapNotice
+import com.akfaiz.cabpilot.core.presentation.noticeFor
 
 class MapNoticeTest {
     private val manifest = manifestFor(ByteArray(64) { it.toByte() }).copy(mapId = "blake3:one", sourceMapId = "source-one")

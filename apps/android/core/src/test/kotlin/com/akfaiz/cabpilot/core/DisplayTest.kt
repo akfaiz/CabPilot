@@ -4,6 +4,7 @@ import kotlin.math.PI
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import com.akfaiz.cabpilot.core.presentation.Display
 
 class DisplayTest {
     private fun bearing(headingRad: Double) = Display.compassBearingDegrees(headingRad)

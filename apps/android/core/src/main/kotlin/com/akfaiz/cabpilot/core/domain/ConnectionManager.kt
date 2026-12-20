@@ -1,0 +1,203 @@
+package com.akfaiz.cabpilot.core.domain
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/** What the connection to the paired PC is doing, in words the UI can show. */
+enum class LinkState { CONNECTING, CONNECTED, WAITING_TO_RETRY, NEEDS_REPAIR, IDENTITY_CHANGED }
+
+/** The live side of the link to the PC: the connection, the latest telemetry and the route the PC works out. */
+data class LiveConnection(
+    val link: LinkState = LinkState.CONNECTING,
+    val snapshot: TelemetrySnapshot? = null,
+    val freshness: Freshness = Freshness.OFFLINE,
+    /** The CabPilot route the PC works out; null until the stream has sent it. */
+    val route: RouteUpdate? = null,
+) {
+    /** Connected to the PC and the latest data is current: the only state in which a truck may be drawn. */
+    val isFresh: Boolean get() = link == LinkState.CONNECTED && freshness == Freshness.LIVE
+}
+
+/** The open connection to the PC, for the few things a device asks of it besides listening. */
+class ActiveLink internal constructor(private val api: LanApi, private val token: String) {
+    /** Lead to the world point ([x] east, [z] south, meters). The PC answers with a route on the stream. */
+    suspend fun setDestination(x: Double, z: Double) = api.setDestination(token, x, z)
+
+    /** Forget the chosen point; the job's destination leads again. */
+    suspend fun clearDestination() = api.clearDestination(token)
+}
+
+/**
+ * Keeps one paired PC connected: tries its addresses with the pinned key, listens once for the PC on the network
+ * when none answers, backs off between rounds, and stops for good when the PC no longer knows this device or
+ * answers with a different key. It owns the telemetry tracker, so freshness is decided here and nowhere else.
+ *
+ * Pure Kotlin: the Android pieces (discovery, the clock) come in through the constructor.
+ */
+class ConnectionManager(
+    private val lan: LanApiFactory,
+    private val finder: ServerFinder,
+    clockMs: () -> Long,
+    /** How long to listen for the PC's announcement when it cannot be reached. */
+    private val discoveryMs: Long = DISCOVERY_MS,
+) {
+    private val tracker = TelemetryTracker(clockMs)
+    private val _state = MutableStateFlow(LiveConnection())
+    val state: StateFlow<LiveConnection> = _state.asStateFlow()
+
+    private var connection: Job? = null
+
+    /** The connection the stream runs on. Null while not connected. */
+    private var active: ActiveLink? = null
+
+    /** The open connection, or null when there is none. */
+    fun activeLink(): ActiveLink? = active
+
+    /** How one round of connection attempts ended. */
+    private sealed interface Round {
+        /** Connected, and the connection has since ended. */
+        data object Ended : Round
+
+        /** The PC said this device is no longer paired. */
+        data object Unauthorized : Round
+
+        /** No address worked. [unreachable] is false when every answer was a different key. */
+        data class Failed(val unreachable: Boolean) : Round
+    }
+
+    /**
+     * Starts the loop in [scope] unless it is already running. [onMoved] is told the address to keep when the PC
+     * answered at a new one, and [onRoute] when the stream delivered a route.
+     */
+    fun start(scope: CoroutineScope, paired: PairedServer, onMoved: (HostPort) -> Unit, onRoute: () -> Unit) {
+        if (connection?.isActive == true) return
+        connection = scope.launch {
+            val selector = EndpointSelector(paired.serverId, HostPort(paired.host, paired.port))
+            var backoffMs = INITIAL_BACKOFF_MS
+            val ticker = launch {
+                while (true) {
+                    delay(TICK_MS)
+                    publish(null)
+                }
+            }
+            try {
+                while (true) {
+                    setLink(LinkState.CONNECTING)
+                    var round = tryAddresses(paired, selector, onMoved, onRoute) { backoffMs = INITIAL_BACKOFF_MS }
+                    if (round is Round.Failed) {
+                        // The PC may have moved. Ask the network once per round; a new address is
+                        // tried at once and saved only after it connects with the pinned key.
+                        val found = runCatching { finder.find(paired.serverId, discoveryMs) }.getOrDefault(emptyList())
+                        if (selector.offer(found)) {
+                            round = tryAddresses(paired, selector, onMoved, onRoute) { backoffMs = INITIAL_BACKOFF_MS }
+                        }
+                    }
+                    when (round) {
+                        Round.Unauthorized -> {
+                            setLink(LinkState.NEEDS_REPAIR)
+                            return@launch
+                        }
+                        // Never retry silently: every address answered with a different key, so this
+                        // is either another PC at the old address or an attack.
+                        is Round.Failed -> if (!round.unreachable) {
+                            setLink(LinkState.IDENTITY_CHANGED)
+                            return@launch
+                        }
+                        Round.Ended -> Unit
+                    }
+                    setLink(LinkState.WAITING_TO_RETRY)
+                    delay(backoffMs)
+                    backoffMs = (backoffMs * 2).coerceAtMost(MAX_BACKOFF_MS)
+                }
+            } finally {
+                ticker.cancel()
+            }
+        }
+    }
+
+    /** Stops the loop. The last state stays as it was. */
+    fun stop() {
+        connection?.cancel()
+        connection = null
+        active = null
+    }
+
+    /** Back to "never connected": a new pairing, or none, starts from nothing. */
+    fun reset() {
+        tracker.reset()
+        _state.value = LiveConnection()
+    }
+
+    /** Tries each address in turn with the pinned key. Stops at the first that connects. */
+    private suspend fun tryAddresses(
+        paired: PairedServer,
+        selector: EndpointSelector,
+        onMoved: (HostPort) -> Unit,
+        onRoute: () -> Unit,
+        onConnected: () -> Unit,
+    ): Round {
+        var sawUnreachable = false
+        var sawUnauthorized = false
+        for (address in selector.candidates()) {
+            val client = lan.create(ServerEndpoint(address.host, address.port, paired.pin))
+            try {
+                client.stream(paired.token).collect { event ->
+                    when (event) {
+                        is StreamEvent.Hello -> {
+                            active = ActiveLink(client, paired.token)
+                            _state.update { it.copy(route = null) }
+                            tracker.beginConnection()
+                            onConnected()
+                            setLink(LinkState.CONNECTED)
+                            selector.connected(address)?.let(onMoved)
+                        }
+                        is StreamEvent.Snapshot -> publish(event.snapshot)
+                        is StreamEvent.Status -> Unit // the snapshot carries the status too
+                        is StreamEvent.Route -> {
+                            _state.update { it.copy(route = event.route) }
+                            onRoute()
+                        }
+                        is StreamEvent.Bye -> Unit // the close that follows ends the collect
+                        is StreamEvent.Unknown -> Unit
+                    }
+                }
+                active = null
+                return Round.Ended
+            } catch (error: CancellationException) {
+                active = null
+                throw error
+            } catch (_: LanException.PinMismatch) {
+                // Another machine answers here. Try the other addresses before giving up.
+            } catch (error: LanException.Api) {
+                if (error.isUnauthorized) sawUnauthorized = true else sawUnreachable = true
+            } catch (_: LanException) {
+                sawUnreachable = true
+            }
+        }
+        return if (sawUnauthorized) Round.Unauthorized else Round.Failed(unreachable = sawUnreachable)
+    }
+
+    private fun setLink(link: LinkState) = _state.update { it.copy(link = link) }
+
+    private fun publish(snapshot: TelemetrySnapshot?) {
+        if (snapshot != null) tracker.accept(snapshot)
+        val freshness = tracker.freshness()
+        val latest = tracker.snapshot
+        _state.update { it.copy(snapshot = latest, freshness = freshness) }
+    }
+
+    companion object {
+        /** How long to listen for the PC's announcement when it cannot be reached. */
+        const val DISCOVERY_MS = 3_000L
+        private const val TICK_MS = 250L
+        private const val INITIAL_BACKOFF_MS = 1_000L
+        private const val MAX_BACKOFF_MS = 15_000L
+    }
+}

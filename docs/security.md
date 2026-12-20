@@ -115,7 +115,7 @@ Credential exposure rule: if a token, pairing link or private key is ever pasted
 - The [build job](map-pipeline.md#desktop-build-job) publishes the manifest last, so a half-published map is never listed. The [LAN API](protocol/lan-api-v1.md#4-endpoints) specifies download and resume responses.
 - The tablet checks free space first, checks the `ETag`, the status (200 or 206), the exact `Content-Range` and `Content-Length`, refuses bytes beyond the declared size, writes `<sha256>.pmtiles.partial`, verifies size and SHA-256, and only then renames to `<sha256>.pmtiles`. The manifest is written through a temporary file and rename.
 - Opening a saved map re-checks size and SHA-256 again; a mismatch deletes the file and reports it as damaged. The PMTiles metadata must also agree with the manifest (schema version, format, map id, source map id, profile id and name).
-- See the [offline library](android-app.md#6-offline-map-library) for storage and cleanup.
+- See the [offline library](../apps/android/README.md#6-offline-map-library) for storage and cleanup.
 
 ## 8. Plugin installer
 

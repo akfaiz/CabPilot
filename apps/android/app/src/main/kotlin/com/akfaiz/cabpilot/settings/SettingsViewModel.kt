@@ -1,0 +1,14 @@
+package com.akfaiz.cabpilot.settings
+
+import androidx.lifecycle.ViewModel
+import com.akfaiz.cabpilot.core.domain.AppSettings
+import com.akfaiz.cabpilot.core.domain.ThemeMode
+import kotlinx.coroutines.flow.StateFlow
+
+class SettingsViewModel(private val repository: SettingsRepository) : ViewModel() {
+    val settings: StateFlow<AppSettings> = repository.settings
+
+    fun setTheme(mode: ThemeMode) = repository.update { it.copy(theme = mode) }
+    fun setKeepScreenOn(on: Boolean) = repository.update { it.copy(keepScreenOn = on) }
+    fun setHeadingUp(on: Boolean) = repository.update { it.copy(headingUp = on) }
+}

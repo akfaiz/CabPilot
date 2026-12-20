@@ -7,11 +7,11 @@ import android.graphics.Path
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import com.akfaiz.cabpilot.R
-import com.akfaiz.cabpilot.UiText
-import com.akfaiz.cabpilot.core.LiveMarker
-import com.akfaiz.cabpilot.core.RouteOnMap
+import com.akfaiz.cabpilot.ui.UiText
+import com.akfaiz.cabpilot.core.domain.LiveMarker
+import com.akfaiz.cabpilot.core.presentation.RouteOnMap
 import com.akfaiz.cabpilot.ui.theme.LocalDarkTheme
-import com.akfaiz.cabpilot.uiText
+import com.akfaiz.cabpilot.ui.uiText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -29,8 +29,8 @@ import androidx.core.graphics.createBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.akfaiz.cabpilot.VectorPackage
-import com.akfaiz.cabpilot.core.VectorStyle
+import com.akfaiz.cabpilot.core.data.VectorPackage
+import com.akfaiz.cabpilot.core.presentation.VectorStyle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

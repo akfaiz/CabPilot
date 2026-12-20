@@ -31,17 +31,17 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.akfaiz.cabpilot.PairedServer
+import com.akfaiz.cabpilot.core.domain.PairedInfo
 import com.akfaiz.cabpilot.R
-import com.akfaiz.cabpilot.core.AppSettings
-import com.akfaiz.cabpilot.core.ThemeMode
+import com.akfaiz.cabpilot.core.domain.AppSettings
+import com.akfaiz.cabpilot.core.domain.ThemeMode
 import com.akfaiz.cabpilot.ui.components.Page
 import com.akfaiz.cabpilot.ui.components.ScreenHeader
 
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
-    paired: PairedServer?,
+    paired: PairedInfo?,
     version: String,
     onTheme: (ThemeMode) -> Unit,
     onKeepScreenOn: (Boolean) -> Unit,
