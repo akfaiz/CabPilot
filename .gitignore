@@ -22,6 +22,7 @@
 *.swp
 .DS_Store
 Thumbs.db
+.openidea/
 
 # Local-only data. Never commit game archives, mods, extracted maps or recordings.
 /local/
