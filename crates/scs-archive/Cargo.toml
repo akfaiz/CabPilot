@@ -1,0 +1,25 @@
+[package]
+name = "scs-archive"
+description = "Read-only access to SCS game archives (HashFS) with hard limits, for map extraction"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+flate2 = "1"
+# Reading only; no encryption or exotic methods (those entries are refused).
+zip = { version = "9.10.0", default-features = false, features = ["deflate-flate2"] }
+
+# GDeflate (compression method 3) is what HashFS version 2 uses for textures:
+# the C decoder of NVIDIA's libdeflate fork, vendored by this crate (MIT).
+gdeflate-sys = "0.4.1"
+
+[dev-dependencies]
+# Only to make test data: compresses with the same codec.
+gdeflate = "0.4.1"
+
+[lints]
+workspace = true

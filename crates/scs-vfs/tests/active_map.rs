@@ -1,0 +1,556 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use scs_vfs::active_map::{active_map, active_map_for_profile, read_log};
+use scs_vfs::{Profile, parse_profile_bytes};
+
+struct Fixture {
+    root: PathBuf,
+    game: PathBuf,
+    log: PathBuf,
+}
+
+impl Fixture {
+    fn new() -> Self {
+        let root = std::env::temp_dir().join(format!(
+            "cabpilot-active-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        fs::create_dir_all(&root).unwrap();
+        let game = root.join("steamapps/common/ETS2");
+        fs::create_dir_all(&game).unwrap();
+        for name in [
+            "base.scs",
+            "base_map.scs",
+            "def.scs",
+            "dlc_mounted.scs",
+            "dlc_unmounted.scs",
+        ] {
+            fs::write(game.join(name), b"archive fixture").unwrap();
+        }
+        fs::create_dir_all(root.join("mod")).unwrap();
+        for name in ["a.scs", "b.zip"] {
+            fs::write(root.join("mod").join(name), b"mod fixture").unwrap();
+        }
+        let log = root.join("game.log.txt");
+        Self { root, game, log }
+    }
+
+    fn text(&self, order: &[&str], session: Option<&str>) -> String {
+        let path = |p: &Path| p.to_string_lossy().replace('\\', "/");
+        let mut log = "************ : log created on : fixture\n00:00:00.300 : [ufs] Loaded pack set version 1.62.4.2\n".to_owned();
+        for name in ["base.scs", "base_map.scs", "def.scs", "dlc_mounted.scs"] {
+            log += &format!(
+                "00:00:01.000 : [fs] device {} mounted to scs pool.\n",
+                path(&self.game.join(name))
+            );
+        }
+        if let Some(session) = session {
+            log += &format!("00:00:02.000 : [CabPilot] session {session}\n");
+        }
+        log += &format!(
+            "00:00:03.000 : [mods] Active {} mods (local: {}, workshop: 0)\n",
+            order.len(),
+            order.len()
+        );
+        for id in order {
+            log += &format!(
+                "00:00:03.000 : [mods] Active local mod {id} (name: Test, version: 1, author: Test)\n"
+            );
+        }
+        for id in order {
+            let file = if *id == "b" { "b.zip" } else { "a.scs" };
+            log += &format!(
+                "00:00:04.000 : [fs] device {} mounted to mod pool.\n",
+                path(&self.root.join("mod").join(file))
+            );
+        }
+        log += "00:00:05.000 : Map '/map/europe.mbd' loading started ....\n00:00:06.000 : Map loaded\n";
+        log
+    }
+}
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.root);
+    }
+}
+
+fn recent_session() -> String {
+    // Simulate the log's publisher timestamp after all fixture files exist.
+    let ns = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos() as u64;
+    format!("{:016x}", ns + 3_000_000_000)
+}
+
+#[test]
+fn source_identity_is_independent_of_session_and_excludes_unmounted_dlc() {
+    let f = Fixture::new();
+    let session = recent_session();
+    let a = active_map(&f.text(&["a", "b"], Some(&session)), &f.log, None).unwrap();
+    assert_eq!(a.base_count, 4);
+    assert_eq!(a.archives.len(), 6);
+    assert!(
+        !a.archives
+            .iter()
+            .any(|a| a.path.ends_with("dlc_unmounted.scs"))
+    );
+    assert_eq!(a.source_id().unwrap(), a.live_source_id(&session).unwrap());
+    assert!(a.live_source_id("other").is_err());
+    let b = active_map(&f.text(&["a", "b"], None), &f.log, Some(&f.game)).unwrap();
+    assert_eq!(a.source_id().unwrap(), b.source_id().unwrap());
+    assert!(b.live_source_id(&session).is_err());
+    let before = a.source_id().unwrap();
+    fs::write(f.game.join("dlc_unmounted.scs"), b"not mounted").unwrap();
+    assert_eq!(before, a.source_id().unwrap());
+    let c = active_map(&f.text(&["b", "a"], None), &f.log, None).unwrap();
+    assert_ne!(before, c.source_id().unwrap());
+    fs::write(f.root.join("mod/a.scs"), b"changed size").unwrap();
+    assert_ne!(before, a.source_id().unwrap());
+}
+
+#[test]
+fn incomplete_or_ambiguous_load_never_has_an_identity() {
+    let f = Fixture::new();
+    let text = f.text(&["a", "b"], None);
+    for broken in [
+        text.replace("Map loaded\n", ""),
+        text.replace("Active 2 mods", "Active 3 mods"),
+        text.replace("'/map/europe.mbd'", "'/map/../europe.mbd'"),
+        text.replace("[mods] Active local mod b", "[mods] Active local mod a"),
+        format!("{text}00:00:08.000 : [mods] Active 0 mods (local: 0, workshop: 0)\n"),
+        format!("{text}00:00:08.000 : Map '/map/europe.mbd' loading started ....\n"),
+        format!("{text}00:00:08.000 : [CabPilot] session 1234567890abcdef\n"),
+        format!("{text}************ : log created on : later\n"),
+        text.replace(
+            "Map loaded",
+            "[zipfs] mod.zip: Created, requested subdirectory: dlc_x\n00:00:06.000 : Map loaded",
+        ),
+    ] {
+        assert!(
+            active_map(&broken, &f.log, None).is_err(),
+            "incomplete log accepted"
+        );
+    }
+    fs::remove_file(f.root.join("mod/b.zip")).unwrap();
+    assert!(active_map(&text, &f.log, None).is_err());
+}
+
+#[test]
+fn live_check_refuses_archive_modified_after_session_start() {
+    let f = Fixture::new();
+    let session = format!("{:016x}", 10_000_000_000u64);
+    let a = active_map(&f.text(&[], Some(&session)), &f.log, None).unwrap();
+    assert!(a.live_source_id(&session).is_err());
+    assert!(a.source_id().is_ok());
+}
+
+#[test]
+fn bounded_log_reader_requires_complete_line() {
+    let f = Fixture::new();
+    fs::write(&f.log, "partial").unwrap();
+    assert!(read_log(&f.log).is_err());
+    fs::write(&f.log, "complete\n").unwrap();
+    assert_eq!(read_log(&f.log).unwrap(), "complete\n");
+}
+
+/// `text` with the device mount of `b.zip` replaced by the game's records of a
+/// mount by subdirectory: one `[zipfs]` line per folder, then one device line
+/// per folder (the log repeats the same path and does not name the folder).
+fn with_views(f: &Fixture, text: &str, folders: &[&str], devices: usize) -> String {
+    let device = format!(
+        "00:00:04.000 : [fs] device {} mounted to mod pool.\n",
+        f.root
+            .join("mod/b.zip")
+            .to_string_lossy()
+            .replace('\\', "/")
+    );
+    assert!(text.contains(&device));
+    let mut replacement = String::new();
+    for folder in folders {
+        replacement += &format!(
+            "00:00:03.900 : [zipfs] b.zip: Created, requested subdirectory: {folder}, 21 entries (7 entries in requested subdirectory)\n"
+        );
+    }
+    for _ in 0..devices {
+        replacement += &device;
+    }
+    text.replace(&device, &replacement)
+}
+
+#[test]
+fn a_mod_mounted_by_subdirectory_has_an_identity_that_includes_the_folders() {
+    let f = Fixture::new();
+    let plain = active_map(&f.text(&["a", "b"], None), &f.log, None).unwrap();
+    let views = |folders: &[&str]| {
+        let text = with_views(&f, &f.text(&["a", "b"], None), folders, folders.len());
+        active_map(&text, &f.log, None)
+    };
+    let two = views(&["dlc_x", "dlc_y"]).unwrap();
+    // 4 base archives, a, and b once per folder; the mod is still one mod.
+    assert_eq!(two.archives.len(), 7);
+    assert_eq!(two.mod_count(), 2);
+    assert_eq!(plain.mod_count(), 2);
+    let subdirs: Vec<_> = two.archives[4..]
+        .iter()
+        .map(|a| {
+            (
+                a.path.file_name().unwrap().to_str().unwrap(),
+                a.subdir.as_deref(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        subdirs,
+        [
+            ("a.scs", None),
+            ("b.zip", Some("dlc_x")),
+            ("b.zip", Some("dlc_y"))
+        ]
+    );
+    // The folders are part of the identity: another set, or another order, is
+    // another map; the same log is the same map.
+    let id = two.source_id().unwrap();
+    assert_ne!(id, plain.source_id().unwrap());
+    assert_eq!(id, views(&["dlc_x", "dlc_y"]).unwrap().source_id().unwrap());
+    assert_ne!(id, views(&["dlc_y", "dlc_x"]).unwrap().source_id().unwrap());
+    assert_ne!(id, views(&["dlc_x"]).unwrap().source_id().unwrap());
+}
+
+#[test]
+fn the_identity_has_a_pinned_format() {
+    // Pinned so that the format cannot drift unnoticed: a change is a new version.
+    let f = Fixture::new();
+    let a = active_map(&f.text(&["a", "b"], None), &f.log, None).unwrap();
+    assert!(a.archives.iter().all(|m| m.subdir.is_none()));
+    let mut expected = blake3::Hasher::new();
+    let mut part = |b: &[u8]| {
+        expected.update(&(b.len() as u64).to_le_bytes());
+        expected.update(b);
+    };
+    part(b"cabpilot-source-map-v2");
+    part(b"ets2");
+    part(b"1.62.4.2");
+    part(b"europe");
+    part(&4_u64.to_le_bytes());
+    for m in &a.archives {
+        let meta = fs::metadata(&m.path).unwrap();
+        let ns = meta
+            .modified()
+            .unwrap()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        part(m.path.file_name().unwrap().to_str().unwrap().as_bytes());
+        part(&meta.len().to_le_bytes());
+        part(&ns.to_le_bytes());
+        part(b"");
+    }
+    part(&0_u64.to_le_bytes());
+    assert_eq!(
+        a.source_id().unwrap(),
+        format!("blake3:{}", expected.finalize().to_hex())
+    );
+}
+
+#[test]
+fn unclear_subdirectory_mounts_are_still_refused() {
+    let f = Fixture::new();
+    let text = f.text(&["a", "b"], None);
+    let b_device = format!(
+        "00:00:04.000 : [fs] device {} mounted to mod pool.\n",
+        f.root
+            .join("mod/b.zip")
+            .to_string_lossy()
+            .replace('\\', "/")
+    );
+    let announce = |folder: &str| {
+        format!(
+            "00:00:03.900 : [zipfs] b.zip: Created, requested subdirectory: {folder}, 21 entries (7 entries in requested subdirectory)\n"
+        )
+    };
+    for (what, broken) in [
+        // Two folders announced, one mounted: a view is unaccounted for.
+        ("announced but not mounted", with_views(&f, &text, &["dlc_x", "dlc_y"], 1)),
+        // Three device mounts for two announced folders.
+        ("more mounts than folders", with_views(&f, &text, &["dlc_x", "dlc_y"], 3)),
+        // The same archive twice with nothing to explain it.
+        ("repeated without folders", text.replace(&b_device, &format!("{b_device}{b_device}"))),
+        // A folder announced for an archive that is not mounted that way.
+        ("folder for another archive", text.replace(&b_device, &format!("{}{b_device}", announce("dlc_x").replace("b.zip", "a.scs")))),
+        // Folder names that could leave the folder, or are not plain names.
+        ("dot dot", with_views(&f, &text, &[".."], 1)),
+        ("path separator", with_views(&f, &text, &["a/b"], 1)),
+        ("space", with_views(&f, &text, &["a b"], 1)),
+        // The archive mounted whole and again by folder.
+        ("whole and by folder", text.replace(&b_device, &format!("{b_device}{}{b_device}", announce("dlc_x")))),
+        // A line the parser cannot read.
+        ("unreadable zipfs line", text.replace(&b_device, &format!("00:00:03.900 : [zipfs] b.zip: Created, requested subdirectory: dlc_x\n{b_device}"))),
+    ] {
+        assert!(
+            active_map(&broken, &f.log, None).is_err(),
+            "{what}: accepted"
+        );
+    }
+}
+
+/// Add an unpacked mod `dir` (a folder in the mod folder) after `a` and `b`,
+/// as the game logs a Workshop sound pack.
+fn with_folder_mod(f: &Fixture, text: &str, dir: &str) -> String {
+    let device = f
+        .root
+        .join("mod")
+        .join(dir)
+        .to_string_lossy()
+        .replace('\\', "/");
+    text.replace("Active 2 mods", "Active 3 mods")
+        .replacen(
+            "00:00:04.000 : [fs] device",
+            &format!(
+                "00:00:03.500 : [mods] Active local mod {dir} (name: Sound, version: 1, author: Test)\n00:00:04.000 : [fs] device"
+            ),
+            1,
+        )
+        .replace(
+            "00:00:05.000 : Map '",
+            &format!("00:00:04.500 : [fs] device {device} mounted to mod pool.\n00:00:05.000 : Map '"),
+        )
+}
+
+#[test]
+fn an_unpacked_mod_without_map_data_is_named_but_not_mounted() {
+    let f = Fixture::new();
+    let session = recent_session();
+    let plain = active_map(&f.text(&["a", "b"], Some(&session)), &f.log, None).unwrap();
+    fs::create_dir_all(f.root.join("mod/sounds/sound")).unwrap();
+    fs::create_dir_all(f.root.join("mod/sounds/def/vehicle")).unwrap();
+    fs::write(f.root.join("mod/sounds/manifest.sii"), b"x").unwrap();
+    let text = with_folder_mod(&f, &f.text(&["a", "b"], Some(&session)), "sounds");
+    let with = active_map(&text, &f.log, None).unwrap();
+    assert_eq!(with.archives, plain.archives, "nothing new is mounted");
+    assert_eq!(with.folder_mods.len(), 1);
+    assert_eq!(with.mod_count(), 3);
+    assert_ne!(with.source_id().unwrap(), plain.source_id().unwrap());
+    assert_eq!(
+        with.source_id().unwrap(),
+        with.live_source_id(&session).unwrap()
+    );
+    // The folder is part of the identity by name.
+    fs::rename(f.root.join("mod/sounds"), f.root.join("mod/sounds2")).unwrap();
+    let renamed = with_folder_mod(&f, &f.text(&["a", "b"], None), "sounds2");
+    let other = active_map(&renamed, &f.log, None).unwrap();
+    assert_ne!(other.source_id().unwrap(), with.source_id().unwrap());
+}
+
+#[test]
+fn an_unpacked_mod_that_carries_map_data_is_refused() {
+    for (name, data) in [
+        ("m1", "map/europe"),
+        ("m2", "def/world"),
+        ("m3", "Prefab2/x"),
+        ("m4", "DEF/World"),
+    ] {
+        let f = Fixture::new();
+        fs::create_dir_all(f.root.join("mod").join(name).join(data)).unwrap();
+        let text = with_folder_mod(&f, &f.text(&["a", "b"], None), name);
+        let error = active_map(&text, &f.log, None).unwrap_err();
+        assert!(error.contains("map data"), "{data}: {error}");
+    }
+    // A folder the log does not name, or one that is really a file, is no mod.
+    let f = Fixture::new();
+    fs::write(f.root.join("mod/notadir"), b"x").unwrap();
+    let text = with_folder_mod(&f, &f.text(&["a", "b"], None), "notadir");
+    assert!(active_map(&text, &f.log, None).is_err());
+}
+
+#[test]
+fn every_way_the_live_identity_can_fail_has_its_own_reason() {
+    use scs_vfs::active_map::{IdentityIssue, diagnose};
+    let f = Fixture::new();
+    let session = recent_session();
+    let good = f.text(&["a", "b"], Some(&session));
+    assert_eq!(diagnose(&good, &f.log, &session), None);
+
+    // No session line: a plugin that was loaded but is too old, or not loaded at all.
+    let no_session = f.text(&["a", "b"], None);
+    assert_eq!(
+        diagnose(&no_session, &f.log, &session),
+        Some(IdentityIssue::PluginMissing)
+    );
+    let old_plugin = no_session.replace(
+        "00:00:03.000 : [mods]",
+        "00:00:02.500 : loading 'cabpilot_telemetry' 'C:/game/plugins/cabpilot_telemetry.dll'\n00:00:03.000 : [mods]",
+    );
+    assert_eq!(
+        diagnose(&old_plugin, &f.log, &session),
+        Some(IdentityIssue::PluginOutdated)
+    );
+
+    assert_eq!(
+        diagnose(&good, &f.log, "0123456789abcdef"),
+        Some(IdentityIssue::OtherSession)
+    );
+    assert_eq!(
+        diagnose(&good.replace("Map loaded\n", ""), &f.log, &session),
+        Some(IdentityIssue::NoMapLoaded)
+    );
+
+    // A mod the log names that is not on disk, and one that is an unpacked map mod.
+    fs::remove_file(f.root.join("mod/a.scs")).unwrap();
+    let issue = diagnose(&good, &f.log, &session);
+    assert!(
+        matches!(&issue, Some(IdentityIssue::UnsupportedMod { name, .. }) if name == "Test"),
+        "{issue:?}"
+    );
+    fs::write(f.root.join("mod/a.scs"), b"mod fixture").unwrap();
+    fs::create_dir_all(f.root.join("mod/mapmod/map")).unwrap();
+    let text = with_folder_mod(&f, &good, "mapmod");
+    assert_eq!(
+        diagnose(&text, &f.log, &session),
+        Some(IdentityIssue::ModHasMapData {
+            name: "Sound".into()
+        })
+    );
+
+    // A file changed after the game started.
+    let early = format!("{:016x}", 100_000_000_000u64);
+    let started_long_ago = f.text(&["a", "b"], Some(&early));
+    assert_eq!(
+        diagnose(&started_long_ago, &f.log, &early),
+        Some(IdentityIssue::FilesChanged)
+    );
+}
+
+fn with_profile(text: &str, name: &str) -> String {
+    text.replace(
+        "00:00:03.000 : [mods] Active ",
+        &format!("00:00:02.500 : New profile selected: '{name}'\n00:00:03.000 : [mods] Active "),
+    )
+}
+
+#[test]
+fn the_profile_that_was_selected_when_the_mods_were_listed_owns_them() {
+    let f = Fixture::new();
+    let plain = f.text(&["a", "b"], None);
+    assert_eq!(active_map(&plain, &f.log, None).unwrap().profile, None);
+
+    let ahmad = with_profile(&plain, "Ahmad");
+    let map = active_map(&ahmad, &f.log, None).unwrap();
+    let profile = map.profile.clone().unwrap();
+    assert_eq!(
+        (profile.name.as_str(), profile.id.as_str()),
+        ("Ahmad", "41686D6164")
+    );
+    // The profile is a label: it does not change which map is meant.
+    assert_eq!(
+        map.source_id().unwrap(),
+        active_map(&plain, &f.log, None)
+            .unwrap()
+            .source_id()
+            .unwrap()
+    );
+
+    // A profile picked after the list was made belongs to a later list.
+    let later = ahmad.replace(
+        "00:00:05.000 : Map '/map",
+        "00:00:04.500 : New profile selected: 'Faiz'\n00:00:05.000 : Map '/map",
+    );
+    assert_eq!(
+        active_map(&later, &f.log, None)
+            .unwrap()
+            .profile
+            .unwrap()
+            .name,
+        "Ahmad"
+    );
+    // The latest list wins, with the profile selected before it.
+    let second = format!("{ahmad}{}", with_profile(&f.text(&["a"], None), "Faiz"));
+    assert_eq!(
+        active_map(&second, &f.log, None)
+            .unwrap()
+            .profile
+            .unwrap()
+            .name,
+        "Faiz"
+    );
+    // A name that cannot be one leaves the mods without a profile.
+    let bad = with_profile(&plain, "");
+    assert_eq!(active_map(&bad, &f.log, None).unwrap().profile, None);
+}
+
+fn profile_file(mods: &[&str]) -> scs_vfs::ProfileFile {
+    let mut text = String::from(
+        "SiiNunit\n{\nuser_profile : _nameless.1 {\n map_path: \"/map/europe.mbd\"\n profile_name: Ahmad\n",
+    );
+    text += &format!(" active_mods: {}\n", mods.len());
+    for (i, m) in mods.iter().enumerate() {
+        text += &format!(" active_mods[{i}]: \"{m}|x\"\n");
+    }
+    text += "}\n}\n";
+    parse_profile_bytes(text.as_bytes()).unwrap()
+}
+
+#[test]
+fn a_profile_files_mods_make_the_map_when_the_log_shows_other_mods() {
+    let f = Fixture::new();
+    let ahmad = Profile::from_name("Ahmad").unwrap();
+    // The last session was another profile's, with one mod; Ahmad uses two.
+    let log = f.text(&["a"], None);
+    let plan =
+        active_map_for_profile(&log, &f.log, None, &ahmad, &profile_file(&["a", "b"])).unwrap();
+    assert_eq!(plan.module, "europe");
+    assert_eq!(
+        plan.profile.as_ref().map(|p| p.id.as_str()),
+        Some("41686D6164")
+    );
+    assert_eq!((plan.base_count, plan.archives.len()), (4, 6));
+    assert!(plan.session.is_none());
+    assert!(
+        plan.live_source_id("any").is_err(),
+        "a profile plan never proves a live match"
+    );
+
+    // The same mods in the same order are the same map as the log's own plan.
+    let same = active_map(&f.text(&["a", "b"], None), &f.log, None).unwrap();
+    assert_eq!(plan.source_id().unwrap(), same.source_id().unwrap());
+    // Another order, or other mods, is another map.
+    let swapped =
+        active_map_for_profile(&log, &f.log, None, &ahmad, &profile_file(&["b", "a"])).unwrap();
+    assert_ne!(plan.source_id().unwrap(), swapped.source_id().unwrap());
+    let none = active_map_for_profile(&log, &f.log, None, &ahmad, &profile_file(&[])).unwrap();
+    assert_eq!(none.archives.len(), 4);
+}
+
+#[test]
+fn a_profile_plan_says_which_mod_cannot_be_used() {
+    let f = Fixture::new();
+    let ahmad = Profile::from_name("Ahmad").unwrap();
+    let log = f.text(&["a"], None);
+    let missing = active_map_for_profile(&log, &f.log, None, &ahmad, &profile_file(&["a", "gone"]));
+    let reason = missing.unwrap_err();
+    assert!(
+        reason.contains("gone") && reason.contains("cannot be used"),
+        "{reason}"
+    );
+    let twice = active_map_for_profile(&log, &f.log, None, &ahmad, &profile_file(&["a", "a"]));
+    assert!(twice.unwrap_err().contains("listed twice"));
+    let workshop = active_map_for_profile(
+        &log,
+        &f.log,
+        None,
+        &ahmad,
+        &profile_file(&["mod_workshop_package.0000000026A8B6D4"]),
+    );
+    assert!(
+        workshop.unwrap_err().contains("648591060"),
+        "the Workshop item is named by number"
+    );
+    // No base archives in the log, or no map in the profile, is no plan.
+    assert!(active_map_for_profile("", &f.log, None, &ahmad, &profile_file(&["a"])).is_err());
+    let mut no_map = profile_file(&["a"]);
+    no_map.map_module = None;
+    assert!(active_map_for_profile(&log, &f.log, None, &ahmad, &no_map).is_err());
+}
