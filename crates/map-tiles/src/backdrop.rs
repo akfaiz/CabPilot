@@ -1,0 +1,600 @@
+//! The picture the game draws under its map.
+//!
+//! The game's map screen has a world picture behind the roads: land in a colour,
+//! the sea in another, drawn for that map by whoever made it (the base game, a
+//! map mod, a background mod). It is the one coast a map follows whatever its
+//! shape, so a coast read from it is faithful to the game, to the islands that
+//! the game makes broader than they are and to the maps that are not Earth at all.
+//!
+//! The picture is the game's four tiles of `map0` to `map3` (8-bit, in the game's
+//! own archives) or one DDS of BC1 or BC3 blocks (`map.dds`, in a mod). Where it lies on the map is told by
+//! `def/map_data/ui_map.sui` (the game position of its center and its size) and by
+//! `def/climate.sii` (how a game meter maps to a meter of the world); that is
+//! close to exact, and is refined here against the roads, since a hand-made
+//! picture is a kilometer or so off.
+
+mod landmasses;
+
+pub use landmasses::{Landmass, road_networks};
+
+/// How far from the exact place the picture is searched for the place where the
+/// roads sit best on its land, in meters, and the step of the search.
+const SEARCH_M: f64 = 4000.0;
+const SEARCH_STEP_M: f64 = 250.0;
+/// A pond of the picture smaller than this many pixels is not a lake: it is
+/// a speck in the painting.
+const SPECK_PIXELS: usize = 64;
+/// Meters of the world to a degree on the sphere the game uses.
+const METERS_PER_DEGREE: f64 = 6_370_997.0 * std::f64::consts::PI / 180.0;
+
+/// Where the picture lies on the map, as the game's definitions give it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Placement {
+    /// The game position of the center of the picture, in meters.
+    pub center: [f64; 2],
+    /// The size of the picture on the world, in kilometers (`ui_map_size`).
+    pub size_km: [f64; 2],
+    /// Degrees of the world to a game meter, east and south
+    /// (`map_factor` of `def/climate.sii`, which gives the south one first).
+    pub degrees_per_meter: [f64; 2],
+}
+
+/// The world picture of a map.
+#[derive(Debug)]
+pub struct Backdrop {
+    source: Source,
+    width: usize,
+    height: usize,
+    placement: Placement,
+}
+
+#[derive(Debug)]
+enum Source {
+    /// Four bytes a pixel, red first.
+    Rgba(Vec<u8>),
+    /// A block-compressed DDS: where the blocks start, the bytes of a block and
+    /// where its color part lies in it.
+    Blocks {
+        file: Vec<u8>,
+        data: usize,
+        bytes: usize,
+        colour: usize,
+    },
+}
+
+/// The part of the picture under some area of the map, as land and sea.
+#[derive(Debug)]
+pub struct Window {
+    /// The pixel of the picture at the corner of the window.
+    first: [i64; 2],
+    size: [usize; 2],
+    land: Vec<bool>,
+    /// Game meters of a pixel.
+    per_pixel: [f64; 2],
+    /// The game position that is the center of the picture.
+    center: [f64; 2],
+    pixels: [f64; 2],
+    /// Where the picture is put, in game meters, over where its definitions say.
+    shift: [f64; 2],
+}
+
+/// How a window sits on the roads.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Agreement {
+    /// How far the picture was moved to sit best on the roads, in meters.
+    pub shift_m: [f64; 2],
+    /// The share of the road points that lie on land after that, between 0 and 1.
+    pub on_land: f64,
+}
+
+impl Backdrop {
+    /// The picture in `file` (a DDS of BC1 or BC3 blocks), laid on the map as
+    /// `placement` says.
+    ///
+    /// # Errors
+    /// If the file is not such a texture, or is cut short, or the placement is not
+    /// a finite one.
+    pub fn from_dds(file: Vec<u8>, placement: Placement) -> Result<Self, String> {
+        let le = |at: usize| -> Option<u32> {
+            file.get(at..at + 4)
+                .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+        };
+        if file.get(..4) != Some(b"DDS ") {
+            return Err("the picture is not a DDS file".to_owned());
+        }
+        let (height, width) = (le(12).unwrap_or(0) as usize, le(16).unwrap_or(0) as usize);
+        // The block bytes, and where the colors are in a block.
+        let (data, bytes, colour) = match file.get(84..88) {
+            Some(b"DXT1") => (128, 8, 0),
+            Some(b"DXT5") => (128, 16, 8),
+            Some(b"DX10") => match le(128) {
+                Some(71 | 72) => (148, 8, 0),
+                Some(77 | 78) => (148, 16, 8),
+                _ => return Err("the picture is not a BC1 or BC3 texture".to_owned()),
+            },
+            _ => return Err("the picture is not a BC1 or BC3 texture".to_owned()),
+        };
+        if width < 16 || height < 16 || width % 4 != 0 || height % 4 != 0 {
+            return Err(format!("the picture is {width} x {height} pixels"));
+        }
+        if file.len() < data + width * height / 16 * bytes {
+            return Err("the picture is cut short".to_owned());
+        }
+        Self::checked(
+            Source::Blocks {
+                file,
+                data,
+                bytes,
+                colour,
+            },
+            width,
+            height,
+            placement,
+        )
+    }
+
+    /// The picture as `width * height` pixels of four bytes, red first.
+    ///
+    /// # Errors
+    /// If there are not as many bytes as pixels, or the placement is not usable.
+    pub fn from_rgba(
+        width: usize,
+        height: usize,
+        rgba: Vec<u8>,
+        placement: Placement,
+    ) -> Result<Self, String> {
+        if width < 16 || height < 16 || rgba.len() != width * height * 4 {
+            return Err(format!("the picture is {width} x {height} pixels"));
+        }
+        Self::checked(Source::Rgba(rgba), width, height, placement)
+    }
+
+    fn checked(
+        source: Source,
+        width: usize,
+        height: usize,
+        placement: Placement,
+    ) -> Result<Self, String> {
+        let finite = placement
+            .center
+            .iter()
+            .chain(&placement.size_km)
+            .chain(&placement.degrees_per_meter)
+            .all(|v| v.is_finite());
+        if !finite
+            || placement.size_km.iter().any(|v| *v <= 0.0)
+            || placement.degrees_per_meter.contains(&0.0)
+        {
+            return Err("the place of the picture on the map is not usable".to_owned());
+        }
+        Ok(Self {
+            source,
+            width,
+            height,
+            placement,
+        })
+    }
+
+    /// The size of the picture in pixels.
+    #[must_use]
+    pub fn size(&self) -> (usize, usize) {
+        (self.width, self.height)
+    }
+
+    /// Game meters to a pixel of the picture, east and south.
+    fn per_pixel(&self) -> [f64; 2] {
+        let p = &self.placement;
+        [
+            p.size_km[0] * 1000.0
+                / self.width as f64
+                / (p.degrees_per_meter[1].abs() * METERS_PER_DEGREE),
+            p.size_km[1] * 1000.0
+                / self.height as f64
+                / (p.degrees_per_meter[0].abs() * METERS_PER_DEGREE),
+        ]
+    }
+
+    /// The land under the box `lo..hi` of the map (game meters), `margin` more on
+    /// every side, or `None` if that is not on the picture. What is not the color
+    /// of the sea in the corner of the picture is land.
+    #[must_use]
+    pub fn window(&self, lo: [f64; 2], hi: [f64; 2], margin: f64) -> Option<Window> {
+        let per = self.per_pixel();
+        let pixels = [self.width as f64, self.height as f64];
+        let at = |v: f64, axis: usize| {
+            pixels[axis] / 2.0 + (v - self.placement.center[axis]) / per[axis]
+        };
+        let corner = |x: f64, z: f64| {
+            (
+                (at(x, 0).floor() as i64).max(0),
+                (at(z, 1).floor() as i64).max(0),
+            )
+        };
+        let (x0, z0) = corner(lo[0] - margin, lo[1] - margin);
+        let (x1, z1) = corner(hi[0] + margin, hi[1] + margin);
+        let (x1, z1) = (
+            (x1 + 1).min(self.width as i64),
+            (z1 + 1).min(self.height as i64),
+        );
+        if x1 <= x0 + 8 || z1 <= z0 + 8 || !lo.iter().chain(&hi).all(|v| v.is_finite()) {
+            return None;
+        }
+        let (w, h) = ((x1 - x0) as usize, (z1 - z0) as usize);
+        let sea = self.pixel(0, 0);
+        let mut land = vec![false; w * h];
+        for pz in z0..z1 {
+            for px in x0..x1 {
+                let colour = self.pixel(px as usize, pz as usize);
+                let far = colour
+                    .iter()
+                    .zip(&sea)
+                    .map(|(a, b)| a.abs_diff(*b))
+                    .max()
+                    .unwrap_or(0);
+                land[(pz - z0) as usize * w + (px - x0) as usize] = far > 6;
+            }
+        }
+        let mut window = Window {
+            first: [x0, z0],
+            size: [w, h],
+            land,
+            per_pixel: per,
+            center: self.placement.center,
+            pixels,
+            shift: [0.0, 0.0],
+        };
+        window.fill_specks();
+        Some(window)
+    }
+
+    /// The color of the pixel `(x, y)`.
+    fn pixel(&self, x: usize, y: usize) -> [u8; 3] {
+        match &self.source {
+            Source::Rgba(rgba) => {
+                let at = (y * self.width + x) * 4;
+                [rgba[at], rgba[at + 1], rgba[at + 2]]
+            }
+            Source::Blocks {
+                file,
+                data,
+                bytes,
+                colour,
+            } => {
+                let block = data + ((y / 4) * (self.width / 4) + x / 4) * bytes + colour;
+                let b = &file[block..block + 8];
+                let rgb = |c: u16| {
+                    let (r, g, bl) = (
+                        u32::from(c >> 11) & 31,
+                        u32::from(c >> 5) & 63,
+                        u32::from(c) & 31,
+                    );
+                    [r * 255 / 31, g * 255 / 63, bl * 255 / 31]
+                };
+                let (c0, c1) = (
+                    u16::from_le_bytes([b[0], b[1]]),
+                    u16::from_le_bytes([b[2], b[3]]),
+                );
+                let (a, z) = (rgb(c0), rgb(c1));
+                let k = (y % 4) * 4 + x % 4;
+                let code = (u32::from_le_bytes([b[4], b[5], b[6], b[7]]) >> (2 * k)) & 3;
+                let mix = |wa: u32, wz: u32, d: u32| {
+                    [0, 1, 2].map(|i| ((a[i] * wa + z[i] * wz) / d) as u8)
+                };
+                match code {
+                    0 => a.map(|v| v as u8),
+                    1 => z.map(|v| v as u8),
+                    2 if c0 > c1 => mix(2, 1, 3),
+                    2 => mix(1, 1, 2),
+                    _ if c0 > c1 => mix(1, 2, 3),
+                    _ => [0, 0, 0],
+                }
+            }
+        }
+    }
+}
+
+impl Window {
+    /// The ground the window covers, `(low, high)` corners in game meters, with
+    /// the picture put where it was moved to.
+    #[must_use]
+    pub fn bounds(&self) -> ([f64; 2], [f64; 2]) {
+        let low = [0, 1].map(|k| {
+            self.center[k]
+                + self.shift[k]
+                + (self.first[k] as f64 - self.pixels[k] / 2.0) * self.per_pixel[k]
+        });
+        let high = [0, 1].map(|k| low[k] + self.size[k] as f64 * self.per_pixel[k]);
+        (low, high)
+    }
+
+    /// The pixel (as a fraction) under a game position.
+    fn pixel_of(&self, x: f64, z: f64) -> (f64, f64) {
+        (
+            self.pixels[0] / 2.0 + (x - self.shift[0] - self.center[0]) / self.per_pixel[0]
+                - self.first[0] as f64,
+            self.pixels[1] / 2.0 + (z - self.shift[1] - self.center[1]) / self.per_pixel[1]
+                - self.first[1] as f64,
+        )
+    }
+
+    fn is_land(&self, px: i64, pz: i64) -> Option<bool> {
+        (px >= 0 && pz >= 0 && px < self.size[0] as i64 && pz < self.size[1] as i64)
+            .then(|| self.land[pz as usize * self.size[0] + px as usize])
+    }
+
+    /// Whether the game position is on land (the picture has no land off itself).
+    #[must_use]
+    pub fn land_at(&self, x: f64, z: f64) -> bool {
+        let (px, pz) = self.pixel_of(x, z);
+        self.is_land(px.floor() as i64, pz.floor() as i64)
+            .unwrap_or(false)
+    }
+
+    /// How much land there is round a game position, between 0 and 1: the four
+    /// pixels nearest to it, by how near they are, so that the coast read at
+    /// a finer spacing than a pixel runs smooth.
+    #[must_use]
+    pub fn cover_at(&self, x: f64, z: f64) -> f32 {
+        let (px, pz) = self.pixel_of(x, z);
+        let (px, pz) = (px - 0.5, pz - 0.5);
+        let (i, j) = (px.floor(), pz.floor());
+        let (fx, fz) = ((px - i) as f32, (pz - j) as f32);
+        let at = |di: i64, dj: i64| {
+            if self.is_land(i as i64 + di, j as i64 + dj).unwrap_or(false) {
+                1.0
+            } else {
+                0.0
+            }
+        };
+        at(0, 0) * (1.0 - fx) * (1.0 - fz)
+            + at(1, 0) * fx * (1.0 - fz)
+            + at(0, 1) * (1.0 - fx) * fz
+            + at(1, 1) * fx * fz
+    }
+
+    /// Moves the picture to where the road points `points` lie most on its land,
+    /// within a few kilometers of where it is. A hand-made picture is not exactly
+    /// where its definitions say.
+    pub fn align(&mut self, points: &[[f64; 2]]) -> Agreement {
+        let step = (points.len() / 40_000).max(1);
+        let sample: Vec<[f64; 2]> = points.iter().step_by(step).copied().collect();
+        let share = |window: &mut Self, shift: [f64; 2]| {
+            window.shift = shift;
+            if sample.is_empty() {
+                return 0.0;
+            }
+            let on = sample.iter().filter(|p| window.land_at(p[0], p[1])).count();
+            on as f64 / sample.len() as f64
+        };
+        let mut best: (f64, [f64; 2]) = (share(self, [0.0, 0.0]), [0.0, 0.0]);
+        let steps = (SEARCH_M / SEARCH_STEP_M) as i64;
+        for i in -steps..=steps {
+            for j in -steps..=steps {
+                let shift = [i as f64 * SEARCH_STEP_M, j as f64 * SEARCH_STEP_M];
+                let value = share(self, shift);
+                // Prefer the smaller move when two are as good.
+                let moved = shift[0].hypot(shift[1]);
+                let held = best.1[0].hypot(best.1[1]);
+                if value > best.0 + 1e-4 || ((value - best.0).abs() <= 1e-4 && moved < held) {
+                    best = (value, shift);
+                }
+            }
+        }
+        self.shift = best.1;
+        Agreement {
+            shift_m: best.1,
+            on_land: best.0,
+        }
+    }
+
+    /// The share of the window that is land, between 0 and 1.
+    #[must_use]
+    pub fn land_share(&self) -> f64 {
+        self.land.iter().filter(|l| **l).count() as f64 / self.land.len().max(1) as f64
+    }
+
+    /// Removes the specks of the painting: ponds not joined to the sea, of fewer
+    /// than `SPECK_PIXELS` pixels, become land, and land of that size in the sea
+    /// becomes sea.
+    fn fill_specks(&mut self) {
+        let (w, h) = (self.size[0], self.size[1]);
+        let mut seen = vec![false; w * h];
+        let mut stack = Vec::new();
+        for start in 0..w * h {
+            if seen[start] {
+                continue;
+            }
+            let kind = self.land[start];
+            let mut members = vec![start];
+            seen[start] = true;
+            stack.push(start);
+            let mut touches_edge = false;
+            while let Some(k) = stack.pop() {
+                let (i, j) = (k % w, k / w);
+                touches_edge |= i == 0 || j == 0 || i + 1 == w || j + 1 == h;
+                let mut visit = |n: usize| {
+                    if !seen[n] && self.land[n] == kind {
+                        seen[n] = true;
+                        members.push(n);
+                        stack.push(n);
+                    }
+                };
+                if i > 0 {
+                    visit(k - 1);
+                }
+                if i + 1 < w {
+                    visit(k + 1);
+                }
+                if j > 0 {
+                    visit(k - w);
+                }
+                if j + 1 < h {
+                    visit(k + w);
+                }
+            }
+            if !touches_edge && members.len() < SPECK_PIXELS {
+                for k in members {
+                    self.land[k] = !kind;
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A BC1 file of `w` x `h` pixels whose land is where `land(x, z)` says: the
+    /// land is a grey, the sea is black.
+    fn picture(w: usize, h: usize, land: impl Fn(usize, usize) -> bool) -> Vec<u8> {
+        let mut file = vec![0_u8; 128];
+        file[..4].copy_from_slice(b"DDS ");
+        file[12..16].copy_from_slice(&(h as u32).to_le_bytes());
+        file[16..20].copy_from_slice(&(w as u32).to_le_bytes());
+        file[84..88].copy_from_slice(b"DXT1");
+        let grey: u16 = (10 << 11) | (20 << 5) | 10;
+        for by in 0..h / 4 {
+            for bx in 0..w / 4 {
+                // Colors: grey and black; pixels pick one of the two.
+                file.extend_from_slice(&grey.to_le_bytes());
+                file.extend_from_slice(&0_u16.to_le_bytes());
+                let mut bits = 0_u32;
+                for k in 0..16 {
+                    let (x, z) = (bx * 4 + k % 4, by * 4 + k / 4);
+                    if !land(x, z) {
+                        bits |= 1 << (2 * k);
+                    }
+                }
+                file.extend_from_slice(&bits.to_le_bytes());
+            }
+        }
+        file
+    }
+
+    fn placement() -> Placement {
+        // 400 pixels of 100 m on a side: 40 km, the center at the origin.
+        Placement {
+            center: [0.0, 0.0],
+            size_km: [40.0 * 19.0, 40.0 * 19.0],
+            degrees_per_meter: [-19.0 / METERS_PER_DEGREE, 19.0 / METERS_PER_DEGREE],
+        }
+    }
+
+    #[test]
+    fn the_window_tells_land_from_sea_where_the_definitions_put_the_picture() {
+        // Land is the east half.
+        let file = picture(400, 400, |x, _| x >= 200);
+        let backdrop = Backdrop::from_dds(file, placement()).unwrap();
+        assert_eq!(backdrop.size(), (400, 400));
+        let window = backdrop
+            .window([-5000.0, -5000.0], [5000.0, 5000.0], 1000.0)
+            .unwrap();
+        assert!(window.land_at(3000.0, 0.0));
+        assert!(!window.land_at(-3000.0, 0.0));
+        // Smooth across the coast.
+        assert!(window.cover_at(0.0, 0.0) > 0.3 && window.cover_at(0.0, 0.0) < 0.7);
+        assert!(window.cover_at(3000.0, 0.0) > 0.99);
+    }
+
+    #[test]
+    fn a_picture_a_kilometer_off_is_put_back_by_the_roads() {
+        // The land is the east half, from x = +1 km; the roads run along its inside.
+        let file = picture(400, 400, |x, _| x >= 210);
+        let backdrop = Backdrop::from_dds(file, placement()).unwrap();
+        let mut window = backdrop
+            .window([-8000.0, -8000.0], [8000.0, 8000.0], 6000.0)
+            .unwrap();
+        // Roads from the true coast (x = 0) eastwards: a picture that is right would
+        // have them on land only from x = 1000, so the picture must move by 1 km.
+        let roads: Vec<[f64; 2]> = (0..2000)
+            .map(|k| {
+                [
+                    f64::from(k % 40) * 100.0 + 50.0,
+                    f64::from(k / 40) * 100.0 - 2500.0,
+                ]
+            })
+            .collect();
+        let agreement = window.align(&roads);
+        assert!(
+            (agreement.shift_m[0] + 1000.0).abs() <= 250.0,
+            "{agreement:?}"
+        );
+        assert!(agreement.on_land > 0.95);
+    }
+
+    #[test]
+    fn specks_of_the_painting_are_not_lakes() {
+        // A pond of 3 x 3 pixels inland and a lake of 40 x 40.
+        let file = picture(400, 400, |x, z| {
+            let pond = (100..103).contains(&x) && (100..103).contains(&z);
+            let lake = (250..290).contains(&x) && (250..290).contains(&z);
+            !(pond || lake) && x >= 20
+        });
+        let backdrop = Backdrop::from_dds(file, placement()).unwrap();
+        let window = backdrop
+            .window([-15000.0, -15000.0], [15000.0, 15000.0], 0.0)
+            .unwrap();
+        assert!(window.land_at(-9850.0, -9850.0), "the pond is filled");
+        assert!(!window.land_at(7000.0, 7000.0), "the lake stays");
+    }
+
+    #[test]
+    fn a_bc3_picture_has_its_colors_after_the_alpha_block() {
+        let bc1 = picture(400, 400, |x, _| x >= 200);
+        let mut file = bc1[..128].to_vec();
+        file[84..88].copy_from_slice(b"DXT5");
+        for block in bc1[128..].chunks(8) {
+            file.extend([0xff; 8]);
+            file.extend(block);
+        }
+        let backdrop = Backdrop::from_dds(file, placement()).unwrap();
+        let window = backdrop
+            .window([-5000.0, -5000.0], [5000.0, 5000.0], 1000.0)
+            .unwrap();
+        assert!(window.land_at(3000.0, 0.0));
+        assert!(!window.land_at(-3000.0, 0.0));
+    }
+
+    #[test]
+    fn an_rgba_picture_is_land_where_it_is_not_the_color_of_its_corner() {
+        let mut rgba = Vec::new();
+        for z in 0..64 {
+            for x in 0..64 {
+                let land = (16..48).contains(&x) && (16..48).contains(&z);
+                rgba.extend(if land {
+                    [51, 51, 51, 255]
+                } else {
+                    [156, 156, 155, 255]
+                });
+            }
+        }
+        let placement = Placement {
+            center: [0.0, 0.0],
+            size_km: [64.0 * 19.0, 64.0 * 19.0],
+            degrees_per_meter: [-19.0 / METERS_PER_DEGREE, 19.0 / METERS_PER_DEGREE],
+        };
+        let backdrop = Backdrop::from_rgba(64, 64, rgba.clone(), placement).unwrap();
+        let window = backdrop
+            .window([-30_000.0, -30_000.0], [30_000.0, 30_000.0], 0.0)
+            .unwrap();
+        assert!(window.land_at(0.0, 0.0));
+        assert!(!window.land_at(-28_000.0, 0.0));
+        assert!(Backdrop::from_rgba(64, 64, rgba[..100].to_vec(), placement).is_err());
+    }
+
+    #[test]
+    fn what_is_not_a_bc1_picture_is_an_error() {
+        let bad = |file: Vec<u8>| Backdrop::from_dds(file, placement()).is_err();
+        assert!(bad(vec![0; 10]));
+        let mut file = picture(64, 64, |_, _| true);
+        file[84..88].copy_from_slice(b"DXT5");
+        assert!(bad(file));
+        let mut cut = picture(64, 64, |_, _| true);
+        cut.truncate(200);
+        assert!(bad(cut));
+        let mut bad_placement = placement();
+        bad_placement.size_km[0] = f64::NAN;
+        assert!(Backdrop::from_dds(picture(64, 64, |_, _| true), bad_placement).is_err());
+    }
+}

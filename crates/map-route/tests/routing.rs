@@ -1,0 +1,479 @@
+//! Routing on small graphs built by hand, the file format and following a route.
+
+use map_route::{
+    EdgeKind, FormatError, GraphBuilder, Guide, HEAD_BYTES, MAGIC, Route, RouteGraph, Router,
+    SnapOptions, peek_source_map_id, simplify, simplify_keeping,
+};
+
+const SPEED: f32 = 10.0;
+
+/// Adds both directions between two vertices as straight shapes.
+fn two_way(b: &mut GraphBuilder, a: u32, c: u32, pa: [f32; 2], pc: [f32; 2]) {
+    assert!(b.add_edge(a, c, vec![pa, pc], SPEED, 1.0));
+    assert!(b.add_edge(c, a, vec![pc, pa], SPEED, 1.0));
+}
+
+/// A square of side 100 m: corners 0 (0,0), 1 (100,0), 2 (100,100), 3 (0,100),
+/// two-way on three sides; the fourth side (3 to 0) runs one way, 3 to 0.
+fn square() -> RouteGraph {
+    let mut b = GraphBuilder::new();
+    let p = [[0.0, 0.0], [100.0, 0.0], [100.0, 100.0], [0.0, 100.0]];
+    let v: Vec<u32> = p.iter().map(|&q| b.add_vertex(q)).collect();
+    two_way(&mut b, v[0], v[1], p[0], p[1]);
+    two_way(&mut b, v[1], v[2], p[1], p[2]);
+    two_way(&mut b, v[2], v[3], p[2], p[3]);
+    assert!(b.add_edge(v[3], v[0], vec![p[3], p[0]], SPEED, 1.0));
+    b.finish("test-map")
+}
+
+fn at(router: &Router, p: [f32; 2]) -> map_route::Snap {
+    router
+        .snap(p, SnapOptions::anywhere(30.0))
+        .expect("on a road")
+}
+
+#[test]
+fn the_shortest_way_is_taken_and_costs_length_over_speed() {
+    let router = Router::new(square());
+    // From the middle of 0-1 to the middle of 2-3: via 1 and 2 (the other way
+    // around the square is one way the wrong way, but 0-1 start to 3 is allowed:
+    // through 0? No: 3 to 0 only runs towards 0).
+    let from = router
+        .snap(
+            [50.0, 0.0],
+            SnapOptions {
+                radius_m: 10.0,
+                heading: Some([1.0, 0.0]),
+            },
+        )
+        .unwrap();
+    let to = router.snap_all([50.0, 100.0], 10.0, 1.0);
+    let route = router.route(from, &to).expect("a route");
+    // 50 to corner 1, 100 up to corner 2, 50 along to the target.
+    assert!((route.length_m - 200.0).abs() < 0.1, "{route:?}");
+    assert!((route.time_s - 20.0).abs() < 0.1, "{route:?}");
+    assert_eq!(route.points.first(), Some(&[50.0, 0.0]));
+    assert_eq!(route.points.last(), Some(&[50.0, 100.0]));
+}
+
+#[test]
+fn a_one_way_edge_is_never_driven_backwards() {
+    let router = Router::new(square());
+    // Corner 0 to corner 3: the direct side only runs 3 to 0, so the way
+    // round through 1 and 2 (300 m) is the only one.
+    let from = at(&router, [0.0, 0.0]);
+    let from = router
+        .snap(
+            [2.0, 0.0],
+            SnapOptions {
+                radius_m: 5.0,
+                heading: Some([1.0, 0.0]),
+            },
+        )
+        .unwrap_or(from);
+    let to = router.snap_all([0.0, 98.0], 5.0, 1.0);
+    let route = router.route(from, &to).expect("a route");
+    assert!(route.length_m > 290.0, "went the wrong way: {route:?}");
+}
+
+#[test]
+fn a_destination_on_a_two_way_road_is_reached_from_either_direction() {
+    let router = Router::new(square());
+    let from = router
+        .snap(
+            [50.0, 100.0],
+            SnapOptions {
+                radius_m: 5.0,
+                heading: Some([-1.0, 0.0]),
+            },
+        )
+        .unwrap();
+    // Heading west along the top side towards (0, 100); the target is on the
+    // right side, behind: the route must turn around via the corners.
+    let to = router.snap_all([90.0, 0.0], 5.0, 1.0);
+    assert!(to.len() >= 2, "both directions of a two-way road: {to:?}");
+    let route = router.route(from, &to).expect("a route");
+    assert!(route.length_m > 0.0);
+}
+
+#[test]
+fn heading_picks_the_direction_and_rejects_the_opposite_one_way() {
+    let router = Router::new(square());
+    // On the one-way side (3 to 0, running north along x = 0; z grows south),
+    // heading south finds no road: the only road there points the other way.
+    let against = router.snap(
+        [0.0, 50.0],
+        SnapOptions {
+            radius_m: 5.0,
+            heading: Some([0.0, 1.0]),
+        },
+    );
+    assert!(against.is_none());
+    let with = router
+        .snap(
+            [0.0, 50.0],
+            SnapOptions {
+                radius_m: 5.0,
+                heading: Some([0.0, -1.0]),
+            },
+        )
+        .unwrap();
+    assert!((with.offset_m - 50.0).abs() < 0.1);
+    // Two-way road: heading selects the matching direction.
+    let east = router
+        .snap(
+            [50.0, 1.0],
+            SnapOptions {
+                radius_m: 5.0,
+                heading: Some([1.0, 0.0]),
+            },
+        )
+        .unwrap();
+    let west = router
+        .snap(
+            [50.0, 1.0],
+            SnapOptions {
+                radius_m: 5.0,
+                heading: Some([-1.0, 0.0]),
+            },
+        )
+        .unwrap();
+    assert_ne!(east.edge, west.edge);
+}
+
+#[test]
+fn the_target_ahead_on_the_same_edge_needs_no_graph() {
+    let router = Router::new(square());
+    let from = router
+        .snap(
+            [10.0, 0.0],
+            SnapOptions {
+                radius_m: 5.0,
+                heading: Some([1.0, 0.0]),
+            },
+        )
+        .unwrap();
+    let to = router.snap_all([80.0, 0.0], 5.0, 1.0);
+    let route = router.route(from, &to).unwrap();
+    assert!((route.length_m - 70.0).abs() < 0.1, "{route:?}");
+    assert!((route.time_s - 7.0).abs() < 0.1);
+}
+
+#[test]
+fn no_route_between_islands() {
+    let mut b = GraphBuilder::new();
+    let (a, c) = (b.add_vertex([0.0, 0.0]), b.add_vertex([100.0, 0.0]));
+    two_way(&mut b, a, c, [0.0, 0.0], [100.0, 0.0]);
+    let (d, e) = (b.add_vertex([0.0, 1000.0]), b.add_vertex([100.0, 1000.0]));
+    two_way(&mut b, d, e, [0.0, 1000.0], [100.0, 1000.0]);
+    let router = Router::new(b.finish("islands"));
+    let from = at(&router, [10.0, 0.0]);
+    let to = router.snap_all([10.0, 1000.0], 5.0, 1.0);
+    assert!(router.route(from, &to).is_none());
+    assert!(router.route(from, &[]).is_none());
+}
+
+#[test]
+fn a_penalty_steers_the_route_around_a_road_it_would_rather_avoid() {
+    // Two ways from 0 to 3: a short one with a penalty and a longer one without.
+    let mut b = GraphBuilder::new();
+    let p = [[0.0, 0.0], [50.0, 10.0], [50.0, -60.0], [100.0, 0.0]];
+    let v: Vec<u32> = p.iter().map(|&q| b.add_vertex(q)).collect();
+    let feeder = b.add_vertex([-50.0, 0.0]);
+    assert!(b.add_edge(feeder, v[0], vec![[-50.0, 0.0], p[0]], SPEED, 1.0));
+    assert!(b.add_edge(v[0], v[1], vec![p[0], p[1]], SPEED, 10.0));
+    assert!(b.add_edge(v[1], v[3], vec![p[1], p[3]], SPEED, 10.0));
+    assert!(b.add_edge(v[0], v[2], vec![p[0], p[2]], SPEED, 1.0));
+    assert!(b.add_edge(v[2], v[3], vec![p[2], p[3]], SPEED, 1.0));
+    let router = Router::new(b.finish("penalty"));
+    let from = router
+        .snap(
+            [-40.0, 0.0],
+            SnapOptions {
+                radius_m: 5.0,
+                heading: None,
+            },
+        )
+        .unwrap();
+    let to = router.snap_all([99.0, 0.0], 5.0, 1.0);
+    let route = router.route(from, &to).unwrap();
+    assert!(route.points.contains(&[50.0, -60.0]), "{route:?}");
+}
+
+#[test]
+fn builder_refuses_bad_edges() {
+    let mut b = GraphBuilder::new();
+    let (a, c) = (b.add_vertex([0.0, 0.0]), b.add_vertex([10.0, 0.0]));
+    assert!(!b.add_edge(a, a, vec![[0.0, 0.0], [1.0, 0.0]], SPEED, 1.0));
+    assert!(!b.add_edge(a, c, vec![[0.0, 0.0]], SPEED, 1.0));
+    assert!(!b.add_edge(a, c, vec![[0.0, 0.0], [f32::NAN, 0.0]], SPEED, 1.0));
+    assert!(!b.add_edge(a, c, vec![[0.0, 0.0], [1.0, 0.0]], 0.0, 1.0));
+    assert!(!b.add_edge(a, 9, vec![[0.0, 0.0], [1.0, 0.0]], SPEED, 1.0));
+    assert!(
+        b.add_edge(a, c, vec![[0.0, 0.0], [1.0, 0.0]], SPEED, 0.5),
+        "a penalty below 1 is raised to 1"
+    );
+    let graph = b.finish("x");
+    assert_eq!(graph.edge_count(), 1);
+    assert!(
+        (graph.edge(0).cost_s - 1.0).abs() < 1e-4,
+        "shape ends are pinned to the vertices: 10 m at 10 m/s"
+    );
+}
+
+#[test]
+fn the_file_round_trips_and_damage_is_refused() {
+    let graph = square();
+    let bytes = graph.to_bytes();
+    assert_eq!(&bytes[..8], MAGIC);
+    assert_eq!(RouteGraph::from_bytes(&bytes).unwrap(), graph);
+    // The map it belongs to can be read from the head alone.
+    assert_eq!(
+        peek_source_map_id(&bytes[..bytes.len().min(HEAD_BYTES)]).as_deref(),
+        Some("test-map")
+    );
+    assert_eq!(peek_source_map_id(b"CABROUTE"), None);
+    assert_eq!(peek_source_map_id(b"not a graph at all"), None);
+
+    assert_eq!(
+        RouteGraph::from_bytes(b"nope").unwrap_err(),
+        FormatError::NotAGraph
+    );
+    let mut other_version = bytes.clone();
+    other_version[8] = 9;
+    assert!(matches!(
+        RouteGraph::from_bytes(&other_version),
+        Err(FormatError::UnsupportedVersion(9))
+    ));
+    // Every cut-off prefix is refused, none panics.
+    for len in 0..bytes.len() {
+        assert!(
+            RouteGraph::from_bytes(&bytes[..len]).is_err(),
+            "prefix {len}"
+        );
+    }
+    // A count far beyond the bytes is refused before anything is allocated.
+    let id_len = u32::from_le_bytes(bytes[12..16].try_into().unwrap()) as usize;
+    let counts = 16 + id_len;
+    let mut huge = bytes.clone();
+    huge[counts..counts + 4].copy_from_slice(&u32::MAX.to_le_bytes());
+    assert!(RouteGraph::from_bytes(&huge).is_err());
+    // An edge naming a vertex that does not exist is refused.
+    let mut dangling = bytes.clone();
+    let edges_at = counts + 12 + graph.vertex_count() * 8;
+    dangling[edges_at + 4..edges_at + 8].copy_from_slice(&99_u32.to_le_bytes());
+    assert!(matches!(
+        RouteGraph::from_bytes(&dangling),
+        Err(FormatError::Corrupt(_))
+    ));
+}
+
+fn straight_route() -> Route {
+    Route {
+        points: vec![[0.0, 0.0], [100.0, 0.0], [100.0, 100.0]],
+        length_m: 200.0,
+        time_s: 20.0,
+        stretches: Vec::new(),
+    }
+}
+
+#[test]
+fn a_guide_counts_down_the_distance_and_time() {
+    let mut guide = Guide::new(&straight_route());
+    let start = guide.locate([0.0, 0.0]);
+    assert!((start.remaining_m - 200.0).abs() < 0.1);
+    assert!(!start.arrived);
+    let middle = guide.locate([100.0, 0.5]);
+    assert!((middle.remaining_m - 100.0).abs() < 1.0, "{middle:?}");
+    assert!((middle.remaining_s - 10.0).abs() < 0.5);
+    let near_end = guide.locate([100.0, 90.0]);
+    assert!(near_end.arrived, "{near_end:?}");
+}
+
+#[test]
+fn a_guide_notices_leaving_the_route_and_finding_it_again() {
+    let mut guide = Guide::new(&straight_route());
+    guide.locate([50.0, 0.0]);
+    let off = guide.locate([50.0, -300.0]);
+    assert!(off.off_route_m > 250.0, "{off:?}");
+    assert!(!off.arrived);
+    // Back on the road after a jump to the far end of the route.
+    let back = guide.locate([100.0, 80.0]);
+    assert!(back.off_route_m < 1.0);
+    assert!(back.remaining_m < 25.0);
+}
+
+#[test]
+fn an_empty_route_is_arrived() {
+    let mut guide = Guide::new(&Route {
+        points: vec![],
+        length_m: 0.0,
+        time_s: 0.0,
+        stretches: Vec::new(),
+    });
+    assert!(guide.locate([5.0, 5.0]).arrived);
+}
+
+#[test]
+fn a_job_destination_is_found_by_company_and_city() {
+    let mut b = GraphBuilder::new();
+    let (lyon, paris, nice) = (11, 22, 33);
+    let (tradeaux, bricks) = (100, 200);
+    b.add_place(lyon, tradeaux, [10.0, 10.0]);
+    b.add_place(paris, tradeaux, [20.0, 20.0]);
+    b.add_place(nice, bricks, [30.0, 30.0]);
+    b.add_place(lyon, 0, [1.0, 1.0]);
+    b.add_place(paris, 0, [2.0, 2.0]);
+    b.add_place(7, 0, [f32::NAN, 0.0]);
+    let g = b.finish("places");
+    assert_eq!(
+        g.places().len(),
+        5,
+        "a place that is not a position is dropped"
+    );
+    // The right depot of a company that has several.
+    assert_eq!(g.find_place(paris, tradeaux), Some([20.0, 20.0]));
+    assert_eq!(g.find_place(lyon, tradeaux), Some([10.0, 10.0]));
+    // A company with one depot is found whatever city the job names.
+    assert_eq!(g.find_place(lyon, bricks), Some([30.0, 30.0]));
+    // Several depots and none in that city: ambiguous, so fall back to the city.
+    assert_eq!(g.find_place(nice, tradeaux), None);
+    assert_eq!(g.find_place(lyon, 0), Some([1.0, 1.0]));
+    // No company the map knows, but the city: its center.
+    assert_eq!(g.find_place(paris, 999), Some([2.0, 2.0]));
+    assert_eq!(g.find_place(0, 0), None);
+    assert_eq!(g.find_place(0, 999), None);
+    // They survive the file.
+    assert_eq!(RouteGraph::from_bytes(&g.to_bytes()).unwrap(), g);
+}
+
+#[test]
+fn simplifying_keeps_the_ends_and_the_corners() {
+    let line: Vec<[f32; 2]> = (0..=10)
+        .map(|i| [i as f32 * 10.0, 0.0])
+        .chain((1..=10).map(|i| [100.0, i as f32 * 10.0]))
+        .collect();
+    let thin = simplify(&line, 0.5);
+    assert_eq!(thin, vec![[0.0, 0.0], [100.0, 0.0], [100.0, 100.0]]);
+    assert_eq!(simplify(&line[..2], 0.5), line[..2].to_vec());
+    assert!(simplify(&[], 1.0).is_empty());
+    // Within the tolerance a slight bend goes; beyond it, it stays.
+    let bent = [[0.0, 0.0], [50.0, 0.4], [100.0, 0.0]];
+    assert_eq!(simplify(&bent, 0.5).len(), 2);
+    assert_eq!(simplify(&bent, 0.2).len(), 3);
+}
+
+#[test]
+fn a_position_without_a_heading_picks_the_same_way_of_a_two_way_road_every_time() {
+    // Two ways of one road are at the same distance; which one a router picks
+    // must not depend on the order its hash map happened to use.
+    let graph = square();
+    let first = at(&Router::new(graph.clone()), [50.0, 0.0]).edge;
+    for _ in 0..40 {
+        let router = Router::new(graph.clone());
+        assert_eq!(at(&router, [50.0, 0.0]).edge, first);
+    }
+}
+
+/// A straight line of 4 vertices: road 100 m, a junction 20 m, a roundabout
+/// edge 30 m that takes exit 2, road 50 m; one way, east.
+fn with_kinds() -> RouteGraph {
+    let mut b = GraphBuilder::new();
+    let xs = [0.0, 100.0, 120.0, 150.0, 200.0];
+    let v: Vec<u32> = xs.iter().map(|&x| b.add_vertex([x, 0.0])).collect();
+    let shape = |i: usize| vec![[xs[i], 0.0], [xs[i + 1], 0.0]];
+    assert!(b.add_edge(v[0], v[1], shape(0), SPEED, 1.0));
+    assert!(b.add_edge_of(EdgeKind::Junction, 0, v[1], v[2], shape(1), SPEED, 1.0));
+    assert!(b.add_edge_of(EdgeKind::Roundabout, 2, v[2], v[3], shape(2), SPEED, 1.0));
+    assert!(b.add_edge(v[3], v[4], shape(3), SPEED, 1.0));
+    b.finish("kinds")
+}
+
+#[test]
+fn a_route_says_where_its_junctions_and_roundabouts_are() {
+    let router = Router::new(with_kinds());
+    let from = at(&router, [10.0, 0.0]);
+    let to = router.snap_all([190.0, 0.0], 30.0, 2.0);
+    let route = router.route(from, &to).expect("a route");
+    let kinds: Vec<_> = route.stretches.iter().map(|s| (s.kind, s.exit)).collect();
+    assert_eq!(kinds, [(EdgeKind::Junction, 0), (EdgeKind::Roundabout, 2)]);
+    // The route starts 10 m into the first road: the junction is 90 m along.
+    let near = |a: f32, b: f32| (a - b).abs() < 0.1;
+    assert!(
+        near(route.stretches[0].from_m, 90.0),
+        "{:?}",
+        route.stretches
+    );
+    assert!(near(route.stretches[0].to_m, 110.0));
+    assert!(near(route.stretches[1].from_m, 110.0));
+    assert!(near(route.stretches[1].to_m, 140.0));
+}
+
+#[test]
+fn a_route_over_plain_road_has_no_stretches() {
+    let router = Router::new(square());
+    let route = router
+        .route(
+            at(&router, [10.0, 0.0]),
+            &router.snap_all([100.0, 60.0], 30.0, 2.0),
+        )
+        .expect("a route");
+    assert!(route.stretches.is_empty());
+}
+
+#[test]
+fn the_kind_and_exit_of_an_edge_survive_the_file_and_an_unknown_kind_is_refused() {
+    let graph = with_kinds();
+    let bytes = graph.to_bytes();
+    let back = RouteGraph::from_bytes(&bytes).expect("reads");
+    assert_eq!(back, graph);
+    let kinds: Vec<_> = (0..back.edge_count() as u32)
+        .map(|e| (back.edge(e).kind, back.edge(e).exit))
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            (EdgeKind::Road, 0),
+            (EdgeKind::Junction, 0),
+            (EdgeKind::Roundabout, 2),
+            (EdgeKind::Road, 0)
+        ]
+    );
+    // The kind byte of the first edge, found from the end of the fixed parts.
+    let id_len = u32::from_le_bytes(bytes[12..16].try_into().unwrap()) as usize;
+    let vertices = u32::from_le_bytes(bytes[16 + id_len..20 + id_len].try_into().unwrap()) as usize;
+    let first_kind = 16 + id_len + 12 + vertices * 8 + 16;
+    let mut damaged = bytes.clone();
+    damaged[first_kind] = 99;
+    assert!(matches!(
+        RouteGraph::from_bytes(&damaged),
+        Err(FormatError::Corrupt(_))
+    ));
+    // A file of the version before kinds is refused, not misread.
+    let mut old = bytes;
+    old[8..12].copy_from_slice(&1_u32.to_le_bytes());
+    assert_eq!(
+        RouteGraph::from_bytes(&old),
+        Err(FormatError::UnsupportedVersion(1))
+    );
+}
+
+#[test]
+fn simplifying_can_keep_the_points_a_caller_names() {
+    // A nearly straight line with a tiny wobble that plain simplify drops.
+    let line: Vec<[f32; 2]> = (0..=20)
+        .map(|i| [i as f32 * 10.0, if i == 7 || i == 13 { 0.05 } else { 0.0 }])
+        .collect();
+    let plain = simplify(&line, 0.5);
+    assert_eq!(plain.len(), 2);
+    let (kept, at) = simplify_keeping(&line, 0.5, &[13, 7]);
+    assert_eq!(kept.len(), 4);
+    assert_eq!(kept[at[0]], line[13]);
+    assert_eq!(kept[at[1]], line[7]);
+    assert_eq!((at[0], at[1]), (2, 1));
+    // Ends are the ends, and an index past the end is the last point.
+    assert_eq!(kept.first(), line.first());
+    let (kept2, at2) = simplify_keeping(&line, 0.5, &[0, 99]);
+    assert_eq!(kept2.len(), 2);
+    assert_eq!(at2, [0, 1]);
+}

@@ -1,0 +1,42 @@
+//! CabPilot map tiles: the synthetic Mercator projection, the
+//! vector tile generator (simplify, clip, quantize), an MVT encoder and reader,
+//! and the PMTiles package with its manifest.
+//!
+//! Headless: nothing here knows about the game's files or about a screen. The
+//! caller supplies road lines and area outlines in game coordinates;
+//! `tools/map-build` gets them from `scs-world`.
+
+mod backdrop;
+mod contour;
+mod land;
+mod mercator;
+mod mvt;
+mod mvt_read;
+mod package;
+mod pmtiles;
+mod png;
+mod road;
+mod tile;
+mod vtiler;
+
+pub use backdrop::{Agreement, Backdrop, Landmass, Placement, Window, road_networks};
+pub use contour::{ContourBand, SECTOR_M, contour_bands};
+pub use land::{LAND_CELL_M, Land, LandField, LandSettings};
+pub use mercator::{EARTH_RADIUS_M, MercatorInfo, MercatorProjection, WORLD_SPAN_M};
+pub use mvt::{LayerBuilder, TileBuilder, TilePoint};
+pub use mvt_read::{DecodedFeature, DecodedLayer, DecodedTile, GeometryKind, decode_tile};
+pub use package::{Fingerprint, PackageError, manifest_path};
+pub use pmtiles::{
+    LayerInfo, PackageView, PmtilesPackage, PmtilesWriter, ProfileInfo, VECTOR_SCHEMA_VERSION,
+    VectorInfo, VectorManifest, VectorTileInfo,
+};
+pub use png::encode_rgba as encode_png;
+pub use road::RoadClass;
+pub use tile::{MAX_ZOOM, ProjectionError, TileId};
+pub use vtiler::{
+    Area, AreaColor, BUILDINGS_MIN_ZOOM, Building, DEFAULT_EXTENT, LAYER_BUILDINGS, LAYER_COAST,
+    LAYER_CONTOURS, LAYER_LOGOS, LAYER_PLACES, LAYER_POIS, LAYER_PREFABS, LAYER_ROADS,
+    LAYER_ROUTES, LAYER_SCHEMA_REVISION, Line, Place, Poi, Points, Polyline, Route,
+    VectorBuildError, VectorSettings, VectorTile, build_zoom, build_zoom_full,
+    build_zoom_with_areas, chain, clip_polygon, clip_polyline, simplify,
+};

@@ -1,0 +1,1168 @@
+//! The route graph of a map: which way traffic can drive.
+//!
+//! Roads are edges between their two nodes, both ways unless the road's look
+//! has lanes on one side only. A prefab (a junction, ramp or roundabout) is
+//! read through its navigation curves, the lanes the game's own traffic
+//! follows: from each node traffic can enter, the cheapest lane path to every
+//! other node it can leave through becomes one edge. That keeps turns the game
+//! forbids out of the graph, and the direction of one-way ramps right.
+//!
+//! Where two items meet at a node there is one vertex per direction, so
+//! traffic cannot turn round on the spot; where three or more meet, each pair
+//! is joined by an edge of no length, again never an item with itself. Only
+//! where a road ends in nothing can traffic turn round, at a cost of 25 s.
+
+use std::cmp::Reverse;
+use std::collections::{BinaryHeap, HashMap};
+
+use map_route::{EdgeKind, GraphBuilder, RouteGraph};
+use scs_map::{Node, NodeLanes, Placement, PrefabDescriptor, road_curve};
+use scs_world::{Library, PlacedPrefab, Sectors, place, road_polyline};
+
+use map_tiles::{RoadClass, simplify};
+
+/// Free-flow speeds in meters per second, for a road whose look, country or
+/// limit table the game files do not give (the limit of a truck is read there
+/// where it exists; these are what is left). Only their relation matters: the route time
+/// is an estimate of the game's, not a measurement.
+const MOTORWAY_MPS: f32 = 25.0;
+const EXPRESSWAY_MPS: f32 = 19.0;
+const LOCAL_MPS: f32 = 13.0;
+const JUNCTION_MPS: f32 = 15.0;
+/// Hidden roads are real roads the game's map leaves out; they are driven
+/// only when it saves a lot.
+const HIDDEN_PENALTY: f32 = 2.5;
+/// Prefabs with spawn points are depots, stations and parkings: a destination,
+/// not a way through.
+const SERVICE_PENALTY: f32 = 4.0;
+/// A ferry or train line is driven at this speed in the route's time: a crossing
+/// is taken when it saves a good part of the way round, not for a few minutes.
+const FERRY_MPS: f32 = 20.0;
+/// A terminal that sits on no node of the road network joins the nearest one
+/// within this many meters.
+const TERMINAL_SNAP_M: f64 = 250.0;
+
+/// What was read and what was left out, for the build's log.
+#[derive(Debug, Default)]
+pub struct RouteStats {
+    pub roads: usize,
+    pub one_way_roads: usize,
+    pub roads_skipped: usize,
+    pub prefabs: usize,
+    pub prefab_turns: usize,
+    /// Roads whose speed is the game's limit for trucks in their country, and those that fell back to the class speeds.
+    /// Roads left out because all their lanes are railway or tramway (counted in `roads_skipped` too).
+    pub rails_skipped: usize,
+    pub roads_with_limit: usize,
+    pub roads_without_limit: usize,
+    /// Why a road has no limit: what was missing, with how many roads.
+    pub limit_missing: std::collections::BTreeMap<&'static str, usize>,
+    /// Prefabs that are roundabouts, and how many of their turns got an exit number.
+    pub roundabouts: usize,
+    pub roundabout_turns_numbered: usize,
+    pub prefabs_without_lanes: usize,
+    pub prefabs_skipped: usize,
+    pub vertices: usize,
+    pub places: usize,
+    pub edges: usize,
+    /// One-way roads checked against the lanes of the prefab at an end, and how many agreed.
+    pub direction_checked: usize,
+    pub direction_agreed: usize,
+    /// Ferry and train lines that became edges, and terminals that are on the road network.
+    pub ferry_lines: usize,
+    pub ferry_terminals: usize,
+    /// Terminals that had to be joined to the nearest node, not their own.
+    pub ferry_terminals_snapped: usize,
+    /// Terminals joined to the road by the pier they stand on.
+    pub ferry_terminals_on_pier: usize,
+}
+
+/// Where a ferry or train line starts or ends on the road network.
+struct Terminal {
+    /// Vertices traffic arrives at the terminal's node on.
+    arrivals: Vec<u32>,
+    /// Vertices traffic leaves it from.
+    departures: Vec<u32>,
+    /// The node of the road network the terminal is joined to.
+    position: [f32; 2],
+    /// The terminal itself, where the game draws its lines from (a pier end, not on a road).
+    berth: [f64; 2],
+}
+
+/// A berth within this many meters of a pier's line stands on that pier.
+const PIER_REACH_M: f64 = 30.0;
+
+/// Where a point lies from the line between two points: the distance to the nearest point of it.
+fn distance_to_segment(p: [f64; 2], a: [f64; 2], b: [f64; 2]) -> f64 {
+    let (dx, dz) = (b[0] - a[0], b[1] - a[1]);
+    let len2 = dx * dx + dz * dz;
+    let t = if len2 < 1e-9 {
+        0.0
+    } else {
+        (((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / len2).clamp(0.0, 1.0)
+    };
+    (p[0] - (a[0] + t * dx)).hypot(p[1] - (a[1] + t * dz))
+}
+
+/// The node a berth is reached from: the pier it stands on (within [`PIER_REACH_M`] of the
+/// line between the pier's two nodes), at the end that the network reaches. With both ends
+/// reached it is the nearer one.
+fn pier_end(
+    berth: [f64; 2],
+    piers: &[([u64; 2], [[f64; 2]; 2])],
+    reached: impl Fn(u64) -> bool,
+) -> Option<u64> {
+    piers
+        .iter()
+        .filter(|(nodes, _)| nodes.iter().any(|&n| reached(n)))
+        .map(|(nodes, at)| (nodes, at, distance_to_segment(berth, at[0], at[1])))
+        .filter(|&(_, _, d)| d <= PIER_REACH_M)
+        .min_by(|a, b| a.2.total_cmp(&b.2))
+        .and_then(|(nodes, at, _)| {
+            (0..2)
+                .filter(|&i| reached(nodes[i]))
+                .min_by(|&i, &j| {
+                    let d = |k: usize| (at[k][0] - berth[0]).hypot(at[k][1] - berth[1]);
+                    d(i).total_cmp(&d(j))
+                })
+                .map(|i| nodes[i])
+        })
+}
+
+/// The line of a ferry or train between two terminals, the way the game draws it: a smooth
+/// curve from one terminal through the points between them, passing each in its direction.
+pub fn ferry_curve(from: [f64; 2], to: [f64; 2], via: &[([f64; 2], [f64; 2])]) -> Vec<[f64; 2]> {
+    let unit = |v: [f64; 2]| {
+        let length = v[0].hypot(v[1]);
+        if length < 1e-9 {
+            [0.0, 0.0]
+        } else {
+            [v[0] / length, v[1] / length]
+        }
+    };
+    let mut control: Vec<([f64; 2], [f64; 2])> = Vec::new();
+    let first = via.first().map_or(to, |v| v.0);
+    control.push((from, unit([first[0] - from[0], first[1] - from[1]])));
+    control.extend(via.iter().map(|(p, d)| (*p, unit(*d))));
+    let last = via.last().map_or(from, |v| v.0);
+    control.push((to, unit([to[0] - last[0], to[1] - last[1]])));
+    let mut points = vec![control[0].0];
+    for pair in control.windows(2) {
+        let ((p0, d0), (p1, d1)) = (pair[0], pair[1]);
+        let chord = (p1[0] - p0[0]).hypot(p1[1] - p0[1]);
+        const STEPS: usize = 16;
+        for i in 1..=STEPS {
+            let t = i as f64 / STEPS as f64;
+            let (t2, t3) = (t * t, t * t * t);
+            let (h00, h10, h01, h11) = (
+                2.0 * t3 - 3.0 * t2 + 1.0,
+                t3 - 2.0 * t2 + t,
+                -2.0 * t3 + 3.0 * t2,
+                t3 - t2,
+            );
+            points.push([
+                h00 * p0[0] + h10 * d0[0] * chord + h01 * p1[0] + h11 * d1[0] * chord,
+                h00 * p0[1] + h10 * d0[1] * chord + h01 * p1[1] + h11 * d1[1] * chord,
+            ]);
+        }
+    }
+    points
+}
+
+enum Pending {
+    Road {
+        item: u32,
+        start: u64,
+        end: u64,
+        shape: Vec<[f32; 2]>,
+        forward: bool,
+        backward: bool,
+        speed: f32,
+        penalty: f32,
+    },
+    Prefab {
+        item: u32,
+        turns: Vec<Turn>,
+    },
+}
+
+struct Turn {
+    enter: u64,
+    leave: u64,
+    shape: Vec<[f32; 2]>,
+    penalty: f32,
+    kind: EdgeKind,
+    /// For a roundabout, the exit this turn takes; 0 when not known.
+    exit: u8,
+}
+
+fn point(p: [f64; 2]) -> [f32; 2] {
+    [p[0] as f32, p[1] as f32]
+}
+
+/// Fewest points that keep a shape within this many meters of the original.
+const SHAPE_TOLERANCE_M: f64 = 0.3;
+
+fn thin(points: &[[f64; 2]]) -> Vec<[f32; 2]> {
+    simplify(points, SHAPE_TOLERANCE_M)
+        .into_iter()
+        .map(point)
+        .collect()
+}
+
+/// Which way(s) a road with this look carries traffic: `(start to end, end to start)`.
+fn directions(left: bool, right: bool) -> Option<(bool, bool)> {
+    match (left, right) {
+        (true, true) => Some((true, true)),
+        (false, true) => Some((true, false)),
+        (true, false) => Some((false, true)),
+        (false, false) => None,
+    }
+}
+
+/// Whether a truck can drive on a lane: not the lane of a railway or a tramway.
+/// A lane the game files give no speed class for counts as a road, unless its
+/// name says it is a rail.
+fn carries_trucks(library: &Library, lane: &str) -> bool {
+    library
+        .lane_classes
+        .get(lane)
+        .map_or(!lane.contains(".rail."), |class| {
+            class_rank(class).is_some()
+        })
+}
+
+/// Whether any of the lanes carries trucks.
+fn any_carries_trucks(library: &Library, lanes: &[String]) -> bool {
+    lanes.iter().any(|lane| carries_trucks(library, lane))
+}
+
+/// Which country a road is in: from the country id in the flags of its nodes,
+/// and for a road whose nodes carry none (about one in ten), the country of
+/// the nearest nodes that do.
+struct CountryMap<'a> {
+    keys: HashMap<u32, &'a str>,
+    /// The country most nodes of each square of `CELL_M` meters carry.
+    cells: HashMap<(i32, i32), u32>,
+}
+
+impl<'a> CountryMap<'a> {
+    const CELL_M: f64 = 1000.0;
+    /// How many squares out to look for a country, so a road far from any
+    /// (a mod's far corner of the map) stays without.
+    const REACH: i32 = 4;
+
+    fn new(library: &'a Library, sectors: &Sectors) -> Self {
+        let mut counts: HashMap<(i32, i32), HashMap<u32, u32>> = HashMap::new();
+        for node in sectors.nodes.values() {
+            let id = node.country();
+            if id != 0 {
+                *counts
+                    .entry(Self::cell(node.position[0], node.position[2]))
+                    .or_default()
+                    .entry(id)
+                    .or_default() += 1;
+            }
+        }
+        Self {
+            keys: library
+                .countries
+                .iter()
+                .map(|c| (c.id, c.key.as_str()))
+                .collect(),
+            cells: counts
+                .into_iter()
+                .filter_map(|(cell, ids)| {
+                    // Ties go to the lower id, so a build is the same every time.
+                    ids.into_iter()
+                        .max_by_key(|(id, n)| (*n, Reverse(*id)))
+                        .map(|(id, _)| (cell, id))
+                })
+                .collect(),
+        }
+    }
+
+    fn cell(x: f64, z: f64) -> (i32, i32) {
+        (
+            (x / Self::CELL_M).floor() as i32,
+            (z / Self::CELL_M).floor() as i32,
+        )
+    }
+
+    fn of_road(
+        &self,
+        sectors: &Sectors,
+        road: &scs_map::RoadItem,
+    ) -> Result<&'a str, &'static str> {
+        let nodes = [road.start_node, road.end_node].map(|uid| sectors.nodes.get(&uid));
+        let id = nodes
+            .iter()
+            .flatten()
+            .map(|n| n.country())
+            .find(|id| *id != 0)
+            .or_else(|| {
+                let at = nodes.iter().flatten().next()?;
+                self.nearest(at.position[0], at.position[2])
+            })
+            .ok_or("no country at the road, nor near it")?;
+        self.keys
+            .get(&id)
+            .copied()
+            .ok_or("the country id has no country definition")
+    }
+
+    /// The country of the nearest square that has one, looking ring by ring.
+    fn nearest(&self, x: f64, z: f64) -> Option<u32> {
+        let (cx, cz) = Self::cell(x, z);
+        (0..=Self::REACH).find_map(|ring| {
+            let mut best: Option<(i64, u32)> = None;
+            for dx in -ring..=ring {
+                for dz in -ring..=ring {
+                    if dx.abs().max(dz.abs()) != ring {
+                        continue;
+                    }
+                    if let Some(&id) = self.cells.get(&(cx + dx, cz + dz)) {
+                        let d = i64::from(dx * dx + dz * dz);
+                        if best.is_none_or(|(bd, bid)| (d, id) < (bd, bid)) {
+                            best = Some((d, id));
+                        }
+                    }
+                }
+            }
+            best.map(|(_, id)| id)
+        })
+    }
+}
+
+/// How fast a speed class is, to pick the fastest lane of a road.
+fn class_rank(class: &str) -> Option<u8> {
+    match class {
+        "motorway" => Some(3),
+        "expressway" => Some(2),
+        "local_road" => Some(1),
+        "slow_road" => Some(0),
+        _ => None, // rail, no vehicles: not a road a truck drives
+    }
+}
+
+/// The fastest a truck may drive on a road with this `look` in the country of
+/// the road's nodes, in m/s, from the game's own tables: the speed
+/// class of its fastest lane, the country's limit for that class. `None` when
+/// the look, the country or the table does not say; the caller then keeps the
+/// speed of the road's class. The limit inside built-up areas is not used: the
+/// map does not say where they are.
+fn truck_limit_mps(
+    library: &Library,
+    sectors: &Sectors,
+    countries: &CountryMap,
+    road: &scs_map::RoadItem,
+    look: &scs_map::RoadLook,
+) -> Result<f32, &'static str> {
+    let class = look
+        .lanes_left
+        .iter()
+        .chain(&look.lanes_right)
+        .filter_map(|lane| library.lane_classes.get(lane.as_str()))
+        .filter_map(|class| class_rank(class).map(|rank| (rank, class)))
+        .max_by_key(|(rank, _)| *rank)
+        .ok_or("no lane of the look has a known speed class")?
+        .1;
+    let key = countries.of_road(sectors, road)?;
+    let table = library
+        .truck_limits
+        .get(key)
+        .ok_or("the country has no speed limit table for trucks")?;
+    // The tables have no `slow_road`: such a road is a local road for the limit.
+    let class = if class == "slow_road" {
+        "local_road"
+    } else {
+        class.as_str()
+    };
+    let limit = table
+        .get(class)
+        .ok_or("the country's table has no limit for the class")?;
+    let kmh = [limit.limit_kmh, limit.max_kmh]
+        .into_iter()
+        .find(|v| *v > 0.0)
+        .ok_or("the limit for the class is 0")?;
+    // Never above what the A* heuristic assumes, never a crawl.
+    Ok((kmh / 3.6).clamp(2.0, map_route::FASTEST_MPS))
+}
+
+impl RouteStats {
+    fn count_limit(&mut self, limit: Result<f32, &'static str>) {
+        match limit {
+            Ok(_) => self.roads_with_limit += 1,
+            Err(why) => {
+                self.roads_without_limit += 1;
+                *self.limit_missing.entry(why).or_default() += 1;
+            }
+        }
+    }
+}
+
+pub fn build(
+    library: &Library,
+    sectors: &Sectors,
+    source_map_id: &str,
+) -> (RouteGraph, RouteStats) {
+    let mut stats = RouteStats::default();
+    let countries = CountryMap::new(library, sectors);
+    let mut pending: Vec<Pending> = Vec::new();
+    let mut at_node: HashMap<u64, Vec<u32>> = HashMap::new();
+    // Prefabs that are drawn as a road between two nodes but have no lanes: the ends of a
+    // ferry's pier. (Their nodes join the network where another item meets them.)
+    let mut piers: Vec<[u64; 2]> = Vec::new();
+    let mut next_item = 0_u32;
+    // For the direction check: the lanes a prefab node has, by world node uid.
+    let mut prefab_lanes: HashMap<u64, (bool, bool)> = HashMap::new();
+
+    for prefab in &sectors.prefabs {
+        if prefab.secret {
+            continue;
+        }
+        let Some(descriptor) = library.descriptors.get(&prefab.token) else {
+            stats.prefabs_skipped += 1;
+            continue;
+        };
+        if descriptor.curves.is_empty() {
+            // A pier: drawn as a road between two nodes, with no lanes to drive.
+            if let [a, b] = prefab.nodes[..] {
+                piers.push([a, b]);
+            }
+            if descriptor.nodes.len() >= 2 && !prefab.hidden {
+                stats.prefabs_without_lanes += 1;
+            }
+            continue;
+        }
+        let Some(world) = sectors.nodes_of(prefab, descriptor) else {
+            stats.prefabs_skipped += 1;
+            continue;
+        };
+        let Some(placement) = place(descriptor, &world, prefab.origin) else {
+            stats.prefabs_skipped += 1;
+            continue;
+        };
+        let n = descriptor.nodes.len();
+        let origin = usize::from(prefab.origin) % n;
+        // Descriptor node `d` is the item's node `(d - origin) mod n`.
+        let uid_of = |d: usize| prefab.nodes[(d + n - origin) % n];
+        for (d, lanes) in descriptor.node_lanes.iter().enumerate() {
+            prefab_lanes.insert(
+                uid_of(d),
+                (!lanes.inputs.is_empty(), !lanes.outputs.is_empty()),
+            );
+        }
+        let roundabout = library
+            .defs
+            .get(&prefab.token)
+            .is_some_and(|d| scs_map::descriptor_is_roundabout(&d.descriptor));
+        let turns = prefab_turns(descriptor, &placement, prefab, &uid_of, roundabout);
+        stats.roundabouts += usize::from(roundabout && !turns.is_empty());
+        stats.roundabout_turns_numbered += turns.iter().filter(|t| t.exit > 0).count();
+        if turns.is_empty() {
+            stats.prefabs_without_lanes += 1;
+            continue;
+        }
+        let item = next_item;
+        next_item += 1;
+        for turn in &turns {
+            for uid in [turn.enter, turn.leave] {
+                let list = at_node.entry(uid).or_default();
+                if !list.contains(&item) {
+                    list.push(item);
+                }
+            }
+        }
+        stats.prefabs += 1;
+        stats.prefab_turns += turns.len();
+        pending.push(Pending::Prefab { item, turns });
+    }
+
+    for (road, hidden, _) in &sectors.roads {
+        if road.secret || road.start_node == road.end_node {
+            continue;
+        }
+        let (forward, backward, speed) = if *hidden {
+            // The look, if there is one, still says which way; else both.
+            let (left, right) = library.looks.get(&road.look).map_or((true, true), |l| {
+                (
+                    any_carries_trucks(library, &l.lanes_left),
+                    any_carries_trucks(library, &l.lanes_right),
+                )
+            });
+            let Some((f, b)) = directions(left, right) else {
+                if library
+                    .looks
+                    .get(&road.look)
+                    .is_some_and(|l| !l.lanes_left.is_empty() || !l.lanes_right.is_empty())
+                {
+                    stats.rails_skipped += 1;
+                }
+                stats.roads_skipped += 1;
+                continue;
+            };
+            let limit = library
+                .looks
+                .get(&road.look)
+                .ok_or("the road's look is not known")
+                .and_then(|look| truck_limit_mps(library, sectors, &countries, road, look));
+            stats.count_limit(limit);
+            (f, b, limit.unwrap_or(LOCAL_MPS))
+        } else {
+            let Some(look) = library.looks.get(&road.look) else {
+                stats.roads_skipped += 1;
+                continue;
+            };
+            let Some((f, b)) = directions(
+                any_carries_trucks(library, &look.lanes_left),
+                any_carries_trucks(library, &look.lanes_right),
+            ) else {
+                if !look.lanes_left.is_empty() || !look.lanes_right.is_empty() {
+                    stats.rails_skipped += 1;
+                }
+                stats.roads_skipped += 1;
+                continue;
+            };
+            let class = RoadClass::of_lanes(
+                look.lanes_left
+                    .iter()
+                    .chain(&look.lanes_right)
+                    .map(String::as_str),
+            );
+            let limit = truck_limit_mps(library, sectors, &countries, road, look);
+            stats.count_limit(limit);
+            let speed = limit.unwrap_or(match class {
+                Some(RoadClass::Motorway) => MOTORWAY_MPS,
+                Some(RoadClass::Main) => EXPRESSWAY_MPS,
+                _ => LOCAL_MPS,
+            });
+            (f, b, speed)
+        };
+        let Some(curve) = road_polyline(&sectors.nodes, road) else {
+            stats.roads_skipped += 1;
+            continue;
+        };
+        let item = next_item;
+        next_item += 1;
+        for uid in [road.start_node, road.end_node] {
+            at_node.entry(uid).or_default().push(item);
+        }
+        stats.roads += 1;
+        if forward != backward {
+            stats.one_way_roads += 1;
+            // Check the direction against the prefabs at the ends.
+            let checks = [(road.start_node, forward), (road.end_node, !forward)];
+            for (uid, expect_leaves_prefab) in checks {
+                if let Some(&(inputs, outputs)) = prefab_lanes.get(&uid)
+                    && inputs != outputs
+                {
+                    {
+                        stats.direction_checked += 1;
+                        // Traffic enters a one-way road from a prefab that only has outputs.
+                        if outputs == expect_leaves_prefab {
+                            stats.direction_agreed += 1;
+                        }
+                    }
+                }
+            }
+        }
+        pending.push(Pending::Road {
+            item,
+            start: road.start_node,
+            end: road.end_node,
+            shape: thin(&curve),
+            forward,
+            backward,
+            speed,
+            penalty: if *hidden { HIDDEN_PENALTY } else { 1.0 },
+        });
+    }
+
+    // Vertices: one per direction through a node where two items meet.
+    let mut graph = GraphBuilder::new();
+    // (item, node) -> (vertex traffic enters the item at, vertex it leaves at)
+    let mut ports: HashMap<(u32, u64), (u32, u32)> = HashMap::new();
+    for (uid, items) in &at_node {
+        let Some(node) = sectors.nodes.get(uid) else {
+            continue;
+        };
+        let here = [node.position[0] as f32, node.position[2] as f32];
+        match items.as_slice() {
+            [x, y] => {
+                let (x_to_y, y_to_x) = (graph.add_vertex(here), graph.add_vertex(here));
+                ports.insert((*x, *uid), (y_to_x, x_to_y));
+                ports.insert((*y, *uid), (x_to_y, y_to_x));
+            }
+            // A road that ends in nothing: a truck turns round there, slowly.
+            [x] => {
+                let (enter, leave) = (graph.add_vertex(here), graph.add_vertex(here));
+                ports.insert((*x, *uid), (enter, leave));
+                graph.add_edge_of(
+                    EdgeKind::UTurn,
+                    0,
+                    leave,
+                    enter,
+                    vec![here, [here[0] + 0.1, here[1]]],
+                    0.004,
+                    1.0,
+                );
+            }
+            list => {
+                for &item in list {
+                    let (enter, leave) = (graph.add_vertex(here), graph.add_vertex(here));
+                    ports.insert((item, *uid), (enter, leave));
+                }
+                for &a in list {
+                    for &b in list {
+                        if a != b {
+                            let (_, a_leaves) = ports[&(a, *uid)];
+                            let (b_enters, _) = ports[&(b, *uid)];
+                            graph.add_edge(a_leaves, b_enters, vec![here, here], 1.0, 1.0);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    for p in pending {
+        match p {
+            Pending::Road {
+                item,
+                start,
+                end,
+                shape,
+                forward,
+                backward,
+                speed,
+                penalty,
+            } => {
+                let (Some(&(start_in, start_out)), Some(&(end_in, end_out))) =
+                    (ports.get(&(item, start)), ports.get(&(item, end)))
+                else {
+                    continue;
+                };
+                if forward {
+                    graph.add_edge(start_in, end_out, shape.clone(), speed, penalty);
+                }
+                if backward {
+                    let mut back = shape;
+                    back.reverse();
+                    graph.add_edge(end_in, start_out, back, speed, penalty);
+                }
+            }
+            Pending::Prefab { item, turns } => {
+                for turn in turns {
+                    let (Some(&(enter, _)), Some(&(_, leave))) = (
+                        ports.get(&(item, turn.enter)),
+                        ports.get(&(item, turn.leave)),
+                    ) else {
+                        continue;
+                    };
+                    graph.add_edge_of(
+                        turn.kind,
+                        turn.exit,
+                        enter,
+                        leave,
+                        turn.shape,
+                        JUNCTION_MPS,
+                        turn.penalty,
+                    );
+                }
+            }
+        }
+    }
+    // Ferry and train lines: from where traffic arrives at one terminal to where
+    // it leaves from the other. A line is listed for each way, or once for both.
+    let mut terminals: HashMap<u64, Terminal> = HashMap::new();
+    for ferry in &sectors.ferries {
+        let own = at_node.contains_key(&ferry.node).then_some(ferry.node);
+        let berth_at = sectors.nodes.get(&ferry.node).map_or(
+            [f64::from(ferry.position[0]), f64::from(ferry.position[2])],
+            |n| [n.position[0], n.position[2]],
+        );
+        // The way to the berth is the pier it stands on, if it stands on one: the end of
+        // the pier the road reaches, then along the pier.
+        let on_pier = own.is_none().then(|| {
+            let ends: Vec<([u64; 2], [[f64; 2]; 2])> = piers
+                .iter()
+                .filter_map(|&[a, b]| {
+                    let (na, nb) = (sectors.nodes.get(&a)?, sectors.nodes.get(&b)?);
+                    Some((
+                        [a, b],
+                        [
+                            [na.position[0], na.position[2]],
+                            [nb.position[0], nb.position[2]],
+                        ],
+                    ))
+                })
+                .collect();
+            pier_end(berth_at, &ends, |uid| at_node.contains_key(&uid))
+        });
+        let on_pier = on_pier.flatten();
+        let own = own.or(on_pier);
+        let node = own.or_else(|| {
+            let at = [f64::from(ferry.position[0]), f64::from(ferry.position[2])];
+            at_node
+                .keys()
+                .filter_map(|uid| sectors.nodes.get(uid).map(|n| (*uid, n)))
+                .map(|(uid, n)| (uid, (n.position[0] - at[0]).hypot(n.position[2] - at[1])))
+                .filter(|&(_, d)| d <= TERMINAL_SNAP_M)
+                .min_by(|a, b| a.1.total_cmp(&b.1))
+                .map(|(uid, _)| uid)
+        });
+        let Some(uid) = node else {
+            continue;
+        };
+        if on_pier.is_some() {
+            stats.ferry_terminals_on_pier += 1;
+        } else if own.is_none() {
+            stats.ferry_terminals_snapped += 1;
+        }
+        let Some(position) = sectors
+            .nodes
+            .get(&uid)
+            .map(|n| point([n.position[0], n.position[2]]))
+        else {
+            continue;
+        };
+        let berth = berth_at;
+        let entry = terminals.entry(ferry.port).or_insert_with(|| Terminal {
+            arrivals: Vec::new(),
+            departures: Vec::new(),
+            position,
+            berth,
+        });
+        for &item in &at_node[&uid] {
+            if let Some(&(enter, leave)) = ports.get(&(item, uid)) {
+                entry.arrivals.push(leave);
+                entry.departures.push(enter);
+            }
+        }
+    }
+    stats.ferry_terminals = terminals.len();
+    let mut lines: std::collections::BTreeSet<(u64, u64)> = std::collections::BTreeSet::new();
+    for c in &library.ferry_connections {
+        lines.insert((c.from, c.to));
+    }
+    let listed = lines.clone();
+    for &(from, to) in &listed {
+        lines.insert((to, from));
+    }
+    for (from, to) in lines {
+        let (Some(a), Some(b)) = (terminals.get(&from), terminals.get(&to)) else {
+            continue;
+        };
+        // The way the game draws it, if it has one for this direction or the other (then
+        // walked backwards), from the terminals' berths; the road is joined at both ends.
+        let own = library
+            .ferry_connections
+            .iter()
+            .find(|c| (c.from, c.to) == (from, to));
+        let curve = match own {
+            Some(c) => ferry_curve(a.berth, b.berth, &c.via),
+            None => {
+                let other = library
+                    .ferry_connections
+                    .iter()
+                    .find(|c| (c.from, c.to) == (to, from));
+                let mut curve = ferry_curve(b.berth, a.berth, other.map_or(&[][..], |c| &c.via));
+                curve.reverse();
+                curve
+            }
+        };
+        let mut shape = vec![a.position];
+        shape.extend(curve.into_iter().map(point));
+        shape.push(b.position);
+        let mut added = false;
+        for &arrive in &a.arrivals {
+            for &depart in &b.departures {
+                added |= graph.add_edge_of(
+                    EdgeKind::Line,
+                    0,
+                    arrive,
+                    depart,
+                    shape.clone(),
+                    FERRY_MPS,
+                    1.0,
+                );
+            }
+        }
+        stats.ferry_lines += usize::from(added);
+    }
+    for company in &sectors.companies {
+        graph.add_place(
+            company.city,
+            company.token,
+            [company.position[0], company.position[2]],
+        );
+        stats.places += 1;
+    }
+    for city in &sectors.cities {
+        graph.add_place(city.token, 0, [city.position[0], city.position[2]]);
+        stats.places += 1;
+    }
+    stats.vertices = graph.vertex_count();
+    stats.edges = graph.edge_count();
+    (graph.finish(source_map_id), stats)
+}
+
+/// One edge per ordered pair of the prefab's nodes that traffic can drive
+/// between: enter at one, leave at the other, along the cheapest chain of
+/// navigation curves. The pair may be one node twice: a yard with one gate has
+/// lanes that lead in and lanes that lead out, and that is its way to turn round.
+fn prefab_turns(
+    descriptor: &PrefabDescriptor,
+    placement: &Placement,
+    prefab: &PlacedPrefab,
+    uid_of: &impl Fn(usize) -> u64,
+    roundabout: bool,
+) -> Vec<Turn> {
+    let curves = &descriptor.curves;
+    let penalty = if prefab.hidden {
+        HIDDEN_PENALTY
+    } else if descriptor.spawn_points.is_empty() {
+        1.0
+    } else {
+        SERVICE_PENALTY
+    };
+    let mut turns: Vec<Turn> = Vec::new();
+    for (k, from) in descriptor.node_lanes.iter().enumerate() {
+        if from.inputs.is_empty() {
+            continue;
+        }
+        let (dist, via) = shortest(curves.iter().map(|c| c.length).collect(), curves, from);
+        for (j, to) in descriptor.node_lanes.iter().enumerate() {
+            // The cheapest of the lanes that end at node j.
+            let Some(&end) = to
+                .outputs
+                .iter()
+                .filter(|&&c| dist[c as usize].is_finite())
+                .min_by(|&&a, &&b| dist[a as usize].total_cmp(&dist[b as usize]))
+            else {
+                continue;
+            };
+            // Walk back along the chain of curves.
+            let mut chain = vec![end as usize];
+            while let Some(prev) = via[*chain.last().expect("not empty")] {
+                chain.push(prev);
+            }
+            chain.reverse();
+            turns.push(Turn {
+                enter: uid_of(k),
+                leave: uid_of(j),
+                shape: chain_shape(descriptor, placement, &chain),
+                penalty,
+                kind: if roundabout {
+                    EdgeKind::Roundabout
+                } else {
+                    EdgeKind::Junction
+                },
+                exit: 0,
+            });
+        }
+    }
+    if roundabout {
+        number_exits(&mut turns);
+    }
+    turns
+}
+
+/// Gives each turn of a roundabout the number of the exit it takes: 1 is the
+/// first exit after the entry, going the way traffic circulates. The nodes sit
+/// where their turns start or end; they are put in order by their angle round
+/// the middle of them, and the way round is the way the turns sweep (so it is
+/// the same in left-hand traffic without being told). A turn that leaves where
+/// it entered (turning round) stays 0.
+fn number_exits(turns: &mut [Turn]) {
+    let mut at: HashMap<u64, [f32; 2]> = HashMap::new();
+    for t in turns.iter() {
+        if let (Some(&a), Some(&b)) = (t.shape.first(), t.shape.last()) {
+            at.entry(t.enter).or_insert(a);
+            at.entry(t.leave).or_insert(b);
+        }
+    }
+    if at.len() < 3 {
+        return;
+    }
+    let count = at.len() as f32;
+    let middle = [
+        at.values().map(|p| p[0]).sum::<f32>() / count,
+        at.values().map(|p| p[1]).sum::<f32>() / count,
+    ];
+    let angle = |p: [f32; 2]| (p[1] - middle[1]).atan2(p[0] - middle[0]);
+    let tau = std::f32::consts::TAU;
+    let wrap = |a: f32| {
+        let a = a.rem_euclid(tau);
+        if a > tau / 2.0 { a - tau } else { a }
+    };
+    let sweep: f32 = turns
+        .iter()
+        .filter(|t| t.enter != t.leave)
+        .flat_map(|t| t.shape.windows(2))
+        .map(|w| wrap(angle(w[1]) - angle(w[0])))
+        .sum();
+    if sweep == 0.0 {
+        return;
+    }
+    let way = sweep.signum();
+    let mut exits: Vec<u64> = turns.iter().map(|t| t.leave).collect();
+    exits.sort_unstable();
+    exits.dedup();
+    // How far round from `from` to `to`, in the direction of traffic, in (0, tau).
+    let ahead = |from: u64, to: u64| (way * (angle(at[&to]) - angle(at[&from]))).rem_euclid(tau);
+    for t in turns.iter_mut().filter(|t| t.enter != t.leave) {
+        let target = ahead(t.enter, t.leave);
+        let before = exits
+            .iter()
+            .filter(|&&e| e != t.enter && ahead(t.enter, e) < target)
+            .count();
+        t.exit = (before + 1).min(255) as u8;
+    }
+}
+
+/// Cheapest cost to the end of each curve, starting at any curve in
+/// `from.inputs`, and the curve before it on that path.
+fn shortest(
+    lengths: Vec<f32>,
+    curves: &[scs_map::NavCurve],
+    from: &NodeLanes,
+) -> (Vec<f32>, Vec<Option<usize>>) {
+    let n = curves.len();
+    let mut dist = vec![f32::INFINITY; n];
+    let mut via: Vec<Option<usize>> = vec![None; n];
+    let mut heap = BinaryHeap::new();
+    // Non-negative floats order like their bits.
+    let key = |d: f32| Reverse(d.to_bits());
+    for &c in &from.inputs {
+        let c = c as usize;
+        dist[c] = lengths[c];
+        heap.push((key(dist[c]), c));
+    }
+    while let Some((Reverse(bits), c)) = heap.pop() {
+        if f32::from_bits(bits) > dist[c] {
+            continue;
+        }
+        for &next in &curves[c].next {
+            let next = next as usize;
+            let d = dist[c] + lengths[next];
+            if d < dist[next] {
+                dist[next] = d;
+                via[next] = Some(c);
+                heap.push((key(d), next));
+            }
+        }
+    }
+    (dist, via)
+}
+
+/// The world points of a chain of curves, each drawn as a small Hermite curve.
+fn chain_shape(
+    descriptor: &PrefabDescriptor,
+    placement: &Placement,
+    chain: &[usize],
+) -> Vec<[f32; 2]> {
+    let node = |position: [f32; 2], rotation: [f32; 4]| Node {
+        uid: 0,
+        position: [f64::from(position[0]), 0.0, f64::from(position[1])],
+        rotation,
+        flags: 0,
+    };
+    let mut shape: Vec<[f64; 2]> = Vec::new();
+    for &c in chain {
+        let curve = &descriptor.curves[c];
+        let segments = if curve.length > 12.0 { 6 } else { 2 };
+        let points = road_curve(
+            &node(curve.start, curve.start_rotation),
+            &node(curve.end, curve.end_rotation),
+            segments,
+        );
+        for p in points {
+            let world = placement.apply([p[0] as f32, p[1] as f32]);
+            if shape.last() != Some(&world) {
+                shape.push(world);
+            }
+        }
+    }
+    thin(&shape)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ferry_curve, pier_end};
+
+    #[test]
+    fn a_ferry_curve_runs_from_berth_to_berth_through_the_points_between() {
+        let via = [([1000.0, 500.0], [1.0, 0.0])];
+        let curve = ferry_curve([0.0, 0.0], [2000.0, 0.0], &via);
+        assert_eq!(curve.first(), Some(&[0.0, 0.0]));
+        let end = curve.last().unwrap();
+        assert!((end[0] - 2000.0).abs() < 1e-9 && end[1].abs() < 1e-9);
+        // It goes through the point between (the end of the first stretch)...
+        assert!(
+            curve
+                .iter()
+                .any(|p| (p[0] - 1000.0).hypot(p[1] - 500.0) < 1e-6)
+        );
+        // ...so it is no straight line from end to end.
+        assert!(curve.iter().any(|p| p[1] > 300.0));
+    }
+
+    #[test]
+    fn without_points_between_a_ferry_curve_is_straight() {
+        let curve = ferry_curve([0.0, 0.0], [900.0, 400.0], &[]);
+        for p in &curve {
+            // On the line from (0, 0) to (900, 400).
+            assert!((p[1] * 900.0 - p[0] * 400.0).abs() < 1e-6, "{p:?}");
+        }
+    }
+
+    #[test]
+    fn a_berth_on_a_pier_is_reached_from_the_end_of_the_pier_the_road_meets() {
+        // A pier from (0, 0) to (0, 150); the berth is on it near the far end.
+        let pier = ([1, 2], [[0.0, 0.0], [0.0, 150.0]]);
+        let elsewhere = ([3, 4], [[500.0, 0.0], [500.0, 150.0]]);
+        let piers = [elsewhere, pier];
+        // Only the near end (1) has a road: the way is by it, along the pier.
+        assert_eq!(pier_end([4.0, 110.0], &piers, |n| n == 1), Some(1));
+        // Only the far end (2) has one.
+        assert_eq!(pier_end([4.0, 110.0], &piers, |n| n == 2), Some(2));
+        // Both: the end nearer the berth.
+        assert_eq!(pier_end([4.0, 110.0], &piers, |_| true), Some(2));
+        // No road at either end, or a berth that is not on the pier: not a pier berth.
+        assert_eq!(pier_end([4.0, 110.0], &piers, |_| false), None);
+        assert_eq!(pier_end([100.0, 110.0], &piers, |n| n == 1), None);
+    }
+}
+
+#[cfg(test)]
+mod roundabout_tests {
+    use super::*;
+
+    /// A four-arm roundabout of radius 20 m: arms at 0, 90, 180 and 270
+    /// degrees, a turn from every arm to every other going round the island by
+    /// `way` (+1 or -1 along the angle).
+    fn island(way: f32) -> Vec<Turn> {
+        let on = |deg: f32| {
+            let a = deg.to_radians();
+            [20.0 * a.cos(), 20.0 * a.sin()]
+        };
+        let mut turns = Vec::new();
+        for enter in 0..4_u64 {
+            for leave in 0..4_u64 {
+                let mut shape = vec![on(enter as f32 * 90.0)];
+                if enter != leave {
+                    // Round the island in steps of 10 degrees until the leaving arm.
+                    let steps =
+                        (((leave as f32 - enter as f32) * way).rem_euclid(4.0) * 9.0) as i32;
+                    for i in 1..=steps {
+                        shape.push(on(enter as f32 * 90.0 + way * 10.0 * i as f32));
+                    }
+                } else {
+                    shape.push(on(enter as f32 * 90.0));
+                }
+                turns.push(Turn {
+                    enter,
+                    leave,
+                    shape,
+                    penalty: 1.0,
+                    kind: EdgeKind::Roundabout,
+                    exit: 0,
+                });
+            }
+        }
+        turns
+    }
+
+    fn exit(turns: &[Turn], enter: u64, leave: u64) -> u8 {
+        turns
+            .iter()
+            .find(|t| t.enter == enter && t.leave == leave)
+            .expect("a turn")
+            .exit
+    }
+
+    #[test]
+    fn exits_are_counted_from_the_entry_in_the_way_traffic_goes_round() {
+        for way in [1.0_f32, -1.0] {
+            let mut turns = island(way);
+            number_exits(&mut turns);
+            // Entering at arm 0, the next arm the way round is the first exit.
+            let next = |k: u64| ((0.0 + k as f32 * way).rem_euclid(4.0)) as u64;
+            assert_eq!(exit(&turns, 0, next(1)), 1, "way {way}");
+            assert_eq!(exit(&turns, 0, next(2)), 2, "way {way}");
+            assert_eq!(exit(&turns, 0, next(3)), 3, "way {way}");
+            // The same from another entry.
+            assert_eq!(exit(&turns, 2, (2 + (way as i32)).rem_euclid(4) as u64), 1);
+            // Turning round at the entry is no exit.
+            assert_eq!(exit(&turns, 1, 1), 0);
+        }
+    }
+
+    #[test]
+    fn an_arm_nobody_leaves_by_is_not_counted_as_an_exit() {
+        // Arm 1 only enters: take away every turn that leaves by it.
+        let mut turns = island(1.0);
+        turns.retain(|t| t.leave != 1);
+        number_exits(&mut turns);
+        // From arm 0 the way round is 1, 2, 3: with 1 gone, arm 2 is the first exit.
+        assert_eq!(exit(&turns, 0, 2), 1);
+        assert_eq!(exit(&turns, 0, 3), 2);
+    }
+
+    #[test]
+    fn a_roundabout_with_too_few_arms_is_left_unnumbered() {
+        let mut turns = island(1.0);
+        turns.retain(|t| t.enter < 2 && t.leave < 2);
+        number_exits(&mut turns);
+        assert!(turns.iter().all(|t| t.exit == 0));
+    }
+}
+
+#[cfg(test)]
+mod speed_tests {
+    use super::*;
+
+    fn map(cells: &[((i32, i32), u32)]) -> CountryMap<'static> {
+        CountryMap {
+            keys: HashMap::from([(5, "germany"), (4, "france")]),
+            cells: cells.iter().copied().collect(),
+        }
+    }
+
+    #[test]
+    fn rail_and_tram_classes_are_no_road_for_a_truck() {
+        assert_eq!(class_rank("motorway"), Some(3));
+        assert!(class_rank("expressway") > class_rank("local_road"));
+        assert!(class_rank("local_road") > class_rank("slow_road"));
+        for class in ["rail_train", "rail_tram", "rail_train_high_speed", ""] {
+            assert_eq!(class_rank(class), None, "{class}");
+        }
+    }
+
+    #[test]
+    fn a_road_without_a_country_takes_the_nearest_one() {
+        let countries = map(&[((0, 0), 5), ((3, 0), 4)]);
+        // In its own square, then the next one over, then the nearer of two.
+        assert_eq!(countries.nearest(500.0, 500.0), Some(5));
+        assert_eq!(countries.nearest(1500.0, 500.0), Some(5));
+        assert_eq!(countries.nearest(2500.0, 500.0), Some(4));
+        // Negative coordinates fall in negative squares.
+        assert_eq!(countries.nearest(-500.0, -500.0), Some(5));
+    }
+
+    #[test]
+    fn a_road_far_from_any_country_stays_without() {
+        let countries = map(&[((0, 0), 5)]);
+        assert_eq!(countries.nearest(50_000.0, 0.0), None);
+    }
+
+    #[test]
+    fn equally_near_squares_choose_the_lower_id_every_time() {
+        let countries = map(&[((-1, 0), 5), ((1, 0), 4)]);
+        for _ in 0..20 {
+            assert_eq!(countries.nearest(500.0, 500.0), Some(4));
+        }
+    }
+}

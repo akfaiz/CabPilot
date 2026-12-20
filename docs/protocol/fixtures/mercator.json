@@ -1,0 +1,20 @@
+{
+  "description": "cabpilot-mercator-v1 cases for docs/protocol/map-package-v2.md, computed by an independent Python implementation of the formulas in that document (not by the Rust code). Rust (crates/map-tiles) and, later, Kotlin tests read this same file. x is east, z south, meters; Web Mercator XYZ tiles at zoom 6 and 14 (tileY counts from the north); bounds are half-open; a point outside the extent is inside=false and has no longitude, latitude or tile (never clamped).",
+  "projection": {"type": "cabpilot-mercator-v1", "originX": -3000.0, "originZ": -1000.0, "span": 4096.0, "earthRadiusM": 6378137.0},
+  "tolerance": {"lonLatDegrees": 1e-09, "tileFraction": 1e-06, "gameMeters": 1e-06},
+  "cases": [
+    {"name": "centre of the extent is longitude 0, latitude 0", "x": -952.0, "z": 1048.0, "inside": true, "lon": 0.0, "lat": 0.0, "tiles": [{"zoom": 6, "tileX": 32, "tileY": 32, "fx": 32.0, "fy": 32.0}, {"zoom": 14, "tileX": 8192, "tileY": 8192, "fx": 8192.0, "fy": 8192.0}]},
+    {"name": "top-left corner belongs to the extent", "x": -3000.0, "z": -1000.0, "inside": true, "lon": -0.0183974970187678, "lat": 0.01839749670262804, "tiles": [{"zoom": 6, "tileX": 31, "tileY": 31, "fx": 31.996729333863332, "fy": 31.996729333863332}, {"zoom": 14, "tileX": 8191, "tileY": 8191, "fx": 8191.162709469013, "fy": 8191.162709469013}]},
+    {"name": "bottom-left corner: south is negative latitude", "x": -3000.0, "z": 3095.5, "inside": true, "lon": -0.0183974970187678, "lat": -0.01839300512643654, "tiles": [{"zoom": 6, "tileX": 31, "tileY": 32, "fx": 31.996729333863332, "fy": 32.003269867634195}, {"zoom": 14, "tileX": 8191, "tileY": 8192, "fx": 8191.162709469013, "fy": 8192.837086114354}]},
+    {"name": "top-right corner: east is positive longitude", "x": 1095.5, "z": -1000.0, "inside": true, "lon": 0.0183930054423472, "lat": 0.01839749670262804, "tiles": [{"zoom": 6, "tileX": 32, "tileY": 31, "fx": 32.003269867634195, "fy": 31.996729333863332}, {"zoom": 14, "tileX": 8192, "tileY": 8191, "fx": 8192.837086114354, "fy": 8191.162709469013}]},
+    {"name": "game origin", "x": 0.0, "z": 0.0, "inside": true, "lon": 0.008551961504817844, "lat": 0.00941434413521281, "tiles": [{"zoom": 6, "tileX": 32, "tileY": 31, "fx": 32.00152034871197, "fy": 31.998326338812877}, {"zoom": 14, "tileX": 8192, "tileY": 8191, "fx": 8192.389209270264, "fy": 8191.5715427360965}]},
+    {"name": "a point with fractions", "x": 500.5, "z": -250.25, "inside": true, "lon": 0.01304802950183605, "lat": 0.011662378095555747, "tiles": [{"zoom": 6, "tileX": 32, "tileY": 31, "fx": 32.00231964968921, "fy": 31.997926688324252}, {"zoom": 14, "tileX": 8192, "tileY": 8191, "fx": 8192.593830320438, "fy": 8191.469232211009}]},
+    {"name": "one meter east of the centre", "x": -951.0, "z": 1048.0, "inside": true, "lon": 8.983152841195214e-06, "lat": 0.0, "tiles": [{"zoom": 6, "tileX": 32, "tileY": 32, "fx": 32.000001597004946, "fy": 32.0}, {"zoom": 14, "tileX": 8192, "tileY": 8192, "fx": 8192.000408833266, "fy": 8192.0}]},
+    {"name": "one meter south of the centre", "x": -952.0, "z": 1049.0, "inside": true, "lon": 0.0, "lat": -8.983152840993819e-06, "tiles": [{"zoom": 6, "tileX": 32, "tileY": 32, "fx": 32.0, "fy": 32.000001597004946}, {"zoom": 14, "tileX": 8192, "tileY": 8192, "fx": 8192.0, "fy": 8192.000408833266}]},
+    {"name": "just inside the far x edge", "x": 1095.999, "z": 0.0, "inside": true, "lon": 0.01839748803561496, "lat": 0.00941434413521281, "tiles": [{"zoom": 6, "tileX": 32, "tileY": 31, "fx": 32.00327066453967, "fy": 31.998326338812877}, {"zoom": 14, "tileX": 8192, "tileY": 8191, "fx": 8192.837290122156, "fy": 8191.5715427360965}]},
+    {"name": "the far x edge is outside (half-open)", "x": 1096.0, "z": 0.0, "inside": false},
+    {"name": "the far z edge is outside (half-open)", "x": 0.0, "z": 3096.0, "inside": false},
+    {"name": "west of the extent is not clamped", "x": -3000.001, "z": 0.0, "inside": false},
+    {"name": "north of the extent is not clamped", "x": 0.0, "z": -1000.001, "inside": false}
+  ]
+}

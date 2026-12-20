@@ -1,0 +1,412 @@
+//! Snapping a position to a road, and A* over the graph.
+
+use std::cmp::Ordering;
+use std::collections::{BinaryHeap, HashMap};
+
+use crate::graph::{EdgeKind, RouteGraph};
+
+/// Side of a cell of the index in meters.
+const CELL_M: f32 = 128.0;
+/// The fastest the cost model allows (meters per second): the A* heuristic
+/// divides straight-line distance by it, so no edge may be cheaper per meter.
+pub const FASTEST_MPS: f32 = 33.4;
+
+/// A position on an edge.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Snap {
+    pub edge: u32,
+    /// Meters along the edge's shape from its start.
+    pub offset_m: f32,
+    /// The point on the shape.
+    pub point: [f32; 2],
+    /// How far the position was from the shape.
+    pub distance_m: f32,
+}
+
+/// How to choose the road a position is on.
+#[derive(Clone, Copy, Debug)]
+pub struct SnapOptions {
+    /// Farthest a road may be from the position.
+    pub radius_m: f32,
+    /// The direction of travel as `[east, south]` (a unit vector): roads
+    /// pointing against it are not considered, and roads at an angle lose
+    /// against straighter ones.
+    pub heading: Option<[f32; 2]>,
+}
+
+impl SnapOptions {
+    pub fn anywhere(radius_m: f32) -> Self {
+        Self {
+            radius_m,
+            heading: None,
+        }
+    }
+}
+
+/// A route: the points to draw, and its estimated length and time.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Route {
+    pub points: Vec<[f32; 2]>,
+    pub length_m: f32,
+    pub time_s: f32,
+    /// Where the route leaves plain road: its junctions, roundabouts, lines and
+    /// turns round, in order along the route.
+    pub stretches: Vec<Stretch>,
+}
+
+/// A stretch of a route that is not plain road, by meters along it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stretch {
+    pub kind: EdgeKind,
+    /// For a roundabout, the exit it takes; 0 when not known.
+    pub exit: u8,
+    pub from_m: f32,
+    pub to_m: f32,
+}
+
+/// A graph with a spatial index.
+#[derive(Debug)]
+pub struct Router {
+    graph: RouteGraph,
+    /// Segments `(edge, first point)` by cell.
+    cells: HashMap<(i32, i32), Vec<(u32, u32)>>,
+}
+
+fn cell_of(p: [f32; 2]) -> (i32, i32) {
+    (
+        (p[0] / CELL_M).floor() as i32,
+        (p[1] / CELL_M).floor() as i32,
+    )
+}
+
+/// The point on segment `a`-`b` nearest to `p`, as a fraction `0..=1`.
+fn project(p: [f32; 2], a: [f32; 2], b: [f32; 2]) -> f32 {
+    let (dx, dz) = (b[0] - a[0], b[1] - a[1]);
+    let len2 = dx * dx + dz * dz;
+    if len2 <= f32::EPSILON {
+        return 0.0;
+    }
+    (((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / len2).clamp(0.0, 1.0)
+}
+
+fn lerp(a: [f32; 2], b: [f32; 2], t: f32) -> [f32; 2] {
+    [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
+}
+
+fn dist(a: [f32; 2], b: [f32; 2]) -> f32 {
+    (a[0] - b[0]).hypot(a[1] - b[1])
+}
+
+impl Router {
+    pub fn new(graph: RouteGraph) -> Self {
+        let mut cells: HashMap<(i32, i32), Vec<(u32, u32)>> = HashMap::new();
+        for e in 0..graph.edge_count() as u32 {
+            let shape = graph.shape(e);
+            for (i, pair) in shape.windows(2).enumerate() {
+                let ((x0, z0), (x1, z1)) = (cell_of(pair[0]), cell_of(pair[1]));
+                for cx in x0.min(x1)..=x0.max(x1) {
+                    for cz in z0.min(z1)..=z0.max(z1) {
+                        cells.entry((cx, cz)).or_default().push((e, i as u32));
+                    }
+                }
+            }
+        }
+        Self { graph, cells }
+    }
+
+    pub fn graph(&self) -> &RouteGraph {
+        &self.graph
+    }
+
+    /// Every edge segment within `radius_m` of `p`, nearest first, with its snap.
+    fn candidates(&self, p: [f32; 2], radius_m: f32) -> Vec<(Snap, [f32; 2])> {
+        let reach = (radius_m / CELL_M).ceil() as i32;
+        let (cx, cz) = cell_of(p);
+        let mut best: HashMap<u32, (Snap, [f32; 2])> = HashMap::new();
+        for ix in cx - reach..=cx + reach {
+            for iz in cz - reach..=cz + reach {
+                let Some(list) = self.cells.get(&(ix, iz)) else {
+                    continue;
+                };
+                for &(edge, i) in list {
+                    let shape = self.graph.shape(edge);
+                    let (a, b) = (shape[i as usize], shape[i as usize + 1]);
+                    let t = project(p, a, b);
+                    let point = lerp(a, b, t);
+                    let distance_m = dist(p, point);
+                    if distance_m > radius_m {
+                        continue;
+                    }
+                    let along: f32 = shape[..=i as usize]
+                        .windows(2)
+                        .map(|w| dist(w[0], w[1]))
+                        .sum::<f32>()
+                        + dist(a, point);
+                    let direction = {
+                        let len = dist(a, b).max(f32::EPSILON);
+                        [(b[0] - a[0]) / len, (b[1] - a[1]) / len]
+                    };
+                    let snap = Snap {
+                        edge,
+                        offset_m: along,
+                        point,
+                        distance_m,
+                    };
+                    match best.get(&edge) {
+                        Some((old, _)) if old.distance_m <= distance_m => {}
+                        _ => {
+                            best.insert(edge, (snap, direction));
+                        }
+                    }
+                }
+            }
+        }
+        let mut found: Vec<_> = best.into_values().collect();
+        // Edges at the same distance (the two ways of one road) in a fixed
+        // order, so the same question has the same answer on every run.
+        found.sort_by(|a, b| {
+            a.0.distance_m
+                .total_cmp(&b.0.distance_m)
+                .then(a.0.edge.cmp(&b.0.edge))
+        });
+        found
+    }
+
+    /// The edge a vehicle at `p` most likely is on.
+    pub fn snap(&self, p: [f32; 2], options: SnapOptions) -> Option<Snap> {
+        let candidates = self.candidates(p, options.radius_m);
+        let score = |snap: &Snap, direction: [f32; 2]| -> Option<f32> {
+            match options.heading {
+                None => Some(snap.distance_m),
+                Some(h) => {
+                    let along = h[0] * direction[0] + h[1] * direction[1];
+                    // Against the direction of travel: not this road.
+                    (along > 0.2).then_some(snap.distance_m + 30.0 * (1.0 - along))
+                }
+            }
+        };
+        candidates
+            .iter()
+            .filter_map(|(snap, direction)| score(snap, *direction).map(|s| (s, *snap)))
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, snap)| snap)
+    }
+
+    /// Every edge within `slack_m` of the nearest one: both directions of a
+    /// two-way road, and the lanes that run side by side.
+    pub fn snap_all(&self, p: [f32; 2], radius_m: f32, slack_m: f32) -> Vec<Snap> {
+        let candidates = self.candidates(p, radius_m);
+        let Some(nearest) = candidates.first().map(|(s, _)| s.distance_m) else {
+            return Vec::new();
+        };
+        candidates
+            .into_iter()
+            .map(|(s, _)| s)
+            .take_while(|s| s.distance_m <= nearest + slack_m)
+            .collect()
+    }
+
+    /// The cheapest route from `from` to any of `to`. `None` when there is no
+    /// way (the graph has no connection, or `to` is empty).
+    pub fn route(&self, from: Snap, to: &[Snap]) -> Option<Route> {
+        if to.is_empty() {
+            return None;
+        }
+        let g = &self.graph;
+        let goal = to[0].point;
+        let from_edge = *g.edge(from.edge);
+        let from_part = |snap: &Snap| -> f32 {
+            let e = g.edge(snap.edge);
+            if e.length_m <= 0.0 {
+                0.0
+            } else {
+                e.cost_s * (e.length_m - snap.offset_m).max(0.0) / e.length_m
+            }
+        };
+        let to_part = |snap: &Snap| -> f32 {
+            let e = g.edge(snap.edge);
+            if e.length_m <= 0.0 {
+                0.0
+            } else {
+                e.cost_s * snap.offset_m.min(e.length_m) / e.length_m
+            }
+        };
+
+        // Targets by the vertex their edge starts at.
+        let mut targets: HashMap<u32, Vec<usize>> = HashMap::new();
+        for (i, snap) in to.iter().enumerate() {
+            targets.entry(g.edge(snap.edge).from).or_default().push(i);
+        }
+
+        const NONE: u32 = u32::MAX;
+        const START: u32 = u32::MAX - 1;
+        let n = g.vertex_count();
+        let mut cost = vec![f32::INFINITY; n];
+        let mut via = vec![NONE; n];
+        let mut heap = BinaryHeap::new();
+        let heuristic = |v: u32| dist(g.vertex(v), goal) / FASTEST_MPS;
+        let start_cost = from_part(&from);
+        cost[from_edge.to as usize] = start_cost;
+        via[from_edge.to as usize] = START;
+        heap.push(Open {
+            f: start_cost + heuristic(from_edge.to),
+            vertex: from_edge.to,
+        });
+
+        // Best answer so far: (total cost, target vertex, which target).
+        let mut best: Option<(f32, u32, usize)> = None;
+        // On the same edge, ahead of the vehicle: no graph needed.
+        let mut direct: Option<(f32, usize)> = None;
+        for (i, snap) in to.iter().enumerate() {
+            if snap.edge == from.edge && snap.offset_m >= from.offset_m {
+                let c = to_part(snap) - to_part(&from);
+                if direct.is_none_or(|(d, _)| c < d) {
+                    direct = Some((c, i));
+                }
+            }
+        }
+
+        while let Some(Open { f, vertex }) = heap.pop() {
+            if best.is_some_and(|(b, _, _)| f >= b) {
+                break;
+            }
+            let here = cost[vertex as usize];
+            if f > here + heuristic(vertex) + 1e-3 {
+                continue; // an out-of-date entry
+            }
+            if let Some(list) = targets.get(&vertex) {
+                for &i in list {
+                    let total = here + to_part(&to[i]);
+                    if best.is_none_or(|(b, _, _)| total < b) {
+                        best = Some((total, vertex, i));
+                    }
+                }
+            }
+            for e in g.edges_from(vertex) {
+                let edge = g.edge(e);
+                let next = here + edge.cost_s;
+                if next < cost[edge.to as usize] {
+                    cost[edge.to as usize] = next;
+                    via[edge.to as usize] = e;
+                    heap.push(Open {
+                        f: next + heuristic(edge.to),
+                        vertex: edge.to,
+                    });
+                }
+            }
+        }
+
+        if let Some((c, i)) = direct
+            && best.is_none_or(|(b, _, _)| c <= b)
+        {
+            let shape = g.shape(from.edge);
+            let mut points = vec![from.point];
+            points.extend(slice_between(shape, from.offset_m, to[i].offset_m));
+            points.push(to[i].point);
+            return Some(finish(points, c, &[]));
+        }
+        let (total, vertex, i) = best?;
+
+        // Walk back to the vehicle's own edge.
+        let mut chain = Vec::new();
+        let mut v = vertex;
+        while via[v as usize] != START {
+            let e = via[v as usize];
+            if e == NONE {
+                return None;
+            }
+            chain.push(e);
+            v = g.edge(e).from;
+        }
+        chain.reverse();
+        let mut points = vec![from.point];
+        points.extend(slice_between(
+            g.shape(from.edge),
+            from.offset_m,
+            from_edge.length_m,
+        ));
+        points.push(g.vertex(from_edge.to));
+        // The point range of each edge that is not plain road.
+        let mut marks: Vec<(EdgeKind, u8, usize, usize)> = Vec::new();
+        for e in chain {
+            let first = points.len();
+            points.extend_from_slice(g.shape(e));
+            let edge = g.edge(e);
+            if edge.kind != EdgeKind::Road {
+                marks.push((edge.kind, edge.exit, first, points.len() - 1));
+            }
+        }
+        let last = to[i];
+        points.push(g.vertex(g.edge(last.edge).from));
+        points.extend(slice_between(g.shape(last.edge), 0.0, last.offset_m));
+        points.push(last.point);
+        Some(finish(points, total, &marks))
+    }
+}
+
+/// The shape points strictly between `a` and `b` meters along it.
+fn slice_between(shape: &[[f32; 2]], a: f32, b: f32) -> Vec<[f32; 2]> {
+    let mut out = Vec::new();
+    let mut at = 0.0_f32;
+    for w in shape.windows(2) {
+        at += dist(w[0], w[1]);
+        if at > a && at < b {
+            out.push(w[1]);
+        }
+    }
+    out
+}
+
+fn finish(mut points: Vec<[f32; 2]>, time_s: f32, marks: &[(EdgeKind, u8, usize, usize)]) -> Route {
+    // Meters along the route at each point, before the duplicates go: they
+    // are less than a centimeter apart, so the distances stay the same.
+    let mut along = Vec::with_capacity(points.len());
+    let mut at = 0.0_f32;
+    for (i, p) in points.iter().enumerate() {
+        if i > 0 {
+            at += dist(points[i - 1], *p);
+        }
+        along.push(at);
+    }
+    let stretches = marks
+        .iter()
+        .map(|&(kind, exit, first, last)| Stretch {
+            kind,
+            exit,
+            from_m: along[first],
+            to_m: along[last],
+        })
+        .collect();
+    points.dedup_by(|a, b| dist(*a, *b) < 0.01);
+    let length_m = crate::graph::polyline_length(&points);
+    Route {
+        points,
+        length_m,
+        time_s,
+        stretches,
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Open {
+    f: f32,
+    vertex: u32,
+}
+
+impl PartialEq for Open {
+    fn eq(&self, other: &Self) -> bool {
+        self.f == other.f
+    }
+}
+impl Eq for Open {}
+impl PartialOrd for Open {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+impl Ord for Open {
+    /// Reversed: `BinaryHeap` pops the greatest, we want the smallest `f`.
+    fn cmp(&self, other: &Self) -> Ordering {
+        other.f.total_cmp(&self.f)
+    }
+}

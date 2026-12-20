@@ -1,0 +1,27 @@
+[package]
+name = "map-build"
+description = "Builds a CabPilot tile package from the game's map, and previews a recorded drive over it"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+name = "map_build"
+path = "src/lib.rs"
+
+[[bin]]
+name = "map-build"
+path = "src/main.rs"
+
+[dependencies]
+map-route = { path = "../../crates/map-route" }
+map-tiles = { path = "../../crates/map-tiles" }
+scs-map = { path = "../../crates/scs-map" }
+scs-vfs = { path = "../../crates/scs-vfs" }
+scs-world = { path = "../../crates/scs-world" }
+
+[lints]
+workspace = true

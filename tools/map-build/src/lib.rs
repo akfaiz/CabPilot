@@ -1,0 +1,98 @@
+//! Builds a CabPilot tile package from the game's map. Read-only on the game;
+//! writes only the package and its manifest.
+//!
+//! ```text
+//! map-build build <game folder> --out <package.pmtiles> --log <game.log.txt> --profile <ID> --profile-file <profile.sii>
+//!           [--dir map/europe] [--bounds minx,minz,maxx,maxz] [--min-zoom N] [--max-zoom N] [--module europe]
+//!           [--coast auto|background|roads]
+//! map-build identity <game.log.txt>
+//! map-build profile <profile.sii>
+//! ```
+//!
+//! The mods and the map module are the ones the profile's own file lists; the
+//! log only gives the game folder, its base archives and the version; the
+//! package is labelled with that profile.
+//!
+//! Next to the package it writes `<package>.cabroute`, the road graph that
+//! routes are computed on.
+//!
+//! Writes the vector PMTiles package and its manifest: zoom 6
+//! to 14 unless `--min-zoom` / `--max-zoom` say otherwise. `--bounds` keeps
+//! only roads and areas that touch the box (game meters, x east, z south);
+//! without it the whole map is built.
+
+mod build;
+mod icons;
+mod route;
+
+use std::process::ExitCode;
+
+const USAGE: &str = "usage:
+  map-build build <game folder> --out <package.pmtiles> --log <game.log.txt> --profile <ID> --profile-file <profile.sii>
+            [--dir map/europe] [--bounds minx,minz,maxx,maxz] [--min-zoom N] [--max-zoom N] [--module europe]
+            [--coast auto|background|roads]
+  map-build identity <game.log.txt>
+  map-build profile <profile.sii>";
+
+/// Runs the tool with `args` (the command line without the program name) and
+/// gives its exit code. The `map-build` program and the desktop app (started
+/// with `--map-build`) both call this.
+pub fn main_with_args(args: &[String]) -> ExitCode {
+    match run(args) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(message) => {
+            eprintln!("map-build: {message}");
+            ExitCode::from(2)
+        }
+    }
+}
+
+fn run(args: &[String]) -> Result<(), String> {
+    let Some((command, rest)) = args.split_first() else {
+        return Err(USAGE.into());
+    };
+    match command.as_str() {
+        "build" => build::run(rest),
+        "identity" => {
+            let [log] = rest else {
+                return Err(USAGE.into());
+            };
+            let path = std::path::Path::new(log);
+            let text = scs_vfs::active_map::read_log(path).map_err(|e| e.to_string())?;
+            let active = scs_vfs::active_map::active_map(&text, path, None)?;
+            println!(
+                "{}: {} base archives, {} mods; sourceMapId {}",
+                active.module,
+                active.base_count,
+                active.mod_count(),
+                active.source_id()?
+            );
+            match &active.profile {
+                Some(profile) => println!("profile {} ({})", profile.name, profile.id),
+                None => println!("the log does not name the profile"),
+            }
+            if active.session.is_none() {
+                println!("log has no CabPilot IPC session marker; offline build only");
+            }
+            Ok(())
+        }
+        "profile" => {
+            let [path] = rest else {
+                return Err(USAGE.into());
+            };
+            let file = scs_vfs::read_profile_file(std::path::Path::new(path))
+                .map_err(|e| e.to_string())?;
+            println!(
+                "profile {} (map {}): {} active mods",
+                file.name.as_deref().unwrap_or("(unnamed)"),
+                file.map_module.as_deref().unwrap_or("?"),
+                file.active_mods.len()
+            );
+            for m in &file.active_mods {
+                println!("  {} | {}", m.name, m.display);
+            }
+            Ok(())
+        }
+        _ => Err(USAGE.into()),
+    }
+}

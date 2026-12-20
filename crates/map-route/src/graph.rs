@@ -1,0 +1,371 @@
+//! The directed road graph: vertices with positions, edges with a cost, a
+//! length and a shape.
+
+use std::collections::HashMap;
+
+/// What an edge is, for telling the driver what to do.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum EdgeKind {
+    /// A stretch of road, or a joint of no length between items.
+    #[default]
+    Road,
+    /// A lane path through a junction (a prefab that is not a roundabout).
+    Junction,
+    /// A lane path through a roundabout; `Edge::exit` says which exit it takes.
+    Roundabout,
+    /// A ferry or train line.
+    Line,
+    /// The turn round where a road ends in nothing.
+    UTurn,
+}
+
+impl EdgeKind {
+    pub fn to_byte(self) -> u8 {
+        match self {
+            Self::Road => 0,
+            Self::Junction => 1,
+            Self::Roundabout => 2,
+            Self::Line => 3,
+            Self::UTurn => 4,
+        }
+    }
+
+    pub fn from_byte(byte: u8) -> Option<Self> {
+        Some(match byte {
+            0 => Self::Road,
+            1 => Self::Junction,
+            2 => Self::Roundabout,
+            3 => Self::Line,
+            4 => Self::UTurn,
+            _ => return None,
+        })
+    }
+}
+
+/// A directed edge: one way along a road, or one lane path through a junction.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Edge {
+    pub from: u32,
+    pub to: u32,
+    /// Estimated travel time in seconds, including any penalty for roads the
+    /// route would rather avoid.
+    pub cost_s: f32,
+    /// Length of the shape in meters.
+    pub length_m: f32,
+    pub kind: EdgeKind,
+    /// For a roundabout edge, the exit it takes (1 is the first after the
+    /// entry); 0 when not known or not a roundabout.
+    pub exit: u8,
+}
+
+/// A named place a destination can be looked up by: a company's depot, or a
+/// city's center (`company` is 0 for a city). The names are the game's tokens.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Place {
+    pub city: u64,
+    pub company: u64,
+    pub position: [f32; 2],
+}
+
+/// The graph. Edges are sorted by their `from` vertex.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RouteGraph {
+    /// Identity of the map inputs this graph was built from (the package's
+    /// `sourceMapId`); a graph is only used for the map it belongs to.
+    pub source_map_id: String,
+    pub(crate) vertices: Vec<[f32; 2]>,
+    pub(crate) edges: Vec<Edge>,
+    /// `first_edge[v]..first_edge[v + 1]` are the edges leaving vertex `v`.
+    pub(crate) first_edge: Vec<u32>,
+    /// `shape_start[e]..shape_start[e + 1]` index the points of edge `e`.
+    pub(crate) shape_start: Vec<u32>,
+    pub(crate) shape_points: Vec<[f32; 2]>,
+    pub(crate) places: Vec<Place>,
+}
+
+impl RouteGraph {
+    /// Where the job's destination is: the depot of `company` in `city`, else
+    /// the only depot of that company, else the center of `city`. `None` when
+    /// the map knows neither.
+    pub fn find_place(&self, city: u64, company: u64) -> Option<[f32; 2]> {
+        let depots: Vec<&Place> = self
+            .places
+            .iter()
+            .filter(|p| company != 0 && p.company == company)
+            .collect();
+        if let Some(depot) = depots.iter().find(|p| p.city == city) {
+            return Some(depot.position);
+        }
+        if let [only] = depots.as_slice() {
+            return Some(only.position);
+        }
+        if city == 0 {
+            return None;
+        }
+        self.places
+            .iter()
+            .find(|p| p.company == 0 && p.city == city)
+            .map(|p| p.position)
+    }
+
+    pub fn places(&self) -> &[Place] {
+        &self.places
+    }
+
+    pub fn vertex_count(&self) -> usize {
+        self.vertices.len()
+    }
+
+    pub fn edge_count(&self) -> usize {
+        self.edges.len()
+    }
+
+    pub fn vertex(&self, v: u32) -> [f32; 2] {
+        self.vertices[v as usize]
+    }
+
+    pub fn edge(&self, e: u32) -> &Edge {
+        &self.edges[e as usize]
+    }
+
+    /// The points of edge `e`, from its `from` vertex to its `to` vertex.
+    pub fn shape(&self, e: u32) -> &[[f32; 2]] {
+        let (a, b) = (
+            self.shape_start[e as usize] as usize,
+            self.shape_start[e as usize + 1] as usize,
+        );
+        &self.shape_points[a..b]
+    }
+
+    /// The edges leaving vertex `v`, as indices.
+    pub fn edges_from(&self, v: u32) -> std::ops::Range<u32> {
+        self.first_edge[v as usize]..self.first_edge[v as usize + 1]
+    }
+
+    pub(crate) fn from_parts(
+        source_map_id: String,
+        vertices: Vec<[f32; 2]>,
+        edges: Vec<Edge>,
+        shape_start: Vec<u32>,
+        shape_points: Vec<[f32; 2]>,
+        places: Vec<Place>,
+    ) -> Self {
+        let mut first_edge = vec![0_u32; vertices.len() + 1];
+        for edge in &edges {
+            first_edge[edge.from as usize + 1] += 1;
+        }
+        for v in 0..vertices.len() {
+            first_edge[v + 1] += first_edge[v];
+        }
+        Self {
+            source_map_id,
+            vertices,
+            edges,
+            first_edge,
+            shape_start,
+            shape_points,
+            places,
+        }
+    }
+}
+
+/// Length of a polyline in meters.
+pub fn polyline_length(points: &[[f32; 2]]) -> f32 {
+    points
+        .windows(2)
+        .map(|w| (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]))
+        .sum()
+}
+
+/// Collects vertices and edges, then sorts them into a [`RouteGraph`].
+#[derive(Debug, Default)]
+pub struct GraphBuilder {
+    vertices: Vec<[f32; 2]>,
+    edges: Vec<(Edge, Vec<[f32; 2]>)>,
+    places: Vec<Place>,
+}
+
+impl GraphBuilder {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// A new vertex at `position`; returns its id.
+    pub fn add_vertex(&mut self, position: [f32; 2]) -> u32 {
+        self.vertices.push(position);
+        u32::try_from(self.vertices.len() - 1).expect("fewer than 2^32 vertices")
+    }
+
+    pub fn vertex_count(&self) -> usize {
+        self.vertices.len()
+    }
+
+    pub fn edge_count(&self) -> usize {
+        self.edges.len()
+    }
+
+    /// Where vertex `v` was put.
+    pub fn vertex_position(&self, v: u32) -> [f32; 2] {
+        self.vertices[v as usize]
+    }
+
+    /// A depot (`company` not 0) or a city center (`company` 0).
+    pub fn add_place(&mut self, city: u64, company: u64, position: [f32; 2]) {
+        if position.iter().all(|v| v.is_finite()) {
+            self.places.push(Place {
+                city,
+                company,
+                position,
+            });
+        }
+    }
+
+    /// Adds the directed edge `from -> to` along `shape` (which should start
+    /// near `from` and end near `to`; the endpoints are set to the vertices'
+    /// positions). Its cost is the length at `speed_mps`, times `penalty`
+    /// (at least 1: a cost below the free-flow time would break the A*
+    /// heuristic). Edges with fewer than two shape points or a non-finite
+    /// number are ignored; returns whether the edge was added.
+    pub fn add_edge(
+        &mut self,
+        from: u32,
+        to: u32,
+        shape: Vec<[f32; 2]>,
+        speed_mps: f32,
+        penalty: f32,
+    ) -> bool {
+        self.add_edge_of(EdgeKind::Road, 0, from, to, shape, speed_mps, penalty)
+    }
+
+    /// [`add_edge`](Self::add_edge) for an edge that is not plain road.
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_edge_of(
+        &mut self,
+        kind: EdgeKind,
+        exit: u8,
+        from: u32,
+        to: u32,
+        mut shape: Vec<[f32; 2]>,
+        speed_mps: f32,
+        penalty: f32,
+    ) -> bool {
+        if shape.len() < 2
+            || from == to
+            || !(speed_mps.is_finite() && speed_mps > 0.0)
+            || !penalty.is_finite()
+            || shape.iter().flatten().any(|v| !v.is_finite())
+            || from as usize >= self.vertices.len()
+            || to as usize >= self.vertices.len()
+        {
+            return false;
+        }
+        let last = shape.len() - 1;
+        shape[0] = self.vertices[from as usize];
+        shape[last] = self.vertices[to as usize];
+        let length_m = polyline_length(&shape);
+        self.edges.push((
+            Edge {
+                from,
+                to,
+                cost_s: length_m / speed_mps * penalty.max(1.0),
+                length_m,
+                kind,
+                exit,
+            },
+            shape,
+        ));
+        true
+    }
+
+    pub fn finish(mut self, source_map_id: impl Into<String>) -> RouteGraph {
+        self.edges.sort_by_key(|(edge, _)| edge.from);
+        let mut edges = Vec::with_capacity(self.edges.len());
+        let mut shape_start = Vec::with_capacity(self.edges.len() + 1);
+        let mut shape_points = Vec::new();
+        for (edge, shape) in self.edges {
+            shape_start.push(shape_points.len() as u32);
+            shape_points.extend(shape);
+            edges.push(edge);
+        }
+        shape_start.push(shape_points.len() as u32);
+        RouteGraph::from_parts(
+            source_map_id.into(),
+            self.vertices,
+            edges,
+            shape_start,
+            shape_points,
+            self.places,
+        )
+    }
+}
+
+/// Fewest points of `points` that keep every dropped one within `tolerance_m`
+/// of the line (Douglas-Peucker, without recursion). The ends are kept.
+pub fn simplify(points: &[[f32; 2]], tolerance_m: f32) -> Vec<[f32; 2]> {
+    if points.len() < 3 {
+        return points.to_vec();
+    }
+    let mut keep = vec![false; points.len()];
+    keep[0] = true;
+    keep[points.len() - 1] = true;
+    let mut work = vec![(0_usize, points.len() - 1)];
+    while let Some((a, b)) = work.pop() {
+        let (pa, pb) = (points[a], points[b]);
+        let (dx, dz) = (pb[0] - pa[0], pb[1] - pa[1]);
+        let len2 = dx * dx + dz * dz;
+        let (mut far, mut far_at) = (0.0_f32, a);
+        for (i, p) in points.iter().enumerate().take(b).skip(a + 1) {
+            let t = if len2 <= f32::EPSILON {
+                0.0
+            } else {
+                (((p[0] - pa[0]) * dx + (p[1] - pa[1]) * dz) / len2).clamp(0.0, 1.0)
+            };
+            let d = (p[0] - (pa[0] + dx * t)).hypot(p[1] - (pa[1] + dz * t));
+            if d > far {
+                far = d;
+                far_at = i;
+            }
+        }
+        if far > tolerance_m {
+            keep[far_at] = true;
+            work.push((a, far_at));
+            work.push((far_at, b));
+        }
+    }
+    points
+        .iter()
+        .zip(keep)
+        .filter_map(|(p, keep)| keep.then_some(*p))
+        .collect()
+}
+
+/// [`simplify`] that also keeps the points at the indices `keep` (in any
+/// order). Returns the thinned line and, for each index of `keep` in the order
+/// given, where that point is in it. Indices past the end are ignored (they
+/// map to the last point).
+pub fn simplify_keeping(
+    points: &[[f32; 2]],
+    tolerance_m: f32,
+    keep: &[usize],
+) -> (Vec<[f32; 2]>, Vec<usize>) {
+    if points.is_empty() {
+        return (Vec::new(), vec![0; keep.len()]);
+    }
+    let last = points.len() - 1;
+    let mut cuts: Vec<usize> = keep.iter().map(|&i| i.min(last)).collect();
+    cuts.push(0);
+    cuts.push(last);
+    cuts.sort_unstable();
+    cuts.dedup();
+    let mut out: Vec<[f32; 2]> = Vec::new();
+    let mut new_index: HashMap<usize, usize> = HashMap::new();
+    new_index.insert(0, 0);
+    out.push(points[0]);
+    for pair in cuts.windows(2) {
+        let piece = simplify(&points[pair[0]..=pair[1]], tolerance_m);
+        out.extend_from_slice(&piece[1..]);
+        new_index.insert(pair[1], out.len() - 1);
+    }
+    let mapped = keep.iter().map(|&i| new_index[&i.min(last)]).collect();
+    (out, mapped)
+}
