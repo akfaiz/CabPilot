@@ -1,0 +1,22 @@
+[package]
+name = "telemetry-plugin"
+description = "CabPilot telemetry plugin loaded by ETS2/ATS: copies SDK channels into shared memory"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+# Produces cabpilot_telemetry.dll for the game's plugins folder; rlib lets the
+# integration tests call the exported entry points directly.
+name = "cabpilot_telemetry"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+scs-sdk-sys = { path = "../scs-sdk-sys" }
+telemetry-ipc = { path = "../telemetry-ipc" }
+
+[lints]
+workspace = true
