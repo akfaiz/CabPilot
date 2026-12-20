@@ -1,0 +1,41 @@
+[workspace]
+resolver = "3"
+members = [
+    "apps/desktop",
+    "crates/cabpilot-protocol",
+    "crates/map-route",
+    "crates/map-tiles",
+    "crates/companion-server",
+    "crates/companion-service",
+    "crates/scs-archive",
+    "crates/scs-map",
+    "crates/scs-sdk-sys",
+    "crates/scs-vfs",
+    "crates/scs-world",
+    "crates/telemetry-plugin",
+    "tools/map-build",
+    "tools/map-check",
+    "tools/scs-inspect",
+    "tools/telemetry-replay",
+    "crates/telemetry-ipc",
+]
+# Add a crate only when something uses it; no empty placeholder crates.
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+authors = ["Ahmad Faiz"]
+repository = "https://github.com/akfaiz/cabpilot"
+publish = false
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace.dependencies]
+companion-service = { path = "crates/companion-service" }
+# Add cabpilot-protocol and telemetry-ipc here when a crate first depends on them.

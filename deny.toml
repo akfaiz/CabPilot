@@ -1,0 +1,45 @@
+# cargo-deny policy. Run `cargo deny check` (install with `cargo install cargo-deny`).
+# Keep the license allowlist limited to GPLv3-compatible
+# licenses (see docs/licenses/README.md). GPL-2.0-only is deliberately absent.
+
+[graph]
+all-features = true
+
+[licenses]
+version = 2
+confidence-threshold = 0.9
+allow = [
+    "GPL-3.0-or-later",
+    "GPL-3.0-only",
+    "LGPL-3.0-or-later",
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "MPL-2.0",
+    "Zlib",
+    "Unicode-3.0",
+    "CC0-1.0",
+    "0BSD",
+    "BSL-1.0",
+]
+
+[advisories]
+version = 2
+yanked = "deny"
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+# Workspace path dependencies carry no version; all crates are publish = false.
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+# Pin any git dependency (for example GPUI) by exact rev and list it in
+# allow-git only after the choice is documented in docs/licenses/README.md.
+allow-git = []

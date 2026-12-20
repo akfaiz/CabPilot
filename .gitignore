@@ -1,0 +1,38 @@
+# Rust
+/target/
+**/*.rs.bk
+
+# Android
+/apps/android/.gradle/
+/apps/android/.kotlin/
+/apps/android/build/
+/apps/android/**/build/
+/apps/android/local.properties
+*.apk
+*.aab
+*.jks
+*.keystore
+
+# Build output of scripts/build-android.ps1 and scripts/build-desktop.ps1
+/dist/
+
+# Editors / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Local-only data. Never commit game archives, mods, extracted maps or recordings.
+/local/
+/tests/private/
+*.scs
+*.mbd
+
+# Secrets
+.env
+*.pem
+*.key
+
+# Recorded telemetry sessions contain driving position data
+*.cabrec
