@@ -1,0 +1,62 @@
+[package]
+name = "cabpilot-desktop"
+description = "CabPilot Companion: native desktop manager (GPUI UI added in spike S1)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "cabpilot"
+path = "src/main.rs"
+
+[dependencies]
+companion-service.workspace = true
+# The map builder, run in a child process of this program.
+map-build = { path = "../../tools/map-build" }
+# Reads the map package for the preview on the Maps page (no network, no new dependency of its own).
+map-tiles = { path = "../../crates/map-tiles" }
+# QR code encoder (MIT OR Apache-2.0), used to draw the pairing code.
+qrcode = { version = "0.15.0", default-features = false }
+# Exact pin (spike S1): GPUI, platform, base, components and default icons ship
+# as this one crate. No floating versions and no git main references.
+gpui-kit = "=1.0.0"
+# Notification-area icon (MIT OR Apache-2.0). Validated on Windows only.
+tray-icon = "0.28"
+# Decodes the brand kit's tray PNGs (MIT OR Apache-2.0); already in the tree through GPUI.
+png = "0.18"
+
+[target.'cfg(windows)'.dependencies]
+# Named mutex and event for the single-instance guard; already in the tree via GPUI.
+windows-sys = { version = "0.61", features = [
+    "Win32_Graphics_Dwm",
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_Registry",
+    "Win32_System_Threading",
+] }
+
+# The window's handle, to tell Windows its title bar should be dark (ui/title_bar.rs). Already in the tree through GPUI.
+raw-window-handle = "0.6"
+
+[build-dependencies]
+# Compiles the icon resource into the executable (MIT); already in the tree through GPUI.
+embed-resource = "3"
+
+[dev-dependencies]
+# Same source and version as the normal dependency, plus headless test helpers.
+gpui-kit = { version = "=1.0.0", features = ["test-support"] }
+# Writes the tiles of the small package the preview tests open (same version as map-tiles uses).
+flate2 = "1"
+
+[features]
+# Lets a script click, type and screenshot the running app (development only).
+driver = ["gpui-kit/driver"]
+
+[lints]
+workspace = true

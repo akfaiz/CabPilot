@@ -1,0 +1,483 @@
+//! The “Add a device” dialog: a pairing code to scan, then the administrator's
+//! yes or no for the device that scanned it.
+//!
+//! One entity owns the dialog's content because the content changes with the
+//! service's state: a code on offer with a countdown, a device waiting for
+//! approval, the result. The shell owns the dialog itself (opening, closing and
+//! what closing means) and feeds this view the latest status.
+//!
+//! The approval prompt lives here, not in a dialog of its own, because a device
+//! can only ask after a code was shown, and one surface that moves from "scan
+//! this" to "allow this device?" is easier to follow than two stacked ones.
+//! Closing the dialog while a device waits denies it.
+
+use std::net::Ipv4Addr;
+use std::sync::Arc;
+use std::time::Instant;
+
+use companion_service::{
+    AdminApi, AdminStatus, ApprovalPrompt, PairingCode, PairingEnd, PairingState, ServerProblem,
+    ServerState,
+};
+use gpui_kit::component::{
+    ActiveTheme as _, Icon, IconName, Sizable as _,
+    alert::Alert,
+    button::{Button, ButtonVariants as _},
+    h_flex,
+    radio::RadioGroup,
+    v_flex,
+};
+use gpui_kit::prelude::*;
+use gpui_kit::{Role, SharedString, TestSupportExt as _, Window, div, px};
+
+use crate::i18n::{self, Catalog};
+use crate::qr::{QrMatrix, qr_view};
+use crate::time_text::countdown;
+
+/// Side of the QR view in pixels. Scanners need the code large and still.
+const QR_EDGE: f32 = 264.0;
+
+pub struct AddDevice {
+    api: Arc<dyn AdminApi>,
+    pairing: PairingState,
+    approval: Option<ApprovalPrompt>,
+    addresses: Vec<Ipv4Addr>,
+    problem: Option<ServerProblem>,
+    qr: Option<(String, Option<QrMatrix>)>,
+    now: Instant,
+    /// The last command failed, in words the administrator can act on.
+    error: Option<SharedString>,
+}
+
+impl std::fmt::Debug for AddDevice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // The pairing state prints without its secret.
+        f.debug_struct("AddDevice")
+            .field("pairing", &self.pairing)
+            .field("approval", &self.approval)
+            .field("error", &self.error)
+            .finish_non_exhaustive()
+    }
+}
+
+/// What the dialog is showing, for the accessibility tree and for tests.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Step {
+    /// A device waits for the administrator.
+    Approve {
+        device_name: String,
+    },
+    /// A code is on offer.
+    Scan,
+    Paired {
+        device_name: String,
+    },
+    Expired,
+    NotCompleted,
+    /// No code could be made.
+    Unavailable,
+    Preparing,
+}
+
+impl AddDevice {
+    pub fn new(api: Arc<dyn AdminApi>, status: &AdminStatus, now: Instant) -> Self {
+        let mut view = Self {
+            api,
+            pairing: PairingState::Idle,
+            approval: None,
+            addresses: Vec::new(),
+            problem: None,
+            qr: None,
+            now,
+            error: None,
+        };
+        view.take(status, now);
+        view
+    }
+
+    /// The step the dialog is on.
+    pub fn step(&self) -> Step {
+        if let Some(prompt) = &self.approval {
+            return Step::Approve {
+                device_name: prompt.device_name.clone(),
+            };
+        }
+        match &self.pairing {
+            PairingState::Showing(_) => Step::Scan,
+            PairingState::Ended(PairingEnd::Paired { device_name }) => Step::Paired {
+                device_name: device_name.clone(),
+            },
+            PairingState::Ended(PairingEnd::Expired) => Step::Expired,
+            PairingState::Ended(PairingEnd::NotCompleted) => Step::NotCompleted,
+            PairingState::Idle if self.error.is_some() || self.problem.is_some() => {
+                Step::Unavailable
+            }
+            PairingState::Idle => Step::Preparing,
+        }
+    }
+
+    /// Ask the service for a code, on `address` or the default one.
+    pub fn show_code(&mut self, address: Option<Ipv4Addr>, cx: &mut Context<Self>) {
+        self.error = self
+            .api
+            .begin_pairing(address)
+            .err()
+            .map(|error| SharedString::from(error.message().to_owned()));
+        let status = self.api.status();
+        self.take(&status, Instant::now());
+        cx.notify();
+    }
+
+    /// Take the latest status. Redraws only if something visible changed,
+    /// including the countdown's displayed second.
+    pub fn set_status(&mut self, status: &AdminStatus, now: Instant, cx: &mut Context<Self>) {
+        let before = self.signature();
+        self.take(status, now);
+        if self.signature() != before {
+            cx.notify();
+        }
+    }
+
+    /// Withdraw the code and deny a device that is waiting. Safe to call twice.
+    pub fn dismiss(&self) {
+        if let Some(prompt) = &self.approval {
+            self.api.answer_approval(prompt.id, false);
+        }
+        self.api.cancel_pairing();
+    }
+
+    fn take(&mut self, status: &AdminStatus, now: Instant) {
+        self.now = now;
+        self.pairing = status.pairing.clone();
+        self.approval = status.approval.clone();
+        match &status.server {
+            ServerState::Running { addresses, .. } => {
+                self.addresses = addresses.clone();
+                self.problem = None;
+            }
+            ServerState::Failed(problem) => {
+                self.addresses.clear();
+                self.problem = Some(problem.clone());
+            }
+            ServerState::Stopped | ServerState::Starting => {
+                self.addresses.clear();
+                self.problem = None;
+            }
+        }
+        if let PairingState::Showing(code) = &self.pairing {
+            if self.qr.as_ref().is_none_or(|(link, _)| link != code.link()) {
+                self.qr = Some((code.link().to_owned(), QrMatrix::encode(code.link())));
+            }
+        } else {
+            self.qr = None; // the secret is not kept once the code is gone
+        }
+    }
+
+    /// Everything that changes what is drawn.
+    fn signature(
+        &self,
+    ) -> (
+        Step,
+        Option<u64>,
+        Vec<Ipv4Addr>,
+        Option<u64>,
+        Option<SharedString>,
+    ) {
+        let seconds = match &self.pairing {
+            PairingState::Showing(code) => Some(self.remaining_seconds(code)),
+            _ => None,
+        };
+        let approval_seconds = self.approval.as_ref().map(|prompt| {
+            prompt
+                .expires_at
+                .saturating_duration_since(self.now)
+                .as_secs()
+        });
+        (
+            self.step(),
+            seconds,
+            self.addresses.clone(),
+            approval_seconds,
+            self.error.clone(),
+        )
+    }
+
+    fn remaining_seconds(&self, code: &PairingCode) -> u64 {
+        code.expires_at()
+            .saturating_duration_since(self.now)
+            .as_secs()
+    }
+
+    fn label(&self, t: &Catalog) -> String {
+        match self.step() {
+            Step::Approve { device_name } => (t.step_approve)(&device_name),
+            Step::Scan => t.step_scan.to_owned(),
+            Step::Paired { device_name } => (t.step_paired)(&device_name),
+            Step::Expired => t.step_expired.to_owned(),
+            Step::NotCompleted => t.step_not_completed.to_owned(),
+            Step::Unavailable => t.step_unavailable.to_owned(),
+            Step::Preparing => t.step_preparing.to_owned(),
+        }
+    }
+
+    // ---- pieces
+
+    fn heading(&self, text: impl Into<SharedString>, cx: &Context<Self>) -> impl IntoElement {
+        div()
+            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+            .text_color(cx.theme().foreground)
+            .child(text.into())
+    }
+
+    fn muted(&self, text: impl Into<SharedString>, cx: &Context<Self>) -> gpui_kit::Div {
+        div()
+            .text_color(cx.theme().muted_foreground)
+            .child(text.into())
+    }
+
+    fn close_button(
+        &self,
+        id: &'static str,
+        label: &'static str,
+        cx: &mut Context<Self>,
+    ) -> Button {
+        Button::new(id)
+            .outline()
+            .label(label)
+            .on_click(cx.listener(|this, _, window, cx| this.finish(window, cx)))
+    }
+
+    /// Close the dialog. The shell's close handler withdraws the code and denies a waiting device.
+    fn finish(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        use gpui_kit::component::WindowExt as _;
+        self.dismiss();
+        window.close_dialog(cx);
+    }
+
+    fn scan(&self, code: &PairingCode, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
+        let t = i18n::t(cx);
+        let remaining = code.expires_at().saturating_duration_since(self.now);
+        let qr = match self.qr.as_ref().and_then(|(_, matrix)| matrix.as_ref()) {
+            Some(matrix) => div()
+                .id("pairing-qr")
+                .role(Role::Image)
+                .test_support()
+                .aria_label(t.pairing_code_label)
+                .child(qr_view(matrix, px(QR_EDGE)))
+                .into_any_element(),
+            None => Alert::error("pairing-qr-failed", t.pairing_qr_failed).into_any_element(),
+        };
+
+        // The code on the left, what to do with it on the right: one row, so the
+        // dialog fits a small window and the Cancel button is never scrolled out of reach.
+        // `min_w_0` lets the text column shrink to the dialog and wrap instead of running off its edge.
+        let mut steps = v_flex()
+            .gap_3()
+            .flex_1()
+            .min_w_0()
+            .child(self.heading(t.scan_heading, cx))
+            .child(self.muted(t.scan_instructions, cx));
+
+        if self.addresses.len() > 1 {
+            let selected = self
+                .addresses
+                .iter()
+                .position(|address| *address == code.address());
+            let options: Vec<String> = self
+                .addresses
+                .iter()
+                .map(|address| (t.through_address)(&address.to_string()))
+                .collect();
+            steps = steps.child(
+                v_flex()
+                    .gap_2()
+                    .child(self.muted(t.network_hint, cx))
+                    .child(
+                        div()
+                            .id("pairing-address")
+                            .test_support()
+                            .aria_label(t.network_label)
+                            .child(
+                                RadioGroup::new("pairing-address-options")
+                                    .children(options)
+                                    .selected_index(selected)
+                                    .on_change(cx.listener(|this, index: &usize, _, cx| {
+                                        if let Some(address) = this.addresses.get(*index).copied() {
+                                            this.show_code(Some(address), cx);
+                                        }
+                                    })),
+                            ),
+                    ),
+            );
+        }
+
+        steps = steps.child(self.muted(t.firewall_hint, cx).text_sm());
+
+        v_flex()
+            .gap_4()
+            .child(
+                h_flex()
+                    .gap_6()
+                    .items_start()
+                    .child(
+                        v_flex().flex_none().gap_2().items_center().child(qr).child(
+                            div()
+                                .id("pairing-countdown")
+                                .role(Role::Timer)
+                                .test_support()
+                                .aria_label((t.code_ends_in)(&countdown(remaining)))
+                                .text_color(cx.theme().muted_foreground)
+                                .child((t.code_ends_in)(&countdown(remaining))),
+                        ),
+                    )
+                    .child(steps),
+            )
+            .child(h_flex().w_full().justify_end().child(self.close_button(
+                "pairing-cancel",
+                t.cancel,
+                cx,
+            )))
+            .into_any_element()
+    }
+
+    fn approve(&self, prompt: &ApprovalPrompt, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
+        let t = i18n::t(cx);
+        let id = prompt.id;
+        let remaining = prompt.expires_at.saturating_duration_since(self.now);
+        v_flex()
+            .gap_4()
+            .child(self.heading((t.approve_heading)(&prompt.device_name), cx))
+            .child(self.muted((t.approve_detail)(&prompt.peer.to_string()), cx))
+            .child(self.muted((t.approve_countdown)(&countdown(remaining)), cx))
+            .child(
+                h_flex()
+                    .w_full()
+                    .justify_end()
+                    .gap_2()
+                    .child(
+                        Button::new("approval-deny")
+                            .outline()
+                            .label(t.deny)
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.api.answer_approval(id, false);
+                                this.finish(window, cx);
+                            })),
+                    )
+                    .child(
+                        Button::new("approval-allow")
+                            .primary()
+                            .label(t.allow)
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.api.answer_approval(id, true);
+                                let status = this.api.status();
+                                this.take(&status, Instant::now());
+                                cx.notify();
+                            })),
+                    ),
+            )
+            .into_any_element()
+    }
+
+    fn result(
+        &self,
+        icon: IconName,
+        title: impl Into<SharedString>,
+        detail: impl Into<SharedString>,
+        actions: impl IntoElement,
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::AnyElement {
+        v_flex()
+            .gap_4()
+            .child(
+                h_flex()
+                    .gap_3()
+                    .items_start()
+                    .child(Icon::new(icon).large())
+                    .child(
+                        v_flex()
+                            .gap_1()
+                            .child(self.heading(title, cx))
+                            .child(self.muted(detail, cx)),
+                    ),
+            )
+            .child(h_flex().w_full().justify_end().gap_2().child(actions))
+            .into_any_element()
+    }
+}
+
+impl Render for AddDevice {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let t = i18n::t(cx);
+        let body = match self.step() {
+            Step::Approve { .. } => match self.approval.clone() {
+                Some(prompt) => self.approve(&prompt, cx),
+                None => div().into_any_element(),
+            },
+            Step::Scan => match self.pairing.clone() {
+                PairingState::Showing(code) => self.scan(&code, cx),
+                _ => div().into_any_element(),
+            },
+            Step::Paired { device_name } => {
+                let done = Button::new("pairing-done")
+                    .primary()
+                    .label(t.done)
+                    .on_click(cx.listener(|this, _, window, cx| this.finish(window, cx)));
+                self.result(
+                    IconName::CircleCheck,
+                    (t.step_paired)(&device_name),
+                    t.paired_detail,
+                    done,
+                    cx,
+                )
+            }
+            Step::Expired | Step::NotCompleted => {
+                let (title, detail) = if self.step() == Step::Expired {
+                    (t.step_expired, t.expired_detail)
+                } else {
+                    (t.not_completed_title, t.not_completed_detail)
+                };
+                let actions = h_flex()
+                    .gap_2()
+                    .child(self.close_button("pairing-close", t.close, cx))
+                    .child(
+                        Button::new("pairing-new-code")
+                            .primary()
+                            .label(t.show_new_code)
+                            .on_click(cx.listener(|this, _, _, cx| this.show_code(None, cx))),
+                    );
+                self.result(IconName::CircleAlert, title, detail, actions, cx)
+            }
+            Step::Unavailable => {
+                let (what, recovery) = match (&self.problem, &self.error) {
+                    (Some(problem), _) => (problem.what.clone(), problem.recovery.clone()),
+                    (None, Some(error)) => (t.code_unavailable.to_owned(), error.to_string()),
+                    (None, None) => (String::new(), String::new()),
+                };
+                v_flex()
+                    .gap_4()
+                    .child(
+                        div()
+                            .id("pairing-unavailable")
+                            .test_support()
+                            .aria_label(what.clone())
+                            .child(Alert::error("pairing-unavailable-alert", recovery).title(what)),
+                    )
+                    .child(h_flex().w_full().justify_end().child(self.close_button(
+                        "pairing-close",
+                        t.close,
+                        cx,
+                    )))
+                    .into_any_element()
+            }
+            Step::Preparing => self.muted(t.preparing_code, cx).into_any_element(),
+        };
+
+        v_flex()
+            .id("pairing-state")
+            .role(Role::Status)
+            .test_support()
+            .aria_label(self.label(t))
+            .w_full()
+            .child(body)
+    }
+}

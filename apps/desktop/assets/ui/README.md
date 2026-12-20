@@ -1,0 +1,1 @@
+The sidebar and Quit icons are copied unchanged from the Lucide set in `gpui-kit-assets`. They are embedded by [`src/ui/icons.rs`](../../src/ui/icons.rs). See [LICENSE-LUCIDE](LICENSE-LUCIDE) for the ISC and Feather-derived MIT notices.

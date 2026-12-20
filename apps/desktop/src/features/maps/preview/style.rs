@@ -1,0 +1,328 @@
+//! How the preview colors and sizes what it draws: the tablet's style
+//! (`apps/android/app/src/main/assets/styles/{light,dark}.json`) as numbers, so
+//! the preview looks like the map on the tablet. The colors are data colors of
+//! that style, not theme colors: a map keeps its own palette whatever the
+//! window's accent is, and follows the window only in being light or dark.
+//!
+//! Sizes are in logical pixels at a zoom of the viewport (the style's zoom).
+
+use super::scene::{AreaKind, RoadKind};
+
+/// One look of the map, as 0xRRGGBB.
+#[derive(Debug)]
+pub struct MapStyle {
+    pub background: u32,
+    pub coast: u32,
+    prefab: [u32; 4],
+    pub building: u32,
+    pub route: u32,
+    pub road_hidden: u32,
+    pub road_casing: u32,
+    pub road: u32,
+    /// The ground by height: (meters, color).
+    contours: [(f32, u32); 7],
+    pub place_text: u32,
+    pub country_text: u32,
+    /// Around the words, so they read over roads.
+    pub halo: u32,
+}
+
+pub const LIGHT: MapStyle = MapStyle {
+    background: 0xe9f1f6,
+    coast: 0x7f9fb6,
+    prefab: [0xdbe6ee, 0xcddce7, 0xd2e6dd, 0xe0eaf1],
+    building: 0xd3dfe8,
+    route: 0x6f9ab5,
+    road_hidden: 0xcad7e0,
+    road_casing: 0x566e82,
+    road: 0x7f97a8,
+    contours: [
+        (-75.0, 0x5fb36a),
+        (0.0, 0x77c571),
+        (40.0, 0xafd35f),
+        (80.0, 0xece75b),
+        (120.0, 0xd2b446),
+        (160.0, 0xbf9c4a),
+        (220.0, 0xac792d),
+    ],
+    place_text: 0x1b2a37,
+    country_text: 0x5f7a8e,
+    halo: 0xe9f1f6,
+};
+
+pub const DARK: MapStyle = MapStyle {
+    background: 0x0d1c2a,
+    coast: 0x4d7088,
+    prefab: [0x14293c, 0x0f2233, 0x10302c, 0x122638],
+    building: 0x1b3248,
+    route: 0x4f86a8,
+    road_hidden: 0x27394a,
+    road_casing: 0x41576a,
+    road: 0x7790a5,
+    contours: [
+        (-75.0, 0x12332e),
+        (0.0, 0x17402f),
+        (40.0, 0x2c4a2a),
+        (80.0, 0x4a512a),
+        (120.0, 0x5a4d2a),
+        (160.0, 0x5c4429),
+        (220.0, 0x5a3d26),
+    ],
+    place_text: 0xe6edf3,
+    country_text: 0x7e9db5,
+    halo: 0x0d1c2a,
+};
+
+impl MapStyle {
+    #[must_use]
+    pub fn for_mode(dark: bool) -> &'static Self {
+        if dark { &DARK } else { &LIGHT }
+    }
+
+    #[must_use]
+    pub fn prefab_color(&self, kind: AreaKind) -> u32 {
+        match kind {
+            AreaKind::Light => self.prefab[0],
+            AreaKind::Dark => self.prefab[1],
+            AreaKind::Green => self.prefab[2],
+            AreaKind::Other => self.prefab[3],
+        }
+    }
+
+    /// The color of ground at `meters` above the sea, between the style's stops.
+    #[must_use]
+    pub fn contour_color(&self, meters: i32) -> u32 {
+        let at = meters as f32;
+        let stops = &self.contours;
+        if at <= stops[0].0 {
+            return stops[0].1;
+        }
+        for pair in stops.windows(2) {
+            let ((low, from), (high, to)) = (pair[0], pair[1]);
+            if at <= high {
+                return mix(from, to, (at - low) / (high - low));
+            }
+        }
+        stops[stops.len() - 1].1
+    }
+}
+
+/// `from` and `to` blended: `share` 0 is `from`, 1 is `to`.
+fn mix(from: u32, to: u32, share: f32) -> u32 {
+    let channel = |shift: u32| {
+        let a = ((from >> shift) & 0xff) as f32;
+        let b = ((to >> shift) & 0xff) as f32;
+        (a + (b - a) * share).round().clamp(0.0, 255.0) as u32
+    };
+    channel(16) << 16 | channel(8) << 8 | channel(0)
+}
+
+/// A value that changes with zoom through the given (zoom, value) stops,
+/// growing by a factor of `base` per zoom level between them (1 is a straight line).
+fn interpolate(stops: &[(f32, f32)], zoom: f32, base: f32) -> f32 {
+    let (first, last) = (stops[0], stops[stops.len() - 1]);
+    if zoom <= first.0 {
+        return first.1;
+    }
+    if zoom >= last.0 {
+        return last.1;
+    }
+    for pair in stops.windows(2) {
+        let ((z0, v0), (z1, v1)) = (pair[0], pair[1]);
+        if zoom <= z1 {
+            let span = z1 - z0;
+            let along = zoom - z0;
+            let share = if (base - 1.0).abs() < 1e-6 {
+                along / span
+            } else {
+                (base.powf(along) - 1.0) / (base.powf(span) - 1.0)
+            };
+            return v0 + (v1 - v0) * share;
+        }
+    }
+    last.1
+}
+
+/// How wide a road is, for the style's exponential widths.
+#[must_use]
+pub fn road_width(kind: RoadKind, zoom: f32) -> f32 {
+    const HIDDEN: &[(f32, f32)] = &[
+        (12.0, 0.6),
+        (14.0, 0.8),
+        (16.0, 2.2),
+        (18.0, 8.8),
+        (22.0, 140.8),
+    ];
+    const LOCAL: &[(f32, f32)] = &[
+        (6.0, 0.6),
+        (10.0, 1.0),
+        (12.0, 1.6),
+        (14.0, 1.8),
+        (16.0, 5.024),
+        (18.0, 20.096),
+        (22.0, 321.536),
+    ];
+    const JUNCTION: &[(f32, f32)] = &[
+        (6.0, 0.8),
+        (10.0, 1.4),
+        (12.0, 2.2),
+        (14.0, 2.4),
+        (16.0, 5.86),
+        (18.0, 23.44),
+        (22.0, 375.04),
+    ];
+    const MAIN: &[(f32, f32)] = &[
+        (6.0, 0.8),
+        (10.0, 1.4),
+        (12.0, 2.2),
+        (14.0, 2.8),
+        (16.0, 7.536),
+        (18.0, 30.144),
+        (22.0, 482.304),
+    ];
+    const MOTORWAY: &[(f32, f32)] = &[
+        (6.0, 1.0),
+        (10.0, 1.8),
+        (12.0, 2.8),
+        (14.0, 3.4),
+        (16.0, 10.884),
+        (18.0, 43.536),
+        (22.0, 696.576),
+    ];
+    let stops = match kind {
+        RoadKind::Hidden => HIDDEN,
+        RoadKind::Local => LOCAL,
+        RoadKind::Junction => JUNCTION,
+        RoadKind::Main => MAIN,
+        RoadKind::Motorway => MOTORWAY,
+    };
+    interpolate(stops, zoom, 2.0)
+}
+
+/// The zoom from which the style draws a road class at all.
+#[must_use]
+pub fn road_min_zoom(kind: RoadKind) -> f32 {
+    if kind == RoadKind::Hidden {
+        12.0
+    } else {
+        f32::MIN
+    }
+}
+
+/// How far a road's casing reaches beyond its edge, or `None` where it is not drawn
+/// (below zoom 11, and for the roads the game keeps off its map).
+#[must_use]
+pub fn casing_width(kind: RoadKind, zoom: f32) -> Option<f32> {
+    (zoom >= 11.0 && kind != RoadKind::Hidden).then(|| {
+        interpolate(
+            &[(11.0, 0.4), (14.0, 0.8), (16.0, 1.2), (18.0, 1.6)],
+            zoom,
+            1.0,
+        )
+    })
+}
+
+#[must_use]
+pub fn coast_width(zoom: f32) -> f32 {
+    interpolate(&[(6.0, 0.8), (10.0, 1.2), (14.0, 1.8)], zoom, 1.0)
+}
+
+#[must_use]
+pub fn route_width(zoom: f32) -> f32 {
+    interpolate(&[(6.0, 0.8), (12.0, 1.6), (16.0, 3.0)], zoom, 1.0)
+}
+
+/// How opaque the elevation bands are: they fade out as roads take over.
+#[must_use]
+pub fn contour_opacity(zoom: f32) -> f32 {
+    if zoom >= 11.0 {
+        0.0
+    } else {
+        interpolate(&[(6.0, 0.7), (9.0, 0.55), (11.0, 0.0)], zoom, 1.0)
+    }
+}
+
+/// The text size of a city of `rank` (1 largest).
+#[must_use]
+pub fn place_text_size(rank: u8, zoom: f32) -> f32 {
+    let (far, near) = match rank {
+        1 => (12.0, 20.0),
+        2 => (11.0, 18.0),
+        3 => (10.0, 16.0),
+        _ => (9.0, 14.0),
+    };
+    interpolate(&[(6.0, far), (14.0, near)], zoom, 1.0)
+}
+
+/// The text size of a country name, which is only shown from afar.
+#[must_use]
+pub fn country_text_size(zoom: f32) -> Option<f32> {
+    (zoom < 9.0).then(|| interpolate(&[(6.0, 12.0), (9.0, 16.0)], zoom, 1.0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_value_between_stops_is_in_between_and_held_beyond_them() {
+        let stops = [(6.0, 1.0), (10.0, 5.0)];
+        assert_eq!(interpolate(&stops, 0.0, 1.0), 1.0);
+        assert_eq!(interpolate(&stops, 8.0, 1.0), 3.0);
+        assert_eq!(interpolate(&stops, 20.0, 1.0), 5.0);
+        // Exponential: slower at first, so the midpoint is below the straight line's.
+        let mid = interpolate(&stops, 8.0, 2.0);
+        assert!(mid > 1.0 && mid < 3.0, "{mid}");
+        assert_eq!(interpolate(&stops, 10.0, 2.0), 5.0);
+    }
+
+    #[test]
+    fn road_widths_match_the_tablets_style_at_its_stops() {
+        assert!((road_width(RoadKind::Motorway, 12.0) - 2.8).abs() < 1e-4);
+        assert!((road_width(RoadKind::Local, 16.0) - 5.024).abs() < 1e-4);
+        assert!(road_width(RoadKind::Main, 15.0) > road_width(RoadKind::Main, 14.0));
+        assert!(road_width(RoadKind::Motorway, 13.0) > road_width(RoadKind::Local, 13.0));
+    }
+
+    #[test]
+    fn casings_and_hidden_roads_appear_at_their_zoom() {
+        assert_eq!(casing_width(RoadKind::Local, 10.9), None);
+        assert!(casing_width(RoadKind::Local, 11.0).is_some());
+        assert_eq!(casing_width(RoadKind::Hidden, 15.0), None);
+        assert_eq!(road_min_zoom(RoadKind::Hidden), 12.0);
+        assert!(road_min_zoom(RoadKind::Main) < 0.0);
+    }
+
+    #[test]
+    fn the_bands_fade_out_and_the_ground_changes_color_with_height() {
+        assert!((contour_opacity(6.0) - 0.7).abs() < 1e-6);
+        assert_eq!(contour_opacity(11.0), 0.0);
+        assert_eq!(contour_opacity(14.0), 0.0);
+        let style = &LIGHT;
+        assert_eq!(style.contour_color(-500), 0x5fb36a);
+        assert_eq!(style.contour_color(0), 0x77c571);
+        assert_eq!(style.contour_color(900), 0xac792d);
+        let between = style.contour_color(20);
+        assert_ne!(between, 0x77c571);
+        assert_ne!(between, 0xafd35f);
+    }
+
+    #[test]
+    fn countries_are_named_only_from_afar() {
+        assert!(country_text_size(8.0).is_some());
+        assert!(country_text_size(9.0).is_none());
+        assert!(place_text_size(1, 14.0) > place_text_size(4, 14.0));
+    }
+
+    #[test]
+    fn light_and_dark_are_different_maps() {
+        assert_ne!(
+            MapStyle::for_mode(true).background,
+            MapStyle::for_mode(false).background
+        );
+        assert_ne!(
+            LIGHT.prefab_color(AreaKind::Green),
+            LIGHT.prefab_color(AreaKind::Light)
+        );
+    }
+}
