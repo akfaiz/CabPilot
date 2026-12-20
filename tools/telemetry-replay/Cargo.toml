@@ -1,0 +1,23 @@
+[package]
+name = "telemetry-replay"
+description = "Record live telemetry from the plugin's shared memory and replay it without the game"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "telemetry-replay"
+path = "src/main.rs"
+
+[dependencies]
+telemetry-ipc = { path = "../../crates/telemetry-ipc" }
+
+[target.'cfg(windows)'.dependencies]
+# timeBeginPeriod, so the recorder can poll at about 1 ms; already in the tree.
+windows-sys = { version = "0.61", features = ["Win32_Media"] }
+
+[lints]
+workspace = true
