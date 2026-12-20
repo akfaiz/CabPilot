@@ -1,0 +1,33 @@
+//! The reusable companion service. It must never depend on GPUI so it can run
+//! headless for integration tests and a future CLI host.
+//!
+//! * [`CompanionService`] owns the LAN API server, pairing, the paired-device
+//!   list, mDNS announcement and the telemetry source on its own Tokio runtime.
+//! * [`AdminApi`] is the small command set and status snapshot the desktop UI
+//!   uses; [`AdminStatus`] never includes the 20 Hz telemetry stream.
+
+mod api;
+mod approval;
+mod map_build;
+#[cfg(any(windows, test))]
+mod map_identity;
+pub mod map_progress;
+pub mod paths;
+mod plugin_install;
+mod profiles;
+mod service;
+mod status;
+
+pub use api::{AdminApi, CommandError};
+pub use cabpilot_protocol::messages::ProfileRef;
+pub use map_build::{
+    BuildProcess, MAP_BUILD_FLAG, MapBuildPhase, MapBuildProblem, MapBuildSettings, MapBuildState,
+    MapBuildSummary, MapBuilder, ProcessEnd, PublishedMap, ToolProcess,
+};
+pub use plugin_install::{PLUGIN_FILE, PluginInstaller, PluginState};
+pub use profiles::{ProfileBook, ProfileMap, ProfileMods, ProfileStatus, default_cloud_roots};
+pub use service::{CompanionService, ServiceConfig, StartError, UnavailableService};
+pub use status::{
+    AdminStatus, ApprovalPrompt, DeviceEntry, DiscoveryState, GameConnection, MapIdentityProblem,
+    MapIdentityState, PairingCode, PairingEnd, PairingState, ServerProblem, ServerState,
+};

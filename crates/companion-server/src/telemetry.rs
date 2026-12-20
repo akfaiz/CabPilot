@@ -1,0 +1,657 @@
+//! From shared-memory frames to wire snapshots.
+//!
+//! * [`snapshot_from_frame`] is the one normalizer: SDK units to the public
+//!   contract, absent channels to `null`, negative zero to zero.
+//! * [`TelemetryHub`] holds the latest snapshot for any number of readers. A
+//!   slow reader sees the newest state, never a backlog.
+//! * [`spawn_source`] polls the region at 20 Hz on its own thread, notices a
+//!   restarted game (new generation) and a silent one (staleness is judged on
+//!   this process's clock from the arrival of new sequence numbers, never from
+//!   timestamps written by the game).
+
+use std::f64::consts::TAU;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+use cabpilot_protocol::SCHEMA_VERSION;
+use cabpilot_protocol::messages::{
+    GameKind, GameStatus, GameStatusReport, JobPlaces, Navigation, Position, TelemetrySnapshot,
+    Vehicle,
+};
+use telemetry_ipc::frame::{game_kind, game_state, job, valid};
+use telemetry_ipc::region::RegionBacking;
+use telemetry_ipc::{FrameReader, TelemetryFrame};
+use tokio::sync::watch;
+
+use crate::util::now_ms;
+
+/// Whether frames are still arriving.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Link {
+    Fresh,
+    Stale,
+}
+
+fn finite(value: f32) -> Option<f32> {
+    // `-0.0` compares equal to `0.0`, so this turns negative zero into zero.
+    value
+        .is_finite()
+        .then_some(if value == 0.0 { 0.0 } else { value })
+}
+
+fn channel(frame: &TelemetryFrame, bit: u64, value: f32) -> Option<f32> {
+    if frame.has(bit) { finite(value) } else { None }
+}
+
+/// Convert one frame. `sequence` is the publisher's frame counter.
+pub fn snapshot_from_frame(
+    frame: &TelemetryFrame,
+    session_id: &str,
+    sequence: u64,
+    now_ms: u64,
+    link: Link,
+) -> TelemetrySnapshot {
+    let game_status = match (link, frame.game_state) {
+        (Link::Stale, _) => GameStatus::Stale,
+        (Link::Fresh, game_state::DRIVING) => GameStatus::Driving,
+        (Link::Fresh, game_state::PAUSED) => GameStatus::Paused,
+        (Link::Fresh, _) => GameStatus::Unknown,
+    };
+    let game = match frame.game_kind {
+        game_kind::ETS2 => GameKind::Ets2,
+        game_kind::ATS => GameKind::Ats,
+        _ => GameKind::Unknown,
+    };
+
+    let position = frame
+        .has(valid::POSE)
+        .then(|| {
+            let (x, y, z) = (frame.position_x, frame.position_y, frame.position_z);
+            let turns = [frame.heading_turns, frame.pitch_turns, frame.roll_turns].map(f64::from);
+            (x.is_finite() && y.is_finite() && z.is_finite() && turns.iter().all(|t| t.is_finite()))
+                .then(|| {
+                    Position {
+                        x,
+                        y,
+                        z,
+                        // Turns counterclockwise from north to radians in [0, 2pi). Same convention, new unit.
+                        heading_rad: (turns[0] * TAU).rem_euclid(TAU),
+                        pitch_rad: turns[1] * TAU,
+                        roll_rad: turns[2] * TAU,
+                    }
+                })
+        })
+        .flatten();
+
+    TelemetrySnapshot {
+        schema_version: SCHEMA_VERSION,
+        session_id: session_id.to_owned(),
+        sequence,
+        timestamp_ms: now_ms,
+        game_status,
+        game,
+        source_map_id: None,
+        profile: None,
+        vehicle: Vehicle {
+            speed_mps: channel(frame, valid::SPEED, frame.speed_mps),
+            engine_rpm: channel(frame, valid::ENGINE_RPM, frame.engine_rpm),
+            gear: frame.has(valid::ENGINE_GEAR).then_some(frame.engine_gear),
+            fuel_liters: channel(frame, valid::FUEL, frame.fuel_liters),
+            odometer_km: channel(frame, valid::ODOMETER, frame.odometer_km),
+            steering: channel(frame, valid::STEERING, frame.steering),
+            throttle: channel(frame, valid::THROTTLE, frame.throttle),
+            brake: channel(frame, valid::BRAKE, frame.brake),
+            clutch: channel(frame, valid::CLUTCH, frame.clutch),
+            cruise_control_mps: channel(frame, valid::CRUISE_CONTROL, frame.cruise_control_mps),
+        },
+        position,
+        navigation: Navigation {
+            remaining_distance_m: channel(frame, valid::NAV_DISTANCE, frame.nav_distance_m),
+            remaining_time_s: channel(frame, valid::NAV_TIME, frame.nav_time_s),
+            speed_limit_mps: channel(frame, valid::NAV_SPEED_LIMIT, frame.nav_speed_limit_mps),
+        },
+        job: frame.has(valid::JOB).then(|| JobPlaces {
+            destination_city: job::text(frame.job[job::DESTINATION_CITY]),
+            destination_company: job::text(frame.job[job::DESTINATION_COMPANY]),
+            source_city: job::text(frame.job[job::SOURCE_CITY]),
+            source_company: job::text(frame.job[job::SOURCE_COMPANY]),
+        }),
+        route: None,
+    }
+}
+
+/// The state before any frame, and after the game connection is lost.
+pub fn disconnected_snapshot(now_ms: u64) -> TelemetrySnapshot {
+    TelemetrySnapshot {
+        schema_version: SCHEMA_VERSION,
+        session_id: "none".to_owned(),
+        sequence: 0,
+        timestamp_ms: now_ms,
+        game_status: GameStatus::Disconnected,
+        game: GameKind::Unknown,
+        source_map_id: None,
+        profile: None,
+        vehicle: Vehicle::default(),
+        position: None,
+        navigation: Navigation::default(),
+        job: None,
+        route: None,
+    }
+}
+
+pub fn status_report(snapshot: &TelemetrySnapshot) -> GameStatusReport {
+    GameStatusReport {
+        status: snapshot.game_status,
+        game: snapshot.game,
+        session_id: snapshot.session_id.clone(),
+    }
+}
+
+/// Latest snapshot for every connected reader.
+#[derive(Debug)]
+pub struct TelemetryHub {
+    sender: watch::Sender<Arc<TelemetrySnapshot>>,
+}
+
+impl TelemetryHub {
+    pub fn new() -> Arc<Self> {
+        let (sender, _) = watch::channel(Arc::new(disconnected_snapshot(now_ms())));
+        Arc::new(Self { sender })
+    }
+
+    pub fn publish(&self, snapshot: TelemetrySnapshot) {
+        self.sender.send_replace(Arc::new(snapshot));
+    }
+
+    pub fn current(&self) -> Arc<TelemetrySnapshot> {
+        self.sender.borrow().clone()
+    }
+
+    pub fn subscribe(&self) -> watch::Receiver<Arc<TelemetrySnapshot>> {
+        self.sender.subscribe()
+    }
+}
+
+/// Decides, poll by poll, what to publish. Kept free of threads and clocks so
+/// it can be tested exactly.
+#[derive(Debug)]
+pub struct Tracker {
+    stale_after: Duration,
+    seen: Option<Seen>,
+    link: Link,
+    disconnected: bool,
+}
+
+#[derive(Debug)]
+struct Seen {
+    generation: u64,
+    sequence: u64,
+    arrived: Instant,
+    frame: TelemetryFrame,
+}
+
+impl Tracker {
+    pub fn new(stale_after: Duration) -> Self {
+        Self {
+            stale_after,
+            seen: None,
+            link: Link::Fresh,
+            disconnected: true,
+        }
+    }
+
+    fn session(generation: u64) -> String {
+        format!("{generation:016x}")
+    }
+
+    /// One poll. `read` is the newest coherent frame if the region could be read.
+    pub fn observe(
+        &mut self,
+        now: Instant,
+        wall_ms: u64,
+        read: Option<(u64, u64, TelemetryFrame)>,
+    ) -> Option<TelemetrySnapshot> {
+        if let Some((generation, sequence, frame)) = read {
+            let new = self
+                .seen
+                .as_ref()
+                .is_none_or(|seen| seen.generation != generation || seen.sequence != sequence);
+            if new {
+                self.seen = Some(Seen {
+                    generation,
+                    sequence,
+                    arrived: now,
+                    frame,
+                });
+                self.link = Link::Fresh;
+                self.disconnected = false;
+                return Some(snapshot_from_frame(
+                    &frame,
+                    &Self::session(generation),
+                    sequence,
+                    wall_ms,
+                    Link::Fresh,
+                ));
+            }
+        }
+        let seen = self.seen.as_ref()?;
+        if self.link == Link::Fresh && now.duration_since(seen.arrived) > self.stale_after {
+            self.link = Link::Stale;
+            return Some(snapshot_from_frame(
+                &seen.frame,
+                &Self::session(seen.generation),
+                seen.sequence,
+                wall_ms,
+                Link::Stale,
+            ));
+        }
+        None
+    }
+
+    /// The region could not be opened (no game has started the plugin yet).
+    pub fn region_missing(&mut self, wall_ms: u64) -> Option<TelemetrySnapshot> {
+        if self.disconnected {
+            return None;
+        }
+        self.disconnected = true;
+        self.seen = None;
+        Some(disconnected_snapshot(wall_ms))
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct SourceConfig {
+    pub poll: Duration,
+    pub stale_after: Duration,
+    /// How often to retry attaching while the game has not created the mapping.
+    pub reopen_every: Duration,
+}
+
+impl Default for SourceConfig {
+    fn default() -> Self {
+        Self {
+            poll: Duration::from_millis(50),
+            stale_after: Duration::from_millis(cabpilot_protocol::STALE_AFTER_MS),
+            reopen_every: Duration::from_secs(1),
+        }
+    }
+}
+
+/// Owns the polling thread; dropping it stops the thread.
+#[derive(Debug)]
+pub struct SourceHandle {
+    stop: Arc<AtomicBool>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl Drop for SourceHandle {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Release);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+/// Poll a region and publish into `hub` at `config.poll`. `open` attaches to
+/// the shared memory and is retried until it succeeds.
+pub fn spawn_source<B>(
+    mut open: impl FnMut() -> Option<FrameReader<B>> + Send + 'static,
+    hub: Arc<TelemetryHub>,
+    config: SourceConfig,
+) -> SourceHandle
+where
+    B: RegionBacking + Send + 'static,
+{
+    let stop = Arc::new(AtomicBool::new(false));
+    let thread_stop = Arc::clone(&stop);
+    let thread = std::thread::Builder::new()
+        .name("telemetry-source".into())
+        .spawn(move || {
+            let mut tracker = Tracker::new(config.stale_after);
+            let mut reader: Option<FrameReader<B>> = None;
+            let mut last_attempt: Option<Instant> = None;
+            while !thread_stop.load(Ordering::Acquire) {
+                let now = Instant::now();
+                if reader.is_none()
+                    && last_attempt.is_none_or(|at| now.duration_since(at) >= config.reopen_every)
+                {
+                    last_attempt = Some(now);
+                    reader = open();
+                }
+                let update = match &reader {
+                    Some(reader) => {
+                        let read = reader.read().map(|snapshot| {
+                            (snapshot.generation, snapshot.sequence, snapshot.frame)
+                        });
+                        tracker.observe(now, now_ms(), read)
+                    }
+                    None => tracker.region_missing(now_ms()),
+                };
+                if let Some(snapshot) = update {
+                    hub.publish(snapshot);
+                }
+                std::thread::sleep(config.poll);
+            }
+        })
+        .expect("failed to start the telemetry source thread");
+    SourceHandle {
+        stop,
+        thread: Some(thread),
+    }
+}
+
+#[cfg(windows)]
+/// Attach read-only to the plugin's named shared memory.
+pub fn open_game_mapping() -> Option<FrameReader<telemetry_ipc::mapping::NamedMapping>> {
+    let mapping =
+        telemetry_ipc::mapping::NamedMapping::open_read_only(telemetry_ipc::DEFAULT_MAPPING_NAME)
+            .ok()?;
+    FrameReader::open(mapping).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn driving_frame() -> TelemetryFrame {
+        TelemetryFrame {
+            valid: valid::POSE | valid::SPEED | valid::ENGINE_GEAR | valid::NAV_DISTANCE,
+            game_state: game_state::DRIVING,
+            game_kind: game_kind::ETS2,
+            position_x: -58_000.0,
+            position_y: 32.0,
+            position_z: -105_000.0,
+            heading_turns: 0.75,
+            pitch_turns: -0.01,
+            roll_turns: 0.0,
+            speed_mps: 18.5,
+            engine_gear: -1,
+            nav_distance_m: 0.0,
+            ..TelemetryFrame::default()
+        }
+    }
+
+    #[test]
+    fn units_and_conventions_follow_the_contract() {
+        let snapshot = snapshot_from_frame(&driving_frame(), "s", 7, 1000, Link::Fresh);
+        assert_eq!(snapshot.game_status, GameStatus::Driving);
+        assert_eq!(snapshot.game, GameKind::Ets2);
+        let position = snapshot.position.unwrap();
+        // 0.75 turns counterclockwise from north is east.
+        assert!((position.heading_rad - 3.0 * core::f64::consts::FRAC_PI_2).abs() < 1e-6);
+        assert!((position.pitch_rad - (-0.01 * TAU)).abs() < 1e-6);
+        assert_eq!(snapshot.vehicle.speed_mps, Some(18.5));
+        assert_eq!(snapshot.vehicle.gear, Some(-1));
+        assert_eq!(snapshot.sequence, 7);
+    }
+
+    #[test]
+    fn absent_is_none_but_a_real_zero_is_kept() {
+        let snapshot = snapshot_from_frame(&driving_frame(), "s", 1, 0, Link::Fresh);
+        assert_eq!(
+            snapshot.vehicle.engine_rpm, None,
+            "no RPM channel in this frame"
+        );
+        assert_eq!(snapshot.vehicle.fuel_liters, None);
+        assert_eq!(
+            snapshot.navigation.remaining_distance_m,
+            Some(0.0),
+            "valid zero is a measurement"
+        );
+        assert_eq!(snapshot.navigation.remaining_time_s, None);
+    }
+
+    #[test]
+    fn negative_zero_and_non_finite_values_are_cleaned() {
+        let mut frame = driving_frame();
+        frame.speed_mps = -0.0;
+        frame.valid |= valid::ENGINE_RPM;
+        frame.engine_rpm = f32::NAN;
+        let snapshot = snapshot_from_frame(&frame, "s", 1, 0, Link::Fresh);
+        assert_eq!(
+            snapshot.vehicle.speed_mps.map(f32::to_bits),
+            Some(0.0f32.to_bits()),
+            "must be +0.0"
+        );
+        assert_eq!(snapshot.vehicle.engine_rpm, None);
+        let text = serde_json::to_string(&snapshot).unwrap();
+        // The pitch in this frame is legitimately negative, so look at the speed field itself.
+        assert!(text.contains("\"speedMps\":0.0,"), "{text}");
+        assert!(text.contains("\"engineRpm\":null"), "{text}");
+    }
+
+    #[test]
+    fn heading_is_normalized_into_a_single_turn() {
+        for (turns, expected) in [
+            (0.0f32, 0.0f64),
+            (0.25, TAU / 4.0),
+            (0.999, 0.999 * TAU),
+            (1.25, TAU / 4.0),
+            (-0.25, 0.75 * TAU),
+        ] {
+            let mut frame = driving_frame();
+            frame.heading_turns = turns;
+            let heading = snapshot_from_frame(&frame, "s", 1, 0, Link::Fresh)
+                .position
+                .unwrap()
+                .heading_rad;
+            assert!((0.0..TAU).contains(&heading), "{turns} -> {heading}");
+            assert!(
+                (heading - expected).abs() < 1e-5,
+                "{turns} -> {heading}, expected {expected}"
+            );
+        }
+    }
+
+    #[test]
+    fn menus_have_no_position() {
+        let frame = TelemetryFrame {
+            game_state: game_state::PAUSED,
+            game_kind: game_kind::ETS2,
+            ..TelemetryFrame::default()
+        };
+        let snapshot = snapshot_from_frame(&frame, "s", 1, 0, Link::Fresh);
+        assert_eq!(snapshot.game_status, GameStatus::Paused);
+        assert_eq!(snapshot.position, None);
+        assert_eq!(snapshot.vehicle, Vehicle::default());
+    }
+
+    #[test]
+    fn a_non_finite_pose_is_dropped_whole() {
+        let mut frame = driving_frame();
+        frame.position_x = f64::INFINITY;
+        assert_eq!(
+            snapshot_from_frame(&frame, "s", 1, 0, Link::Fresh).position,
+            None
+        );
+    }
+
+    #[test]
+    fn real_drive_heading_fixture_agrees_with_the_wire_heading() {
+        // The same rows the telemetry-replay test uses: travel direction must
+        // agree with (-sin(h), -cos(h)) where h is the wire `headingRad`.
+        let fixture = include_str!("../../../docs/protocol/fixtures/heading-convention.csv");
+        let mut rows = 0;
+        for line in fixture
+            .lines()
+            .filter(|l| !l.starts_with('#') && !l.starts_with("heading_turns") && !l.is_empty())
+        {
+            let v: Vec<f64> = line.split(',').map(|n| n.parse().unwrap()).collect();
+            let mut frame = driving_frame();
+            frame.heading_turns = v[0] as f32;
+            let h = snapshot_from_frame(&frame, "s", 1, 0, Link::Fresh)
+                .position
+                .unwrap()
+                .heading_rad;
+            let (dx, dz) = (v[3] - v[1], v[4] - v[2]);
+            let length = dx.hypot(dz);
+            let cosine = (dx * -h.sin() + dz * -h.cos()) / length;
+            assert!(cosine > 0.99, "row {line}: cos {cosine}");
+            rows += 1;
+        }
+        assert!(rows >= 4);
+    }
+
+    const STALE: Duration = Duration::from_secs(1);
+
+    #[test]
+    fn tracker_publishes_new_frames_and_ignores_repeats() {
+        let mut tracker = Tracker::new(STALE);
+        let start = Instant::now();
+        let frame = driving_frame();
+        let first = tracker.observe(start, 1, Some((9, 1, frame))).unwrap();
+        assert_eq!(first.session_id, "0000000000000009");
+        assert!(
+            tracker
+                .observe(start + Duration::from_millis(50), 2, Some((9, 1, frame)))
+                .is_none()
+        );
+        assert_eq!(
+            tracker
+                .observe(start + Duration::from_millis(100), 3, Some((9, 2, frame)))
+                .unwrap()
+                .sequence,
+            2
+        );
+    }
+
+    #[test]
+    fn tracker_goes_stale_once_then_recovers() {
+        let mut tracker = Tracker::new(STALE);
+        let start = Instant::now();
+        let frame = driving_frame();
+        tracker.observe(start, 1, Some((9, 5, frame))).unwrap();
+        assert!(
+            tracker
+                .observe(start + Duration::from_millis(900), 2, Some((9, 5, frame)))
+                .is_none()
+        );
+        let stale = tracker
+            .observe(start + Duration::from_millis(1100), 3, Some((9, 5, frame)))
+            .unwrap();
+        assert_eq!(stale.game_status, GameStatus::Stale);
+        assert_eq!(stale.sequence, 5, "stale keeps the last state and sequence");
+        assert!(stale.position.is_some());
+        assert!(
+            tracker
+                .observe(start + Duration::from_millis(1200), 4, Some((9, 5, frame)))
+                .is_none(),
+            "only once"
+        );
+        let back = tracker
+            .observe(start + Duration::from_millis(1300), 5, Some((9, 6, frame)))
+            .unwrap();
+        assert_eq!(back.game_status, GameStatus::Driving);
+    }
+
+    #[test]
+    fn a_restarted_game_is_a_new_session_even_if_the_sequence_repeats() {
+        let mut tracker = Tracker::new(STALE);
+        let start = Instant::now();
+        let frame = driving_frame();
+        let old = tracker.observe(start, 1, Some((1, 1, frame))).unwrap();
+        let new = tracker
+            .observe(start + Duration::from_millis(50), 2, Some((2, 1, frame)))
+            .unwrap();
+        assert_ne!(old.session_id, new.session_id);
+    }
+
+    #[test]
+    fn losing_the_region_publishes_disconnected_once() {
+        let mut tracker = Tracker::new(STALE);
+        assert!(
+            tracker.region_missing(1).is_none(),
+            "nothing to report before any frame"
+        );
+        tracker
+            .observe(Instant::now(), 2, Some((1, 1, driving_frame())))
+            .unwrap();
+        let gone = tracker.region_missing(3).unwrap();
+        assert_eq!(gone.game_status, GameStatus::Disconnected);
+        assert_eq!(gone.session_id, "none");
+        assert!(tracker.region_missing(4).is_none());
+    }
+
+    #[test]
+    fn hub_always_holds_a_snapshot_and_readers_see_only_the_latest() {
+        let hub = TelemetryHub::new();
+        assert_eq!(hub.current().game_status, GameStatus::Disconnected);
+        let mut receiver = hub.subscribe();
+        for sequence in 1..=100 {
+            hub.publish(snapshot_from_frame(
+                &driving_frame(),
+                "s",
+                sequence,
+                0,
+                Link::Fresh,
+            ));
+        }
+        assert!(receiver.has_changed().unwrap());
+        assert_eq!(receiver.borrow_and_update().sequence, 100);
+        assert!(
+            !receiver.has_changed().unwrap(),
+            "no backlog of the 99 earlier ones"
+        );
+    }
+
+    #[test]
+    fn the_source_thread_follows_a_publisher_through_restart_and_silence() {
+        use telemetry_ipc::region::{FrameWriter, HeapRegion};
+
+        let backing = Arc::new(HeapRegion::new());
+        let hub = TelemetryHub::new();
+        let mut updates = hub.subscribe();
+        let opener_backing = Arc::clone(&backing);
+        let _source = spawn_source(
+            move || FrameReader::open(Arc::clone(&opener_backing)).ok(),
+            Arc::clone(&hub),
+            SourceConfig {
+                poll: Duration::from_millis(5),
+                stale_after: Duration::from_millis(120),
+                reopen_every: Duration::from_millis(10),
+            },
+        );
+
+        std::thread::sleep(Duration::from_millis(40));
+        assert_eq!(
+            hub.current().game_status,
+            GameStatus::Disconnected,
+            "no publisher yet"
+        );
+
+        let mut writer = FrameWriter::initialize(Arc::clone(&backing), 11, valid::SPEED);
+        writer.publish(&driving_frame(), 1);
+        wait_for(&mut updates, |s| {
+            s.game_status == GameStatus::Driving && s.session_id == "000000000000000b"
+        });
+        // The game goes quiet.
+        wait_for(&mut updates, |s| s.game_status == GameStatus::Stale);
+        // The game restarts: same mapping, new generation.
+        let mut writer = FrameWriter::initialize(Arc::clone(&backing), 12, valid::SPEED);
+        writer.publish(&driving_frame(), 2);
+        wait_for(&mut updates, |s| {
+            s.game_status == GameStatus::Driving && s.session_id == "000000000000000c"
+        });
+    }
+
+    fn wait_for(
+        updates: &mut watch::Receiver<Arc<TelemetrySnapshot>>,
+        done: impl Fn(&TelemetrySnapshot) -> bool,
+    ) {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            if done(&updates.borrow_and_update()) {
+                return;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "timed out; last state {:?}",
+                updates.borrow().game_status
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+}

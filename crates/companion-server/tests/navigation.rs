@@ -1,0 +1,547 @@
+//! The CabPilot route end to end: a destination chosen on a device, or the
+//! job's, through the real server and stream, on a graph built by hand.
+
+mod support;
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use cabpilot_protocol::messages::{
+    DestinationSource, GameKind, GameStatus, JobPlaces, Position, RouteStatus, RouteUpdate,
+    StreamMessage, StretchKind, TelemetrySnapshot,
+};
+use companion_server::navigation::{RouteSource, spawn_stage};
+use companion_server::pairing::AutoApprove;
+use companion_server::telemetry::{TelemetryHub, disconnected_snapshot};
+use hyper::StatusCode;
+use map_route::{EdgeKind, GraphBuilder, Router};
+use support::{Harness, Socket, next_message};
+use telemetry_ipc::frame::job::token;
+
+const MAP: &str = "blake3:test-map";
+
+/// A road along the x axis from 0 to 3000 m, two ways, with a depot at 2500 m.
+#[derive(Debug)]
+struct OneRoad(Arc<Router>);
+
+impl OneRoad {
+    fn new() -> Arc<Self> {
+        let mut b = GraphBuilder::new();
+        let at: Vec<u32> = [0.0, 1000.0, 2000.0, 3000.0]
+            .iter()
+            .map(|&x| b.add_vertex([x, 0.0]))
+            .collect();
+        for pair in at.windows(2) {
+            let (a, c) = (b.vertex_position(pair[0]), b.vertex_position(pair[1]));
+            assert!(b.add_edge(pair[0], pair[1], vec![a, c], 20.0, 1.0));
+            assert!(b.add_edge(pair[1], pair[0], vec![c, a], 20.0, 1.0));
+        }
+        b.add_place(token("lyon"), token("tradeaux"), [2500.0, 6.0]);
+        b.add_place(token("lyon"), 0, [2600.0, 0.0]);
+        Arc::new(Self(Arc::new(Router::new(b.finish(MAP)))))
+    }
+}
+
+impl RouteSource for OneRoad {
+    fn router(&self, source_map_id: &str) -> Option<Arc<Router>> {
+        (source_map_id == MAP).then(|| Arc::clone(&self.0))
+    }
+}
+
+/// A snapshot of the truck driving east along the road at `x`.
+fn driving(x: f64, map: Option<&str>, job: Option<JobPlaces>) -> TelemetrySnapshot {
+    let mut s = disconnected_snapshot(1);
+    s.session_id = "session".into();
+    s.game = GameKind::Ets2;
+    s.game_status = GameStatus::Driving;
+    s.source_map_id = map.map(str::to_owned);
+    s.vehicle.speed_mps = Some(20.0);
+    // 0.75 turns counterclockwise from north is east.
+    s.position = Some(Position {
+        x,
+        y: 0.0,
+        z: 1.5,
+        heading_rad: 3.0 * std::f64::consts::FRAC_PI_2,
+        pitch_rad: 0.0,
+        roll_rad: 0.0,
+    });
+    s.job = job;
+    s
+}
+
+async fn route_message(
+    socket: &mut Socket,
+    input: &TelemetryHub,
+    mut at: impl FnMut() -> TelemetrySnapshot,
+) -> RouteUpdate {
+    for _ in 0..60 {
+        input.publish(at());
+        while let Some(message) = next_message(socket, Duration::from_millis(150)).await {
+            if let StreamMessage::Route(route) = message {
+                return *route;
+            }
+        }
+    }
+    panic!("no route message arrived");
+}
+
+async fn started() -> (Harness, Arc<TelemetryHub>, String) {
+    started_on(OneRoad::new()).await
+}
+
+async fn started_on(source: Arc<dyn RouteSource>) -> (Harness, Arc<TelemetryHub>, String) {
+    let server = Harness::start_routing(
+        std::env::temp_dir().join(format!("cabpilot-nav-{:016x}", support::rand_u64())),
+        AutoApprove,
+        |_| {},
+        source,
+    )
+    .await;
+    let input = TelemetryHub::new();
+    spawn_stage(
+        &tokio::runtime::Handle::current(),
+        Arc::clone(&input),
+        Arc::clone(&server.hub),
+        Arc::clone(&server.navigator),
+    );
+    let (_, token) = server.pair_device("Tablet").await;
+    (server, input, token)
+}
+
+#[tokio::test]
+async fn a_chosen_point_gets_a_route_with_progress_and_ends_when_reached() {
+    let (server, input, token) = started().await;
+    let client = server.client();
+    let mut socket = client.websocket(Some(&token)).await.unwrap();
+    // Hello, status, snapshot and an idle route first.
+    let opening = route_message(&mut socket, &input, || driving(100.0, Some(MAP), None)).await;
+    assert_eq!(opening.status, RouteStatus::Idle);
+    assert!(opening.line.is_empty());
+
+    // Not for strangers; not for nonsense.
+    let body = r#"{"x":2400.0,"z":0.0}"#;
+    let path = "/api/v1/navigation/destination";
+    assert_eq!(
+        client.put(path, None, body).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        client.put(path, Some(&token), r#"{"x":1}"#).await.status,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        client
+            .put(path, Some(&token), r#"{"x":1e400,"z":0}"#)
+            .await
+            .status,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        client.put(path, Some(&token), body).await.status,
+        StatusCode::NO_CONTENT
+    );
+
+    let ready = route_message(&mut socket, &input, || driving(100.0, Some(MAP), None)).await;
+    assert_eq!(ready.status, RouteStatus::Ready, "{ready:?}");
+    assert!(ready.revision > opening.revision);
+    let destination = ready.destination.as_ref().unwrap();
+    assert_eq!(destination.source, DestinationSource::User);
+    assert_eq!((destination.x, destination.z), (2400.0, 0.0));
+    // From the truck at x = 100 to the road point nearest the destination.
+    let length = ready.length_m.unwrap();
+    assert!((length - 2300.0).abs() < 5.0, "{length}");
+    // Plain road all the way: the PC says so (an empty list, not a missing one).
+    assert_eq!(ready.stretches, Some(Vec::new()));
+    assert_eq!(ready.line.len() % 2, 0);
+    let (first, last) = (&ready.line[..2], &ready.line[ready.line.len() - 2..]);
+    assert!((first[0] - 100.0).abs() < 2.0, "{first:?}");
+    assert!((last[0] - 2400.0).abs() < 2.0, "{last:?}");
+    // The same route is there for a device that connects later.
+    let reply = client.get("/api/v1/navigation/route", Some(&token)).await;
+    assert_eq!(reply.status, StatusCode::OK);
+    assert_eq!(reply.json()["revision"], ready.revision);
+
+    // Progress rides in the snapshots, against the revision of the line.
+    let mut remaining = None;
+    for _ in 0..40 {
+        input.publish(driving(1400.0, Some(MAP), None));
+        if let Some(StreamMessage::Snapshot(s)) =
+            next_message(&mut socket, Duration::from_millis(150)).await
+            && let Some(route) = s
+                .route
+                .filter(|r| (r.remaining_distance_m - 1000.0).abs() < 20.0)
+        {
+            remaining = Some(route);
+            break;
+        }
+    }
+    let progress = remaining.expect("progress along the route");
+    assert_eq!(progress.revision, ready.revision);
+    assert!(
+        progress.remaining_time_s > 40.0 && progress.remaining_time_s < 60.0,
+        "{progress:?}"
+    );
+    assert!(progress.off_route_m < 3.0 && !progress.arrived);
+
+    // Reaching it clears a chosen point: the route goes away.
+    let idle = route_message(&mut socket, &input, || driving(2399.0, Some(MAP), None)).await;
+    assert_eq!(idle.status, RouteStatus::Idle, "{idle:?}");
+}
+
+#[tokio::test]
+async fn the_jobs_destination_is_led_to_and_a_chosen_point_wins_over_it() {
+    let (server, input, token) = started().await;
+    let client = server.client();
+    let mut socket = client.websocket(Some(&token)).await.unwrap();
+    let job = || {
+        Some(JobPlaces {
+            destination_city: Some("lyon".into()),
+            destination_company: Some("tradeaux".into()),
+            source_city: Some("paris".into()),
+            source_company: None,
+        })
+    };
+    let ready = loop {
+        let route = route_message(&mut socket, &input, || driving(100.0, Some(MAP), job())).await;
+        if route.status == RouteStatus::Ready {
+            break route;
+        }
+    };
+    let destination = ready.destination.as_ref().unwrap();
+    assert_eq!(destination.source, DestinationSource::Job);
+    assert_eq!(destination.label.as_deref(), Some("Tradeaux, Lyon"));
+    assert_eq!((destination.x, destination.z), (2500.0, 6.0));
+    assert!((ready.length_m.unwrap() - 2400.0).abs() < 5.0);
+
+    // The player puts a point on the tablet: it wins.
+    let path = "/api/v1/navigation/destination";
+    assert_eq!(
+        client
+            .put(path, Some(&token), r#"{"x":500.0,"z":0.0}"#)
+            .await
+            .status,
+        StatusCode::NO_CONTENT
+    );
+    let chosen = loop {
+        let route = route_message(&mut socket, &input, || driving(100.0, Some(MAP), job())).await;
+        if route
+            .destination
+            .as_ref()
+            .is_some_and(|d| d.source == DestinationSource::User)
+        {
+            break route;
+        }
+    };
+    assert!((chosen.length_m.unwrap() - 400.0).abs() < 5.0);
+
+    // And forgetting it goes back to the job.
+    assert_eq!(
+        client.delete(path, Some(&token)).await.status,
+        StatusCode::NO_CONTENT
+    );
+    loop {
+        let route = route_message(&mut socket, &input, || driving(100.0, Some(MAP), job())).await;
+        if route.status == RouteStatus::Ready
+            && route
+                .destination
+                .as_ref()
+                .is_some_and(|d| d.source == DestinationSource::Job)
+        {
+            break;
+        }
+    }
+
+    // Delivered: the game says there is no job, and the route is gone.
+    let idle = loop {
+        let route = route_message(&mut socket, &input, || {
+            driving(100.0, Some(MAP), Some(JobPlaces::default()))
+        })
+        .await;
+        if route.status == RouteStatus::Idle {
+            break route;
+        }
+    };
+    assert!(idle.line.is_empty() && idle.destination.is_none());
+}
+
+#[tokio::test]
+async fn a_map_without_route_data_says_so() {
+    let (server, input, token) = started().await;
+    let client = server.client();
+    let mut socket = client.websocket(Some(&token)).await.unwrap();
+    assert_eq!(
+        client
+            .put(
+                "/api/v1/navigation/destination",
+                Some(&token),
+                r#"{"x":500.0,"z":0.0}"#
+            )
+            .await
+            .status,
+        StatusCode::NO_CONTENT
+    );
+    let route = loop {
+        let route = route_message(&mut socket, &input, || {
+            driving(100.0, Some("blake3:other"), None)
+        })
+        .await;
+        if route.status != RouteStatus::Idle {
+            break route;
+        }
+    };
+    assert_eq!(route.status, RouteStatus::NoRouteData);
+    assert!(route.line.is_empty());
+    assert_eq!(route.destination.unwrap().source, DestinationSource::User);
+}
+
+#[tokio::test]
+async fn a_point_far_from_any_road_is_no_route() {
+    let (server, input, token) = started().await;
+    let client = server.client();
+    let mut socket = client.websocket(Some(&token)).await.unwrap();
+    assert_eq!(
+        client
+            .put(
+                "/api/v1/navigation/destination",
+                Some(&token),
+                r#"{"x":500.0,"z":9000.0}"#
+            )
+            .await
+            .status,
+        StatusCode::NO_CONTENT
+    );
+    let route = loop {
+        let route = route_message(&mut socket, &input, || driving(100.0, Some(MAP), None)).await;
+        if route.status != RouteStatus::Idle {
+            break route;
+        }
+    };
+    assert_eq!(route.status, RouteStatus::NoRoute);
+}
+
+#[test]
+fn route_data_is_found_by_the_map_it_was_built_for_and_loaded_in_the_background() {
+    use companion_server::navigation::FolderRoutes;
+    let dir = std::env::temp_dir().join(format!("cabpilot-routes-{:016x}", support::rand_u64()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let graph = |id: &str| {
+        let mut b = GraphBuilder::new();
+        let (a, c) = (b.add_vertex([0.0, 0.0]), b.add_vertex([100.0, 0.0]));
+        b.add_edge(a, c, vec![[0.0, 0.0], [100.0, 0.0]], 10.0, 1.0);
+        b.finish(id).to_bytes()
+    };
+    std::fs::write(dir.join("a.pmtiles.cabroute"), graph("blake3:aaa")).unwrap();
+    std::fs::write(dir.join("b.pmtiles.cabroute"), graph("blake3:bbb")).unwrap();
+    std::fs::write(dir.join("broken.pmtiles.cabroute"), b"CABROUTE junk").unwrap();
+    std::fs::write(dir.join("notes.txt"), b"not a graph").unwrap();
+
+    let routes = FolderRoutes::new(&dir);
+    // The first ask starts the load; the answer comes when it is done.
+    let wait_for = |id: &str| {
+        for _ in 0..200 {
+            if let Some(router) = routes.router(id) {
+                return Some(router);
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        None
+    };
+    let router = wait_for("blake3:bbb").expect("the graph for map b");
+    assert_eq!(router.graph().source_map_id, "blake3:bbb");
+    // A map with no graph here gets none (and the folder is not searched again at once).
+    assert!(routes.router("blake3:zzz").is_none());
+    std::thread::sleep(Duration::from_millis(100));
+    assert!(routes.router("blake3:zzz").is_none());
+    // Back to the first: it is loaded again.
+    assert_eq!(
+        wait_for("blake3:aaa")
+            .expect("the graph for map a")
+            .graph()
+            .source_map_id,
+        "blake3:aaa"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_graph_built_again_replaces_the_one_in_use() {
+    use companion_server::navigation::FolderRoutes;
+    let dir = std::env::temp_dir().join(format!("cabpilot-routes-{:016x}", support::rand_u64()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let graph = |end: f32| {
+        let mut b = GraphBuilder::new();
+        let (a, c) = (b.add_vertex([0.0, 0.0]), b.add_vertex([end, 0.0]));
+        b.add_edge(a, c, vec![[0.0, 0.0], [end, 0.0]], 10.0, 1.0);
+        b.finish("blake3:same").to_bytes()
+    };
+    let file = dir.join("a.pmtiles.cabroute");
+    std::fs::write(&file, graph(100.0)).unwrap();
+
+    let routes = FolderRoutes::with_recheck(&dir, Duration::from_millis(20));
+    let wait_for = |length: usize| {
+        for _ in 0..300 {
+            if let Some(router) = routes.router("blake3:same")
+                && router.graph().edge_count() > 0
+                && router.graph().shape(0).last().map(|p| p[0] as usize) == Some(length)
+            {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        false
+    };
+    assert!(wait_for(100), "the first graph is loaded");
+    // The map is built again: the same name, other contents.
+    std::fs::write(dir.join("new"), graph(250.0)).unwrap();
+    std::fs::rename(dir.join("new"), &file).unwrap();
+    assert!(
+        wait_for(250),
+        "the new graph replaces the old without a restart"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The source of a map whose graph can be swapped for another while it runs.
+#[derive(Debug)]
+struct Swappable(std::sync::Mutex<Arc<Router>>);
+
+impl RouteSource for Swappable {
+    fn router(&self, source_map_id: &str) -> Option<Arc<Router>> {
+        (source_map_id == MAP).then(|| Arc::clone(&self.0.lock().unwrap()))
+    }
+}
+
+#[tokio::test]
+async fn a_route_is_worked_out_again_when_the_graph_is_replaced() {
+    let straight = OneRoad::new();
+    let source = Arc::new(Swappable(std::sync::Mutex::new(Arc::clone(&straight.0))));
+    let server = Harness::start_routing(
+        std::env::temp_dir().join(format!("cabpilot-nav-{:016x}", support::rand_u64())),
+        AutoApprove,
+        |_| {},
+        source.clone(),
+    )
+    .await;
+    let input = TelemetryHub::new();
+    spawn_stage(
+        &tokio::runtime::Handle::current(),
+        Arc::clone(&input),
+        Arc::clone(&server.hub),
+        Arc::clone(&server.navigator),
+    );
+    let (_, token) = server.pair_device("Tablet").await;
+    let client = server.client();
+    let mut socket = client.websocket(Some(&token)).await.unwrap();
+    assert_eq!(
+        client
+            .put(
+                "/api/v1/navigation/destination",
+                Some(&token),
+                r#"{"x":2400.0,"z":0.0}"#
+            )
+            .await
+            .status,
+        StatusCode::NO_CONTENT
+    );
+    let first = loop {
+        let route = route_message(&mut socket, &input, || driving(100.0, Some(MAP), None)).await;
+        if route.status == RouteStatus::Ready {
+            break route;
+        }
+    };
+    assert!((first.length_m.unwrap() - 2300.0).abs() < 5.0);
+
+    // The same map, built again with a winding road: longer between the same places.
+    let mut b = GraphBuilder::new();
+    let winding: Vec<[f32; 2]> = (0..=15)
+        .map(|i| [i as f32 * 200.0, if i % 2 == 0 { 0.0 } else { 140.0 }])
+        .collect();
+    let (start, end) = (b.add_vertex(winding[0]), b.add_vertex(winding[15]));
+    let mut back = winding.clone();
+    back.reverse();
+    b.add_edge(start, end, winding, 20.0, 1.0);
+    b.add_edge(end, start, back, 20.0, 1.0);
+    *source.0.lock().unwrap() = Arc::new(Router::new(b.finish(MAP)));
+
+    // Within a few seconds the route is the longer one, with no restart.
+    let started = std::time::Instant::now();
+    loop {
+        let route = route_message(&mut socket, &input, || driving(100.0, Some(MAP), None)).await;
+        if route.status == RouteStatus::Ready && route.length_m.unwrap() > 2500.0 {
+            assert!(route.revision > first.revision);
+            break;
+        }
+        assert!(started.elapsed() < Duration::from_secs(20), "{route:?}");
+    }
+}
+
+/// The same road, but eastbound from 1000 m to 1100 m it runs through a
+/// junction and from 1100 m to 1150 m through a roundabout that takes the
+/// second exit.
+#[derive(Debug)]
+struct RoadWithJunctions(Arc<Router>);
+
+impl RoadWithJunctions {
+    fn new() -> Arc<Self> {
+        let mut b = GraphBuilder::new();
+        let xs = [0.0, 1000.0, 1100.0, 1150.0, 3000.0];
+        let at: Vec<u32> = xs.iter().map(|&x| b.add_vertex([x, 0.0])).collect();
+        for (i, pair) in at.windows(2).enumerate() {
+            let (a, c) = (b.vertex_position(pair[0]), b.vertex_position(pair[1]));
+            let (kind, exit) = match i {
+                1 => (EdgeKind::Junction, 0),
+                2 => (EdgeKind::Roundabout, 2),
+                _ => (EdgeKind::Road, 0),
+            };
+            assert!(b.add_edge_of(kind, exit, pair[0], pair[1], vec![a, c], 20.0, 1.0));
+            assert!(b.add_edge(pair[1], pair[0], vec![c, a], 20.0, 1.0));
+        }
+        Arc::new(Self(Arc::new(Router::new(b.finish(MAP)))))
+    }
+}
+
+impl RouteSource for RoadWithJunctions {
+    fn router(&self, source_map_id: &str) -> Option<Arc<Router>> {
+        (source_map_id == MAP).then(|| Arc::clone(&self.0))
+    }
+}
+
+#[tokio::test]
+async fn a_route_names_its_junctions_by_the_points_of_the_line_it_sends() {
+    let (server, input, token) = started_on(RoadWithJunctions::new()).await;
+    let client = server.client();
+    let mut socket = client.websocket(Some(&token)).await.unwrap();
+    route_message(&mut socket, &input, || driving(100.0, Some(MAP), None)).await;
+    assert_eq!(
+        client
+            .put(
+                "/api/v1/navigation/destination",
+                Some(&token),
+                r#"{"x":2400.0,"z":0.0}"#
+            )
+            .await
+            .status,
+        StatusCode::NO_CONTENT
+    );
+    let ready = route_message(&mut socket, &input, || driving(100.0, Some(MAP), None)).await;
+    assert_eq!(ready.status, RouteStatus::Ready, "{ready:?}");
+    let stretches = ready
+        .stretches
+        .expect("the PC says where the junctions are");
+    let kinds: Vec<_> = stretches.iter().map(|s| (s.kind, s.exit)).collect();
+    assert_eq!(
+        kinds,
+        [(StretchKind::Junction, 0), (StretchKind::Roundabout, 2)]
+    );
+    // The indices point at the right places of the line that was sent: the
+    // ends of the junction are at x 1000 and 1100, those of the roundabout at 1100 and 1150.
+    let x = |i: u32| ready.line[2 * i as usize];
+    assert_eq!(
+        (x(stretches[0].first_point), x(stretches[0].last_point)),
+        (1000.0, 1100.0)
+    );
+    assert_eq!(
+        (x(stretches[1].first_point), x(stretches[1].last_point)),
+        (1100.0, 1150.0)
+    );
+}

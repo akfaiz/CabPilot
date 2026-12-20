@@ -1,0 +1,679 @@
+//! The CabPilot route: from the truck to the destination of the
+//! player's job, or to a point a device chose, over the road graph of the map
+//! the game runs.
+//!
+//! The game's SDK does not say where the in-game GPS leads or draw its line, so
+//! this is the app's own route: it follows the same roads and junction lanes
+//! but may differ from the game's. The job's destination is known by the
+//! names of its company and city, which the graph file can place.
+//!
+//! [`Navigator::observe`] is called for every snapshot. It is cheap: the one
+//! slow thing, finding a route, runs on its own thread and is picked up on a
+//! later call. The route line goes to devices as a [`RouteUpdate`] when it
+//! changes; progress along it rides in every snapshot.
+
+use std::fmt;
+use std::fs;
+use std::io::Read as _;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::SystemTime;
+use std::time::{Duration, Instant};
+
+use cabpilot_protocol::messages::{
+    Destination, DestinationSource, GameStatus, JobPlaces, RouteProgress, RouteStatus,
+    RouteStretch, RouteUpdate, StretchKind, TelemetrySnapshot,
+};
+use map_route::{EdgeKind, Guide, Route, RouteGraph, Router, SnapOptions, simplify_keeping};
+use telemetry_ipc::frame::job;
+use tokio::sync::watch;
+
+/// Where the router for a map comes from.
+pub trait RouteSource: Send + Sync + fmt::Debug {
+    /// The router for the map identified by `source_map_id` (a snapshot's
+    /// `sourceMapId`), if this PC has route data built from exactly those
+    /// files. Loading may take a while: it may start in the background and
+    /// answer `None` until it is done.
+    fn router(&self, source_map_id: &str) -> Option<Arc<Router>>;
+}
+
+/// No route data anywhere.
+#[derive(Debug, Default)]
+pub struct NoRoutes;
+
+impl RouteSource for NoRoutes {
+    fn router(&self, _source_map_id: &str) -> Option<Arc<Router>> {
+        None
+    }
+}
+
+/// Suffix of a route graph file: `<package>.pmtiles.cabroute`, beside its package.
+pub const GRAPH_SUFFIX: &str = ".cabroute";
+
+/// Route data in a folder: the graph file built for the map the game runs.
+///
+/// A graph is large and takes a moment to read, so it is loaded on a thread of
+/// its own; until it is done [`RouteSource::router`] answers `None` and the
+/// route says there is no data yet. One graph is kept: the one for the map
+/// that was asked for last.
+#[derive(Debug)]
+pub struct FolderRoutes {
+    dir: PathBuf,
+    recheck: Duration,
+    state: Arc<Mutex<Loaded>>,
+}
+
+#[derive(Debug, Default)]
+struct Loaded {
+    id: Option<String>,
+    router: Option<Arc<Router>>,
+    /// The file `router` was read from, and what it looked like then.
+    file: Option<(PathBuf, SystemTime, u64)>,
+    loading: bool,
+    /// When the folder was last searched without finding the map's graph, or
+    /// the loaded file was last looked at.
+    checked: Option<(String, Instant)>,
+}
+
+/// A graph read from its file.
+struct Read {
+    router: Router,
+    file: (PathBuf, SystemTime, u64),
+}
+
+impl FolderRoutes {
+    pub fn new(dir: impl Into<PathBuf>) -> Self {
+        Self::with_recheck(dir, LOOK_AGAIN_AFTER)
+    }
+
+    /// As [`FolderRoutes::new`], looking at the folder again after `recheck` instead of the usual 5 s.
+    pub fn with_recheck(dir: impl Into<PathBuf>, recheck: Duration) -> Self {
+        Self {
+            dir: dir.into(),
+            recheck,
+            state: Arc::default(),
+        }
+    }
+
+    /// The graph file in `dir` built for `source_map_id`, read in full.
+    fn load(dir: &Path, source_map_id: &str) -> Option<Read> {
+        for entry in fs::read_dir(dir).ok()?.filter_map(Result::ok) {
+            let Ok(name) = entry.file_name().into_string() else {
+                continue;
+            };
+            if !name.ends_with(GRAPH_SUFFIX) {
+                continue;
+            }
+            let mut head = Vec::with_capacity(map_route::HEAD_BYTES);
+            let Ok(opened) = fs::File::open(entry.path()) else {
+                continue;
+            };
+            if opened
+                .take(map_route::HEAD_BYTES as u64)
+                .read_to_end(&mut head)
+                .is_err()
+                || map_route::peek_source_map_id(&head).as_deref() != Some(source_map_id)
+            {
+                continue;
+            }
+            let bytes = fs::read(entry.path()).ok()?;
+            let stamp = fs::metadata(entry.path())
+                .ok()
+                .and_then(|m| Some((m.modified().ok()?, m.len())))?;
+            return RouteGraph::from_bytes(&bytes).ok().map(|graph| Read {
+                router: Router::new(graph),
+                file: (entry.path(), stamp.0, stamp.1),
+            });
+        }
+        None
+    }
+
+    /// Read the graph for `id` on a thread of its own. A graph that cannot be
+    /// read leaves the one in use where it is.
+    fn start_loading(&self, state: &mut Loaded, id: &str) {
+        state.loading = true;
+        let (dir, id, shared) = (self.dir.clone(), id.to_owned(), Arc::clone(&self.state));
+        let spawned = std::thread::Builder::new()
+            .name("cabpilot-route-data".into())
+            .spawn(move || {
+                let read = Self::load(&dir, &id);
+                let mut state = shared.lock().unwrap_or_else(PoisonError::into_inner);
+                state.loading = false;
+                state.checked = Some((id.clone(), Instant::now()));
+                if let Some(read) = read {
+                    state.id = Some(id);
+                    state.router = Some(Arc::new(read.router));
+                    state.file = Some(read.file);
+                }
+            });
+        if spawned.is_err() {
+            state.loading = false;
+        }
+    }
+}
+
+/// How long to wait before looking again for a graph that was not there, and
+/// before checking whether the file in use was built again.
+const LOOK_AGAIN_AFTER: Duration = Duration::from_secs(5);
+
+impl RouteSource for FolderRoutes {
+    fn router(&self, source_map_id: &str) -> Option<Arc<Router>> {
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        let due = !state.loading
+            && state
+                .checked
+                .as_ref()
+                .is_none_or(|(id, at)| id != source_map_id || at.elapsed() >= self.recheck);
+        let in_use = state
+            .router
+            .clone()
+            .filter(|_| state.id.as_deref() == Some(source_map_id));
+        if let Some(router) = in_use {
+            // The map was built again: the file is another one. Serve the old
+            // graph until the new one is read.
+            if due {
+                state.checked = Some((source_map_id.to_owned(), Instant::now()));
+                let changed = state.file.as_ref().is_none_or(|(path, modified, len)| {
+                    fs::metadata(path)
+                        .ok()
+                        .and_then(|m| Some((m.modified().ok()?, m.len())))
+                        != Some((*modified, *len))
+                });
+                if changed {
+                    self.start_loading(&mut state, source_map_id);
+                }
+            }
+            return Some(router);
+        }
+        if due {
+            self.start_loading(&mut state, source_map_id);
+        }
+        None
+    }
+}
+
+/// How far from the route line the truck may be before the route is called lost.
+const OFF_ROUTE_M: f32 = 45.0;
+/// How long it must stay lost before a new route is looked for.
+const LOST_FOR: Duration = Duration::from_secs(2);
+/// Shortest wait between two searches, so a truck that cannot be placed on a
+/// road does not start a search on every snapshot.
+const SEARCH_EVERY: Duration = Duration::from_secs(3);
+/// How long an answer "no route data" is believed before the source is asked again.
+const ASK_SOURCE_EVERY: Duration = Duration::from_secs(2);
+/// How often it is asked when it has answered: a graph built again replaces the one in use.
+const REFRESH_SOURCE_EVERY: Duration = Duration::from_secs(5);
+/// Roads this far from the truck, with its heading (meters), then without it.
+const ORIGIN_RADIUS_M: f32 = 40.0;
+const ORIGIN_RADIUS_ANY_M: f32 = 150.0;
+/// Roads this far from a destination.
+const DESTINATION_RADIUS_M: f32 = 150.0;
+/// The speed (m/s) above which the heading says which road the truck is on.
+const HEADING_TRUSTED_MPS: f32 = 2.0;
+/// The line sent to devices stays within this many meters of the route, and has
+/// at most this many points.
+const LINE_TOLERANCE_M: f32 = 2.0;
+const LINE_MAX_POINTS: usize = 6000;
+
+/// The destination a route is for.
+#[derive(Clone, Debug, PartialEq)]
+struct Want {
+    source: DestinationSource,
+    point: [f32; 2],
+    label: Option<String>,
+}
+
+struct Pending {
+    for_want: Want,
+    result: Receiver<Option<Route>>,
+}
+
+struct Active {
+    guide: Guide,
+    revision: u64,
+}
+
+struct State {
+    /// A point a device chose; wins over the job.
+    user: Option<[f64; 2]>,
+    revision: u64,
+    current: Arc<RouteUpdate>,
+    want: Option<Want>,
+    pending: Option<Pending>,
+    active: Option<Active>,
+    last_search: Option<Instant>,
+    lost_since: Option<Instant>,
+    map_id: Option<String>,
+    router: Option<Arc<Router>>,
+    asked_at: Option<Instant>,
+}
+
+/// Turns telemetry snapshots and destinations into a route.
+pub struct Navigator {
+    source: Arc<dyn RouteSource>,
+    state: Mutex<State>,
+    updates: watch::Sender<Arc<RouteUpdate>>,
+}
+
+impl fmt::Debug for Navigator {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Navigator").finish_non_exhaustive()
+    }
+}
+
+fn label_of(city: Option<&str>, company: Option<&str>) -> Option<String> {
+    // The game's ids, made readable: `ger_cargo` is not a name, but it is
+    // what the map offers until display names are in the graph.
+    let pretty = |id: &str| {
+        let mut out = String::new();
+        for (i, word) in id.split('_').filter(|w| !w.is_empty()).enumerate() {
+            if i > 0 {
+                out.push(' ');
+            }
+            let mut chars = word.chars();
+            if let Some(first) = chars.next() {
+                out.extend(first.to_uppercase());
+                out.push_str(chars.as_str());
+            }
+        }
+        out
+    };
+    match (company, city) {
+        (Some(c), Some(t)) => Some(format!("{}, {}", pretty(c), pretty(t))),
+        (Some(x), None) | (None, Some(x)) => Some(pretty(x)),
+        (None, None) => None,
+    }
+}
+
+impl Navigator {
+    pub fn new(source: Arc<dyn RouteSource>) -> Arc<Self> {
+        let (updates, _) = watch::channel(Arc::new(RouteUpdate::idle(0)));
+        Arc::new(Self {
+            source,
+            state: Mutex::new(State {
+                user: None,
+                revision: 0,
+                current: Arc::new(RouteUpdate::idle(0)),
+                want: None,
+                pending: None,
+                active: None,
+                last_search: None,
+                lost_since: None,
+                map_id: None,
+                router: None,
+                asked_at: None,
+            }),
+            updates,
+        })
+    }
+
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The route as devices last heard it.
+    pub fn current(&self) -> Arc<RouteUpdate> {
+        Arc::clone(&self.state().current)
+    }
+
+    pub fn subscribe(&self) -> watch::Receiver<Arc<RouteUpdate>> {
+        self.updates.subscribe()
+    }
+
+    /// Lead to a point a device chose, instead of the job. Takes effect at the
+    /// next snapshot.
+    pub fn set_destination(&self, x: f64, z: f64) -> bool {
+        if !(x.is_finite() && z.is_finite() && x.abs() < 1e7 && z.abs() < 1e7) {
+            return false;
+        }
+        self.state().user = Some([x, z]);
+        true
+    }
+
+    /// Forget the chosen point; the route goes back to the job's destination, if any.
+    pub fn clear_destination(&self) {
+        self.state().user = None;
+    }
+
+    fn publish(&self, state: &mut State, mut update: RouteUpdate) {
+        state.revision += 1;
+        update.revision = state.revision;
+        let update = Arc::new(update);
+        state.current = Arc::clone(&update);
+        self.updates.send_replace(update);
+    }
+
+    /// Fill in the route progress of `snapshot` and move the route along.
+    pub fn observe(&self, snapshot: &mut TelemetrySnapshot, now: Instant) {
+        let mut state = self.state();
+        let state = &mut *state;
+        snapshot.route = None;
+        let driving = matches!(
+            snapshot.game_status,
+            GameStatus::Driving | GameStatus::Paused
+        );
+        let truck = snapshot.position.filter(|_| driving);
+
+        // The router of the map the game runs.
+        if state.map_id != snapshot.source_map_id {
+            state.map_id.clone_from(&snapshot.source_map_id);
+            state.router = None;
+            state.asked_at = None;
+        }
+        // Ask the source now and then: a map built again has a new graph, and the
+        // route is worked out again on it.
+        let ask_every = if state.router.is_none() {
+            ASK_SOURCE_EVERY
+        } else {
+            REFRESH_SOURCE_EVERY
+        };
+        if state.map_id.is_some()
+            && state
+                .asked_at
+                .is_none_or(|at| now.duration_since(at) >= ask_every)
+        {
+            state.asked_at = Some(now);
+            let fresh = state
+                .map_id
+                .as_deref()
+                .and_then(|id| self.source.router(id));
+            if let Some(fresh) = fresh
+                && state
+                    .router
+                    .as_ref()
+                    .is_none_or(|old| !Arc::ptr_eq(old, &fresh))
+            {
+                state.router = Some(fresh);
+                state.active = None;
+                state.pending = None;
+                state.lost_since = None;
+                state.last_search = None;
+            }
+        }
+
+        let want = Self::want(state, snapshot.job.as_ref());
+        if state.want != want {
+            state.want = want.clone();
+            state.active = None;
+            state.pending = None;
+            state.lost_since = None;
+            state.last_search = None;
+            if want.is_none() && state.current.status != RouteStatus::Idle {
+                self.publish(state, RouteUpdate::idle(0));
+            }
+        }
+        let Some(want) = want else {
+            return;
+        };
+        let Some(truck) = truck else {
+            return;
+        };
+        let here = [truck.x as f32, truck.z as f32];
+
+        let Some(router) = state.router.clone() else {
+            // A destination and no route data (or still loading it).
+            if state.current.status != RouteStatus::NoRouteData
+                || state.current.destination.as_ref().map(|d| d.source) != Some(want.source)
+            {
+                let update = RouteUpdate {
+                    status: RouteStatus::NoRouteData,
+                    destination: Some(Self::destination(&want)),
+                    ..RouteUpdate::idle(0)
+                };
+                self.publish(state, update);
+            }
+            return;
+        };
+
+        // A finished search.
+        if let Some(pending) = &state.pending {
+            match pending.result.try_recv() {
+                Ok(found) if pending.for_want == want => {
+                    state.pending = None;
+                    match found {
+                        Some(route) => {
+                            let guide = Guide::new(&route);
+                            let (line, stretches) = Self::sent_line(&route);
+                            let update = RouteUpdate {
+                                status: RouteStatus::Ready,
+                                destination: Some(Self::destination(&want)),
+                                line: line.iter().flatten().copied().collect(),
+                                length_m: Some(route.length_m),
+                                time_s: Some(route.time_s),
+                                stretches: Some(stretches),
+                                ..RouteUpdate::idle(0)
+                            };
+                            self.publish(state, update);
+                            state.active = Some(Active {
+                                guide,
+                                revision: state.revision,
+                            });
+                            state.lost_since = None;
+                        }
+                        None => {
+                            let update = RouteUpdate {
+                                status: RouteStatus::NoRoute,
+                                destination: Some(Self::destination(&want)),
+                                ..RouteUpdate::idle(0)
+                            };
+                            self.publish(state, update);
+                        }
+                    }
+                }
+                Ok(_) | Err(TryRecvError::Disconnected) => state.pending = None,
+                Err(TryRecvError::Empty) => {}
+            }
+        }
+
+        // Follow the route.
+        if let Some(active) = &mut state.active {
+            let fix = active.guide.locate(here);
+            let revision = active.revision;
+            if fix.off_route_m > OFF_ROUTE_M {
+                let since = *state.lost_since.get_or_insert(now);
+                if now.duration_since(since) >= LOST_FOR {
+                    state.active = None;
+                    state.lost_since = None;
+                }
+            } else {
+                state.lost_since = None;
+            }
+            if state.active.is_some() {
+                snapshot.route = Some(RouteProgress {
+                    revision,
+                    remaining_distance_m: fix.remaining_m,
+                    remaining_time_s: fix.remaining_s,
+                    off_route_m: fix.off_route_m,
+                    arrived: fix.arrived,
+                });
+                if fix.arrived && want.source == DestinationSource::User {
+                    // A point a device chose is done once reached.
+                    state.user = None;
+                }
+                return;
+            }
+        }
+
+        // No route, and none being searched for: start a search.
+        if state.pending.is_none()
+            && state
+                .last_search
+                .is_none_or(|at| now.duration_since(at) >= SEARCH_EVERY)
+        {
+            state.last_search = Some(now);
+            let heading = (truck.heading_rad.is_finite()
+                && snapshot.vehicle.speed_mps.unwrap_or(0.0).abs() >= HEADING_TRUSTED_MPS)
+                .then(|| {
+                    let h = truck.heading_rad as f32;
+                    // The direction of travel in world axes: (east, south).
+                    let forward = if snapshot.vehicle.speed_mps.unwrap_or(0.0) >= 0.0 {
+                        1.0
+                    } else {
+                        -1.0
+                    };
+                    [-h.sin() * forward, -h.cos() * forward]
+                });
+            let (tx, rx) = mpsc::channel();
+            let target = want.point;
+            state.pending = Some(Pending {
+                for_want: want,
+                result: rx,
+            });
+            let spawned = std::thread::Builder::new()
+                .name("cabpilot-route".into())
+                .spawn(move || {
+                    let _ = tx.send(search(&router, here, heading, target));
+                });
+            if spawned.is_err() {
+                state.pending = None;
+            }
+        }
+    }
+
+    /// The destination wanted now: a chosen point, else the job's.
+    fn want(state: &State, job: Option<&JobPlaces>) -> Option<Want> {
+        if let Some([x, z]) = state.user {
+            return Some(Want {
+                source: DestinationSource::User,
+                point: [x as f32, z as f32],
+                label: None,
+            });
+        }
+        let places = job.filter(|j| j.has_destination())?;
+        let token = |name: &Option<String>| name.as_deref().map_or(0, job::token);
+        let (city, company) = (
+            token(&places.destination_city),
+            token(&places.destination_company),
+        );
+        let point = state.router.as_ref()?.graph().find_place(city, company)?;
+        Some(Want {
+            source: DestinationSource::Job,
+            point,
+            label: label_of(
+                places.destination_city.as_deref(),
+                places.destination_company.as_deref(),
+            ),
+        })
+    }
+
+    fn destination(want: &Want) -> Destination {
+        Destination {
+            x: f64::from(want.point[0]),
+            z: f64::from(want.point[1]),
+            source: want.source,
+            label: want.label.clone(),
+        }
+    }
+
+    /// The line to send: the route's points thinned to within
+    /// [`LINE_TOLERANCE_M`] (further when it is still too long), with the ends
+    /// of every junction, roundabout, line and turn round kept, and those
+    /// stretches by the indices of their points in the thinned line.
+    fn sent_line(route: &Route) -> (Vec<[f32; 2]>, Vec<RouteStretch>) {
+        // Meters along the route at each point; a stretch end is the point nearest to it.
+        let mut along = Vec::with_capacity(route.points.len());
+        let mut at = 0.0_f32;
+        for (i, p) in route.points.iter().enumerate() {
+            if i > 0 {
+                let q = route.points[i - 1];
+                at += (p[0] - q[0]).hypot(p[1] - q[1]);
+            }
+            along.push(at);
+        }
+        let nearest = |m: f32| {
+            let after = along
+                .partition_point(|&a| a < m)
+                .min(along.len().saturating_sub(1));
+            match after.checked_sub(1) {
+                Some(before) if (m - along[before]).abs() < (along[after] - m).abs() => before,
+                _ => after,
+            }
+        };
+        let keep: Vec<usize> = route
+            .stretches
+            .iter()
+            .flat_map(|s| [nearest(s.from_m), nearest(s.to_m)])
+            .collect();
+        let mut tolerance = LINE_TOLERANCE_M;
+        let (mut line, mut mapped) = simplify_keeping(&route.points, tolerance, &keep);
+        while line.len() > LINE_MAX_POINTS && tolerance < 500.0 {
+            tolerance *= 2.0;
+            (line, mapped) = simplify_keeping(&route.points, tolerance, &keep);
+        }
+        let stretches = route
+            .stretches
+            .iter()
+            .enumerate()
+            .filter_map(|(k, s)| {
+                let kind = match s.kind {
+                    EdgeKind::Road => return None,
+                    EdgeKind::Junction => StretchKind::Junction,
+                    EdgeKind::Roundabout => StretchKind::Roundabout,
+                    EdgeKind::Line => StretchKind::Line,
+                    EdgeKind::UTurn => StretchKind::UTurn,
+                };
+                Some(RouteStretch {
+                    kind,
+                    first_point: mapped[2 * k] as u32,
+                    last_point: mapped[2 * k + 1] as u32,
+                    exit: s.exit,
+                })
+            })
+            .collect();
+        (line, stretches)
+    }
+}
+
+/// Publish into `output` what comes into `input`, with the route progress added.
+pub fn spawn_stage(
+    runtime: &tokio::runtime::Handle,
+    input: Arc<crate::telemetry::TelemetryHub>,
+    output: Arc<crate::telemetry::TelemetryHub>,
+    navigator: Arc<Navigator>,
+) {
+    runtime.spawn(async move {
+        let mut frames = input.subscribe();
+        let mut published: Option<RouteProgress> = None;
+        let mut fresh = true;
+        loop {
+            let mut snapshot = (**frames.borrow_and_update()).clone();
+            navigator.observe(&mut snapshot, Instant::now());
+            // A wake-up with no new frame only republishes when the route moved.
+            if fresh || snapshot.route != published {
+                published = snapshot.route;
+                output.publish(snapshot);
+            }
+            // A search that finishes while no frame arrives (the game is
+            // paused or gone) must still be picked up.
+            let wake = tokio::time::sleep(Duration::from_millis(250));
+            tokio::select! {
+                result = frames.changed() => {
+                    if result.is_err() { break; }
+                    fresh = true;
+                }
+                () = wake => fresh = false,
+            }
+        }
+    });
+}
+
+/// Where the truck is on the map, and the cheapest way to the destination.
+fn search(
+    router: &Router,
+    here: [f32; 2],
+    heading: Option<[f32; 2]>,
+    target: [f32; 2],
+) -> Option<Route> {
+    let from = router
+        .snap(
+            here,
+            SnapOptions {
+                radius_m: ORIGIN_RADIUS_M,
+                heading,
+            },
+        )
+        .or_else(|| router.snap(here, SnapOptions::anywhere(ORIGIN_RADIUS_ANY_M)))?;
+    let to = router.snap_all(target, DESTINATION_RADIUS_M, 3.0);
+    router.route(from, &to)
+}

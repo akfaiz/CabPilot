@@ -1,0 +1,626 @@
+//! The HTTP routes of the LAN API v1.
+//!
+//! Only `GET /api/v1/server/info` and `POST /api/v1/pair` work without a
+//! credential, and pairing is useless without the secret from the QR code.
+//! Privileged administration (starting a pairing, approving, revoking,
+//! installing the plugin) is not reachable from here at all; it stays in the
+//! desktop process.
+
+use std::net::SocketAddr;
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::Json;
+use axum::Router;
+use axum::body::Body;
+use axum::extract::rejection::JsonRejection;
+use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade, close_code};
+use axum::extract::{DefaultBodyLimit, FromRequestParts, Path, State};
+use axum::http::header::{
+    ACCEPT_RANGES, AUTHORIZATION, CACHE_CONTROL, CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, ETAG,
+    IF_NONE_MATCH, IF_RANGE, RANGE, WWW_AUTHENTICATE,
+};
+use axum::http::request::Parts;
+use axum::http::{HeaderMap, HeaderValue, StatusCode};
+use axum::middleware;
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post, put};
+use cabpilot_protocol::messages::{
+    ApiError, Credential, GameStatusReport, PairRequest, RouteUpdate, ServerInfo, SetDestination,
+    StreamMessage, TelemetrySnapshot, error_code,
+};
+use cabpilot_protocol::{API_MAJOR, SCHEMA_VERSION};
+use futures_util::StreamExt as _;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, broadcast};
+use tokio::time::{Instant, MissedTickBehavior, interval, timeout};
+
+use crate::devices::{DeviceError, DeviceRegistry};
+use crate::maps::{self, MapCatalog, MapEntry, MapSummary, RangeOutcome};
+use crate::navigation::Navigator;
+use crate::pairing::{ApprovalRequest, Approver, PairingManager, RedeemError};
+use crate::telemetry::{TelemetryHub, status_report};
+
+const MAX_BODY_BYTES: usize = 4096;
+const MAX_NAME_CHARS: usize = 64;
+const MAX_SECRET_CHARS: usize = 128;
+/// The stream sends at most this often. 20 snapshots per second.
+const STREAM_INTERVAL: Duration = Duration::from_millis(50);
+const PING_EVERY: Duration = Duration::from_secs(10);
+const IDLE_LIMIT: Duration = Duration::from_secs(30);
+const SEND_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// The remote address of a connection, attached by the listener.
+#[derive(Clone, Copy, Debug)]
+pub struct Peer(pub SocketAddr);
+
+#[derive(Clone)]
+pub struct AppState {
+    pub server_id: Arc<str>,
+    pub display_name: Arc<str>,
+    pub registry: Arc<DeviceRegistry>,
+    pub pairing: Arc<PairingManager>,
+    pub hub: Arc<TelemetryHub>,
+    pub approver: Arc<dyn Approver>,
+    pub approval_timeout: Duration,
+    pub stream_slots: Arc<Semaphore>,
+    pub maps: Arc<dyn MapCatalog>,
+    pub download_slots: Arc<Semaphore>,
+    pub navigator: Arc<Navigator>,
+}
+
+impl std::fmt::Debug for AppState {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AppState")
+            .field("server_id", &self.server_id)
+            .finish_non_exhaustive()
+    }
+}
+
+pub fn router(state: AppState) -> Router {
+    Router::new()
+        .route("/api/v1/server/info", get(server_info))
+        .route("/api/v1/pair", post(pair))
+        .route("/api/v1/session/refresh", post(refresh))
+        .route("/api/v1/game/status", get(game_status))
+        .route("/api/v1/telemetry/snapshot", get(snapshot))
+        .route("/api/v1/stream", get(stream))
+        .route(
+            "/api/v1/navigation/destination",
+            put(set_destination).delete(clear_destination),
+        )
+        .route("/api/v1/navigation/route", get(current_route))
+        .route("/api/v1/maps", get(list_maps))
+        .route("/api/v1/maps/{map_id}/manifest", get(map_manifest))
+        .route("/api/v1/maps/{map_id}/package", get(map_package))
+        .fallback(not_found)
+        .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
+        .layer(middleware::map_response(no_store))
+        .with_state(state)
+}
+
+/// Responses carry credentials or live position; nothing may cache them.
+async fn no_store(mut response: Response) -> Response {
+    response
+        .headers_mut()
+        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+}
+
+/// An error that renders as the documented JSON body.
+#[derive(Debug)]
+pub struct Failure {
+    status: StatusCode,
+    code: &'static str,
+    message: String,
+    challenge: bool,
+}
+
+impl Failure {
+    fn new(status: StatusCode, code: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            status,
+            code,
+            message: message.into(),
+            challenge: false,
+        }
+    }
+
+    fn unauthorized() -> Self {
+        Self {
+            challenge: true,
+            ..Self::new(
+                StatusCode::UNAUTHORIZED,
+                error_code::UNAUTHORIZED,
+                "a valid device credential is required",
+            )
+        }
+    }
+
+    fn bad_request(message: impl Into<String>) -> Self {
+        Self::new(StatusCode::BAD_REQUEST, error_code::BAD_REQUEST, message)
+    }
+
+    fn internal() -> Self {
+        // Never expose the cause; it is logged server side.
+        Self::new(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            error_code::INTERNAL,
+            "the server could not complete the request",
+        )
+    }
+}
+
+impl IntoResponse for Failure {
+    fn into_response(self) -> Response {
+        let body = ApiError {
+            code: self.code.to_owned(),
+            message: self.message,
+        };
+        let mut response = (self.status, Json(body)).into_response();
+        if self.challenge {
+            response
+                .headers_mut()
+                .insert(WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
+        }
+        response
+    }
+}
+
+async fn not_found() -> Failure {
+    Failure::new(
+        StatusCode::NOT_FOUND,
+        error_code::NOT_FOUND,
+        "no such endpoint",
+    )
+}
+
+/// A request that carries a valid device credential.
+#[derive(Debug)]
+pub struct Authed {
+    pub device_id: String,
+}
+
+impl FromRequestParts<AppState> for Authed {
+    type Rejection = Failure;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Failure> {
+        let header = parts
+            .headers
+            .get(AUTHORIZATION)
+            .and_then(|v| v.to_str().ok())
+            .ok_or_else(Failure::unauthorized)?;
+        let (scheme, token) = header.split_once(' ').ok_or_else(Failure::unauthorized)?;
+        if !scheme.eq_ignore_ascii_case("bearer") {
+            return Err(Failure::unauthorized());
+        }
+        state
+            .registry
+            .authenticate(token.trim())
+            .map(|device_id| Authed { device_id })
+            .ok_or_else(Failure::unauthorized)
+    }
+}
+
+async fn server_info(State(state): State<AppState>) -> Json<ServerInfo> {
+    Json(ServerInfo {
+        server_id: state.server_id.to_string(),
+        api_major: API_MAJOR,
+        schema_version: SCHEMA_VERSION,
+        display_name: state.display_name.to_string(),
+    })
+}
+
+async fn pair(
+    State(state): State<AppState>,
+    axum::Extension(peer): axum::Extension<Peer>,
+    body: Result<Json<PairRequest>, JsonRejection>,
+) -> Result<Json<Credential>, Failure> {
+    let Json(request) = body.map_err(|rejection| {
+        if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
+            Failure::new(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                error_code::BAD_REQUEST,
+                "the request body is too large",
+            )
+        } else {
+            Failure::bad_request("expected {\"secret\", \"deviceName\"}")
+        }
+    })?;
+    if request.secret.is_empty() || request.secret.len() > MAX_SECRET_CHARS {
+        return Err(Failure::bad_request("invalid secret"));
+    }
+    if request.device_name.trim().is_empty() || request.device_name.chars().count() > MAX_NAME_CHARS
+    {
+        return Err(Failure::bad_request("invalid device name"));
+    }
+
+    // The secret is consumed here, before the administrator is asked. A device
+    // that is denied must start over with a new QR code.
+    state
+        .pairing
+        .redeem(&request.secret)
+        .map_err(|error| match error {
+            RedeemError::Unavailable => Failure::new(
+                StatusCode::FORBIDDEN,
+                error_code::PAIRING_UNAVAILABLE,
+                "pairing is not open; start it on the PC",
+            ),
+            RedeemError::Rejected => Failure::new(
+                StatusCode::FORBIDDEN,
+                error_code::PAIRING_REJECTED,
+                "the pairing code is wrong",
+            ),
+        })?;
+
+    let approval = ApprovalRequest {
+        device_name: request.device_name.trim().to_owned(),
+        peer: peer.0.ip(),
+    };
+    let approved = timeout(state.approval_timeout, state.approver.approve(approval))
+        .await
+        .unwrap_or(false);
+    if !approved {
+        return Err(Failure::new(
+            StatusCode::FORBIDDEN,
+            error_code::PAIRING_DENIED,
+            "the PC did not approve this device",
+        ));
+    }
+
+    match state.registry.add(&request.device_name) {
+        Ok((device_id, token)) => Ok(Json(Credential { device_id, token })),
+        Err(DeviceError::TooManyDevices) => Err(Failure::new(
+            StatusCode::FORBIDDEN,
+            error_code::PAIRING_UNAVAILABLE,
+            "too many paired devices; remove one on the PC",
+        )),
+        Err(error) => {
+            tracing::error!(%error, "could not store a newly paired device");
+            Err(Failure::internal())
+        }
+    }
+}
+
+async fn refresh(State(state): State<AppState>, auth: Authed) -> Result<Json<Credential>, Failure> {
+    match state.registry.rotate(&auth.device_id) {
+        Ok(token) => Ok(Json(Credential {
+            device_id: auth.device_id,
+            token,
+        })),
+        Err(DeviceError::UnknownDevice) => Err(Failure::unauthorized()),
+        Err(error) => {
+            tracing::error!(%error, "could not rotate a device credential");
+            Err(Failure::internal())
+        }
+    }
+}
+
+async fn game_status(State(state): State<AppState>, _auth: Authed) -> Json<GameStatusReport> {
+    Json(status_report(&state.hub.current()))
+}
+
+async fn snapshot(State(state): State<AppState>, _auth: Authed) -> Json<TelemetrySnapshot> {
+    Json((*state.hub.current()).clone())
+}
+
+#[derive(serde::Serialize)]
+struct MapList {
+    maps: Vec<MapSummary>,
+}
+
+/// The catalog reads the disk; keep that off the async workers.
+async fn catalog_entries(state: &AppState) -> Result<Vec<MapEntry>, Failure> {
+    let catalog = Arc::clone(&state.maps);
+    tokio::task::spawn_blocking(move || catalog.list())
+        .await
+        .map_err(|_| Failure::internal())
+}
+
+async fn find_map(state: &AppState, map_id: &str) -> Result<MapEntry, Failure> {
+    // The id only picks among entries the catalog lists; it never becomes a path.
+    catalog_entries(state)
+        .await?
+        .into_iter()
+        .find(|entry| entry.summary.map_id == map_id)
+        .ok_or_else(|| Failure::new(StatusCode::NOT_FOUND, error_code::NOT_FOUND, "no such map"))
+}
+
+async fn list_maps(State(state): State<AppState>, _auth: Authed) -> Result<Json<MapList>, Failure> {
+    let maps = catalog_entries(&state)
+        .await?
+        .into_iter()
+        .map(|entry| entry.summary)
+        .collect();
+    Ok(Json(MapList { maps }))
+}
+
+async fn map_manifest(
+    State(state): State<AppState>,
+    _auth: Authed,
+    Path(map_id): Path<String>,
+) -> Result<Response, Failure> {
+    let entry = find_map(&state, &map_id).await?;
+    Ok((
+        [(CONTENT_TYPE, HeaderValue::from_static("application/json"))],
+        entry.manifest,
+    )
+        .into_response())
+}
+
+fn header_text<'a>(headers: &'a HeaderMap, name: &axum::http::HeaderName) -> Option<&'a str> {
+    headers.get(name).and_then(|v| v.to_str().ok())
+}
+
+/// Serves a package, whole or one range of it, with its SHA-256 as the ETag so
+/// that an interrupted download resumes against the same bytes (`If-Range`).
+async fn map_package(
+    State(state): State<AppState>,
+    _auth: Authed,
+    Path(map_id): Path<String>,
+    headers: HeaderMap,
+) -> Result<Response, Failure> {
+    use tokio::io::{AsyncReadExt as _, AsyncSeekExt as _};
+
+    let entry = find_map(&state, &map_id).await?;
+    let size = entry.summary.package_size;
+    let tag = maps::etag(&entry.summary.sha256);
+    let tag_value = HeaderValue::from_str(&tag).map_err(|_| Failure::internal())?;
+
+    if header_text(&headers, &IF_NONE_MATCH).is_some_and(|v| maps::etag_listed(v, &tag)) {
+        let mut response = StatusCode::NOT_MODIFIED.into_response();
+        response.headers_mut().insert(ETAG, tag_value);
+        return Ok(response);
+    }
+
+    // A range applies only if the client's copy is of this very package.
+    let range = match header_text(&headers, &RANGE) {
+        Some(value) if header_text(&headers, &IF_RANGE).is_none_or(|v| v.trim() == tag) => {
+            maps::parse_range(value, size)
+        }
+        _ => RangeOutcome::Whole,
+    };
+    let (status, start, length) = match range {
+        RangeOutcome::Whole => (StatusCode::OK, 0, size),
+        RangeOutcome::Partial { start, end } => {
+            (StatusCode::PARTIAL_CONTENT, start, end - start + 1)
+        }
+        RangeOutcome::Unsatisfiable => {
+            let body = ApiError {
+                code: error_code::RANGE_NOT_SATISFIABLE.to_owned(),
+                message: "the range is outside the package".to_owned(),
+            };
+            let mut response = (StatusCode::RANGE_NOT_SATISFIABLE, Json(body)).into_response();
+            if let Ok(value) = HeaderValue::from_str(&format!("bytes */{size}")) {
+                response.headers_mut().insert(CONTENT_RANGE, value);
+            }
+            response.headers_mut().insert(ETAG, tag_value);
+            return Ok(response);
+        }
+    };
+
+    let permit = Arc::clone(&state.download_slots)
+        .try_acquire_owned()
+        .map_err(|_| {
+            Failure::new(
+                StatusCode::SERVICE_UNAVAILABLE,
+                error_code::TOO_MANY_DOWNLOADS,
+                "too many downloads in progress; try again shortly",
+            )
+        })?;
+
+    let mut file = tokio::fs::File::open(&entry.package)
+        .await
+        .map_err(|error| {
+            tracing::warn!(%error, "a listed map package could not be opened");
+            Failure::new(
+                StatusCode::NOT_FOUND,
+                error_code::NOT_FOUND,
+                "the map is not available",
+            )
+        })?;
+    // The file may have been replaced after it was listed.
+    match file.metadata().await {
+        Ok(meta) if meta.len() == size => {}
+        _ => {
+            return Err(Failure::new(
+                StatusCode::CONFLICT,
+                error_code::MAP_CHANGED,
+                "the map changed while it was being served; fetch the list again",
+            ));
+        }
+    }
+    if start > 0 && file.seek(std::io::SeekFrom::Start(start)).await.is_err() {
+        return Err(Failure::internal());
+    }
+
+    // The permit lives as long as the body does, so a slot frees when the
+    // transfer ends or the client goes away.
+    let stream = tokio_util::io::ReaderStream::with_capacity(file.take(length), 64 * 1024).map(
+        move |chunk| {
+            let _held = &permit;
+            chunk
+        },
+    );
+    let mut response = Response::new(Body::from_stream(stream));
+    *response.status_mut() = status;
+    let out = response.headers_mut();
+    out.insert(
+        CONTENT_TYPE,
+        HeaderValue::from_static("application/octet-stream"),
+    );
+    out.insert(ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+    out.insert(ETAG, tag_value);
+    out.insert(CONTENT_LENGTH, HeaderValue::from(length));
+    if status == StatusCode::PARTIAL_CONTENT {
+        let value = format!("bytes {start}-{}/{size}", start + length - 1);
+        out.insert(
+            CONTENT_RANGE,
+            HeaderValue::from_str(&value).map_err(|_| Failure::internal())?,
+        );
+    }
+    Ok(response)
+}
+
+/// `PUT /api/v1/navigation/destination`: lead to this point instead of the job.
+async fn set_destination(
+    State(state): State<AppState>,
+    _auth: Authed,
+    body: Result<Json<SetDestination>, JsonRejection>,
+) -> Result<StatusCode, Failure> {
+    let Json(point) =
+        body.map_err(|_| Failure::bad_request("expected {\"x\", \"z\"} in world meters"))?;
+    if state.navigator.set_destination(point.x, point.z) {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(Failure::bad_request("the point is not a position"))
+    }
+}
+
+/// `DELETE /api/v1/navigation/destination`: forget the chosen point.
+async fn clear_destination(State(state): State<AppState>, _auth: Authed) -> StatusCode {
+    state.navigator.clear_destination();
+    StatusCode::NO_CONTENT
+}
+
+/// `GET /api/v1/navigation/route`: the route as it stands.
+async fn current_route(State(state): State<AppState>, _auth: Authed) -> Json<RouteUpdate> {
+    Json((*state.navigator.current()).clone())
+}
+
+async fn stream(
+    State(state): State<AppState>,
+    auth: Authed,
+    upgrade: WebSocketUpgrade,
+) -> Result<Response, Failure> {
+    let permit = Arc::clone(&state.stream_slots)
+        .try_acquire_owned()
+        .map_err(|_| {
+            Failure::new(
+                StatusCode::SERVICE_UNAVAILABLE,
+                error_code::TOO_MANY_CONNECTIONS,
+                "too many open streams",
+            )
+        })?;
+    Ok(upgrade
+        // Clients only ever send pings and closes.
+        .max_message_size(1024)
+        .max_frame_size(1024)
+        .on_upgrade(move |socket| run_stream(socket, state, auth.device_id, permit)))
+}
+
+async fn send(socket: &mut WebSocket, message: &StreamMessage) -> bool {
+    let Ok(text) = serde_json::to_string(message) else {
+        return false;
+    };
+    matches!(
+        timeout(SEND_TIMEOUT, socket.send(Message::Text(text.into()))).await,
+        Ok(Ok(()))
+    )
+}
+
+/// Tell the client why, then close properly. Dropping the connection right
+/// after the last message can reset it before the client has read that message.
+async fn goodbye(mut socket: WebSocket, reason: &str) {
+    let _ = send(
+        &mut socket,
+        &StreamMessage::Bye {
+            reason: reason.to_owned(),
+        },
+    )
+    .await;
+    let close = Message::Close(Some(CloseFrame {
+        code: close_code::NORMAL,
+        reason: reason.to_owned().into(),
+    }));
+    if timeout(SEND_TIMEOUT, socket.send(close)).await.is_ok() {
+        // Wait briefly for the client's own close, so both sides finish cleanly.
+        let _ = timeout(Duration::from_secs(1), async {
+            while let Some(Ok(message)) = socket.recv().await {
+                if matches!(message, Message::Close(_)) {
+                    break;
+                }
+            }
+        })
+        .await;
+    }
+}
+
+async fn run_stream(
+    mut socket: WebSocket,
+    state: AppState,
+    device_id: String,
+    _permit: OwnedSemaphorePermit,
+) {
+    let mut snapshots = state.hub.subscribe();
+    let mut routes = state.navigator.subscribe();
+    let mut revocations = state.registry.subscribe_revocations();
+    // Revoked between authenticating and subscribing: the broadcast was missed.
+    if !state.registry.contains(&device_id) {
+        return goodbye(socket, "revoked").await;
+    }
+
+    let current = snapshots.borrow_and_update().clone();
+    let mut last_report = status_report(&current);
+    let opening = [
+        StreamMessage::Hello {
+            schema_version: SCHEMA_VERSION,
+            server_id: state.server_id.to_string(),
+            device_id: device_id.clone(),
+        },
+        StreamMessage::GameStatus(last_report.clone()),
+        StreamMessage::Snapshot(Box::new((*current).clone())),
+        StreamMessage::Route(Box::new((*routes.borrow_and_update().clone()).clone())),
+    ];
+    for message in &opening {
+        if !send(&mut socket, message).await {
+            return;
+        }
+    }
+
+    // A slow client skips states instead of queueing them: the watch channel
+    // keeps only the newest.
+    let mut tick = interval(STREAM_INTERVAL);
+    tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    let mut ping = interval(PING_EVERY);
+    ping.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    let mut last_heard = Instant::now();
+
+    loop {
+        tokio::select! {
+            _ = tick.tick() => {
+                if snapshots.has_changed().unwrap_or(false) {
+                    let current = snapshots.borrow_and_update().clone();
+                    let report = status_report(&current);
+                    if report != last_report {
+                        if !send(&mut socket, &StreamMessage::GameStatus(report.clone())).await { return; }
+                        last_report = report;
+                    }
+                    if !send(&mut socket, &StreamMessage::Snapshot(Box::new((*current).clone()))).await { return; }
+                }
+            }
+            changed = routes.changed() => {
+                if changed.is_err() { return; }
+                let route = (**routes.borrow_and_update()).clone();
+                if !send(&mut socket, &StreamMessage::Route(Box::new(route))).await { return; }
+            }
+            _ = ping.tick() => {
+                if last_heard.elapsed() > IDLE_LIMIT { return; }
+                if !matches!(timeout(SEND_TIMEOUT, socket.send(Message::Ping(Vec::new().into()))).await, Ok(Ok(()))) { return; }
+            }
+            revoked = revocations.recv() => {
+                let gone = match revoked {
+                    Ok(id) => id == device_id,
+                    Err(broadcast::error::RecvError::Lagged(_)) => !state.registry.contains(&device_id),
+                    Err(broadcast::error::RecvError::Closed) => true,
+                };
+                if gone {
+                    return goodbye(socket, "revoked").await;
+                }
+            }
+            incoming = socket.recv() => match incoming {
+                None | Some(Err(_)) | Some(Ok(Message::Close(_))) => return,
+                Some(Ok(_)) => last_heard = Instant::now(),
+            },
+        }
+    }
+}
