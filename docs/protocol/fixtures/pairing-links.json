@@ -1,0 +1,225 @@
+{
+  "_comment": "Shared by the Rust (cabpilot-protocol) and Kotlin (apps/android core) tests. Both must parse every valid link to exactly the expected fields and reject every invalid one with exactly the error code. These are made-up values, not real keys or secrets.",
+  "valid": [
+    {
+      "name": "ipv4",
+      "link": "cabpilot://pair?v=1&id=0123456789abcdef0123456789abcdef&host=192.168.1.20&port=47890&fp=vK3oE9wq2mJ7xR5tY1uI8pL0aS4dF6gH9bN2cV7zXkM&s=c2VjcmV0LXZhbHVlLWZvci10ZXN0cw",
+      "expect": {
+        "serverId": "0123456789abcdef0123456789abcdef",
+        "host": "192.168.1.20",
+        "port": 47890,
+        "fingerprint": "vK3oE9wq2mJ7xR5tY1uI8pL0aS4dF6gH9bN2cV7zXkM",
+        "secret": "c2VjcmV0LXZhbHVlLWZvci10ZXN0cw"
+      }
+    },
+    {
+      "name": "ipv6 with zone keeps brackets",
+      "link": "cabpilot://pair?v=1&id=0123456789abcdef0123456789abcdef&host=[fe80::1%12]&port=47890&fp=vK3oE9wq2mJ7xR5tY1uI8pL0aS4dF6gH9bN2cV7zXkM&s=c2VjcmV0LXZhbHVlLWZvci10ZXN0cw",
+      "expect": {
+        "serverId": "0123456789abcdef0123456789abcdef",
+        "host": "[fe80::1%12]",
+        "port": 47890,
+        "fingerprint": "vK3oE9wq2mJ7xR5tY1uI8pL0aS4dF6gH9bN2cV7zXkM",
+        "secret": "c2VjcmV0LXZhbHVlLWZvci10ZXN0cw"
+      }
+    },
+    {
+      "name": "host name",
+      "link": "cabpilot://pair?v=1&id=0123456789abcdef0123456789abcdef&host=my-pc.local&port=47890&fp=vK3oE9wq2mJ7xR5tY1uI8pL0aS4dF6gH9bN2cV7zXkM&s=c2VjcmV0LXZhbHVlLWZvci10ZXN0cw",
+      "expect": {
+        "serverId": "0123456789abcdef0123456789abcdef",
+        "host": "my-pc.local",
+        "port": 47890,
+        "fingerprint": "vK3oE9wq2mJ7xR5tY1uI8pL0aS4dF6gH9bN2cV7zXkM",
+        "secret": "c2VjcmV0LXZhbHVlLWZvci10ZXN0cw"
+      }
+    },
+    {
+      "name": "highest port",
+      "link": "cabpilot://pair?v=1&id=0123456789abcdef0123456789abcdef&host=192.168.1.20&port=65535&fp=vK3oE9wq2mJ7xR5tY1uI8pL0aS4dF6gH9bN2cV7zXkM&s=c2VjcmV0LXZhbHVlLWZvci10ZXN0cw",
+      "expect": {
+        "serverId": "0123456789abcdef0123456789abcdef",
+        "host": "192.168.1.20",
+        "port": 65535,
+        "fingerprint": "vK3oE9wq2mJ7xR5tY1uI8pL0aS4dF6gH9bN2cV7zXkM",
+        "secret": "c2VjcmV0LXZhbHVlLWZvci10ZXN0cw"
+      }
+    },
+    {
+      "name": "lowest port",
+      "link": "cabpilot://pair?v=1&id=0123456789abcdef0123456789abcdef&host=192.168.1.20&port=1&fp=vK3oE9wq2mJ7xR5tY1uI8pL0aS4dF6gH9bN2cV7zXkM&s=c2VjcmV0LXZhbHVlLWZvci10ZXN0cw",
+      "expect": {
+        "serverId": "0123456789abcdef0123456789abcdef",
+        "host": "192.168.1.20",
+        "port": 1,
+        "fingerprint": "vK3oE9wq2mJ7xR5tY1uI8pL0aS4dF6gH9bN2cV7zXkM",
+        "secret": "c2VjcmV0LXZhbHVlLWZvci10ZXN0cw"
+      }
+    },
+    {
+      "name": "parameter order does not matter and unknown keys are ignored",
+      "link": "cabpilot://pair?s=c2VjcmV0LXZhbHVlLWZvci10ZXN0cw&future=1&fp=vK3oE9wq2mJ7xR5tY1uI8pL0aS4dF6gH9bN2cV7zXkM&port=47890&host=10.0.0.5&id=0123456789abcdef0123456789abcdef&v=1",
+      "expect": {
+        "serverId": "0123456789abcdef0123456789abcdef",
+        "host": "10.0.0.5",
+        "port": 47890,
+        "fingerprint": "vK3oE9wq2mJ7xR5tY1uI8pL0aS4dF6gH9bN2cV7zXkM",
+        "secret": "c2VjcmV0LXZhbHVlLWZvci10ZXN0cw"
+      }
+    },
+    {
+      "name": "underscore and hyphen in base64url",
+      "link": "cabpilot://pair?v=1&id=0123456789abcdef0123456789abcdef&host=192.168.1.20&port=47890&fp=a_b-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&s=x_y-z",
+      "expect": {
+        "serverId": "0123456789abcdef0123456789abcdef",
+        "host": "192.168.1.20",
+        "port": 47890,
+        "fingerprint": "a_b-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "secret": "x_y-z"
+      }
+    },
+    {
+      "name": "secret of exactly 128 characters",
+      "link": "cabpilot://pair?v=1&id=0123456789abcdef0123456789abcdef&host=192.168.1.20&port=47890&fp=vK3oE9wq2mJ7xR5tY1uI8pL0aS4dF6gH9bN2cV7zXkM&s=ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss",
+      "expect": {
+        "serverId": "0123456789abcdef0123456789abcdef",
+        "host": "192.168.1.20",
+        "port": 47890,
+        "fingerprint": "vK3oE9wq2mJ7xR5tY1uI8pL0aS4dF6gH9bN2cV7zXkM",
+        "secret": "ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss"
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "another scheme",
+      "link": "https://example.com/pair",
+      "error": "NotAPairingLink"
+    },
+    {
+      "name": "wrong host path",
+      "link": "cabpilot://other?v=1",
+      "error": "NotAPairingLink"
+    },
+    {
+      "name": "empty string",
+      "link": "",
+      "error": "NotAPairingLink"
+    },
+    {
+      "name": "version 2",
+      "link": "cabpilot://pair?v=2&id=0123456789abcdef0123456789abcdef&host=192.168.1.20&port=47890&fp=vK3oE9wq2mJ7xR5tY1uI8pL0aS4dF6gH9bN2cV7zXkM&s=c2VjcmV0LXZhbHVlLWZvci10ZXN0cw",
+      "error": "UnsupportedVersion"
+    },
+    {
+      "name": "missing version",
+      "link": "cabpilot://pair?id=0123456789abcdef0123456789abcdef&host=192.168.1.20&port=47890&fp=vK3oE9wq2mJ7xR5tY1uI8pL0aS4dF6gH9bN2cV7zXkM&s=c2VjcmV0LXZhbHVlLWZvci10ZXN0cw",
+      "error": "Missing:v"
+    },
+    {
+      "name": "missing port",
+      "link": "cabpilot://pair?v=1&id=0123456789abcdef0123456789abcdef&host=192.168.1.20&fp=vK3oE9wq2mJ7xR5tY1uI8pL0aS4dF6gH9bN2cV7zXkM&s=c2VjcmV0LXZhbHVlLWZvci10ZXN0cw",
+      "error": "Missing:port"
+    },
+    {
+      "name": "missing secret",
+      "link": "cabpilot://pair?v=1&id=0123456789abcdef0123456789abcdef&host=192.168.1.20&port=47890&fp=vK3oE9wq2mJ7xR5tY1uI8pL0aS4dF6gH9bN2cV7zXkM",
+      "error": "Missing:s"
+    },
+    {
+      "name": "port zero",
+      "link": "cabpilot://pair?v=1&id=0123456789abcdef0123456789abcdef&host=192.168.1.20&port=0&fp=vK3oE9wq2mJ7xR5tY1uI8pL0aS4dF6gH9bN2cV7zXkM&s=c2VjcmV0LXZhbHVlLWZvci10ZXN0cw",
+      "error": "Invalid:port"
+    },
+    {
+      "name": "port too large",
+      "link": "cabpilot://pair?v=1&id=0123456789abcdef0123456789abcdef&host=192.168.1.20&port=65536&fp=vK3oE9wq2mJ7xR5tY1uI8pL0aS4dF6gH9bN2cV7zXkM&s=c2VjcmV0LXZhbHVlLWZvci10ZXN0cw",
+      "error": "Invalid:port"
+    },
+    {
+      "name": "port with plus sign",
+      "link": "cabpilot://pair?v=1&id=0123456789abcdef0123456789abcdef&host=192.168.1.20&port=+1&fp=vK3oE9wq2mJ7xR5tY1uI8pL0aS4dF6gH9bN2cV7zXkM&s=c2VjcmV0LXZhbHVlLWZvci10ZXN0cw",
+      "error": "Invalid:port"
+    },
+    {
+      "name": "port with letters",
+      "link": "cabpilot://pair?v=1&id=0123456789abcdef0123456789abcdef&host=192.168.1.20&port=80a&fp=vK3oE9wq2mJ7xR5tY1uI8pL0aS4dF6gH9bN2cV7zXkM&s=c2VjcmV0LXZhbHVlLWZvci10ZXN0cw",
+      "error": "Invalid:port"
+    },
+    {
+      "name": "port empty",
+      "link": "cabpilot://pair?v=1&id=0123456789abcdef0123456789abcdef&host=192.168.1.20&port=&fp=vK3oE9wq2mJ7xR5tY1uI8pL0aS4dF6gH9bN2cV7zXkM&s=c2VjcmV0LXZhbHVlLWZvci10ZXN0cw",
+      "error": "Invalid:port"
+    },
+    {
+      "name": "host with slash",
+      "link": "cabpilot://pair?v=1&id=0123456789abcdef0123456789abcdef&host=a/b&port=47890&fp=vK3oE9wq2mJ7xR5tY1uI8pL0aS4dF6gH9bN2cV7zXkM&s=c2VjcmV0LXZhbHVlLWZvci10ZXN0cw",
+      "error": "Invalid:host"
+    },
+    {
+      "name": "host smuggling another parameter",
+      "link": "cabpilot://pair?v=1&id=0123456789abcdef0123456789abcdef&host=evil%26s=x&port=47890&fp=vK3oE9wq2mJ7xR5tY1uI8pL0aS4dF6gH9bN2cV7zXkM&s=c2VjcmV0LXZhbHVlLWZvci10ZXN0cw",
+      "error": "Invalid:host"
+    },
+    {
+      "name": "host empty",
+      "link": "cabpilot://pair?v=1&id=0123456789abcdef0123456789abcdef&host=&port=47890&fp=vK3oE9wq2mJ7xR5tY1uI8pL0aS4dF6gH9bN2cV7zXkM&s=c2VjcmV0LXZhbHVlLWZvci10ZXN0cw",
+      "error": "Invalid:host"
+    },
+    {
+      "name": "id too short",
+      "link": "cabpilot://pair?v=1&id=0123&host=192.168.1.20&port=47890&fp=vK3oE9wq2mJ7xR5tY1uI8pL0aS4dF6gH9bN2cV7zXkM&s=c2VjcmV0LXZhbHVlLWZvci10ZXN0cw",
+      "error": "Invalid:id"
+    },
+    {
+      "name": "id uppercase hex",
+      "link": "cabpilot://pair?v=1&id=0123456789ABCDEF0123456789ABCDEF&host=192.168.1.20&port=47890&fp=vK3oE9wq2mJ7xR5tY1uI8pL0aS4dF6gH9bN2cV7zXkM&s=c2VjcmV0LXZhbHVlLWZvci10ZXN0cw",
+      "error": "Invalid:id"
+    },
+    {
+      "name": "fingerprint too short",
+      "link": "cabpilot://pair?v=1&id=0123456789abcdef0123456789abcdef&host=192.168.1.20&port=47890&fp=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&s=c2VjcmV0LXZhbHVlLWZvci10ZXN0cw",
+      "error": "Invalid:fp"
+    },
+    {
+      "name": "fingerprint with bad character",
+      "link": "cabpilot://pair?v=1&id=0123456789abcdef0123456789abcdef&host=192.168.1.20&port=47890&fp=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA!&s=c2VjcmV0LXZhbHVlLWZvci10ZXN0cw",
+      "error": "Invalid:fp"
+    },
+    {
+      "name": "fingerprint with standard base64 plus",
+      "link": "cabpilot://pair?v=1&id=0123456789abcdef0123456789abcdef&host=192.168.1.20&port=47890&fp=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA+&s=c2VjcmV0LXZhbHVlLWZvci10ZXN0cw",
+      "error": "Invalid:fp"
+    },
+    {
+      "name": "secret empty",
+      "link": "cabpilot://pair?v=1&id=0123456789abcdef0123456789abcdef&host=192.168.1.20&port=47890&fp=vK3oE9wq2mJ7xR5tY1uI8pL0aS4dF6gH9bN2cV7zXkM&s=",
+      "error": "Invalid:s"
+    },
+    {
+      "name": "secret too long",
+      "link": "cabpilot://pair?v=1&id=0123456789abcdef0123456789abcdef&host=192.168.1.20&port=47890&fp=vK3oE9wq2mJ7xR5tY1uI8pL0aS4dF6gH9bN2cV7zXkM&s=sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss",
+      "error": "Invalid:s"
+    },
+    {
+      "name": "secret with padding",
+      "link": "cabpilot://pair?v=1&id=0123456789abcdef0123456789abcdef&host=192.168.1.20&port=47890&fp=vK3oE9wq2mJ7xR5tY1uI8pL0aS4dF6gH9bN2cV7zXkM&s=abc=",
+      "error": "Invalid:s"
+    },
+    {
+      "name": "duplicate secret",
+      "link": "cabpilot://pair?v=1&id=0123456789abcdef0123456789abcdef&host=192.168.1.20&port=47890&fp=vK3oE9wq2mJ7xR5tY1uI8pL0aS4dF6gH9bN2cV7zXkM&s=c2VjcmV0LXZhbHVlLWZvci10ZXN0cw&s=again",
+      "error": "Duplicate:s"
+    },
+    {
+      "name": "duplicate host",
+      "link": "cabpilot://pair?v=1&id=0123456789abcdef0123456789abcdef&host=192.168.1.20&port=47890&fp=vK3oE9wq2mJ7xR5tY1uI8pL0aS4dF6gH9bN2cV7zXkM&s=c2VjcmV0LXZhbHVlLWZvci10ZXN0cw&host=1.2.3.4",
+      "error": "Duplicate:host"
+    },
+    {
+      "name": "parameter without equals",
+      "link": "cabpilot://pair?v=1&id=0123456789abcdef0123456789abcdef&host=192.168.1.20&port=47890&fp=vK3oE9wq2mJ7xR5tY1uI8pL0aS4dF6gH9bN2cV7zXkM&s=c2VjcmV0LXZhbHVlLWZvci10ZXN0cw&oops",
+      "error": "Invalid:query"
+    }
+  ]
+}

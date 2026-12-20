@@ -1,0 +1,11 @@
+# Heading convention fixture, taken from a real ETS2 drive recorded with the CabPilot plugin.
+# heading_turns is the SDK value (0..1, counterclockwise from north: 0.25 west, 0.5 south, 0.75 east).
+# x0,z0 -> x1,z1 are positions (metres, X east, Z south) about 0.5 s apart while driving forward.
+# A client is correct when the direction (x1-x0, z1-z0) agrees with (-sin(2*pi*h), -cos(2*pi*h)).
+# Coverage: only headings near 0.1 (north-west) and 0.7-0.9 (east to north-east) were driven; rows with
+# 0.25-0.65 (west, south) are still missing and should be added from a drive that turns through them.
+heading_turns,x0,z0,x1,z1
+0.085073,-58146.736,-105686.078,-58151.896,-105693.975
+0.125084,-58164.872,-105708.935,-58171.397,-105715.079
+0.702874,-58297.007,-105118.300,-58293.102,-105117.464
+0.898507,-58089.520,-105450.973,-58083.494,-105459.005

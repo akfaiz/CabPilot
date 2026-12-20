@@ -1,0 +1,28 @@
+{
+  "_comment": "Shared by the Rust (cabpilot-protocol) and Kotlin (apps/android core) tests. Given the TXT records of one DNS-SD announcement of _cabpilot._tcp, both must return exactly the expected server id for every valid case and none for every invalid one. Made-up values.",
+  "valid": [
+    {
+      "name": "minimal",
+      "txt": { "v": "1", "id": "0123456789abcdef0123456789abcdef" },
+      "serverId": "0123456789abcdef0123456789abcdef"
+    },
+    {
+      "name": "unknown extra keys are ignored",
+      "txt": { "v": "1", "id": "fedcba9876543210fedcba9876543210", "future": "anything" },
+      "serverId": "fedcba9876543210fedcba9876543210"
+    }
+  ],
+  "invalid": [
+    { "name": "no records", "txt": {} },
+    { "name": "no version", "txt": { "id": "0123456789abcdef0123456789abcdef" } },
+    { "name": "no id", "txt": { "v": "1" } },
+    { "name": "a newer version is not guessed at", "txt": { "v": "2", "id": "0123456789abcdef0123456789abcdef" } },
+    { "name": "version with a space", "txt": { "v": " 1", "id": "0123456789abcdef0123456789abcdef" } },
+    { "name": "id too short", "txt": { "v": "1", "id": "0123456789abcdef" } },
+    { "name": "id too long", "txt": { "v": "1", "id": "0123456789abcdef0123456789abcdef0" } },
+    { "name": "id in upper case", "txt": { "v": "1", "id": "0123456789ABCDEF0123456789abcdef" } },
+    { "name": "id not hexadecimal", "txt": { "v": "1", "id": "0123456789abcdefg123456789abcdef" } },
+    { "name": "empty id", "txt": { "v": "1", "id": "" } },
+    { "name": "keys are case sensitive", "txt": { "V": "1", "ID": "0123456789abcdef0123456789abcdef" } }
+  ]
+}

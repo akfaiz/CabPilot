@@ -1,0 +1,585 @@
+//! JSON messages of the LAN API v1. Field names are camelCase on the wire.
+//!
+//! Absent values are JSON `null`, never zero: a channel the game did not
+//! provide (for example navigation without an active route) must not look like
+//! a measurement. The Android client implements the same shapes; the shared
+//! fixtures live in `docs/protocol/fixtures`.
+
+use serde::{Deserialize, Serialize};
+
+/// `GET /api/v1/server/info`: the only unauthenticated endpoint. It carries
+/// no truck data, no credentials and no local paths.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerInfo {
+    /// Stable random identifier of this installation (lowercase hex).
+    pub server_id: String,
+    pub api_major: u16,
+    pub schema_version: u32,
+    /// Name the administrator gave this PC, shown in the app's server list.
+    pub display_name: String,
+}
+
+/// `POST /api/v1/pair` request.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PairRequest {
+    /// The one-use secret from the QR code.
+    pub secret: String,
+    /// Name shown to the administrator when approving, for example "Pixel Tablet".
+    pub device_name: String,
+}
+
+// A pairing secret must never reach a log, even through `{:?}`.
+impl core::fmt::Debug for PairRequest {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("PairRequest")
+            .field("secret", &"<redacted>")
+            .field("device_name", &self.device_name)
+            .finish()
+    }
+}
+
+/// `POST /api/v1/pair` and `POST /api/v1/session/refresh` response.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Credential {
+    pub device_id: String,
+    /// Bearer token for the `Authorization` header. Shown exactly once.
+    pub token: String,
+}
+
+impl core::fmt::Debug for Credential {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Credential")
+            .field("device_id", &self.device_id)
+            .field("token", &"<redacted>")
+            .finish()
+    }
+}
+
+/// Structured error body for every non-2xx response.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ApiError {
+    /// Stable machine-readable code, see [`error_code`].
+    pub code: String,
+    /// Human-readable text for logs; clients must not parse it.
+    pub message: String,
+}
+
+/// Values of [`ApiError::code`]. Clients must treat unknown codes as generic failures.
+pub mod error_code {
+    pub const UNAUTHORIZED: &str = "unauthorized";
+    pub const PAIRING_REJECTED: &str = "pairing_rejected";
+    pub const PAIRING_DENIED: &str = "pairing_denied";
+    pub const PAIRING_UNAVAILABLE: &str = "pairing_unavailable";
+    pub const BAD_REQUEST: &str = "bad_request";
+    pub const TOO_MANY_CONNECTIONS: &str = "too_many_connections";
+    pub const FORBIDDEN_NETWORK: &str = "forbidden_network";
+    pub const NOT_FOUND: &str = "not_found";
+    pub const RANGE_NOT_SATISFIABLE: &str = "range_not_satisfiable";
+    pub const TOO_MANY_DOWNLOADS: &str = "too_many_downloads";
+    pub const MAP_CHANGED: &str = "map_changed";
+    pub const INTERNAL: &str = "internal_error";
+}
+
+/// How the game connection looks to a client.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GameStatus {
+    /// No game or plugin detected.
+    Disconnected,
+    /// The plugin exists but no new frame arrived recently.
+    Stale,
+    /// Frames are arriving and the game is paused or in a menu.
+    Paused,
+    /// Frames are arriving and the player is driving.
+    Driving,
+    /// Frames are arriving but the game has not said whether it is driving.
+    Unknown,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GameKind {
+    Ets2,
+    Ats,
+    Unknown,
+}
+
+/// `GET /api/v1/game/status`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameStatusReport {
+    pub status: GameStatus,
+    pub game: GameKind,
+    /// Changes whenever the game or plugin restarts; frames of an old
+    /// session must be dropped.
+    pub session_id: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Vehicle {
+    pub speed_mps: Option<f32>,
+    pub engine_rpm: Option<f32>,
+    /// Negative is reverse, 0 is neutral.
+    pub gear: Option<i32>,
+    pub fuel_liters: Option<f32>,
+    /// The game's own odometer figure; it does not equal distance from positions.
+    pub odometer_km: Option<f32>,
+    /// -1 (full left) to 1 (full right).
+    pub steering: Option<f32>,
+    pub throttle: Option<f32>,
+    pub brake: Option<f32>,
+    pub clutch: Option<f32>,
+    pub cruise_control_mps: Option<f32>,
+}
+
+/// World position in metres (X east, Y up, Z south) and orientation in radians.
+///
+/// `headingRad` is measured **counterclockwise from north** (0 north, pi/2
+/// west, pi south, 3pi/2 east), in `[0, 2pi)`. The direction of travel in world
+/// axes is `(east, south) = (-sin(h), -cos(h))`.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Position {
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+    pub heading_rad: f64,
+    pub pitch_rad: f64,
+    pub roll_rad: f64,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Navigation {
+    pub remaining_distance_m: Option<f32>,
+    pub remaining_time_s: Option<f32>,
+    pub speed_limit_mps: Option<f32>,
+}
+
+/// The places of the job the player has, as the game's names for them (ids such
+/// as `lyon` or `tradeaux`). A place the game does not name is absent.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JobPlaces {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub destination_city: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub destination_company: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_city: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_company: Option<String>,
+}
+
+impl JobPlaces {
+    /// Whether the job names a destination at all.
+    pub fn has_destination(&self) -> bool {
+        self.destination_city.is_some() || self.destination_company.is_some()
+    }
+}
+
+/// How far the vehicle is along the CabPilot route (not the game's own GPS).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RouteProgress {
+    /// The `revision` of the [`RouteUpdate`] this is measured on.
+    pub revision: u64,
+    /// Along the route, in game meters.
+    pub remaining_distance_m: f32,
+    /// An estimate from the route's speeds.
+    pub remaining_time_s: f32,
+    /// How far the vehicle is from the route line; large when it has left it.
+    pub off_route_m: f32,
+    /// The vehicle is at the destination.
+    pub arrived: bool,
+}
+
+/// Where a destination came from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DestinationSource {
+    /// The destination of the player's job in the game.
+    Job,
+    /// A point chosen on a device.
+    User,
+}
+
+/// A place a route leads to, in world meters (X east, Z south).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Destination {
+    pub x: f64,
+    pub z: f64,
+    pub source: DestinationSource,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+}
+
+/// What the route is doing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RouteStatus {
+    /// No destination: nothing to draw.
+    Idle,
+    /// A route is there; `line` holds it.
+    Ready,
+    /// A destination is set and the map has no way to it from here, yet.
+    NoRoute,
+    /// The map the game runs has no route data on this PC (build it again).
+    NoRouteData,
+}
+
+/// What a stretch of the route is, when it is not plain road.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StretchKind {
+    /// A lane path through a junction.
+    Junction,
+    /// A lane path through a roundabout; `exit` says which exit.
+    Roundabout,
+    /// A ferry or train line.
+    Line,
+    /// The turn round where a road ends in nothing.
+    UTurn,
+}
+
+/// A stretch of the route's `line` that is not plain road, by the indices of
+/// its first and last point in `line` (not by coordinates or meters, so that it
+/// still fits after the line is thinned).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RouteStretch {
+    pub kind: StretchKind,
+    pub first_point: u32,
+    pub last_point: u32,
+    /// For a roundabout, the exit taken (1 is the first after the entry); 0
+    /// (left out) when not known.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub exit: u8,
+}
+
+fn is_zero(n: &u8) -> bool {
+    *n == 0
+}
+
+/// The CabPilot route, sent when it changes (and after `hello`), not at 20 Hz:
+/// its line is long. Progress along it rides in every snapshot.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RouteUpdate {
+    /// Grows with every change; progress carries the revision it belongs to.
+    pub revision: u64,
+    pub status: RouteStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub destination: Option<Destination>,
+    /// The route as `x0, z0, x1, z1, ...` in world meters; empty unless `ready`.
+    pub line: Vec<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub length_m: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time_s: Option<f32>,
+    /// Where the line passes through junctions, roundabouts, lines and turns
+    /// round, in order. Absent when the PC does not say (an older one): the
+    /// client then finds the turns from the bends of the line. Present and
+    /// empty means the route is plain road all the way.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stretches: Option<Vec<RouteStretch>>,
+}
+
+impl RouteUpdate {
+    /// No route, at `revision`.
+    pub fn idle(revision: u64) -> Self {
+        Self {
+            revision,
+            status: RouteStatus::Idle,
+            destination: None,
+            line: Vec::new(),
+            length_m: None,
+            time_s: None,
+            stretches: None,
+        }
+    }
+}
+
+/// `PUT /api/v1/navigation/destination`: where the route should lead.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SetDestination {
+    pub x: f64,
+    pub z: f64,
+}
+
+/// A game profile: its folder name (the name as upper-case hex) and the name the
+/// player gave it. Tells a tablet which player profile is running, so it can
+/// open the map that was built for it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileRef {
+    pub id: String,
+    pub name: String,
+}
+
+/// One complete telemetry state. Used by `GET /api/v1/telemetry/snapshot` and
+/// by the stream.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TelemetrySnapshot {
+    pub schema_version: u32,
+    pub session_id: String,
+    /// Increases by one per published game frame within a session; gaps mean
+    /// frames were coalesced, not lost state.
+    pub sequence: u64,
+    /// Server wall-clock time in milliseconds since the Unix epoch. Clients
+    /// must not use it for staleness; use their own arrival time.
+    pub timestamp_ms: u64,
+    pub game_status: GameStatus,
+    pub game: GameKind,
+    /// Identity of the actual loaded map inputs, independent of package bounds or zoom.
+    /// Absent when the active inputs cannot be established.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_map_id: Option<String>,
+    /// The game profile that is running, when the active map is identified.
+    /// Absent otherwise; never a reason to hide the gauges.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<ProfileRef>,
+    pub vehicle: Vehicle,
+    /// `null` when the game provides no pose (menus).
+    pub position: Option<Position>,
+    pub navigation: Navigation,
+    /// The places of the player's job. Absent while the game has not said
+    /// (the plugin is older, or no configuration arrived yet); present and
+    /// empty when there is no job.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub job: Option<JobPlaces>,
+    /// Progress along the CabPilot route, absent without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub route: Option<RouteProgress>,
+}
+
+/// Messages the server sends over `WS /api/v1/stream`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum StreamMessage {
+    /// First message after the upgrade.
+    #[serde(rename = "hello", rename_all = "camelCase")]
+    Hello {
+        schema_version: u32,
+        server_id: String,
+        device_id: String,
+    },
+    /// Latest state, at most 20 per second. Slow clients receive the newest
+    /// state, never a backlog.
+    #[serde(rename = "telemetry.snapshot")]
+    Snapshot(Box<TelemetrySnapshot>),
+    /// The CabPilot route changed (also sent right after `hello`).
+    #[serde(rename = "navigation.route")]
+    Route(Box<RouteUpdate>),
+    /// The game connection changed (also sent right after `hello`).
+    #[serde(rename = "game.status")]
+    GameStatus(GameStatusReport),
+    /// The server is closing this stream, for example because the device was
+    /// revoked. The connection closes right after.
+    #[serde(rename = "bye")]
+    Bye { reason: String },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn snapshot() -> TelemetrySnapshot {
+        TelemetrySnapshot {
+            schema_version: 1,
+            session_id: "s1".into(),
+            sequence: 4210,
+            timestamp_ms: 1_797_670_000_000,
+            game_status: GameStatus::Driving,
+            game: GameKind::Ets2,
+            source_map_id: None,
+            profile: None,
+            vehicle: Vehicle {
+                speed_mps: Some(22.5),
+                gear: Some(10),
+                ..Vehicle::default()
+            },
+            position: Some(Position {
+                x: 12480.5,
+                y: 32.0,
+                z: -8210.2,
+                heading_rad: 0.72,
+                pitch_rad: 0.0,
+                roll_rad: 0.0,
+            }),
+            navigation: Navigation::default(),
+            job: None,
+            route: None,
+        }
+    }
+
+    #[test]
+    fn snapshot_uses_camel_case_and_null_for_absent() {
+        let json = serde_json::to_value(StreamMessage::Snapshot(Box::new(snapshot()))).unwrap();
+        assert_eq!(json["type"], "telemetry.snapshot");
+        assert_eq!(json["schemaVersion"], 1);
+        assert_eq!(json["gameStatus"], "driving");
+        assert_eq!(json["vehicle"]["speedMps"], 22.5);
+        assert!(
+            json["vehicle"]["engineRpm"].is_null(),
+            "absent is null, not 0"
+        );
+        assert!(json["navigation"]["remainingDistanceM"].is_null());
+        assert_eq!(json["position"]["headingRad"], 0.72);
+        assert!(json.get("mapId").is_none());
+    }
+
+    #[test]
+    fn stream_messages_round_trip() {
+        let messages = [
+            StreamMessage::Hello {
+                schema_version: 1,
+                server_id: "ab".into(),
+                device_id: "cd".into(),
+            },
+            StreamMessage::Snapshot(Box::new(snapshot())),
+            StreamMessage::Route(Box::new(RouteUpdate {
+                revision: 3,
+                status: RouteStatus::Ready,
+                destination: Some(Destination {
+                    x: 10.5,
+                    z: -20.0,
+                    source: DestinationSource::Job,
+                    label: Some("Tradeaux, Lyon".into()),
+                }),
+                line: vec![0.0, 0.0, 5.0, 5.0],
+                length_m: Some(7.07),
+                time_s: Some(1.0),
+                stretches: Some(vec![
+                    RouteStretch {
+                        kind: StretchKind::Junction,
+                        first_point: 0,
+                        last_point: 1,
+                        exit: 0,
+                    },
+                    RouteStretch {
+                        kind: StretchKind::Roundabout,
+                        first_point: 1,
+                        last_point: 1,
+                        exit: 2,
+                    },
+                ]),
+            })),
+            StreamMessage::GameStatus(GameStatusReport {
+                status: GameStatus::Stale,
+                game: GameKind::Ats,
+                session_id: "s".into(),
+            }),
+            StreamMessage::Bye {
+                reason: "revoked".into(),
+            },
+        ];
+        for message in messages {
+            let text = serde_json::to_string(&message).unwrap();
+            assert_eq!(
+                serde_json::from_str::<StreamMessage>(&text).unwrap(),
+                message,
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn route_and_job_stay_off_the_wire_until_there_is_one() {
+        let json = serde_json::to_value(snapshot()).unwrap();
+        assert!(json.get("job").is_none());
+        assert!(json.get("route").is_none());
+        let mut with = snapshot();
+        with.job = Some(JobPlaces {
+            destination_city: Some("lyon".into()),
+            destination_company: Some("tradeaux".into()),
+            ..JobPlaces::default()
+        });
+        with.route = Some(RouteProgress {
+            revision: 2,
+            remaining_distance_m: 1200.0,
+            remaining_time_s: 90.0,
+            off_route_m: 1.5,
+            arrived: false,
+        });
+        let json = serde_json::to_value(&with).unwrap();
+        assert_eq!(json["job"]["destinationCity"], "lyon");
+        assert!(json["job"].get("sourceCity").is_none());
+        assert_eq!(json["route"]["remainingDistanceM"], 1200.0);
+        assert_eq!(
+            serde_json::from_value::<TelemetrySnapshot>(json).unwrap(),
+            with
+        );
+    }
+
+    #[test]
+    fn a_destination_request_rejects_unknown_fields() {
+        assert!(serde_json::from_str::<SetDestination>(r#"{"x":1.5,"z":-2}"#).is_ok());
+        assert!(serde_json::from_str::<SetDestination>(r#"{"x":1,"z":2,"y":3}"#).is_err());
+        assert!(serde_json::from_str::<SetDestination>(r#"{"x":1}"#).is_err());
+    }
+
+    #[test]
+    fn unknown_fields_in_snapshots_are_ignored_for_forward_compatibility() {
+        let mut json = serde_json::to_value(snapshot()).unwrap();
+        json["somethingNew"] = serde_json::json!(true);
+        json["vehicle"]["alsoNew"] = serde_json::json!(1);
+        assert!(serde_json::from_value::<TelemetrySnapshot>(json).is_ok());
+    }
+
+    #[test]
+    fn secrets_and_tokens_never_print() {
+        let request = PairRequest {
+            secret: "super-secret-value".into(),
+            device_name: "Tablet".into(),
+        };
+        let credential = Credential {
+            device_id: "d".into(),
+            token: "token-value".into(),
+        };
+        let printed = format!("{request:?} {credential:?}");
+        assert!(!printed.contains("super-secret-value"));
+        assert!(!printed.contains("token-value"));
+    }
+
+    /// The same file the Kotlin client decodes: every case must survive a read and write unchanged.
+    #[test]
+    fn shared_fixture_cases_round_trip_unchanged() {
+        fn check<T: Serialize + for<'de> Deserialize<'de>>(name: &str, json: &serde_json::Value) {
+            let value: T =
+                serde_json::from_value(json.clone()).unwrap_or_else(|e| panic!("{name}: {e}"));
+            assert_eq!(&serde_json::to_value(&value).unwrap(), json, "{name}");
+        }
+        let fixture: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../docs/protocol/fixtures/api-messages.json"
+        ))
+        .unwrap();
+        let cases = fixture["cases"].as_array().unwrap();
+        assert!(cases.len() >= 10);
+        for case in cases {
+            let (name, json) = (case["name"].as_str().unwrap(), &case["json"]);
+            match case["kind"].as_str().unwrap() {
+                "serverInfo" => check::<ServerInfo>(name, json),
+                "credential" => check::<Credential>(name, json),
+                "apiError" => check::<ApiError>(name, json),
+                "gameStatus" => check::<GameStatusReport>(name, json),
+                "snapshot" => check::<TelemetrySnapshot>(name, json),
+                "stream" => check::<StreamMessage>(name, json),
+                other => panic!("unknown fixture kind {other}"),
+            }
+        }
+    }
+
+    #[test]
+    fn pair_request_rejects_unknown_fields() {
+        let text = r#"{"secret":"a","deviceName":"b","extra":1}"#;
+        assert!(serde_json::from_str::<PairRequest>(text).is_err());
+    }
+}

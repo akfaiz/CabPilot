@@ -1,0 +1,372 @@
+{
+  "_comment": "Canonical LAN API v1 JSON. Rust (cabpilot-protocol) must read each case and write it back unchanged; the Kotlin client must decode the same cases. 'clientTolerance' cases are about how clients treat input from a newer server and are only checked by clients. Values are made up.",
+  "cases": [
+    {
+      "name": "server info",
+      "kind": "serverInfo",
+      "json": {
+        "serverId": "0123456789abcdef0123456789abcdef",
+        "apiMajor": 1,
+        "schemaVersion": 1,
+        "displayName": "Test PC"
+      }
+    },
+    {
+      "name": "credential",
+      "kind": "credential",
+      "json": {
+        "deviceId": "010ffa8aa11db304",
+        "token": "cpt_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      }
+    },
+    {
+      "name": "api error",
+      "kind": "apiError",
+      "json": {
+        "code": "pairing_denied",
+        "message": "the PC did not approve this device"
+      }
+    },
+    {
+      "name": "game status",
+      "kind": "gameStatus",
+      "json": {
+        "status": "driving",
+        "game": "ets2",
+        "sessionId": "000000000000000b"
+      }
+    },
+    {
+      "name": "snapshot with values",
+      "kind": "snapshot",
+      "json": {
+        "schemaVersion": 1,
+        "sessionId": "000000000000000b",
+        "sequence": 4210,
+        "timestampMs": 1797670000000,
+        "gameStatus": "driving",
+        "game": "ets2",
+        "vehicle": {
+          "speedMps": 22.5,
+          "engineRpm": 1450.0,
+          "gear": -1,
+          "fuelLiters": 370.0,
+          "odometerKm": 1906.5,
+          "steering": -0.25,
+          "throttle": 0.5,
+          "brake": 0.0,
+          "clutch": 0.0,
+          "cruiseControlMps": null
+        },
+        "position": {
+          "x": -58396.5,
+          "y": 32.0,
+          "z": -105059.25,
+          "headingRad": 4.71238898038469,
+          "pitchRad": -0.0625,
+          "rollRad": 0.0
+        },
+        "navigation": {
+          "remainingDistanceM": 180000.0,
+          "remainingTimeS": null,
+          "speedLimitMps": 25.0
+        }
+      }
+    },
+    {
+      "name": "snapshot with everything absent",
+      "kind": "snapshot",
+      "json": {
+        "schemaVersion": 1,
+        "sessionId": "none",
+        "sequence": 0,
+        "timestampMs": 1797670000000,
+        "gameStatus": "disconnected",
+        "game": "unknown",
+        "vehicle": {
+          "speedMps": null,
+          "engineRpm": null,
+          "gear": null,
+          "fuelLiters": null,
+          "odometerKm": null,
+          "steering": null,
+          "throttle": null,
+          "brake": null,
+          "clutch": null,
+          "cruiseControlMps": null
+        },
+        "position": null,
+        "navigation": {
+          "remainingDistanceM": null,
+          "remainingTimeS": null,
+          "speedLimitMps": null
+        }
+      }
+    },
+    {
+      "name": "stream hello",
+      "kind": "stream",
+      "json": {
+        "type": "hello",
+        "schemaVersion": 1,
+        "serverId": "0123456789abcdef0123456789abcdef",
+        "deviceId": "010ffa8aa11db304"
+      }
+    },
+    {
+      "name": "stream game.status",
+      "kind": "stream",
+      "json": {
+        "type": "game.status",
+        "status": "stale",
+        "game": "ats",
+        "sessionId": "000000000000000c"
+      }
+    },
+    {
+      "name": "stream telemetry.snapshot",
+      "kind": "stream",
+      "json": {
+        "type": "telemetry.snapshot",
+        "schemaVersion": 1,
+        "sessionId": "000000000000000b",
+        "sequence": 4210,
+        "timestampMs": 1797670000000,
+        "gameStatus": "driving",
+        "game": "ets2",
+        "vehicle": {
+          "speedMps": 22.5,
+          "engineRpm": 1450.0,
+          "gear": -1,
+          "fuelLiters": 370.0,
+          "odometerKm": 1906.5,
+          "steering": -0.25,
+          "throttle": 0.5,
+          "brake": 0.0,
+          "clutch": 0.0,
+          "cruiseControlMps": null
+        },
+        "position": {
+          "x": -58396.5,
+          "y": 32.0,
+          "z": -105059.25,
+          "headingRad": 4.71238898038469,
+          "pitchRad": -0.0625,
+          "rollRad": 0.0
+        },
+        "navigation": {
+          "remainingDistanceM": 180000.0,
+          "remainingTimeS": null,
+          "speedLimitMps": 25.0
+        }
+      }
+    },
+    {
+      "name": "stream bye",
+      "kind": "stream",
+      "json": {
+        "type": "bye",
+        "reason": "revoked"
+      }
+    },
+    {
+      "name": "snapshot with a job and route progress",
+      "kind": "snapshot",
+      "json": {
+        "schemaVersion": 1,
+        "sessionId": "000000000000000b",
+        "sequence": 4210,
+        "timestampMs": 1797670000000,
+        "gameStatus": "driving",
+        "game": "ets2",
+        "vehicle": {
+          "speedMps": 22.5,
+          "engineRpm": 1450.0,
+          "gear": -1,
+          "fuelLiters": 370.0,
+          "odometerKm": 1906.5,
+          "steering": -0.25,
+          "throttle": 0.5,
+          "brake": 0.0,
+          "clutch": 0.0,
+          "cruiseControlMps": null
+        },
+        "position": {
+          "x": -58396.5,
+          "y": 32.0,
+          "z": -105059.25,
+          "headingRad": 4.71238898038469,
+          "pitchRad": -0.0625,
+          "rollRad": 0.0
+        },
+        "navigation": {
+          "remainingDistanceM": 180000.0,
+          "remainingTimeS": null,
+          "speedLimitMps": 25.0
+        },
+        "job": {
+          "destinationCity": "lyon",
+          "destinationCompany": "tradeaux",
+          "sourceCity": "paris"
+        },
+        "route": {
+          "revision": 3,
+          "remainingDistanceM": 2500.5,
+          "remainingTimeS": 150.25,
+          "offRouteM": 1.5,
+          "arrived": false
+        }
+      }
+    },
+    {
+      "name": "stream navigation.route ready",
+      "kind": "stream",
+      "json": {
+        "type": "navigation.route",
+        "revision": 3,
+        "status": "ready",
+        "destination": {
+          "x": 10.5,
+          "z": -20.0,
+          "source": "job",
+          "label": "Tradeaux, Lyon"
+        },
+        "line": [
+          0.0,
+          0.0,
+          5.5,
+          5.5,
+          10.5,
+          -20.0
+        ],
+        "lengthM": 2500.5,
+        "timeS": 150.25,
+        "stretches": [
+          {
+            "kind": "junction",
+            "firstPoint": 0,
+            "lastPoint": 1
+          },
+          {
+            "kind": "roundabout",
+            "firstPoint": 1,
+            "lastPoint": 2,
+            "exit": 2
+          }
+        ]
+      }
+    },
+    {
+      "name": "stream navigation.route idle",
+      "kind": "stream",
+      "json": {
+        "type": "navigation.route",
+        "revision": 4,
+        "status": "idle",
+        "line": []
+      }
+    },
+    {
+      "name": "stream navigation.route with a point chosen on a device",
+      "kind": "stream",
+      "json": {
+        "type": "navigation.route",
+        "revision": 5,
+        "status": "no_route",
+        "destination": {
+          "x": -3.0,
+          "z": 4.0,
+          "source": "user"
+        },
+        "line": []
+      }
+    }
+  ],
+  "clientTolerance": [
+    {
+      "name": "unknown extra fields are ignored",
+      "kind": "snapshot",
+      "json": {
+        "schemaVersion": 1,
+        "sessionId": "000000000000000b",
+        "sequence": 4210,
+        "timestampMs": 1797670000000,
+        "gameStatus": "driving",
+        "game": "ets2",
+        "vehicle": {
+          "speedMps": 22.5,
+          "engineRpm": 1450.0,
+          "gear": -1,
+          "fuelLiters": 370.0,
+          "odometerKm": 1906.5,
+          "steering": -0.25,
+          "throttle": 0.5,
+          "brake": 0.0,
+          "clutch": 0.0,
+          "cruiseControlMps": null,
+          "alsoNew": 1
+        },
+        "position": {
+          "x": -58396.5,
+          "y": 32.0,
+          "z": -105059.25,
+          "headingRad": 4.71238898038469,
+          "pitchRad": -0.0625,
+          "rollRad": 0.0
+        },
+        "navigation": {
+          "remainingDistanceM": 180000.0,
+          "remainingTimeS": null,
+          "speedLimitMps": 25.0
+        },
+        "somethingNew": true
+      },
+      "expectSpeedMps": 22.5
+    },
+    {
+      "name": "unknown game status becomes unknown",
+      "kind": "gameStatus",
+      "json": {
+        "status": "hibernating",
+        "game": "ets2",
+        "sessionId": "x"
+      },
+      "expectStatus": "unknown"
+    },
+    {
+      "name": "unknown game becomes unknown",
+      "kind": "gameStatus",
+      "json": {
+        "status": "driving",
+        "game": "euro_truck_3",
+        "sessionId": "x"
+      },
+      "expectGame": "unknown"
+    },
+    {
+      "name": "unknown stream message type is skipped, not fatal",
+      "kind": "stream",
+      "json": {
+        "type": "weather.update",
+        "raining": true
+      },
+      "expectUnknownType": "weather.update"
+    },
+    {
+      "name": "a route status and destination source from a newer server",
+      "kind": "stream",
+      "json": {
+        "type": "navigation.route",
+        "revision": 6,
+        "status": "rerouting_somehow",
+        "line": [],
+        "destination": {
+          "x": 1.0,
+          "z": 2.0,
+          "source": "voice"
+        }
+      },
+      "expectRoute": true
+    }
+  ]
+}
