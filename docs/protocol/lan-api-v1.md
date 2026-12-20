@@ -1,0 +1,172 @@
+# LAN API v1
+
+The contract between the CabPilot desktop companion and the Android app. The Rust types are in `crates/cabpilot-protocol` (`messages.rs`, `pairing_uri.rs`); this page is what a client implements. The server is `crates/companion-server`; its end-to-end tests are the executable form of this page.
+
+Everything is HTTPS or WSS. There is no plain HTTP, no cloud, no Internet requirement.
+
+## 1. Trusting the server
+
+The server has a self-signed certificate and **no certificate authority vouches for it**. Do not use the system trust store, and never install a trust-all `TrustManager` or `HostnameVerifier`.
+
+Instead the client **pins the server's public key**:
+
+* The pin is the SHA-256 of the certificate's `SubjectPublicKeyInfo` in DER form. On Android that is `SHA-256(chain[0].publicKey.encoded)`.
+* The pin arrives in the QR code (`fp`, 43 base64url characters) and is stored with the server's `id`.
+* Check the pin inside the TLS handshake, in a `TrustManager` created **for this one server**. Reject the connection if it differs; do not fall back to anything else.
+* OkHttp also wants a `HostnameVerifier`. Do not return `true` unconditionally: compare the pin again on the session's peer certificate (the Kotlin `PinnedTrust` does).
+* The host name and the certificate dates are **not** meaningful (the certificate is valid 2020 to 2100 and names `cabpilot.local`). Pinning replaces both checks.
+* Servers speak TLS 1.2 and 1.3 with an ECDSA P-256 certificate, HTTP/1.1 only. Android 8 and 9 negotiate TLS 1.2 (not yet run; only emulators and loopback have been tried).
+* Never send the pairing secret or a token before the pin check has passed. The server test `a_client_pinned_to_a_different_key_is_refused_and_sends_nothing` shows that a failed pin check leaves no application data at all.
+
+The pin changes only when the administrator resets the server identity. A changed pin must never be accepted silently; show "this PC's identity changed" and require pairing again.
+
+## 2. Pairing
+
+1. The administrator clicks "Add device" on the PC. The PC shows a QR code that holds a link and is valid for **2 minutes**.
+2. The app scans it, shows the PC's name, and asks the user to confirm.
+3. The app opens a pinned TLS connection and calls `POST /api/v1/pair`.
+4. The PC shows "Allow *device name*?" and the administrator approves or denies (60 s limit).
+5. On approval the response carries a **credential**. The app stores it in Android Keystore-backed storage.
+
+The link:
+
+```text
+cabpilot://pair?v=1&id=<serverId>&host=<address>&port=<port>&fp=<pin>&s=<secret>
+```
+
+| Key | Meaning |
+|---|---|
+| `v` | Link version, `1` |
+| `id` | Server id, 32 lowercase hex characters |
+| `host` | IPv4, `[IPv6]` or host name; where to connect first (it may change later) |
+| `port` | TCP port |
+| `fp` | The pin, base64url without padding |
+| `s` | One-use pairing secret, base64url, 256 random bits |
+
+Unknown keys are ignored. The port is digits only (1 to 65535). The exact accept and reject rules are the 34 cases in `fixtures/pairing-links.json`, which the Rust and Kotlin parsers both pass. The link holds **no permanent credential**, but for its two minutes it is secret: never log it, never put it in a crash report. The secret is consumed by the first correct attempt, even if the administrator then denies the device, and five wrong attempts withdraw the offer.
+
+## 3. Authentication
+
+Send `Authorization: Bearer <token>` on every request except `server/info` and `pair`. Tokens are `cpt_` plus 43 base64url characters (256 random bits). Tokens are **never** accepted in the URL or query string. The server stores only a hash of each token.
+
+Unauthenticated or wrong credentials give `401` with `WWW-Authenticate: Bearer`. After a `401` the app should stop retrying and ask the user to pair again, because the device may have been revoked.
+
+## 4. Endpoints
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| GET | `/api/v1/server/info` | none | `serverId`, `apiMajor`, `schemaVersion`, `displayName`. Nothing else. |
+| POST | `/api/v1/pair` | secret | Body `{"secret": "...", "deviceName": "..."}`. Returns `{"deviceId", "token"}`. |
+| POST | `/api/v1/session/refresh` | token | Returns a new `{"deviceId", "token"}`. The old token stays valid until the new one is used once, so a lost response does not lock the device out. |
+| GET | `/api/v1/game/status` | token | `{"status", "game", "sessionId"}` |
+| GET | `/api/v1/telemetry/snapshot` | token | One complete `TelemetrySnapshot` |
+| GET | `/api/v1/stream` | token | WebSocket, see section 5 |
+| GET | `/api/v1/navigation/route` | token | The current `RouteUpdate` (section 5.1) |
+| PUT | `/api/v1/navigation/destination` | token | Body `{"x": 1200.5, "z": -300.25}` in world meters (x east, z south; both finite). Answers 204. The route arrives on the stream. |
+| DELETE | `/api/v1/navigation/destination` | token | Forget the chosen point (204, also when there is none). The job's destination leads again. |
+
+Map endpoints (all need a device token; format in `map-package.md`):
+
+- `GET /api/v1/maps` returns `{"maps":[{mapId, schemaVersion, sourceMapId, profile, game, module, packageSize, sha256}]}`. `schemaVersion` is the package format, 3 for the vector `.pmtiles` of `map-package.md`; a client that does not know the number skips the entry. Only `.pmtiles` files whose manifest's own `schemaVersion` is 3 are listed. Only maps whose package exists at the size its manifest states are listed. `sourceMapId` identifies the loaded map inputs, not the package build settings; `profile` (`{id, name}`) is the game profile the package was built for. A manifest that lacks either is not listed. Telemetry snapshots carry optional `sourceMapId` and `profile` (the profile that is running) when the desktop has sufficient session-bound evidence; they have no package id. A client may open the saved map whose `profile.id` equals the snapshot's; the live marker still needs `sourceMapId` to match.
+- `GET /api/v1/maps/{mapId}/manifest` returns the manifest JSON as written by the builder.
+- `GET /api/v1/maps/{mapId}/package` returns the package. The ETag is the quoted SHA-256. One `Range: bytes=a-b` (also `a-` and `-n`) gives 206; `If-Range` with another ETag gives the whole file; several ranges or an unreadable header give the whole file; a range outside the file gives 416 (`range_not_satisfiable`); `If-None-Match` with the ETag gives 304. At most 4 downloads run at once; more get 503 (`too_many_downloads`). A package replaced after listing gives 409 (`map_changed`).
+
+The id only selects among listed maps and is never used as a path. Known limit: a client that stalls without closing its connection holds a download slot until the connection fails. There is deliberately **no** endpoint to start pairing, approve, list or revoke devices, or manage the plugin; those exist only inside the desktop app.
+
+Every response has `Cache-Control: no-store`. Request bodies are limited to 4 KiB (`413` beyond that).
+
+Errors are JSON `{"code": "...", "message": "..."}`. Clients switch on `code` and ignore `message`; unknown codes are generic failures.
+
+| `code` | HTTP | Meaning |
+|---|---|---|
+| `unauthorized` | 401 | Missing, wrong or revoked credential |
+| `pairing_unavailable` | 403 | No pairing is open, it expired, was used, or was withdrawn after wrong attempts |
+| `pairing_rejected` | 403 | The secret was wrong |
+| `pairing_denied` | 403 | The administrator denied the device, or did not answer in time |
+| `bad_request` | 400, 413 | Malformed body or fields |
+| `too_many_connections` | 503 | Too many open streams (limit 8) |
+| `not_found` | 404 | No such endpoint |
+| `internal_error` | 500 | Server failure; try again later |
+
+## 5. Stream
+
+`GET /api/v1/stream` with the `Authorization` header (OkHttp supports headers on WebSocket requests) upgrades to a WebSocket. All messages are JSON text with a `type`:
+
+| `type` | When |
+|---|---|
+| `hello` | First message: `schemaVersion`, `serverId`, `deviceId` |
+| `game.status` | Right after `hello`, and whenever status, game or session changes |
+| `telemetry.snapshot` | Right after `hello`, then whenever a new frame arrived, **at most 20 per second** |
+| `navigation.route` | Right after `hello`, then whenever the CabPilot route changes (not at 20 per second): a `RouteUpdate`, section 5.1 |
+| `bye` | The server is closing this stream on purpose (`reason: "revoked"`); the close frame follows |
+
+A slow client is not queued: it receives the newest state and skips the ones in between. `sequence` increases within a session, so gaps mean coalescing, not lost state.
+
+**Sequence and connections.** Frames are ordered within one connection. When a client reconnects it must start a new sequence baseline and accept the first frame whatever its `sequence`: the PC may have restarted and counted from the start again in the same `sessionId`. Before the first game frame arrives the server reports `gameStatus: "disconnected"` in session `"none"`; the change from `none` to the real session is normal, not a restart.
+
+The client may send pings. The server pings every 10 seconds and drops a connection that stays silent for 30 seconds.
+
+**Staleness** is the client's decision, on the client's own clock: if no new snapshot arrives for about one second, treat the data as stale. Do not compare `timestampMs` with the tablet's clock. When the PC itself notices the game went quiet it sends a snapshot with `gameStatus: "stale"`.
+
+**Sessions.** `sessionId` changes when the game or plugin restarts. Within one connection, drop a `sequence` that goes backwards in the current session; the same `sequence` is accepted because the PC repeats the last frame with `gameStatus: "stale"` when the game goes quiet.
+
+### 5.1 The CabPilot route
+
+The game's own GPS route and the waypoint a player puts on the in-game map are **not** readable (the telemetry SDK exposes only the distance, time and speed limit of it). CabPilot therefore works out its own route, which can differ from the game's, on the PC from a route graph built beside the map package (`<package>.cabroute`, never listed as a map). It leads to the destination of the player's job (the plugin reads the job's destination city and company ids) or to a point chosen on a device; **a chosen point wins over the job**.
+
+`navigation.route` (and `GET /api/v1/navigation/route`) carries a `RouteUpdate`:
+
+| Field | Meaning |
+|---|---|
+| `revision` | Grows with every change |
+| `status` | `idle` (no destination), `ready` (the line is there), `no_route` (no road from here to there), `no_route_data` (the map the game runs has no route graph on the PC: build it again). Unknown values are treated as no route |
+| `destination` | `{x, z, source, label?}`; `source` is `job` or `user`; `label` is made from the game's ids and is not the player's language |
+| `line` | `[x0, z0, x1, z1, ...]` in world meters, empty unless `ready`. Point spacing varies. The server starts with a 2 m simplification tolerance and targets at most 6,000 points; the line can exceed that target |
+| `lengthM`, `timeS` | The whole route, when `ready` |
+| `stretches` | Optional. Where `line` passes through something that is not plain road, in order along the route: `[{kind, firstPoint, lastPoint, exit?}]`. `kind` is `junction`, `roundabout`, `line` (a ferry or train line) or `u_turn` (the turn round where a road ends in nothing); an unknown kind is skipped. `firstPoint` and `lastPoint` are **indices of points of `line`** (not meters), so they stay right however the line was thinned; the line always keeps those points. `exit` is for a roundabout: the exit it takes, 1 being the first after the entry; left out when unknown. **Absent** (an older PC): a client finds the turns from the bends of the line. **Present and empty**: plain road all the way |
+
+Progress rides in every snapshot as `route` = `{revision, remainingDistanceM, remainingTimeS, offRouteM, arrived}`; use it only when `revision` equals the route's. The snapshot also carries `job` = `{destinationCity?, destinationCompany?, sourceCity?, sourceCompany?}` (the game's own ids, such as `lyon`), absent when the PC cannot read a job. The remaining distance is the route's, not the game's `navigation.remainingDistanceM` (whose scale differs). The PC reroutes by itself when the truck has been more than 45 m from the line for 2 s, and clears a chosen point on arrival. A client draws the line only while the snapshot's `sourceMapId` is the one of its package, and may offer `PUT` for a press and hold on the map.
+
+## 6. Data conventions
+
+Defined in `messages.rs`; fixtures live in `docs/protocol/fixtures` (`api-messages.json`, `pairing-links.json`, `server-certificate.json`, `discovery-records.json`, `heading-convention.csv`) and are read by both the Rust and the Kotlin tests. A client must ignore unknown JSON fields, treat an unknown `gameStatus` or `game` as `unknown`, and skip an unknown stream message `type` instead of failing.
+
+* Absent values are JSON `null`, never `0`. Navigation channels are `null` while the game has no route.
+* Units: metres, metres per second, litres, kilometres, radians. Negative gear is reverse.
+* World position is `x` east, `y` up, `z` **south**.
+* `headingRad` is in `[0, 2*pi)`, **counterclockwise from north** (0 north, pi/2 west, pi south, 3pi/2 east). Forward travel in world axes is `(east, south) = (-sin(h), -cos(h))`. Rust and Kotlin both check the convention against the real-drive [heading fixture](fixtures/heading-convention.csv); see [test coverage](../testing.md#rust-and-kotlin-fixtures).
+* `odometerKm` is the game's own number and is **not** the distance between positions (observed about 2.7 to 3 times larger).
+* `gameStatus`: `disconnected` (no plugin), `stale`, `paused`, `driving`, `unknown`.
+
+## 7. Network behavior
+
+* The server listens only on private IPv4 addresses (10/8, 172.16/12, 192.168/16) and accepts only private, link-local or loopback peers. It never listens on a public address and never opens a router port.
+* **The desktop app follows the PC's network.** Every 5 seconds it compares the private IPv4 addresses with what the server is bound to; on a change it restarts the server on the new addresses and announces again. With no private address, or with the port in use, the app says so and keeps trying. Open streams are closed by a restart and the client reconnects.
+* Default port `47890`.
+* The first time a new program listens on the network, Windows Firewall asks the user to allow it for private networks. Do not tell users to turn the firewall off.
+
+## 8. Discovery (mDNS)
+
+So that a paired device can find the PC again after its address changes, the PC announces itself with DNS-SD over mDNS on the interfaces it serves on:
+
+| | |
+|---|---|
+| Service type | `_cabpilot._tcp.local.` |
+| Instance name | the PC's display name (control characters and dots removed, at most 63 bytes) |
+| Host | `cabpilot-<first 8 characters of the server id>.local.` |
+| Port | the server's port |
+| TXT `v` | `1` |
+| TXT `id` | the server id: 32 lowercase hexadecimal characters |
+
+**An announcement is a hint, never trust.** It carries no key and no secret, and anyone on the network can announce any id. A client uses it only to learn where to try, and still connects with the key pin it saved at pairing, so an impostor fails the handshake before any token is sent.
+
+A client accepts an announcement only if `v` is exactly `1` and `id` is well formed (unknown extra keys are ignored); both languages implement this and read `fixtures/discovery-records.json`. Pairing never depends on discovery: the pairing link carries the address, and the manual address field still works where multicast is blocked.
+
+The Android app, when no saved address works, listens for about 3 seconds (once per round of attempts), keeps only announcements with the paired PC's id **on a private IPv4 address** (10/8, 172.16/12, 192.168/16), tries that address first with the old one as a fallback, and saves the new address only after a pinned connection to it worked.
+
+## 9. Android specifics
+
+* **Android 17 (API 37) local network permission.** An app that targets API 37 is blocked from the local network unless it declares `ACCESS_LOCAL_NETWORK` and the user grants it at runtime. Without it, connections hang until they time out. Ask before the first connection and continue the action once granted; tell the user plainly if they decline.
+* **Opening a link.** The app registers the `cabpilot://pair` scheme, so tapping a pairing link (for example from the camera app) opens the confirm screen. The app never acts on a link without the user pressing Pair, and shows the PC's name and address first.
+* **Discovery needs the same local network permission** and uses `NsdManager`. The emulator's NAT does not receive the PC's multicast, so discovery can only be checked on a real network.
+* **Emulator.** The emulator reaches the PC's loopback as `10.0.2.2`, so a link made for `127.0.0.1` needs its host replaced (the onboarding screen has a PC address field for that).

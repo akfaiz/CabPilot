@@ -1,0 +1,24 @@
+# Contributing to CabPilot
+
+Thanks for helping. CabPilot is licensed `GPL-3.0-or-later`; by contributing you agree your work is distributed under that license.
+
+## Ground rules
+
+- New dependencies must be GPLv3-compatible (MIT, BSD, ISC, Apache-2.0, MPL-2.0, and similar). GPL v2-only code is not compatible. `cargo deny check licenses` must pass, and every dependency that ships goes into [docs/licenses/README.md](docs/licenses/README.md) with its exact version and license.
+- Do not commit game archives, mod files, extracted maps, textures, recordings made from them, or secrets. Use synthetic fixtures.
+- Do not copy code from another project without recording its source, version and license in [docs/licenses/README.md](docs/licenses/README.md) and keeping its notices. Reading another project's source as a format reference is fine; write the code yourself.
+- No memory scanning, injection or game-file modification. Use the official SCS Telemetry SDK only.
+- Never log or commit personal data (profile names, account ids, paths with a user name) or secrets (tokens, pairing links, keys).
+
+## Before you open a pull request
+
+```sh
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo deny check
+```
+
+For Android changes also run the unit tests and the license report from `apps/android` (see [docs/development.md](docs/development.md)).
+
+A change that crosses crate boundaries or alters a protocol or file format must update the matching document in [docs/](docs/README.md) (and [docs/protocol/](docs/protocol/) for wire and file formats) in the same pull request. The docs describe the project as it is; do not add history or superseded decisions.

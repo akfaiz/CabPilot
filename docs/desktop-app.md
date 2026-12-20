@@ -1,0 +1,138 @@
+# Desktop app
+
+The Windows app runs the companion service (LAN server, telemetry reader, map builder, plugin installer) and gives the player a small window to set it up. Related: [architecture.md](architecture.md), [security.md](security.md), [map-pipeline.md](map-pipeline.md), [telemetry.md](telemetry.md), [development.md](development.md), [testing.md](testing.md).
+
+Layout: binary `cabpilot` and library `cabpilot-desktop` in `apps/desktop`. The UI holds no server logic; it talks to the service through the `AdminApi` trait in `crates/companion-service`.
+
+## 1. Stack
+
+The app uses GPUI Kit for the UI and `tray-icon` for the notification area. Dependency versions are in [the desktop manifest](../apps/desktop/Cargo.toml) and [workspace lockfile](../Cargo.lock). Release builds use the Windows subsystem and open no console window. See [Development](development.md#run-the-desktop-app) for the test driver.
+
+The service runs on its own Tokio runtime with 2 worker threads, separate from the UI thread.
+
+Windows is the only supported platform. The non-Windows single-instance stub always reports "primary" and is not validated.
+
+## 2. Start-up flow
+
+1. If the first argument is `--map-build`, the process runs the [map build job](#7-map-build-from-the-desktop) and exits before the UI and service start.
+2. Acquire the single-instance guard (Windows named mutex and event, name `akfaiz.CabPilot`). If another instance exists, ask it to show its window and exit (observed about 100 ms). If the guard itself fails, continue with a warning.
+3. Resolve the data folder: `%LOCALAPPDATA%\akfaiz\CabPilot` (a driver build may override it).
+4. Load `desktop-settings.txt` (section 6).
+5. Start the service. If it fails (damaged identity or device file, no private network, port in use), the app still opens with a placeholder service and the Overview and Devices pages say why and what to do. Messages that come from the service are plain English text from `companion-service`, not from the desktop catalogue.
+6. Start GPUI with an explicit quit mode, then language, theme, tray and the main window.
+7. The window is 780 x 560, centred, minimum 640 x 480, titled from the catalogue (`app_name`).
+8. A 100 ms shell loop drains: second-launch activations, tray commands (Open, Quit), the sidebar's Quit request, and a pending pairing approval (which opens the window).
+
+Quit: drop the tray icon, release the instance guard, call `shutdown()` on the service (closes streams, withdraws the mDNS announcement), then quit GPUI. Closing the window only destroys it (freeing the GPU surface); the tray keeps the app and the server running. If the tray icon could not be created, closing the last window quits the app (an error line is printed to standard error).
+
+Data folder contents: `identity/`, `devices.json`, `maps/`, `maps-build/` (staging), `desktop-settings.txt`.
+
+## 3. Tray
+
+| Element | Behaviour |
+|---|---|
+| Icon | light or dark variant chosen from the Windows taskbar theme (`SystemUsesLightTheme`), not from the app theme |
+| Tooltip | the app name |
+| Left click, double click | open the window (the menu does not show on left click) |
+| Menu | "Open CabPilot"; a disabled game-status line ("Game: not connected" as shown); separator; "Quit" |
+
+The game-status line is static text in the current code; it is not updated with the connection state (ASSUMPTION: intended to be wired later, see the roadmap in the README).
+
+## 4. Window, pages and sidebar
+
+Sidebar (208 px): app name, pages in this order, and Quit at the bottom.
+
+| Page | Contents |
+|---|---|
+| Overview | setup checklist, game connection, devices connected, server status, map identity |
+| Maps | build, progress, profile picker, maps list, preview |
+| Devices | server note, paired devices, Add device, Remove |
+| Settings | theme, language (hidden while there is only one), About |
+
+There is no Logs page and no Games page. The shell re-reads the service status every 250 ms and redraws only when it changed; the Devices page also redraws every 20 s so "paired 3 min ago" stays right.
+
+### Overview
+
+"Get ready to drive" card with "(finished of 3)":
+
+1. Plugin. The state is one of unknown, game not found, bundled plugin missing, not installed, outdated, current. The button reads Install (not installed) or Update (outdated) and is shown only for those two states. When finished the step is one line.
+2. Map. Finished when at least one map package exists; the button opens the Maps page.
+3. Device. Finished when at least one device is paired; the button opens the Add device dialog.
+
+Below the card: game connection (disconnected, stale, connected, each with an icon; install advice appears only when the plugin is not installed or outdated), "Devices connected: N", server summary (stopped, starting, "Ready for devices", failed with its reason and recovery) and the map identity line (hidden while unknown; identified; or a problem with what to do).
+
+### Devices
+
+Lists each device with "paired N ago" and "last seen N ago", and a Remove button. Remove asks for confirmation (danger-styled) and says the device stops getting data and must pair again to return. A one-line note under the title appears only when the server is starting or stopped; a failed server shows an alert with its recovery.
+
+Add device dialog (600 px wide, cannot be dismissed by clicking outside):
+
+- Scan step: QR on the left, instructions on the right, a countdown to expiry, and a network choice when the PC has several private addresses. A hint says: when Windows Firewall asks, allow CabPilot on private networks.
+- Approve step: "Allow <device name> to pair?" with Deny and Allow, the requesting address, and "If you do nothing, it's denied in N s." The same dialog moves from scan to approve.
+- Result steps: paired, expired, not completed, unavailable (with the reason).
+- Closing the dialog withdraws the code and denies a waiting device; Escape does the same. A pairing request opens the window even if it was closed to the tray.
+
+QR drawing: dark modules are painted as quads inside one canvas element, at least 1 px per module (whole pixels, centred), a 4-module quiet zone, error correction level M, always black on white in every theme (scanners need it). The view is 264 px square. If the link cannot be encoded the dialog says it is too long and asks to restart. How pairing is secured: [security.md](security.md).
+
+### Maps
+
+The card follows the build state: idle, running (starting, reading, tiling, publishing), succeeded, failed, canceled.
+
+- Profile picker: a radio group with one button per game profile found on the PC. The default is the first profile listed (the profile selected in the game's last session is listed first). Disabled while a build runs.
+- Profile detail line: "In the game now" when applicable, mod count, module, and whether the PC's map is up to date, out of date or missing. A blocked profile shows why and what to do, and its Build button is disabled.
+- Button: Build map, Build again, or Try again, for the chosen profile. Cancel replaces it while running.
+- Progress bar with percentage while running; its accessible name is the step and the percentage.
+- Result: tiles, size, mods, replaced packages, warnings and the profile, or what failed and how to recover.
+- Maps list (hidden while a build runs): each entry reads "<GAME> module for <profile>, X.X MB, built N ago" with Preview and Delete. Delete asks "Delete it" or "Keep". Delete is refused while a build runs.
+- The preview closes automatically when its map is deleted or replaced or when a build starts, because an open file cannot be deleted on Windows.
+
+### Settings
+
+Theme radio group (System, Light, Dark; default System). Language row only when more than one language exists (today only English). About card with the version from `CARGO_PKG_VERSION`.
+
+## 5. Plugin card
+
+The Overview step uses the installer in `companion-service` (rules and safety: [security.md](security.md), section 8). In short: it finds the game folder from the game's log and Steam libraries, refuses while the game runs, copies atomically with SHA-256 checks and rolls back on failure. A failure message names the folder when Windows denies access. The state is cached for 3 s. The plugin comes from the DLL beside the running executable. Euro Truck Simulator 2 only.
+
+## 6. Settings file, wording and theme
+
+`desktop-settings.txt` in the data folder has two keys, `theme=system|light|dark` and `language=en`. A missing file gives defaults, unknown lines are ignored, and a save writes a temporary file and renames it, so a crash cannot leave a half-written file.
+
+Wording catalogue: `apps/desktop/src/i18n/en.rs` (struct `Catalog` in `i18n/mod.rs`; screens read it through `i18n::t(cx)`). Entries are plain strings or small functions for text with numbers or names. Tests fail on empty text. To add a language: add a catalogue file and a `Language` variant. Not in the catalogue: messages produced by `companion-service` (server problems, plugin installer, map build errors).
+
+Theme: `apps/desktop/src/ui/theme.rs` holds a light and a dark palette applied over the GPUI Kit theme, plus shared sizes (page padding 24, card padding 16, card radius 12, spacing 12, content width 680, sidebar 208). Brand colours: Cab Navy and Ice White for surfaces, Navigation Teal for live state and the main action, a darker teal where the accent carries words on a light page. The title bar follows the theme (Windows DWM). The QR is the one deliberate exception.
+
+## 7. Map build from the desktop
+
+The build runs as a child process of the same executable (`cabpilot --map-build build ...`), so the GUI stays responsive and a crash or cancel cannot corrupt it. The pipeline itself is in [map-pipeline.md](map-pipeline.md); this is what the app adds.
+
+| Aspect | Behaviour |
+|---|---|
+| Launch | arguments: game folder, game log, staging output path, map directory and module, profile id, profile file |
+| Window | none (`CREATE_NO_WINDOW`) |
+| Priority | below normal, so the game and the rest of the PC stay smooth |
+| Output | standard output is read line by line for progress; standard error is capped at 16 KiB |
+| Cancel | the flag is polled every 100 ms; the child is killed, state becomes Canceled, nothing is published |
+| Staging | `maps-build/` is cleared before and removed after each build; it must not be inside `maps/` |
+| Progress and publication | see the [desktop build job in the pipeline](map-pipeline.md#desktop-build-job) for progress, checks, and publish and replacement order |
+| Warnings | at most 20, each cut to 200 characters |
+| Delete | manifest first, then package, then sidecar; refused while a build runs |
+| Listing | cached for 3 s |
+
+Defaults: whole map, zoom 6 to 14. The build reads the target profile's own `profile.sii`; it can differ from the last profile played. See [where build inputs come from](map-pipeline.md#what-comes-from-where).
+
+## 8. Map preview
+
+A check that a package is good, not a driving view. It opens the PMTiles file with the map crate's reader, decodes tiles off the UI thread and paints them with GPUI paths, in the tablet's light or dark style (following the window theme). It sits in a panel (32 rem tall) under the map card titled "Preview of the map for <profile>".
+
+Controls: drag to pan; mouse wheel zoom (a 40 px notch, 240 px per zoom level); double-click zoom; arrow keys pan 96 px; `+` and `-` zoom by 0.5; `0` or Home fits the map. Hint text: "Drag to move. Scroll or press + and - to zoom." A failure reads "The map could not be opened: ...".
+
+Parameters: tiles are 512 px; cache of 160 tiles with least-recently-used eviction; over-scroll 25%; fit uses 90% of the panel; zoom range is the package's minus 1 to plus 2; while a tile loads the nearest parent tile (up to 3 levels up) is drawn; at most 400 labels.
+
+Draws, in order: ground and contours, coast, prefab areas (light, dark, green, other), building footprints, routes (ferry and train lines), roads (hidden, casings, roads; secret roads dashed), names (countries, then cities, with a halo, collisions resolved in favour of the more important name).
+
+The preview omits points of interest, company logos, 3D buildings, live truck position, navigation routes and the APK's glyph fonts. It does draw ferry and train lines stored in the package.
+
+## 9. Build and run
+
+See [Development](development.md#run-the-desktop-app) for running from source and [Release artifacts](development.md#release-artifacts) for packaging the executable and plugin together. There is no installer or auto-start with Windows. [Testing](testing.md#open-verification-list) tracks what still needs a real desktop.

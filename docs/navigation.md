@@ -1,0 +1,166 @@
+# Navigation: routes and guidance
+
+CabPilot works out its own route on the PC and sends it to the tablet, which draws it and announces turns. The route is a CabPilot route and can differ from the game's GPS. Everything here is checked against the code unless marked ASSUMPTION; numbers that were measured once say what they were measured on.
+
+Related: wire format in [protocol/lan-api-v1.md](protocol/lan-api-v1.md) (navigation endpoints and `RouteUpdate`), the package the graph sits beside in [map-pipeline.md](map-pipeline.md) and [protocol/map-package.md](protocol/map-package.md), game file layouts in [game-formats.md](game-formats.md), tests in [testing.md](testing.md), tools in [development.md](development.md).
+
+## Summary
+
+| Part | Where | What it does |
+|---|---|---|
+| Graph builder | `tools/map-build/src/route.rs` | Turns roads, prefab lanes and ferry/train lines into a directed graph; writes `<package>.pmtiles.cabroute` |
+| Graph, file format, router | `crates/map-route` (std only) | `RouteGraph`, `.cabroute` reader and writer, snapping, A*, `Guide` (progress along a route) |
+| Speed limits | `crates/scs-map/src/speed_limits.rs` | Parses the game's lane speed classes and per-country limits |
+| Navigator | `crates/companion-server/src/navigation.rs` | Per snapshot: loads the graph, picks the destination, searches on a thread, follows and reroutes, fills `route` into snapshots |
+| Guidance | `apps/android/core/.../core/guidance` | Finds turns on the received line, follows the truck along it, decides what to announce |
+| Voice and words | `apps/android/app/.../ui/map/{Voice,SpokenWords}.kt` | Device `TextToSpeech`, phrases from `strings.xml` |
+| Quality check | `tools/map-check` (`route-sim`, `route`) | Repeatable measurement of the graph and router |
+
+## What a CabPilot route is
+
+- The telemetry SDK does not expose the in-game waypoint or the route line. `truck.navigation.*` carries only distance, time and speed limit to it. The job's destination is available: the plugin reads the job's source and destination city and company ids (see [telemetry.md](telemetry.md)).
+- So the PC computes a route over its own graph of the same roads and junction lanes. The player may follow either route. The app labels the route as CabPilot's.
+- The distance and time left that the app shows are the route's, not the game's `navigation.remainingDistanceM` (its scale differs).
+- A route is only made while the game status is driving or paused (the truck position is needed) and only on a map that has a graph (below).
+
+## The route graph
+
+File: `<package>.pmtiles.cabroute`, written by `map-build build` beside the package. The service moves, replaces and deletes it together with its package (`companion-service`, `map_build.rs`). A tablet never downloads it.
+
+Format (version 2, all little-endian, defined in `crates/map-route/src/format.rs`): magic `CABROUTE`, version, the `sourceMapId` the graph was built for (at most 512 bytes), vertex/edge/shape-point counts, vertices (x, z as f32), edges sorted by origin (`from`, `to`, cost in seconds, length in meters, kind byte, exit byte), shape starts, shape points, then places (city token, company token or 0 for a city, x, z). Coordinates are game meters, x east and z south. The reader checks every count against the bytes left and every index against its table; a version other than 2 is refused and the server then answers `no_route_data`, as for a map with no graph.
+
+### What becomes an edge
+
+| `EdgeKind` | Source | Notes |
+|---|---|---|
+| Road | A road item between its two nodes, and zero-length joints between items | Both ways, one way when the road's look has lanes on one side only |
+| Junction | Lane path through a prefab that is not a roundabout | From the prefab's navigation curves (below) |
+| Roundabout | Lane path through a roundabout prefab | Carries `exit`: the exit number it takes (1 is the first after the entry, 0 unknown) |
+| Line | A ferry or train line | Both directions |
+| UTurn | The turn round where a road ends in nothing | 25 s |
+
+Rules the builder applies:
+
+- **Direction.** Where two items meet at a node there is one vertex per direction, so a route cannot turn round on the spot. Where three or more meet, each pair is joined by a zero-length edge, never an item with itself. Only a dead end has a U-turn edge (a yard with one gate would otherwise be a trap).
+- **Prefabs.** A prefab is reduced to turn edges: from each node traffic can enter, the cheapest path over the prefab's navigation curves (Dijkstra) to every node it can leave through becomes one edge. Turns the game forbids are therefore absent. This is the only source of turn restrictions.
+- **Excluded.** Secret roads and secret prefabs. Roads whose lanes are all railway or tramway lanes (a lane with no known speed class counts as road unless its name contains `.rail.`).
+- **Cost** is length divided by speed, times a penalty (at least 1, so a cost is never below free-flow time; the A* heuristic depends on it): hidden roads and hidden prefabs 2.5; prefabs with spawn points (depots, stations, parkings: a destination, not a way through) 4.
+- **Speed of a road** is the game's truck limit: the fastest speed class among the lanes of the road's look, then that country's truck limit for the class (`limit`, else `max_limit`), clamped to 2 m/s to 33.4 m/s. The country comes from bits 8 to 15 of the flags of the road's nodes; a road whose nodes carry none takes the country of the nearest 1 km square that has one (up to four squares away). `slow_road` is treated as `local_road`. If the tables give nothing, class constants apply: motorway 25 m/s, expressway 19, local 13. Junction lanes use 15 m/s. The built-in-area limit (`urban_limit`) is not used because nothing in the map says where built-up areas are.
+- **Ferry and train lines.** Each line of `def/ferry/connection` is an edge from where traffic arrives at one terminal to where it leaves the other, both directions, along the same curve the map draws (`route::ferry_curve`), at 20 m/s. A terminal reaches the road by the end of the pier it stands on when its berth is within 30 m of a pier prefab's line (`pier_end`); otherwise it joins the nearest road node within 250 m. Waiting time and fare are not in the cost.
+- **Places.** Each company depot and each city center is a named place (city token, company token) used to find a job's destination.
+- **Roundabout exits** (`number_exits`): the nodes of a roundabout are ordered by angle around their middle; the direction round is the direction its turns sweep, so left-hand traffic needs no special case (left-hand traffic itself is unverified). The first exit is the first node after the entry reached going round; a node nobody leaves by is not an exit; a turn that leaves where it entered is 0.
+- **Edge shapes** are simplified to within 0.3 m (`SHAPE_TOLERANCE_M`).
+
+The build prints what it read and left out: counts of roads, one-way roads, prefabs with turns and without lanes, roads with a limit versus class speed, rail roads left out, roundabouts, ferry terminals and how they were joined, and an agreement count between inferred one-way roads and the prefab lanes at their ends.
+
+To inspect a graph build, run `map-check route-components <graph.cabroute>`. The strongly connected components help explain destinations outside the main road network.
+
+## Snapping and map matching
+
+`Router` indexes every shape segment in 128 m grid cells.
+
+- `snap(position, options)`: all edge segments within `radius_m`, nearest first (ties broken by edge id so the same question always gives the same answer). With a heading `[east, south]`, an edge whose direction has a dot product of 0.2 or less with it is rejected, and the rest score `distance + 30 * (1 - dot)`, so a straighter road beats a nearer crossing one.
+- `snap_all(position, radius, slack)`: every edge within `slack` of the nearest, which gives both directions of a two-way road and parallel lanes. Used for destinations.
+- The server snaps the truck within 40 m using the heading, only when speed is at least 2 m/s (reverse flips the heading); otherwise, or when that finds nothing, within 150 m with no heading.
+- The truck is not matched to the graph continuously. Progress along an existing route is measured against the route line (`Guide`), not the graph.
+
+## Routing
+
+`Router::route(from, to[])` is A* over vertices with the straight-line distance divided by 33.4 m/s (`FASTEST_MPS`) as the heuristic. It is admissible because no edge costs less per meter. The start edge counts only the part ahead of the truck; each target edge counts only the part before the destination point; a target ahead on the truck's own edge needs no search. The result is the polyline, its length, its time (the sum of edge costs, penalties included) and `stretches`: where the route runs through anything that is not plain road, in meters along it, with kind and roundabout exit.
+
+## Destination
+
+- **Job.** The destination company and city come from the snapshot's `job` as game tokens. `find_place(city, company)` returns that company's depot in that city, else the only depot of that company, else the city center; if none, there is no destination and the route stays idle.
+- **Chosen point.** A device sends a point (`PUT /api/v1/navigation/destination`, world meters). It wins over the job and is forgotten on arrival or on `DELETE`. On Android a press and hold on the map chooses it, only on the map the game runs and while connected.
+- The destination point is snapped with `snap_all` (150 m, 3 m slack). The route goes to the company's position, not to its gate (see limitations).
+
+## How the server hands a route to the app
+
+`Navigator::observe` runs for every snapshot and is cheap; the search runs on its own thread. See [protocol/lan-api-v1.md](protocol/lan-api-v1.md) for the message fields.
+
+- The route line goes out as a `RouteUpdate` (stream message `navigation.route`, and `GET /api/v1/navigation/route`) when it changes, with a `revision`. Status values: `idle`, `ready`, `no_route`, `no_route_data`.
+- Progress (`revision`, remaining distance and time, distance off the line, arrived) rides in every snapshot while a route is active. A client uses it only when the revision matches.
+- The server starts with a 2 m simplification tolerance and doubles it while the line has more than 6,000 points and the tolerance is below 500 m. The ends of junction, roundabout, line and U-turn stretches are preserved and sent as indices into the simplified line. The point count can exceed the target, and `stretches` is optional on the wire.
+- Graph lookup (`FolderRoutes`): in the maps folder, the file ending `.cabroute` whose header `sourceMapId` equals the snapshot's. It is read on a background thread, one graph at a time (the map asked for last). Until it is loaded, or if there is none, the status is `no_route_data`. The source is asked again every 2 s while there is no graph and every 5 s otherwise; a rebuilt file replaces the one in use and the route is recomputed.
+
+## Off route and reroute
+
+- A snapshot is matched to the route line (a window of 150 segments from the last position, then the whole line if the best is more than 40 m away). Progress is the distance along the line.
+- The route is dropped when the truck has been more than 45 m from the line for 2 s; a new search then starts. Searches start at most once per 3 s and only one runs at a time, so a truck that cannot be placed on a road does not start a search on every snapshot.
+- Arrival is declared within 35 m of the end while no more than 40 m off the line.
+- A new destination, a new graph or a map change drops the active route and starts again.
+
+## Time estimate
+
+Time left is the route's total estimated time scaled by the share of its length still ahead (`remaining = time * remaining_m / length_m`). The route time is the sum of edge costs: limit-based speeds from the game's own tables, 20 m/s on lines, 25 s per U-turn, and the penalties above (so a route over hidden roads or service prefabs reads slower than it drives). It is an estimate of the game's limits, not of real driving speed: bends and junctions are not slowed beyond the junction constant.
+
+## Turn by turn
+
+Turns are found in the app (`core/guidance`), from the line and the stretches the PC sent. The PC does not send turn instructions.
+
+**From the graph's stretches** (normal case):
+
+- A junction stretch is a turn when the road's direction 30 m before it and 30 m after it differs by 30 degrees or more. Junction stretches less than 30 m apart merge into one.
+- A roundabout stretch is one maneuver with its exit number. A U-turn stretch is one maneuver. Ferry and train lines are not maneuvers.
+- No maneuver within 20 m of the start or the end.
+- The size of the change picks the kind: under 60 degrees slight, 60 to 110 turn, 110 to 160 sharp, 160 or more U-turn; the sign gives left or right.
+- A bend in open road is never a turn.
+
+**Fallback** when the PC sends no stretches (an older PC): bends of the line. The line is sampled every 5 m; direction is compared over 30 m before and after a 10 m gap; 35 degrees or more is a turn; none within 50 m of the ends; turns at least 60 m apart (the sharper of two closer bends wins).
+
+**Following.** The truck's position is placed along the line by nearest point, searched from 50 m behind to 400 m ahead of the last place first (so a route that returns along the same road does not make the truck jump to the other pass); a truck more than 60 m from the line is off it. While off the route the session says nothing; the PC reroutes and a new revision restarts the session. A maneuver counts as passed 5 m beyond it.
+
+**Announcements.** Cues at 800, 300 and 80 m before a maneuver, each once, only at distances that fit the stretch since the previous maneuver (a short stretch gets one cue at its end). The spoken distance is left out for the last cue and for stretches too short to name one. What is announced is data (`Spoken`: turn, exit, distance); the words are in `strings.xml`, one phrase per turn, one whole phrase for each of the first five roundabout exits, a numbered phrase for later ones, and a plural for the distance.
+
+**Language and voice.** Voice is off by default and its toggle is session-only. The app asks Android's `TextToSpeech` engine to use the device language; if that voice is unavailable, it uses both English words and the English voice. See the [Android string resources](android-app.md#8-strings-and-languages).
+
+The route card shows an arrow, the maneuver and the distance to it, and the destination, distance and time left; a clear button removes a chosen point. Where the route is drawn on the map is described in [android-app.md](android-app.md).
+
+## Route quality check: `map-check route-sim`
+
+```text
+map-check route-sim <graph.cabroute> [--count N] [--seed S] [--save FILE] [--compare FILE]
+```
+
+Defaults: 300 pairs, seed 7. Pairs are random companies (any two places if the graph has fewer than two companies), at least 1 km apart, from a small built-in generator, so the pairs depend only on the seed and the graph's places. Start and end are snapped within 150 m with 3 m slack (the server uses 40 m with a heading for the truck; the check has no heading, so it tries up to four start edges). Output:
+
+- routes found, and for each failure its reason: no road within 150 m of the start or the end, start or end outside the main network (by strongly connected component), both, or unexplained;
+- length, length over the straight line, ferry and train routes, mean speed, meters a route drives back over road it already drove (retrace), search time;
+- the maneuvers the app's rule would announce per 10 km and roundabouts per route (computed with a copy of the app's rule; a check of the rule on real roads, not of the app);
+- a census of every company and city: how many have a road within 150 m and how many are in the main network.
+
+`--save` writes one text line per pair (not committed: it depends on the player's game version and mods). `--compare` reads such a file and lists lost and gained routes and routes more than 5 % longer or slower; it exits with 1 when a route that was found is lost. Run it with `--compare` against a saved baseline before accepting a change to the graph builder or the router.
+
+Related subcommands: `route <graph> <recording>` snaps a recorded drive to the graph, compares the road speed with the limit the game reported, and, for a recording that has a job and the game's own `navigation` values, compares the game's distance and time left with the CabPilot route's; `route-cities`, `route-components` and `route-random` are diagnostics (see [development.md](development.md)).
+
+### Measured values (recorded 2026-12-20, base game with DLC maps; not re-run for this document)
+
+| Measure | Value |
+|---|---|
+| Pairs / seed | 300 / 7 |
+| Routes found (baseline) | 217 of 300. A later comparison after excluding railway lanes reported 25 gains and no losses; the table is not a measurement of the current build. |
+| Why not found (first measurement) | no road at start 9, at end 9; start outside main network 33, end outside 30, both 1, other 1 |
+| Length | median 108 km, 90 % 207 km, longest 315 km |
+| Length over straight line (no ferry) | median 1.45, 90 % 1.69, worst 2.54 |
+| Mean speed (after limit-based speeds) | median 73 km/h, 10 % 68, 90 % 76 |
+| Routes that drive back over their own road more than 20 m | 19 of 217 (8.8 %), worst 1.6 km of 132 km (includes legitimate turn rounds at dead ends) |
+| Search time | median about 55 ms (up to 4 starts tried), 90 % 168 ms, slowest 297 ms at first measurement |
+| Maneuvers announced | median 1.9 per 10 km, 90 % 4.6, most 7.9 |
+| Companies | 1,899; 92.6 % in the main network, 1.4 % with no road within 150 m; the rest sit on a road outside it, almost all on pieces of fewer than 50 vertices |
+| Cities | 1,168; 64.5 % in the main network, 23.1 % with no road within 150 m of the center point (first census) |
+| Road speed vs the game | on one recorded drive 34 % of 1,567 positions within 5 km/h of the game's reported limit; where the game says 80 the graph says 80; where it says 50 the graph says 60 or 80 (urban limit unavailable) |
+| Graph vs recorded drives | 100 % of driven positions within 40 m of a snapped road; routes between points of the drive are 0.99 times the driven length; one-way direction inferred from looks agrees with prefab lanes in 68,507 of 68,629 checks |
+
+The check compares the graph with itself. It says nothing about whether a route is the one the game's GPS would give.
+
+## Known limitations
+
+- **Destination is the company's position, not its entrance.** The position is snapped to the nearest road within 150 m: median 29 m away, 90 % 94 m, 99 % 138 m, 33 % more than 50 m (of 1,759 companies on the main network). The nodes a company item lists are not the entrance (none is a prefab node; medians 43 to 122 m from the position); the yard prefab was not identified. A route can therefore end on a road other than the one that leads in. To judge a change, record a drive with `telemetry-replay record` while the game shows a route to a job and run `map-check route <graph> <recording>`.
+- **Companies off the main network get no route**, as do a few cities (graph pieces a truck cannot enter or leave: likely yards with only one-way lanes in or out, or prefabs with no lanes; cause not confirmed).
+- **No speed-limit display** and no one-way or restriction data beyond the road look and prefab lanes. Urban limits are not used. Real driving speed is not modeled.
+- **Turn restrictions** exist only as the lanes a prefab offers.
+- **Turns:** a junction the route goes straight through is not announced; no "keep left" at a fork (a ramp is a prefab with a small angle, so a slight bend can read "bear right"); no lanes; no street names (the game's roads have none); ferry and train lines are not maneuvers; labels are made from game ids (`ger_cargo` is shown as "Ger Cargo"), not from the player's language.
+- **No POI search** as a destination.
+- **Ferries** cost only their sailing time at 20 m/s; the choice between a ferry and a long road may differ from the game's.
+- **Left-hand traffic** is unverified.
+- Live game and physical-tablet checks are [still open](testing.md#open-verification-list).
