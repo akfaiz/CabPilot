@@ -13,13 +13,13 @@ name = "map-check"
 path = "src/main.rs"
 
 [dependencies]
-map-route = { path = "../../crates/map-route" }
-scs-archive = { path = "../../crates/scs-archive" }
-scs-map = { path = "../../crates/scs-map" }
-scs-vfs = { path = "../../crates/scs-vfs" }
-scs-world = { path = "../../crates/scs-world" }
-telemetry-ipc = { path = "../../crates/telemetry-ipc" }
-telemetry-replay = { path = "../telemetry-replay" }
+map-route.workspace = true
+scs-archive.workspace = true
+scs-map.workspace = true
+scs-vfs.workspace = true
+scs-world.workspace = true
+telemetry-ipc.workspace = true
+telemetry-replay.workspace = true
 
 [lints]
 workspace = true

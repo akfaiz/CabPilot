@@ -2,7 +2,7 @@
 //! format for it, snapping a position to a road, and A* routing.
 //!
 //! Headless and dependency-free: nothing here knows the game's files.
-//! `tools/map-build` turns the parsed map into a [`GraphBuilder`]; the desktop
+//! `map-build-core` turns the parsed map into a [`GraphBuilder`]; the desktop
 //! service loads the finished [`RouteGraph`] and answers route requests.
 //! Coordinates are the game's world meters: `[x east, z south]`.
 //!

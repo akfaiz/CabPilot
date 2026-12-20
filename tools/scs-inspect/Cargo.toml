@@ -13,7 +13,7 @@ name = "scs-inspect"
 path = "src/main.rs"
 
 [dependencies]
-scs-archive = { path = "../../crates/scs-archive" }
+scs-archive.workspace = true
 
 [lints]
 workspace = true

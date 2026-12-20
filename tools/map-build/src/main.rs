@@ -3,5 +3,5 @@
 
 fn main() -> std::process::ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    map_build::main_with_args(&args)
+    map_build_core::main_with_args(&args)
 }

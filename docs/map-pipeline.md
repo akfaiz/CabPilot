@@ -1,6 +1,6 @@
 # Map pipeline
 
-How CabPilot turns the game's own files into one map package for a game profile, and how the tablet draws it. Everything here is checked against the code (`map-tiles`, `scs-world`, `tools/map-build`, `companion-service`, `scs-vfs`, the Android styles). Statements not grounded in code are marked ASSUMPTION; numbers that were measured once are marked with what they were measured on.
+How CabPilot turns the game's own files into one map package for a game profile, and how the tablet draws it. Everything here is checked against the code (`map-tiles`, `scs-world`, `crates/map-build`, `companion-service`, `scs-vfs`, the Android styles). Statements not grounded in code are marked ASSUMPTION; numbers that were measured once are marked with what they were measured on.
 
 Related documents: the file format is [protocol/map-package.md](protocol/map-package.md); byte-level formats of the game files are in [game-formats.md](game-formats.md); the route graph written beside the package is in [navigation.md](navigation.md); live telemetry and the heading rule are in [telemetry.md](telemetry.md); the app sides are [desktop-app.md](desktop-app.md) and [android-app.md](android-app.md); trust boundaries are in [security.md](security.md); checks and tests are in [development.md](development.md) and [testing.md](testing.md).
 
@@ -16,7 +16,7 @@ Related documents: the file format is [protocol/map-package.md](protocol/map-pac
 | One package per | game profile (its mods and map module) |
 | Layers | `contours`, `coast`, `prefabs`, `buildings`, `routes`, `roads`, `pois`, `logos`, `places` |
 | Drawn by | MapLibre Native 13.8.0 on Android, from styles bundled in the APK; no network |
-| Builder | `map-build` library, run by the desktop program as a child process of itself |
+| Builder | `map-build-core` library, run by the desktop program as a child process of itself |
 
 The package is built on the player's PC from the player's own game installation and is not redistributable: it contains the game's artwork (company logos, facility icons, road shields). See [security.md](security.md).
 
@@ -39,7 +39,7 @@ flowchart TD
     M --> N[Desktop: check identity, publish atomically, replace older package]
 ```
 
-Stages in code order (`tools/map-build/src/build.rs`):
+Stages in code order (`crates/map-build/src/build.rs`):
 
 1. **Resolve inputs.** `map-build build <game folder> --out <package.pmtiles> --log <game.log.txt> --profile <ID> --profile-file <profile.sii> --dir map/<module> --module <module>`. The `--log`, `--profile` and `--profile-file` options are all required; a build without a profile does not exist. `--bounds`, `--min-zoom`, `--max-zoom` and `--coast auto|background|roads` are optional and used for diagnostics; the desktop passes none of them.
 2. **Mount.** Archives are mounted read-only in the order the profile plan gives (base archives in the parser's deterministic order, then the profile's mods in the profile's order; a mod mounted by subfolder is mounted once per folder). Later mounts win, as in the game. The module the profile plays must equal `--module`, otherwise the build stops.

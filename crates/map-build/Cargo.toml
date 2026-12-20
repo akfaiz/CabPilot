@@ -1,0 +1,19 @@
+[package]
+name = "map-build-core"
+description = "Builds CabPilot map packages and route graphs from the game's map"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+map-route.workspace = true
+map-tiles.workspace = true
+scs-map.workspace = true
+scs-vfs.workspace = true
+scs-world.workspace = true
+
+[lints]
+workspace = true

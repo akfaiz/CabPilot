@@ -14,9 +14,9 @@ workspace = true
 [dependencies]
 axum = { version = "0.8.9", features = ["ws", "http1", "tokio"] }
 base64 = "0.23.1"
-cabpilot-protocol = { version = "0.1.0", path = "../cabpilot-protocol" }
+cabpilot-protocol.workspace = true
 getrandom = "0.4.4"
-map-route = { path = "../map-route" }
+map-route.workspace = true
 hyper = { version = "1.13.1", features = ["server", "http1"] }
 hyper-util = { version = "0.1.22", features = ["tokio", "server", "server-auto", "service", "client-legacy", "http1"] }
 if-addrs = "0.15.0"
@@ -28,7 +28,7 @@ serde_json = "1.0.157"
 sha2 = "0.11.3"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 subtle = "2.6.1"
-telemetry-ipc = { version = "0.1.0", path = "../telemetry-ipc" }
+telemetry-ipc.workspace = true
 tokio = { version = "1.54.2", features = ["rt-multi-thread", "net", "time", "sync", "macros", "io-util", "fs"] }
 tokio-util = { version = "0.7.20", default-features = false, features = ["io"] }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12"] }
@@ -39,11 +39,11 @@ tracing = "0.1.45"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
 
 [dev-dependencies]
-map-tiles = { path = "../map-tiles" }
+map-tiles.workspace = true
 http-body-util = "0.1.5"
 tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["connect"] }
 x509-parser = "0.18.1"
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 hyper = { version = "1.13.1", features = ["client", "http1"] }
-telemetry-replay = { path = "../../tools/telemetry-replay" }
+telemetry-replay.workspace = true
 qrcode = { version = "0.15.0", default-features = false }

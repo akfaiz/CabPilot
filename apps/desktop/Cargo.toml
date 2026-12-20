@@ -18,9 +18,9 @@ path = "src/main.rs"
 [dependencies]
 companion-service.workspace = true
 # The map builder, run in a child process of this program.
-map-build = { path = "../../tools/map-build" }
+map-build-core.workspace = true
 # Reads the map package for the preview on the Maps page (no network, no new dependency of its own).
-map-tiles = { path = "../../crates/map-tiles" }
+map-tiles.workspace = true
 # QR code encoder (MIT OR Apache-2.0), used to draw the pairing code.
 qrcode = { version = "0.15.0", default-features = false }
 # Exact pin (spike S1): GPUI, platform, base, components and default icons ship

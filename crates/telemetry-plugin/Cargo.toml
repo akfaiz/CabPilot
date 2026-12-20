@@ -15,8 +15,8 @@ name = "cabpilot_telemetry"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-scs-sdk-sys = { path = "../scs-sdk-sys" }
-telemetry-ipc = { path = "../telemetry-ipc" }
+scs-sdk-sys.workspace = true
+telemetry-ipc.workspace = true
 
 [lints]
 workspace = true

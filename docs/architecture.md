@@ -88,7 +88,8 @@ Telemetry keeps working when a map build fails or is cancelled; a build is a sep
 | `crates/companion-service`, `crates/companion-server` | The service owns admin actions, the map build job and server lifecycle. The server handles the LAN API, telemetry normalization and route updates. |
 | `crates/scs-archive`, `crates/scs-vfs`, `crates/scs-map`, `crates/scs-world` | Read-only archives and ordered mounts, game log and profile inputs, map parsing, and geometry assembly. |
 | `crates/map-tiles`, `crates/map-route` | Map projection, vector tiles and PMTiles; road graph format, snapping and routing. |
-| `tools/map-build` | Map builder library embedded in the desktop app, with a standalone CLI. |
+| `crates/map-build` | Map builder library (`map-build-core`) embedded in the desktop app. |
+| `tools/map-build` | Standalone `map-build` CLI that calls the same library. |
 | `tools/map-check`, `tools/scs-inspect`, `tools/telemetry-replay` | [Developer tools](development.md#developer-tools) for map checks, archive inspection and recording or replaying drives. |
 | `scripts`, `docs` | Distribution builds and documentation, including protocol specifications and shared fixtures. |
 

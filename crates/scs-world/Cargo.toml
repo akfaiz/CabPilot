@@ -9,9 +9,9 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
-scs-archive = { path = "../scs-archive" }
-scs-map = { path = "../scs-map" }
-scs-vfs = { path = "../scs-vfs" }
+scs-archive.workspace = true
+scs-map.workspace = true
+scs-vfs.workspace = true
 
 [lints]
 workspace = true

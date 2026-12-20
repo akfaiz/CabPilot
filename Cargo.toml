@@ -3,6 +3,7 @@ resolver = "3"
 members = [
     "apps/desktop",
     "crates/cabpilot-protocol",
+    "crates/map-build",
     "crates/map-route",
     "crates/map-tiles",
     "crates/companion-server",
@@ -37,5 +38,21 @@ missing_debug_implementations = "warn"
 all = { level = "warn", priority = -1 }
 
 [workspace.dependencies]
+cabpilot-desktop = { path = "apps/desktop" }
+cabpilot-protocol = { path = "crates/cabpilot-protocol" }
+companion-server = { path = "crates/companion-server" }
 companion-service = { path = "crates/companion-service" }
-# Add cabpilot-protocol and telemetry-ipc here when a crate first depends on them.
+map-build = { path = "tools/map-build" }
+map-build-core = { path = "crates/map-build" }
+map-check = { path = "tools/map-check" }
+map-route = { path = "crates/map-route" }
+map-tiles = { path = "crates/map-tiles" }
+scs-archive = { path = "crates/scs-archive" }
+scs-inspect = { path = "tools/scs-inspect" }
+scs-map = { path = "crates/scs-map" }
+scs-sdk-sys = { path = "crates/scs-sdk-sys" }
+scs-vfs = { path = "crates/scs-vfs" }
+scs-world = { path = "crates/scs-world" }
+telemetry-ipc = { path = "crates/telemetry-ipc" }
+telemetry-plugin = { path = "crates/telemetry-plugin" }
+telemetry-replay = { path = "tools/telemetry-replay" }

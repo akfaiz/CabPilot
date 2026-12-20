@@ -4,7 +4,7 @@
 //!
 //! Headless: nothing here knows about the game's files or about a screen. The
 //! caller supplies road lines and area outlines in game coordinates;
-//! `tools/map-build` gets them from `scs-world`.
+//! `map-build-core` gets them from `scs-world`.
 
 mod backdrop;
 mod contour;

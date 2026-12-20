@@ -64,7 +64,7 @@ cargo run -p cabpilot-desktop            # binary name: cabpilot
 
 - The app keeps its data in `%LOCALAPPDATA%\akfaiz\CabPilot` (elsewhere `$XDG_DATA_HOME/cabpilot` or `~/.local/share/cabpilot`): `maps/` (published packages with their manifests and `.cabroute` graphs), `maps-build/` (staging, emptied around every build), and the server identity and paired-device state.
 - A second launch activates the running instance (single-instance guard). Quit from the tray icon.
-- Started with `--map-build` as its first argument the program runs the map builder and exits before any window, guard or service starts. The service starts its own executable this way for every map build, so the build is a separate low-priority process that can be killed on cancel. `map-build` the library is linked into the desktop binary; there is no second executable to install.
+- Started with `--map-build` as its first argument the program runs the map builder and exits before any window, guard or service starts. The service starts its own executable this way for every map build, so the build is a separate low-priority process that can be killed on cancel. The `map-build-core` library is linked into the desktop binary; there is no second executable to install.
 - Development only, behind the `driver` Cargo feature (`cargo run -p cabpilot-desktop --features driver`): `CABPILOT_DATA_DIR` moves the data folder and `CABPILOT_LOOPBACK_ONLY` keeps the service off the network, so a UI test script can click, type and take screenshots. Ordinary builds ignore both variables.
 - The game log read for map identity defaults to `Documents\Euro Truck Simulator 2\game.log.txt` under the user profile.
 
@@ -75,6 +75,8 @@ To work on the tablet app against a PC without the game, run the example server 
 All tools are read-only on game files. Build once, then run from `target/debug` or `target/release`, or use `cargo run -p <tool> -- <args>`.
 
 ### `map-build`
+
+The standalone CLI at `tools/map-build` and the desktop's `--map-build` flag both call the library in `crates/map-build`.
 
 ```text
 map-build build <game folder> --out <package.pmtiles> --log <game.log.txt> --profile <ID> --profile-file <profile.sii>
@@ -190,7 +192,7 @@ There is no installer, updater or signing for the desktop app, and the Android r
 
 A new layer or a style change touches these places, in order:
 
-1. **Data.** Read it from the game files in `scs-map` / `scs-world` (parsers and geometry; byte layouts are documented in [game-formats.md](game-formats.md)) and gather it in `tools/map-build/src/build.rs`.
+1. **Data.** Read it from the game files in `scs-map` / `scs-world` (parsers and geometry; byte layouts are documented in [game-formats.md](game-formats.md)) and gather it in `crates/map-build/src/build.rs`.
 2. **Tiles.** Add the layer name constant and the writer in `crates/map-tiles/src/vtiler.rs` (and `mvt.rs` for new geometry encodings). Bump `LAYER_SCHEMA_REVISION` in `vtiler.rs`: it is part of the package identity, so a changed layer builds a new package and old ones are replaced. The reader in `mvt_read.rs` serves the desktop preview and tests.
 3. **Style.** Add the layer to `apps/android/app/src/main/assets/styles/light.json` and `dark.json` (the same layer ids in both). `VectorStyleTest` checks the APK styles use local assets. Glyphs come from the APK and map artwork comes from the package; `VectorStyle` rejects sprite declarations.
 4. **Desktop preview.** If the layer should show on the Maps page, extend `apps/desktop/src/features/maps/preview/{scene,style}.rs`.

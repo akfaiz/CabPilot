@@ -1059,7 +1059,7 @@ dependencies = [
  "embed-resource",
  "flate2",
  "gpui-kit",
- "map-build",
+ "map-build-core",
  "map-tiles",
  "png",
  "qrcode",
@@ -4874,6 +4874,13 @@ checksum = "fc04a4c58212d57930a24bf47d3fa87485264a3a054e9c10e042eb373573ad3c"
 
 [[package]]
 name = "map-build"
+version = "0.1.0"
+dependencies = [
+ "map-build-core",
+]
+
+[[package]]
+name = "map-build-core"
 version = "0.1.0"
 dependencies = [
  "map-route",

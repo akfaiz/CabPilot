@@ -1,5 +1,5 @@
-//! Builds a CabPilot tile package from the game's map. Read-only on the game;
-//! writes only the package and its manifest.
+//! Builds a CabPilot tile package, manifest and route graph without modifying
+//! the game's files. Shared by the standalone CLI and the desktop app.
 //!
 //! ```text
 //! map-build build <game folder> --out <package.pmtiles> --log <game.log.txt> --profile <ID> --profile-file <profile.sii>
