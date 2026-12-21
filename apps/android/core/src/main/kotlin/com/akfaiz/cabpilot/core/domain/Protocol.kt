@@ -105,6 +105,16 @@ data class Vehicle(
     /** Negative is reverse, 0 is neutral. */
     val gear: Int? = null,
     val fuelLiters: Float? = null,
+    /** What the tank holds. Absent from an older PC. */
+    val fuelCapacityLiters: Float? = null,
+    /** The game's estimate of how far the fuel in the tank goes. */
+    val fuelRangeKm: Float? = null,
+    /** The game's low fuel warning. */
+    val fuelWarning: Boolean? = null,
+    /** In-game minutes until the driver has to rest. */
+    val restStopMinutes: Int? = null,
+    /** In-game minutes until the next mandatory break. */
+    val mandatoryBreakMinutes: Int? = null,
     /** The game's own figure; it is not the distance between positions. */
     val odometerKm: Float? = null,
     val steering: Float? = null,

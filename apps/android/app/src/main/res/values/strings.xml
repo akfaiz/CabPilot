@@ -35,6 +35,7 @@
     <string name="permission_title">Allow access to devices on your network</string>
     <string name="permission_body">Android asks before an app can talk to other devices on your Wi-Fi. CabPilot only talks to your PC, and nothing leaves your home network.</string>
     <string name="permission_denied">CabPilot needs permission to reach devices on your network. Allow it and try again.</string>
+    <string name="camera_denied">CabPilot needs the camera to scan the code. Allow it in Android settings, or enter the pairing link instead.</string>
 
     <!-- Problems while connecting -->
     <string name="error_wrong_pc">This code was made for a different PC.</string>
@@ -60,20 +61,32 @@
     <string name="status_stale">No new data. Showing the last values.</string>
     <string name="status_waiting_game">Waiting for the game to start</string>
 
-    <!-- Dashboard -->
-    <string name="dashboard_settings">Settings</string>
-    <string name="dashboard_pair_again">Pair again</string>
-    <string name="dashboard_no_map_title">No map open yet</string>
-    <string name="dashboard_no_map_body">Choose a map to follow your truck on it while you drive.</string>
-    <string name="dashboard_open_maps">Choose a map</string>
+    <!-- Pairing lost, and the units of the map's speed card -->
+    <string name="repair_pair_again">Pair again</string>
     <string name="unit_kmh">km/h</string>
-    <string name="unit_gear">gear</string>
-    <string name="unit_rpm">rpm</string>
-    <string name="unit_heading">heading</string>
-    <string name="readout_description">%1$s %2$s</string>
+    <string name="unit_gear">Gear</string>
+    <string name="unit_rpm">RPM</string>
+    <string name="unit_fuel">Fuel</string>
+    <string name="fuel_liters">%1$d L</string>
+    <string name="fuel_percent">%1$d%%</string>
+    <string name="unit_fuel_low">Low fuel</string>
+    <string name="fuel_label_range">%1$s\n%2$s</string>
+    <string name="unit_sleep">Sleep in</string>
+    <string name="unit_sleep_due">Sleep soon</string>
+    <string name="unit_break">Break in</string>
+    <string name="unit_break_due">Break soon</string>
+    <string name="rest_time">%1$dh %2$02dm</string>
+    <string name="rest_now">Now</string>
+    <string name="speed_limit_description">Speed limit %1$s</string>
+    <string name="nav_eta">ETA</string>
+    <string name="nav_turn_line">%1$s · %2$s</string>
+    <string name="map_status_line">%1$s · %2$s</string>
+    <string name="map_following">CabPilot · Following truck</string>
+    <string name="map_action_theme">Switch between light and dark</string>
 
     <!-- Maps -->
     <string name="maps_title">Maps</string>
+    <string name="maps_link_line">%1$s · %2$s</string>
     <string name="maps_refresh">Refresh</string>
     <string name="maps_close_map">Close map</string>
     <string name="maps_saved_heading">On this device</string>
@@ -133,7 +146,6 @@
     <string name="nav_clear_description">Clear the destination</string>
     <string name="nav_no_route">Can’t find a road to that place from here</string>
     <string name="nav_no_route_data">This map has no route data on the PC. Build the map again on the PC.</string>
-    <string name="nav_in_distance">in %1$s</string>
     <string name="nav_maneuver_left">Turn left</string>
     <string name="nav_maneuver_right">Turn right</string>
     <string name="nav_maneuver_slight_left">Bear left</string>

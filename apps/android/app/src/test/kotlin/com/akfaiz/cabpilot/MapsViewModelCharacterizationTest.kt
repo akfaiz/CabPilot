@@ -253,7 +253,7 @@ class MapsViewModelCharacterizationTest {
     }
 
     @Test
-    fun close_returns_to_the_dashboard() {
+    fun close_leaves_no_map_open() {
         val saved = seed()
         startAndWaitForSaved(1)
         vm.open(saved)

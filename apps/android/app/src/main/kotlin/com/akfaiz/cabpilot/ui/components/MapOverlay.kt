@@ -7,12 +7,11 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -34,36 +33,29 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
-import com.akfaiz.cabpilot.core.domain.guidance.Guidance
 import com.akfaiz.cabpilot.core.domain.guidance.Turn
+import kotlin.math.abs
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.res.stringResource
-import com.akfaiz.cabpilot.R
-import com.akfaiz.cabpilot.ui.theme.TabularNumbers
-import com.akfaiz.cabpilot.core.domain.DestinationSource
-import com.akfaiz.cabpilot.core.presentation.Display
-import com.akfaiz.cabpilot.core.presentation.RouteOnMap
-import com.akfaiz.cabpilot.core.presentation.distance
-import com.akfaiz.cabpilot.core.presentation.duration
 
 /** The size of a floating button on the map: well above the 48 dp touch minimum, because this is read on a dash. */
-private val ButtonSize = 56.dp
+private val ButtonSize = 52.dp
 
-/** A round button floating over the map, as in a navigation app. [description] is what a screen reader says. */
+/** The corners of everything that floats over the map. */
+val OverlayShape = RoundedCornerShape(12.dp)
+
+/** A button floating over the map. [description] is what a screen reader says; [emphasized] fills it, for "on". */
 @Composable
 fun OverlayButton(
     description: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     emphasized: Boolean = false,
+    elevated: Boolean = true,
     content: @Composable (Color) -> Unit,
 ) {
     val container by animateColorAsState(
@@ -76,44 +68,34 @@ fun OverlayButton(
         tween(200),
         label = "overlayButtonContent",
     )
-    // The surface itself takes the press, so the ripple is clipped round, not a square over the corners.
+    // The surface itself takes the press, so the ripple is clipped to its corners.
     Surface(
         onClick = onClick,
-        shape = CircleShape,
+        shape = OverlayShape,
         color = container,
         contentColor = contentColor,
-        shadowElevation = 6.dp,
+        shadowElevation = if (elevated) 6.dp else 0.dp,
         modifier = modifier.size(ButtonSize).semantics { contentDescription = description; role = Role.Button },
     ) {
         Box(Modifier.size(ButtonSize), contentAlignment = Alignment.Center) { content(contentColor) }
     }
 }
 
-/** The state line at the top of the map: a dot in the state's color and its words, never the color alone. The dot breathes while [pulsing] (the app is still trying to connect). */
+/** The state pill at the top of the map: a dot in the state's color and its words, never the color alone. The dot breathes while [pulsing] (the app is still trying to connect). */
 @Composable
-fun StatusChip(words: String, color: Color, modifier: Modifier = Modifier, detail: String? = null, pulsing: Boolean = false) {
-    Surface(
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surface,
-        shadowElevation = 6.dp,
-        modifier = modifier.widthIn(max = 420.dp),
-    ) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+fun StatusChip(words: String, color: Color, modifier: Modifier = Modifier, pulsing: Boolean = false) {
+    Surface(shape = OverlayShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 6.dp, modifier = modifier.widthIn(max = 320.dp)) {
+        Row(Modifier.heightIn(min = ButtonSize).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             StatusDot(color, pulsing = pulsing)
             Spacer(Modifier.width(10.dp))
-            Column {
-                Text(words, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (detail != null) {
-                    Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
+            Text(words, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
 /** The dot of a status: it eases from one state's color to the next, and breathes while [pulsing]. */
 @Composable
-fun StatusDot(color: Color, pulsing: Boolean = false, modifier: Modifier = Modifier) {
+fun StatusDot(color: Color, modifier: Modifier = Modifier, pulsing: Boolean = false) {
     val shown by animateColorAsState(color, tween(300), label = "statusDot")
     val breath = rememberInfiniteTransition(label = "statusDotBreath")
     val pulse by breath.animateFloat(
@@ -143,45 +125,6 @@ fun NoticeBanner(words: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** Speed, gear and heading in one card at the bottom of the map. Old values are dimmed so a frozen number never looks current. */
-@Composable
-fun SpeedCard(
-    speed: String,
-    speedUnit: String,
-    gear: String,
-    gearUnit: String,
-    heading: String,
-    headingUnit: String,
-    fresh: Boolean,
-    description: String,
-    modifier: Modifier = Modifier,
-) {
-    val visibility by animateFloatAsState(if (fresh) 1f else 0.6f, tween(300), label = "speedCardFresh")
-    Surface(
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surface,
-        shadowElevation = 8.dp,
-        modifier = modifier.alpha(visibility).semantics(mergeDescendants = true) { contentDescription = description },
-    ) {
-        Row(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(speed, fontSize = 48.sp, fontWeight = FontWeight.SemiBold, style = TabularNumbers, maxLines = 1, softWrap = false, textAlign = TextAlign.Center)
-                Text(speedUnit, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Small(gear, gearUnit)
-            Small(heading, headingUnit)
-        }
-    }
-}
-
-@Composable
-private fun Small(value: String, unit: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, style = TabularNumbers, maxLines = 1, softWrap = false)
-        Text(unit, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
 /** A ring with a dot: "go back to the truck". */
 @Composable
 fun RecenterGlyph(color: Color) {
@@ -195,24 +138,52 @@ fun RecenterGlyph(color: Color) {
     }
 }
 
-/** A navigation arrow: solid when the map turns with the truck, outlined inside a ring when north stays up. */
+private val NorthRed = Color(0xFFD64541)
+
+/**
+ * Where north is on the map as it is shown: a needle whose red half points there, or, with north at the top, a red
+ * arrow over an "N". [bearing] is the camera's, in degrees clockwise from north; it is read while drawing, so a
+ * turning map redraws the needle without recomposing the screen.
+ */
 @Composable
-fun OrientationGlyph(headingUp: Boolean, color: Color) {
-    Canvas(Modifier.size(26.dp)) {
+fun CompassGlyph(bearing: () -> Float, color: Color) {
+    Canvas(Modifier.size(28.dp)) {
         val w = size.width
         val h = size.height
-        val arrow = Path().apply {
-            moveTo(w * 0.5f, h * 0.12f)
-            lineTo(w * 0.8f, h * 0.84f)
-            lineTo(w * 0.5f, h * 0.66f)
-            lineTo(w * 0.2f, h * 0.84f)
-            close()
+        val turned = bearing()
+        // How far the camera is from north-up, either way round.
+        if (abs((turned % 360f + 540f) % 360f - 180f) < 1f) {
+            val arrow = Path().apply {
+                moveTo(w * 0.5f, 0f)
+                lineTo(w * 0.66f, h * 0.34f)
+                lineTo(w * 0.34f, h * 0.34f)
+                close()
+            }
+            drawPath(arrow, NorthRed)
+            val letter = Path().apply {
+                moveTo(w * 0.33f, h * 0.96f)
+                lineTo(w * 0.33f, h * 0.48f)
+                lineTo(w * 0.67f, h * 0.96f)
+                lineTo(w * 0.67f, h * 0.48f)
+            }
+            drawPath(letter, color, style = Stroke(width = 2.5.dp.toPx()))
+            return@Canvas
         }
-        if (headingUp) {
-            drawPath(arrow, color)
-        } else {
-            drawCircle(color, radius = size.minDimension * 0.5f - 1.5.dp.toPx(), style = Stroke(width = 2.dp.toPx()))
-            drawPath(arrow, color, style = Stroke(width = 2.5.dp.toPx()))
+        rotate(-turned) {
+            val north = Path().apply {
+                moveTo(w * 0.5f, 0f)
+                lineTo(w * 0.7f, h * 0.5f)
+                lineTo(w * 0.3f, h * 0.5f)
+                close()
+            }
+            val south = Path().apply {
+                moveTo(w * 0.5f, h)
+                lineTo(w * 0.7f, h * 0.5f)
+                lineTo(w * 0.3f, h * 0.5f)
+                close()
+            }
+            drawPath(north, NorthRed)
+            drawPath(south, color.copy(alpha = 0.3f))
         }
     }
 }
@@ -253,134 +224,6 @@ fun SettingsGlyph(color: Color) {
         }
     }
 }
-
-/**
- * The CabPilot route in one card: where it leads, how far and how long. The numbers are those of the PC's own
- * route (not the game's GPS); before the truck's progress is known the planned length stands, said so. A point
- * the player chose can be cleared; the job's destination goes away with the job.
- */
-@Composable
-fun RouteCard(route: RouteOnMap, turn: Guidance?, onClear: () -> Unit, modifier: Modifier = Modifier) {
-    val title = stringResource(
-        when (route.source) {
-            DestinationSource.JOB -> R.string.nav_title_job
-            DestinationSource.USER -> R.string.nav_title_user
-            else -> R.string.nav_title_unknown
-        },
-    )
-    val progress = route.progress
-    val distance = progress?.remainingDistanceM ?: route.lengthM
-    val time = progress?.remainingTimeS ?: route.timeS
-    val amounts = if (distance != null && time != null) {
-        stringResource(R.string.nav_summary, distanceWords(distance), durationWords(time))
-    } else {
-        null
-    }
-    val note = when {
-        progress?.arrived == true -> stringResource(R.string.nav_arrived)
-        progress != null && progress.offRouteM > 40f -> stringResource(R.string.nav_off_route)
-        progress == null && amounts != null -> stringResource(R.string.nav_planned)
-        else -> null
-    }
-    val place = route.label ?: title
-    val description = if (distance != null && time != null) {
-        stringResource(R.string.nav_summary_description, place, distanceWords(distance), durationWords(time))
-    } else {
-        place
-    }
-    val clearWords = stringResource(R.string.nav_clear_description)
-    Surface(
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surface,
-        shadowElevation = 8.dp,
-        modifier = modifier.widthIn(max = 460.dp).semantics(mergeDescendants = true) { contentDescription = description },
-    ) {
-        Row(Modifier.padding(start = 20.dp, top = 12.dp, bottom = 12.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f, fill = false)) {
-                turn?.let { guidance ->
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 6.dp)) {
-                        ManeuverGlyph(guidance.turn, MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.width(12.dp))
-                        Column {
-                            Text(
-                                maneuverWords(guidance.turn, guidance.exit),
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                            )
-                            Text(
-                                stringResource(R.string.nav_in_distance, distanceWords(guidance.distanceToManeuverM.toFloat())),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                }
-                Text(title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                route.label?.let { label ->
-                    Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                if (amounts != null) {
-                    Text(amounts, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, style = TabularNumbers, maxLines = 1, softWrap = false)
-                }
-                if (note != null) {
-                    Text(note.trim(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
-                }
-            }
-            if (route.source == DestinationSource.USER) {
-                Spacer(Modifier.width(12.dp))
-                Surface(
-                    onClick = onClear,
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    modifier = Modifier.size(48.dp).semantics { contentDescription = clearWords; role = Role.Button },
-                ) {
-                    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                        val ink = MaterialTheme.colorScheme.onSurfaceVariant
-                        Canvas(Modifier.size(18.dp)) {
-                            drawLine(ink, Offset(0f, 0f), Offset(size.width, size.height), strokeWidth = 2.5.dp.toPx())
-                            drawLine(ink, Offset(size.width, 0f), Offset(0f, size.height), strokeWidth = 2.5.dp.toPx())
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun distanceWords(meters: Float): String {
-    val text = Display.distance(meters)
-    return stringResource(if (text.kilometres) R.string.nav_distance_km else R.string.nav_distance_m, text.value)
-}
-
-@Composable
-private fun durationWords(seconds: Float): String {
-    val text = Display.duration(seconds)
-    return if (text.hours > 0) stringResource(R.string.nav_time_h_min, text.hours, text.minutes) else stringResource(R.string.nav_time_min, text.minutes)
-}
-
-@Composable
-private fun maneuverWords(turn: Turn?, exit: Int): String {
-    if (turn == Turn.ROUNDABOUT && exit > 0) return stringResource(R.string.nav_maneuver_roundabout_exit, exit)
-    return maneuverWordsOf(turn)
-}
-
-@Composable
-private fun maneuverWordsOf(turn: Turn?): String = stringResource(
-    when (turn) {
-        Turn.LEFT -> R.string.nav_maneuver_left
-        Turn.RIGHT -> R.string.nav_maneuver_right
-        Turn.SLIGHT_LEFT -> R.string.nav_maneuver_slight_left
-        Turn.SLIGHT_RIGHT -> R.string.nav_maneuver_slight_right
-        Turn.SHARP_LEFT -> R.string.nav_maneuver_sharp_left
-        Turn.SHARP_RIGHT -> R.string.nav_maneuver_sharp_right
-        Turn.UTURN -> R.string.nav_maneuver_uturn
-        Turn.ROUNDABOUT -> R.string.nav_maneuver_roundabout
-        null -> R.string.nav_maneuver_arrive
-    },
-)
 
 /** An arrow turned the way the next maneuver turns: up is straight on, right is a right turn. */
 @Composable
@@ -448,6 +291,39 @@ fun VoiceGlyph(on: Boolean, color: Color) {
         } else {
             drawLine(color, Offset(w * 0.68f, h * 0.35f), Offset(w * 0.92f, h * 0.65f), strokeWidth = 2.5.dp.toPx())
             drawLine(color, Offset(w * 0.92f, h * 0.35f), Offset(w * 0.68f, h * 0.65f), strokeWidth = 2.5.dp.toPx())
+        }
+    }
+}
+
+/** A cross: "clear". */
+@Composable
+fun CloseGlyph(color: Color) {
+    Canvas(Modifier.size(18.dp)) {
+        drawLine(color, Offset(0f, 0f), Offset(size.width, size.height), strokeWidth = 2.5.dp.toPx())
+        drawLine(color, Offset(size.width, 0f), Offset(0f, size.height), strokeWidth = 2.5.dp.toPx())
+    }
+}
+
+/** A crescent while the screen is light, a sun while it is dark: what a press changes to. */
+@Composable
+fun ThemeGlyph(dark: Boolean, color: Color) {
+    Canvas(Modifier.size(24.dp)) {
+        val w = size.width
+        val stroke = 2.dp.toPx()
+        if (dark) {
+            drawCircle(color, radius = w * 0.2f, style = Stroke(stroke))
+            for (i in 0 until 8) {
+                rotate(i * 45f) { drawLine(color, Offset(w * 0.5f, w * 0.04f), Offset(w * 0.5f, w * 0.16f), strokeWidth = stroke) }
+            }
+        } else {
+            val moon = Path().apply {
+                moveTo(w * 0.52f, w * 0.1f)
+                cubicTo(w * 0.24f, w * 0.14f, w * 0.06f, w * 0.38f, w * 0.12f, w * 0.62f)
+                cubicTo(w * 0.2f, w * 0.92f, w * 0.68f, w * 1.0f, w * 0.9f, w * 0.6f)
+                cubicTo(w * 0.62f, w * 0.72f, w * 0.34f, w * 0.44f, w * 0.52f, w * 0.1f)
+                close()
+            }
+            drawPath(moon, color, style = Stroke(stroke))
         }
     }
 }

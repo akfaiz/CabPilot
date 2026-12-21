@@ -17,6 +17,15 @@ object Display {
 
     fun speedKmh(mps: Float): Int = (mps * 3.6f).roundToInt()
 
+    /** How full the tank is, 0 to 100; null when either figure is missing or the tank size cannot be. */
+    fun fuelPercent(liters: Float?, capacity: Float?): Int? {
+        if (liters == null || capacity == null || !liters.isFinite() || !capacity.isFinite() || capacity <= 0f) return null
+        return (liters / capacity * 100f).roundToInt().coerceIn(0, 100)
+    }
+
+    /** Whether the rest is close enough to say so: under one hour of game time. */
+    fun restIsDue(minutes: Int): Boolean = minutes < 60
+
     /** `R1`, `N`, `1`..; reverse gears are negative in the protocol. */
     fun gearLabel(gear: Int?): String = when {
         gear == null -> "–"

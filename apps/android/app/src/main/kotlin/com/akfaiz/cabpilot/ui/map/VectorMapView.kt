@@ -63,7 +63,8 @@ private const val ROUTE_CASING_LAYER = "route-casing"
 private const val ROUTE_LAYER = "route-line"
 private const val DESTINATION_SOURCE = "destination"
 private const val DESTINATION_LAYER = "destination-pin"
-private const val FOLLOW_ZOOM = 15.5
+/** Street level. Following always shows this; a finger that changes the zoom ends following. */
+private const val FOLLOW_ZOOM = 17.0
 
 /** How far the camera tilts while the map turns with the truck, and how much of the height is kept below it for the road ahead. */
 private const val FOLLOW_TILT = 45.0
@@ -116,6 +117,8 @@ fun VectorMapView(
     route: RouteOnMap? = null,
     /** A press and hold on the map, at this synthetic longitude and latitude. */
     onLongPress: (lon: Double, lat: Double) -> Unit = { _, _ -> },
+    /** The camera's bearing, degrees clockwise from north, each time it moves. */
+    onBearingChange: (Float) -> Unit = {},
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -126,6 +129,7 @@ fun VectorMapView(
     val currentFollowingChange by rememberUpdatedState(onFollowingChange)
     val currentProblem by rememberUpdatedState(onProblem)
     val currentLongPress by rememberUpdatedState(onLongPress)
+    val currentBearingChange by rememberUpdatedState(onBearingChange)
     val routeColor = MaterialTheme.colorScheme.tertiary.toArgb()
     val pinColor = MaterialTheme.colorScheme.error.toArgb()
     // The edge of the route is the page's own surface: white on the light map, deep navy on the dark one, never a glare.
@@ -161,7 +165,7 @@ fun VectorMapView(
     var routeSource by remember(mapView) { mutableStateOf<GeoJsonSource?>(null) }
     var destinationSource by remember(mapView) { mutableStateOf<GeoJsonSource?>(null) }
     var placedCamera by remember(mapView) { mutableStateOf(false) }
-    var truckZoomed by remember(mapView) { mutableStateOf(false) } // the first follow uses a street-level zoom, later ones keep the user's
+    var followed by remember(mapView) { mutableStateOf(false) }
 
     LaunchedEffect(mapView) {
         try {
@@ -176,6 +180,10 @@ fun VectorMapView(
             ready.addOnCameraMoveStartedListener { reason ->
                 if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) currentFollowingChange(false)
             }
+            val report = { currentBearingChange(ready.cameraPosition.bearing.toFloat()) }
+            ready.addOnCameraMoveListener { report() }
+            ready.addOnCameraIdleListener { report() }
+            report()
             ready.addOnMapLongClickListener { at ->
                 currentLongPress(at.longitude, at.latitude)
                 true
@@ -273,6 +281,17 @@ fun VectorMapView(
         }
     }
 
+    // With no truck to follow, a press on the compass still answers: north goes back up, tilted or flat.
+    var shownHeadingUp by remember(mapView) { mutableStateOf(headingUp) }
+    LaunchedEffect(map, headingUp) {
+        val ready = map ?: return@LaunchedEffect
+        if (headingUp == shownHeadingUp) return@LaunchedEffect
+        shownHeadingUp = headingUp
+        if (marker != null) return@LaunchedEffect
+        val level = CameraPosition.Builder(ready.cameraPosition).tilt(if (headingUp) FOLLOW_TILT else 0.0).bearing(0.0).build()
+        ready.animateCamera(CameraUpdateFactory.newCameraPosition(level), FOLLOW_GLIDE_MS)
+    }
+
     // The marker, and the camera while following.
     LaunchedEffect(map, truckSource, marker, following, headingUp) {
         val ready = map ?: return@LaunchedEffect
@@ -283,8 +302,7 @@ fun VectorMapView(
         }
         source.setGeoJson(Feature.fromGeometry(Point.fromLngLat(marker.lon, marker.lat)).also { it.addNumberProperty("bearing", marker.bearingDegrees) })
         if (following) {
-            val current = ready.cameraPosition
-            val zoom = if (truckZoomed) current.zoom else FOLLOW_ZOOM.coerceIn(manifest.tiles.minZoom.toDouble(), manifest.tiles.maxZoom + 4.0)
+            val zoom = FOLLOW_ZOOM.coerceIn(manifest.tiles.minZoom.toDouble(), manifest.tiles.maxZoom + 4.0)
             val update = CameraUpdateFactory.newCameraPosition(
                 CameraPosition.Builder().target(LatLng(marker.lat, marker.lon)).zoom(zoom)
                     .tilt(if (headingUp) FOLLOW_TILT else 0.0)
@@ -294,9 +312,9 @@ fun VectorMapView(
                     .build(),
             )
             // The first placement is a cut; after it, the camera glides.
-            if (truckZoomed) ready.animateCamera(update, FOLLOW_GLIDE_MS) else ready.moveCamera(update)
+            if (followed) ready.animateCamera(update, FOLLOW_GLIDE_MS) else ready.moveCamera(update)
             placedCamera = true
-            truckZoomed = true
+            followed = true
         }
     }
 

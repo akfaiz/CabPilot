@@ -3,6 +3,7 @@ package com.akfaiz.cabpilot.core
 import kotlin.math.PI
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import com.akfaiz.cabpilot.core.presentation.Display
 
@@ -61,4 +62,25 @@ class DisplayTest {
         assertEquals(81, Display.speedKmh(22.5f))
         assertEquals(0, Display.speedKmh(0f))
     }
+
+    @Test
+    fun the_tank_level_is_a_share_only_when_the_tank_size_is_known() {
+        assertEquals(64, Display.fuelPercent(384f, 600f))
+        assertEquals(100, Display.fuelPercent(601f, 600f))
+        assertEquals(0, Display.fuelPercent(0f, 600f))
+        assertNull(Display.fuelPercent(384f, null))
+        assertNull(Display.fuelPercent(null, 600f))
+        assertNull(Display.fuelPercent(384f, 0f))
+        assertNull(Display.fuelPercent(Float.NaN, 600f))
+    }
+
+
+    @Test
+    fun a_rest_is_due_within_the_last_hour_of_game_time() {
+        assertEquals(false, Display.restIsDue(60))
+        assertTrue(Display.restIsDue(59))
+        assertTrue(Display.restIsDue(0))
+        assertTrue(Display.restIsDue(-15))
+    }
+
 }

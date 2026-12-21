@@ -14,7 +14,6 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.text.TextStyle
 import androidx.core.view.WindowCompat
 import com.akfaiz.cabpilot.core.domain.ThemeMode
 
@@ -80,9 +79,6 @@ private val DarkScheme = darkColorScheme(
     onError = Color(0xFF561E18),
 )
 
-/** Digits of one width, so a speed that changes every moment doesn't make its neighbors shift. */
-val TabularNumbers = TextStyle(fontFeatureSettings = "tnum")
-
 /** Whether the app is drawn dark: its own choice, or the device's when the choice is System. */
 val LocalDarkTheme = staticCompositionLocalOf { true }
 
@@ -92,6 +88,31 @@ object StatusColors {
     val stale: Color @Composable @ReadOnlyComposable get() = if (LocalDarkTheme.current) Color(0xFFF2C46D) else Color(0xFF8A5A00)
     val offline: Color @Composable @ReadOnlyComposable get() = if (LocalDarkTheme.current) Color(0xFF9AA4AD) else Color(0xFF5B6B77)
     val problem: Color @Composable @ReadOnlyComposable get() = if (LocalDarkTheme.current) Color(0xFFFF9A8F) else Color(0xFFB42318)
+}
+
+/**
+ * The colors of what floats over the map: neutral ink on white (or the reverse), so the controls read the same
+ * over any part of the map and do not compete with the route. The map keeps its own colors.
+ */
+@Composable
+fun MapOverlayTheme(content: @Composable () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val dark = LocalDarkTheme.current
+    val ink = if (dark) Color(0xFFF4F4F4) else Color(0xFF1C1C1C)
+    val paper = if (dark) Color(0xFF1C1C1E) else Color.White
+    MaterialTheme(
+        colorScheme = scheme.copy(
+            primary = ink,
+            onPrimary = paper,
+            surface = paper,
+            onSurface = ink,
+            surfaceVariant = if (dark) Color(0xFF2A2A2D) else Color(0xFFF1F1F1),
+            onSurfaceVariant = if (dark) Color(0xFFA6A6AA) else Color(0xFF6E6E6E),
+            outlineVariant = if (dark) Color(0xFF3A3A3E) else Color(0xFFE4E4E4),
+        ),
+        typography = MaterialTheme.typography,
+        content = content,
+    )
 }
 
 @Composable
@@ -113,7 +134,7 @@ fun CabPilotTheme(mode: ThemeMode, content: @Composable () -> Unit) {
         }
     }
     CompositionLocalProvider(LocalDarkTheme provides dark) {
-        MaterialTheme(colorScheme = if (dark) DarkScheme else LightScheme, content = content)
+        MaterialTheme(colorScheme = if (dark) DarkScheme else LightScheme, typography = CabPilotTypography, content = content)
     }
 }
 

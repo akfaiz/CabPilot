@@ -12,7 +12,7 @@ CabPilot is a local-first companion for virtual truck drivers. It targets Euro T
 |---|---|
 | **CabPilot Telemetry** (`crates/telemetry-plugin`) | A small Rust plugin that the game loads through the official SCS Telemetry SDK. It copies speed, RPM, pose, heading and more into shared memory and does nothing else inside the game. |
 | **CabPilot Companion** (`apps/desktop`) | A Rust desktop app (GPUI). It finds the game, installs the plugin when you press a button, builds a map package per game profile, serves it to your devices over the local network and pairs devices with a QR code. It lives in the tray. |
-| **CabPilot for Android** (`apps/android`) | A Kotlin and Jetpack Compose app. It pairs with the PC, shows a live dashboard, downloads and keeps maps offline, and draws them with MapLibre Native with the truck on top. It can route to a job's destination or a chosen point and give turn by turn guidance. |
+| **CabPilot for Android** (`apps/android`) | A Kotlin and Jetpack Compose app. It pairs with the PC, shows live truck data, downloads and keeps maps offline, and draws them with MapLibre Native with the truck on top. It can route to a job's destination or a chosen point and give turn by turn guidance. |
 
 The desktop app installs the plugin and builds maps. The Android app has no access to the game's folders.
 

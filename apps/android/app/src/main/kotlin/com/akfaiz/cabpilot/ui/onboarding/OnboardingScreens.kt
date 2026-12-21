@@ -50,13 +50,16 @@ import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.ui.components.InfoCard
 import com.akfaiz.cabpilot.ui.components.Page
 import com.akfaiz.cabpilot.ui.components.Problem
+import com.akfaiz.cabpilot.ui.components.SettingsGlyph
 import com.akfaiz.cabpilot.ui.theme.Brand
+import com.akfaiz.cabpilot.ui.theme.StatusColors
 
 @Composable
 fun OnboardingScreen(
     state: AppUiState,
     onScan: () -> Unit,
     onPaste: (link: String, host: String?) -> Unit,
+    onSettings: () -> Unit,
 ) {
     var link by rememberSaveable { mutableStateOf("") }
     var host by rememberSaveable { mutableStateOf("") }
@@ -67,12 +70,7 @@ fun OnboardingScreen(
             Modifier.widthIn(max = 520.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(
-                stringResource(R.string.app_name),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary,
-            )
+            TopRow(onSettings)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.onboarding_title), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
                 Text(
@@ -132,6 +130,36 @@ fun OnboardingScreen(
     }
 }
 
+/** The app's name, and the way to Settings before there is a map to reach it from: the language can be changed first. */
+@Composable
+private fun TopRow(onSettings: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            stringResource(R.string.app_name),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = onSettings, modifier = Modifier.heightIn(min = 48.dp)) {
+            SettingsGlyph(MaterialTheme.colorScheme.primary)
+            Text(stringResource(R.string.settings_title), modifier = Modifier.padding(start = 8.dp))
+        }
+    }
+}
+
+/** The pairing no longer works: the PC removed this device, or its identity changed. Only pairing again helps. */
+@Composable
+fun RepairScreen(pcName: String, reason: String, onPairAgain: () -> Unit) {
+    Page {
+        Column(Modifier.widthIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(pcName, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+            Text(reason, style = MaterialTheme.typography.bodyLarge, color = StatusColors.problem)
+            Button(onClick = onPairAgain, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text(stringResource(R.string.repair_pair_again)) }
+        }
+    }
+}
+
 /** A spinner and what is happening, easing in while the app waits on the PC. */
 @Composable
 private fun Busy(busy: Boolean, words: Int) {
@@ -185,7 +213,7 @@ fun ScanScreen(onCode: (String) -> Unit, onCancel: () -> Unit) {
 @Composable
 fun ConfirmScreen(offer: PairingOffer, state: AppUiState, onConfirm: () -> Unit, onCancel: () -> Unit) {
     Page {
-        Column(Modifier.widthIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.widthIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(R.string.confirm_title, offer.serverName), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
             Text(
                 stringResource(R.string.confirm_body),
@@ -208,15 +236,17 @@ fun ConfirmScreen(offer: PairingOffer, state: AppUiState, onConfirm: () -> Unit,
 }
 
 @Composable
-fun PermissionScreen(onRequest: () -> Unit) {
+fun PermissionScreen(state: AppUiState, onRequest: () -> Unit, onSettings: () -> Unit) {
     Page {
-        Column(Modifier.widthIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.widthIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            TopRow(onSettings)
             Text(stringResource(R.string.permission_title), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
             Text(
                 stringResource(R.string.permission_body),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Problem(state.problem)
             Button(onClick = onRequest, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text(stringResource(R.string.action_continue)) }
         }
     }

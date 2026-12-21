@@ -14,6 +14,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 
 private const val LOCAL_NETWORK_PERMISSION = "android.permission.ACCESS_LOCAL_NETWORK"
 
@@ -39,11 +40,13 @@ class LocalNetworkGate internal constructor(
 @Composable
 fun rememberLocalNetworkGate(onDenied: () -> Unit): LocalNetworkGate {
     val context = LocalContext.current
-    var granted by rememberSaveable {
-        mutableStateOf(
-            Build.VERSION.SDK_INT < 37 ||
-                ContextCompat.checkSelfPermission(context, LOCAL_NETWORK_PERMISSION) == PackageManager.PERMISSION_GRANTED,
-        )
+    fun held() = Build.VERSION.SDK_INT < 37 ||
+        ContextCompat.checkSelfPermission(context, LOCAL_NETWORK_PERMISSION) == PackageManager.PERMISSION_GRANTED
+    var granted by rememberSaveable { mutableStateOf(held()) }
+    // It can also be granted in Android's settings while the app is in the background.
+    LifecycleResumeEffect(Unit) {
+        granted = held()
+        onPauseOrDispose { }
     }
     var afterPermission by remember { mutableStateOf<(() -> Unit)?>(null) }
     val denied by rememberUpdatedState(onDenied)

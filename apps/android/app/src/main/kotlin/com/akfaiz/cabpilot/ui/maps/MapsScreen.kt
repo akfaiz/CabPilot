@@ -39,6 +39,7 @@ import com.akfaiz.cabpilot.maps.MapsUiState
 import com.akfaiz.cabpilot.core.domain.PairedInfo
 import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.core.domain.AvailableMap
+import com.akfaiz.cabpilot.core.domain.LinkState
 import com.akfaiz.cabpilot.core.domain.LocalMap
 import com.akfaiz.cabpilot.core.domain.ProfileRef
 import com.akfaiz.cabpilot.ui.components.InfoCard
@@ -46,10 +47,12 @@ import com.akfaiz.cabpilot.ui.components.Page
 import com.akfaiz.cabpilot.ui.components.Problem
 import com.akfaiz.cabpilot.ui.components.StatusDot
 import com.akfaiz.cabpilot.ui.components.ScreenHeader
+import com.akfaiz.cabpilot.ui.statusLabel
 import com.akfaiz.cabpilot.ui.theme.StatusColors
 
 /**
- * The map library. "On this tablet" lists the maps already downloaded, which open without the PC; "On your PC" lists
+ * The map library, and Home while no map is open: the line under the title says which PC and how the link is.
+ * "On this tablet" lists the maps already downloaded, which open without the PC; "On your PC" lists
  * the maps the PC offers that are not here yet and downloads one on request. Downloads are explicit, and
  * leaving cancels a transfer.
  */
@@ -64,10 +67,14 @@ fun MapsScreen(
     onDownload: (AvailableMap) -> Unit,
     onCancelDownload: () -> Unit,
     onCloseMap: () -> Unit,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
+    onSettings: (() -> Unit)?,
 ) {
     // Ask the PC when the library is first shown; leaving cancels a transfer that is still running.
     LaunchedEffect(paired) { onRefresh() }
+    // A PC that could not be reached is asked again once the live link is up.
+    val connected = live.link == LinkState.CONNECTED
+    LaunchedEffect(connected) { if (connected && state.listFailed) onRefresh() }
     DisposableEffect(Unit) { onDispose { onCancelDownload() } }
     var deleting by remember { mutableStateOf<LocalMap?>(null) }
 
@@ -76,6 +83,15 @@ fun MapsScreen(
             ScreenHeader(stringResource(R.string.maps_title), onBack) {
                 if (state.opened != null) TextButton(onClick = onCloseMap) { Text(stringResource(R.string.maps_close_map)) }
                 TextButton(onClick = onRefresh, enabled = state.downloading == null) { Text(stringResource(R.string.maps_refresh)) }
+                // Leaving the library stops a transfer, so Settings waits until it is done or cancelled.
+                if (onSettings != null) {
+                    TextButton(onClick = onSettings, enabled = state.downloading == null) { Text(stringResource(R.string.settings_title)) }
+                }
+            }
+            val (status, statusColor) = statusLabel(live)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatusDot(statusColor, pulsing = live.link == LinkState.CONNECTING || live.link == LinkState.WAITING_TO_RETRY)
+                Text(stringResource(R.string.maps_link_line, paired.displayName, status), style = MaterialTheme.typography.bodyMedium)
             }
             Problem(state.problem)
             val downloading = state.downloading

@@ -43,7 +43,7 @@ data class MapsUiState(
     val downloading: AvailableMap? = null,
     val progress: Float = 0f,
     val opening: LocalMap? = null,
-    /** The map on screen. Null means the dashboard is the home screen. */
+    /** The map on screen. Null means the map library is the home screen. */
     val opened: VectorPackage? = null,
 )
 
@@ -184,7 +184,7 @@ class MapsViewModel(
         _state.update { it.copy(saved = library.list()) }
     }
 
-    /** Leave the map and go back to the dashboard. */
+    /** Leave the map and go back to the map library. */
     fun close() {
         // Closing is a choice: do not open this profile's map again until the profile or the mods change.
         handledKey = lastKey

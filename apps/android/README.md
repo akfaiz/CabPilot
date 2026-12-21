@@ -33,23 +33,21 @@ Strictness: lint treats warnings as errors; `:core` compiles with all warnings a
 
 ## 3. Screens and navigation
 
-State order in `MainActivity.AppRoot` decides what the user sees; there is no navigation graph library.
+State order in `AppRoot` decides what the user sees; there is no navigation graph library.
 
 | Order | Screen | When |
 |---|---|---|
 | 1 | Blank until stored state is loaded | startup |
 | 2 | Confirm pairing | a scanned or opened link is waiting; shows the PC name and address and a Pair button |
 | 3 | Scan | camera preview; reports the first QR text once; never logs it |
-| 4 | Onboarding | first run (not paired): title, three numbered steps (open Devices on the PC, Add device, scan), "same Wi-Fi" note, Scan button, and a "No camera?" section with link and optional PC address fields |
-| 5 | Permission | local-network permission not granted (SDK 37 and later) |
-| 6 | Settings | opened from Home or Map |
-| 7 | Maps library | opened from Home or Map |
-| 8 | Map | a map is open |
-| 9 | Home (dashboard) | default when paired |
+| 4 | Settings | opened from onboarding, the permission screen, the map, or the map library while it is Home |
+| 5 | Onboarding | first run (not paired): title, three numbered steps (open Devices on the PC, Add device, scan), "same Wi-Fi" note, Scan button, a "No camera?" section with link and optional PC address fields, and a Settings button so the language can be changed before pairing |
+| 6 | Permission | local-network permission not granted (SDK 37 and later); checked again when the app returns to the foreground |
+| 7 | Pair again | terminal link states: removed on the PC, or the PC's identity changed. No retries |
+| 8 | Maps library | opened from the map; also Home while paired and no map is open, with the PC name, link state and a Settings button |
+| 9 | Map | Home while a map is open |
 
-Back from Settings or Maps returns to Home. Terminal link states (removed on the PC, PC identity changed) show Home with a "Pair again" action instead of retrying.
-
-Home shows speed, gear, rpm and heading readouts (row in landscape, column in portrait), dimmed to 45% when the data is not live. With no map open it shows "No map open yet" and a "Choose a map" button. The screen stays on while paired and no pairing prompt is open, if the setting is on.
+Back from Settings or Maps returns to Home. Back on the camera or the confirm screen cancels it. The screen stays on while paired and no pairing prompt is open, if the setting is on.
 
 Status wording (words first, colour second): "Live", "Game paused", "No new data, showing the last values", "Waiting for the game to start", "Connecting...", "PC not reachable. Retrying...", "This device was removed on the PC. Pair again.", "This PC's identity changed. Pair again to trust it."
 
@@ -96,7 +94,7 @@ Camera:
 
 - Minimum zoom is the package's minimum; maximum is the package's maximum plus 4 (over-zoom).
 - Tilt gestures are disabled; compass, attribution and logo are hidden.
-- Follow mode starts at zoom 15.5, within the package's camera limits, and keeps the user's zoom afterwards. Heading-up uses 45 degrees of tilt and a look-ahead padding of 0.28 so the truck sits low on the screen. North-up is flat. The default is heading-up (setting `headingUp`, default on); a button toggles per session.
+- Follow mode always shows zoom 17 (street level), within the package's camera limits; a gesture that changes the zoom ends following, and resuming returns to it. Heading-up uses 45 degrees of tilt and a look-ahead padding of 0.28 so the truck sits low on the screen. North-up is flat. The default is heading-up (setting `headingUp`, default on); the compass button toggles per session.
 - Touching the map ends following ("map moved by hand"); the Recenter button resumes.
 - With no marker the first camera shows the whole package.
 - Long-press sets a destination, only when the link is connected and the map matches the game.
@@ -107,7 +105,7 @@ Identity gate (the truck is drawn only when it is safe to):
 - Banners: unknown map ("The game's map isn't known yet, so your truck is hidden." with a variant while driving that points to the PC), mismatch ("This map doesn't match your game, so your truck is hidden. Choose another map in Maps."), waiting for position, and "Your truck is outside this map."
 - Routes are drawn only when ready and the map matches; progress counts only when the route revision equals the data's and the data is fresh. Notices: "No road found to this place from here", "This map has no route data on the PC. Build the map again on the PC."
 
-Overlays: status chip (state and "GAME - module"), Maps and Settings buttons, voice button (only when a route is shown), Recenter, orientation toggle, speed card (speed, gear, heading) and the route card. The route card shows a maneuver glyph with words and distance, a summary of distance and time, "You have arrived", "Off the planned route, finding a new one" when more than 40 m off, or "Planned route", and a button to clear the destination.
+Overlays are neutral black on white (white on near-black in the dark theme) and set in Inter; the map keeps its own colours. Top: the turn card (maneuver glyph, distance, words and destination), Maps and Settings buttons and the status pill ("GAME · state"). Right: Recenter (only after the map was moved by hand), the compass (a needle that points north, or an arrow over "N" with north at the top; a press switches between 45° heading-up and flat north-up), light/dark toggle and voice (only when a route is shown). Bottom: the telemetry bar with speed, the road's speed limit, gear, rpm, fuel (a share of the tank with the range in km, red with "Low fuel" while the game's warning is lit; litres from a PC that does not send the tank size), the game time left until the driver has to sleep and until the next mandatory break (each red with "Sleep soon" or "Break soon" under one hour; absent when the game does not say; on a narrow screen they take a second row) and, on a route, the arrival time on the tablet's clock, distance and time left ("Planned route" before progress is known, "You have arrived" or "Off route" in their place), and a button to clear a chosen point. Below 600 dp of width the bar stacks in two rows.
 
 The [guidance logic](../../docs/navigation.md#turn-by-turn) turns the PC's route stretches into maneuvers and spoken cues.
 
@@ -124,7 +122,7 @@ Storage: `<app files>/maps`. Per package: `<sha256>.pmtiles`, `<sha256>.manifest
 | Downloads | one at a time (global lock), only on the user's tap, resumable; leaving the Maps screen cancels the transfer and keeps the partial |
 | Open | re-check size and SHA-256 (failure deletes and says "This saved map is damaged and was removed. Download it again."), then read PMTiles metadata and match it to the manifest, then hand to MapLibre |
 
-Maps screen: header with Close map and Refresh; "On this device" (Open, Delete with a confirm dialog) and "On your PC" (already saved ones are hidden). Each entry shows how it fits the game: unknown ("Start the game to check that this map fits it"), matches, or differs ("Built for different mods or game files"). When the game's profile is known, the profile in play is labelled. If the PC is unreachable the saved maps still open.
+Maps screen: header with Close map and Refresh (Settings instead of Close map when it is Home); "On this device" (Open, Delete with a confirm dialog) and "On your PC" (already saved ones are hidden). Each entry shows how it fits the game: unknown ("Start the game to check that this map fits it"), matches, or differs ("Built for different mods or game files"). When the game's profile is known, the profile in play is labelled. If the PC is unreachable the saved maps still open.
 
 Choosing what to open: the app opens a saved map by itself only once per profile and inputs, in this order: same profile and source map, same source map from another profile name, same profile with changed inputs (opened with a mismatch notice). It never overrides a map the user closed or switched by hand, never acts during a download, and never downloads on its own.
 

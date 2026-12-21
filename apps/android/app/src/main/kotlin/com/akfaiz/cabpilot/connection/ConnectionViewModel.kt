@@ -109,7 +109,7 @@ class ConnectionViewModel(
         submitLink(text)
     }
 
-    fun showProblem(text: UiText) = _state.update { it.copy(problem = text) }
+    fun showProblem(text: UiText?) = _state.update { it.copy(problem = text) }
 
     /** Look at a scanned or pasted link: reach the PC with its pinned key and show who it is. */
     fun submitLink(text: String, hostOverride: String? = null) {

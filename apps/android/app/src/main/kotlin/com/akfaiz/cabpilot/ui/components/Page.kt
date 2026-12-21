@@ -77,17 +77,20 @@ fun Problem(text: UiText?) {
 }
 
 /**
- * The top of a screen that is not the map or the dashboard: a back arrow (48 dp to touch), the title and, at the end,
- * the screen's own actions. Every such screen has the same top, so going back is always in the same place.
+ * The top of a screen that is not the map: a back arrow (48 dp to touch), the title and, at the end,
+ * the screen's own actions. Every such screen has the same top, so going back is always in the same place. Home has nowhere to go back to,
+ * so [onBack] is null there.
  */
 @Composable
-fun ScreenHeader(title: String, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit = {}) {
+fun ScreenHeader(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}) {
     val back = stringResource(R.string.action_back)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Box(
-            Modifier.size(48.dp).clip(CircleShape).semantics { contentDescription = back; role = Role.Button }.clickable(onClick = onBack),
-            contentAlignment = Alignment.Center,
-        ) { BackGlyph(MaterialTheme.colorScheme.onBackground) }
+        if (onBack != null) {
+            Box(
+                Modifier.size(48.dp).clip(CircleShape).semantics { contentDescription = back; role = Role.Button }.clickable(onClick = onBack),
+                contentAlignment = Alignment.Center,
+            ) { BackGlyph(MaterialTheme.colorScheme.onBackground) }
+        }
         Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
         actions()
     }
