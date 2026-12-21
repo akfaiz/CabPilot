@@ -28,6 +28,9 @@ fun Display.duration(seconds: Float): DurationText {
     return DurationText(total / 60, total % 60)
 }
 
+/** What the game's own GPS says is left: meters of its road, and seconds on the game's clock. */
+data class GameFigures(val distanceM: Float, val timeS: Float)
+
 /** The route as the map draws it: synthetic longitude and latitude, and what the card says. */
 class RouteOnMap(
     /** `lon, lat` pairs, in order. */
@@ -39,6 +42,12 @@ class RouteOnMap(
     val progress: RouteProgress?,
     val lengthM: Float?,
     val timeS: Float?,
+    /**
+     * The game's figures to the destination of the job, which are the ones on the truck's own dashboard: much larger
+     * than the distance on the map, and on the game's clock. Null for a point chosen on a device (the game does not
+     * lead there), while the load is still to be picked up (it leads to the load), or while the game does not say.
+     */
+    val game: GameFigures? = null,
 )
 
 /**
@@ -57,7 +66,13 @@ fun VectorManifest.routeOnMap(snapshot: TelemetrySnapshot?, route: RouteUpdate?,
     if (points.size < 2) return null
     val destination = route.destination?.let { projection.toLonLat(it.x, it.z) }
     val progress = snapshot?.route?.takeIf { fresh && it.revision == route.revision }
-    return RouteOnMap(points, destination, route.destination?.label, route.destination?.source, progress, route.lengthM, route.timeS)
+    val toJob = fresh && route.destination?.source == DestinationSource.JOB && snapshot?.job?.cargoLoaded != false
+    val game = snapshot?.navigation?.takeIf { toJob }?.let {
+        val distance = it.remainingDistanceM
+        val time = it.remainingTimeS
+        if (distance != null && time != null && distance > 0f && time > 0f) GameFigures(distance, time) else null
+    }
+    return RouteOnMap(points, destination, route.destination?.label, route.destination?.source, progress, route.lengthM, route.timeS, game)
 }
 
 /** A long press at [lon], [lat] asks for a route there: only on a map the game runs, inside the package. */

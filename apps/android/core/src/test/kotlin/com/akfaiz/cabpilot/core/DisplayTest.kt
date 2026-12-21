@@ -7,8 +7,21 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import com.akfaiz.cabpilot.core.domain.StopKind
 import com.akfaiz.cabpilot.core.presentation.Display
+import com.akfaiz.cabpilot.core.presentation.GameFigures
+import com.akfaiz.cabpilot.core.presentation.TripWarning
 
 class DisplayTest {
+    @Test
+    fun a_trip_is_warned_about_only_when_the_game_figures_show_it() {
+        // 100 km and 2 h of game time to go.
+        val game = GameFigures(100_000f, 7_200f)
+        assertEquals(emptyList(), Display.tripWarnings(game, 1_000, 1_120, 120, 100f), "just enough of each")
+        assertEquals(TripWarning.entries, Display.tripWarnings(game, 1_000, 1_119, 119, 99f))
+        assertEquals(emptyList(), Display.tripWarnings(game, null, 1, null, null), "what the game does not say is not guessed")
+        assertEquals(emptyList(), Display.tripWarnings(game, 1_000, null, null, 0f))
+        assertEquals(emptyList(), Display.tripWarnings(null, 1_000, 1, 0, 1f), "no figures, no warnings")
+    }
+
     private fun bearing(headingRad: Double) = Display.compassBearingDegrees(headingRad)
 
     @Test

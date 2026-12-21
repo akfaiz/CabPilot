@@ -5,6 +5,9 @@ import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
+/** Why the truck will not get to the job's destination as it is going. */
+enum class TripWarning { DEADLINE, SLEEP, FUEL }
+
 /** Pure presentation helpers, kept out of the UI so they are tested. */
 object Display {
     /** See [com.akfaiz.cabpilot.core.domain.compassBearingDegrees]. */
@@ -47,6 +50,20 @@ object Display {
         StopKind.FUEL.takeIf { lowFuel },
         StopKind.REST.takeIf { listOfNotNull(sleepMinutes, breakMinutes).any(::restIsDue) },
     )
+
+    /**
+     * What stands between the truck and the job's destination, by the game's own figures to it ([game]). Silent
+     * wherever the game does not say, and about everything while there are no figures.
+     */
+    fun tripWarnings(game: GameFigures?, gameTimeMinutes: Long?, deliveryTimeMinutes: Long?, sleepMinutes: Int?, fuelRangeKm: Float?): List<TripWarning> {
+        if (game == null) return emptyList()
+        val minutes = game.timeS / 60.0
+        return listOfNotNull(
+            TripWarning.DEADLINE.takeIf { gameTimeMinutes != null && deliveryTimeMinutes != null && gameTimeMinutes + minutes > deliveryTimeMinutes },
+            TripWarning.SLEEP.takeIf { sleepMinutes != null && minutes > sleepMinutes },
+            TripWarning.FUEL.takeIf { fuelRangeKm != null && fuelRangeKm > 0f && game.distanceM / 1000f > fuelRangeKm },
+        )
+    }
 
     /** Whether the mandatory break is the rest to show: it comes before the sleep, or the game tells no sleep time. */
     fun breakComesFirst(sleepMinutes: Int?, breakMinutes: Int?): Boolean =

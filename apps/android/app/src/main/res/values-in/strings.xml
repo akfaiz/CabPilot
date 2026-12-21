@@ -118,6 +118,10 @@
     <string name="nav_distance_km">%1$s km</string>
     <string name="nav_time_min">%1$d mnt</string>
     <string name="nav_time_h_min">%1$d j %2$02d mnt</string>
+    <string name="nav_game_time">%1$s waktu game</string>
+    <string name="nav_warn_deadline">Tidak akan sempat sebelum deadline pengiriman</string>
+    <string name="nav_warn_sleep">Harus tidur sebelum sampai</string>
+    <string name="nav_warn_fuel">BBM tidak cukup sampai tujuan</string>
     <string name="nav_summary">%1$s · %2$s</string>
     <string name="nav_summary_description">%1$s: %2$s, sisa %3$s</string>
     <string name="nav_planned">Rute yang direncanakan</string>

@@ -270,8 +270,10 @@ private fun RowScope.Gauge(value: String, label: String, alert: Boolean = false,
 }
 
 /**
- * When the truck gets there, and how far that is. The figures are those of the PC's own route (not the game's GPS);
- * before the truck's progress is known the planned ones stand, said so. A point the player chose can be cleared.
+ * When the truck gets there, and how far that is. The time of arrival is worked out from the PC's own route. How far
+ * and how long are the game's own figures to the job's destination, the time said to be game time; without them (a
+ * chosen point) they are the PC's route's. Before the truck's progress is known the planned ones stand, said so. A
+ * point the player chose can be cleared.
  */
 @Composable
 private fun Arrival(route: RouteOnMap, onClear: () -> Unit, modifier: Modifier) {
@@ -279,10 +281,13 @@ private fun Arrival(route: RouteOnMap, onClear: () -> Unit, modifier: Modifier) 
     val distance = progress?.remainingDistanceM ?: route.lengthM
     val time = progress?.remainingTimeS ?: route.timeS
     val arrives = time?.let { DateFormat.getTimeFormat(LocalContext.current).format(Date(System.currentTimeMillis() + (it * 1000).toLong())) }
+    // How far and how long, as the truck's own dashboard counts them where it can.
+    val far = (route.game?.distanceM ?: distance)?.let { distanceWords(it) }
+    val long = route.game?.let { stringResource(R.string.nav_game_time, durationWords(it.timeS)) } ?: time?.let { durationWords(it) }
     val line = when {
         progress?.arrived == true -> stringResource(R.string.nav_arrived)
         progress != null && progress.offRouteM > 40f -> stringResource(R.string.nav_off_route)
-        distance != null && time != null -> stringResource(R.string.nav_summary, distanceWords(distance), durationWords(time))
+        far != null && long != null -> stringResource(R.string.nav_summary, far, long)
         else -> null
     }
     val place = placeWords(route)
@@ -292,8 +297,8 @@ private fun Arrival(route: RouteOnMap, onClear: () -> Unit, modifier: Modifier) 
         progress?.arrived == true || (progress != null && progress.offRouteM > 40f) -> line
         else -> stringResource(R.string.nav_summary, line, place)
     }
-    val description = if (distance != null && time != null) {
-        stringResource(R.string.nav_summary_description, place, distanceWords(distance), durationWords(time))
+    val description = if (far != null && long != null) {
+        stringResource(R.string.nav_summary_description, place, far, long)
     } else {
         place
     }

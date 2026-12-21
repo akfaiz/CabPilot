@@ -161,6 +161,12 @@ data class JobPlaces(
     val sourceCity: String? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val sourceCompany: String? = null,
+    /** When the delivery is due, on the game's clock ([TelemetrySnapshot.gameTimeMinutes]). */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val deliveryTimeMinutes: Long? = null,
+    /** False while the load is still to be picked up; the game's GPS then leads there, not to the destination. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val cargoLoaded: Boolean? = null,
 ) {
     val hasDestination get() = destinationCity != null || destinationCompany != null
 }
@@ -307,6 +313,9 @@ data class TelemetrySnapshot(
     val vehicle: Vehicle,
     val position: Position? = null,
     val navigation: Navigation,
+    /** The game's clock in game minutes. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val gameTimeMinutes: Long? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val sourceMapId: String? = null,
     /** The profile that is running, when the PC has identified the active map. Never a reason to hide the gauges. */

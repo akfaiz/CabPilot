@@ -21,7 +21,7 @@ use cabpilot_protocol::messages::{
     Vehicle,
 };
 use telemetry_ipc::channels::Int;
-use telemetry_ipc::details::{JobKind, JobText, TelemetryDetails};
+use telemetry_ipc::details::{JobKind, JobNumber, JobText, TelemetryDetails};
 use telemetry_ipc::frame::{flag, game_kind, game_state, job, valid};
 use telemetry_ipc::region::RegionBacking;
 use telemetry_ipc::{FrameReader, TelemetryFrame};
@@ -123,11 +123,15 @@ pub fn snapshot_from_frame(
             remaining_time_s: channel(frame, valid::NAV_TIME, frame.nav_time_s),
             speed_limit_mps: channel(frame, valid::NAV_SPEED_LIMIT, frame.nav_speed_limit_mps),
         },
+        game_time_minutes: frame.channels.int(Int::GameTimeMinutes),
         job: frame.has(valid::JOB).then(|| JobPlaces {
             destination_city: job::text(frame.job[job::DESTINATION_CITY]),
             destination_company: job::text(frame.job[job::DESTINATION_COMPANY]),
             source_city: job::text(frame.job[job::SOURCE_CITY]),
             source_company: job::text(frame.job[job::SOURCE_COMPANY]),
+            // Not in the frame: the source adds them from the job's configuration.
+            delivery_time_minutes: None,
+            cargo_loaded: None,
         }),
         route: None,
     }
@@ -147,6 +151,7 @@ pub fn disconnected_snapshot(now_ms: u64) -> TelemetrySnapshot {
         vehicle: Vehicle::default(),
         position: None,
         navigation: Navigation::default(),
+        game_time_minutes: None,
         job: None,
         route: None,
     }
@@ -196,6 +201,41 @@ impl JobNames {
         pair.as_ref()
             .filter(|(known, _)| known == id)
             .map(|(_, name)| name.as_str())
+    }
+}
+
+/// What the game's job configuration says of the current cargo job and the frame
+/// does not, beside the id of the city it goes to: it is used only for that city.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct JobTerms {
+    city: String,
+    delivery_time_minutes: Option<u32>,
+    cargo_loaded: Option<bool>,
+}
+
+impl JobTerms {
+    fn from_details(details: &TelemetryDetails) -> Option<Self> {
+        let job = &details.jobs[JobKind::Cargo as usize];
+        Some(Self {
+            city: job.text(JobText::DestinationCityId as usize)?.to_owned(),
+            // 0 is how a job without a deadline reads.
+            delivery_time_minutes: job
+                .number(JobNumber::DeliveryTimeMinutes as usize)
+                .filter(|minutes| (1.0..=f64::from(u32::MAX)).contains(minutes))
+                .map(|minutes| minutes as u32),
+            cargo_loaded: job
+                .number(JobNumber::CargoLoaded as usize)
+                .map(|loaded| loaded != 0.0),
+        })
+    }
+
+    fn add_to(&self, snapshot: &mut TelemetrySnapshot) {
+        if let Some(job) = &mut snapshot.job
+            && job.destination_city.as_deref() == Some(self.city.as_str())
+        {
+            job.delivery_time_minutes = self.delivery_time_minutes;
+            job.cargo_loaded = self.cargo_loaded;
+        }
     }
 }
 
@@ -380,6 +420,7 @@ where
             // The publisher and the revision the details were last read at: a
             // restarted game starts counting its revisions again.
             let mut details_seen: Option<(u64, u64)> = None;
+            let mut terms: Option<JobTerms> = None;
             while !thread_stop.load(Ordering::Acquire) {
                 let now = Instant::now();
                 if reader.is_none()
@@ -394,12 +435,17 @@ where
                             (snapshot.generation, snapshot.sequence, snapshot.frame)
                         });
                         if let Some((generation, ..)) = read {
+                            // Another game says nothing of this one's job.
+                            if details_seen.is_some_and(|(seen, _)| seen != generation) {
+                                terms = None;
+                            }
                             let revision = reader.details_revision();
                             if revision != 0
                                 && details_seen != Some((generation, revision))
                                 && let Some((revision, details)) = reader.details()
                             {
                                 details_seen = Some((generation, revision));
+                                terms = JobTerms::from_details(&details);
                                 on_details(&details);
                             }
                         }
@@ -407,7 +453,10 @@ where
                     }
                     None => tracker.region_missing(now_ms()),
                 };
-                if let Some(snapshot) = update {
+                if let Some(mut snapshot) = update {
+                    if let Some(terms) = &terms {
+                        terms.add_to(&mut snapshot);
+                    }
                     hub.publish(snapshot);
                 }
                 std::thread::sleep(config.poll);
@@ -521,6 +570,37 @@ mod tests {
                 "{turns} -> {heading}, expected {expected}"
             );
         }
+    }
+
+    #[test]
+    fn job_terms_are_given_only_to_the_job_they_came_with() {
+        let mut details = TelemetryDetails::default();
+        assert_eq!(JobTerms::from_details(&details), None, "no job");
+
+        let cargo = &mut details.jobs[JobKind::Cargo as usize];
+        cargo.set_text(JobText::DestinationCityId as usize, "lyon");
+        cargo.set_number(JobNumber::DeliveryTimeMinutes as usize, 0.0);
+        let terms = JobTerms::from_details(&details).unwrap();
+        assert_eq!(terms.delivery_time_minutes, None, "no deadline");
+        assert_eq!(terms.cargo_loaded, None, "not said");
+
+        let cargo = &mut details.jobs[JobKind::Cargo as usize];
+        cargo.set_number(JobNumber::DeliveryTimeMinutes as usize, 322_575.0);
+        cargo.set_number(JobNumber::CargoLoaded as usize, 0.0);
+        let terms = JobTerms::from_details(&details).unwrap();
+        let to = |city: &str| {
+            let mut snapshot = disconnected_snapshot(0);
+            snapshot.job = Some(JobPlaces {
+                destination_city: Some(city.into()),
+                ..JobPlaces::default()
+            });
+            terms.add_to(&mut snapshot);
+            snapshot.job.unwrap()
+        };
+        assert_eq!(to("lyon").delivery_time_minutes, Some(322_575));
+        assert_eq!(to("lyon").cargo_loaded, Some(false));
+        assert_eq!(to("paris").delivery_time_minutes, None);
+        assert_eq!(to("paris").cargo_loaded, None);
     }
 
     #[test]

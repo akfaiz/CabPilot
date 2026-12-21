@@ -201,6 +201,8 @@ async fn the_jobs_destination_is_led_to_and_a_chosen_point_wins_over_it() {
             destination_company: Some("tradeaux".into()),
             source_city: Some("paris".into()),
             source_company: None,
+            delivery_time_minutes: None,
+            cargo_loaded: None,
         })
     };
     let ready = loop {

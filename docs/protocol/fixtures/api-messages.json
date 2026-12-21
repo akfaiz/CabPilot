@@ -227,8 +227,11 @@
         "job": {
           "destinationCity": "lyon",
           "destinationCompany": "tradeaux",
-          "sourceCity": "paris"
+          "sourceCity": "paris",
+          "deliveryTimeMinutes": 322575,
+          "cargoLoaded": true
         },
+        "gameTimeMinutes": 320008,
         "route": {
           "revision": 3,
           "remainingDistanceM": 2500.5,

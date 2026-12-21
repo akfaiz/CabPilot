@@ -20,7 +20,7 @@ Related: wire format in [protocol/lan-api-v1.md](protocol/lan-api-v1.md) (naviga
 
 - The telemetry SDK does not expose the in-game waypoint or the route line. `truck.navigation.*` carries only distance, time and speed limit to it. The job's destination is available: the plugin reads the job's source and destination city and company ids (see [telemetry.md](telemetry.md)).
 - So the PC computes a route over its own graph of the same roads and junction lanes. The player may follow either route. The app labels the route as CabPilot's.
-- The distance and time left that the app shows are the route's, not the game's `navigation.remainingDistanceM` (its scale differs).
+- The distance and time left of a job are shown as the game counts them, which is not the route's scale ([below](#distance-and-time-on-the-panel)).
 - A route is only made while the game status is driving or paused (the truck position is needed) and only on a map that has a graph (below).
 
 ## The route graph
@@ -85,6 +85,20 @@ To inspect a graph build, run `map-check route-components <graph.cabroute>`. The
 - Progress (`revision`, remaining distance and time, distance off the line, arrived) rides in every snapshot while a route is active. A client uses it only when the revision matches.
 - The server starts with a 2 m simplification tolerance and doubles it while the line has more than 6,000 points and the tolerance is below 500 m. The ends of junction, roundabout, line and U-turn stretches are preserved and sent as indices into the simplified line. The point count can exceed the target, and `stretches` is optional on the wire.
 - Graph lookup (`FolderRoutes`): in the maps folder, the file ending `.cabroute` whose header `sourceMapId` equals the snapshot's. It is read on a background thread, one graph at a time (the map asked for last). Until it is loaded, or if there is none, the status is `no_route_data`. The source is asked again every 2 s while there is no graph and every 5 s otherwise; a rebuilt file replaces the one in use and the route is recomputed.
+
+## Distance and time on the panel
+
+The arrival time is the clock time now plus the time left on CabPilot's route. Beside it, for the destination of a job, the app shows the game's GPS distance and time (`navigation.remainingDistanceM` and `remainingTimeS`, the figures on the truck's dashboard; the time is taken to be game time, ASSUMPTION) and says that the time is game time. For a chosen point the game leads nowhere there, so the figures are those of CabPilot's route, in meters on the map, which are many times shorter. Turn distances are always meters on the map. The game's route may differ from CabPilot's.
+
+While `job.cargoLoaded` is false the game's GPS leads to the load, so its figures are not shown beside the destination (ASSUMPTION).
+
+With the game's figures the app also warns, and is silent about whatever the game does not say:
+
+| Warning | When |
+|---|---|
+| Delivery deadline | `gameTimeMinutes` plus the time left is after `job.deliveryTimeMinutes` |
+| Sleep | the time left is more than `vehicle.restStopMinutes` |
+| Fuel | the distance left is more than `vehicle.fuelRangeKm` |
 
 ## Off route and reroute
 

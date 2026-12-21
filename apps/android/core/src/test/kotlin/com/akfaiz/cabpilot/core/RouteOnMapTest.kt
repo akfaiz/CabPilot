@@ -8,6 +8,7 @@ import com.akfaiz.cabpilot.core.domain.Destination
 import com.akfaiz.cabpilot.core.domain.DestinationSource
 import com.akfaiz.cabpilot.core.domain.GameKind
 import com.akfaiz.cabpilot.core.domain.GameStatus
+import com.akfaiz.cabpilot.core.domain.JobPlaces
 import com.akfaiz.cabpilot.core.domain.Navigation
 import com.akfaiz.cabpilot.core.domain.ProtocolJson
 import com.akfaiz.cabpilot.core.domain.RouteProgress
@@ -23,6 +24,7 @@ import com.akfaiz.cabpilot.core.domain.decodeStreamEvent
 import com.akfaiz.cabpilot.core.presentation.Display
 import com.akfaiz.cabpilot.core.presentation.DistanceText
 import com.akfaiz.cabpilot.core.presentation.DurationText
+import com.akfaiz.cabpilot.core.presentation.GameFigures
 import com.akfaiz.cabpilot.core.presentation.destinationAt
 import com.akfaiz.cabpilot.core.presentation.distance
 import com.akfaiz.cabpilot.core.presentation.duration
@@ -54,6 +56,20 @@ class RouteOnMapTest {
         assertEquals("Tradeaux, Lyon", shown.label)
         assertEquals(DestinationSource.JOB, shown.source)
         assertEquals(progress, shown.progress)
+    }
+
+    @Test
+    fun the_game_figures_stand_only_beside_the_job_destination_and_while_live() {
+        val told = snapshot().copy(navigation = Navigation(remainingDistanceM = 1_054_000f, remainingTimeS = 78_441f))
+        assertEquals(GameFigures(1_054_000f, 78_441f), manifest.routeOnMap(told, route(), fresh = true)?.game)
+        assertNull(manifest.routeOnMap(told, route(), fresh = false)?.game)
+        assertNull(manifest.routeOnMap(snapshot(), route(), fresh = true)?.game, "the game says nothing")
+        val half = snapshot().copy(navigation = Navigation(remainingDistanceM = 1_054_000f, remainingTimeS = 0f))
+        assertNull(manifest.routeOnMap(half, route(), fresh = true)?.game)
+        assertNull(manifest.routeOnMap(told.copy(job = JobPlaces(cargoLoaded = false)), route(), fresh = true)?.game, "still to be picked up")
+        assertNotNull(manifest.routeOnMap(told.copy(job = JobPlaces(cargoLoaded = true)), route(), fresh = true)?.game)
+        val chosen = route().copy(destination = Destination(200.0, 50.0, DestinationSource.USER))
+        assertNull(manifest.routeOnMap(told, chosen, fresh = true)?.game, "the game does not lead to a chosen point")
     }
 
     @Test

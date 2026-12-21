@@ -54,6 +54,7 @@ import com.akfaiz.cabpilot.ui.UiText
 import com.akfaiz.cabpilot.core.data.VectorPackage
 import com.akfaiz.cabpilot.core.presentation.Display
 import com.akfaiz.cabpilot.core.presentation.MapNotice
+import com.akfaiz.cabpilot.core.presentation.TripWarning
 import com.akfaiz.cabpilot.core.domain.RouteStatus
 import com.akfaiz.cabpilot.core.presentation.destinationAt
 import com.akfaiz.cabpilot.core.presentation.routeOnMap
@@ -183,6 +184,16 @@ fun MapScreen(
                             )
                             Problem(problem)
                             Problem(live.routeProblem)
+                            val warnings = Display.tripWarnings(
+                                route?.game,
+                                live.snapshot?.gameTimeMinutes,
+                                live.snapshot?.job?.deliveryTimeMinutes,
+                                readings.sleepMinutes,
+                                vehicle?.fuelRangeKm,
+                            )
+                            for (warning in TripWarning.entries) {
+                                Banner(if (warning in warnings) tripWarningWords(warning) else null)
+                            }
                             // Not while already led to a chosen point, and only while the PC can be asked.
                             val canAsk = live.link == LinkState.CONNECTED && marker != null && route?.source != DestinationSource.USER
                             val stops = if (canAsk) Display.stopsToOffer(readings.lowFuel, readings.sleepMinutes, readings.breakMinutes) else emptyList()
@@ -275,6 +286,15 @@ private fun Appear(visible: Boolean, content: @Composable () -> Unit) {
         exit = scaleOut(tween(140), targetScale = 0.6f) + fadeOut(tween(120)),
     ) { content() }
 }
+
+@Composable
+private fun tripWarningWords(warning: TripWarning): String = stringResource(
+    when (warning) {
+        TripWarning.DEADLINE -> R.string.nav_warn_deadline
+        TripWarning.SLEEP -> R.string.nav_warn_sleep
+        TripWarning.FUEL -> R.string.nav_warn_fuel
+    },
+)
 
 @Composable
 private fun noticeWords(notice: MapNotice): String? = when (notice) {

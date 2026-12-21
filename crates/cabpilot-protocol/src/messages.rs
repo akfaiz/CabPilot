@@ -185,6 +185,14 @@ pub struct JobPlaces {
     pub source_city: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_company: Option<String>,
+    /// When the delivery is due, on the game's clock (the snapshot's
+    /// `game_time_minutes`). Absent for no job or a job with no deadline.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delivery_time_minutes: Option<u32>,
+    /// False while the load is still to be picked up, when the game's GPS leads
+    /// to where it waits and not to the destination.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cargo_loaded: Option<bool>,
 }
 
 impl JobPlaces {
@@ -380,6 +388,10 @@ pub struct TelemetrySnapshot {
     /// `null` when the game provides no pose (menus).
     pub position: Option<Position>,
     pub navigation: Navigation,
+    /// The game's clock in game minutes, for reading a job's deadline against.
+    /// Absent when the game does not give it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub game_time_minutes: Option<u32>,
     /// The places of the player's job. Absent while the game has not said
     /// (the plugin is older, or no configuration arrived yet); present and
     /// empty when there is no job.
@@ -445,6 +457,7 @@ mod tests {
                 roll_rad: 0.0,
             }),
             navigation: Navigation::default(),
+            game_time_minutes: None,
             job: None,
             route: None,
         }
