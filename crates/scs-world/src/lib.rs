@@ -14,9 +14,9 @@ use scs_archive::ArchiveError;
 use scs_map::{
     CityDef, ClassLimit, CountryDef, Detail, FerryConnection, ItemKind, LANE_TYPE_AREA,
     ModelBounds, Node, Placement, PrefabDef, PrefabDescriptor, RoadItem, RoadLook, Sector,
-    parse_city_defs, parse_country_defs, parse_ferry_connection, parse_ferry_name,
-    parse_localization, parse_model_defs, parse_photo_album, parse_prefab_defs, parse_road_looks,
-    parse_speed_limits, parse_traffic_lane_classes, road_curve,
+    parse_city_defs, parse_company_defs, parse_country_defs, parse_ferry_connection,
+    parse_ferry_name, parse_localization, parse_model_defs, parse_photo_album, parse_prefab_defs,
+    parse_road_looks, parse_speed_limits, parse_traffic_lane_classes, road_curve,
 };
 use scs_vfs::Vfs;
 
@@ -33,6 +33,8 @@ pub struct Library {
     pub looks: HashMap<u64, RoadLook>,
     /// City definitions by token (the first definition of a token wins).
     pub cities: HashMap<u64, CityDef>,
+    /// Company names by token (the first definition of a token wins).
+    pub companies: HashMap<u64, String>,
     /// The size of every building model by token (the first definition wins).
     pub buildings: HashMap<u64, ModelBounds>,
     /// Texts of the game's English localization, by key.
@@ -73,6 +75,7 @@ impl Library {
             descriptors: HashMap::new(),
             looks: HashMap::new(),
             cities: HashMap::new(),
+            companies: HashMap::new(),
             buildings: HashMap::new(),
             l10n: HashMap::new(),
             album: HashMap::new(),
@@ -296,6 +299,33 @@ impl Library {
             };
             for city in parse_city_defs(&String::from_utf8_lossy(&bytes)) {
                 lib.cities.entry(city.token).or_insert(city);
+            }
+        }
+        // Company names: `def/company/*.sui` and `*.sii`, plus `def/company*.sii`
+        // from mods. A company without a name is shown by its id.
+        let mut company_files: Vec<String> = Vec::new();
+        if let Ok(dir) = vfs.list("def/company") {
+            company_files.extend(
+                dir.files
+                    .iter()
+                    .filter(|f| f.ends_with(".sui") || f.ends_with(".sii"))
+                    .map(|f| format!("def/company/{f}")),
+            );
+        }
+        if let Ok(dir) = vfs.list("def") {
+            company_files.extend(
+                dir.files
+                    .iter()
+                    .filter(|f| f.starts_with("company") && f.ends_with(".sii"))
+                    .map(|f| format!("def/{f}")),
+            );
+        }
+        for path in company_files {
+            let Ok(bytes) = vfs.read(&path) else {
+                continue;
+            };
+            for company in parse_company_defs(&String::from_utf8_lossy(&bytes)) {
+                lib.companies.entry(company.token).or_insert(company.name);
             }
         }
         let tokens: Vec<(u64, String)> = lib

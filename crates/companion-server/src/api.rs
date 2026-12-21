@@ -26,8 +26,8 @@ use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use cabpilot_protocol::messages::{
-    ApiError, Credential, GameStatusReport, PairRequest, RouteUpdate, ServerInfo, SetDestination,
-    SetNearestStop, StreamMessage, TelemetrySnapshot, error_code,
+    ApiError, Credential, GameStatusReport, PairRequest, PlaceList, PlaceSearch, RouteUpdate,
+    ServerInfo, SetDestination, SetNearestStop, StreamMessage, TelemetrySnapshot, error_code,
 };
 use cabpilot_protocol::{API_MAJOR, SCHEMA_VERSION};
 use futures_util::StreamExt as _;
@@ -92,6 +92,7 @@ pub fn router(state: AppState) -> Router {
             "/api/v1/navigation/destination/nearest",
             put(set_nearest_stop),
         )
+        .route("/api/v1/navigation/search", post(search_places))
         .route("/api/v1/navigation/route", get(current_route))
         .route("/api/v1/maps", get(list_maps))
         .route("/api/v1/maps/{map_id}/manifest", get(map_manifest))
@@ -473,22 +474,26 @@ async fn set_destination(
 ) -> Result<StatusCode, Failure> {
     let Json(point) =
         body.map_err(|_| Failure::bad_request("expected {\"x\", \"z\"} in world meters"))?;
-    if state.navigator.set_destination(point.x, point.z) {
+    if state
+        .navigator
+        .set_destination(point.x, point.z, point.label.as_deref())
+    {
         Ok(StatusCode::NO_CONTENT)
     } else {
         Err(Failure::bad_request("the point is not a position"))
     }
 }
 
-/// `PUT /api/v1/navigation/destination/nearest`: lead to the gas station or
-/// rest place that is quickest to reach.
+/// `PUT /api/v1/navigation/destination/nearest`: lead to the gas station, rest
+/// place or repair service that is quickest to reach.
 async fn set_nearest_stop(
     State(state): State<AppState>,
     _auth: Authed,
     body: Result<Json<SetNearestStop>, JsonRejection>,
 ) -> Result<StatusCode, Failure> {
-    let Json(stop) =
-        body.map_err(|_| Failure::bad_request("expected {\"kind\": \"fuel\" or \"rest\"}"))?;
+    let Json(stop) = body.map_err(|_| {
+        Failure::bad_request("expected {\"kind\": \"fuel\", \"rest\" or \"repair\"}")
+    })?;
     let navigator = Arc::clone(&state.navigator);
     let found = tokio::task::spawn_blocking(move || navigator.lead_to_nearest(stop.kind))
         .await
@@ -501,6 +506,34 @@ async fn set_nearest_stop(
             error_code::NOT_FOUND,
             "no stop of this kind can be reached",
         ))
+    }
+}
+
+/// The longest search, in characters.
+const MAX_QUERY_CHARS: usize = 64;
+
+/// `POST /api/v1/navigation/search`: the cities and companies of the running
+/// map that are called so.
+async fn search_places(
+    State(state): State<AppState>,
+    _auth: Authed,
+    body: Result<Json<PlaceSearch>, JsonRejection>,
+) -> Result<Json<PlaceList>, Failure> {
+    let Json(search) = body.map_err(|_| Failure::bad_request("expected {\"query\"}"))?;
+    if search.query.chars().count() > MAX_QUERY_CHARS {
+        return Err(Failure::bad_request("the query is too long"));
+    }
+    let navigator = Arc::clone(&state.navigator);
+    let found = tokio::task::spawn_blocking(move || navigator.search_places(&search.query))
+        .await
+        .map_err(|_| Failure::internal())?;
+    match found {
+        Some(places) => Ok(Json(PlaceList { places })),
+        None => Err(Failure::new(
+            StatusCode::NOT_FOUND,
+            error_code::NOT_FOUND,
+            "no place names for this map",
+        )),
     }
 }
 

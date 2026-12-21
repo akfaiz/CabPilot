@@ -62,8 +62,9 @@ Unauthenticated or wrong credentials give `401` with `WWW-Authenticate: Bearer`.
 | GET | `/api/v1/telemetry/snapshot` | token | One complete `TelemetrySnapshot` |
 | GET | `/api/v1/stream` | token | WebSocket, see section 5 |
 | GET | `/api/v1/navigation/route` | token | The current `RouteUpdate` (section 5.1) |
-| PUT | `/api/v1/navigation/destination` | token | Body `{"x": 1200.5, "z": -300.25}` in world meters (x east, z south; both finite). Answers 204. The route arrives on the stream. |
-| PUT | `/api/v1/navigation/destination/nearest` | token | Body `{"kind": "fuel"}` or `{"kind": "rest"}`. The gas station or place to sleep that is quickest to reach becomes the chosen point (204). 404 `not_found` when the truck's place is not known, the route graph has no stops, or none can be reached; a PC without this endpoint answers 404 too. |
+| PUT | `/api/v1/navigation/destination` | token | Body `{"x": 1200.5, "z": -300.25}` in world meters (x east, z south; both finite), with an optional `"label"`: what to call the place (control characters are dropped and it is cut to 100 characters). Answers 204. The route arrives on the stream. A PC without `search` refuses a body with `label`. |
+| PUT | `/api/v1/navigation/destination/nearest` | token | Body `{"kind": "fuel"}`, `{"kind": "rest"}` or `{"kind": "repair"}`. The gas station, place to sleep or repair service that is quickest to reach becomes the chosen point (204). 404 `not_found` when the truck's place is not known, the route graph has no stops of that kind, or none can be reached; a PC without this endpoint answers 404 too. A PC that does not know `repair` answers 400. |
+| POST | `/api/v1/navigation/search` | token | Body `{"query": "stokes lyon"}`, at most 64 characters. Answers `{"places": [{"name", "city"?, "x", "z", "distanceM"?}]}`, at most 30, best first; `city` is absent for a city itself and `distanceM` is the straight line from the truck. An empty query or no match gives an empty list. 404 `not_found` when the running map has no route graph with names; a PC without this endpoint answers 404 too. |
 | DELETE | `/api/v1/navigation/destination` | token | Forget the chosen point (204, also when there is none). The job's destination leads again. |
 
 Map endpoints (all need a device token; format in `map-package.md`):

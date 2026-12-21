@@ -331,7 +331,7 @@ private fun Arrival(route: RouteOnMap, onClear: () -> Unit, modifier: Modifier) 
 }
 
 @Composable
-private fun distanceWords(meters: Float): String {
+internal fun distanceWords(meters: Float): String {
     val text = Display.distance(meters)
     return stringResource(if (text.kilometres) R.string.nav_distance_km else R.string.nav_distance_m, text.value)
 }

@@ -18,7 +18,10 @@ interface LanApi {
 
     suspend fun route(token: String): RouteUpdate
 
-    suspend fun setDestination(token: String, x: Double, z: Double)
+    suspend fun setDestination(token: String, x: Double, z: Double, label: String? = null)
+
+    /** The cities and companies of the running map called [query], best first. */
+    suspend fun searchPlaces(token: String, query: String): List<FoundPlace>
 
     suspend fun clearDestination(token: String)
 

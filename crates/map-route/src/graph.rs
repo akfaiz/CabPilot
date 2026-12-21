@@ -1,7 +1,10 @@
 //! The directed road graph: vertices with positions, edges with a cost, a
 //! length and a shape.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
+
+/// The longest name kept for a place, in bytes.
+pub(crate) const MAX_NAME_BYTES: usize = 128;
 
 /// What an edge is, for telling the driver what to do.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -80,6 +83,8 @@ pub enum StopKind {
     Fuel,
     /// A place to park and sleep.
     Rest,
+    /// A service that repairs the truck.
+    Repair,
 }
 
 impl StopKind {
@@ -87,6 +92,7 @@ impl StopKind {
         match self {
             Self::Fuel => 0,
             Self::Rest => 1,
+            Self::Repair => 2,
         }
     }
 
@@ -94,6 +100,7 @@ impl StopKind {
         match byte {
             0 => Some(Self::Fuel),
             1 => Some(Self::Rest),
+            2 => Some(Self::Repair),
             _ => None,
         }
     }
@@ -121,6 +128,8 @@ pub struct RouteGraph {
     pub(crate) shape_points: Vec<[f32; 2]>,
     pub(crate) places: Vec<Place>,
     pub(crate) stops: Vec<Stop>,
+    pub(crate) city_names: BTreeMap<u64, String>,
+    pub(crate) company_names: BTreeMap<u64, String>,
 }
 
 impl RouteGraph {
@@ -187,6 +196,7 @@ impl RouteGraph {
         self.first_edge[v as usize]..self.first_edge[v as usize + 1]
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn from_parts(
         source_map_id: String,
         vertices: Vec<[f32; 2]>,
@@ -195,6 +205,8 @@ impl RouteGraph {
         shape_points: Vec<[f32; 2]>,
         places: Vec<Place>,
         stops: Vec<Stop>,
+        city_names: BTreeMap<u64, String>,
+        company_names: BTreeMap<u64, String>,
     ) -> Self {
         let mut first_edge = vec![0_u32; vertices.len() + 1];
         for edge in &edges {
@@ -212,6 +224,8 @@ impl RouteGraph {
             shape_points,
             places,
             stops,
+            city_names,
+            company_names,
         }
     }
 }
@@ -231,6 +245,18 @@ pub struct GraphBuilder {
     pub(crate) edges: Vec<(Edge, Vec<[f32; 2]>)>,
     places: Vec<Place>,
     stops: Vec<Stop>,
+    city_names: BTreeMap<u64, String>,
+    company_names: BTreeMap<u64, String>,
+}
+
+/// `name` trimmed and cut to what is kept; `None` when nothing is left.
+fn kept_name(name: &str) -> Option<String> {
+    let name = name.trim();
+    let mut end = name.len().min(MAX_NAME_BYTES);
+    while !name.is_char_boundary(end) {
+        end -= 1;
+    }
+    (end > 0).then(|| name[..end].to_owned())
 }
 
 impl GraphBuilder {
@@ -268,7 +294,21 @@ impl GraphBuilder {
         }
     }
 
-    /// A gas station or a place to sleep.
+    /// What the city with this token is called.
+    pub fn name_city(&mut self, city: u64, name: &str) {
+        if let Some(name) = kept_name(name) {
+            self.city_names.insert(city, name);
+        }
+    }
+
+    /// What the company with this token is called.
+    pub fn name_company(&mut self, company: u64, name: &str) {
+        if let Some(name) = kept_name(name) {
+            self.company_names.insert(company, name);
+        }
+    }
+
+    /// A gas station, a place to sleep or a repair service.
     pub fn add_stop(&mut self, kind: StopKind, position: [f32; 2]) {
         if position.iter().all(|v| v.is_finite()) {
             self.stops.push(Stop { kind, position });
@@ -351,6 +391,8 @@ impl GraphBuilder {
             shape_points,
             self.places,
             self.stops,
+            self.city_names,
+            self.company_names,
         )
     }
 }

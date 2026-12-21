@@ -64,6 +64,7 @@ import com.akfaiz.cabpilot.ui.components.NoticeBanner
 import com.akfaiz.cabpilot.ui.components.OverlayButton
 import com.akfaiz.cabpilot.ui.components.Problem
 import com.akfaiz.cabpilot.ui.components.RecenterGlyph
+import com.akfaiz.cabpilot.ui.components.SearchGlyph
 import com.akfaiz.cabpilot.ui.components.SettingsGlyph
 import com.akfaiz.cabpilot.ui.components.StatusChip
 import com.akfaiz.cabpilot.ui.statusLabel
@@ -80,9 +81,10 @@ fun MapScreen(
     headingUpByDefault: Boolean,
     onMaps: () -> Unit,
     onSettings: () -> Unit,
-    onSetDestination: (x: Double, z: Double) -> Unit,
+    onSetDestination: (x: Double, z: Double, label: String?) -> Unit,
     onClearDestination: () -> Unit,
     onFindStop: (StopKind) -> Unit,
+    onSearch: (query: String) -> Unit,
 ) {
     val manifest = pkg.manifest
     var following by rememberSaveable { mutableStateOf(true) }
@@ -109,6 +111,7 @@ fun MapScreen(
         if (fresh && route != null && snapshot != null) guidance.onSnapshot(snapshot)
     }
     val turn by guidance.state.collectAsStateWithLifecycle()
+    var navigating by rememberSaveable { mutableStateOf(false) }
     var voiceOn by rememberSaveable { mutableStateOf(false) }
     Voice(turn?.spoken, voiceOn)
     // A route that cannot be drawn says why, when the game does run this map.
@@ -148,7 +151,7 @@ fun MapScreen(
             onLongPress = { lon, lat ->
                 // Only on the map the game runs, and only while the PC is there to answer.
                 if (live.link == LinkState.CONNECTED) {
-                    manifest.destinationAt(live.snapshot, lon, lat)?.let { onSetDestination(it.x, it.z) }
+                    manifest.destinationAt(live.snapshot, lon, lat)?.let { onSetDestination(it.x, it.z, null) }
                 }
             },
         )
@@ -206,6 +209,7 @@ fun MapScreen(
                         val pulsing = live.link == LinkState.CONNECTING || live.link == LinkState.WAITING_TO_RETRY
                         val places: @Composable () -> Unit = {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OverlayButton(stringResource(R.string.map_action_navigate), { navigating = true }) { tint -> SearchGlyph(tint) }
                                 OverlayButton(stringResource(R.string.map_action_maps), onMaps) { tint -> MapsGlyph(tint) }
                                 OverlayButton(stringResource(R.string.map_action_settings), onSettings) { tint -> SettingsGlyph(tint) }
                             }
@@ -259,6 +263,23 @@ fun MapScreen(
 
                     TelemetryBar(readings, fresh = fresh, route = route, onClear = onClearDestination)
                 }
+            }
+            if (navigating) {
+                NavigationPanel(
+                    search = live.search,
+                    // As for a long press: only on the map the game runs, and while the PC is there to answer.
+                    canAsk = live.link == LinkState.CONNECTED && marker != null,
+                    onSearch = onSearch,
+                    onPick = { place ->
+                        navigating = false
+                        onSetDestination(place.x, place.z, Display.placeLabel(place.name, place.city))
+                    },
+                    onFindStop = { kind ->
+                        navigating = false
+                        onFindStop(kind)
+                    },
+                    onDismiss = { navigating = false },
+                )
             }
         }
     }

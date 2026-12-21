@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.akfaiz.cabpilot.core.domain.ActiveLink
 import com.akfaiz.cabpilot.core.domain.ConnectionManager
 import com.akfaiz.cabpilot.core.domain.ErrorCode
+import com.akfaiz.cabpilot.core.domain.FoundPlace
 import com.akfaiz.cabpilot.core.domain.StopKind
 import com.akfaiz.cabpilot.core.domain.Freshness
 import com.akfaiz.cabpilot.core.domain.HostPort
@@ -21,6 +22,7 @@ import com.akfaiz.cabpilot.core.domain.RouteUpdate
 import com.akfaiz.cabpilot.core.domain.ServerEndpoint
 import com.akfaiz.cabpilot.core.domain.TelemetrySnapshot
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,11 +35,19 @@ import com.akfaiz.cabpilot.ui.uiText
 /** The user is looking at a PC they have not paired with yet. */
 data class PairingOffer(val link: PairingLink, val serverName: String)
 
+/** The last search for a place: [places] is null until the PC has answered one. */
+data class PlaceSearchState(
+    val searching: Boolean = false,
+    val places: List<FoundPlace>? = null,
+    val problem: UiText? = null,
+)
+
 /** What the screens know of the live link: the connection itself, and why the last destination was refused. */
 data class LiveState(
     val connection: LiveConnection = LiveConnection(),
     /** Why the PC did not take the last destination request; cleared by the next request. */
     val routeProblem: UiText? = null,
+    val search: PlaceSearchState = PlaceSearchState(),
 ) {
     val link: LinkState get() = connection.link
     val snapshot: TelemetrySnapshot? get() = connection.snapshot
@@ -78,6 +88,8 @@ class ConnectionViewModel(
 
     // A link from another app holds a one-use secret: kept in memory only, never in saved state.
     private var incomingLink: String? = null
+
+    private var searchJob: Job? = null
 
     init {
         _state.value = AppUiState(loaded = true, paired = session.server.value?.info())
@@ -200,13 +212,41 @@ class ConnectionViewModel(
 
     // ---- navigation ----
 
-    /** Lead to the world point ([x] east, [z] south, meters). The PC answers with a route on the stream. */
-    fun setDestination(x: Double, z: Double) = navigate { it.setDestination(x, z) }
+    /**
+     * Lead to the world point ([x] east, [z] south, meters), called [label] if it has a name. The PC answers with
+     * a route on the stream.
+     */
+    fun setDestination(x: Double, z: Double, label: String? = null) = navigate { it.setDestination(x, z, label) }
+
+    /** Ask the PC for the cities and companies called [query]; a newer search drops an older one. */
+    fun searchPlaces(query: String) {
+        searchJob?.cancel()
+        val text = query.trim()
+        val link = connections.activeLink()
+        if (text.isEmpty() || link == null) {
+            showSearch(PlaceSearchState())
+            return
+        }
+        showSearch(PlaceSearchState(searching = true))
+        searchJob = viewModelScope.launch {
+            val result = try {
+                PlaceSearchState(places = link.searchPlaces(text))
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                val missing = error is LanException.Api && error.code == ErrorCode.NOT_FOUND
+                PlaceSearchState(problem = if (missing) uiText(R.string.nav_no_search) else describe(error))
+            }
+            showSearch(result)
+        }
+    }
+
+    private fun showSearch(search: PlaceSearchState) = _state.update { it.copy(live = it.live.copy(search = search)) }
 
     /** Forget the chosen point; the job's destination leads again. */
     fun clearDestination() = navigate { it.clearDestination() }
 
-    /** Lead to the gas station or rest place that is quickest to reach. */
+    /** Lead to the gas station, rest place or repair service that is quickest to reach. */
     fun findStop(kind: StopKind) = navigate(notFound = uiText(R.string.nav_no_stop)) { it.setNearestStop(kind) }
 
     /** [notFound] is what the PC's "not found" means for this request. */

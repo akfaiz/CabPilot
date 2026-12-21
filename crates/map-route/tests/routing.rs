@@ -317,6 +317,46 @@ fn an_empty_route_is_arrived() {
 }
 
 #[test]
+fn places_are_found_by_name_whatever_the_accents_and_a_city_leads_to_a_depot() {
+    let mut b = GraphBuilder::new();
+    b.add_place(1, 0, [1000.0, 0.0]);
+    // A second center item of the same city: still one city.
+    b.add_place(1, 0, [1020.0, 0.0]);
+    b.add_place(1, 10, [1100.0, 0.0]);
+    b.add_place(1, 11, [3000.0, 0.0]);
+    b.add_place(2, 10, [200.0, 0.0]);
+    b.add_place(3, 0, [50.0, 0.0]);
+    b.name_city(1, "Düsseldorf");
+    b.name_city(2, "Łódź");
+    b.name_company(10, "Stokes");
+    b.name_company(11, "  ");
+    let graph = b.finish("map");
+    assert!(graph.has_names());
+    assert_eq!(RouteGraph::from_bytes(&graph.to_bytes()), Ok(graph.clone()));
+
+    let from = Some([0.0, 0.0]);
+    let found = graph.search("dusseldorf", from, 10);
+    assert_eq!(found.len(), 2, "the unnamed company is left out");
+    assert_eq!((found[0].name, found[0].city), ("Düsseldorf", None));
+    assert_eq!(found[0].position, [1100.0, 0.0], "the depot nearest to it");
+    assert_eq!(found[0].distance_m, Some(1100.0));
+    assert_eq!(
+        (found[1].name, found[1].city),
+        ("Stokes", Some("Düsseldorf"))
+    );
+
+    let stokes = graph.search("  STOKES ", from, 10);
+    assert_eq!(stokes[0].city, Some("Łódź"), "the nearest depot first");
+    assert_eq!(graph.search("stokes lodz", None, 10).len(), 1);
+    assert_eq!(graph.search("stokes", from, 1).len(), 1);
+    assert!(graph.search("   ", from, 10).is_empty());
+    assert!(graph.search("nowhere", from, 10).is_empty());
+
+    let unnamed = GraphBuilder::new().finish("map");
+    assert!(!unnamed.has_names());
+}
+
+#[test]
 fn stops_round_trip_and_a_graph_from_before_them_has_none() {
     let mut b = GraphBuilder::new();
     let (a, c) = (b.add_vertex([0.0, 0.0]), b.add_vertex([10.0, 0.0]));
@@ -329,8 +369,9 @@ fn stops_round_trip_and_a_graph_from_before_them_has_none() {
     let bytes = graph.to_bytes();
     assert_eq!(RouteGraph::from_bytes(&bytes), Ok(graph.clone()));
 
-    // Version 2 ends after the places: the count and two stops of 9 bytes go.
-    let mut old = bytes[..bytes.len() - 4 - 2 * 9].to_vec();
+    // Version 2 ends after the places: the count and two stops of 9 bytes go,
+    // and the count of names, of which there are none.
+    let mut old = bytes[..bytes.len() - 4 - 2 * 9 - 4].to_vec();
     old[8] = 2;
     let read = RouteGraph::from_bytes(&old).unwrap();
     assert!(read.stops().is_empty());
@@ -338,7 +379,7 @@ fn stops_round_trip_and_a_graph_from_before_them_has_none() {
     assert_eq!(peek_source_map_id(&old).as_deref(), Some("map"));
 
     let mut unknown = bytes.clone();
-    unknown[bytes.len() - 9] = 7;
+    unknown[bytes.len() - 4 - 9] = 7;
     assert_eq!(
         RouteGraph::from_bytes(&unknown),
         Err(FormatError::Corrupt("a stop has an unknown kind"))

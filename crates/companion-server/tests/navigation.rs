@@ -40,6 +40,8 @@ impl OneRoad {
         b.add_place(token("lyon"), 0, [2600.0, 0.0]);
         b.add_stop(map_route::StopKind::Fuel, [900.0, 5.0]);
         b.add_stop(map_route::StopKind::Fuel, [1700.0, 5.0]);
+        b.name_city(token("lyon"), "Lyon");
+        b.name_company(token("tradeaux"), "Tradeaux");
         Arc::new(Self(Arc::new(Router::new(b.finish(MAP)))))
     }
 }
@@ -717,5 +719,70 @@ async fn a_route_names_its_junctions_by_the_points_of_the_line_it_sends() {
     assert_eq!(
         (x(stretches[1].first_point), x(stretches[1].last_point)),
         (1100.0, 1150.0)
+    );
+}
+
+#[tokio::test]
+async fn a_place_is_searched_by_name_and_led_to_under_that_name() {
+    let (server, input, token) = started().await;
+    let client = server.client();
+    let mut socket = client.websocket(Some(&token)).await.unwrap();
+    let path = "/api/v1/navigation/search";
+    let body = r#"{"query":"lyon"}"#;
+    assert_eq!(
+        client.post(path, None, body).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    // Before the truck is on a map there is nothing to search.
+    assert_eq!(
+        client.post(path, Some(&token), body).await.status,
+        StatusCode::NOT_FOUND
+    );
+    route_message(&mut socket, &input, || driving(100.0, Some(MAP), None)).await;
+    let long = format!(r#"{{"query":"{}"}}"#, "a".repeat(65));
+    assert_eq!(
+        client.post(path, Some(&token), &long).await.status,
+        StatusCode::BAD_REQUEST
+    );
+    let found = loop {
+        input.publish(driving(100.0, Some(MAP), None));
+        let reply = client.post(path, Some(&token), body).await;
+        if reply.status == StatusCode::OK {
+            break reply.json();
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    let city = &found["places"][0];
+    assert_eq!(city["name"], "Lyon");
+    assert!(city.get("city").is_none());
+    // The city leads to its depot.
+    assert_eq!(
+        (city["x"].as_f64(), city["z"].as_f64()),
+        (Some(2500.0), Some(6.0))
+    );
+    assert!((city["distanceM"].as_f64().unwrap() - 2400.0).abs() < 5.0);
+    assert_eq!(found["places"][1]["name"], "Tradeaux");
+    assert_eq!(found["places"][1]["city"], "Lyon");
+
+    assert_eq!(
+        client
+            .put(
+                "/api/v1/navigation/destination",
+                Some(&token),
+                r#"{"x":2500.0,"z":6.0,"label":"Tradeaux, Lyon"}"#,
+            )
+            .await
+            .status,
+        StatusCode::NO_CONTENT
+    );
+    let ready = loop {
+        let route = route_message(&mut socket, &input, || driving(100.0, Some(MAP), None)).await;
+        if route.status == RouteStatus::Ready {
+            break route;
+        }
+    };
+    assert_eq!(
+        ready.destination.unwrap().label.as_deref(),
+        Some("Tradeaux, Lyon")
     );
 }

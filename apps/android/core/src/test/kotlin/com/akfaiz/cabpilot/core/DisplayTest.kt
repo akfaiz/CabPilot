@@ -140,6 +140,12 @@ class DisplayTest {
     }
 
     @Test
+    fun a_found_place_is_called_by_its_name_and_city() {
+        assertEquals("Lyon", Display.placeLabel("Lyon", null))
+        assertEquals("Stokes, Lyon", Display.placeLabel("Stokes", "Lyon"))
+    }
+
+    @Test
     fun a_way_to_a_stop_is_offered_when_fuel_is_low_or_a_rest_is_due() {
         assertEquals(emptyList(), Display.stopsToOffer(false, null, null))
         assertEquals(emptyList(), Display.stopsToOffer(false, 200, 60))

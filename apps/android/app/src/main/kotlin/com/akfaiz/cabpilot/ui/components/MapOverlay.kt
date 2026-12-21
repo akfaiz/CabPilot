@@ -202,6 +202,10 @@ fun CompassGlyph(bearing: () -> Float, color: Color) {
 @Composable
 fun MapsGlyph(color: Color) = MapIcon(R.drawable.ic_map, color)
 
+/** A magnifying glass: "find a place to drive to". */
+@Composable
+fun SearchGlyph(color: Color) = MapIcon(R.drawable.ic_search, color)
+
 /** Three sliders: "settings". */
 @Composable
 fun SettingsGlyph(color: Color) = MapIcon(R.drawable.ic_tune, color)

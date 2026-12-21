@@ -257,6 +257,7 @@ Definitions are plain text: `unit_type : unit.name { key: value ... }`, with `#`
 | Lane speed class | `def/world/traffic_lane*.sii` | `traffic_lane_data : traffic_lane.<name>` with `speed_class` |
 | Model | `def/world/model.sii`, `def/world/model.<x>.sii` | `model_def : model.<name>` with `model_desc: "<path>.pmd"` |
 | City | `def/city/*.sui`, `def/city/*.sii`, `def/city*.sii` | `city_data : city.<id>`: `city_name`, `population` |
+| Company | `def/company/*.sui`, `def/company/*.sii`, `def/company*.sii` | `company_permanent : company.permanent.<id>`: `name` |
 | Country | `def/country/*.sui`, `.sii` | `country_data : country.data.<key>`: `country_id`, `name`, `pos: (x, y, z)` |
 | Speed limits | `def/country/<key>/speed_limits*.sii` | `country_speed_limit` blocks: `vehicle_speed_class`, `lane_speed_class[]`, `limit[]`, `urban_limit[]`, `max_limit[]` |
 | Ferry port | `def/ferry/*.sui` (or `.sii`) | `ferry_data : ferry.<port>` with `ferry_name` |

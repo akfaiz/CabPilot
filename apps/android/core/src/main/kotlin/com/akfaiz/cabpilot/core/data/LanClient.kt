@@ -41,6 +41,9 @@ import com.akfaiz.cabpilot.core.domain.MapList
 import com.akfaiz.cabpilot.core.domain.PairRequest
 import com.akfaiz.cabpilot.core.domain.ProtocolException
 import com.akfaiz.cabpilot.core.domain.ProtocolJson
+import com.akfaiz.cabpilot.core.domain.FoundPlace
+import com.akfaiz.cabpilot.core.domain.PlaceList
+import com.akfaiz.cabpilot.core.domain.PlaceSearch
 import com.akfaiz.cabpilot.core.domain.RouteUpdate
 import com.akfaiz.cabpilot.core.domain.ServerEndpoint
 import com.akfaiz.cabpilot.core.domain.ServerInfo
@@ -98,9 +101,14 @@ class LanClient(
         get("/api/v1/navigation/route", token, RouteUpdate.serializer())
 
     /** Lead to this world point (meters) instead of the job. The route arrives on the stream. */
-    override suspend fun setDestination(token: String, x: Double, z: Double) {
-        val body = ProtocolJson.encodeToString(SetDestination.serializer(), SetDestination(x, z))
+    override suspend fun setDestination(token: String, x: Double, z: Double, label: String?) {
+        val body = ProtocolJson.encodeToString(SetDestination.serializer(), SetDestination(x, z, label))
         send(Request.Builder().url(endpoint.baseUrl + DESTINATION_PATH).put(body.toRequestBody(JSON)), token)
+    }
+
+    override suspend fun searchPlaces(token: String, query: String): List<FoundPlace> {
+        val body = ProtocolJson.encodeToString(PlaceSearch.serializer(), PlaceSearch(query))
+        return post("/api/v1/navigation/search", token, body, PlaceList.serializer()).places
     }
 
     override suspend fun setNearestStop(token: String, kind: StopKind) {

@@ -17,6 +17,7 @@ mod graph;
 mod guide;
 mod rings;
 mod router;
+mod search;
 
 pub use format::{FormatError, HEAD_BYTES, MAGIC, peek_source_map_id};
 pub use graph::{
@@ -25,3 +26,4 @@ pub use graph::{
 };
 pub use guide::{Fix, Guide};
 pub use router::{FASTEST_MPS, Fork, Route, Router, Side, Snap, SnapOptions, Stretch};
+pub use search::Found;

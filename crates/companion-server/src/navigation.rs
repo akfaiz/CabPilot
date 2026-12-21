@@ -22,8 +22,9 @@ use std::time::SystemTime;
 use std::time::{Duration, Instant};
 
 use cabpilot_protocol::messages::{
-    Destination, DestinationSource, ForkSide, GameStatus, JobPlaces, RouteFork, RouteProgress,
-    RouteStatus, RouteStretch, RouteUpdate, StopKind, StretchKind, TelemetrySnapshot,
+    Destination, DestinationSource, ForkSide, FoundPlace, GameStatus, JobPlaces, RouteFork,
+    RouteProgress, RouteStatus, RouteStretch, RouteUpdate, StopKind, StretchKind,
+    TelemetrySnapshot,
 };
 use map_route::{
     EdgeKind, Guide, Route, RouteGraph, Router, Side, Snap, SnapOptions, simplify_keeping,
@@ -220,6 +221,10 @@ const ORIGIN_RADIUS_ANY_M: f32 = 150.0;
 const DESTINATION_RADIUS_M: f32 = 150.0;
 /// How many stops, the nearest in a straight line, the quickest is looked for among.
 const STOPS_TRIED: usize = 12;
+/// How many places a search answers with.
+const PLACES_FOUND: usize = 30;
+/// The longest name a device may give its destination, in characters.
+const LABEL_CHARS: usize = 100;
 /// The speed (m/s) from which the direction of travel says which road the truck is on.
 const HEADING_TRUSTED_MPS: f32 = 2.0;
 /// Roads this much farther than the nearest (meters) are still the road a truck
@@ -251,7 +256,7 @@ struct Active {
 
 struct State {
     /// A point a device chose; wins over the job.
-    user: Option<[f64; 2]>,
+    user: Option<([f64; 2], Option<String>)>,
     /// What the game calls the places of the job.
     names: JobNames,
     revision: u64,
@@ -343,14 +348,55 @@ impl Navigator {
         self.updates.subscribe()
     }
 
-    /// Lead to a point a device chose, instead of the job. Takes effect at the
-    /// next snapshot.
-    pub fn set_destination(&self, x: f64, z: f64) -> bool {
+    /// Lead to a point a device chose, instead of the job, called `label` if
+    /// it has a name. Takes effect at the next snapshot.
+    pub fn set_destination(&self, x: f64, z: f64, label: Option<&str>) -> bool {
         if !(x.is_finite() && z.is_finite() && x.abs() < 1e7 && z.abs() < 1e7) {
             return false;
         }
-        self.state().user = Some([x, z]);
+        // Every device shows the label: keep it short and printable.
+        let label = label
+            .map(|l| {
+                l.chars()
+                    .filter(|c| !c.is_control())
+                    .take(LABEL_CHARS)
+                    .collect::<String>()
+                    .trim()
+                    .to_owned()
+            })
+            .filter(|l| !l.is_empty());
+        self.state().user = Some(([x, z], label));
         true
+    }
+
+    /// The cities and company depots called `query`, the best first. `None`
+    /// when the map has no route data with names. This walks every place, so
+    /// call it off the async threads.
+    pub fn search_places(&self, query: &str) -> Option<Vec<FoundPlace>> {
+        let (router, here) = {
+            let state = self.state();
+            (
+                Arc::clone(state.router.as_ref()?),
+                state.truck.map(|(here, _)| here),
+            )
+        };
+        let graph = router.graph();
+        if !graph.has_names() {
+            return None;
+        }
+        let found = graph.search(query, here, PLACES_FOUND);
+        Some(
+            found
+                .into_iter()
+                .map(|p| FoundPlace {
+                    name: p.name.to_owned(),
+                    city: p.city.map(str::to_owned),
+                    x: f64::from(p.position[0]),
+                    z: f64::from(p.position[1]),
+                    distance_m: p.distance_m,
+                })
+                .collect(),
+        )
     }
 
     /// Lead to the stop of `kind` that is quickest to reach from the truck, as
@@ -368,7 +414,7 @@ impl Navigator {
         let Some(stop) = quickest_stop(&router, here, course, kind) else {
             return false;
         };
-        self.set_destination(f64::from(stop[0]), f64::from(stop[1]))
+        self.set_destination(f64::from(stop[0]), f64::from(stop[1]), None)
     }
 
     /// The game's own names for the places of the job, for the destination's
@@ -590,11 +636,11 @@ impl Navigator {
 
     /// The destination wanted now: a chosen point, else the job's.
     fn want(state: &State, job: Option<&JobPlaces>) -> Option<Want> {
-        if let Some([x, z]) = state.user {
+        if let Some(([x, z], label)) = &state.user {
             return Some(Want {
                 source: DestinationSource::User,
-                point: [x as f32, z as f32],
-                label: None,
+                point: [*x as f32, *z as f32],
+                label: label.clone(),
             });
         }
         let places = job.filter(|j| j.has_destination())?;
@@ -788,6 +834,7 @@ fn quickest_stop(
     let wanted = match kind {
         StopKind::Fuel => map_route::StopKind::Fuel,
         StopKind::Rest => map_route::StopKind::Rest,
+        StopKind::Repair => map_route::StopKind::Repair,
     };
     let distance = |p: [f32; 2]| (p[0] - here[0]).hypot(p[1] - here[1]);
     let mut stops: Vec<[f32; 2]> = router

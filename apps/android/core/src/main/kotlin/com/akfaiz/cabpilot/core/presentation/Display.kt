@@ -45,6 +45,9 @@ object Display {
     /** Whether the truck is faster than the road allows, both as shown in km/h; false when either is not known. */
     fun isOverLimit(speedKmh: Int?, limitKmh: Int?): Boolean = speedKmh != null && limitKmh != null && speedKmh > limitKmh
 
+    /** What a picked search result is called as a destination: "Stokes, Lyon", or a city's own name. */
+    fun placeLabel(name: String, city: String?): String = if (city == null) name else "$name, $city"
+
     /** What to offer a way to: fuel while the game warns, a rest within the hour of sleep or break. */
     fun stopsToOffer(lowFuel: Boolean, sleepMinutes: Int?, breakMinutes: Int?): List<StopKind> = listOfNotNull(
         StopKind.FUEL.takeIf { lowFuel },

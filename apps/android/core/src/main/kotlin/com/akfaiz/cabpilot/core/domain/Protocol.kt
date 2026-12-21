@@ -300,13 +300,41 @@ data class RouteUpdate(
 
 /** The body of `PUT /api/v1/navigation/destination`. */
 @Serializable
-data class SetDestination(val x: Double, val z: Double)
+data class SetDestination(
+    val x: Double,
+    val z: Double,
+    /** What to call the place, for one picked from a search. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val label: String? = null,
+)
 
-/** What a driver can ask to be led to: a gas station, or a place to park and sleep. */
+/** The body of `POST /api/v1/navigation/search`. */
+@Serializable
+data class PlaceSearch(val query: String)
+
+/** A city, or a company's depot, that a search found (world meters: x east, z south). */
+@Serializable
+data class FoundPlace(
+    /** The company's name, or the city's for a city. */
+    val name: String,
+    /** The city a company's depot is in; null for a city itself. */
+    val city: String? = null,
+    val x: Double,
+    val z: Double,
+    /** Straight-line meters from the truck; null when its place is unknown. */
+    val distanceM: Float? = null,
+)
+
+/** The answer to a [PlaceSearch], best first. */
+@Serializable
+data class PlaceList(val places: List<FoundPlace>)
+
+/** What a driver can ask to be led to: a gas station, a place to park and sleep, or a repair service. */
 @Serializable
 enum class StopKind {
     @SerialName("fuel") FUEL,
     @SerialName("rest") REST,
+    @SerialName("repair") REPAIR,
 }
 
 /** The body of `PUT /api/v1/navigation/destination/nearest`. */

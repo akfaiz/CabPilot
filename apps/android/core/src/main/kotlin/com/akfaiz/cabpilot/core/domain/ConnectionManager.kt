@@ -28,7 +28,10 @@ data class LiveConnection(
 /** The open connection to the PC, for the few things a device asks of it besides listening. */
 class ActiveLink internal constructor(private val api: LanApi, private val token: String) {
     /** Lead to the world point ([x] east, [z] south, meters). The PC answers with a route on the stream. */
-    suspend fun setDestination(x: Double, z: Double) = api.setDestination(token, x, z)
+    suspend fun setDestination(x: Double, z: Double, label: String? = null) = api.setDestination(token, x, z, label)
+
+    /** The cities and companies of the running map called [query], best first. */
+    suspend fun searchPlaces(query: String) = api.searchPlaces(token, query)
 
     /** Forget the chosen point; the job's destination leads again. */
     suspend fun clearDestination() = api.clearDestination(token)

@@ -348,11 +348,44 @@ impl RouteUpdate {
 }
 
 /// `PUT /api/v1/navigation/destination`: where the route should lead.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SetDestination {
     pub x: f64,
     pub z: f64,
+    /// What to call the place, for one picked from a search.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+}
+
+/// `POST /api/v1/navigation/search`: the cities and companies called `query`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PlaceSearch {
+    pub query: String,
+}
+
+/// A place a search found, in world meters (x east, z south).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FoundPlace {
+    /// The company's name, or the city's for a city.
+    pub name: String,
+    /// The city a company's depot is in; absent for a city itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub city: Option<String>,
+    pub x: f64,
+    pub z: f64,
+    /// Straight-line meters from the truck; absent when its place is unknown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub distance_m: Option<f32>,
+}
+
+/// The answer to a [`PlaceSearch`], best first.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaceList {
+    pub places: Vec<FoundPlace>,
 }
 
 /// What a driver can ask to be led to.
@@ -363,6 +396,8 @@ pub enum StopKind {
     Fuel,
     /// A place to park and sleep.
     Rest,
+    /// A service that repairs the truck.
+    Repair,
 }
 
 /// `PUT /api/v1/navigation/destination/nearest`: lead to the stop of this kind

@@ -7,6 +7,7 @@
 //! is rejected rather than half-trusted.
 
 mod city_def;
+mod company_def;
 mod country_def;
 mod error;
 mod ferry_def;
@@ -23,6 +24,7 @@ mod speed_limits;
 mod token;
 
 pub use city_def::{CityDef, parse_city_defs};
+pub use company_def::{CompanyDef, parse_company_defs};
 pub use country_def::{CountryDef, parse_country_defs};
 pub use error::MapError;
 pub use ferry_def::{FerryConnection, FerryName, parse_ferry_connection, parse_ferry_name};

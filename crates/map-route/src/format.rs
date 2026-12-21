@@ -1,29 +1,33 @@
 //! The route graph file (`<package>.cabroute`), all numbers little-endian:
 //!
 //! ```text
-//! "CABROUTE"  u32 version (3)  u32 id length, id (UTF-8)
+//! "CABROUTE"  u32 version (4)  u32 id length, id (UTF-8)
 //! u32 vertices  u32 edges  u32 shape points
 //! vertices:      f32 x, f32 z                        each
 //! edges:         u32 from, u32 to, f32 cost, f32 length, u8 kind, u8 exit   each, sorted by from
 //! shape starts:  u32 x (edges + 1)
 //! shape points:  f32 x, f32 z                        each
 //! u32 places, then each: u64 city token, u64 company token (0 for a city), f32 x, f32 z
-//! u32 stops, then each: u8 kind (0 fuel, 1 rest), f32 x, f32 z    (version 3)
+//! u32 stops, then each: u8 kind (0 fuel, 1 rest, 2 repair), f32 x, f32 z    (version 3)
+//! u32 names, then each: u8 of (0 city, 1 company), u64 token,
+//!                       u16 length, name (UTF-8)                            (version 4)
 //! ```
 //!
-//! A version 2 file is the same without the stops, and is still read.
+//! A version 2 file is the same without the stops and names, a version 3 file
+//! without the names; both are still read.
 //!
 //! The file is the service's own output, but it is read defensively: every
 //! count is checked against the bytes that are left before it is used, and
 //! every index against its table.
 
+use std::collections::BTreeMap;
 use std::fmt;
 
-use crate::graph::{Edge, EdgeKind, Place, RouteGraph, Stop, StopKind};
+use crate::graph::{Edge, EdgeKind, MAX_NAME_BYTES, Place, RouteGraph, Stop, StopKind};
 
 /// The first eight bytes of a graph file.
 pub const MAGIC: &[u8; 8] = b"CABROUTE";
-const VERSION: u32 = 3;
+const VERSION: u32 = 4;
 /// The oldest version still read.
 const OLDEST_VERSION: u32 = 2;
 const MAX_ID_BYTES: usize = 512;
@@ -143,6 +147,16 @@ impl RouteGraph {
             out.extend_from_slice(&s.position[0].to_le_bytes());
             out.extend_from_slice(&s.position[1].to_le_bytes());
         }
+        let count = self.city_names.len() + self.company_names.len();
+        out.extend_from_slice(&(count as u32).to_le_bytes());
+        for (of, names) in [(0_u8, &self.city_names), (1, &self.company_names)] {
+            for (token, name) in names {
+                out.push(of);
+                out.extend_from_slice(&token.to_le_bytes());
+                out.extend_from_slice(&(name.len() as u16).to_le_bytes());
+                out.extend_from_slice(name.as_bytes());
+            }
+        }
         out
     }
 
@@ -231,6 +245,26 @@ impl RouteGraph {
             }
             stops.push(Stop { kind, position });
         }
+        let name_count = if version >= 4 { c.u32()? as usize } else { 0 };
+        if name_count.checked_mul(11).is_none_or(|n| n > c.left()) {
+            return Err(FormatError::Truncated);
+        }
+        let (mut city_names, mut company_names) = (BTreeMap::new(), BTreeMap::new());
+        for _ in 0..name_count {
+            let names = match c.take(1)?[0] {
+                0 => &mut city_names,
+                1 => &mut company_names,
+                _ => return Err(FormatError::Corrupt("a name is of an unknown thing")),
+            };
+            let token = u64::from_le_bytes(c.take(8)?.try_into().expect("8 bytes"));
+            let len = usize::from(u16::from_le_bytes(c.take(2)?.try_into().expect("2 bytes")));
+            if len > MAX_NAME_BYTES {
+                return Err(FormatError::Corrupt("a name is too long"));
+            }
+            let name = String::from_utf8(c.take(len)?.to_vec())
+                .map_err(|_| FormatError::Corrupt("a name is not text"))?;
+            names.insert(token, name);
+        }
         Ok(RouteGraph::from_parts(
             source_map_id,
             vertices,
@@ -239,6 +273,8 @@ impl RouteGraph {
             shape_points,
             places,
             stops,
+            city_names,
+            company_names,
         ))
     }
 }

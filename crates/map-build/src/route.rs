@@ -806,10 +806,25 @@ pub fn build(
         graph.add_place(city.token, 0, [city.position[0], city.position[2]]);
         stats.places += 1;
     }
+    // What the places are called, for searching. A company without a
+    // definition keeps its id.
+    for company in &sectors.companies {
+        match library.companies.get(&company.token) {
+            Some(name) => graph.name_company(company.token, name),
+            None => graph.name_company(company.token, &scs_map::token_to_string(company.token)),
+        }
+    }
+    let cities = sectors.companies.iter().map(|c| c.city);
+    for city in cities.chain(sectors.cities.iter().map(|c| c.token)) {
+        if let Some(def) = library.cities.get(&city) {
+            graph.name_city(city, &def.name);
+        }
+    }
     for facility in facilities(library, sectors) {
         let kind = match facility.kind {
             FacilityKind::Gas => StopKind::Fuel,
             FacilityKind::Parking => StopKind::Rest,
+            FacilityKind::Service => StopKind::Repair,
             _ => continue,
         };
         graph.add_stop(kind, facility.position.map(|v| v as f32));
