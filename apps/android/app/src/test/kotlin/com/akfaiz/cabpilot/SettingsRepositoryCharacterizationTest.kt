@@ -25,10 +25,10 @@ class SettingsRepositoryCharacterizationTest {
     }
 
     @Test
-    fun it_reads_the_four_keys_from_the_preferences_file_named_settings() {
-        app.prefs("settings").edit().putString("theme", "dark").putBoolean("keep_screen_on", false).putBoolean("heading_up", false).putString("language", "id").apply()
+    fun it_reads_the_five_keys_from_the_preferences_file_named_settings() {
+        app.prefs("settings").edit().putString("theme", "dark").putBoolean("keep_screen_on", false).putBoolean("heading_up", false).putString("language", "id").putBoolean("show_secret_roads", false).apply()
         assertEquals(
-            AppSettings(ThemeMode.DARK, keepScreenOn = false, headingUp = false, language = AppLanguage.INDONESIAN),
+            AppSettings(ThemeMode.DARK, keepScreenOn = false, headingUp = false, language = AppLanguage.INDONESIAN, showSecretRoads = false),
             SettingsRepository(app).settings.value,
         )
     }
@@ -58,12 +58,15 @@ class SettingsRepositoryCharacterizationTest {
     }
 
     @Test
-    fun an_update_changes_the_flow_at_once_and_writes_all_four_keys_with_apply_not_commit() {
+    fun an_update_changes_the_flow_at_once_and_writes_all_five_keys_with_apply_not_commit() {
         val prefs = app.prefs("settings")
         val repository = SettingsRepository(app)
         repository.update { it.copy(theme = ThemeMode.LIGHT) }
         assertEquals(ThemeMode.LIGHT, repository.settings.value.theme)
-        assertEquals(mapOf("theme" to "light", "keep_screen_on" to true, "heading_up" to true, "language" to "system"), prefs.values)
+        assertEquals(
+            mapOf("theme" to "light", "keep_screen_on" to true, "heading_up" to true, "language" to "system", "show_secret_roads" to true),
+            prefs.values,
+        )
         assertEquals(1, prefs.applies)
         assertEquals(0, prefs.commits)
     }
@@ -72,9 +75,12 @@ class SettingsRepositoryCharacterizationTest {
     fun every_setting_is_written_under_its_own_key() {
         val prefs = app.prefs("settings")
         val repository = SettingsRepository(app)
-        repository.update { AppSettings(ThemeMode.DARK, keepScreenOn = false, headingUp = false, language = AppLanguage.ENGLISH) }
-        assertEquals(mapOf("theme" to "dark", "keep_screen_on" to false, "heading_up" to false, "language" to "en"), prefs.values)
-        assertEquals(AppSettings(ThemeMode.DARK, false, false, AppLanguage.ENGLISH), SettingsRepository(app).settings.value)
+        repository.update { AppSettings(ThemeMode.DARK, keepScreenOn = false, headingUp = false, language = AppLanguage.ENGLISH, showSecretRoads = false) }
+        assertEquals(
+            mapOf("theme" to "dark", "keep_screen_on" to false, "heading_up" to false, "language" to "en", "show_secret_roads" to false),
+            prefs.values,
+        )
+        assertEquals(AppSettings(ThemeMode.DARK, false, false, AppLanguage.ENGLISH, false), SettingsRepository(app).settings.value)
     }
 
     @Test
@@ -109,12 +115,16 @@ class SettingsRepositoryCharacterizationTest {
         viewModel.setKeepScreenOn(false)
         viewModel.setHeadingUp(false)
         viewModel.setLanguage(AppLanguage.INDONESIAN)
-        assertEquals(AppSettings(ThemeMode.DARK, keepScreenOn = false, headingUp = false, language = AppLanguage.INDONESIAN), viewModel.settings.value)
+        viewModel.setShowSecretRoads(false)
+        assertEquals(
+            AppSettings(ThemeMode.DARK, keepScreenOn = false, headingUp = false, language = AppLanguage.INDONESIAN, showSecretRoads = false),
+            viewModel.settings.value,
+        )
         viewModel.setKeepScreenOn(true)
         assertTrue(viewModel.settings.value.keepScreenOn)
         assertFalse(viewModel.settings.value.headingUp)
         assertEquals(
-            mapOf("theme" to "dark", "keep_screen_on" to true, "heading_up" to false, "language" to "id"),
+            mapOf("theme" to "dark", "keep_screen_on" to true, "heading_up" to false, "language" to "id", "show_secret_roads" to false),
             app.prefs("settings").values,
         )
     }

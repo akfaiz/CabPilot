@@ -55,6 +55,7 @@ fun SettingsScreen(
     onTheme: (ThemeMode) -> Unit,
     onKeepScreenOn: (Boolean) -> Unit,
     onHeadingUp: (Boolean) -> Unit,
+    onShowSecretRoads: (Boolean) -> Unit,
     onLanguage: (AppLanguage) -> Unit,
     onForget: () -> Unit,
     onBack: () -> Unit,
@@ -89,6 +90,7 @@ fun SettingsScreen(
                 Heading(R.string.settings_display)
                 SwitchRow(R.string.settings_keep_awake, R.string.settings_keep_awake_note, settings.keepScreenOn, onKeepScreenOn)
                 SwitchRow(R.string.settings_heading_up, R.string.settings_heading_up_note, settings.headingUp, onHeadingUp)
+                SwitchRow(R.string.settings_secret_roads, R.string.settings_secret_roads_note, settings.showSecretRoads, onShowSecretRoads)
                 if (paired != null) {
                     HorizontalDivider()
                     Heading(R.string.settings_pc_heading)

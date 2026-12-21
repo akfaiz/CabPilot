@@ -37,4 +37,6 @@ data class AppSettings(
     /** While following the truck the map turns with it, as a navigation app does. */
     val headingUp: Boolean = true,
     val language: AppLanguage = AppLanguage.SYSTEM,
+    /** The dashed secret roads (roads the game keeps off its normal map view) are drawn on the map. */
+    val showSecretRoads: Boolean = true,
 )

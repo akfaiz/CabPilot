@@ -79,7 +79,7 @@ Rendering uses MapLibre Native inside an `AndroidView`, with the MapLibre lifecy
 
 The APK bundles Noto Sans Bold glyphs for ranges 0–1279, 7680–7935 and 8192–8447. The style has no sprite; map artwork comes from the package.
 
-Layers in the style, bottom to top: background, contours (fill, up to zoom 11), coast, prefab areas (light, dark, green, other), building footprints, routes (ferry and train lines), hidden roads (from zoom 12), road casings (local, junction, main, motorway, from zoom 11), roads in the same four classes, secret roads (the same four classes, dashed), 3D buildings (fill-extrusion, from zoom 13), points of interest, company logos, place names for POIs (from zoom 12), route names (from zoom 8), country names (up to zoom 9), city names.
+Layers in the style, bottom to top: background, contours (fill, up to zoom 11), coast, prefab areas (light, dark, green, other), building footprints, routes (ferry and train lines), hidden roads (from zoom 12; only in a package built before layer schema revision 17), road casings (local, junction, main, motorway, from zoom 11), roads in the same four classes, secret roads (the same four classes, dashed), 3D buildings (fill-extrusion, from zoom 13), points of interest, company logos, place names for POIs (from zoom 12), route names (from zoom 8), country names (up to zoom 9), city names.
 
 Added by the app on top of the style:
 
@@ -139,6 +139,7 @@ Stored in a private SharedPreferences file `settings`.
 | Theme | System | System, Light, Dark; Material 3 schemes from the brand palette (Cab Navy, Navigation Teal, Ice White, Ink, Muted Slate, Dark Teal) |
 | Keep screen on | On | applies while paired |
 | Heading-up map | On | the map's starting orientation |
+| Show secret roads | On | the dashed `secret-roads-*` layers; the switch changes their visibility at once, without loading the style again |
 
 The screen also has a "Forget this PC" action (confirm dialog; clears the credential and resets the maps view model, saved maps stay) and the app version.
 

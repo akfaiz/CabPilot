@@ -201,6 +201,8 @@
     <string name="settings_keep_awake_note">Layar tetap menyala selama CabPilot terbuka, jadi peta tidak pernah gelap di dasbor.</string>
     <string name="settings_heading_up">Putar peta mengikuti truk</string>
     <string name="settings_heading_up_note">Saat mengikuti truk. Jika mati, utara tetap di atas.</string>
+    <string name="settings_secret_roads">Tampilkan jalan rahasia</string>
+    <string name="settings_secret_roads_note">Jalan yang tidak ditampilkan game di peta biasanya, digambar putus-putus. Jika mati, jalan itu disembunyikan.</string>
     <string name="settings_pc_heading">PC yang dipasangkan</string>
     <string name="settings_forget">Lupakan PC ini</string>
     <string name="settings_forget_note">Perangkat ini berhenti menampilkan truk Anda sampai dipasangkan lagi.</string>

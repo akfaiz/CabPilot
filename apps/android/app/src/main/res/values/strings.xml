@@ -223,6 +223,8 @@
     <string name="settings_keep_awake_note">The screen stays on while CabPilot is open, so the map never goes dark on the dash.</string>
     <string name="settings_heading_up">Turn the map with the truck</string>
     <string name="settings_heading_up_note">While following the truck. Off keeps north at the top.</string>
+    <string name="settings_secret_roads">Show secret roads</string>
+    <string name="settings_secret_roads_note">Roads the game keeps off its normal map view, drawn dashed. Off hides them.</string>
     <string name="settings_pc_heading">Paired PC</string>
     <string name="settings_forget">Forget this PC</string>
     <string name="settings_forget_note">This device stops showing your truck until you pair it again.</string>

@@ -79,6 +79,7 @@ fun MapScreen(
     pkg: VectorPackage,
     live: LiveState,
     headingUpByDefault: Boolean,
+    showSecretRoads: Boolean,
     onMaps: () -> Unit,
     onSettings: () -> Unit,
     onSetDestination: (x: Double, z: Double, label: String?) -> Unit,
@@ -147,6 +148,7 @@ fun MapScreen(
             modifier = Modifier.fillMaxSize(),
             route = route,
             onBearingChange = { bearing = it },
+            showSecretRoads = showSecretRoads,
             followZoom = Display.followZoom(speedKmh, turn?.distanceToManeuverM),
             onLongPress = { lon, lat ->
                 // Only on the map the game runs, and only while the PC is there to answer.

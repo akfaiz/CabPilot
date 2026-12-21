@@ -22,6 +22,9 @@ object VectorStyle {
     const val SOURCE = "map"
     const val PLACEHOLDER = "{{TILES_URL}}"
 
+    /** Every style layer that draws secret roads has an id with this start; the setting shows or hides them by it. */
+    const val SECRET_ROAD_LAYER_PREFIX = "secret-roads-"
+
     /** The one glyph location a style may name: font ranges bundled in the APK (OFL, `assets/glyphs`). */
     const val GLYPHS = "asset://glyphs/{fontstack}/{range}.pbf"
 

@@ -49,6 +49,7 @@ import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.LineLayer
+import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
@@ -138,6 +139,8 @@ fun VectorMapView(
     onBearingChange: (Float) -> Unit = {},
     /** How close the camera follows ([Display.followZoom]); a finger that changes the zoom ends following. */
     followZoom: Double = Display.STREET_ZOOM,
+    /** Whether the dashed secret roads are drawn; changing it takes effect at once, without loading the style again. */
+    showSecretRoads: Boolean = true,
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -298,6 +301,19 @@ fun VectorMapView(
             }
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { currentProblem(e.message?.let(UiText::Raw) ?: uiText(R.string.map_cannot_style)) }
+    }
+
+    // Secret roads are shown or hidden by their layers' visibility: on each new style (it comes from the template) and
+    // whenever the setting changes.
+    LaunchedEffect(map, styleVersion, showSecretRoads) {
+        val ready = map ?: return@LaunchedEffect
+        if (styleVersion == 0) return@LaunchedEffect
+        val visibility = PropertyFactory.visibility(if (showSecretRoads) Property.VISIBLE else Property.NONE)
+        ready.getStyle { style ->
+            for (layer in style.layers) {
+                if (layer.id.startsWith(VectorStyle.SECRET_ROAD_LAYER_PREFIX)) layer.setProperties(visibility)
+            }
+        }
     }
 
     // The route and where it ends. Nothing is drawn when the PC has none, or none for this map.

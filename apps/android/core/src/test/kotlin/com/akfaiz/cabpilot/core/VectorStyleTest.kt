@@ -93,6 +93,24 @@ class VectorStyleTest {
         }
     }
 
+    /** The setting shows or hides secret roads by layer id, so the layers that draw them must be exactly the prefixed ones. */
+    @Test
+    fun the_layers_that_draw_secret_roads_are_exactly_the_ones_the_setting_switches() {
+        for (name in listOf("light", "dark")) {
+            val built = Json.parseToJsonElement(VectorStyle.build(template(name), path)).jsonObject
+            val layers = built.getValue("layers").jsonArray.map { it.jsonObject }
+            val ids = { of: List<kotlinx.serialization.json.JsonObject> -> of.map { it.getValue("id").jsonPrimitive.content } }
+            // A layer for secret roads asks for the attribute; every other road layer asks for its absence (`!`).
+            val drawing = layers.filter { layer ->
+                val filter = layer["filter"]?.toString() ?: ""
+                layer["source-layer"]?.jsonPrimitive?.content == "roads" && "\"secret\"" in filter && "\"!\"" !in filter
+            }
+            val switched = layers.filter { it.getValue("id").jsonPrimitive.content.startsWith(VectorStyle.SECRET_ROAD_LAYER_PREFIX) }
+            assertEquals(4, drawing.size, "$name: one per road class")
+            assertEquals(ids(drawing), ids(switched), name)
+        }
+    }
+
     private fun base(extra: String = "", source: String = """{"type":"vector","url":"{{TILES_URL}}"}""", layer: String = """{"id":"b","type":"background"}""") =
         """{"version":8,$extra"sources":{"map":$source},"layers":[$layer]}"""
 

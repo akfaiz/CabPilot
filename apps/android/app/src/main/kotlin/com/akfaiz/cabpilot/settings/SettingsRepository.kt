@@ -22,6 +22,7 @@ class SettingsRepository(context: Context) {
             keepScreenOn = prefs.getBoolean(KEEP_SCREEN_ON, defaults.keepScreenOn),
             headingUp = prefs.getBoolean(HEADING_UP, defaults.headingUp),
             language = AppLanguage.fromKey(prefs.getString(LANGUAGE, null)),
+            showSecretRoads = prefs.getBoolean(SHOW_SECRET_ROADS, defaults.showSecretRoads),
         )
     }
 
@@ -33,6 +34,7 @@ class SettingsRepository(context: Context) {
             putBoolean(KEEP_SCREEN_ON, next.keepScreenOn)
             putBoolean(HEADING_UP, next.headingUp)
             putString(LANGUAGE, next.language.key)
+            putBoolean(SHOW_SECRET_ROADS, next.showSecretRoads)
         }
     }
 
@@ -42,6 +44,7 @@ class SettingsRepository(context: Context) {
         private const val KEEP_SCREEN_ON = "keep_screen_on"
         private const val HEADING_UP = "heading_up"
         private const val LANGUAGE = "language"
+        private const val SHOW_SECRET_ROADS = "show_secret_roads"
 
         /** The chosen language, read straight from the file: the window needs it before any view model exists. */
         fun storedLanguage(context: Context): AppLanguage =

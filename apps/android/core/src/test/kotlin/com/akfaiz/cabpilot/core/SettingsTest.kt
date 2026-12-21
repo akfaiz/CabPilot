@@ -34,4 +34,9 @@ class SettingsTest {
         assertTrue(settings.keepScreenOn)
         assertTrue(settings.headingUp)
     }
+
+    @Test
+    fun secret_roads_are_shown_until_the_driver_hides_them() {
+        assertTrue(AppSettings().showSecretRoads)
+    }
 }

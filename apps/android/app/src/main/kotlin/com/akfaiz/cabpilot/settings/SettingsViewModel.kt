@@ -13,4 +13,5 @@ class SettingsViewModel(private val repository: SettingsRepository) : ViewModel(
     fun setKeepScreenOn(on: Boolean) = repository.update { it.copy(keepScreenOn = on) }
     fun setHeadingUp(on: Boolean) = repository.update { it.copy(headingUp = on) }
     fun setLanguage(language: AppLanguage) = repository.update { it.copy(language = language) }
+    fun setShowSecretRoads(on: Boolean) = repository.update { it.copy(showSecretRoads = on) }
 }
