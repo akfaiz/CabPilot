@@ -184,13 +184,13 @@ async fn map_card_starts_a_build_and_offers_cancel_while_it_runs(cx: &mut TestAp
         window.render_frame(cx);
         assert!(
             window
-                .find("profile-detail")
+                .find("profile-detail-0")
                 .label()
                 .unwrap()
                 .contains("No map built yet")
         );
-        assert!(window.find("build-map").visible());
-        window.click("build-map", cx);
+        assert!(window.find("build-map-0").visible());
+        window.click("build-map-0", cx);
     })
     .unwrap();
     assert_eq!(*api.calls.lock().unwrap(), ["start"]);
@@ -218,7 +218,13 @@ async fn map_card_starts_a_build_and_offers_cancel_while_it_runs(cx: &mut TestAp
 
     cx.update(|cx| {
         overview.update(cx, |view, cx| {
-            view.set_status(map_status(MapBuildState::Canceled), cx)
+            view.set_status(
+                AdminStatus {
+                    map_build: MapBuildState::Canceled,
+                    ..one_profile()
+                },
+                cx,
+            )
         });
     });
     cx.update_window(handle, |_, window, cx| {
@@ -228,7 +234,7 @@ async fn map_card_starts_a_build_and_offers_cancel_while_it_runs(cx: &mut TestAp
             Some("Map build canceled")
         );
         assert!(
-            window.find("build-map").visible(),
+            window.find("build-map-0").visible(),
             "a canceled build can be started again"
         );
     })
@@ -242,7 +248,7 @@ async fn a_refused_build_says_why(cx: &mut TestAppContext) {
     let (handle, _) = open_maps_with(cx, one_profile(), Some(api.clone())).await;
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
-        window.click("build-map", cx);
+        window.click("build-map-0", cx);
     })
     .unwrap();
     cx.update_window(handle, |_, window, cx| {
@@ -411,10 +417,6 @@ async fn a_map_is_deleted_only_after_the_second_click(cx: &mut TestAppContext) {
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
         assert_eq!(
-            window.find("map-build-status").label(),
-            Some("2 maps ready for your tablet")
-        );
-        assert_eq!(
             window.find("map-row-1").label(),
             Some("ETS2 usa for Ahmad, 13.8 MB")
         );
@@ -447,6 +449,7 @@ fn profile(
         mods: (!mods.is_empty()).then(|| companion_service::ProfileMods {
             module: Some("europe".into()),
             mod_count: mods.len(),
+            promods: false,
             mods: mods.iter().map(|m| (*m).to_owned()).collect(),
         }),
         blocked: mods.is_empty().then(|| companion_service::MapBuildProblem {
@@ -463,7 +466,7 @@ fn profile(
 }
 
 #[gpui_kit::test]
-async fn a_map_is_built_for_the_profile_that_is_chosen(cx: &mut TestAppContext) {
+async fn each_profile_builds_its_own_map(cx: &mut TestAppContext) {
     let status = AdminStatus {
         map_profiles: vec![
             profile(
@@ -483,20 +486,15 @@ async fn a_map_is_built_for_the_profile_that_is_chosen(cx: &mut TestAppContext) 
 
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
-        // The profile in the game is chosen to begin with.
         assert_eq!(
-            window.find("profile-detail").label(),
+            window.find("profile-detail-0").label(),
             Some("In the game now · 2 mods · europe · Map is up to date")
         );
-        assert!(window.find("build-map").visible());
-        window.press("tab", cx);
-        window.press("right", cx);
-        window.render_frame(cx);
         assert_eq!(
-            window.find("profile-detail").label(),
+            window.find("profile-detail-1").label(),
             Some("1 mod · europe · No map built yet")
         );
-        window.click("build-map", cx);
+        window.click("build-map-1", cx);
     })
     .unwrap();
     assert_eq!(*api.calls.lock().unwrap(), ["start"]);
@@ -504,13 +502,12 @@ async fn a_map_is_built_for_the_profile_that_is_chosen(cx: &mut TestAppContext) 
 
     // A profile whose file cannot be read cannot be built, and says what to do.
     cx.update_window(handle, |_, window, cx| {
-        window.click("profile-2", cx);
         window.render_frame(cx);
         assert_eq!(
-            window.find("profile-detail").label(),
+            window.find("profile-detail-2").label(),
             Some("No map built yet")
         );
-        window.click("build-map", cx);
+        window.click("build-map-2", cx);
     })
     .unwrap();
     assert_eq!(
@@ -518,6 +515,46 @@ async fn a_map_is_built_for_the_profile_that_is_chosen(cx: &mut TestAppContext) 
         ["start"],
         "a profile that cannot be mapped starts no build"
     );
+}
+
+#[gpui_kit::test]
+async fn another_profiles_map_does_not_offer_to_build_again(cx: &mut TestAppContext) {
+    let status = AdminStatus {
+        map_profiles: vec![
+            profile("41686D6164", "Ahmad", false, &["a"], Some(true)),
+            profile("4661697A", "Faiz", false, &["b"], None),
+        ],
+        map_packages: vec![PublishedMap {
+            id: "blake3:x".into(),
+            game: Some("ets2".into()),
+            module: Some("europe".into()),
+            size_bytes: 13_800_000,
+            built_ms: 0,
+            profile: companion_service::ProfileRef {
+                id: "41686D6164".into(),
+                name: "Ahmad".into(),
+            },
+            source_map_id: "blake3:source".into(),
+        }],
+        ..AdminStatus::default()
+    };
+    let (handle, _) = open_maps(cx, status).await;
+
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        assert_eq!(
+            window.find("build-map-0").label(),
+            Some("Build again for Ahmad")
+        );
+        assert_eq!(
+            window.find("build-map-1").label(),
+            Some("Build map for Faiz")
+        );
+        // Ahmad's map is listed with Ahmad, not apart as another map.
+        assert!(window.find("map-row-0").visible());
+        assert!(window.try_find_by_label("Other maps").is_none());
+    })
+    .unwrap();
 }
 
 #[gpui_kit::test]
@@ -532,7 +569,7 @@ async fn without_profiles_there_is_nothing_to_build_and_it_says_so(cx: &mut Test
                 .label()
                 .is_some_and(|l| l.contains("No game profile found"))
         );
-        window.click("build-map", cx);
+        assert!(window.try_find_by_label("Build map").is_none());
     })
     .unwrap();
     assert!(api.calls.lock().unwrap().is_empty());

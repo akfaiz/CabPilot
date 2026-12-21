@@ -76,14 +76,13 @@ QR drawing: dark modules are painted as quads inside one canvas element, at leas
 
 ### Maps
 
-The card follows the build state: idle, running (starting, reading, tiling, publishing), succeeded, failed, canceled.
+From top to bottom: the build's status (only once a build has been started), one block per game profile, then "Other maps".
 
-- Profile picker: a radio group with one button per game profile found on the PC. The default is the first profile listed (the verified live profile is listed first when available). Disabled while a build runs.
-- Profile detail line: "In the game now" when applicable, mod count, module, and whether the PC's map is up to date, out of date or missing. A blocked profile shows why and what to do, and its Build button is disabled.
-- Button: Build map, Build again, or Try again, for the chosen profile. Cancel replaces it while running.
-- Progress bar with percentage while running; its accessible name is the step and the percentage.
-- Result: tiles, size, mods, replaced packages, warnings and the profile, or what failed and how to recover.
-- Maps list (hidden while a build runs): each entry reads "<GAME> module for <profile>, X.X MB, built N ago" with Preview and Delete. Delete asks "Delete it" or "Keep". Delete is refused while a build runs.
+- Build status: the step while running (starting, reading, tiling, publishing) with a progress bar and Cancel; the progress bar's accessible name is the step and the percentage. Afterwards the result (tiles, size, mods, replaced packages, warnings and the profile), what failed and how to recover, or canceled.
+- Profile block: one per game profile found on the PC (the verified live profile first when available). It has the name, a detail line ("In the game now" when applicable, mod count, module ("with ProMods" when a ProMods map package is among the mods, judged by its file name), and whether the PC's map is up to date, out of date or missing), its Build button and its own maps.
+- Build button: Build map, Build again when this profile has a map, or Try again after its build failed. It is primary only for a profile without a current map that is being played or is the only one. All Build buttons are disabled while a build runs. A blocked profile shows why and what to do, and its button is disabled.
+- Map lines: "<GAME> module, X.X MB, built N ago" with Preview and Delete. Delete asks "Delete it" or "Keep". Both are disabled while a build runs.
+- Other maps: maps whose profile is not found on the PC; each line also names the profile.
 - The preview closes automatically when its map is deleted or replaced or when a build starts, because an open file cannot be deleted on Windows.
 
 ### Settings

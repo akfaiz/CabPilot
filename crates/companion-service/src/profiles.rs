@@ -26,6 +26,9 @@ pub struct ProfileMods {
     /// The map module the profile plays on.
     pub module: Option<String>,
     pub mod_count: usize,
+    /// A ProMods map is among the mods. It keeps the base game's module name,
+    /// so the module alone does not tell the two apart.
+    pub promods: bool,
     /// The active mods in the profile's order, by display name (the first few
     /// dozen when there are very many).
     pub mods: Vec<String>,
@@ -249,10 +252,19 @@ fn read_profile(found: &FoundProfile) -> Result<(&Path, ProfileFile), MapBuildPr
     Ok((file, read))
 }
 
+/// Whether the mod with this token is a ProMods package that carries map data,
+/// such as `promods-eu-map-v285` or `promods-me-defmap-v285`. Judged by the file
+/// name ProMods ships; used for wording only, never for what gets mounted.
+fn is_promods_map(token: &str) -> bool {
+    let token = token.to_ascii_lowercase();
+    token.starts_with("promods-") && (token.contains("-map-") || token.contains("-defmap-"))
+}
+
 fn profile_mods(file: &ProfileFile) -> ProfileMods {
     ProfileMods {
         module: file.map_module.clone(),
         mod_count: file.active_mods.len(),
+        promods: file.active_mods.iter().any(|m| is_promods_map(&m.name)),
         mods: file
             .active_mods
             .iter()
@@ -307,4 +319,19 @@ fn steam_cloud_roots(game_dir: Option<&Path>) -> Vec<PathBuf> {
         .flat_map(crate::paths::steam_libraries)
         .flat_map(|steam| cloud_roots_in(&steam))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_promods_packages_with_map_data_mean_a_promods_map() {
+        for token in ["promods-eu-map-v285", "promods-me-defmap-v285"] {
+            assert!(is_promods_map(token), "{token}");
+        }
+        for token in ["promods-eu-media-v285", "cnx-pm-eu-v285-v105", "rus-map-v2"] {
+            assert!(!is_promods_map(token), "{token}");
+        }
+    }
 }

@@ -1,34 +1,33 @@
 //! Maps page: build the map of a game profile for the tablet, watch the build, and delete maps.
 //!
-//! Primary task: get a current map onto the tablet. The page shows the profiles a map can be built for, the build's
-//! progress while it runs, and the maps on offer.
+//! Primary task: get a current map onto the tablet. Each game profile has one block with its state, its Build button
+//! and its own maps, so nothing on screen has to be matched to a choice made elsewhere. The build's progress and
+//! result are above the profiles. Maps whose profile is no longer found are listed last.
 
 use std::sync::Arc;
 
-use companion_service::{AdminApi, AdminStatus, MapBuildState, ProfileStatus};
+use companion_service::{AdminApi, AdminStatus, MapBuildState, ProfileStatus, PublishedMap};
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, IconName,
     button::{Button, ButtonVariants as _},
     h_flex,
     progress::Progress,
-    radio::Radio,
     v_flex,
 };
 use gpui_kit::prelude::*;
-use gpui_kit::{
-    Axis, Entity, Role, SharedString, TestSupportExt as _, Window, base::RadioGroup, div, px,
-};
+use gpui_kit::{Entity, Role, ScrollHandle, SharedString, TestSupportExt as _, Window, div, px};
 
-use crate::i18n::{self};
+use crate::i18n::{self, Catalog};
 use crate::ui::server_problem::server_problem;
-use crate::ui::theme::{CARD_PADDING, CARD_RADIUS, PAGE_PADDING, TITLE_SIZE};
+use crate::ui::theme::{CARD_PADDING, CARD_RADIUS, CONTENT_WIDTH, PAGE_PADDING, TITLE_SIZE};
 
 mod preview;
 mod text;
 pub use preview::MapPreview;
-use text::{
-    can_build, map_build_text, on_offer_text, package_line, profile_blocked, profile_detail,
-};
+use text::{can_build, map_build_text, package_line, profile_blocked, profile_detail};
+
+/// Where the preview panel is among the page's children, to scroll to it.
+const PREVIEW_CHILD: usize = 2;
 
 pub struct Maps {
     status: AdminStatus,
@@ -38,9 +37,10 @@ pub struct Maps {
     map_error: Option<SharedString>,
     /// The map the administrator is being asked to confirm deleting.
     confirm_delete: Option<String>,
-    /// The profile the administrator picked to build a map for (its id). Until
-    /// one is picked, or if it is gone, the profile in the game is meant.
-    chosen_profile: Option<String>,
+    /// The profile whose build was last started here (its id), so its block can
+    /// show that it is building, or offer to try again.
+    building: Option<String>,
+    scroll: ScrollHandle,
     /// The map being looked at, if the administrator opened a preview.
     preview: Option<OpenPreview>,
 }
@@ -69,7 +69,8 @@ impl Maps {
             api: None,
             map_error: None,
             confirm_delete: None,
-            chosen_profile: None,
+            building: None,
+            scroll: ScrollHandle::new(),
             preview: None,
         }
     }
@@ -121,6 +122,8 @@ impl Maps {
         let focus = view.read(cx).focus_handle();
         window.focus(&focus, cx);
         self.preview = Some(OpenPreview { id, profile, view });
+        // The panel is below the list: bring it into view.
+        self.scroll.scroll_to_top_of_item(PREVIEW_CHILD);
         cx.notify();
     }
 
@@ -129,31 +132,17 @@ impl Maps {
         cx.notify();
     }
 
-    /// The profile a build is for: the one picked, else the one in the game,
-    /// else the first the service lists (those CabPilot knows come first).
-    fn selected_profile(&self) -> Option<&ProfileStatus> {
-        let profiles = &self.status.map_profiles;
-        self.chosen_profile
-            .as_deref()
-            .and_then(|id| profiles.iter().find(|p| p.id == id))
-            .or_else(|| profiles.first())
-    }
-
-    fn choose_profile(&mut self, id: String, cx: &mut Context<Self>) {
-        self.chosen_profile = Some(id);
-        self.map_error = None;
-        cx.notify();
-    }
-
-    fn start_map_build(&mut self, cx: &mut Context<Self>) {
-        let Some(profile) = self.selected_profile().map(|p| p.id.clone()) else {
+    fn start_map_build(&mut self, profile: String, cx: &mut Context<Self>) {
+        let Some(api) = &self.api else {
             return;
         };
-        self.map_error = self
-            .api
-            .as_ref()
-            .and_then(|api| api.start_map_build(profile).err())
-            .map(|error| error.message().to_owned().into());
+        match api.start_map_build(profile.clone()) {
+            Ok(()) => {
+                self.building = Some(profile);
+                self.map_error = None;
+            }
+            Err(error) => self.map_error = Some(error.message().to_owned().into()),
+        }
         cx.notify();
     }
 
@@ -183,50 +172,17 @@ impl Maps {
         cx.notify();
     }
 
-    fn map_card(&self, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
-        let t = i18n::t(cx);
-        if let Some(problem) = &self.status.startup_problem {
-            return server_problem("maps-startup-problem", problem, cx).into_any_element();
+    /// What the build is doing or how it ended. Nothing while no build has run.
+    fn build_status(&self, cx: &mut Context<Self>) -> Option<gpui_kit::AnyElement> {
+        if matches!(self.status.map_build, MapBuildState::Idle) {
+            return None;
         }
-        let on_offer = matches!(self.status.map_build, MapBuildState::Idle)
-            && !self.status.map_packages.is_empty();
-        let (headline, detail) = if on_offer {
-            on_offer_text(&self.status.map_packages, t)
-        } else {
-            map_build_text(&self.status.map_build, t)
-        };
+        let t = i18n::t(cx);
+        let (headline, detail) = map_build_text(&self.status.map_build, t);
         let running = self.status.map_build.is_running();
-        let profile = self.selected_profile();
-        let show_build_status = !matches!(self.status.map_build, MapBuildState::Idle) || on_offer;
-        let buildable = profile.is_some_and(can_build);
-        let button = if running {
-            Button::new("cancel-map-build")
-                .outline()
-                .label(t.cancel)
-                .on_click(cx.listener(|this, _, _, cx| this.cancel_map_build(cx)))
-        } else {
-            let again = on_offer || matches!(self.status.map_build, MapBuildState::Succeeded(_));
-            let label: SharedString = match (&self.status.map_build, profile) {
-                (MapBuildState::Failed(_), _) => t.try_again.into(),
-                (_, Some(p)) if again || p.map.is_some() => (t.build_again_for)(&p.name).into(),
-                (_, Some(p)) => (t.build_map_for)(&p.name).into(),
-                (_, None) => t.build_map.into(),
-            };
-            Button::new("build-map")
-                .primary()
-                .label(label)
-                .icon(IconName::Play)
-                .disabled(!buildable)
-                .on_click(cx.listener(|this, _, _, cx| this.start_map_build(cx)))
-        };
-        v_flex()
-            .gap_3()
-            .p(px(CARD_PADDING))
-            .border_1()
-            .border_color(cx.theme().border)
-            .rounded(px(CARD_RADIUS))
-            .when(show_build_status, |card| {
-                card.child(
+        Some(
+            card(cx)
+                .child(
                     v_flex()
                         .id("map-build-status")
                         .role(Role::Status)
@@ -236,46 +192,22 @@ impl Maps {
                         .child(
                             div()
                                 .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                                .child(headline),
+                                .child(headline.clone()),
                         )
                         .child(div().text_color(cx.theme().muted_foreground).child(detail)),
                 )
-            })
-            .when(running, |card| {
-                card.child(self.progress_bar(&headline_for_bar(&self.status, t), cx))
-            })
-            .when(!self.status.map_profiles.is_empty(), |card| {
-                card.child(self.profile_picker(running, cx))
-            })
-            .when(self.status.map_profiles.is_empty(), |card| {
-                card.child(
-                    v_flex()
-                        .id("no-profiles")
-                        .role(Role::Status)
-                        .test_support()
-                        .aria_label(t.profiles_none)
-                        .text_color(cx.theme().muted_foreground)
-                        .gap_1()
-                        .child(div().child(t.profiles_none))
-                        .child(div().child(t.game_user_dir_help)),
-                )
-            })
-            .when_some(self.map_error.clone(), |card, error| {
-                card.child(
-                    div()
-                        .id("map-build-error")
-                        .role(Role::Alert)
-                        .test_support()
-                        .aria_label(error.clone())
-                        .text_color(cx.theme().danger)
-                        .child(error),
-                )
-            })
-            .when(!running && !self.status.map_packages.is_empty(), |card| {
-                card.child(self.map_rows(cx))
-            })
-            .child(h_flex().gap_3().child(button))
-            .into_any_element()
+                .when(running, |card| {
+                    card.child(self.progress_bar(&headline, cx)).child(
+                        h_flex().child(
+                            Button::new("cancel-map-build")
+                                .outline()
+                                .label(t.cancel)
+                                .on_click(cx.listener(|this, _, _, cx| this.cancel_map_build(cx))),
+                        ),
+                    )
+                })
+                .into_any_element(),
+        )
     }
 
     /// How far the running build is: a bar and the percentage beside it.
@@ -306,143 +238,244 @@ impl Maps {
             .into_any_element()
     }
 
-    /// The profiles a map can be built for, as a choice, and what is known of
-    /// the one chosen: where it is, its mods and whether its map is current.
-    fn profile_picker(&self, running: bool, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
+    /// The button that builds, or builds again, the map of one profile.
+    fn build_button(&self, i: usize, profile: &ProfileStatus, cx: &mut Context<Self>) -> Button {
         let t = i18n::t(cx);
-        let chosen = self.selected_profile().map(|p| p.id.clone());
-        let radios = self
+        let running = self.status.map_build.is_running();
+        let started_here = self.building.as_deref() == Some(profile.id.as_str());
+        let BuildLabel { shown, spoken } =
+            build_label(&self.status.map_build, profile, started_here, t);
+        // At most one button stands out: the one for the profile being played,
+        // or for the only profile, while it has no current map.
+        let wanted = can_build(profile)
+            && !profile.map.as_ref().is_some_and(|map| map.up_to_date)
+            && (profile.active || self.status.map_profiles.len() == 1);
+        let id = profile.id.clone();
+        let button = Button::new(SharedString::from(format!("build-map-{i}")))
+            .label(shown)
+            .accessibility_label(spoken)
+            .icon(IconName::Play)
+            .loading(running && started_here)
+            .disabled(running || !can_build(profile))
+            .on_click(cx.listener(move |this, _, _, cx| this.start_map_build(id.clone(), cx)));
+        if wanted {
+            button.primary()
+        } else {
+            button.outline()
+        }
+    }
+
+    /// One game profile: what is known of it, its Build button and its maps.
+    fn profile_card(
+        &self,
+        i: usize,
+        profile: &ProfileStatus,
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::AnyElement {
+        let t = i18n::t(cx);
+        let line = profile_detail(profile, t);
+        let hint = profile_blocked(profile);
+        let button = self.build_button(i, profile, cx);
+        let maps = self.map_rows(|map| map.profile.id == profile.id, false, cx);
+        card(cx)
+            .child(
+                h_flex()
+                    .flex_wrap()
+                    .gap_3()
+                    .items_start()
+                    .justify_between()
+                    .child(
+                        v_flex()
+                            .id(SharedString::from(format!("profile-detail-{i}")))
+                            .role(Role::Status)
+                            .test_support()
+                            .aria_label(line.clone())
+                            .flex_1()
+                            .min_w(gpui_kit::rems(12.0))
+                            .gap_1()
+                            .child(
+                                div()
+                                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                    .child(SharedString::from(profile.name.clone())),
+                            )
+                            .child(div().text_color(cx.theme().muted_foreground).child(line))
+                            .children(hint.map(|hint| div().child(hint))),
+                    )
+                    .child(div().flex_none().child(button)),
+            )
+            .when(!maps.is_empty(), |card| {
+                card.child(
+                    v_flex()
+                        .gap_2()
+                        .pt_3()
+                        .border_t_1()
+                        .border_color(cx.theme().border)
+                        .children(maps),
+                )
+            })
+            .into_any_element()
+    }
+
+    /// The maps `wanted` picks, newest first, each with Preview and a Delete
+    /// that asks once more. `name_profile` says whose map each is, for a list
+    /// that is not already under its profile.
+    fn map_rows(
+        &self,
+        wanted: impl Fn(&PublishedMap) -> bool,
+        name_profile: bool,
+        cx: &mut Context<Self>,
+    ) -> Vec<gpui_kit::AnyElement> {
+        let now = now_ms();
+        let t = i18n::t(cx);
+        // A build replaces map files, and a file in use cannot be deleted.
+        let running = self.status.map_build.is_running();
+        self.status
+            .map_packages
+            .iter()
+            .enumerate()
+            .filter(|(_, package)| wanted(package))
+            .map(|(i, package)| {
+                let line = package_line(package, now, true, t);
+                let shown = package_line(package, now, name_profile, t);
+                let id = package.id.clone();
+                let asking = self.confirm_delete.as_deref() == Some(package.id.as_str());
+                let actions = if asking {
+                    let id = id.clone();
+                    h_flex()
+                        .gap_2()
+                        .child(
+                            Button::new(SharedString::from(format!("confirm-delete-map-{i}")))
+                                .danger()
+                                .label(t.delete_it)
+                                .disabled(running)
+                                .on_click(
+                                    cx.listener(move |this, _, _, cx| this.delete_map(&id, cx)),
+                                ),
+                        )
+                        .child(
+                            Button::new(SharedString::from(format!("keep-map-{i}")))
+                                .outline()
+                                .label(t.keep)
+                                .on_click(
+                                    cx.listener(|this, _, _, cx| this.ask_to_delete(None, cx)),
+                                ),
+                        )
+                } else {
+                    let preview_id = id.clone();
+                    let previewing = self
+                        .preview
+                        .as_ref()
+                        .is_some_and(|open| open.id == package.id);
+                    h_flex()
+                        .gap_2()
+                        .child(
+                            Button::new(SharedString::from(format!("preview-map-{}", package.id)))
+                                .outline()
+                                .label(t.preview)
+                                .disabled(previewing || running)
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    this.open_preview(preview_id.clone(), window, cx);
+                                })),
+                        )
+                        .child(
+                            Button::new(SharedString::from(format!("delete-map-{i}")))
+                                .ghost()
+                                .label(t.delete)
+                                .disabled(running)
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.ask_to_delete(Some(id.clone()), cx);
+                                })),
+                        )
+                };
+                h_flex()
+                    .id(SharedString::from(format!("map-row-{i}")))
+                    .role(Role::ListItem)
+                    .test_support()
+                    .aria_label(line)
+                    .flex_wrap()
+                    .gap_3()
+                    .items_center()
+                    .justify_between()
+                    .child(div().flex_1().min_w(gpui_kit::rems(12.0)).child(if asking {
+                        SharedString::from(t.delete_question)
+                    } else {
+                        shown
+                    }))
+                    .child(div().flex_none().child(actions))
+                    .into_any_element()
+            })
+            .collect()
+    }
+
+    /// The build's state, then one block per profile, then any other maps.
+    fn content(&self, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
+        if let Some(problem) = &self.status.startup_problem {
+            return server_problem("maps-startup-problem", problem, cx).into_any_element();
+        }
+        let t = i18n::t(cx);
+        let status = self.build_status(cx);
+        let profiles: Vec<_> = self
             .status
             .map_profiles
             .iter()
             .enumerate()
-            .map(|(i, profile)| {
-                let id = profile.id.clone();
-                Radio::new(SharedString::from(format!("profile-{i}")))
-                    .label(SharedString::from(profile.name.clone()))
-                    .checked(chosen.as_deref() == Some(profile.id.as_str()))
-                    .disabled(running)
-                    .px_2()
-                    .py_1()
-                    .on_change(
-                        cx.listener(move |this, _, _, cx| this.choose_profile(id.clone(), cx)),
-                    )
-            });
-        let detail = self.selected_profile().map(|profile| {
-            let line = profile_detail(profile, t);
-            let hint = profile_blocked(profile);
-            v_flex()
-                .id("profile-detail")
-                .role(Role::Status)
-                .test_support()
-                .aria_label(line.clone())
-                .gap_1()
-                .child(div().child(line))
-                .children(
-                    hint.map(|hint| div().text_color(cx.theme().muted_foreground).child(hint)),
-                )
-        });
-        v_flex()
-            .gap_2()
-            .child(
-                div()
-                    .text_color(cx.theme().muted_foreground)
-                    .child(t.profile_heading),
-            )
-            .child(
-                RadioGroup::new("profile-choices")
-                    .axis(Axis::Horizontal)
-                    .aria_label(t.profile_heading)
-                    .flex()
-                    .flex_wrap()
-                    .gap_2()
-                    .children(radios),
-            )
-            .children(detail)
-            .into_any_element()
-    }
-
-    /// The maps on offer, newest first, each with a Delete button that asks once more.
-    fn map_rows(&self, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
-        let now = now_ms();
-        let t = i18n::t(cx);
-        v_flex()
-            .gap_2()
-            .children(
-                self.status
-                    .map_packages
+            .map(|(i, profile)| self.profile_card(i, profile, cx))
+            .collect();
+        let others = self.map_rows(
+            |map| {
+                !self
+                    .status
+                    .map_profiles
                     .iter()
-                    .enumerate()
-                    .map(|(i, package)| {
-                        let line = package_line(package, now, t);
-                        let id = package.id.clone();
-                        let asking = self.confirm_delete.as_deref() == Some(package.id.as_str());
-                        let actions = if asking {
-                            let id = id.clone();
-                            h_flex()
-                                .gap_2()
-                                .child(
-                                    Button::new(SharedString::from(format!(
-                                        "confirm-delete-map-{i}"
-                                    )))
-                                    .label(t.delete_it)
-                                    .on_click(
-                                        cx.listener(move |this, _, _, cx| this.delete_map(&id, cx)),
-                                    ),
-                                )
-                                .child(
-                                    Button::new(SharedString::from(format!("keep-map-{i}")))
-                                        .outline()
-                                        .label(t.keep)
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            this.ask_to_delete(None, cx)
-                                        })),
-                                )
-                        } else {
-                            let preview_id = id.clone();
-                            let previewing = self
-                                .preview
-                                .as_ref()
-                                .is_some_and(|open| open.id == package.id);
-                            h_flex()
-                                .gap_2()
-                                .child(
-                                    Button::new(SharedString::from(format!(
-                                        "preview-map-{}",
-                                        package.id
-                                    )))
-                                    .outline()
-                                    .label(t.preview)
-                                    .disabled(previewing)
-                                    .on_click(cx.listener(move |this, _, window, cx| {
-                                        this.open_preview(preview_id.clone(), window, cx);
-                                    })),
-                                )
-                                .child(
-                                    Button::new(SharedString::from(format!("delete-map-{i}")))
-                                        .outline()
-                                        .label(t.delete)
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            this.ask_to_delete(Some(id.clone()), cx);
-                                        })),
-                                )
-                        };
-                        h_flex()
-                            .id(SharedString::from(format!("map-row-{i}")))
-                            .role(Role::ListItem)
+                    .any(|profile| profile.id == map.profile.id)
+            },
+            true,
+            cx,
+        );
+        v_flex()
+            .gap_3()
+            .children(status)
+            .when_some(self.map_error.clone(), |page, error| {
+                page.child(
+                    div()
+                        .id("map-build-error")
+                        .role(Role::Alert)
+                        .test_support()
+                        .aria_label(error.clone())
+                        .text_color(cx.theme().danger)
+                        .child(error),
+                )
+            })
+            .when(profiles.is_empty(), |page| {
+                page.child(
+                    card(cx).child(
+                        v_flex()
+                            .id("no-profiles")
+                            .role(Role::Status)
                             .test_support()
-                            .aria_label(line.clone())
-                            .gap_3()
-                            .items_center()
-                            .justify_between()
-                            .child(div().flex_1().min_w_0().child(if asking {
-                                SharedString::from(t.delete_question)
-                            } else {
-                                line
-                            }))
-                            .child(div().flex_none().child(actions))
-                    }),
-            )
+                            .aria_label(t.profiles_none)
+                            .gap_1()
+                            .child(div().child(t.profiles_none))
+                            .child(
+                                div()
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child(t.game_user_dir_help),
+                            ),
+                    ),
+                )
+            })
+            .children(profiles)
+            .when(!others.is_empty(), |page| {
+                page.child(
+                    card(cx)
+                        .child(
+                            div()
+                                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                .child(t.other_maps_heading),
+                        )
+                        .children(others),
+                )
+            })
             .into_any_element()
     }
 }
@@ -450,17 +483,18 @@ impl Maps {
 impl Render for Maps {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = i18n::t(cx);
-        let map_card = self.map_card(cx);
+        let content = self.content(cx);
         v_flex()
             .id("maps")
             .size_full()
             .overflow_y_scroll()
+            .track_scroll(&self.scroll)
             .p(px(PAGE_PADDING))
             .gap_6()
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
             .child(
-                v_flex()
+                column()
                     .gap_1()
                     .child(
                         div()
@@ -474,7 +508,7 @@ impl Render for Maps {
                             .child(t.maps_subtitle),
                     ),
             )
-            .child(map_card)
+            .child(column().child(content))
             .children(self.preview_panel(cx))
     }
 }
@@ -486,8 +520,9 @@ impl Maps {
         let t = i18n::t(cx);
         let title = SharedString::from((t.preview_title)(&open.profile));
         Some(
-            v_flex()
+            column()
                 .id("map-preview-panel")
+                .flex_none()
                 .gap_3()
                 .p(px(CARD_PADDING))
                 .border_1()
@@ -523,9 +558,49 @@ impl Maps {
     }
 }
 
-/// The step the build is at, for the progress bar's accessible name.
-fn headline_for_bar(status: &AdminStatus, t: &crate::i18n::Catalog) -> String {
-    map_build_text(&status.map_build, t).0.to_string()
+/// The page's column: full width up to the shared content width.
+fn column() -> gpui_kit::Div {
+    v_flex().w_full().max_w(px(CONTENT_WIDTH))
+}
+
+/// A bordered block of the page.
+fn card(cx: &gpui_kit::App) -> gpui_kit::Div {
+    v_flex()
+        .gap_3()
+        .p(px(CARD_PADDING))
+        .border_1()
+        .border_color(cx.theme().border)
+        .rounded(px(CARD_RADIUS))
+}
+
+/// What a profile's Build button says on screen, and to a screen reader, which
+/// does not see which block the button is in.
+struct BuildLabel {
+    shown: SharedString,
+    spoken: SharedString,
+}
+
+/// Only this profile's own map makes it "again". `started_here` says the last
+/// build started on this page was this profile's.
+fn build_label(
+    state: &MapBuildState,
+    profile: &ProfileStatus,
+    started_here: bool,
+    t: &Catalog,
+) -> BuildLabel {
+    let name = &profile.name;
+    let label = |shown: &'static str, spoken: String| BuildLabel {
+        shown: shown.into(),
+        spoken: spoken.into(),
+    };
+    // A build that just finished may not be in the profile list yet.
+    let just_built = matches!(state, MapBuildState::Succeeded(done) if done.profile == *name);
+    match state {
+        MapBuildState::Running(_) if started_here => label(t.building, t.building.to_owned()),
+        MapBuildState::Failed(_) if started_here => label(t.try_again, t.try_again.to_owned()),
+        _ if just_built || profile.map.is_some() => label(t.build_again, (t.build_again_for)(name)),
+        _ => label(t.build_map, (t.build_map_for)(name)),
+    }
 }
 
 fn now_ms() -> u64 {

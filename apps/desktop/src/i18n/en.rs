@@ -84,14 +84,14 @@ pub static TEXT: Catalog = Catalog {
     plugin_installed_now_detail: "Done. Start Euro Truck Simulator 2 and the plugin loads by itself.",
 
     // Maps
-    maps_subtitle: "Build a map of your game and mods for your tablet.",
+    maps_subtitle: "Build a map for a game profile, then download it from Maps on your tablet. Build again after you change mods.",
     map_progress: |percent| format!("{percent}% done"),
 
     // Maps: the map package
-    map_ready: "Map ready for your tablet",
-    map_ready_detail: "On the tablet, open Maps and download it. Build again after you change mods.",
-    maps_ready: |n| format!("{n} maps ready for your tablet"),
     build_map: "Build map",
+    build_again: "Build again",
+    building: "Building…",
+    other_maps_heading: "Other maps",
     try_again: "Try again",
     cancel: "Cancel",
     delete_it: "Delete it",
@@ -141,7 +141,6 @@ pub static TEXT: Catalog = Catalog {
     preview_title: |profile| format!("Preview of the map for {profile}"),
     preview_failed: |why| format!("The map could not be opened: {why}"),
 
-    profile_heading: "Game profile",
     profiles_none: "No game profile found. Open Euro Truck Simulator 2 and load or create a profile.",
     game_user_dir_help: "If your profile already exists in a custom location, choose the ETS2 user folder in Settings.",
     profile_active: "In the game now",
@@ -149,6 +148,7 @@ pub static TEXT: Catalog = Catalog {
     profile_map_outdated: "Map is out of date: your mods or game files changed",
     profile_map_none: "No map built yet",
     profile_mods_count: |n| plural(n as u64, "mod", "mods"),
+    module_with_promods: |module| format!("{module} with ProMods"),
     map_failed: "The map could not be built",
     map_canceled: "Map build canceled",
     map_canceled_detail: "Nothing was changed. Your earlier maps are still here.",

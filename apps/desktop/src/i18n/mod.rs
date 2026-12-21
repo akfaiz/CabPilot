@@ -114,7 +114,7 @@ catalog! {
         // Maps
         maps_subtitle,
         // Maps: the map package
-        map_ready, map_ready_detail, build_map, try_again, cancel,
+        build_map, build_again, building, other_maps_heading, try_again, cancel,
         delete_it, keep, delete, delete_question,
         map_none, map_none_detail, map_starting, map_reading, map_tiling, map_publishing,
         map_running_detail, map_failed, map_canceled, map_canceled_detail, map_word,
@@ -122,7 +122,7 @@ catalog! {
         preview, preview_close, preview_zoom_in, preview_zoom_out, preview_fit, preview_loading,
         preview_label, preview_hint, preview_empty, map_gone,
         // Maps: the profile a map is built for
-        profile_heading, profiles_none, profile_active, game_user_dir_help,
+        profiles_none, profile_active, game_user_dir_help,
         profile_map_current, profile_map_outdated, profile_map_none,
         // Devices
         devices_title, add_device_button, discovery_unavailable_label, no_devices,
@@ -158,7 +158,6 @@ catalog! {
         paired_ago: fn(&str) -> String,
         last_seen_ago: fn(&str) -> String,
         built_ago: fn(&str) -> String,
-        maps_ready: fn(usize) -> String,
         map_done_detail: fn(u64, f64, u32, u32, &[String]) -> String,
         map_ready_for: fn(&str) -> String,
         for_profile: fn(&str) -> String,
@@ -167,6 +166,7 @@ catalog! {
         build_map_for: fn(&str) -> String,
         build_again_for: fn(&str) -> String,
         profile_mods_count: fn(usize) -> String,
+        module_with_promods: fn(&str) -> String,
         discovery_unavailable: fn(&str) -> String,
         revoke_title: fn(&str) -> String,
         step_approve: fn(&str) -> String,

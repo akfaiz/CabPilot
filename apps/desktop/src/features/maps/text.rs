@@ -7,24 +7,25 @@ use gpui_kit::SharedString;
 use crate::i18n::Catalog;
 use crate::time_text::ago;
 
-/// What the card says when nothing is being built but maps are on offer.
-pub fn on_offer_text(packages: &[PublishedMap], t: &Catalog) -> (SharedString, SharedString) {
-    let headline = match packages.len() {
-        1 => t.map_ready.to_owned(),
-        n => (t.maps_ready)(n),
-    };
-    (headline.into(), t.map_ready_detail.into())
-}
-
 /// One map on offer: "ETS2 europe for Ahmad, 13.8 MB, built 5 minutes ago".
-pub fn package_line(package: &PublishedMap, now_ms: u64, t: &Catalog) -> SharedString {
+/// Without `name_profile`, for a list under its profile, the name is left out.
+pub fn package_line(
+    package: &PublishedMap,
+    now_ms: u64,
+    name_profile: bool,
+    t: &Catalog,
+) -> SharedString {
     let game = package.game.as_deref().unwrap_or(t.map_word).to_uppercase();
     let region = package
         .module
         .as_deref()
         .map(|m| format!(" {m}"))
         .unwrap_or_default();
-    let profile = (t.for_profile)(&package.profile.name);
+    let profile = if name_profile {
+        (t.for_profile)(&package.profile.name)
+    } else {
+        String::new()
+    };
     let built = ago(now_ms, package.built_ms, t)
         .map(|when| (t.built_ago)(&when))
         .unwrap_or_default();
@@ -45,7 +46,13 @@ pub fn profile_detail(profile: &ProfileStatus, t: &Catalog) -> SharedString {
     }
     if let Some(mods) = &profile.mods {
         parts.push((t.profile_mods_count)(mods.mod_count));
-        parts.extend(mods.module.clone());
+        parts.extend(mods.module.as_ref().map(|module| {
+            if mods.promods {
+                (t.module_with_promods)(module)
+            } else {
+                module.clone()
+            }
+        }));
     }
     parts.push(
         match &profile.map {
@@ -146,7 +153,7 @@ mod tests {
     }
 
     #[test]
-    fn maps_on_offer_are_counted_and_each_is_described() {
+    fn each_map_on_offer_is_described() {
         let t = english();
         let map = |module: &str, size_bytes, built_ms| PublishedMap {
             id: format!("blake3:{module}{size_bytes}"),
@@ -162,14 +169,19 @@ mod tests {
         };
         let now = 10_000_000;
         let one = [map("europe", 13_758_464, now - 300_000)];
-        assert_eq!(on_offer_text(&one, t).0, "Map ready for your tablet");
         assert_eq!(
-            package_line(&one[0], now, t),
+            package_line(&one[0], now, true, t),
             "ETS2 europe for Ahmad, 13.8 MB, built 5 minutes ago"
         );
-        let two = [one[0].clone(), map("usa", 3_000_000, 0)];
-        assert_eq!(on_offer_text(&two, t).0, "2 maps ready for your tablet");
-        assert_eq!(package_line(&two[1], now, t), "ETS2 usa for Ahmad, 3.0 MB");
+        assert_eq!(
+            package_line(&one[0], now, false, t),
+            "ETS2 europe, 13.8 MB, built 5 minutes ago"
+        );
+        let unbuilt = map("usa", 3_000_000, 0);
+        assert_eq!(
+            package_line(&unbuilt, now, true, t),
+            "ETS2 usa for Ahmad, 3.0 MB"
+        );
     }
 
     fn profile(active: bool, mods: &[&str], map: Option<bool>) -> ProfileStatus {
@@ -180,6 +192,7 @@ mod tests {
             mods: (!mods.is_empty()).then(|| companion_service::ProfileMods {
                 module: Some("europe".into()),
                 mod_count: mods.len(),
+                promods: mods.contains(&"promods"),
                 mods: mods.iter().map(|m| (*m).to_owned()).collect(),
             }),
             blocked: None,
@@ -207,6 +220,10 @@ mod tests {
         assert_eq!(
             detail(&profile(false, &["a"], None)),
             "1 mod · europe · No map built yet"
+        );
+        assert_eq!(
+            detail(&profile(false, &["promods"], None)),
+            "1 mod · europe with ProMods · No map built yet"
         );
         // A profile whose file cannot be read says only what is known.
         assert_eq!(detail(&profile(false, &[], None)), "No map built yet");
