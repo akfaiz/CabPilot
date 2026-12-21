@@ -325,6 +325,24 @@ pub struct SetDestination {
     pub z: f64,
 }
 
+/// What a driver can ask to be led to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StopKind {
+    /// A gas station.
+    Fuel,
+    /// A place to park and sleep.
+    Rest,
+}
+
+/// `PUT /api/v1/navigation/destination/nearest`: lead to the stop of this kind
+/// that is quickest to reach.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SetNearestStop {
+    pub kind: StopKind,
+}
+
 /// A game profile: its folder name (the name as upper-case hex) and the name the
 /// player gave it. Tells a tablet which player profile is running, so it can
 /// open the map that was built for it.
@@ -544,6 +562,21 @@ mod tests {
         json["somethingNew"] = serde_json::json!(true);
         json["vehicle"]["alsoNew"] = serde_json::json!(1);
         assert!(serde_json::from_value::<TelemetrySnapshot>(json).is_ok());
+    }
+
+    #[test]
+    fn a_nearest_stop_request_names_its_kind() {
+        let ask: SetNearestStop = serde_json::from_str(r#"{"kind":"fuel"}"#).unwrap();
+        assert_eq!(ask.kind, StopKind::Fuel);
+        assert_eq!(
+            serde_json::to_string(&SetNearestStop {
+                kind: StopKind::Rest
+            })
+            .unwrap(),
+            r#"{"kind":"rest"}"#
+        );
+        assert!(serde_json::from_str::<SetNearestStop>(r#"{"kind":"food"}"#).is_err());
+        assert!(serde_json::from_str::<SetNearestStop>(r#"{"kind":"fuel","x":1}"#).is_err());
     }
 
     #[test]

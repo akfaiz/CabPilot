@@ -14,6 +14,8 @@ import com.akfaiz.cabpilot.core.domain.RouteProgress
 import com.akfaiz.cabpilot.core.domain.RouteStatus
 import com.akfaiz.cabpilot.core.domain.RouteUpdate
 import com.akfaiz.cabpilot.core.domain.SetDestination
+import com.akfaiz.cabpilot.core.domain.SetNearestStop
+import com.akfaiz.cabpilot.core.domain.StopKind
 import com.akfaiz.cabpilot.core.domain.StreamEvent
 import com.akfaiz.cabpilot.core.domain.TelemetrySnapshot
 import com.akfaiz.cabpilot.core.domain.Vehicle
@@ -111,6 +113,7 @@ class RouteOnMapTest {
         ) as StreamEvent.Route
         assertEquals(RouteStatus.READY, ready.route.status)
         assertEquals(true, ready.route.isReady)
+        assertEquals("{\"kind\":\"fuel\"}", ProtocolJson.encodeToString(SetNearestStop.serializer(), SetNearestStop(StopKind.FUEL)))
         val body = ProtocolJson.encodeToString(SetDestination.serializer(), SetDestination(1.5, -2.0))
         assertEquals("""{"x":1.5,"z":-2.0}""", body)
     }

@@ -15,9 +15,9 @@
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
 
-use map_route::{EdgeKind, GraphBuilder, RouteGraph};
+use map_route::{EdgeKind, GraphBuilder, RouteGraph, StopKind};
 use scs_map::{Node, NodeLanes, Placement, PrefabDescriptor, road_curve};
-use scs_world::{Library, PlacedPrefab, Sectors, place, road_polyline};
+use scs_world::{FacilityKind, Library, PlacedPrefab, Sectors, facilities, place, road_polyline};
 
 use map_tiles::{RoadClass, simplify};
 
@@ -802,6 +802,14 @@ pub fn build(
     for city in &sectors.cities {
         graph.add_place(city.token, 0, [city.position[0], city.position[2]]);
         stats.places += 1;
+    }
+    for facility in facilities(library, sectors) {
+        let kind = match facility.kind {
+            FacilityKind::Gas => StopKind::Fuel,
+            FacilityKind::Parking => StopKind::Rest,
+            _ => continue,
+        };
+        graph.add_stop(kind, facility.position.map(|v| v as f32));
     }
     stats.vertices = graph.vertex_count();
     stats.edges = graph.edge_count();

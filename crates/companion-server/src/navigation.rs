@@ -23,9 +23,9 @@ use std::time::{Duration, Instant};
 
 use cabpilot_protocol::messages::{
     Destination, DestinationSource, GameStatus, JobPlaces, RouteProgress, RouteStatus,
-    RouteStretch, RouteUpdate, StretchKind, TelemetrySnapshot,
+    RouteStretch, RouteUpdate, StopKind, StretchKind, TelemetrySnapshot,
 };
-use map_route::{EdgeKind, Guide, Route, RouteGraph, Router, SnapOptions, simplify_keeping};
+use map_route::{EdgeKind, Guide, Route, RouteGraph, Router, Snap, SnapOptions, simplify_keeping};
 use telemetry_ipc::frame::job;
 use tokio::sync::watch;
 
@@ -216,6 +216,8 @@ const ORIGIN_RADIUS_M: f32 = 40.0;
 const ORIGIN_RADIUS_ANY_M: f32 = 150.0;
 /// Roads this far from a destination.
 const DESTINATION_RADIUS_M: f32 = 150.0;
+/// How many stops, the nearest in a straight line, the quickest is looked for among.
+const STOPS_TRIED: usize = 12;
 /// The speed (m/s) above which the heading says which road the truck is on.
 const HEADING_TRUSTED_MPS: f32 = 2.0;
 /// The line sent to devices stays within this many meters of the route, and has
@@ -257,6 +259,8 @@ struct State {
     map_id: Option<String>,
     router: Option<Arc<Router>>,
     asked_at: Option<Instant>,
+    /// Where the truck last was, and its direction of travel while moving.
+    truck: Option<([f32; 2], Option<[f32; 2]>)>,
 }
 
 /// Turns telemetry snapshots and destinations into a route.
@@ -315,6 +319,7 @@ impl Navigator {
                 map_id: None,
                 router: None,
                 asked_at: None,
+                truck: None,
             }),
             updates,
         })
@@ -341,6 +346,24 @@ impl Navigator {
         }
         self.state().user = Some([x, z]);
         true
+    }
+
+    /// Lead to the stop of `kind` that is quickest to reach from the truck, as
+    /// a chosen point. False when the truck's place is not known, the map has
+    /// no route data with stops, or none can be reached. This searches for a
+    /// route, so call it off the async threads.
+    pub fn lead_to_nearest(&self, kind: StopKind) -> bool {
+        let (router, here, travel) = {
+            let state = self.state();
+            match (&state.router, state.truck) {
+                (Some(router), Some((here, travel))) => (Arc::clone(router), here, travel),
+                _ => return false,
+            }
+        };
+        let Some(stop) = quickest_stop(&router, here, travel, kind) else {
+            return false;
+        };
+        self.set_destination(f64::from(stop[0]), f64::from(stop[1]))
     }
 
     /// The game's own names for the places of the job, for the destination's
@@ -372,6 +395,12 @@ impl Navigator {
             GameStatus::Driving | GameStatus::Paused
         );
         let truck = snapshot.position.filter(|_| driving);
+        let speed = snapshot.vehicle.speed_mps.unwrap_or(0.0);
+        state.truck = truck.map(|p| {
+            let travel = (p.heading_rad.is_finite() && speed.abs() >= HEADING_TRUSTED_MPS)
+                .then(|| travel_of(p.heading_rad, speed));
+            ([p.x as f32, p.z as f32], travel)
+        });
 
         // The router of the map the game runs.
         if state.map_id != snapshot.source_map_id {
@@ -694,14 +723,9 @@ fn travel_of(heading_rad: f64, speed_mps: f32) -> [f32; 2] {
     [-h.sin() * forward, -h.cos() * forward]
 }
 
-/// Where the truck is on the map, and the cheapest way to the destination.
-fn search(
-    router: &Router,
-    here: [f32; 2],
-    heading: Option<[f32; 2]>,
-    target: [f32; 2],
-) -> Option<Route> {
-    let from = router
+/// The road the truck is on: with its heading if it says one that fits, else the nearest.
+fn start_at(router: &Router, here: [f32; 2], heading: Option<[f32; 2]>) -> Option<Snap> {
+    router
         .snap(
             here,
             SnapOptions {
@@ -709,7 +733,49 @@ fn search(
                 heading,
             },
         )
-        .or_else(|| router.snap(here, SnapOptions::anywhere(ORIGIN_RADIUS_ANY_M)))?;
+        .or_else(|| router.snap(here, SnapOptions::anywhere(ORIGIN_RADIUS_ANY_M)))
+}
+
+/// Of the stops of `kind` near the truck, the one the route reaches first.
+fn quickest_stop(
+    router: &Router,
+    here: [f32; 2],
+    heading: Option<[f32; 2]>,
+    kind: StopKind,
+) -> Option<[f32; 2]> {
+    let wanted = match kind {
+        StopKind::Fuel => map_route::StopKind::Fuel,
+        StopKind::Rest => map_route::StopKind::Rest,
+    };
+    let distance = |p: [f32; 2]| (p[0] - here[0]).hypot(p[1] - here[1]);
+    let mut stops: Vec<[f32; 2]> = router
+        .graph()
+        .stops()
+        .iter()
+        .filter(|s| s.kind == wanted)
+        .map(|s| s.position)
+        .collect();
+    stops.sort_by(|a, b| distance(*a).total_cmp(&distance(*b)));
+    stops.truncate(STOPS_TRIED);
+    let from = start_at(router, here, heading)?;
+    stops
+        .into_iter()
+        .filter_map(|stop| {
+            let to = router.snap_all(stop, DESTINATION_RADIUS_M, 3.0);
+            router.route(from, &to).map(|route| (route.time_s, stop))
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, stop)| stop)
+}
+
+/// Where the truck is on the map, and the cheapest way to the destination.
+fn search(
+    router: &Router,
+    here: [f32; 2],
+    heading: Option<[f32; 2]>,
+    target: [f32; 2],
+) -> Option<Route> {
+    let from = start_at(router, here, heading)?;
     let to = router.snap_all(target, DESTINATION_RADIUS_M, 3.0);
     router.route(from, &to)
 }

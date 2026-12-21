@@ -22,6 +22,9 @@ interface LanApi {
 
     suspend fun clearDestination(token: String)
 
+    /** Lead to the stop of [kind] that is quickest to reach. */
+    suspend fun setNearestStop(token: String, kind: StopKind)
+
     suspend fun maps(token: String): List<AvailableMap>
 
     suspend fun mapManifest(token: String, id: String): VectorManifest

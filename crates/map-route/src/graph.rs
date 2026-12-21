@@ -67,6 +67,39 @@ pub struct Place {
     pub position: [f32; 2],
 }
 
+/// What a driver can stop for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StopKind {
+    /// A gas station.
+    Fuel,
+    /// A place to park and sleep.
+    Rest,
+}
+
+impl StopKind {
+    pub fn to_byte(self) -> u8 {
+        match self {
+            Self::Fuel => 0,
+            Self::Rest => 1,
+        }
+    }
+
+    pub fn from_byte(byte: u8) -> Option<Self> {
+        match byte {
+            0 => Some(Self::Fuel),
+            1 => Some(Self::Rest),
+            _ => None,
+        }
+    }
+}
+
+/// A place to stop at.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stop {
+    pub kind: StopKind,
+    pub position: [f32; 2],
+}
+
 /// The graph. Edges are sorted by their `from` vertex.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RouteGraph {
@@ -81,6 +114,7 @@ pub struct RouteGraph {
     pub(crate) shape_start: Vec<u32>,
     pub(crate) shape_points: Vec<[f32; 2]>,
     pub(crate) places: Vec<Place>,
+    pub(crate) stops: Vec<Stop>,
 }
 
 impl RouteGraph {
@@ -110,6 +144,11 @@ impl RouteGraph {
 
     pub fn places(&self) -> &[Place] {
         &self.places
+    }
+
+    /// Empty for a graph file written before stops were kept.
+    pub fn stops(&self) -> &[Stop] {
+        &self.stops
     }
 
     pub fn vertex_count(&self) -> usize {
@@ -149,6 +188,7 @@ impl RouteGraph {
         shape_start: Vec<u32>,
         shape_points: Vec<[f32; 2]>,
         places: Vec<Place>,
+        stops: Vec<Stop>,
     ) -> Self {
         let mut first_edge = vec![0_u32; vertices.len() + 1];
         for edge in &edges {
@@ -165,6 +205,7 @@ impl RouteGraph {
             shape_start,
             shape_points,
             places,
+            stops,
         }
     }
 }
@@ -183,6 +224,7 @@ pub struct GraphBuilder {
     vertices: Vec<[f32; 2]>,
     edges: Vec<(Edge, Vec<[f32; 2]>)>,
     places: Vec<Place>,
+    stops: Vec<Stop>,
 }
 
 impl GraphBuilder {
@@ -217,6 +259,13 @@ impl GraphBuilder {
                 company,
                 position,
             });
+        }
+    }
+
+    /// A gas station or a place to sleep.
+    pub fn add_stop(&mut self, kind: StopKind, position: [f32; 2]) {
+        if position.iter().all(|v| v.is_finite()) {
+            self.stops.push(Stop { kind, position });
         }
     }
 
@@ -295,6 +344,7 @@ impl GraphBuilder {
             shape_start,
             shape_points,
             self.places,
+            self.stops,
         )
     }
 }

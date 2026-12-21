@@ -5,6 +5,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import com.akfaiz.cabpilot.core.domain.StopKind
 import com.akfaiz.cabpilot.core.presentation.Display
 
 class DisplayTest {
@@ -123,5 +124,14 @@ class DisplayTest {
         assertEquals(Display.STREET_ZOOM, zoom(90, 250.0), 1e-9)
         assertEquals(Display.STREET_ZOOM, zoom(90, 0.0), 1e-9)
         assertEquals(Display.OPEN_ROAD_ZOOM, zoom(90, Double.NaN), 1e-9)
+    }
+
+    @Test
+    fun a_way_to_a_stop_is_offered_when_fuel_is_low_or_a_rest_is_due() {
+        assertEquals(emptyList(), Display.stopsToOffer(false, null, null))
+        assertEquals(emptyList(), Display.stopsToOffer(false, 200, 60))
+        assertEquals(listOf(StopKind.FUEL), Display.stopsToOffer(true, 200, null))
+        assertEquals(listOf(StopKind.REST), Display.stopsToOffer(false, 59, null))
+        assertEquals(listOf(StopKind.FUEL, StopKind.REST), Display.stopsToOffer(true, 500, 10))
     }
 }

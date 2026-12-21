@@ -1,6 +1,7 @@
 package com.akfaiz.cabpilot.core.domain
 
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
@@ -275,6 +276,17 @@ data class RouteUpdate(
 /** The body of `PUT /api/v1/navigation/destination`. */
 @Serializable
 data class SetDestination(val x: Double, val z: Double)
+
+/** What a driver can ask to be led to: a gas station, or a place to park and sleep. */
+@Serializable
+enum class StopKind {
+    @SerialName("fuel") FUEL,
+    @SerialName("rest") REST,
+}
+
+/** The body of `PUT /api/v1/navigation/destination/nearest`. */
+@Serializable
+data class SetNearestStop(val kind: StopKind)
 
 /**
  * A game profile: [id] is its folder name (the name as upper-case hex) and [name] what the player called it.

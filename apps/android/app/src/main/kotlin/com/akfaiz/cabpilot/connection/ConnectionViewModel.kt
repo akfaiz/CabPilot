@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.akfaiz.cabpilot.core.domain.ActiveLink
 import com.akfaiz.cabpilot.core.domain.ConnectionManager
 import com.akfaiz.cabpilot.core.domain.ErrorCode
+import com.akfaiz.cabpilot.core.domain.StopKind
 import com.akfaiz.cabpilot.core.domain.Freshness
 import com.akfaiz.cabpilot.core.domain.HostPort
 import com.akfaiz.cabpilot.core.domain.LanApiFactory
@@ -205,7 +206,11 @@ class ConnectionViewModel(
     /** Forget the chosen point; the job's destination leads again. */
     fun clearDestination() = navigate { it.clearDestination() }
 
-    private fun navigate(request: suspend (ActiveLink) -> Unit) {
+    /** Lead to the gas station or rest place that is quickest to reach. */
+    fun findStop(kind: StopKind) = navigate(notFound = uiText(R.string.nav_no_stop)) { it.setNearestStop(kind) }
+
+    /** [notFound] is what the PC's "not found" means for this request. */
+    private fun navigate(notFound: UiText? = null, request: suspend (ActiveLink) -> Unit) {
         val link = connections.activeLink() ?: return
         _state.update { it.copy(live = it.live.copy(routeProblem = null)) }
         viewModelScope.launch {
@@ -214,7 +219,8 @@ class ConnectionViewModel(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                _state.update { it.copy(live = it.live.copy(routeProblem = describe(error))) }
+                val missing = error is LanException.Api && error.code == ErrorCode.NOT_FOUND
+                _state.update { it.copy(live = it.live.copy(routeProblem = notFound?.takeIf { missing } ?: describe(error))) }
             }
         }
     }

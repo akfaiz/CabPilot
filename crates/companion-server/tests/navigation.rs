@@ -38,6 +38,8 @@ impl OneRoad {
         }
         b.add_place(token("lyon"), token("tradeaux"), [2500.0, 6.0]);
         b.add_place(token("lyon"), 0, [2600.0, 0.0]);
+        b.add_stop(map_route::StopKind::Fuel, [900.0, 5.0]);
+        b.add_stop(map_route::StopKind::Fuel, [1700.0, 5.0]);
         Arc::new(Self(Arc::new(Router::new(b.finish(MAP)))))
     }
 }
@@ -344,6 +346,61 @@ async fn driving_the_wrong_way_gets_a_new_route_and_reversing_does_not() {
     assert!(again.revision > first.revision);
     // West to the end of the road and back past the start of the first route.
     assert!(again.length_m.unwrap() > first.length_m.unwrap() + 1500.0);
+}
+
+#[tokio::test]
+async fn the_quickest_gas_station_is_led_to_not_the_closest_in_a_straight_line() {
+    let (server, input, token) = started().await;
+    let client = server.client();
+    let mut socket = client.websocket(Some(&token)).await.unwrap();
+    let path = "/api/v1/navigation/destination/nearest";
+    let fuel = r#"{"kind":"fuel"}"#;
+    assert_eq!(
+        client.put(path, None, fuel).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        client
+            .put(path, Some(&token), r#"{"kind":"food"}"#)
+            .await
+            .status,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        client.put(path, Some(&token), fuel).await.status,
+        StatusCode::NOT_FOUND,
+        "nobody knows where the truck is yet"
+    );
+    // Heading east at x = 1100: one station is 200 m behind, one 600 m ahead.
+    let opening = route_message(&mut socket, &input, || driving(1100.0, Some(MAP), None)).await;
+    assert_eq!(opening.status, RouteStatus::Idle);
+    let mut status = StatusCode::NOT_FOUND;
+    for _ in 0..40 {
+        input.publish(driving(1100.0, Some(MAP), None));
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        status = client.put(path, Some(&token), fuel).await.status;
+        if status != StatusCode::NOT_FOUND {
+            break;
+        }
+    }
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let route = loop {
+        let route = route_message(&mut socket, &input, || driving(1100.0, Some(MAP), None)).await;
+        if route.status == RouteStatus::Ready {
+            break route;
+        }
+    };
+    let destination = route.destination.unwrap();
+    assert_eq!(destination.source, DestinationSource::User);
+    assert_eq!((destination.x, destination.z), (1700.0, 5.0));
+    // There is no place to sleep on this road.
+    assert_eq!(
+        client
+            .put(path, Some(&token), r#"{"kind":"rest"}"#)
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
 }
 
 #[tokio::test]

@@ -2,7 +2,7 @@
 
 use map_route::{
     EdgeKind, FormatError, GraphBuilder, Guide, HEAD_BYTES, MAGIC, Route, RouteGraph, Router,
-    SnapOptions, peek_source_map_id, simplify, simplify_keeping,
+    SnapOptions, StopKind, peek_source_map_id, simplify, simplify_keeping,
 };
 
 const SPEED: f32 = 10.0;
@@ -312,6 +312,39 @@ fn an_empty_route_is_arrived() {
         stretches: Vec::new(),
     });
     assert!(guide.locate([5.0, 5.0]).arrived);
+}
+
+#[test]
+fn stops_round_trip_and_a_graph_from_before_them_has_none() {
+    let mut b = GraphBuilder::new();
+    let (a, c) = (b.add_vertex([0.0, 0.0]), b.add_vertex([10.0, 0.0]));
+    assert!(b.add_edge(a, c, vec![[0.0, 0.0], [10.0, 0.0]], 10.0, 1.0));
+    b.add_stop(StopKind::Fuel, [1.0, 2.0]);
+    b.add_stop(StopKind::Rest, [3.0, 4.0]);
+    b.add_stop(StopKind::Rest, [f32::NAN, 0.0]);
+    let graph = b.finish("map");
+    assert_eq!(graph.stops().len(), 2, "a stop needs a position");
+    let bytes = graph.to_bytes();
+    assert_eq!(RouteGraph::from_bytes(&bytes), Ok(graph.clone()));
+
+    // Version 2 ends after the places: the count and two stops of 9 bytes go.
+    let mut old = bytes[..bytes.len() - 4 - 2 * 9].to_vec();
+    old[8] = 2;
+    let read = RouteGraph::from_bytes(&old).unwrap();
+    assert!(read.stops().is_empty());
+    assert_eq!(read.edge_count(), 1);
+    assert_eq!(peek_source_map_id(&old).as_deref(), Some("map"));
+
+    let mut unknown = bytes.clone();
+    unknown[bytes.len() - 9] = 7;
+    assert_eq!(
+        RouteGraph::from_bytes(&unknown),
+        Err(FormatError::Corrupt("a stop has an unknown kind"))
+    );
+    assert_eq!(
+        RouteGraph::from_bytes(&bytes[..bytes.len() - 1]),
+        Err(FormatError::Truncated)
+    );
 }
 
 #[test]

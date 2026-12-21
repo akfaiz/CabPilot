@@ -63,6 +63,7 @@ Unauthenticated or wrong credentials give `401` with `WWW-Authenticate: Bearer`.
 | GET | `/api/v1/stream` | token | WebSocket, see section 5 |
 | GET | `/api/v1/navigation/route` | token | The current `RouteUpdate` (section 5.1) |
 | PUT | `/api/v1/navigation/destination` | token | Body `{"x": 1200.5, "z": -300.25}` in world meters (x east, z south; both finite). Answers 204. The route arrives on the stream. |
+| PUT | `/api/v1/navigation/destination/nearest` | token | Body `{"kind": "fuel"}` or `{"kind": "rest"}`. The gas station or place to sleep that is quickest to reach becomes the chosen point (204). 404 `not_found` when the truck's place is not known, the route graph has no stops, or none can be reached; a PC without this endpoint answers 404 too. |
 | DELETE | `/api/v1/navigation/destination` | token | Forget the chosen point (204, also when there is none). The job's destination leads again. |
 
 Map endpoints (all need a device token; format in `map-package.md`):

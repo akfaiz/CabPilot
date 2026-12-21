@@ -45,6 +45,8 @@ import com.akfaiz.cabpilot.core.domain.RouteUpdate
 import com.akfaiz.cabpilot.core.domain.ServerEndpoint
 import com.akfaiz.cabpilot.core.domain.ServerInfo
 import com.akfaiz.cabpilot.core.domain.SetDestination
+import com.akfaiz.cabpilot.core.domain.SetNearestStop
+import com.akfaiz.cabpilot.core.domain.StopKind
 import com.akfaiz.cabpilot.core.domain.StreamEvent
 import com.akfaiz.cabpilot.core.domain.TelemetrySnapshot
 import com.akfaiz.cabpilot.core.domain.VectorManifest
@@ -99,6 +101,11 @@ class LanClient(
     override suspend fun setDestination(token: String, x: Double, z: Double) {
         val body = ProtocolJson.encodeToString(SetDestination.serializer(), SetDestination(x, z))
         send(Request.Builder().url(endpoint.baseUrl + DESTINATION_PATH).put(body.toRequestBody(JSON)), token)
+    }
+
+    override suspend fun setNearestStop(token: String, kind: StopKind) {
+        val body = ProtocolJson.encodeToString(SetNearestStop.serializer(), SetNearestStop(kind))
+        send(Request.Builder().url("${endpoint.baseUrl}$DESTINATION_PATH/nearest").put(body.toRequestBody(JSON)), token)
     }
 
     /** Forget the chosen point; the job's destination leads again. */

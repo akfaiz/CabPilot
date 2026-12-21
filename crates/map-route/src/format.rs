@@ -1,14 +1,17 @@
 //! The route graph file (`<package>.cabroute`), all numbers little-endian:
 //!
 //! ```text
-//! "CABROUTE"  u32 version (2)  u32 id length, id (UTF-8)
+//! "CABROUTE"  u32 version (3)  u32 id length, id (UTF-8)
 //! u32 vertices  u32 edges  u32 shape points
 //! vertices:      f32 x, f32 z                        each
 //! edges:         u32 from, u32 to, f32 cost, f32 length, u8 kind, u8 exit   each, sorted by from
 //! shape starts:  u32 x (edges + 1)
 //! shape points:  f32 x, f32 z                        each
 //! u32 places, then each: u64 city token, u64 company token (0 for a city), f32 x, f32 z
+//! u32 stops, then each: u8 kind (0 fuel, 1 rest), f32 x, f32 z    (version 3)
 //! ```
+//!
+//! A version 2 file is the same without the stops, and is still read.
 //!
 //! The file is the service's own output, but it is read defensively: every
 //! count is checked against the bytes that are left before it is used, and
@@ -16,11 +19,13 @@
 
 use std::fmt;
 
-use crate::graph::{Edge, EdgeKind, Place, RouteGraph};
+use crate::graph::{Edge, EdgeKind, Place, RouteGraph, Stop, StopKind};
 
 /// The first eight bytes of a graph file.
 pub const MAGIC: &[u8; 8] = b"CABROUTE";
-const VERSION: u32 = 2;
+const VERSION: u32 = 3;
+/// The oldest version still read.
+const OLDEST_VERSION: u32 = 2;
 const MAX_ID_BYTES: usize = 512;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -78,7 +83,7 @@ impl<'a> Cursor<'a> {
 /// (at least 600 are enough) without loading it.
 pub fn peek_source_map_id(head: &[u8]) -> Option<String> {
     let mut c = Cursor { data: head, at: 0 };
-    if c.take(8).ok()? != MAGIC.as_slice() || c.u32().ok()? != VERSION {
+    if c.take(8).ok()? != MAGIC.as_slice() || !(OLDEST_VERSION..=VERSION).contains(&c.u32().ok()?) {
         return None;
     }
     let len = c.u32().ok()? as usize;
@@ -132,6 +137,12 @@ impl RouteGraph {
             out.extend_from_slice(&p.position[0].to_le_bytes());
             out.extend_from_slice(&p.position[1].to_le_bytes());
         }
+        out.extend_from_slice(&(self.stops.len() as u32).to_le_bytes());
+        for s in &self.stops {
+            out.push(s.kind.to_byte());
+            out.extend_from_slice(&s.position[0].to_le_bytes());
+            out.extend_from_slice(&s.position[1].to_le_bytes());
+        }
         out
     }
 
@@ -141,7 +152,7 @@ impl RouteGraph {
             return Err(FormatError::NotAGraph);
         }
         let version = c.u32()?;
-        if version != VERSION {
+        if !(OLDEST_VERSION..=VERSION).contains(&version) {
             return Err(FormatError::UnsupportedVersion(version));
         }
         let id_len = c.u32()? as usize;
@@ -206,6 +217,20 @@ impl RouteGraph {
                 position,
             });
         }
+        let stop_count = if version >= 3 { c.u32()? as usize } else { 0 };
+        if stop_count.checked_mul(9).is_none_or(|n| n > c.left()) {
+            return Err(FormatError::Truncated);
+        }
+        let mut stops = Vec::with_capacity(stop_count);
+        for _ in 0..stop_count {
+            let kind = StopKind::from_byte(c.take(1)?[0])
+                .ok_or(FormatError::Corrupt("a stop has an unknown kind"))?;
+            let position = [c.f32()?, c.f32()?];
+            if !position.iter().all(|v| v.is_finite()) {
+                return Err(FormatError::Corrupt("a stop is not a position"));
+            }
+            stops.push(Stop { kind, position });
+        }
         Ok(RouteGraph::from_parts(
             source_map_id,
             vertices,
@@ -213,6 +238,7 @@ impl RouteGraph {
             shape_start,
             shape_points,
             places,
+            stops,
         ))
     }
 }

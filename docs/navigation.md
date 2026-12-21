@@ -27,7 +27,7 @@ Related: wire format in [protocol/lan-api-v1.md](protocol/lan-api-v1.md) (naviga
 
 File: `<package>.pmtiles.cabroute`, written by `map-build build` beside the package. The service moves, replaces and deletes it together with its package (`companion-service`, `map_build.rs`). A tablet never downloads it.
 
-Format (version 2, all little-endian, defined in `crates/map-route/src/format.rs`): magic `CABROUTE`, version, the `sourceMapId` the graph was built for (at most 512 bytes), vertex/edge/shape-point counts, vertices (x, z as f32), edges sorted by origin (`from`, `to`, cost in seconds, length in meters, kind byte, exit byte), shape starts, shape points, then places (city token, company token or 0 for a city, x, z). Coordinates are game meters, x east and z south. The reader checks every count against the bytes left and every index against its table; a version other than 2 is refused and the server then answers `no_route_data`, as for a map with no graph.
+Format (version 3, all little-endian, defined in `crates/map-route/src/format.rs`): magic `CABROUTE`, version, the `sourceMapId` the graph was built for (at most 512 bytes), vertex/edge/shape-point counts, vertices (x, z as f32), edges sorted by origin (`from`, `to`, cost in seconds, length in meters, kind byte, exit byte), shape starts, shape points, then places (city token, company token or 0 for a city, x, z), then stops (kind 0 fuel or 1 rest, x, z): the gas stations and places to park and sleep that the map also marks. Coordinates are game meters, x east and z south. The reader checks every count against the bytes left and every index against its table; version 2 (the same without stops) is still read, so an older graph keeps routing but has no stops until the map is built again. Any other version is refused and the server then answers `no_route_data`, as for a map with no graph.
 
 ### What becomes an edge
 
@@ -72,6 +72,7 @@ To inspect a graph build, run `map-check route-components <graph.cabroute>`. The
 
 - **Job.** The destination company and city come from the snapshot's `job` as game tokens. `find_place(city, company)` returns that company's depot in that city, else the only depot of that company, else the city center; if none, there is no destination and the route stays idle.
 - **Chosen point.** A device sends a point (`PUT /api/v1/navigation/destination`, world meters). It wins over the job and is forgotten on arrival or on `DELETE`. On Android a press and hold on the map chooses it, only on the map the game runs and while connected.
+- **Nearest stop.** `PUT /api/v1/navigation/destination/nearest` takes the 12 gas stations or rest places nearest the truck in a straight line, routes to each and keeps the quickest as a chosen point. The app offers it while the game's low fuel warning is lit (fuel), or within the last hour before sleep or a mandatory break (rest).
 - The destination point is snapped with `snap_all` (150 m, 3 m slack). The route goes to the company's position, not to its gate (see limitations).
 
 ## How the server hands a route to the app

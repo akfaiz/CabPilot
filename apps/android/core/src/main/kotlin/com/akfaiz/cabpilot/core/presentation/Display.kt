@@ -1,5 +1,6 @@
 package com.akfaiz.cabpilot.core.presentation
 
+import com.akfaiz.cabpilot.core.domain.StopKind
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -40,6 +41,12 @@ object Display {
 
     /** Whether the truck is faster than the road allows, both as shown in km/h; false when either is not known. */
     fun isOverLimit(speedKmh: Int?, limitKmh: Int?): Boolean = speedKmh != null && limitKmh != null && speedKmh > limitKmh
+
+    /** What to offer a way to: fuel while the game warns, a rest within the hour of sleep or break. */
+    fun stopsToOffer(lowFuel: Boolean, sleepMinutes: Int?, breakMinutes: Int?): List<StopKind> = listOfNotNull(
+        StopKind.FUEL.takeIf { lowFuel },
+        StopKind.REST.takeIf { listOfNotNull(sleepMinutes, breakMinutes).any(::restIsDue) },
+    )
 
     /** Whether the mandatory break is the rest to show: it comes before the sleep, or the game tells no sleep time. */
     fun breakComesFirst(sleepMinutes: Int?, breakMinutes: Int?): Boolean =

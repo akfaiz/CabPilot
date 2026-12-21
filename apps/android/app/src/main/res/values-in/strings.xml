@@ -126,6 +126,9 @@
     <string name="nav_clear_description">Hapus tujuan</string>
     <string name="nav_no_route">Tidak ada jalan ke tempat itu dari sini</string>
     <string name="nav_no_route_data">Peta ini tidak punya data rute di PC. Buat ulang peta di PC.</string>
+    <string name="nav_find_fuel">Rute ke SPBU</string>
+    <string name="nav_find_rest">Rute ke tempat istirahat</string>
+    <string name="nav_no_stop">Tempat berhenti tidak ditemukan. PC mungkin perlu CabPilot yang lebih baru, atau peta dibangun ulang.</string>
     <string name="nav_maneuver_left">Belok kiri</string>
     <string name="nav_maneuver_right">Belok kanan</string>
     <string name="nav_maneuver_slight_left">Serong kiri</string>

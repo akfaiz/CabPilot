@@ -144,6 +144,9 @@
     <string name="nav_clear_description">Clear the destination</string>
     <string name="nav_no_route">Can’t find a road to that place from here</string>
     <string name="nav_no_route_data">This map has no route data on the PC. Build the map again on the PC.</string>
+    <string name="nav_find_fuel">Route to fuel</string>
+    <string name="nav_find_rest">Route to a rest place</string>
+    <string name="nav_no_stop">No place to stop was found. The PC may need a newer CabPilot, or the map built again.</string>
     <string name="nav_maneuver_left">Turn left</string>
     <string name="nav_maneuver_right">Turn right</string>
     <string name="nav_maneuver_slight_left">Bear left</string>

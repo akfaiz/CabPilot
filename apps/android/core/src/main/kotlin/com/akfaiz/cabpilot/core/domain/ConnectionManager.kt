@@ -32,6 +32,9 @@ class ActiveLink internal constructor(private val api: LanApi, private val token
 
     /** Forget the chosen point; the job's destination leads again. */
     suspend fun clearDestination() = api.clearDestination(token)
+
+    /** Lead to the stop of [kind] that is quickest to reach. */
+    suspend fun setNearestStop(kind: StopKind) = api.setNearestStop(token, kind)
 }
 
 /**

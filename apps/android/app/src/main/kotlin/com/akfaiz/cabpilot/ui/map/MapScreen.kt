@@ -18,6 +18,11 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Text
+import com.akfaiz.cabpilot.core.domain.DestinationSource
+import com.akfaiz.cabpilot.core.domain.StopKind
+import com.akfaiz.cabpilot.ui.components.OverlayShape
 import com.akfaiz.cabpilot.core.domain.GameKind
 import com.akfaiz.cabpilot.ui.components.CompassGlyph
 import com.akfaiz.cabpilot.ui.components.Readings
@@ -76,6 +81,7 @@ fun MapScreen(
     onSettings: () -> Unit,
     onSetDestination: (x: Double, z: Double) -> Unit,
     onClearDestination: () -> Unit,
+    onFindStop: (StopKind) -> Unit,
 ) {
     val manifest = pkg.manifest
     var following by rememberSaveable { mutableStateOf(true) }
@@ -177,6 +183,13 @@ fun MapScreen(
                             )
                             Problem(problem)
                             Problem(live.routeProblem)
+                            // Not while already led to a chosen point, and only while the PC can be asked.
+                            val canAsk = live.link == LinkState.CONNECTED && marker != null && route?.source != DestinationSource.USER
+                            val stops = if (canAsk) Display.stopsToOffer(readings.lowFuel, readings.sleepMinutes, readings.breakMinutes) else emptyList()
+                            for (kind in stops) {
+                                val words = stringResource(if (kind == StopKind.FUEL) R.string.nav_find_fuel else R.string.nav_find_rest)
+                                FilledTonalButton(onClick = { onFindStop(kind) }, shape = OverlayShape) { Text(words) }
+                            }
                         }
                         val pulsing = live.link == LinkState.CONNECTING || live.link == LinkState.WAITING_TO_RETRY
                         val places: @Composable () -> Unit = {
