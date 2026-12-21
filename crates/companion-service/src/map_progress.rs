@@ -1,9 +1,11 @@
-//! How far a map build is, in percent, from the lines the tool prints. The
-//! tool has no total to report, so each step it announces is worth a fixed
-//! share, and the tiling step (the longest) is split over its zoom levels, the
-//! higher ones weighing more because they hold more tiles. The numbers are
+//! How far a map build is, in percent, from the steps the tool announces
+//! ([`BuilderEvent`]). The tool has no total to report, so each step is worth a
+//! fixed share, and the tiling step (the longest) is split over its zoom levels,
+//! the higher ones weighing more because they hold more tiles. The numbers are
 //! estimates from timing real builds; the bar only has to move forward and end
 //! at the end.
+
+use cabpilot_protocol::builder::BuilderEvent;
 
 /// Where a build is after each announced step, in percent.
 const MOUNTED: u8 = 8;
@@ -15,7 +17,7 @@ const TILING_START: u8 = 60;
 const TILED: u8 = 94;
 const WRITTEN: u8 = 96;
 
-/// Turns the tool's output lines into a percentage that never goes back.
+/// Turns the tool's steps into a percentage that never goes back.
 #[derive(Clone, Debug, Default)]
 pub struct ProgressTracker {
     percent: u8,
@@ -33,26 +35,21 @@ impl ProgressTracker {
         self.percent
     }
 
-    /// Reads one line of the tool's output; returns the new percentage if it
+    /// Takes one step the tool announced; returns the new percentage if it
     /// moved.
-    pub fn line(&mut self, line: &str) -> Option<u8> {
-        let target = if line.starts_with("mounted ") {
-            MOUNTED
-        } else if line.starts_with("library loaded") {
-            LIBRARY_LOADED
-        } else if line.contains(" sectors read") {
-            SECTORS_READ
-        } else if line.contains(" road lines (") {
-            LINES_COLLECTED
-        } else if line.contains("polylines") {
-            self.zooms = zoom_range(line);
-            TILING_START
-        } else if let Some(zoom) = finished_zoom(line) {
-            self.after_zoom(zoom)
-        } else if line.starts_with("wrote ") {
-            WRITTEN
-        } else {
-            return None;
+    pub fn event(&mut self, event: &BuilderEvent) -> Option<u8> {
+        let target = match event {
+            BuilderEvent::Mounted => MOUNTED,
+            BuilderEvent::LibraryLoaded => LIBRARY_LOADED,
+            BuilderEvent::SectorsRead => SECTORS_READ,
+            BuilderEvent::LinesCollected => LINES_COLLECTED,
+            BuilderEvent::TilingStarted { first, last } => {
+                self.zooms = (first <= last && *last <= 30).then_some((*first, *last));
+                TILING_START
+            }
+            BuilderEvent::ZoomBuilt { zoom } => self.after_zoom(*zoom),
+            BuilderEvent::PackageWritten => WRITTEN,
+            BuilderEvent::Profile(_) => return None,
         };
         if target > self.percent {
             self.percent = target;
@@ -79,43 +76,33 @@ impl ProgressTracker {
     }
 }
 
-/// `zoom 6 to 14` in the line that opens the tiling step.
-fn zoom_range(line: &str) -> Option<(u8, u8)> {
-    let rest = line.split("zoom ").nth(1)?;
-    let mut numbers = rest
-        .split(|c: char| !c.is_ascii_digit())
-        .filter(|s| !s.is_empty());
-    let first = numbers.next()?.parse().ok()?;
-    let last = numbers.next()?.parse().ok()?;
-    (first <= last && last <= 30).then_some((first, last))
-}
-
-/// `  zoom  9:   1234 tiles  (3.2 s)`: the level that has just been built.
-fn finished_zoom(line: &str) -> Option<u8> {
-    let rest = line.strip_prefix("  zoom")?;
-    rest.split(':').next()?.trim().parse().ok()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn feed(lines: &[&str]) -> Vec<u8> {
-        let mut tracker = ProgressTracker::new();
-        lines.iter().filter_map(|l| tracker.line(l)).collect()
+    fn tiling() -> BuilderEvent {
+        BuilderEvent::TilingStarted { first: 6, last: 14 }
+    }
+
+    fn zoom(zoom: u8) -> BuilderEvent {
+        BuilderEvent::ZoomBuilt { zoom }
     }
 
     #[test]
     fn the_announced_steps_move_the_bar_forward() {
-        let seen = feed(&[
-            "mounted 118 game archives and 11 mods",
-            "library loaded",
-            "74580 sectors read (0 skipped), 257936 roads, 74580 prefabs",
-            "123 road lines (124 before --bounds), 5 city labels",
-            "5 polylines, 3 filled areas; zoom 6 to 14, extent 4096",
-            "  zoom  6:      1 tiles  (0.1 s)",
-            "wrote map.pmtiles",
-        ]);
+        let mut tracker = ProgressTracker::new();
+        let seen: Vec<u8> = [
+            BuilderEvent::Mounted,
+            BuilderEvent::LibraryLoaded,
+            BuilderEvent::SectorsRead,
+            BuilderEvent::LinesCollected,
+            tiling(),
+            zoom(6),
+            BuilderEvent::PackageWritten,
+        ]
+        .iter()
+        .filter_map(|event| tracker.event(event))
+        .collect();
         assert!(seen.windows(2).all(|w| w[0] < w[1]), "{seen:?}");
         assert_eq!(seen[0], MOUNTED);
         assert_eq!(*seen.last().unwrap(), WRITTEN);
@@ -124,47 +111,38 @@ mod tests {
     #[test]
     fn the_zoom_levels_split_the_tiling_step_and_the_last_one_ends_it() {
         let mut tracker = ProgressTracker::new();
-        tracker.line("5 polylines; zoom 6 to 14, extent 4096");
+        tracker.event(&tiling());
         assert_eq!(tracker.percent(), TILING_START);
         let mut last = TILING_START;
-        for zoom in 6..=14 {
-            tracker.line(&format!("  zoom {zoom:>2}: 10 tiles  (1.0 s)"));
+        for level in 6..=14 {
+            tracker.event(&zoom(level));
             // The first levels are worth under a percent each.
-            assert!(tracker.percent() >= last, "zoom {zoom}");
-            if zoom >= 8 {
-                assert!(tracker.percent() > last, "zoom {zoom}");
+            assert!(tracker.percent() >= last, "zoom {level}");
+            if level >= 8 {
+                assert!(tracker.percent() > last, "zoom {level}");
             }
             last = tracker.percent();
         }
         assert_eq!(tracker.percent(), TILED);
         // The highest level weighs the most.
         let mut t = ProgressTracker::new();
-        t.line("x polylines; zoom 6 to 14, extent 4096");
-        t.line("  zoom  6: 1 tiles  (0.1 s)");
+        t.event(&tiling());
+        t.event(&zoom(6));
         let first = t.percent() - TILING_START;
         assert!(first <= (TILED - TILING_START) / 9, "{first}");
     }
 
     #[test]
-    fn the_bar_never_goes_back_and_unknown_lines_are_ignored() {
+    fn the_bar_never_goes_back_and_a_zoom_out_of_range_does_nothing() {
         let mut tracker = ProgressTracker::new();
-        assert_eq!(tracker.line("wrote x.pmtiles"), Some(WRITTEN));
-        assert_eq!(tracker.line("mounted 1 game archives and 0 mods"), None);
-        assert_eq!(tracker.line("no logo for 3 companies"), None);
+        assert_eq!(tracker.event(&BuilderEvent::PackageWritten), Some(WRITTEN));
+        assert_eq!(tracker.event(&BuilderEvent::Mounted), None);
         assert_eq!(tracker.percent(), WRITTEN);
-        // A zoom line before the range is known does nothing.
+        // A zoom before the range is known, or a range that makes no sense.
         let mut tracker = ProgressTracker::new();
-        assert_eq!(tracker.line("  zoom  6: 1 tiles  (0.1 s)"), None);
-        assert_eq!(tracker.percent(), 0);
-    }
-
-    #[test]
-    fn a_zoom_range_must_make_sense() {
-        assert_eq!(zoom_range("a; zoom 6 to 14, extent 4096"), Some((6, 14)));
-        assert_eq!(zoom_range("a; zoom 14 to 6"), None);
-        assert_eq!(zoom_range("a; zoom 6 to 99"), None);
-        assert_eq!(zoom_range("nothing"), None);
-        assert_eq!(finished_zoom("  zoom 12: 5 tiles"), Some(12));
-        assert_eq!(finished_zoom("zoom 12: 5 tiles"), None);
+        assert_eq!(tracker.event(&zoom(6)), None);
+        tracker.event(&BuilderEvent::TilingStarted { first: 14, last: 6 });
+        assert_eq!(tracker.event(&zoom(10)), None);
+        assert_eq!(tracker.percent(), TILING_START);
     }
 }

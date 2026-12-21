@@ -25,6 +25,7 @@ futures-util = { version = "0.3", default-features = false, features = ["sink", 
 http-body-util = "0.1.5"
 hyper = { version = "1.13.1", features = ["client", "http1"] }
 hyper-util = { version = "0.1.22", features = ["tokio"] }
+map-build-core.workspace = true
 rustls = { version = "0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12"] }
 tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["connect"] }

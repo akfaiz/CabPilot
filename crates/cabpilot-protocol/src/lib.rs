@@ -2,8 +2,10 @@
 //! language-independent fixtures in `tests/fixtures`) the Android client.
 //!
 //! It holds the protocol identity, the JSON message types of the LAN API and
-//! the pairing link carried in the QR code.
+//! the pairing link carried in the QR code. [`builder`] is apart from that: the
+//! messages between the service and its map builder process on the PC.
 
+pub mod builder;
 pub mod discovery;
 pub mod messages;
 pub mod pairing_uri;

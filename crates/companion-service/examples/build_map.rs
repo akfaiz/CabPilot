@@ -45,6 +45,7 @@ fn main() {
         Arc::new(ToolProcess::new(tool)),
     );
     if args.iter().any(|a| a == "--list-profiles") {
+        builder.refresh_profiles();
         for p in builder.profiles() {
             let mods = p.mods.as_ref().map_or_else(
                 || "no readable profile file".to_owned(),
@@ -56,10 +57,10 @@ fn main() {
                     )
                 },
             );
-            let blocked = p.blocked.as_ref().map_or_else(
-                || "can build".to_owned(),
-                |b| format!("blocked: {}", b.what),
-            );
+            let blocked = p
+                .blocked
+                .as_ref()
+                .map_or_else(|| "can build".to_owned(), |b| format!("blocked: {b:?}"));
             println!(
                 "{} ({}) - {mods}; {blocked}; map: {:?}",
                 p.name, p.id, p.map

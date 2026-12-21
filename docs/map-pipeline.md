@@ -39,7 +39,7 @@ flowchart TD
     M --> N[Desktop: check identity, publish atomically, replace older package]
 ```
 
-Stages in code order (`crates/map-build/src/build.rs`):
+Stages in code order (`crates/map-build/src/build/`, `run` in `mod.rs`):
 
 1. **Resolve inputs.** `map-build build <game folder> --out <package.pmtiles> --user-dir <ETS2 user folder> --profile <ID> --profile-file <profile.sii> --dir map/<module> --module <module>`. The `--user-dir`, `--profile` and `--profile-file` options are all required; a build without a profile does not exist. `--bounds`, `--min-zoom`, `--max-zoom` and `--coast auto|background|roads` are optional and used for diagnostics; the desktop passes none of them.
 2. **Mount.** Archives are mounted read-only in the order the profile plan gives (base archives in the parser's deterministic order, then the profile's mods in the profile's order; a mod mounted by subfolder is mounted once per folder). Later mounts win, as in the game. The module the profile plays must equal `--module`, otherwise the build stops.
@@ -95,21 +95,21 @@ The identity of a build comes from the profile and installation; the live identi
 
 ## Desktop build job
 
-The desktop service reads installation metadata and ZIP mod directory entries to plan a build. It starts its own executable with `--map-build` to mount archives, read map data and build the package. On Windows the child has no console window and runs at below-normal priority so a build during a drive does not make the game stutter.
+The desktop service starts its own executable with `--map-build`. `profiles --user-dir <dir> --root <profiles folder> [--game-dir <dir>] [--only <ID>]` reads each profile and the mods it names and answers, per profile, with what a build of it needs (module, mods, `sourceMapId`, profile file) or why it cannot be built. Before a build the service asks again for that one profile, then runs `build` to mount archives, read map data and build the package. On Windows the child has no console window and runs at below-normal priority so a build during a drive does not make the game stutter.
 
-**States** (`MapBuildState`): `Idle`, `Running(phase)`, `Succeeded(tiles, size, mods, warnings, replaced, profile)`, `Failed(what happened, what to do)`, `Canceled`. Phases `Starting`, `Reading`, `Tiling`, `Publishing` come from the tool's output lines and only move forward. One job at a time; starting while one runs is refused. A failure carries a recovery instruction in plain words.
+**States** (`MapBuildState`): `Idle`, `Running(phase)`, `Succeeded(tiles, size, mods, warnings, replaced, profile)`, `Failed(problem)`, `Canceled`. Phases `Starting`, `Reading`, `Tiling`, `Publishing` come from the tool's messages and only move forward. One job at a time; starting while one runs is refused. A failure is a value that the desktop puts into words with what to do about it.
 
-**Progress** is an estimate from announced steps, not a measurement of work (`map_progress.rs`). It never goes back.
+**Progress** is an estimate from announced steps, not a measurement of work (`map_progress.rs`). It never goes back. Each step is a `BuilderEvent` on a line of its own.
 
-| Tool line | Percent |
+| Message | Percent |
 |---|---|
-| `mounted ...` | 8 |
-| `library loaded` | 16 |
-| `... sectors read` | 50 |
-| `... road lines (` | 58 |
-| `... polylines ... zoom a to b` (tiling begins) | 60 |
-| each `  zoom N: ...` | 60 to 94, split over the zoom levels with weight 1, 2, 3, ... (higher zooms hold more tiles) |
-| `wrote ...` | 96 |
+| `mounted` | 8 |
+| `libraryLoaded` | 16 |
+| `sectorsRead` | 50 |
+| `linesCollected` | 58 |
+| `tilingStarted` (first and last zoom) | 60 |
+| each `zoomBuilt` | 60 to 94, split over the zoom levels with weight 1, 2, 3, ... (higher zooms hold more tiles) |
+| `packageWritten` | 96 |
 | publishing | 99 |
 
 The weights come from timing builds on one machine and one profile. ASSUMPTION: other setups may show stalls; the land and coast estimate runs between 58 and 60 percent and the route graph between 50 and 58, so those steps appear as pauses. If stalls matter, the tool should print real counts.

@@ -129,10 +129,10 @@ mod tests {
 
     #[test]
     fn the_id_is_the_name_as_hex_and_back() {
-        let ahmad = Profile::from_name("Ahmad").unwrap();
-        assert_eq!(ahmad.id, "41686D6164");
-        assert_eq!(Profile::from_id("41686D6164"), Some(ahmad.clone()));
-        assert_eq!(Profile::from_id("41686d6164"), Some(ahmad));
+        let alex = Profile::from_name("Alex").unwrap();
+        assert_eq!(alex.id, "416C6578");
+        assert_eq!(Profile::from_id("416C6578"), Some(alex.clone()));
+        assert_eq!(Profile::from_id("416c6578"), Some(alex));
         let accented = Profile::from_name("Zoë").unwrap();
         assert_eq!(Profile::from_id(&accented.id), Some(accented));
     }
@@ -145,7 +145,7 @@ mod tests {
         assert_eq!(Profile::from_name(&"x".repeat(41)), None);
         assert!(Profile::from_name(&"x".repeat(40)).is_some());
         // Not hex, odd length, not UTF-8, a control character, or not canonical.
-        for id in ["", "XYZ1", "416", "FF", "0A", "2041686D6164", "../.."] {
+        for id in ["", "XYZ1", "416", "FF", "0A", "20416C6578", "../.."] {
             assert_eq!(Profile::from_id(id), None, "{id}");
         }
     }
@@ -153,11 +153,11 @@ mod tests {
     #[test]
     fn a_selected_profile_line_gives_its_name() {
         let line = |name: &str| selected_in(&format!("New profile selected: '{name}'"));
-        assert_eq!(line("Ahmad").unwrap().name, "Ahmad");
+        assert_eq!(line("Alex").unwrap().name, "Alex");
         assert_eq!(line("O'Brien").unwrap().name, "O'Brien");
         assert_eq!(line(""), None);
-        assert_eq!(selected_in("Set profile finished: 'Ahmad'"), None);
-        assert_eq!(selected_in("New profile selected: Ahmad"), None);
+        assert_eq!(selected_in("Set profile finished: 'Alex'"), None);
+        assert_eq!(selected_in("New profile selected: Alex"), None);
     }
 
     #[test]
@@ -165,33 +165,30 @@ mod tests {
         let base = std::env::temp_dir().join(format!("cabpilot-profiles-{}", std::process::id()));
         let (a, b) = (base.join("a"), base.join("b"));
         for dir in [
-            a.join("4661697A"),
-            a.join("41686D6164"),
+            a.join("46696E6E"),
+            a.join("416C6578"),
             a.join("not-a-profile"),
-            b.join("41686d6164"),
+            b.join("416c6578"),
             b.join("5A6F"),
         ] {
             fs::create_dir_all(dir).unwrap();
         }
         fs::write(a.join("5A6F61"), b"a file, not a folder").unwrap();
-        // Ahmad has a file in both places; the newer one is the profile's.
+        // Alex has a file in both places; the newer one is the profile's.
         let old = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
         for (file, time) in [
-            (a.join("41686D6164/profile.sii"), old),
-            (
-                b.join("41686d6164/profile.sii"),
-                std::time::SystemTime::now(),
-            ),
+            (a.join("416C6578/profile.sii"), old),
+            (b.join("416c6578/profile.sii"), std::time::SystemTime::now()),
         ] {
             let f = fs::File::create(&file).unwrap();
             f.set_modified(time).unwrap();
         }
         let found = find_profiles(&[a, b.clone(), base.join("missing")]);
         let names: Vec<&str> = found.iter().map(|f| f.profile.name.as_str()).collect();
-        assert_eq!(names, ["Ahmad", "Faiz", "Zo"]);
+        assert_eq!(names, ["Alex", "Finn", "Zo"]);
         assert_eq!(
             found[0].file.as_deref(),
-            Some(b.join("41686d6164/profile.sii").as_path())
+            Some(b.join("416c6578/profile.sii").as_path())
         );
         assert!(found[1].file.is_none() && found[2].file.is_none());
         let _ = fs::remove_dir_all(base);

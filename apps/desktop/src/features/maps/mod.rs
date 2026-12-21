@@ -4,9 +4,7 @@
 //! and its own maps, so nothing on screen has to be matched to a choice made elsewhere. The build's progress and
 //! result are above the profiles. Maps whose profile is no longer found are listed last.
 
-use std::sync::Arc;
-
-use companion_service::{AdminApi, AdminStatus, MapBuildState, ProfileStatus, PublishedMap};
+use companion_service::{AdminStatus, MapBuildState, PublishedMap};
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, IconName,
     button::{Button, ButtonVariants as _},
@@ -15,24 +13,27 @@ use gpui_kit::component::{
     v_flex,
 };
 use gpui_kit::prelude::*;
-use gpui_kit::{Entity, Role, ScrollHandle, SharedString, TestSupportExt as _, Window, div, px};
+use gpui_kit::{
+    Entity, Role, ScrollHandle, SharedString, Subscription, TestSupportExt as _, Window, div, px,
+};
 
-use crate::i18n::{self, Catalog};
+use crate::i18n;
+use crate::model::ServiceModel;
 use crate::ui::server_problem::server_problem;
 use crate::ui::theme::{CARD_PADDING, CARD_RADIUS, CONTENT_WIDTH, PAGE_PADDING, TITLE_SIZE};
 
 mod preview;
+mod state;
 mod text;
 pub use preview::MapPreview;
-use text::{can_build, map_build_text, package_line, profile_blocked, profile_detail};
+use state::{ProfileRow, is_other_map, no_profiles_note, profile_rows};
+use text::{map_build_text, package_line};
 
 /// Where the preview panel is among the page's children, to scroll to it.
 const PREVIEW_CHILD: usize = 2;
 
 pub struct Maps {
-    status: AdminStatus,
-    /// Where the Build map button sends its commands. Absent in views that only show status.
-    api: Option<Arc<dyn AdminApi>>,
+    model: Entity<ServiceModel>,
     /// Why the last Build map click was refused, until the next click.
     map_error: Option<SharedString>,
     /// The map the administrator is being asked to confirm deleting.
@@ -43,6 +44,7 @@ pub struct Maps {
     scroll: ScrollHandle,
     /// The map being looked at, if the administrator opened a preview.
     preview: Option<OpenPreview>,
+    _status: Subscription,
 }
 
 /// A map whose preview is open.
@@ -56,30 +58,22 @@ struct OpenPreview {
 
 impl std::fmt::Debug for Maps {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Maps")
-            .field("status", &self.status)
-            .finish_non_exhaustive()
+        f.debug_struct("Maps").finish_non_exhaustive()
     }
 }
 
 impl Maps {
-    pub fn new(status: AdminStatus) -> Self {
+    pub fn new(model: Entity<ServiceModel>, cx: &mut Context<Self>) -> Self {
+        let status = cx.observe(&model, Self::status_changed);
         Self {
-            status,
-            api: None,
+            model,
             map_error: None,
             confirm_delete: None,
             building: None,
             scroll: ScrollHandle::new(),
             preview: None,
+            _status: status,
         }
-    }
-
-    /// Let the Build map button command the service.
-    #[must_use]
-    pub fn with_api(mut self, api: Arc<dyn AdminApi>) -> Self {
-        self.api = Some(api);
-        self
     }
 
     /// The open preview, if the administrator opened one.
@@ -88,30 +82,28 @@ impl Maps {
         self.preview.as_ref().map(|open| &open.view)
     }
 
-    /// Show a newer status. Redraws only when something changed.
-    pub fn set_status(&mut self, status: AdminStatus, cx: &mut Context<Self>) {
-        if self.status != status {
-            self.status = status;
-            // A map that is gone, or about to be replaced by a build, is not previewed: the
-            // preview holds its file open, and a file in use cannot be deleted on Windows.
-            let still_there = self
-                .preview
-                .as_ref()
-                .is_none_or(|open| self.status.map_packages.iter().any(|map| map.id == open.id));
-            if !still_there || self.status.map_build.is_running() {
-                self.preview = None;
-            }
-            cx.notify();
+    /// A map that is gone, or about to be replaced by a build, is not previewed: the preview holds its file open, and
+    /// a file in use cannot be deleted on Windows.
+    fn status_changed(&mut self, model: Entity<ServiceModel>, cx: &mut Context<Self>) {
+        let status = model.read(cx).status();
+        let still_there = self
+            .preview
+            .as_ref()
+            .is_none_or(|open| status.map_packages.iter().any(|map| map.id == open.id));
+        if !still_there || status.map_build.is_running() {
+            self.preview = None;
         }
+        cx.notify();
     }
 
     /// Opens the preview of the map `id` on this PC.
     fn open_preview(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(package) = self.status.map_packages.iter().find(|map| map.id == id) else {
+        let status = self.model.read(cx).status();
+        let Some(package) = status.map_packages.iter().find(|map| map.id == id) else {
             return;
         };
         let profile = package.profile.name.clone();
-        let path = self.api.as_ref().and_then(|api| api.map_package_path(&id));
+        let path = self.model.read(cx).api().map_package_path(&id);
         let Some(path) = path else {
             self.map_error = Some(i18n::t(cx).map_gone.into());
             cx.notify();
@@ -133,15 +125,12 @@ impl Maps {
     }
 
     fn start_map_build(&mut self, profile: String, cx: &mut Context<Self>) {
-        let Some(api) = &self.api else {
-            return;
-        };
-        match api.start_map_build(profile.clone()) {
+        match self.model.read(cx).api().start_map_build(profile.clone()) {
             Ok(()) => {
                 self.building = Some(profile);
                 self.map_error = None;
             }
-            Err(error) => self.map_error = Some(error.message().to_owned().into()),
+            Err(error) => self.map_error = Some((i18n::t(cx).command_error)(&error).into()),
         }
         cx.notify();
     }
@@ -157,29 +146,35 @@ impl Maps {
             // Let go of the file first: a file that is open cannot be deleted on Windows.
             self.preview = None;
         }
+        let t = i18n::t(cx);
         self.map_error = self
-            .api
-            .as_ref()
-            .and_then(|api| api.delete_map(id).err())
-            .map(|error| error.message().to_owned().into());
+            .model
+            .read(cx)
+            .api()
+            .delete_map(id)
+            .err()
+            .map(|error| (t.command_error)(&error).into());
         cx.notify();
     }
 
     fn cancel_map_build(&mut self, cx: &mut Context<Self>) {
-        if let Some(api) = &self.api {
-            api.cancel_map_build();
-        }
+        self.model.read(cx).api().cancel_map_build();
         cx.notify();
     }
 
     /// What the build is doing or how it ended. Nothing while no build has run.
-    fn build_status(&self, cx: &mut Context<Self>) -> Option<gpui_kit::AnyElement> {
-        if matches!(self.status.map_build, MapBuildState::Idle) {
+    fn build_status(
+        &self,
+        status: &AdminStatus,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui_kit::AnyElement> {
+        if matches!(status.map_build, MapBuildState::Idle) {
             return None;
         }
         let t = i18n::t(cx);
-        let (headline, detail) = map_build_text(&self.status.map_build, t);
-        let running = self.status.map_build.is_running();
+        let (headline, detail) = map_build_text(&status.map_build, t);
+        let running = status.map_build.is_running();
+        let percent = status.map_build_percent;
         Some(
             card(cx)
                 .child(
@@ -197,23 +192,26 @@ impl Maps {
                         .child(div().text_color(cx.theme().muted_foreground).child(detail)),
                 )
                 .when(running, |card| {
-                    card.child(self.progress_bar(&headline, cx)).child(
-                        h_flex().child(
-                            Button::new("cancel-map-build")
-                                .outline()
-                                .label(t.cancel)
-                                .on_click(cx.listener(|this, _, _, cx| this.cancel_map_build(cx))),
-                        ),
-                    )
+                    card.child(Self::progress_bar(&headline, percent, cx))
+                        .child(
+                            h_flex().child(
+                                Button::new("cancel-map-build")
+                                    .outline()
+                                    .label(t.cancel)
+                                    .on_click(
+                                        cx.listener(|this, _, _, cx| this.cancel_map_build(cx)),
+                                    ),
+                            ),
+                        )
                 })
                 .into_any_element(),
         )
     }
 
     /// How far the running build is: a bar and the percentage beside it.
-    fn progress_bar(&self, step: &str, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
+    fn progress_bar(step: &str, percent: u8, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
         let t = i18n::t(cx);
-        let percent = self.status.map_build_percent.min(100);
+        let percent = percent.min(100);
         let label = SharedString::from((t.map_progress)(percent));
         h_flex()
             .id("map-build-progress")
@@ -238,45 +236,27 @@ impl Maps {
             .into_any_element()
     }
 
-    /// The button that builds, or builds again, the map of one profile.
-    fn build_button(&self, i: usize, profile: &ProfileStatus, cx: &mut Context<Self>) -> Button {
-        let t = i18n::t(cx);
-        let running = self.status.map_build.is_running();
-        let started_here = self.building.as_deref() == Some(profile.id.as_str());
-        let BuildLabel { shown, spoken } =
-            build_label(&self.status.map_build, profile, started_here, t);
-        // At most one button stands out: the one for the profile being played,
-        // or for the only profile, while it has no current map.
-        let wanted = can_build(profile)
-            && !profile.map.as_ref().is_some_and(|map| map.up_to_date)
-            && (profile.active || self.status.map_profiles.len() == 1);
-        let id = profile.id.clone();
-        let button = Button::new(SharedString::from(format!("build-map-{i}")))
-            .label(shown)
-            .accessibility_label(spoken)
-            .icon(IconName::Play)
-            .loading(running && started_here)
-            .disabled(running || !can_build(profile))
-            .on_click(cx.listener(move |this, _, _, cx| this.start_map_build(id.clone(), cx)));
-        if wanted {
-            button.primary()
-        } else {
-            button.outline()
-        }
-    }
-
     /// One game profile: what is known of it, its Build button and its maps.
     fn profile_card(
         &self,
-        i: usize,
-        profile: &ProfileStatus,
+        status: &AdminStatus,
+        row: ProfileRow,
         cx: &mut Context<Self>,
     ) -> gpui_kit::AnyElement {
-        let t = i18n::t(cx);
-        let line = profile_detail(profile, t);
-        let hint = profile_blocked(profile);
-        let button = self.build_button(i, profile, cx);
-        let maps = self.map_rows(|map| map.profile.id == profile.id, false, cx);
+        let maps = self.map_rows(status, |map| map.profile.id == row.id, false, cx);
+        let id = row.id.clone();
+        let button = Button::new(SharedString::from(format!("build-map-{}", row.id)))
+            .label(row.build.shown)
+            .accessibility_label(row.build.spoken)
+            .icon(IconName::Play)
+            .loading(row.build.busy)
+            .disabled(!row.build.enabled)
+            .on_click(cx.listener(move |this, _, _, cx| this.start_map_build(id.clone(), cx)));
+        let button = if row.build.primary {
+            button.primary()
+        } else {
+            button.outline()
+        };
         card(cx)
             .child(
                 h_flex()
@@ -286,20 +266,24 @@ impl Maps {
                     .justify_between()
                     .child(
                         v_flex()
-                            .id(SharedString::from(format!("profile-detail-{i}")))
+                            .id(SharedString::from(format!("profile-detail-{}", row.id)))
                             .role(Role::Status)
                             .test_support()
-                            .aria_label(line.clone())
+                            .aria_label(row.detail.clone())
                             .flex_1()
                             .min_w(gpui_kit::rems(12.0))
                             .gap_1()
                             .child(
                                 div()
                                     .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                                    .child(SharedString::from(profile.name.clone())),
+                                    .child(row.name),
                             )
-                            .child(div().text_color(cx.theme().muted_foreground).child(line))
-                            .children(hint.map(|hint| div().child(hint))),
+                            .child(
+                                div()
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child(row.detail),
+                            )
+                            .children(row.hint.map(|hint| div().child(hint))),
                     )
                     .child(div().flex_none().child(button)),
             )
@@ -321,6 +305,7 @@ impl Maps {
     /// that is not already under its profile.
     fn map_rows(
         &self,
+        status: &AdminStatus,
         wanted: impl Fn(&PublishedMap) -> bool,
         name_profile: bool,
         cx: &mut Context<Self>,
@@ -328,13 +313,12 @@ impl Maps {
         let now = now_ms();
         let t = i18n::t(cx);
         // A build replaces map files, and a file in use cannot be deleted.
-        let running = self.status.map_build.is_running();
-        self.status
+        let running = status.map_build.is_running();
+        status
             .map_packages
             .iter()
-            .enumerate()
-            .filter(|(_, package)| wanted(package))
-            .map(|(i, package)| {
+            .filter(|package| wanted(package))
+            .map(|package| {
                 let line = package_line(package, now, true, t);
                 let shown = package_line(package, now, name_profile, t);
                 let id = package.id.clone();
@@ -344,16 +328,17 @@ impl Maps {
                     h_flex()
                         .gap_2()
                         .child(
-                            Button::new(SharedString::from(format!("confirm-delete-map-{i}")))
-                                .danger()
-                                .label(t.delete_it)
-                                .disabled(running)
-                                .on_click(
-                                    cx.listener(move |this, _, _, cx| this.delete_map(&id, cx)),
-                                ),
+                            Button::new(SharedString::from(format!(
+                                "confirm-delete-map-{}",
+                                package.id
+                            )))
+                            .danger()
+                            .label(t.delete_it)
+                            .disabled(running)
+                            .on_click(cx.listener(move |this, _, _, cx| this.delete_map(&id, cx))),
                         )
                         .child(
-                            Button::new(SharedString::from(format!("keep-map-{i}")))
+                            Button::new(SharedString::from(format!("keep-map-{}", package.id)))
                                 .outline()
                                 .label(t.keep)
                                 .on_click(
@@ -378,7 +363,7 @@ impl Maps {
                                 })),
                         )
                         .child(
-                            Button::new(SharedString::from(format!("delete-map-{i}")))
+                            Button::new(SharedString::from(format!("delete-map-{}", package.id)))
                                 .ghost()
                                 .label(t.delete)
                                 .disabled(running)
@@ -388,7 +373,7 @@ impl Maps {
                         )
                 };
                 h_flex()
-                    .id(SharedString::from(format!("map-row-{i}")))
+                    .id(SharedString::from(format!("map-row-{}", package.id)))
                     .role(Role::ListItem)
                     .test_support()
                     .aria_label(line)
@@ -409,32 +394,21 @@ impl Maps {
 
     /// The build's state, then one block per profile, then any other maps.
     fn content(&self, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
-        if let Some(problem) = &self.status.startup_problem {
+        let status = self.model.read(cx).status();
+        if let Some(problem) = &status.startup_problem {
             return server_problem("maps-startup-problem", problem, cx).into_any_element();
         }
         let t = i18n::t(cx);
-        let status = self.build_status(cx);
-        let profiles: Vec<_> = self
-            .status
-            .map_profiles
-            .iter()
-            .enumerate()
-            .map(|(i, profile)| self.profile_card(i, profile, cx))
+        let build = self.build_status(&status, cx);
+        let profiles: Vec<_> = profile_rows(&status, self.building.as_deref(), t)
+            .into_iter()
+            .map(|row| self.profile_card(&status, row, cx))
             .collect();
-        let others = self.map_rows(
-            |map| {
-                !self
-                    .status
-                    .map_profiles
-                    .iter()
-                    .any(|profile| profile.id == map.profile.id)
-            },
-            true,
-            cx,
-        );
+        let others = self.map_rows(&status, |map| is_other_map(&status, map), true, cx);
+        let note = no_profiles_note(&status, t);
         v_flex()
             .gap_3()
-            .children(status)
+            .children(build)
             .when_some(self.map_error.clone(), |page, error| {
                 page.child(
                     div()
@@ -446,21 +420,19 @@ impl Maps {
                         .child(error),
                 )
             })
-            .when(profiles.is_empty(), |page| {
+            .when_some(note, |page, (headline, detail)| {
                 page.child(
                     card(cx).child(
                         v_flex()
                             .id("no-profiles")
                             .role(Role::Status)
                             .test_support()
-                            .aria_label(t.profiles_none)
+                            .aria_label(headline.clone())
                             .gap_1()
-                            .child(div().child(t.profiles_none))
-                            .child(
-                                div()
-                                    .text_color(cx.theme().muted_foreground)
-                                    .child(t.game_user_dir_help),
-                            ),
+                            .child(div().child(headline))
+                            .children(detail.map(|detail| {
+                                div().text_color(cx.theme().muted_foreground).child(detail)
+                            })),
                     ),
                 )
             })
@@ -571,36 +543,6 @@ fn card(cx: &gpui_kit::App) -> gpui_kit::Div {
         .border_1()
         .border_color(cx.theme().border)
         .rounded(px(CARD_RADIUS))
-}
-
-/// What a profile's Build button says on screen, and to a screen reader, which
-/// does not see which block the button is in.
-struct BuildLabel {
-    shown: SharedString,
-    spoken: SharedString,
-}
-
-/// Only this profile's own map makes it "again". `started_here` says the last
-/// build started on this page was this profile's.
-fn build_label(
-    state: &MapBuildState,
-    profile: &ProfileStatus,
-    started_here: bool,
-    t: &Catalog,
-) -> BuildLabel {
-    let name = &profile.name;
-    let label = |shown: &'static str, spoken: String| BuildLabel {
-        shown: shown.into(),
-        spoken: spoken.into(),
-    };
-    // A build that just finished may not be in the profile list yet.
-    let just_built = matches!(state, MapBuildState::Succeeded(done) if done.profile == *name);
-    match state {
-        MapBuildState::Running(_) if started_here => label(t.building, t.building.to_owned()),
-        MapBuildState::Failed(_) if started_here => label(t.try_again, t.try_again.to_owned()),
-        _ if just_built || profile.map.is_some() => label(t.build_again, (t.build_again_for)(name)),
-        _ => label(t.build_map, (t.build_map_for)(name)),
-    }
 }
 
 fn now_ms() -> u64 {

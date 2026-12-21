@@ -1,11 +1,12 @@
-//! UI integration tests for the Devices page and the pairing dialogs: real
-//! components in a headless window, driven by clicks and keys, with a fake
-//! service behind the same `AdminApi` the app uses.
+//! UI integration tests for the Devices page, the pairing dialogs and what the
+//! shell wires between pages: real components in a headless window, driven by
+//! clicks and keys, with a fake service behind the same `AdminApi` the app uses.
 
 use std::net::{IpAddr, Ipv4Addr};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use cabpilot_desktop::settings::{self, ThemePreference};
 use cabpilot_desktop::shell::{Page, Shell};
 use companion_service::{
     AdminApi, AdminStatus, ApprovalPrompt, CommandError, DeviceEntry, DiscoveryState, PairingCode,
@@ -134,13 +135,21 @@ fn prompt(id: u64, name: &str) -> ApprovalPrompt {
 }
 
 async fn open_shell(cx: &mut TestAppContext, api: Arc<Fake>) -> (AnyWindowHandle, Entity<Shell>) {
+    open_shell_of_height(cx, api, 560.).await
+}
+
+async fn open_shell_of_height(
+    cx: &mut TestAppContext,
+    api: Arc<Fake>,
+    height: f32,
+) -> (AnyWindowHandle, Entity<Shell>) {
     cx.update(gpui_kit::init);
     cx.update(|cx| {
         gpui_kit::open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(Bounds::new(
                     Default::default(),
-                    size(px(780.), px(560.)),
+                    size(px(780.), px(height)),
                 ))),
                 ..Default::default()
             },
@@ -240,10 +249,7 @@ async fn with_no_devices_the_page_says_so_and_how_to_add_one(cx: &mut TestAppCon
 #[gpui_kit::test]
 async fn a_server_that_cannot_listen_explains_what_to_do(cx: &mut TestAppContext) {
     let status = AdminStatus {
-        server: ServerState::Failed(ServerProblem {
-            what: "Port 47890 is already in use by another program.".to_owned(),
-            recovery: "Close the other program. CabPilot tries again by itself.".to_owned(),
-        }),
+        server: ServerState::Failed(ServerProblem::PortInUse { port: 47890 }),
         discovery: DiscoveryState::Failed("no usable interface".to_owned()),
         ..AdminStatus::default()
     };
@@ -336,15 +342,10 @@ async fn escape_closes_the_dialog_and_withdraws_the_code(cx: &mut TestAppContext
 #[gpui_kit::test]
 async fn when_no_code_can_be_made_the_dialog_says_why(cx: &mut TestAppContext) {
     let api = Fake::new(AdminStatus {
-        server: ServerState::Failed(ServerProblem {
-            what: "No home or office network was found.".to_owned(),
-            recovery: "Connect this PC to Wi-Fi or Ethernet. CabPilot starts again by itself."
-                .to_owned(),
-        }),
+        server: ServerState::Failed(ServerProblem::NoNetwork),
         ..AdminStatus::default()
     });
-    *api.begin_error.lock().unwrap() =
-        Some(CommandError::new("The network service isn’t running."));
+    *api.begin_error.lock().unwrap() = Some(CommandError::NetworkNotRunning);
     let (handle, shell) = open_shell(cx, api.clone()).await;
     go_to_devices(cx, handle, &shell);
 
@@ -563,8 +564,7 @@ async fn a_failed_revoke_is_reported_not_swallowed(cx: &mut TestAppContext) {
     let mut status = running();
     status.devices = vec![tablet()];
     let api = Fake::new(status);
-    *api.revoke_error.lock().unwrap() =
-        Some(CommandError::new("CabPilot couldn’t save the change."));
+    *api.revoke_error.lock().unwrap() = Some(CommandError::DeviceListNotSaved);
     let (handle, shell) = open_shell(cx, api.clone()).await;
     go_to_devices(cx, handle, &shell);
     click(cx, handle, "revoke-d1");
@@ -580,4 +580,38 @@ async fn a_failed_revoke_is_reported_not_swallowed(cx: &mut TestAppContext) {
         .update_window(handle, |_, window, cx| window.notifications(cx).len())
         .unwrap();
     assert_eq!(notifications, 1, "the administrator is told");
+}
+
+// ---------------------------------------------------------------- between pages
+
+#[gpui_kit::test]
+async fn the_setup_steps_lead_to_the_maps_page_and_the_pairing_dialog(cx: &mut TestAppContext) {
+    let api = Fake::new(running());
+    // Tall enough for every setup step: the page scrolls in a small window.
+    let (handle, shell) = open_shell_of_height(cx, api.clone(), 900.).await;
+
+    click(cx, handle, "open-maps");
+    assert_eq!(cx.update(|cx| shell.read(cx).page()), Page::Maps);
+
+    cx.update(|cx| shell.update(cx, |shell, cx| shell.select_page(Page::Overview, cx)));
+    click(cx, handle, "setup-add-device");
+    assert!(dialog_open(cx, handle));
+    assert_eq!(api.calls(), ["begin:default"]);
+}
+
+#[gpui_kit::test]
+async fn a_theme_chosen_in_settings_is_the_one_in_force(cx: &mut TestAppContext) {
+    let (handle, shell) = open_shell(cx, Fake::new(running())).await;
+    cx.update(|cx| shell.update(cx, |shell, cx| shell.select_page(Page::Settings, cx)));
+
+    click(cx, handle, "theme-dark");
+    assert_eq!(
+        cx.update(|cx| settings::current(cx).theme),
+        ThemePreference::Dark
+    );
+    click(cx, handle, "theme-light");
+    assert_eq!(
+        cx.update(|cx| settings::current(cx).theme),
+        ThemePreference::Light
+    );
 }

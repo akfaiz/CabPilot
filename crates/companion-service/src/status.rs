@@ -8,6 +8,8 @@ use std::fmt;
 use std::net::{IpAddr, Ipv4Addr};
 use std::time::Instant;
 
+use crate::problem::{MapIdentityProblem, ServerProblem};
+
 /// How the game plugin connection currently looks to the administrator.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum GameConnection {
@@ -18,15 +20,6 @@ pub enum GameConnection {
     Stale,
     /// Fresh frames are arriving.
     Connected,
-}
-
-/// Why the LAN server is not serving, in words an administrator can act on.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ServerProblem {
-    /// What happened.
-    pub what: String,
-    /// What to do about it.
-    pub recovery: String,
 }
 
 /// State of the LAN API server.
@@ -150,15 +143,6 @@ pub struct ApprovalPrompt {
     pub expires_at: Instant,
 }
 
-/// Why the game's map cannot be identified, in words an administrator can act on.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct MapIdentityProblem {
-    /// What is wrong.
-    pub what: String,
-    /// What to do about it.
-    pub recovery: String,
-}
-
 /// Whether the map the game has loaded is known, so a tablet can show the
 /// truck on a downloaded map.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -199,6 +183,8 @@ pub struct AdminStatus {
     /// The game profiles on this PC with what is known of their mods and maps
     ///. The profile in the game's log comes first.
     pub map_profiles: Vec<crate::profiles::ProfileStatus>,
+    /// Whether the profiles have been read.
+    pub profile_listing: crate::profiles::ProfileListing,
     /// Whether the game's loaded map is identified.
     pub map_identity: MapIdentityState,
 }

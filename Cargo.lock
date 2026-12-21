@@ -1364,6 +1364,7 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
+ "map-build-core",
  "rustls",
  "scs-vfs",
  "serde_json",
@@ -4890,6 +4891,7 @@ dependencies = [
 name = "map-build-core"
 version = "0.1.0"
 dependencies = [
+ "cabpilot-protocol",
  "map-route",
  "map-tiles",
  "scs-map",

@@ -5,6 +5,7 @@
 //! map-build build <game folder> --out <package.pmtiles> --user-dir <ETS2 user folder> --profile <ID> --profile-file <profile.sii>
 //!           [--dir map/europe] [--bounds minx,minz,maxx,maxz] [--min-zoom N] [--max-zoom N] [--module europe]
 //!           [--coast auto|background|roads]
+//! map-build profiles --user-dir <ETS2 user folder> [--game-dir <game folder>] [--root <profiles folder>]... [--only <ID>]
 //! map-build identity <game.log.txt>
 //! map-build profile <profile.sii>
 //! ```
@@ -16,6 +17,9 @@
 //! Next to the package it writes `<package>.cabroute`, the road graph that
 //! routes are computed on.
 //!
+//! `profiles` reads each profile under the roots and says what its map would be made from. Besides the lines a person
+//! reads, `build` and `profiles` print the messages of [`cabpilot_protocol::builder`] for the desktop service.
+//!
 //! Writes the vector PMTiles package and its manifest: zoom 6
 //! to 14 unless `--min-zoom` / `--max-zoom` say otherwise. `--bounds` keeps
 //! only roads and areas that touch the box (game meters, x east, z south);
@@ -23,14 +27,20 @@
 
 mod build;
 mod icons;
+mod profiles;
 mod route;
 
 use std::process::ExitCode;
+
+use cabpilot_protocol::builder::BuilderEvent;
+
+pub use profiles::{ProfilesRequest, read_profiles};
 
 const USAGE: &str = "usage:
   map-build build <game folder> --out <package.pmtiles> --user-dir <ETS2 user folder> --profile <ID> --profile-file <profile.sii>
             [--dir map/europe] [--bounds minx,minz,maxx,maxz] [--min-zoom N] [--max-zoom N] [--module europe]
             [--coast auto|background|roads]
+  map-build profiles --user-dir <ETS2 user folder> [--game-dir <game folder>] [--root <profiles folder>]... [--only <ID>]
   map-build identity <game.log.txt>
   map-build profile <profile.sii>";
 
@@ -53,6 +63,7 @@ fn run(args: &[String]) -> Result<(), String> {
     };
     match command.as_str() {
         "build" => build::run(rest),
+        "profiles" => profiles::run(rest),
         "identity" => {
             let [log] = rest else {
                 return Err(USAGE.into());
@@ -94,5 +105,12 @@ fn run(args: &[String]) -> Result<(), String> {
             Ok(())
         }
         _ => Err(USAGE.into()),
+    }
+}
+
+/// Says `event` to the service that runs this tool.
+fn tell(event: &BuilderEvent) {
+    if let Some(line) = event.to_line() {
+        println!("{line}");
     }
 }

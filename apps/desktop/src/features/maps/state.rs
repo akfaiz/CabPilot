@@ -1,0 +1,212 @@
+//! What the Maps page shows for a status: one row per profile with its button, the maps of no known profile, and
+//! what to say while there is no profile. Pure, so these rules are tested without a window.
+
+use companion_service::{AdminStatus, MapBuildState, ProfileListing, ProfileStatus, PublishedMap};
+use gpui_kit::SharedString;
+
+use super::text::{can_build, profile_blocked, profile_detail};
+use crate::i18n::Catalog;
+
+/// One game profile's block.
+pub(super) struct ProfileRow {
+    pub id: String,
+    pub name: SharedString,
+    /// What is known of the profile, in one line.
+    pub detail: SharedString,
+    /// Why a map cannot be built for it.
+    pub hint: Option<SharedString>,
+    pub build: BuildButton,
+}
+
+/// A profile's Build button.
+pub(super) struct BuildButton {
+    pub shown: SharedString,
+    /// What a screen reader says, which does not see which block the button is in.
+    pub spoken: SharedString,
+    /// This profile's map is being built.
+    pub busy: bool,
+    pub enabled: bool,
+    /// The one button that stands out.
+    pub primary: bool,
+}
+
+/// The rows, in the order the service gives the profiles. `started` is the profile whose build was last started on
+/// this page.
+pub(super) fn profile_rows(
+    status: &AdminStatus,
+    started: Option<&str>,
+    t: &Catalog,
+) -> Vec<ProfileRow> {
+    let running = status.map_build.is_running();
+    let only = status.map_profiles.len() == 1;
+    status
+        .map_profiles
+        .iter()
+        .map(|profile| {
+            let started_here = started == Some(profile.id.as_str());
+            let (shown, spoken) = build_label(&status.map_build, profile, started_here, t);
+            // At most one button stands out: the one for the profile being played, or for the only profile, while it
+            // has no current map.
+            let primary = can_build(profile)
+                && !profile.map.as_ref().is_some_and(|map| map.up_to_date)
+                && (profile.active || only);
+            ProfileRow {
+                id: profile.id.clone(),
+                name: profile.name.clone().into(),
+                detail: profile_detail(profile, t),
+                hint: profile_blocked(profile, t),
+                build: BuildButton {
+                    shown,
+                    spoken,
+                    busy: running && started_here,
+                    enabled: !running && can_build(profile),
+                    primary,
+                },
+            }
+        })
+        .collect()
+}
+
+/// Whether the map belongs to no profile on the page.
+pub(super) fn is_other_map(status: &AdminStatus, map: &PublishedMap) -> bool {
+    !status
+        .map_profiles
+        .iter()
+        .any(|profile| profile.id == map.profile.id)
+}
+
+/// What stands where the profiles would be: a headline and, maybe, what to do. `None` when there are profiles.
+pub(super) fn no_profiles_note(
+    status: &AdminStatus,
+    t: &Catalog,
+) -> Option<(SharedString, Option<SharedString>)> {
+    if !status.map_profiles.is_empty() {
+        return None;
+    }
+    Some(match &status.profile_listing {
+        ProfileListing::Loading => (t.profiles_loading.into(), None),
+        ProfileListing::Ready => (t.profiles_none.into(), Some(t.game_user_dir_help.into())),
+        ProfileListing::Failed(problem) => {
+            let problem = (t.map_build_problem)(problem);
+            (problem.what.into(), Some(problem.recovery.into()))
+        }
+    })
+}
+
+/// What the button says on screen and aloud. Only this profile's own map makes it "again".
+fn build_label(
+    state: &MapBuildState,
+    profile: &ProfileStatus,
+    started_here: bool,
+    t: &Catalog,
+) -> (SharedString, SharedString) {
+    let name = &profile.name;
+    let same = |text: &'static str| (text.into(), text.into());
+    // A build that just finished may not be in the profile list yet.
+    let just_built = matches!(state, MapBuildState::Succeeded(done) if done.profile == *name);
+    match state {
+        MapBuildState::Running(_) if started_here => same(t.building),
+        MapBuildState::Failed(_) if started_here => same(t.try_again),
+        _ if just_built || profile.map.is_some() => {
+            (t.build_again.into(), (t.build_again_for)(name).into())
+        }
+        _ => (t.build_map.into(), (t.build_map_for)(name).into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use companion_service::{MapBuildPhase, MapBuildProblem, ProfileMap};
+
+    use super::*;
+    use crate::i18n::Language;
+
+    fn profile(id: &str, active: bool, up_to_date: Option<bool>) -> ProfileStatus {
+        ProfileStatus {
+            id: id.into(),
+            name: id.into(),
+            active,
+            mods: None,
+            blocked: None,
+            source_map_id: None,
+            map: up_to_date.map(|up_to_date| ProfileMap {
+                id: "blake3:x".into(),
+                built_ms: 0,
+                up_to_date,
+            }),
+        }
+    }
+
+    fn status(profiles: Vec<ProfileStatus>) -> AdminStatus {
+        AdminStatus {
+            map_profiles: profiles,
+            ..AdminStatus::default()
+        }
+    }
+
+    fn primary(status: &AdminStatus) -> Vec<bool> {
+        profile_rows(status, None, Language::English.text())
+            .iter()
+            .map(|row| row.build.primary)
+            .collect()
+    }
+
+    #[test]
+    fn only_the_profile_being_played_or_the_only_one_stands_out_and_only_while_its_map_is_old() {
+        assert_eq!(primary(&status(vec![profile("a", false, None)])), [true]);
+        assert_eq!(
+            primary(&status(vec![profile("a", false, Some(true))])),
+            [false]
+        );
+        assert_eq!(
+            primary(&status(vec![
+                profile("a", true, Some(false)),
+                profile("b", false, None)
+            ])),
+            [true, false]
+        );
+        assert_eq!(
+            primary(&status(vec![
+                profile("a", false, None),
+                profile("b", false, None)
+            ])),
+            [false, false]
+        );
+    }
+
+    #[test]
+    fn a_running_build_stops_every_button_and_marks_the_one_that_started_it() {
+        let mut running = status(vec![profile("a", false, None), profile("b", false, None)]);
+        running.map_build = MapBuildState::Running(MapBuildPhase::Reading);
+        let rows = profile_rows(&running, Some("b"), Language::English.text());
+        assert!(rows.iter().all(|row| !row.build.enabled));
+        assert_eq!(
+            rows.iter().map(|row| row.build.busy).collect::<Vec<_>>(),
+            [false, true]
+        );
+        assert_eq!(rows[1].build.shown, "Building…");
+    }
+
+    #[test]
+    fn without_profiles_the_page_says_whether_it_is_still_looking() {
+        let t = Language::English.text();
+        let note = |listing| {
+            no_profiles_note(
+                &AdminStatus {
+                    profile_listing: listing,
+                    ..AdminStatus::default()
+                },
+                t,
+            )
+            .unwrap()
+            .0
+        };
+        assert_eq!(note(ProfileListing::Loading), t.profiles_loading);
+        assert_eq!(note(ProfileListing::Ready), t.profiles_none);
+        assert_eq!(
+            note(ProfileListing::Failed(MapBuildProblem::GameNotFound)),
+            "The Euro Truck Simulator 2 installation was not found."
+        );
+        assert!(no_profiles_note(&status(vec![profile("a", false, None)]), t).is_none());
+    }
+}

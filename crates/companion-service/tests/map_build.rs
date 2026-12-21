@@ -11,11 +11,13 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use cabpilot_protocol::builder::BuilderEvent;
 use companion_server::maps::{FolderMaps, MapCatalog};
 use companion_service::{
-    BuildProcess, MapBuildPhase, MapBuildSettings, MapBuildState, MapBuilder, ProcessEnd,
-    ToolProcess,
+    BuildProcess, CommandError, MapBuildPhase, MapBuildProblem, MapBuildSettings, MapBuildState,
+    MapBuilder, PackageCheck, ProcessEnd, ProfileListing, ToolProcess,
 };
+use map_build_core::{ProfilesRequest, read_profiles};
 
 struct Fixture {
     root: PathBuf,
@@ -53,8 +55,8 @@ impl Fixture {
             game,
             root,
         };
-        // Ahmad's own file, with no mods: the profile every default build is for.
-        write_profile_file(&this, AHMAD, "Ahmad", &[]);
+        // Alex's own file, with no mods: the profile every default build is for.
+        write_profile_file(&this, ALEX, "Alex", &[]);
         this
     }
 
@@ -70,7 +72,7 @@ impl Fixture {
 
     /// The source of a build with the fixture's default profile.
     fn source_id(&self) -> String {
-        profile_source(self, AHMAD)
+        profile_source(self, ALEX)
     }
 }
 
@@ -82,14 +84,7 @@ impl Drop for Fixture {
 
 /// Writes a package and manifest the way the tool does.
 fn write_package(package: &Path, map_id: &str, source: &str, module: &str, game: &str) {
-    write_package_for(
-        package,
-        map_id,
-        source,
-        module,
-        game,
-        Some((AHMAD, "Ahmad")),
-    );
+    write_package_for(package, map_id, source, module, game, Some((ALEX, "Alex")));
 }
 
 /// As [`write_package`], labelled with a profile (id, name).
@@ -121,14 +116,14 @@ fn hex(c: char) -> String {
     c.to_string().repeat(64)
 }
 
-/// A stand-in tool. `lines` are printed, then `then` decides how it ends.
+/// A stand-in tool. Its `profiles` command is the real one; a build says `events`, then `outcome` decides how it ends.
 #[derive(Debug)]
 struct Fake {
-    lines: Vec<&'static str>,
+    events: Vec<BuilderEvent>,
     source: String,
     outcome: Outcome,
     calls: AtomicUsize,
-    /// The profile the written package is labelled with, as the tool does (Ahmad unless a test says otherwise).
+    /// The profile the written package is labelled with, as the tool does (Alex unless a test says otherwise).
     profile: Mutex<Option<(String, String)>>,
     args: Mutex<Vec<OsString>>,
     /// The job waits here after its lines, so a test can look at the state.
@@ -148,17 +143,18 @@ enum Outcome {
 impl Fake {
     fn new(source: String, outcome: Outcome) -> Self {
         Self {
-            lines: vec![
-                "mounted 3 game archives and 0 mods",
-                "1535 sectors read (0 skipped), 3 roads, 1 prefabs",
-                "2239824 road lines (2239824 before --bounds)",
-                "  zoom  6:      4 tiles  (0.2 s)",
-                "wrote 42 tiles, 0.0 MB",
+            events: vec![
+                BuilderEvent::Mounted,
+                BuilderEvent::SectorsRead,
+                BuilderEvent::LinesCollected,
+                BuilderEvent::TilingStarted { first: 6, last: 14 },
+                BuilderEvent::ZoomBuilt { zoom: 6 },
+                BuilderEvent::PackageWritten,
             ],
             source,
             outcome,
             calls: AtomicUsize::new(0),
-            profile: Mutex::new(Some((AHMAD.to_owned(), "Ahmad".to_owned()))),
+            profile: Mutex::new(Some((ALEX.to_owned(), "Alex".to_owned()))),
             args: Mutex::new(Vec::new()),
             hold: Mutex::new(None),
         }
@@ -188,6 +184,16 @@ impl BuildProcess for Fake {
         line: &mut dyn FnMut(&str),
         cancel: &AtomicBool,
     ) -> ProcessEnd {
+        if args.first().is_some_and(|command| command == "profiles") {
+            let args: Vec<String> = args[1..]
+                .iter()
+                .map(|a| a.to_string_lossy().into_owned())
+                .collect();
+            for profile in read_profiles(&ProfilesRequest::parse(&args).unwrap()) {
+                line(&BuilderEvent::Profile(Box::new(profile)).to_line().unwrap());
+            }
+            return ProcessEnd::Finished;
+        }
         self.calls.fetch_add(1, Ordering::SeqCst);
         *self.args.lock().unwrap() = args.to_vec();
         let out = args
@@ -196,9 +202,9 @@ impl BuildProcess for Fake {
             .map(|w| PathBuf::from(&w[1]))
             .unwrap();
         let held = self.hold.lock().unwrap().take();
-        for text in &self.lines {
-            line(text);
-            if text.starts_with("  zoom")
+        for event in &self.events {
+            line(&event.to_line().unwrap());
+            if matches!(event, BuilderEvent::ZoomBuilt { .. })
                 && let Some(rx) = &held
             {
                 // Wait for the test (or for a cancel).
@@ -253,7 +259,7 @@ fn finished(builder: &MapBuilder) -> MapBuildState {
 }
 
 fn start(f: &Fixture, fake: Fake) -> (MapBuilder, Arc<Fake>) {
-    start_with(f, fake, AHMAD)
+    start_with(f, fake, ALEX)
 }
 
 fn start_with(f: &Fixture, fake: Fake, profile: &str) -> (MapBuilder, Arc<Fake>) {
@@ -276,7 +282,7 @@ fn a_build_publishes_the_package_and_replaces_only_its_own_older_ones() {
         &source,
         "europe",
         "ets2",
-        Some((AHMAD, "Ahmad")),
+        Some((ALEX, "Alex")),
     );
     fs::write(
         f.maps.join("ets2-europe-aaaaaaaaaaaa.pmtiles.cabroute"),
@@ -385,8 +391,8 @@ fn a_build_publishes_the_package_and_replaces_only_its_own_older_ones() {
     assert!(args.contains(&"map/europe".to_owned()));
 }
 
-const AHMAD: &str = "41686D6164";
-const FAIZ: &str = "4661697A";
+const ALEX: &str = "416C6578";
+const FINN: &str = "46696E6E";
 
 fn args_of(fake: &Fake) -> Vec<String> {
     fake.args
@@ -444,10 +450,10 @@ fn profile_source(f: &Fixture, id: &str) -> String {
 #[test]
 fn a_build_for_a_profile_uses_its_own_file_and_labels_the_package() {
     let f = Fixture::new("profile-live");
-    write_profile_file(&f, AHMAD, "Ahmad", &[]);
-    let source = profile_source(&f, AHMAD);
+    write_profile_file(&f, ALEX, "Alex", &[]);
+    let source = profile_source(&f, ALEX);
     fs::create_dir_all(&f.maps).unwrap();
-    // Ahmad's older package of the same mods is superseded; another profile's
+    // Alex's older package of the same mods is superseded; another profile's
     // package of the same mods stays.
     write_package_for(
         &f.maps.join("ets2-europe-aaaaaaaaaaaa.pmtiles"),
@@ -455,7 +461,7 @@ fn a_build_for_a_profile_uses_its_own_file_and_labels_the_package() {
         &source,
         "europe",
         "ets2",
-        Some((AHMAD, "Ahmad")),
+        Some((ALEX, "Alex")),
     );
     write_package_for(
         &f.maps.join("ets2-europe-cccccccccccc.pmtiles"),
@@ -463,14 +469,14 @@ fn a_build_for_a_profile_uses_its_own_file_and_labels_the_package() {
         &source,
         "europe",
         "ets2",
-        Some((FAIZ, "Faiz")),
+        Some((FINN, "Finn")),
     );
-    let fake = Fake::new(source, write_ok()).labelled(AHMAD, "Ahmad");
-    let (builder, fake) = start_with(&f, fake, AHMAD);
+    let fake = Fake::new(source, write_ok()).labelled(ALEX, "Alex");
+    let (builder, fake) = start_with(&f, fake, ALEX);
     let MapBuildState::Succeeded(summary) = finished(&builder) else {
         panic!("{:?}", builder.state());
     };
-    assert_eq!(summary.profile, "Ahmad");
+    assert_eq!(summary.profile, "Alex");
     assert_eq!(summary.replaced, 1);
     let args = args_of(&fake);
     let value = |flag: &str| {
@@ -480,15 +486,15 @@ fn a_build_for_a_profile_uses_its_own_file_and_labels_the_package() {
     assert_eq!(value("--user-dir"), f.root, "the ETS2 user folder");
     assert!(!args.iter().any(|arg| arg == "--log"));
     assert!(!f.root.join("game.log.txt").exists());
-    assert_eq!(value("--profile"), PathBuf::from(AHMAD));
+    assert_eq!(value("--profile"), PathBuf::from(ALEX));
     assert_eq!(
         value("--profile-file"),
-        f.root.join("profiles").join(AHMAD).join("profile.sii")
+        f.root.join("profiles").join(ALEX).join("profile.sii")
     );
 
     let published = builder.published();
     assert_eq!(published.len(), 2);
-    for name in ["Ahmad", "Faiz"] {
+    for name in ["Alex", "Finn"] {
         assert!(published.iter().any(|m| m.profile.name == name), "{name}");
     }
 }
@@ -498,15 +504,15 @@ fn a_profile_that_has_never_run_is_built_from_its_own_mods() {
     let f = Fixture::new("profile-other");
     let base_source = f.source_id();
     write_mod(&f, "a");
-    write_profile_file(&f, AHMAD, "Ahmad", &["a"]);
-    let source = profile_source(&f, AHMAD);
+    write_profile_file(&f, ALEX, "Alex", &["a"]);
+    let source = profile_source(&f, ALEX);
     assert_ne!(source, base_source, "the mod makes it another map");
-    let fake = Fake::new(source, write_ok()).labelled(AHMAD, "Ahmad");
-    let (builder, _) = start_with(&f, fake, AHMAD);
+    let fake = Fake::new(source, write_ok()).labelled(ALEX, "Alex");
+    let (builder, _) = start_with(&f, fake, ALEX);
     let MapBuildState::Succeeded(summary) = finished(&builder) else {
         panic!("{:?}", builder.state());
     };
-    assert_eq!(summary.profile, "Ahmad");
+    assert_eq!(summary.profile, "Alex");
     assert_eq!(summary.mods, 1);
 }
 
@@ -523,31 +529,31 @@ fn a_profile_that_cannot_be_planned_says_why_and_never_starts_the_tool() {
         problem
     };
     // A folder without a profile file.
-    fs::create_dir_all(f.root.join("profiles").join(FAIZ)).unwrap();
-    let problem = why(&builder, FAIZ);
-    assert!(
-        problem
-            .what
-            .contains("cannot find the file of the profile Faiz"),
-        "{problem:?}"
+    fs::create_dir_all(f.root.join("profiles").join(FINN)).unwrap();
+    assert_eq!(
+        why(&builder, FINN),
+        MapBuildProblem::ProfileFileMissing {
+            name: "Finn".into()
+        }
     );
     // A mod that is not installed is named.
-    write_profile_file(&f, AHMAD, "Ahmad", &["gone"]);
-    let problem = why(&builder, AHMAD);
+    write_profile_file(&f, ALEX, "Alex", &["gone"]);
+    let problem = why(&builder, ALEX);
     assert!(
-        problem.what.contains("gone") && problem.what.contains("cannot be mapped"),
-        "{problem:?}"
-    );
-    assert!(
-        problem.recovery.contains("Turn that mod off"),
+        matches!(
+            &problem,
+            MapBuildProblem::ProfileUnmappable { detail, mod_fault: true, .. } if detail.contains("gone")
+        ),
         "{problem:?}"
     );
     // A profile that is nowhere, and names that are not profiles.
-    let problem = why(&builder, "55736F70");
-    assert!(problem.what.contains("was not found"), "{problem:?}");
+    let problem = why(&builder, "4E6F626F6479");
+    assert!(
+        matches!(problem, MapBuildProblem::ProfileNotFound { .. }),
+        "{problem:?}"
+    );
     for bad in ["../../x", "not hex", ""] {
-        let problem = why(&builder, bad);
-        assert!(problem.what.contains("not known"), "{bad}: {problem:?}");
+        assert_eq!(why(&builder, bad), MapBuildProblem::UnknownProfile, "{bad}");
     }
     assert_eq!(fake.calls.load(Ordering::SeqCst), 0);
 }
@@ -555,23 +561,27 @@ fn a_profile_that_cannot_be_planned_says_why_and_never_starts_the_tool() {
 #[test]
 fn a_package_labelled_with_another_profile_is_not_published() {
     let f = Fixture::new("profile-label");
-    write_profile_file(&f, AHMAD, "Ahmad", &[]);
-    for label in [None, Some((FAIZ, "Faiz"))] {
+    write_profile_file(&f, ALEX, "Alex", &[]);
+    for label in [None, Some((FINN, "Finn"))] {
         let mut fake = Fake::new(f.source_id(), write_ok()).unlabelled();
         if let Some((id, name)) = label {
             fake = fake.labelled(id, name);
         }
-        let (builder, _) = start_with(&f, fake, AHMAD);
+        let (builder, _) = start_with(&f, fake, ALEX);
         let MapBuildState::Failed(problem) = finished(&builder) else {
             panic!("{label:?}: {:?}", builder.state());
         };
         // A package with no profile is not a package at all; one with another's is refused.
         let expected = if label.is_some() {
-            "another profile"
+            PackageCheck::OtherProfile
         } else {
-            "no valid package"
+            PackageCheck::NoPackage
         };
-        assert!(problem.what.contains(expected), "{label:?}: {problem:?}");
+        assert_eq!(
+            problem,
+            MapBuildProblem::PackageRejected(expected),
+            "{label:?}"
+        );
         assert!(FolderMaps::new(&f.maps).list().is_empty());
     }
 }
@@ -580,63 +590,75 @@ fn a_package_labelled_with_another_profile_is_not_published() {
 fn the_profile_list_shows_each_profiles_mods_and_whether_its_map_is_current() {
     let f = Fixture::new("profile-list");
     write_mod(&f, "a");
-    write_profile_file(&f, AHMAD, "Ahmad", &[]);
-    write_profile_file(&f, FAIZ, "Faiz", &["a"]);
+    write_profile_file(&f, ALEX, "Alex", &[]);
+    write_profile_file(&f, FINN, "Finn", &["a"]);
     let builder = MapBuilder::new(f.settings(), Arc::new(Fake::new(f.source_id(), write_ok())));
+    builder.refresh_profiles();
     let profiles = builder.profiles();
     let names: Vec<_> = profiles.iter().map(|p| p.name.as_str()).collect();
-    assert_eq!(names, ["Ahmad", "Faiz"]);
+    assert_eq!(names, ["Alex", "Finn"]);
     assert!(profiles.iter().all(|p| !p.active));
-    // Faiz was never played, yet his mods are known and a map can be built.
-    let faiz = profiles[1].mods.as_ref().unwrap();
+    // Finn was never played, yet the mods are known and a map can be built.
+    let finn = profiles[1].mods.as_ref().unwrap();
     assert_eq!(
-        (faiz.mod_count, faiz.module.as_deref()),
+        (finn.mod_count, finn.module.as_deref()),
         (1, Some("europe"))
     );
-    assert_eq!(faiz.mods, ["Shown a"]);
+    assert_eq!(finn.mods, ["Shown a"]);
     assert!(profiles[1].blocked.is_none() && profiles[1].map.is_none());
     assert_eq!(
         profiles[1].source_map_id.as_deref(),
-        Some(profile_source(&f, FAIZ).as_str())
+        Some(profile_source(&f, FINN).as_str())
     );
 
-    // After a build, Ahmad has a map and it is up to date.
-    let fake = Fake::new(profile_source(&f, AHMAD), write_ok()).labelled(AHMAD, "Ahmad");
-    let (builder, _) = start_with(&f, fake, AHMAD);
+    // After a build, Alex has a map and it is up to date.
+    let fake = Fake::new(profile_source(&f, ALEX), write_ok()).labelled(ALEX, "Alex");
+    let (builder, _) = start_with(&f, fake, ALEX);
     assert!(matches!(finished(&builder), MapBuildState::Succeeded(_)));
-    std::thread::sleep(Duration::from_millis(3100)); // the listing is reused for 3 s
+    builder.refresh_profiles();
     let map = builder.profiles().remove(0).map.unwrap();
     assert!(map.up_to_date);
     assert_eq!(map.id, format!("blake3:{}", "b".repeat(64)));
 
     // Changing his mods makes that map out of date, before the game is started.
-    write_profile_file(&f, AHMAD, "Ahmad", &["a"]);
-    std::thread::sleep(Duration::from_millis(3100));
-    let ahmad = builder.profiles().remove(0);
-    assert!(!ahmad.map.unwrap().up_to_date);
+    write_profile_file(&f, ALEX, "Alex", &["a"]);
+    builder.refresh_profiles();
+    let alex = builder.profiles().remove(0);
+    assert!(!alex.map.unwrap().up_to_date);
 }
 
 #[test]
 fn a_profile_that_cannot_be_planned_is_listed_with_its_mods_and_the_reason() {
     let f = Fixture::new("profile-blocked");
     let source = f.source_id();
-    write_profile_file(&f, AHMAD, "Ahmad", &["gone"]);
-    fs::create_dir_all(f.root.join("profiles").join(FAIZ)).unwrap();
+    write_profile_file(&f, ALEX, "Alex", &["gone"]);
+    fs::create_dir_all(f.root.join("profiles").join(FINN)).unwrap();
     let builder = MapBuilder::new(f.settings(), Arc::new(Fake::new(source, write_ok())));
+    builder.refresh_profiles();
     let profiles = builder.profiles();
-    let ahmad = &profiles[0];
-    assert_eq!(ahmad.mods.as_ref().unwrap().mod_count, 1, "still shown");
-    assert!(ahmad.blocked.as_ref().unwrap().what.contains("gone"));
-    assert!(ahmad.source_map_id.is_none());
-    let faiz = &profiles[1];
-    assert!(faiz.mods.is_none());
-    assert!(
-        faiz.blocked
-            .as_ref()
-            .unwrap()
-            .what
-            .contains("cannot find the file")
-    );
+    let alex = &profiles[0];
+    assert_eq!(alex.mods.as_ref().unwrap().mod_count, 1, "still shown");
+    assert!(matches!(
+        &alex.blocked,
+        Some(MapBuildProblem::ProfileUnmappable { detail, .. }) if detail.contains("gone")
+    ));
+    assert!(alex.source_map_id.is_none());
+    let finn = &profiles[1];
+    assert!(finn.mods.is_none());
+    assert!(matches!(
+        finn.blocked,
+        Some(MapBuildProblem::ProfileFileMissing { .. })
+    ));
+}
+
+#[test]
+fn the_profile_list_never_waits_for_the_tool() {
+    let f = Fixture::new("profile-async");
+    let builder = MapBuilder::new(f.settings(), Arc::new(Fake::new(f.source_id(), write_ok())));
+    assert_eq!(builder.profile_listing(), ProfileListing::Loading);
+    // The first call asks in the background; a later one has the answer.
+    wait_until(|| !builder.profiles().is_empty());
+    assert_eq!(builder.profile_listing(), ProfileListing::Ready);
 }
 
 #[test]
@@ -654,17 +676,17 @@ fn phases_advance_with_the_tools_output() {
     let fake = Arc::new(fake);
     let builder = MapBuilder::new(f.settings(), fake);
     assert_eq!(builder.state(), MapBuildState::Idle);
-    builder.start(AHMAD.to_owned()).unwrap();
+    builder.start(ALEX.to_owned()).unwrap();
     // Held after the zoom lines: the job is in the tiling step.
     wait_until(|| builder.state() == MapBuildState::Running(MapBuildPhase::Tiling));
     assert!(
-        builder.start(AHMAD.to_owned()).is_err(),
+        builder.start(ALEX.to_owned()).is_err(),
         "a second build must not start"
     );
     release.send(()).unwrap();
     assert!(matches!(finished(&builder), MapBuildState::Succeeded(_)));
     // It can run again after finishing.
-    builder.start(AHMAD.to_owned()).unwrap();
+    builder.start(ALEX.to_owned()).unwrap();
     assert!(matches!(finished(&builder), MapBuildState::Succeeded(_)));
 }
 
@@ -679,7 +701,7 @@ fn canceling_publishes_nothing_and_clears_staging() {
     assert!(FolderMaps::new(&f.maps).list().is_empty());
     assert!(!f.staging.exists());
     // A canceled job can be started again.
-    builder.start(AHMAD.to_owned()).unwrap();
+    builder.start(ALEX.to_owned()).unwrap();
     builder.cancel();
     assert_eq!(finished(&builder), MapBuildState::Canceled);
 }
@@ -692,8 +714,12 @@ fn a_failing_tool_reports_why_and_publishes_nothing() {
     let MapBuildState::Failed(problem) = finished(&builder) else {
         panic!("{:?}", builder.state());
     };
-    assert!(problem.what.contains("def/world: not found"), "{problem:?}");
-    assert!(!problem.recovery.is_empty());
+    assert_eq!(
+        problem,
+        MapBuildProblem::BuildFailed {
+            detail: "def/world: not found".into()
+        }
+    );
     assert!(FolderMaps::new(&f.maps).list().is_empty());
 }
 
@@ -710,7 +736,7 @@ fn a_package_that_does_not_match_the_plan_is_not_published() {
             panic!("{what}: {:?}", builder.state());
         };
         assert!(
-            problem.what.contains("did not pass the checks"),
+            matches!(problem, MapBuildProblem::PackageRejected(_)),
             "{what}: {problem:?}"
         );
         assert!(FolderMaps::new(&f.maps).list().is_empty(), "{what}");
@@ -728,20 +754,19 @@ fn an_incomplete_or_missing_installation_never_starts_the_tool() {
     let MapBuildState::Failed(problem) = finished(&builder) else {
         panic!("{:?}", builder.state());
     };
-    assert!(problem.what.contains("base_map.scs"), "{problem:?}");
     assert!(
-        problem.recovery.contains("Verify the game files in Steam"),
+        matches!(&problem, MapBuildProblem::GameUnreadable { detail } if detail.contains("base_map.scs")),
         "{problem:?}"
     );
     assert_eq!(fake.calls.load(Ordering::SeqCst), 0);
 
     // An installation that is not there says so differently.
     fs::remove_file(f.game.join("bin/win_x64/eurotrucks2.exe")).unwrap();
-    builder.start(AHMAD.to_owned()).unwrap();
+    builder.start(ALEX.to_owned()).unwrap();
     let MapBuildState::Failed(problem) = finished(&builder) else {
         panic!("{:?}", builder.state());
     };
-    assert!(problem.what.contains("not found"), "{problem:?}");
+    assert_eq!(problem, MapBuildProblem::GameNotFound);
 }
 
 // ---- ToolProcess against a real child: this test program ----
@@ -916,7 +941,7 @@ fn a_running_build_blocks_deleting_maps() {
     let error = builder
         .delete(&format!("blake3:{}", "a".repeat(64)))
         .unwrap_err();
-    assert!(error.message().contains("build is running"), "{error}");
+    assert_eq!(error, CommandError::BuildRunning);
     assert!(package.exists());
     builder.cancel();
     finished(&builder);
@@ -936,7 +961,7 @@ fn the_percentage_follows_the_tools_steps_and_starts_over_for_each_build() {
     let release = fake.hold();
     let builder = MapBuilder::new(f.settings(), Arc::new(fake));
     assert_eq!(builder.percent(), 0);
-    builder.start(AHMAD.to_owned()).unwrap();
+    builder.start(ALEX.to_owned()).unwrap();
     // Held after the zoom line: the lines up to "road lines" have been read.
     wait_until(|| builder.state() == MapBuildState::Running(MapBuildPhase::Tiling));
     let held = builder.percent();
@@ -944,7 +969,7 @@ fn the_percentage_follows_the_tools_steps_and_starts_over_for_each_build() {
     release.send(()).unwrap();
     assert!(matches!(finished(&builder), MapBuildState::Succeeded(_)));
     // Starting again resets it before the tool says anything.
-    builder.start(AHMAD.to_owned()).unwrap();
+    builder.start(ALEX.to_owned()).unwrap();
     assert!(builder.percent() < 99);
     assert!(matches!(finished(&builder), MapBuildState::Succeeded(_)));
 }

@@ -4,7 +4,8 @@
 //! One entity owns the dialog's content because the content changes with the
 //! service's state: a code on offer with a countdown, a device waiting for
 //! approval, the result. The shell owns the dialog itself (opening, closing and
-//! what closing means) and feeds this view the latest status.
+//! what closing means) and, each poll, has this view take the model's status, so
+//! the countdown moves while nothing else changes.
 //!
 //! The approval prompt lives here, not in a dialog of its own, because a device
 //! can only ask after a code was shown, and one surface that moves from "scan
@@ -12,12 +13,10 @@
 //! Closing the dialog while a device waits denies it.
 
 use std::net::Ipv4Addr;
-use std::sync::Arc;
 use std::time::Instant;
 
 use companion_service::{
-    AdminApi, AdminStatus, ApprovalPrompt, PairingCode, PairingEnd, PairingState, ServerProblem,
-    ServerState,
+    AdminStatus, ApprovalPrompt, PairingCode, PairingEnd, PairingState, ServerProblem, ServerState,
 };
 use gpui_kit::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _,
@@ -28,9 +27,10 @@ use gpui_kit::component::{
     v_flex,
 };
 use gpui_kit::prelude::*;
-use gpui_kit::{Role, SharedString, TestSupportExt as _, Window, div, px};
+use gpui_kit::{Entity, Role, SharedString, TestSupportExt as _, Window, div, px};
 
 use crate::i18n::{self, Catalog};
+use crate::model::ServiceModel;
 use crate::qr::{QrMatrix, qr_view};
 use crate::time_text::countdown;
 
@@ -38,7 +38,7 @@ use crate::time_text::countdown;
 const QR_EDGE: f32 = 264.0;
 
 pub struct AddDevice {
-    api: Arc<dyn AdminApi>,
+    model: Entity<ServiceModel>,
     pairing: PairingState,
     approval: Option<ApprovalPrompt>,
     addresses: Vec<Ipv4Addr>,
@@ -80,9 +80,10 @@ pub enum Step {
 }
 
 impl AddDevice {
-    pub fn new(api: Arc<dyn AdminApi>, status: &AdminStatus, now: Instant) -> Self {
+    pub fn new(model: Entity<ServiceModel>, now: Instant, cx: &mut Context<Self>) -> Self {
+        let status = model.read(cx).status();
         let mut view = Self {
-            api,
+            model,
             pairing: PairingState::Idle,
             approval: None,
             addresses: Vec::new(),
@@ -91,7 +92,7 @@ impl AddDevice {
             now,
             error: None,
         };
-        view.take(status, now);
+        view.take(&status, now);
         view
     }
 
@@ -118,32 +119,41 @@ impl AddDevice {
 
     /// Ask the service for a code, on `address` or the default one.
     pub fn show_code(&mut self, address: Option<Ipv4Addr>, cx: &mut Context<Self>) {
-        self.error = self
-            .api
+        let api = self.model.read(cx).api();
+        let t = i18n::t(cx);
+        self.error = api
             .begin_pairing(address)
             .err()
-            .map(|error| SharedString::from(error.message().to_owned()));
-        let status = self.api.status();
+            .map(|error| SharedString::from((t.command_error)(&error)));
+        self.reload(cx);
+    }
+
+    /// Take the status the service has now, after a command of this view.
+    fn reload(&mut self, cx: &mut Context<Self>) {
+        self.model.update(cx, ServiceModel::refresh);
+        let status = self.model.read(cx).status();
         self.take(&status, Instant::now());
         cx.notify();
     }
 
-    /// Take the latest status. Redraws only if something visible changed,
+    /// Take the model's status. Redraws only if something visible changed,
     /// including the countdown's displayed second.
-    pub fn set_status(&mut self, status: &AdminStatus, now: Instant, cx: &mut Context<Self>) {
+    pub fn sync(&mut self, now: Instant, cx: &mut Context<Self>) {
+        let status = self.model.read(cx).status();
         let before = self.signature();
-        self.take(status, now);
+        self.take(&status, now);
         if self.signature() != before {
             cx.notify();
         }
     }
 
     /// Withdraw the code and deny a device that is waiting. Safe to call twice.
-    pub fn dismiss(&self) {
+    pub fn dismiss(&self, cx: &gpui_kit::App) {
+        let api = self.model.read(cx).api();
         if let Some(prompt) = &self.approval {
-            self.api.answer_approval(prompt.id, false);
+            api.answer_approval(prompt.id, false);
         }
-        self.api.cancel_pairing();
+        api.cancel_pairing();
     }
 
     fn take(&mut self, status: &AdminStatus, now: Instant) {
@@ -250,7 +260,7 @@ impl AddDevice {
     /// Close the dialog. The shell's close handler withdraws the code and denies a waiting device.
     fn finish(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         use gpui_kit::component::WindowExt as _;
-        self.dismiss();
+        self.dismiss(cx);
         window.close_dialog(cx);
     }
 
@@ -359,7 +369,7 @@ impl AddDevice {
                             .outline()
                             .label(t.deny)
                             .on_click(cx.listener(move |this, _, window, cx| {
-                                this.api.answer_approval(id, false);
+                                this.model.read(cx).api().answer_approval(id, false);
                                 this.finish(window, cx);
                             })),
                     )
@@ -368,10 +378,8 @@ impl AddDevice {
                             .primary()
                             .label(t.allow)
                             .on_click(cx.listener(move |this, _, _, cx| {
-                                this.api.answer_approval(id, true);
-                                let status = this.api.status();
-                                this.take(&status, Instant::now());
-                                cx.notify();
+                                this.model.read(cx).api().answer_approval(id, true);
+                                this.reload(cx);
                             })),
                     ),
             )
@@ -449,7 +457,10 @@ impl Render for AddDevice {
             }
             Step::Unavailable => {
                 let (what, recovery) = match (&self.problem, &self.error) {
-                    (Some(problem), _) => (problem.what.clone(), problem.recovery.clone()),
+                    (Some(problem), _) => {
+                        let problem = (t.server_problem)(problem);
+                        (problem.what, problem.recovery)
+                    }
                     (None, Some(error)) => (t.code_unavailable.to_owned(), error.to_string()),
                     (None, None) => (String::new(), String::new()),
                 };

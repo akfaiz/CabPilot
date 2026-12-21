@@ -2,36 +2,10 @@
 //! and one cheap status snapshot. The UI holds an `Arc<dyn AdminApi>`, so tests
 //! can substitute a fake and the service can run without any UI.
 
-use std::fmt;
 use std::net::Ipv4Addr;
 
+use crate::problem::CommandError;
 use crate::status::{AdminStatus, GameConnection};
-
-/// A command could not be carried out. The text says what happened and what to do.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct CommandError {
-    message: String,
-}
-
-impl CommandError {
-    pub fn new(message: impl Into<String>) -> Self {
-        Self {
-            message: message.into(),
-        }
-    }
-
-    pub fn message(&self) -> &str {
-        &self.message
-    }
-}
-
-impl fmt::Display for CommandError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.message)
-    }
-}
-
-impl std::error::Error for CommandError {}
 
 /// What the desktop UI can ask of the companion service. Every method is quick
 /// and never waits on the network, so it is safe to call from the UI thread.
@@ -72,7 +46,7 @@ pub trait AdminApi: Send + Sync + 'static {
     /// [`AdminStatus::map_profiles`]. Fails at once if a build is already
     /// running or the service cannot build at all.
     fn start_map_build(&self, _profile: String) -> Result<(), CommandError> {
-        Err(CommandError::new("Building maps is not available."))
+        Err(CommandError::BuildingUnavailable)
     }
 
     /// Stop the running map build. Nothing is published. Safe at any time.
@@ -81,7 +55,7 @@ pub trait AdminApi: Send + Sync + 'static {
     /// Delete a map package from this PC by its ID (see [`AdminStatus::map_packages`]).
     /// Tablets that already saved it keep their copy. Refused while a build runs.
     fn delete_map(&self, _id: &str) -> Result<(), CommandError> {
-        Err(CommandError::new("Deleting maps is not available."))
+        Err(CommandError::DeletingUnavailable)
     }
 
     /// Where the package of map `id` is on this PC (see [`AdminStatus::map_packages`]),
@@ -94,7 +68,7 @@ pub trait AdminApi: Send + Sync + 'static {
     /// `plugins` folder, keeping the old one as `.bak`. Refused while the game
     /// runs. Watch [`AdminStatus::plugin`].
     fn install_plugin(&self) -> Result<(), CommandError> {
-        Err(CommandError::new("Installing the plugin is not available."))
+        Err(CommandError::PluginInstallUnavailable)
     }
 
     /// Remove a paired device. Its open screens are closed and its token stops working.

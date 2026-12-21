@@ -50,6 +50,7 @@ flowchart LR
     Server <-->|"LAN, pinned TLS"| Android[Android app]
     Archives[game and mod archives] --> Builder["cabpilot.exe --map-build (child process)"]
     Profile[profile.sii] --> Builder
+    Builder -->|"profiles and progress, one message per line"| Svc
     Builder --> Pkg[(".pmtiles + manifest + .cabroute")]
     Pkg --> Server
     Svc -->|start, cancel| Builder
@@ -63,7 +64,7 @@ Live path, in order:
 4. The route stage attaches route progress and computes the CabPilot route.
 5. The result lands in `TelemetryHub`, a `tokio::sync::watch` holder of the latest snapshot. Each connected device gets the newest snapshot on its WebSocket at most 20 times per second.
 
-Map path, in order: the service starts the same executable with `--map-build`. The child reads archives through `scs-vfs`, assembles geometry with `scs-world`, and writes the package (`map-tiles`) and route graph (`map-route`). The service moves the files into `maps` with the manifest last. Android downloads and verifies the map package for offline use; the server uses the route graph locally.
+Map path, in order: the service starts the same executable with `--map-build`. With `profiles` the child reads the game's profiles and the mods they name, for the list on the Maps page; with `build` it builds one. The child reads archives through `scs-vfs`, assembles geometry with `scs-world`, and writes the package (`map-tiles`) and route graph (`map-route`). The service moves the files into `maps` with the manifest last. Android downloads and verifies the map package for offline use; the server uses the route graph locally.
 
 ## 4. Process boundaries
 
@@ -71,10 +72,12 @@ Map path, in order: the service starts the same executable with `--map-build`. T
 |---|---|---|
 | Game (ETS2) | The plugin, on the game's thread | Short callbacks only. No database, no network, no archive work. No panic may cross the FFI boundary. |
 | Desktop (`cabpilot.exe`) | GPUI UI thread, the service's Tokio runtime, the telemetry source thread, tray and single-instance guard | A per-user process, not an elevated service. A second launch signals the first and exits. Closing the window destroys it and keeps the process in the tray; if no tray icon can be created, closing the last window quits. |
-| Map build (child) | The same `cabpilot.exe`, started with `--map-build` plus the tool's arguments | `main` checks the flag first, before the single-instance guard, the service or any window. The child mounts archives and parses the map payload outside the server; on Windows it runs with no console window at below-normal priority. |
+| Map build (child) | The same `cabpilot.exe`, started with `--map-build` plus the tool's arguments (`profiles` or `build`) | `main` checks the flag first, before the single-instance guard, the service or any window. The child opens profiles and archives and parses them outside the desktop process; on Windows it runs with no console window at below-normal priority. It tells the service what it finds and how far it is in messages on standard output (`cabpilot-protocol`, `builder.rs`). |
 | Android app | Client of the LAN API | Stores verified map packages locally and draws the live overlay. Has no access to the PC's game folders. |
 
 Telemetry keeps working when a map build fails or is cancelled; a build is a separate process and cannot stall the server.
+
+The desktop process opens no profile and no archive. To identify the running map it reads only the game log and Workshop `versions.sii` files, both bounded text, and the names, sizes and times of files.
 
 ## 5. Crates, apps and tools
 
@@ -82,12 +85,12 @@ Telemetry keeps working when a map build fails or is cancelled; a build is a sep
 |---|---|
 | `apps/desktop` | GPUI app, tray, single-instance guard, settings, and map preview. |
 | `apps/android` | `app` integrates Compose, Android permissions, camera and MapLibre. `core` implements the Kotlin/JVM client, local map library and guidance. |
-| `crates/cabpilot-protocol` | Shared Rust wire types and pairing and discovery formats. |
+| `crates/cabpilot-protocol` | Shared Rust wire types, pairing and discovery formats, and the messages of the map-build child. |
 | `crates/scs-sdk-sys`, `crates/telemetry-ipc`, `crates/telemetry-plugin` | SDK bindings, shared-memory ABI, and plugin callbacks respectively. |
 | `crates/companion-service`, `crates/companion-server` | The service owns admin actions, the map build job and server lifecycle. The server handles the LAN API, telemetry normalization and route updates. |
 | `crates/scs-archive`, `crates/scs-vfs`, `crates/scs-map`, `crates/scs-world` | Read-only archives and ordered mounts, game log and profile inputs, map parsing, and geometry assembly. |
 | `crates/map-tiles`, `crates/map-route` | Map projection, vector tiles and PMTiles; road graph format, snapping and routing. |
-| `crates/map-build` | Map builder library (`map-build-core`) embedded in the desktop app. |
+| `crates/map-build` | Map builder and profile reader library (`map-build-core`) embedded in the desktop app. |
 | `tools/map-build` | Standalone `map-build` CLI that calls the same library. |
 | `tools/map-check`, `tools/scs-inspect`, `tools/telemetry-replay` | [Developer tools](development.md#developer-tools) for map checks, archive inspection and recording or replaying drives. |
 | `scripts`, `docs` | Distribution builds and documentation, including protocol specifications and shared fixtures. |
@@ -107,8 +110,8 @@ flowchart TD
 ```
 
 - **Composition root** (`apps/desktop/src/main.rs`): handles `--map-build` first; otherwise acquires the single-instance guard, loads settings, starts the service, then runs GPUI with `QuitMode::Explicit`. If the service cannot start, the window still opens and says why (`UnavailableService`).
-- **GPUI main thread**: window lifecycle, rendering, tray commands. A GPUI task drains tray and activation commands every 100 ms (the tray forwards its events over a std channel). `Shell` reads `AdminApi::status()` every 250 ms (`STATUS_POLL`) and redraws only when the snapshot changed. The pages are Overview, Maps, Devices and Settings.
-- **The seam**: `AdminApi` is a small synchronous trait; every method is quick and never waits on the network, so it is safe on the UI thread. `AdminStatus` is plain data and never carries the 20 Hz telemetry stream, so the UI cannot be driven by it. Privileged actions (pairing, approval, plugin install, map build, revoking a device) exist only here, not on the LAN API.
+- **GPUI main thread**: window lifecycle, rendering, tray commands. A GPUI task drains tray and activation commands every 100 ms (the tray forwards its events over a std channel). Every 250 ms (`STATUS_POLL`) `Shell` has the `ServiceModel` entity read `AdminApi::status()`; the views observe the model, which notifies them only when the snapshot changed. Overview, Maps and Settings are entities that own their state; Overview asks for another page or the Add device dialog with events. The Devices page is a function of the status.
+- **The seam**: `AdminApi` is a small synchronous trait; every method is quick and never waits on the network, so it is safe on the UI thread. `AdminStatus` is plain data, with problems as values that the desktop catalogue puts into words, and never carries the 20 Hz telemetry stream, so the UI cannot be driven by it. Privileged actions (pairing, approval, plugin install, map build, revoking a device) exist only here, not on the LAN API.
 - **Service threads**: a Tokio multi-thread runtime with 2 workers named `cabpilot-service` runs the supervisor (refreshes live counts every 250 ms and checks the PC's private addresses every 5 s, restarting the server on a change), the server and the discovery announcement. The telemetry source is a plain thread (`telemetry-source`), not a Tokio task. Map identity resolution polls the game log every 2 s on a blocking worker.
 - **Map preview**: `features/maps/preview` reads vector tiles with `map-tiles` and paints them with GPUI. Reading and decoding happen off the UI thread.
 - **Platform**: tray and single-instance code is Windows-only (`windows-sys`, `tray-icon`). Other targets are not validated. The UI text exists in English only.

@@ -104,8 +104,9 @@ Credential exposure rule: if a token, pairing link or private key is ever pasted
 | Archives (`scs-archive`) | Read-only. Defaults: 4,000,000 entries, 256 MiB directory table, 512 MiB per entry, 4,000,000 files walked. HashFS v1/v2 and ZIP (stored, deflate); anything else is an error, not skipped. The reader is chosen by magic bytes, not extension. Entry names are never used to build a file path. |
 | `profile.sii` | At most 4 MiB on disk and 16 MiB after decompression, 1000 mods, 512 bytes per entry; profile names at most 40 characters, at most 64 profiles; binary `BSII` is refused. The game's fixed container key is public knowledge and is part of the source (`scs-vfs`); it is not a secret and is not repeated here. |
 | `game.log.txt` | At most 32 MiB read. |
+| Workshop `versions.sii` | At most 64 KiB read. |
 | Plugin file | At most 16 MiB; must be a regular file (no symlink). |
-| Map build child output | Standard error capped at 16 KiB; warnings capped at 20 entries of 200 characters. |
+| Map build child | Profiles and archives are opened only in this process, never in the desktop process. Standard error capped at 16 KiB; warnings capped at 20 entries of 200 characters. |
 | Android metadata | PMTiles header must be 127 bytes, version 3, gzip/gzip/MVT; metadata at most 16 MiB with offsets inside the file; logo index at most 2000 pictures of at most 256 KiB each. |
 | Style (APK-bundled) | `VectorStyle.build` rejects any style that has a sprite, a glyph URL other than the bundled asset path, more than one source or a source other than `map`, a `tiles` list, or a layer on another source. The package path must match `/[A-Za-z0-9._/-]+\.pmtiles` and contain no `..`. |
 | Known gap | The tablet reads JSON responses whole (`body.string()`) without an explicit size cap. The server only sends small bodies; a hostile server would have to hold the pinned key first. |

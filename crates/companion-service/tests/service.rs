@@ -15,7 +15,8 @@ use base64::Engine as _;
 use cabpilot_protocol::pairing_uri::PairingUri;
 use companion_server::tls::BindPolicy;
 use companion_service::{
-    AdminApi, AdminStatus, CompanionService, PairingEnd, PairingState, ServerState, ServiceConfig,
+    AdminApi, AdminStatus, CompanionService, PairingEnd, PairingState, ServerProblem, ServerState,
+    ServiceConfig,
 };
 use hyper::StatusCode;
 use support::Client;
@@ -273,8 +274,7 @@ fn pairing_needs_a_running_server_and_says_why_it_cannot() {
     let ServerState::Failed(problem) = status.server else {
         unreachable!()
     };
-    assert!(problem.what.contains("network"), "{problem:?}");
-    assert!(!problem.recovery.is_empty());
+    assert_eq!(problem, ServerProblem::NoNetwork);
     assert!(service.begin_pairing(None).is_err());
     assert_eq!(service.status().pairing, PairingState::Idle);
 }
@@ -291,7 +291,7 @@ fn a_port_in_use_is_reported_with_what_to_do() {
     let ServerState::Failed(problem) = status.server else {
         unreachable!()
     };
-    assert!(problem.what.contains(&port.to_string()), "{problem:?}");
+    assert_eq!(problem, ServerProblem::PortInUse { port });
 
     // When the other program lets go, the service recovers without a restart.
     drop(blocker);

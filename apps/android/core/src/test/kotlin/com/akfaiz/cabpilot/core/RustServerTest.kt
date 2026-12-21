@@ -135,7 +135,7 @@ class RustServerTest {
             MercatorProjection("cabpilot-mercator-v1", -1024.0, -1024.0, 2048.0),
             VectorTiles("mvt", "gzip", 4096, "xyz", 6, 14), listOf("roads", "prefabs"), 1, bytes.size.toLong(),
             java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it.toInt() and 255) },
-            listOf("roads", "prefabs"), emptyList(), "blake3:vector-source", ProfileRef("41686D6164", "Ahmad"),
+            listOf("roads", "prefabs"), emptyList(), "blake3:vector-source", ProfileRef("416C6578", "Alex"),
         )
         val maps = File(dataDir, "maps").apply { mkdirs() }
         File(maps, "vector.pmtiles").writeBytes(bytes)
@@ -144,7 +144,7 @@ class RustServerTest {
         val listed = client.maps(token).single { it.mapId == manifest.mapId }
         assertEquals(3, listed.schemaVersion)
         assertEquals(manifest.sha256, listed.sha256)
-        assertEquals(ProfileRef("41686D6164", "Ahmad"), listed.profile, "the catalog names the profile the map is for")
+        assertEquals(ProfileRef("416C6578", "Alex"), listed.profile, "the catalog names the profile the map is for")
         val fetched = client.mapManifest(token, listed.mapId)
         assertEquals(manifest, fetched)
 

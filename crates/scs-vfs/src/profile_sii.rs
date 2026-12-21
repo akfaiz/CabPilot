@@ -223,12 +223,12 @@ fn string_value(value: &str) -> Option<String> {
 mod tests {
     use super::*;
 
-    const PLAIN: &str = "SiiNunit\n{\nuser_profile : _nameless.1 {\n map_path: \"/map/europe.mbd\"\n profile_name: \"Ahmad\"\n active_mods: 3\n active_mods[1]: \"b|Second \\\"mod\\\"\"\n active_mods[0]: \"a|First | pipe\"\n active_mods[2]: \"mod_workshop_package.000000003A4B7C12|W\\xC3\\xA9\"\n}\nother : x {\n profile_name: \"no\"\n}\n}\n";
+    const PLAIN: &str = "SiiNunit\n{\nuser_profile : _nameless.1 {\n map_path: \"/map/europe.mbd\"\n profile_name: \"Alex\"\n active_mods: 3\n active_mods[1]: \"b|Second \\\"mod\\\"\"\n active_mods[0]: \"a|First | pipe\"\n active_mods[2]: \"mod_workshop_package.000000003A4B7C12|W\\xC3\\xA9\"\n}\nother : x {\n profile_name: \"no\"\n}\n}\n";
 
     #[test]
     fn the_name_and_the_mods_are_read_in_the_profiles_order() {
         let file = parse_profile_bytes(PLAIN.as_bytes()).unwrap();
-        assert_eq!(file.name.as_deref(), Some("Ahmad"));
+        assert_eq!(file.name.as_deref(), Some("Alex"));
         assert_eq!(file.map_module.as_deref(), Some("europe"));
         let names: Vec<_> = file.active_mods.iter().map(|m| m.name.as_str()).collect();
         assert_eq!(names, ["a", "b", "mod_workshop_package.000000003A4B7C12"]);
@@ -242,9 +242,9 @@ mod tests {
 
     #[test]
     fn a_plain_word_without_quotes_is_a_value_too_and_a_bad_map_path_is_none() {
-        let text = "SiiNunit\n{\nuser_profile : _nameless.1 {\n map_path: \"/map/../x.mbd\"\n profile_name: Ahmad\n}\n}\n";
+        let text = "SiiNunit\n{\nuser_profile : _nameless.1 {\n map_path: \"/map/../x.mbd\"\n profile_name: Alex\n}\n}\n";
         let file = parse_profile_bytes(text.as_bytes()).unwrap();
-        assert_eq!(file.name.as_deref(), Some("Ahmad"));
+        assert_eq!(file.name.as_deref(), Some("Alex"));
         assert_eq!(file.map_module, None);
     }
 

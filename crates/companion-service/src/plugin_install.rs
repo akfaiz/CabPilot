@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 
 use sha2::{Digest, Sha256};
 
-use crate::api::CommandError;
+use crate::problem::{PluginProblem, PluginStep};
 
 /// The plugin's file name in the game's `plugins` folder and beside the app.
 pub const PLUGIN_FILE: &str = "cabpilot_telemetry.dll";
@@ -126,60 +126,54 @@ impl PluginInstaller {
 
     /// Install or update. `game_running` refuses early; a locked file refuses
     /// too, whatever the caller knew.
-    pub fn install(&self, game_running: bool) -> Result<(), CommandError> {
+    pub fn install(&self, game_running: bool) -> Result<(), PluginProblem> {
         let result = self.install_inner(game_running);
         self.forget();
         result
     }
 
-    fn install_inner(&self, game_running: bool) -> Result<(), CommandError> {
+    fn install_inner(&self, game_running: bool) -> Result<(), PluginProblem> {
         let Some(bundled) = digest(&self.bundled) else {
-            return Err(CommandError::new(
-                "The plugin file that comes with CabPilot is missing. Reinstall CabPilot.",
-            ));
+            return Err(PluginProblem::BundleMissing);
         };
         let Some(game) = self.game_dir() else {
-            return Err(CommandError::new(
-                "The game folder was not found. Install Euro Truck Simulator 2 through Steam or choose its installation folder in Settings.",
-            ));
+            return Err(PluginProblem::GameNotFound);
         };
         if game_running {
-            return Err(CommandError::new(
-                "Close Euro Truck Simulator 2 first: the game keeps its plugin files open while it runs.",
-            ));
+            return Err(PluginProblem::GameRunning);
         }
         let dir = plugins_dir(&game);
         let target = dir.join(PLUGIN_FILE);
         let staged = dir.join(format!("{PLUGIN_FILE}.new"));
         let backup = dir.join(format!("{PLUGIN_FILE}.bak"));
-        let denied = |error: io::Error, doing: &str| {
+        let denied = |error: io::Error, step: PluginStep| {
+            let dir = dir.clone();
+            // 32 is a sharing violation: another program holds the file.
             if matches!(error.kind(), io::ErrorKind::PermissionDenied)
                 || error.raw_os_error() == Some(32)
             {
-                CommandError::new(format!(
-                    "Windows would not let CabPilot {doing} in {}. Close the game if it is running, \
-                     or copy {PLUGIN_FILE} there yourself.",
-                    dir.display()
-                ))
+                PluginProblem::Denied { step, dir }
             } else {
-                CommandError::new(format!("Could not {doing} in {} ({error}).", dir.display()))
+                PluginProblem::Failed {
+                    step,
+                    dir,
+                    detail: error.to_string(),
+                }
             }
         };
 
-        fs::create_dir_all(&dir).map_err(|e| denied(e, "create the plugins folder"))?;
-        fs::copy(&self.bundled, &staged).map_err(|e| denied(e, "write the plugin"))?;
+        fs::create_dir_all(&dir).map_err(|e| denied(e, PluginStep::CreateFolder))?;
+        fs::copy(&self.bundled, &staged).map_err(|e| denied(e, PluginStep::Write))?;
         if digest(&staged) != Some(bundled) {
             let _ = fs::remove_file(&staged);
-            return Err(CommandError::new(
-                "The plugin copy did not match the original and was removed. Nothing was changed.",
-            ));
+            return Err(PluginProblem::CopyMismatch);
         }
         let had_old = target.exists();
         if had_old {
             let _ = fs::remove_file(&backup);
             if let Err(error) = fs::rename(&target, &backup) {
                 let _ = fs::remove_file(&staged);
-                return Err(denied(error, "replace the old plugin"));
+                return Err(denied(error, PluginStep::ReplaceOld));
             }
         }
         if let Err(error) = fs::rename(&staged, &target) {
@@ -188,7 +182,7 @@ impl PluginInstaller {
                 let _ = fs::rename(&backup, &target);
             }
             let _ = fs::remove_file(&staged);
-            return Err(denied(error, "put the new plugin in place"));
+            return Err(denied(error, PluginStep::PutInPlace));
         }
         if digest(&target) != Some(bundled) {
             // Not what was meant to be installed: put the old plugin back.
@@ -196,10 +190,7 @@ impl PluginInstaller {
             if had_old {
                 let _ = fs::rename(&backup, &target);
             }
-            return Err(CommandError::new(
-                "The installed plugin did not match the original, so the old one was put back. \
-                 Try again, or copy the file by hand.",
-            ));
+            return Err(PluginProblem::InstalledMismatch);
         }
         // Success: nothing is left in the game's folder but the plugin.
         let _ = fs::remove_file(&backup);
@@ -328,12 +319,12 @@ mod tests {
         fs::create_dir_all(plugins_dir(&f.game)).unwrap();
         fs::write(f.installed(), b"old plugin").unwrap();
         let error = f.installer().install(true).unwrap_err();
-        assert!(error.message().contains("Close Euro Truck Simulator 2"));
+        assert_eq!(error, PluginProblem::GameRunning);
         assert_eq!(fs::read(f.installed()).unwrap(), b"old plugin");
 
         fs::remove_file(&f.bundled).unwrap();
         let error = f.installer().install(false).unwrap_err();
-        assert!(error.message().contains("Reinstall CabPilot"));
+        assert_eq!(error, PluginProblem::BundleMissing);
         assert_eq!(fs::read(f.installed()).unwrap(), b"old plugin");
     }
 
@@ -389,7 +380,7 @@ mod tests {
             .open(f.installed())
             .unwrap();
         let error = f.installer().install(false).unwrap_err();
-        assert!(error.message().contains("Close the game"), "{error}");
+        assert!(matches!(error, PluginProblem::Denied { .. }), "{error:?}");
         drop(_held);
         assert_eq!(fs::read(f.installed()).unwrap(), b"old plugin");
         let staged = plugins_dir(&f.game).join(format!("{PLUGIN_FILE}.new"));

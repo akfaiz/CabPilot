@@ -86,8 +86,8 @@ class UiTextAndPackageCharacterizationTest {
 
     @Test
     fun a_manifest_with_another_profile_id_or_name_is_refused() {
-        assertEquals("The package's profile differs from its manifest", message { it.copy(profile = ProfileRef("00", "Ahmad")) })
-        assertEquals("The package's profile differs from its manifest", message { it.copy(profile = ProfileRef("41686D6164", "Someone")) })
+        assertEquals("The package's profile differs from its manifest", message { it.copy(profile = ProfileRef("00", "Alex")) })
+        assertEquals("The package's profile differs from its manifest", message { it.copy(profile = ProfileRef("416C6578", "Someone")) })
     }
 
     @Test

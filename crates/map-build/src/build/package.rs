@@ -1,0 +1,386 @@
+//! What is drawn, cut into tiles and written as a PMTiles package.
+
+use super::coast::{GameBackdrop, build_land};
+use super::options::Options;
+use super::pictures::Logos;
+use super::report::{Skipped, warnings};
+use super::{DEFAULT_VECTOR_ZOOMS, confirm_source};
+use crate::tell;
+use cabpilot_protocol::builder::BuilderEvent;
+use map_tiles::{
+    Area, Building, Fingerprint, LAYER_SCHEMA_REVISION, Land, LandField, LayerInfo, Line,
+    MercatorProjection, Place, PmtilesPackage, PmtilesWriter, Poi, Points, ProfileInfo, Route,
+    VectorInfo, VectorSettings, build_zoom_full, chain, contour_bands,
+};
+use scs_world::mounting;
+use std::time::Instant;
+
+/// The version of how the land and the coast are made, in the identity of a
+/// package: raised when the same game files give another coast.
+const COAST_VERSION: u32 = 7;
+
+/// How high an elevation band is, in meters.
+const CONTOUR_INTERVAL_M: f64 = 25.0;
+
+/// How many land cells (250 m) apart the corners of the land field are at a
+/// zoom: a quarter of the cell of the elevation bands, so that the coast cuts
+/// the bands finer than a pixel, and the finest from the zoom that has no bands.
+fn land_factor(zoom: u8, cell: f64) -> u32 {
+    let spacing = match zoom {
+        0..=7 => 1000.0,
+        8 => 500.0,
+        9 => 250.0,
+        10 => 125.0,
+        _ => 62.5,
+    };
+    (spacing / cell).round().max(1.0) as u32
+}
+
+/// The grid cell, in meters, of the elevation bands at a zoom, or `None` above
+/// the last zoom that has them. A tile of the full Europe map is 626 km at zoom 6
+/// and half of that for each zoom after; a cell of 4000, 2000, 1000 or 500 m is
+/// about three pixels at zoom 6-7, 8, 9 and 10.
+fn contour_cell(zoom: u8) -> Option<f64> {
+    match zoom {
+        0..=7 => Some(4000.0),
+        8 => Some(2000.0),
+        9 => Some(1000.0),
+        10 => Some(500.0),
+        _ => None,
+    }
+}
+
+/// What is drawn: road lines, filled areas, city labels, icons and company
+/// logos, in world meters.
+pub(super) struct Drawing<'a> {
+    pub(super) lines: &'a [Line],
+    pub(super) areas: &'a [Area],
+    pub(super) places: &'a [Place],
+    pub(super) pois: &'a [Poi],
+    pub(super) buildings: &'a [Building],
+    pub(super) routes: &'a [Route],
+    /// Heights `[x, z, height]` for the elevation bands.
+    pub(super) elevation: &'a [[f64; 3]],
+    /// The picture the game draws under its map, if the coast may come from it.
+    pub(super) backdrop: Option<&'a Result<GameBackdrop, String>>,
+    /// Pictures of the facility kinds, by image name.
+    pub(super) icons: &'a [(String, Vec<u8>)],
+    pub(super) logos: &'a Logos,
+}
+
+/// Builds the vector tiles and writes them as a standard PMTiles package.
+pub(super) fn run_vector(
+    options: &Options,
+    mounted: &mounting::Mounted,
+    drawing: &Drawing<'_>,
+    skipped: Skipped,
+    source_map_id: String,
+    started: Instant,
+) -> Result<(), String> {
+    let Drawing {
+        lines,
+        areas,
+        places,
+        pois,
+        buildings,
+        routes,
+        elevation,
+        backdrop,
+        icons,
+        logos,
+    } = *drawing;
+    let (default_min, default_max) = DEFAULT_VECTOR_ZOOMS;
+    let (min_zoom, max_zoom) = (
+        options.min_zoom.unwrap_or(default_min),
+        options.max_zoom.unwrap_or(default_max),
+    );
+    if min_zoom > max_zoom || max_zoom > map_tiles::MAX_ZOOM {
+        return Err(format!(
+            "zoom range {min_zoom} to {max_zoom} is not valid (at most {})",
+            map_tiles::MAX_ZOOM
+        ));
+    }
+    let polylines = chain(lines);
+    // The land the roads imply: the bands lie on it and end at its coast.
+    // It comes first: the picture's land goes on past the roads, and the map's
+    // extent has to hold it.
+    let land = build_land(options.coast, lines, routes, backdrop)?;
+    let projection = fit_mercator(lines, areas, land.as_ref().and_then(Land::land_bounds))?;
+    let settings = VectorSettings::default();
+    let (min_lon, min_lat, max_lon, max_lat) = projection.lon_lat_bounds();
+    println!(
+        "{} polylines, {} filled areas; synthetic Mercator: origin ({}, {}), span {} m, lon/lat ({min_lon:.4}, {min_lat:.4}) to ({max_lon:.4}, {max_lat:.4}); zoom {min_zoom} to {max_zoom}, extent {}",
+        polylines.len(),
+        areas.len(),
+        projection.origin_x,
+        projection.origin_z,
+        projection.span,
+        settings.extent,
+    );
+    tell(&BuilderEvent::TilingStarted {
+        first: min_zoom,
+        last: max_zoom,
+    });
+
+    let mut writer = PmtilesWriter::create(&options.out).map_err(|e| e.to_string())?;
+    for (name, png) in icons.iter().chain(&logos.images) {
+        writer.add_image(name, png).map_err(|e| e.to_string())?;
+    }
+    match &land {
+        Some(land) => println!(
+            "land: {} cells of {} m ({:.0} km2)",
+            land.land_cells(),
+            land.cell(),
+            land.land_cells() as f64 * land.cell() * land.cell() / 1e6
+        ),
+        None => println!("land: none (no coast and no elevation bands)"),
+    }
+    let mut contour_pieces = 0;
+    let mut coast_lines = 0;
+    let mut fielded: (Option<u32>, Option<LandField>) = (None, None);
+    for zoom in min_zoom..=max_zoom {
+        let at = Instant::now();
+        let factor = land.as_ref().map(|land| land_factor(zoom, land.cell()));
+        if factor != fielded.0 {
+            fielded = (
+                factor,
+                land.as_ref().zip(factor).map(|(land, f)| land.field(f)),
+            );
+        }
+        let field = &fielded.1;
+        // Elevation bands only at the low zooms, cut finer as the zoom grows
+        // (about three pixels a cell); above them they would only be blocks.
+        let bands = match (field, contour_cell(zoom)) {
+            (Some(field), Some(cell)) => contour_bands(elevation, field, cell, CONTOUR_INTERVAL_M),
+            _ => Vec::new(),
+        };
+        let coast = field.as_ref().map(LandField::coast).unwrap_or_default();
+        contour_pieces += bands.len();
+        coast_lines += coast.len();
+        let count = build_zoom_full(
+            &projection,
+            &polylines,
+            areas,
+            &Points {
+                places,
+                pois,
+                logos: &logos.points,
+                buildings,
+                routes,
+                contours: &bands,
+                coast: &coast,
+            },
+            zoom,
+            &settings,
+            |tile| writer.add_tile(&tile),
+        )
+        .map_err(|e| e.to_string())?;
+        println!(
+            "  zoom {zoom:>2}: {count:>6} tiles  ({:.1} s)",
+            at.elapsed().as_secs_f64()
+        );
+        tell(&BuilderEvent::ZoomBuilt { zoom });
+    }
+
+    let source_map_id = confirm_source(options, source_map_id)?;
+    let profile = mounted
+        .active
+        .as_ref()
+        .and_then(|active| active.profile.as_ref())
+        .map(|p| ProfileInfo {
+            id: p.id.clone(),
+            name: p.name.clone(),
+        })
+        .ok_or("the profile has no name")?;
+    let warnings = warnings(&skipped, options.bounds.is_some());
+    let mut layers = vec![LayerInfo::roads()];
+    if !areas.is_empty() {
+        layers.push(LayerInfo::prefabs());
+    }
+    if !places.is_empty() {
+        layers.push(LayerInfo::places());
+    }
+    if !pois.is_empty() {
+        layers.push(LayerInfo::pois());
+    }
+    if !logos.points.is_empty() {
+        layers.push(LayerInfo::logos());
+    }
+    if !buildings.is_empty() {
+        layers.push(LayerInfo::buildings());
+    }
+    if !routes.is_empty() {
+        layers.push(LayerInfo::routes());
+    }
+    if contour_pieces > 0 {
+        layers.push(LayerInfo::contours());
+    }
+    if coast_lines > 0 {
+        layers.push(LayerInfo::coast());
+    }
+    let info = VectorInfo {
+        map_id: vector_fingerprint(
+            options,
+            &projection,
+            (min_zoom, max_zoom),
+            &settings,
+            &source_map_id,
+            &profile,
+        )?,
+        source_map_id,
+        profile,
+        game: "ets2".to_owned(),
+        module: options.module.clone(),
+        build_mode: "profile".to_owned(),
+        game_version: mounted.active.as_ref().map(|a| a.version.clone()),
+        parser_version: env!("CARGO_PKG_VERSION").to_owned(),
+        projection,
+        extent: settings.extent,
+        min_zoom,
+        max_zoom,
+        layers: layers.clone(),
+        capabilities: layers.iter().map(|l| l.id.clone()).collect(),
+        warnings,
+    };
+    let manifest = writer.finish(&info).map_err(|e| e.to_string())?;
+    // Open it the way a client would: size and digest first.
+    let package =
+        PmtilesPackage::open_verified(&options.out, &manifest).map_err(|e| e.to_string())?;
+    let stored = package.tile_count().map_err(|e| e.to_string())?;
+    if stored != manifest.tile_count {
+        return Err(format!(
+            "package holds {stored} tiles but {} were written",
+            manifest.tile_count
+        ));
+    }
+    println!(
+        "wrote {} tiles, {:.1} MB, sha256 {}, map id {} ({:.1} s)",
+        manifest.tile_count,
+        manifest.package_size as f64 / 1e6,
+        manifest.sha256,
+        manifest.map_id,
+        started.elapsed().as_secs_f64()
+    );
+    tell(&BuilderEvent::PackageWritten);
+    for w in &manifest.warnings {
+        println!("  warning: {w}");
+    }
+    Ok(())
+}
+
+/// A square extent that holds every line, with a margin, rounded up to a
+/// multiple of 1024 m. It need not be a power of two: the tile grid is the
+/// world's, not the map's.
+fn fit_mercator(
+    lines: &[Line],
+    areas: &[Area],
+    land: Option<([f64; 2], [f64; 2])>,
+) -> Result<MercatorProjection, String> {
+    let (lo, hi) = bounding_box(
+        lines
+            .iter()
+            .flat_map(|l| [l.a, l.b])
+            .chain(areas.iter().flat_map(|a| a.ring.iter().copied()))
+            .chain(land.into_iter().flat_map(|(low, high)| [low, high])),
+    );
+    const MARGIN: f64 = 64.0;
+    let origin = [(lo[0] - MARGIN).floor(), (lo[1] - MARGIN).floor()];
+    let extent = (hi[0] + MARGIN - origin[0]).max(hi[1] + MARGIN - origin[1]);
+    let span = (extent / 1024.0).ceil().max(1.0) * 1024.0;
+    MercatorProjection::new(origin[0], origin[1], span).map_err(|e| e.to_string())
+}
+
+pub(super) fn bounding_box(points: impl Iterator<Item = [f64; 2]>) -> ([f64; 2], [f64; 2]) {
+    let (mut lo, mut hi) = ([f64::MAX; 2], [f64::MIN; 2]);
+    for p in points {
+        for k in 0..2 {
+            lo[k] = lo[k].min(p[k]);
+            hi[k] = hi[k].max(p[k]);
+        }
+    }
+    (lo, hi)
+}
+
+/// BLAKE3 over what produced a map (PLAN 7.4): parser and layer schema
+/// revisions, the projection, zoom range and generator settings, and the
+/// identity of the archives and mods it was built from (`sourceMapId`) and the profile.
+/// Content hashes of tens of gigabytes are not computed: a replaced archive
+/// with the same name, size and time would not change the id. The Android
+/// style is not part of it.
+fn vector_fingerprint(
+    options: &Options,
+    projection: &MercatorProjection,
+    zooms: (u8, u8),
+    settings: &VectorSettings,
+    source_map_id: &str,
+    profile: &ProfileInfo,
+) -> Result<String, String> {
+    let mut f = Fingerprint::new();
+    f.part("package-build-v4-mvt").part(source_map_id);
+    f.part("profile").part(&profile.id);
+    f.part(env!("CARGO_PKG_VERSION"))
+        .part(LAYER_SCHEMA_REVISION.to_le_bytes())
+        .part(map_tiles::VECTOR_SCHEMA_VERSION.to_le_bytes())
+        .part(MercatorProjection::TYPE)
+        .part(projection.origin_x.to_le_bytes())
+        .part(projection.origin_z.to_le_bytes())
+        .part(projection.span.to_le_bytes())
+        .part([zooms.0, zooms.1])
+        .part(settings.extent.to_le_bytes())
+        .part(settings.buffer.to_le_bytes())
+        .part(settings.tolerance_units.to_le_bytes())
+        .part(&options.dir)
+        .part(&options.module)
+        .part(options.coast.name())
+        .part(COAST_VERSION.to_le_bytes());
+    // The archives and mods are in the source identity above.
+    if let Some(bounds) = options.bounds {
+        for v in bounds {
+            f.part(v.to_le_bytes());
+        }
+    }
+    Ok(f.finish())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use map_tiles::RoadClass;
+
+    fn line(a: [f64; 2], b: [f64; 2]) -> Line {
+        Line {
+            a,
+            b,
+            class: RoadClass::Local,
+            secret: false,
+        }
+    }
+
+    #[test]
+    fn the_mercator_extent_holds_every_line_in_a_multiple_of_1024_meters() {
+        let lines = [
+            line([-500.0, -300.0], [1500.0, 100.0]),
+            line([0.0, 0.0], [10.0, 2900.0]),
+        ];
+        let p = fit_mercator(&lines, &[], None).unwrap();
+        // 64 m margin: origin (-564, -364); the far corner needs 2064 m, then 3264 m: 4 x 1024.
+        assert_eq!((p.origin_x, p.origin_z), (-564.0, -364.0));
+        assert_eq!(p.span, 4096.0);
+        for l in &lines {
+            for q in [l.a, l.b] {
+                assert!(p.contains(q[0], q[1]), "{q:?} is outside the extent");
+            }
+        }
+        // Not rounded up to a power of two.
+        let wide = fit_mercator(&[line([0.0, 0.0], [3000.0, 10.0])], &[], None).unwrap();
+        assert_eq!(wide.span, 4096.0);
+        let wider = fit_mercator(&[line([0.0, 0.0], [5000.0, 10.0])], &[], None).unwrap();
+        assert_eq!(wider.span, 6144.0);
+        assert_eq!(
+            fit_mercator(&[line([0.0, 0.0], [10.0, 10.0])], &[], None)
+                .unwrap()
+                .span,
+            1024.0
+        );
+    }
+}

@@ -18,7 +18,7 @@ Windows is the only supported platform. The non-Windows single-instance stub alw
 2. Acquire the single-instance guard (Windows named mutex and event, name `akfaiz.CabPilot`). If another instance exists, ask it to show its window and exit (observed about 100 ms). If the guard itself fails, continue with a warning.
 3. Resolve the data folder: `%LOCALAPPDATA%\akfaiz\CabPilot` (a driver build may override it).
 4. Load `desktop-settings.txt` (section 6).
-5. Start the service. If it fails (damaged identity or device file, no private network, port in use), the app still opens with a placeholder service and the Overview and Devices pages say why and what to do. Messages that come from the service are plain English text from `companion-service`, not from the desktop catalogue.
+5. Start the service. If it fails (damaged identity or device file, no private network, port in use), the app still opens with a placeholder service and the Overview and Devices pages say why and what to do. The service reports the reason as a value (`ServerProblem`); the words are the desktop catalogue's.
 6. Start GPUI with an explicit quit mode, then language, theme, tray and the main window.
 7. The window is 780 x 560, centred, minimum 640 x 480, titled from the catalogue (`app_name`).
 8. A 100 ms shell loop drains: second-launch activations, tray commands (Open, Quit), the sidebar's Quit request, and a pending pairing approval (which opens the window).
@@ -49,7 +49,7 @@ Sidebar (208 px): app name, pages in this order, and Quit at the bottom.
 | Devices | server note, paired devices, Add device, Remove |
 | Settings | theme, language (hidden while there is only one), About |
 
-There is no Logs page and no Games page. The shell re-reads the service status every 250 ms and redraws only when it changed; the Devices page also redraws every 20 s so "paired 3 min ago" stays right.
+There is no Logs page and no Games page. The shell has the service status re-read every 250 ms and the views redraw only when it changed; the Devices page also redraws every 20 s so "paired 3 min ago" stays right.
 
 ### Overview
 
@@ -79,6 +79,7 @@ QR drawing: dark modules are painted as quads inside one canvas element, at leas
 From top to bottom: the build's status (only once a build has been started), one block per game profile, then "Other maps".
 
 - Build status: the step while running (starting, reading, tiling, publishing) with a progress bar and Cancel; the progress bar's accessible name is the step and the percentage. Afterwards the result (tiles, size, mods, replaced packages, warnings and the profile), what failed and how to recover, or canceled.
+- Profile list: read by the map tool in a child process, so it never holds up the window. Until the first answer the page says it is looking for profiles; if a reading fails and there is nothing to show, it says why and what to do. While the window is open the profiles are read again every 10 s, so a change to a profile or a mod shows within about that. Each reading starts a process (about 0.55 s on the measurement machine with three profiles).
 - Profile block: one per game profile found on the PC (the verified live profile first when available). It has the name, a detail line ("In the game now" when applicable, mod count, module ("with ProMods" when a ProMods map package is among the mods, judged by its file name), and whether the PC's map is up to date, out of date or missing), its Build button and its own maps.
 - Build button: Build map, Build again when this profile has a map, or Try again after its build failed. It is primary only for a profile without a current map that is being played or is the only one. All Build buttons are disabled while a build runs. A blocked profile shows why and what to do, and its button is disabled.
 - Map lines: "<GAME> module, X.X MB, built N ago" with Preview and Delete. Delete asks "Delete it" or "Keep". Both are disabled while a build runs.
@@ -97,7 +98,7 @@ The Overview step uses the installer in `companion-service` (rules and safety: [
 
 `desktop-settings.txt` in the data folder has `theme=system|light|dark`, `language=en`, and optional `game_dir=<absolute path>` and `game_user_dir=<absolute path>` values. An older `game_log` setting is migrated to its parent folder. A missing file gives defaults, unknown lines are ignored, and a save writes a temporary file and renames it, so a crash cannot leave a half-written file.
 
-Wording catalogue: `apps/desktop/src/i18n/en.rs` (struct `Catalog` in `i18n/mod.rs`; screens read it through `i18n::t(cx)`). Entries are plain strings or small functions for text with numbers or names. Tests fail on empty text. To add a language: add a catalogue file and a `Language` variant. Not in the catalogue: messages produced by `companion-service` (server problems, plugin installer, map build errors).
+Wording catalogue: `apps/desktop/src/i18n/en.rs` (struct `Catalog` in `i18n/mod.rs`; screens read it through `i18n::t(cx)`). Entries are plain strings or small functions for text with numbers or names. Tests fail on empty text. To add a language: add a catalogue file and a `Language` variant. `companion-service` reports problems and refused commands as values (`problem.rs`), and the catalogue has the words for them. A technical detail inside one (a system error, or the reason a file could not be read) is shown as it was produced, in English.
 
 Theme: `apps/desktop/src/ui/theme.rs` holds a light and a dark palette applied over the GPUI Kit theme, plus shared sizes (page padding 24, card padding 16, card radius 12, spacing 12, content width 680, sidebar 208). Brand colours: Cab Navy and Ice White for surfaces, Navigation Teal for live state and the main action, a darker teal where the accent carries words on a light page. The title bar follows the theme (Windows DWM). The QR is the one deliberate exception.
 
@@ -110,7 +111,7 @@ The build runs as a child process of the same executable (`cabpilot --map-build 
 | Launch | arguments: game installation and user folders, staging output path, map directory and module, profile id, profile file |
 | Window | none (`CREATE_NO_WINDOW`) |
 | Priority | below normal, so the game and the rest of the PC stay smooth |
-| Output | standard output is read line by line for progress; standard error is capped at 16 KiB |
+| Output | standard output is read line by line; lines that start with `@cabpilot ` carry a JSON message (profile read, build step), the rest is for people; standard error is capped at 16 KiB |
 | Cancel | the flag is polled every 100 ms; the child is killed, state becomes Canceled, nothing is published |
 | Staging | `maps-build/` is cleared before and removed after each build; it must not be inside `maps/` |
 | Progress and publication | see the [desktop build job in the pipeline](map-pipeline.md#desktop-build-job) for progress, checks, and publish and replacement order |

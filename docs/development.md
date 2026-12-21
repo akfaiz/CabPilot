@@ -82,12 +82,14 @@ The standalone CLI at `tools/map-build` and the desktop's `--map-build` flag bot
 map-build build <game folder> --out <package.pmtiles> --user-dir <ETS2 user folder> --profile <ID> --profile-file <profile.sii>
           [--dir map/europe] [--module europe] [--bounds minx,minz,maxx,maxz]
           [--min-zoom N] [--max-zoom N] [--coast auto|background|roads]
+map-build profiles --user-dir <ETS2 user folder> --root <profiles folder> [--root ...] [--game-dir <game folder>] [--only <ID>]
 map-build identity <game.log.txt>
 map-build profile <profile.sii>
 ```
 
 - `build` needs `--user-dir`, `--profile` and `--profile-file` together; there is no `--mod` option (a profile's mods come from its own `profile.sii`). `<ID>` is the profile's folder name (the hex of its UTF-8 name). Defaults: `--dir map/europe`, `--module europe`, zoom 6 to 14 (maximum allowed 24), whole map when `--bounds` is absent (game meters, x east, z south), `--coast auto`.
 - Output: `<out>` (PMTiles v3), its manifest `<out>.manifest.json`, and the route graph `<out>.cabroute`. Details in [map-pipeline.md](map-pipeline.md) and [navigation.md](navigation.md). The build fails if the profile's mods or game files change while it runs.
+- `profiles` is what the service runs to list profiles: it looks only in the `--root` folders and prints one `@cabpilot` message per profile, with profile names and paths in it.
 - `identity` prints the module, archive counts and the `sourceMapId` the game log implies; `profile` lists a profile file's map module and active mods.
 - Exit code 2 and a message on stderr on any error.
 
@@ -192,7 +194,7 @@ There is no installer, updater or signing for the desktop app, and the Android r
 
 A new layer or a style change touches these places, in order:
 
-1. **Data.** Read it from the game files in `scs-map` / `scs-world` (parsers and geometry; byte layouts are documented in [game-formats.md](game-formats.md)) and gather it in `crates/map-build/src/build.rs`.
+1. **Data.** Read it from the game files in `scs-map` / `scs-world` (parsers and geometry; byte layouts are documented in [game-formats.md](game-formats.md)) and gather it in `crates/map-build/src/build/` (`collect.rs` for shapes and points, `pictures.rs` for icons, `package.rs` for the tiles).
 2. **Tiles.** Add the layer name constant and the writer in `crates/map-tiles/src/vtiler.rs` (and `mvt.rs` for new geometry encodings). Bump `LAYER_SCHEMA_REVISION` in `vtiler.rs`: it is part of the package identity, so a changed layer builds a new package and old ones are replaced. The reader in `mvt_read.rs` serves the desktop preview and tests.
 3. **Style.** Add the layer to `apps/android/app/src/main/assets/styles/light.json` and `dark.json` (the same layer ids in both). `VectorStyleTest` checks the APK styles use local assets. Glyphs come from the APK and map artwork comes from the package; `VectorStyle` rejects sprite declarations.
 4. **Desktop preview.** If the layer should show on the Maps page, extend `apps/desktop/src/features/maps/preview/{scene,style}.rs`.

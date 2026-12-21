@@ -1,41 +1,39 @@
-//! The Settings page: how the app looks on this PC. Stateless: the shell owns the settings and what a change
-//! does (painting the theme, saving the file); this draws the current choice and reports clicks.
+//! The Settings page: how the app looks on this PC and where the game is.
+//!
+//! The settings in force are one global ([`settings::current`]); this view reads them, and changes and saves them on
+//! a click. The folder picker and its checks are here too.
 
-use std::rc::Rc;
+use std::path::PathBuf;
 
 use gpui_kit::component::{
-    ActiveTheme as _,
+    ActiveTheme as _, WindowExt as _,
     button::{Button, ButtonVariants as _},
-    h_flex, v_flex,
+    h_flex,
+    notification::Notification,
+    v_flex,
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, FocusHandle, FontWeight, Role, ScrollHandle, TestSupportExt as _, Window, div, px,
+    App, FocusHandle, FontWeight, PathPromptOptions, Role, ScrollHandle, Subscription,
+    TestSupportExt as _, Window, div, px,
 };
 
 use crate::i18n::{self, Catalog, Language};
-use crate::settings::{GameFolder, Settings, ThemePreference};
+use crate::settings::{self, GameFolder, Settings, ThemePreference};
 use crate::ui::theme::{
-    CARD_PADDING, CARD_RADIUS, CONTENT_WIDTH, PAGE_PADDING, TITLE_SIZE, colour, palette,
+    self, CARD_PADDING, CARD_RADIUS, CONTENT_WIDTH, PAGE_PADDING, TITLE_SIZE, colour, palette,
 };
 
-/// Reports a click on a theme choice.
-pub type ThemeHandler = Rc<dyn Fn(ThemePreference, &mut Window, &mut App)>;
-/// Reports a click on a language choice.
-pub type LanguageHandler = Rc<dyn Fn(Language, &mut Window, &mut App)>;
-pub type FolderHandler = Rc<dyn Fn(GameFolder, &mut Window, &mut App)>;
-
-/// What the page asks the shell to do.
-pub struct SettingsActions {
-    pub set_theme: ThemeHandler,
-    pub set_language: LanguageHandler,
-    pub choose_game_folder: FolderHandler,
-    pub reset_game_folder: FolderHandler,
+pub struct SettingsPage {
+    scroll: ScrollHandle,
+    /// The choose and reset buttons of each game folder, to scroll to the one that gets the keyboard.
+    folder_focus: [FocusHandle; 4],
+    _reveal: [Subscription; 4],
 }
 
-impl std::fmt::Debug for SettingsActions {
+impl std::fmt::Debug for SettingsPage {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SettingsActions").finish_non_exhaustive()
+        f.debug_struct("SettingsPage").finish_non_exhaustive()
     }
 }
 
@@ -47,174 +45,308 @@ fn theme_name(choice: ThemePreference, t: &Catalog) -> &'static str {
     }
 }
 
-pub fn settings_page(
-    settings: &Settings,
-    actions: &SettingsActions,
-    scroll: &ScrollHandle,
-    game_folder_focus: &[FocusHandle; 4],
-    cx: &App,
-) -> impl IntoElement {
-    let t = i18n::t(cx);
-    let colors = palette(cx);
+impl SettingsPage {
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let folder_focus = std::array::from_fn(|_| cx.focus_handle());
+        let reveal = std::array::from_fn(|index| {
+            cx.on_focus(&folder_focus[index], window, |page, _, cx| {
+                // The game folders card follows the title and appearance controls.
+                page.scroll.scroll_to_item(2);
+                cx.notify();
+            })
+        });
+        Self {
+            scroll: ScrollHandle::new(),
+            folder_focus,
+            _reveal: reveal,
+        }
+    }
 
-    let theme_choices = h_flex()
-        .id("theme-choices")
-        .role(Role::RadioGroup)
-        .test_support()
-        .aria_label(t.theme_label)
-        .gap_2()
-        .children(ThemePreference::ALL.map(|choice| {
-            let chosen = settings.theme == choice;
-            let handler = Rc::clone(&actions.set_theme);
-            let button = Button::new(format!("theme-{}", choice.key()))
-                .label(theme_name(choice, t))
-                .on_click(move |_, window, cx| handler(choice, window, cx));
-            if chosen {
-                button.primary()
-            } else {
-                button.outline()
-            }
-        }));
+    /// Paint the app in the chosen theme and keep the choice.
+    pub fn set_theme(
+        &mut self,
+        preference: ThemePreference,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut settings = settings::current(cx);
+        settings.theme = preference;
+        theme::set(preference, Some(window), cx);
+        Self::keep(settings, window, cx);
+    }
 
-    let mut appearance = card(cx)
-        .child(
-            div()
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(t.appearance_heading),
-        )
-        .child(
-            v_flex()
-                .gap_1()
-                .child(div().child(t.theme_label))
-                .child(
-                    div()
-                        .text_color(cx.theme().muted_foreground)
-                        .child(t.theme_note),
-                )
-                .child(div().pt_2().child(theme_choices)),
-        );
+    /// Show every view in the chosen language and keep the choice.
+    pub fn set_language(
+        &mut self,
+        language: Language,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut settings = settings::current(cx);
+        settings.language = language;
+        i18n::set_language(language, cx);
+        Self::keep(settings, window, cx);
+    }
 
-    // A language row only makes sense once there is a second language to choose.
-    if Language::ALL.len() > 1 {
-        appearance = appearance.child(v_flex().gap_2().child(div().child(t.language_label)).child(
-            h_flex().gap_2().children(Language::ALL.map(|language| {
-                let handler = Rc::clone(&actions.set_language);
-                let button = Button::new(format!("language-{}", language.key()))
-                    .label(language.name())
-                    .on_click(move |_, window, cx| handler(language, window, cx));
-                if settings.language == language {
+    fn keep(settings: Settings, window: &mut Window, cx: &mut Context<Self>) {
+        if settings::change(settings, cx).is_err() {
+            let text = i18n::t(cx).settings_save_failed;
+            window.push_notification(Notification::warning(text), cx);
+        }
+        // The whole window reads the theme and the language.
+        window.refresh();
+        cx.notify();
+    }
+
+    fn choose_game_folder(
+        &mut self,
+        folder: GameFolder,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let t = i18n::t(cx);
+        let prompt = match folder {
+            GameFolder::Installation => t.game_install_heading,
+            GameFolder::UserData => t.game_user_dir_heading,
+        };
+        let selected = cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: Some(prompt.into()),
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let result = selected.await;
+            let _ = this.update_in(cx, |page, window, cx| {
+                let t = i18n::t(cx);
+                match result {
+                    Ok(Ok(Some(paths))) => {
+                        let Some(path) = paths.into_iter().next() else {
+                            return;
+                        };
+                        let invalid = match folder {
+                            GameFolder::Installation => {
+                                (!companion_service::paths::is_game_dir(&path))
+                                    .then_some(t.game_install_invalid)
+                            }
+                            GameFolder::UserData => (!path.is_absolute() || !path.is_dir())
+                                .then_some(t.game_user_dir_invalid),
+                        };
+                        if let Some(message) = invalid {
+                            window.push_notification(Notification::warning(message), cx);
+                        } else {
+                            page.set_game_folder(folder, Some(path), window, cx);
+                        }
+                    }
+                    Ok(Ok(None)) => {}
+                    _ => window
+                        .push_notification(Notification::warning(t.game_dir_picker_failed), cx),
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// A folder takes effect at the next start, so the change is kept only once it is saved.
+    fn set_game_folder(
+        &mut self,
+        folder: GameFolder,
+        path: Option<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut settings = settings::current(cx);
+        if folder.path(&settings) == &path {
+            return;
+        }
+        match folder {
+            GameFolder::Installation => settings.game_dir = path,
+            GameFolder::UserData => settings.game_user_dir = path,
+        }
+        let t = i18n::t(cx);
+        if let Err(error) = settings::store(&settings, cx) {
+            eprintln!("cabpilot: could not save game folder setting ({error})");
+            window.push_notification(Notification::warning(t.game_dir_save_failed), cx);
+            return;
+        }
+        cx.set_global(settings);
+        window.push_notification(Notification::info(t.game_dir_restart), cx);
+        cx.notify();
+    }
+}
+
+impl Render for SettingsPage {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let t = i18n::t(cx);
+        let colors = palette(cx);
+        let settings = settings::current(cx);
+
+        let theme_choices = h_flex()
+            .id("theme-choices")
+            .role(Role::RadioGroup)
+            .test_support()
+            .aria_label(t.theme_label)
+            .gap_2()
+            .children(ThemePreference::ALL.map(|choice| {
+                let chosen = settings.theme == choice;
+                let button = Button::new(format!("theme-{}", choice.key()))
+                    .label(theme_name(choice, t))
+                    .on_click(
+                        cx.listener(move |page, _, window, cx| page.set_theme(choice, window, cx)),
+                    );
+                if chosen {
                     button.primary()
                 } else {
                     button.outline()
                 }
-            })),
-        ));
-    }
+            }));
 
-    let game_folders = card(cx)
-        .child(
-            div()
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(t.game_dirs_heading),
-        )
-        .children(
-            GameFolder::ALL
-                .into_iter()
-                .enumerate()
-                .map(|(index, folder)| {
-                    let (id, heading, automatic) = match folder {
-                        GameFolder::Installation => (
-                            "game-install",
-                            t.game_install_heading,
-                            t.game_install_automatic,
-                        ),
-                        GameFolder::UserData => (
-                            "game-user-dir",
-                            t.game_user_dir_heading,
-                            t.game_user_dir_automatic,
-                        ),
-                    };
-                    let path = folder.path(settings);
-                    let choose = Rc::clone(&actions.choose_game_folder);
-                    let reset = Rc::clone(&actions.reset_game_folder);
-                    v_flex()
-                        .gap_1()
-                        .child(div().child(heading))
-                        .child(div().text_color(colour(colors.quiet)).child(
-                            path.as_ref().map_or_else(
-                                || automatic.to_owned(),
-                                |path| path.display().to_string(),
+        let mut appearance = card(cx)
+            .child(
+                div()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(t.appearance_heading),
+            )
+            .child(
+                v_flex()
+                    .gap_1()
+                    .child(div().child(t.theme_label))
+                    .child(
+                        div()
+                            .text_color(cx.theme().muted_foreground)
+                            .child(t.theme_note),
+                    )
+                    .child(div().pt_2().child(theme_choices)),
+            );
+
+        // A language row only makes sense once there is a second language to choose.
+        if Language::ALL.len() > 1 {
+            appearance =
+                appearance.child(v_flex().gap_2().child(div().child(t.language_label)).child(
+                    h_flex().gap_2().children(Language::ALL.map(|language| {
+                        let button = Button::new(format!("language-{}", language.key()))
+                            .label(language.name())
+                            .on_click(cx.listener(move |page, _, window, cx| {
+                                page.set_language(language, window, cx);
+                            }));
+                        if settings.language == language {
+                            button.primary()
+                        } else {
+                            button.outline()
+                        }
+                    })),
+                ));
+        }
+
+        let game_folders = card(cx)
+            .child(
+                div()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(t.game_dirs_heading),
+            )
+            .children(
+                GameFolder::ALL
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, folder)| {
+                        let (id, heading, automatic) = match folder {
+                            GameFolder::Installation => (
+                                "game-install",
+                                t.game_install_heading,
+                                t.game_install_automatic,
                             ),
-                        ))
-                        .child(
-                            h_flex()
-                                .gap_2()
-                                .flex_wrap()
-                                .child(
-                                    Button::new(format!("choose-{id}"))
-                                        .track_focus(&game_folder_focus[index * 2])
-                                        .outline()
-                                        .label(t.game_dir_choose)
-                                        .on_click(move |_, window, cx| choose(folder, window, cx)),
-                                )
-                                .when(path.is_some(), |row| {
-                                    row.child(
-                                        Button::new(format!("reset-{id}"))
-                                            .track_focus(&game_folder_focus[index * 2 + 1])
-                                            .ghost()
-                                            .label(t.game_dir_reset)
-                                            .on_click(move |_, window, cx| {
-                                                reset(folder, window, cx)
-                                            }),
+                            GameFolder::UserData => (
+                                "game-user-dir",
+                                t.game_user_dir_heading,
+                                t.game_user_dir_automatic,
+                            ),
+                        };
+                        let path = folder.path(&settings);
+                        v_flex()
+                            .gap_1()
+                            .child(div().child(heading))
+                            .child(div().text_color(colour(colors.quiet)).child(
+                                path.as_ref().map_or_else(
+                                    || automatic.to_owned(),
+                                    |path| path.display().to_string(),
+                                ),
+                            ))
+                            .child(
+                                h_flex()
+                                    .gap_2()
+                                    .flex_wrap()
+                                    .child(
+                                        Button::new(format!("choose-{id}"))
+                                            .track_focus(&self.folder_focus[index * 2])
+                                            .outline()
+                                            .label(t.game_dir_choose)
+                                            .on_click(cx.listener(move |page, _, window, cx| {
+                                                page.choose_game_folder(folder, window, cx);
+                                            })),
                                     )
-                                }),
-                        )
-                }),
-        )
-        .child(
-            div()
-                .text_color(colour(colors.quiet))
-                .child(t.game_dir_restart),
-        );
+                                    .when(path.is_some(), |row| {
+                                        row.child(
+                                            Button::new(format!("reset-{id}"))
+                                                .track_focus(&self.folder_focus[index * 2 + 1])
+                                                .ghost()
+                                                .label(t.game_dir_reset)
+                                                .on_click(cx.listener(
+                                                    move |page, _, window, cx| {
+                                                        page.set_game_folder(
+                                                            folder, None, window, cx,
+                                                        );
+                                                    },
+                                                )),
+                                        )
+                                    }),
+                            )
+                    }),
+            )
+            .child(
+                div()
+                    .text_color(colour(colors.quiet))
+                    .child(t.game_dir_restart),
+            );
 
-    let about = card(cx)
-        .child(
-            div()
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(t.about_heading),
-        )
-        .child(
-            div()
-                .text_color(colour(colors.quiet))
-                .child((t.version_line)(env!("CARGO_PKG_VERSION"))),
-        );
+        let about = card(cx)
+            .child(
+                div()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(t.about_heading),
+            )
+            .child(
+                div()
+                    .text_color(colour(colors.quiet))
+                    .child((t.version_line)(env!("CARGO_PKG_VERSION"))),
+            );
 
-    v_flex()
-        .id("settings")
-        .size_full()
-        .overflow_y_scroll()
-        .track_scroll(scroll)
-        .p(px(PAGE_PADDING))
-        .gap_3()
-        .child(
-            v_flex()
-                .gap_1()
-                .pb_3()
-                .child(
-                    div()
-                        .text_size(px(TITLE_SIZE))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(t.settings_title),
-                )
-                .child(
-                    div()
-                        .text_color(cx.theme().muted_foreground)
-                        .child(t.settings_subtitle),
-                ),
-        )
-        .child(appearance)
-        .child(game_folders)
-        .child(about)
+        v_flex()
+            .id("settings")
+            .size_full()
+            .overflow_y_scroll()
+            .track_scroll(&self.scroll)
+            .p(px(PAGE_PADDING))
+            .gap_3()
+            .child(
+                v_flex()
+                    .gap_1()
+                    .pb_3()
+                    .child(
+                        div()
+                            .text_size(px(TITLE_SIZE))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(t.settings_title),
+                    )
+                    .child(
+                        div()
+                            .text_color(cx.theme().muted_foreground)
+                            .child(t.settings_subtitle),
+                    ),
+            )
+            .child(appearance)
+            .child(game_folders)
+            .child(about)
+    }
 }
 
 fn card(cx: &App) -> gpui_kit::Div {

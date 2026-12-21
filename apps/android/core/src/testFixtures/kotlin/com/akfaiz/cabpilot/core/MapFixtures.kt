@@ -28,7 +28,7 @@ object MapFixtures {
         bytes: ByteArray,
         mapId: String = "blake3:test",
         sourceMapId: String = "blake3:source",
-        profile: ProfileRef = ProfileRef("41686D6164", "Ahmad"),
+        profile: ProfileRef = ProfileRef("416C6578", "Alex"),
         game: String = "ets2",
     ): VectorManifest = VectorManifest(
         3, mapId, game, "europe", "base_game", null, "0.1.0", 2,

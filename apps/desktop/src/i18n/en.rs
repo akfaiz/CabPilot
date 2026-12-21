@@ -1,6 +1,11 @@
 //! English. The reference catalog: other languages are translated from this file.
 
-use super::Catalog;
+use companion_service::{
+    CommandError, MapBuildProblem, MapIdentityProblem, PLUGIN_FILE, PackageCheck, PluginProblem,
+    PluginStep, ServerProblem,
+};
+
+use super::{Catalog, Explanation};
 
 fn plural(count: u64, one: &str, many: &str) -> String {
     format!("{count} {}", if count == 1 { one } else { many })
@@ -20,9 +25,12 @@ pub static TEXT: Catalog = Catalog {
     tray_game_stale: "Game: connection stale",
     tray_game_unavailable: "Game status unavailable",
     tray_quit: "Quit",
-    data_folder_missing: "CabPilot couldn’t find a folder for its data.",
-    data_folder_missing_recovery: "Sign in with a normal Windows account, then restart CabPilot.",
-    data_folder_location: |path| format!("Data folder: {path}"),
+
+    // What went wrong
+    server_problem,
+    map_build_problem,
+    map_identity_problem,
+    command_error,
 
     // Time
     just_now: "just now",
@@ -141,6 +149,7 @@ pub static TEXT: Catalog = Catalog {
     preview_title: |profile| format!("Preview of the map for {profile}"),
     preview_failed: |why| format!("The map could not be opened: {why}"),
 
+    profiles_loading: "Looking for your game profiles…",
     profiles_none: "No game profile found. Open Euro Truck Simulator 2 and load or create a profile.",
     game_user_dir_help: "If your profile already exists in a custom location, choose the ETS2 user folder in Settings.",
     profile_active: "In the game now",
@@ -236,3 +245,280 @@ pub static TEXT: Catalog = Catalog {
     game_dir_picker_failed: "The folder picker couldn’t open. Try again.",
     game_dir_save_failed: "CabPilot couldn’t save the folder location. The previous setting is still in use.",
 };
+
+fn explain(what: impl Into<String>, recovery: impl Into<String>) -> Explanation {
+    Explanation {
+        what: what.into(),
+        recovery: recovery.into(),
+    }
+}
+
+fn server_problem(problem: &ServerProblem) -> Explanation {
+    let in_data_folder = |what: &str, recovery: &str, dir: &std::path::Path| {
+        explain(what, format!("{recovery}\nData folder: {}", dir.display()))
+    };
+    match problem {
+        ServerProblem::DataFolderMissing => explain(
+            "CabPilot couldn’t find a folder for its data.",
+            "Sign in with a normal Windows account, then restart CabPilot.",
+        ),
+        ServerProblem::IdentityDamaged { data_dir } => in_data_folder(
+            "The saved server identity is damaged.",
+            "Paired devices can’t be trusted with it. Remove the identity folder in CabPilot’s data folder to start over, then pair devices again.",
+            data_dir,
+        ),
+        ServerProblem::DeviceListDamaged { data_dir } => in_data_folder(
+            "The list of paired devices is damaged.",
+            "Remove devices.json from CabPilot’s data folder to start with an empty list, then pair devices again.",
+            data_dir,
+        ),
+        ServerProblem::DataFolderUnusable { data_dir } => in_data_folder(
+            "CabPilot couldn’t open its data folder.",
+            "Check that the data folder is accessible and writable, then restart CabPilot.",
+            data_dir,
+        ),
+        ServerProblem::RuntimeFailed => explain(
+            "CabPilot couldn’t start its companion service.",
+            "Quit CabPilot and reopen it.",
+        ),
+        ServerProblem::NoNetwork => explain(
+            "No home or office network was found.",
+            "Connect this PC to Wi-Fi or Ethernet. CabPilot starts again by itself.",
+        ),
+        ServerProblem::PortInUse { port } => explain(
+            format!("Port {port} is already in use by another program."),
+            "Close the other program. CabPilot tries again by itself.",
+        ),
+        ServerProblem::PortDenied { port } => explain(
+            format!("Windows didn’t allow CabPilot to listen on port {port}."),
+            "Check your security software, then restart CabPilot.",
+        ),
+        ServerProblem::NetworkStartFailed { detail } => explain(
+            format!("The network service couldn’t start: {detail}."),
+            "CabPilot tries again by itself. If it keeps failing, restart CabPilot.",
+        ),
+    }
+}
+
+fn map_build_problem(problem: &MapBuildProblem) -> Explanation {
+    const SAVE_PROFILE: &str = "Open the profile in the game and save, then try again.";
+    const DATA_FOLDER: &str = "Check that there is free disk space and that the CabPilot data folder is writable, then build again.";
+    match problem {
+        MapBuildProblem::UnknownProfile => explain(
+            "That profile is not known.",
+            "Choose a profile from the list, then build again.",
+        ),
+        MapBuildProblem::ProfileNotFound { name } => explain(
+            format!("The profile {name} was not found."),
+            "Check the ETS2 user folder in Settings or make sure your Steam Cloud profile was downloaded.",
+        ),
+        MapBuildProblem::ProfileFileMissing { name } => explain(
+            format!("CabPilot cannot find the file of the profile {name}."),
+            "Open the profile once in the game so that it saves its files, then try again.",
+        ),
+        MapBuildProblem::ProfileUnreadable { name, detail } => explain(
+            format!("The file of the profile {name} could not be read ({detail})."),
+            SAVE_PROFILE,
+        ),
+        MapBuildProblem::ProfileUnmappable {
+            name,
+            detail,
+            mod_fault,
+        } => explain(
+            format!(
+                "The profile {name} cannot be mapped: {}.",
+                detail.trim_end_matches('.')
+            ),
+            if *mod_fault {
+                "Turn that mod off in the profile, or reinstall it, then try again."
+            } else {
+                SAVE_PROFILE
+            },
+        ),
+        MapBuildProblem::GameNotFound => explain(
+            "The Euro Truck Simulator 2 installation was not found.",
+            "Install the game through Steam or choose its installation folder in Settings.",
+        ),
+        MapBuildProblem::GameUnreadable { detail } => explain(
+            format!("The Euro Truck Simulator 2 installation could not be read ({detail})."),
+            "Verify the game files in Steam, or check the installation folder in Settings.",
+        ),
+        MapBuildProblem::GameFilesChanged { detail } => explain(
+            format!("The game files changed ({detail})."),
+            "Build again; if it repeats, verify the game files in Steam.",
+        ),
+        MapBuildProblem::ProfilesUnreadable { detail } => explain(
+            format!("The game profiles could not be read ({detail})."),
+            "Check the ETS2 user folder in Settings. CabPilot tries again by itself.",
+        ),
+        MapBuildProblem::BuilderNotStarted { detail } => explain(
+            format!("The map builder could not be started ({detail})."),
+            "Reinstall CabPilot Companion: its program file could not be started.",
+        ),
+        MapBuildProblem::BuildFailed { detail } => explain(
+            format!("The map build failed: {detail}"),
+            "Check the ETS2 installation and user folders in Settings and make sure the profile's mods are installed.",
+        ),
+        MapBuildProblem::StagingNotCleared { detail } => explain(
+            format!("The staging folder could not be cleared ({detail})."),
+            DATA_FOLDER,
+        ),
+        MapBuildProblem::StagingNotCreated { detail } => explain(
+            format!("The staging folder could not be created ({detail})."),
+            DATA_FOLDER,
+        ),
+        MapBuildProblem::PackageRejected(check) => explain(
+            format!(
+                "The finished package did not pass the checks ({}).",
+                match check {
+                    PackageCheck::NoPackage => "the builder wrote no valid package",
+                    PackageCheck::OtherSource => {
+                        "it was built from different files than the profile and installation plan"
+                    }
+                    PackageCheck::OtherProfile => {
+                        "it is labelled with another profile than the one asked for"
+                    }
+                    PackageCheck::WrongGameOrModule => "wrong game or module",
+                    PackageCheck::MapId => "unexpected map id",
+                    PackageCheck::Manifest => "unreadable manifest",
+                }
+            ),
+            "Build again; if it repeats, the game files may have changed during the build.",
+        ),
+        MapBuildProblem::PackageNotMoved { detail } => explain(
+            format!("The package could not be moved into place ({detail})."),
+            "Check that the CabPilot data folder is writable, then build again.",
+        ),
+    }
+}
+
+fn map_identity_problem(problem: &MapIdentityProblem) -> Explanation {
+    match problem {
+        MapIdentityProblem::LogNotFound { path } => explain(
+            format!("The game log was not found at {}.", path.display()),
+            "Start Euro Truck Simulator 2 once; it writes this file when it starts. If your Documents folder was moved, the log is somewhere else.",
+        ),
+        MapIdentityProblem::LogBusy => {
+            explain("The game was writing its log.", "Wait a few seconds.")
+        }
+        MapIdentityProblem::LogUnreadable { detail } => explain(
+            format!("The game log could not be read ({detail})."),
+            "Check that the file can be opened.",
+        ),
+        MapIdentityProblem::PluginOutdated => explain(
+            "The game loaded an old CabPilot plugin that cannot say which map is loaded.",
+            "Close the game, install the current plugin in the game's plugins folder, then start the game again.",
+        ),
+        MapIdentityProblem::PluginMissing => explain(
+            "The game log does not show the CabPilot plugin.",
+            "Check that cabpilot_telemetry.dll is in the game's plugins folder, then restart the game.",
+        ),
+        MapIdentityProblem::OtherSession => explain(
+            "The game log is from another run of the game.",
+            "Wait a few seconds. If this stays, restart the game.",
+        ),
+        MapIdentityProblem::NoMapLoaded => explain(
+            "The game log does not show a finished map load.",
+            "Wait until the game has loaded your profile. If this stays, restart the game.",
+        ),
+        MapIdentityProblem::UnsupportedMod { name, reason } => explain(
+            format!("The mod \"{name}\" cannot be identified ({reason})."),
+            "Turn it off in the game's mod manager, or reinstall it, then restart the game.",
+        ),
+        MapIdentityProblem::ModHasMapData { name } => explain(
+            format!(
+                "The mod \"{name}\" is an unpacked folder that changes the map, which is not supported yet."
+            ),
+            "Use the packed (.scs) version of the mod, or turn it off, then restart the game.",
+        ),
+        MapIdentityProblem::FilesChanged => explain(
+            "A game or mod file changed after the game started.",
+            "Restart the game.",
+        ),
+        MapIdentityProblem::Unidentified { detail } => explain(
+            format!("The loaded map could not be identified ({detail})."),
+            "Restart the game. If this repeats, report it.",
+        ),
+    }
+}
+
+fn command_error(error: &CommandError) -> String {
+    match error {
+        CommandError::BuildingUnavailable => "Building maps is not available.".into(),
+        CommandError::DeletingUnavailable => "Deleting maps is not available.".into(),
+        CommandError::PluginInstallUnavailable => "Installing the plugin is not available.".into(),
+        CommandError::ServiceUnavailable(problem) => server_problem(problem).to_string(),
+        CommandError::NoPairedDevices => "There are no paired devices to change.".into(),
+        CommandError::NoMaps => "There are no maps to delete.".into(),
+        CommandError::NoUserFolder => {
+            "The ETS2 user folder is unknown. Choose it in Settings before building a map.".into()
+        }
+        CommandError::NetworkNotRunning => {
+            "The network service isn’t running, so a device can’t pair yet. Check the server status."
+                .into()
+        }
+        CommandError::TooManyDevices { max } => {
+            format!("{max} devices are already paired. Revoke one to add another.")
+        }
+        CommandError::NoPairingAddress => "No PC address is available to pair with.".into(),
+        CommandError::PairingCodeFailed => {
+            "CabPilot couldn’t create a pairing code. Restart CabPilot and try again.".into()
+        }
+        CommandError::DeviceAlreadyRemoved => "That device was already removed.".into(),
+        CommandError::DeviceListNotSaved => {
+            "CabPilot couldn’t save the change to the device list. Check that the data folder is writable, then try again."
+                .into()
+        }
+        CommandError::BuildAlreadyRunning => "A map build is already running.".into(),
+        CommandError::BuildNotStarted { detail } => {
+            format!("The map build could not be started: {detail}")
+        }
+        CommandError::BuildRunning => {
+            "A map build is running. Wait until it finishes, then delete the map.".into()
+        }
+        CommandError::MapGone => "That map is no longer on this PC.".into(),
+        CommandError::MapNotDeleted { detail } => format!(
+            "The map could not be deleted ({detail}). A tablet may be downloading it; try again in a moment."
+        ),
+        CommandError::Plugin(problem) => plugin_problem(problem),
+    }
+}
+
+fn plugin_problem(problem: &PluginProblem) -> String {
+    let doing = |step: &PluginStep| match step {
+        PluginStep::CreateFolder => "create the plugins folder",
+        PluginStep::Write => "write the plugin",
+        PluginStep::ReplaceOld => "replace the old plugin",
+        PluginStep::PutInPlace => "put the new plugin in place",
+    };
+    match problem {
+        PluginProblem::BundleMissing => {
+            "The plugin file that comes with CabPilot is missing. Reinstall CabPilot.".into()
+        }
+        PluginProblem::GameNotFound => {
+            "The game folder was not found. Install Euro Truck Simulator 2 through Steam or choose its installation folder in Settings."
+                .into()
+        }
+        PluginProblem::GameRunning => {
+            "Close Euro Truck Simulator 2 first: the game keeps its plugin files open while it runs."
+                .into()
+        }
+        PluginProblem::Denied { step, dir } => format!(
+            "Windows would not let CabPilot {} in {}. Close the game if it is running, or copy {PLUGIN_FILE} there yourself.",
+            doing(step),
+            dir.display()
+        ),
+        PluginProblem::Failed { step, dir, detail } => format!(
+            "Could not {} in {} ({detail}).",
+            doing(step),
+            dir.display()
+        ),
+        PluginProblem::CopyMismatch => {
+            "The plugin copy did not match the original and was removed. Nothing was changed.".into()
+        }
+        PluginProblem::InstalledMismatch => {
+            "The installed plugin did not match the original, so the old one was put back. Try again, or copy the file by hand."
+                .into()
+        }
+    }
+}

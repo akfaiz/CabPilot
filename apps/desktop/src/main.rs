@@ -24,7 +24,7 @@ use cabpilot_desktop::settings::{self, Settings, SettingsDir};
 use cabpilot_desktop::shell::Shell;
 use cabpilot_desktop::ui::{theme, title_bar};
 use companion_service::{
-    AdminApi, CompanionService, ServerProblem, ServiceConfig, StartError, UnavailableService, paths,
+    AdminApi, CompanionService, ServerProblem, ServiceConfig, UnavailableService, paths,
 };
 use gpui_kit::{
     App, AppContext as _, Bounds, QuitMode, TaskExt as _, TitlebarOptions, WindowBounds,
@@ -168,11 +168,7 @@ fn start_service(
     loopback: bool,
 ) -> Arc<dyn AdminApi> {
     let Some(data_dir) = data_dir else {
-        let text = settings.language.text();
-        return Arc::new(UnavailableService::new(ServerProblem {
-            what: text.data_folder_missing.to_owned(),
-            recovery: text.data_folder_missing_recovery.to_owned(),
-        }));
+        return Arc::new(UnavailableService::new(ServerProblem::DataFolderMissing));
     };
     let mut config = ServiceConfig::new(data_dir.clone());
     if let Some(path) = settings
@@ -192,14 +188,7 @@ fn start_service(
         Ok(service) => Arc::new(service),
         Err(error) => {
             eprintln!("cabpilot: the companion service did not start: {error}");
-            let mut problem = error.problem();
-            if matches!(error, StartError::Identity(_) | StartError::Devices(_)) {
-                let location = (settings.language.text().data_folder_location)(
-                    &data_dir.display().to_string(),
-                );
-                problem.recovery = format!("{}\n{location}", problem.recovery);
-            }
-            Arc::new(UnavailableService::new(problem))
+            Arc::new(UnavailableService::new(error.problem(&data_dir)))
         }
     }
 }

@@ -5,18 +5,122 @@ use std::net::Ipv4Addr;
 use std::sync::{Arc, Mutex};
 
 use cabpilot_desktop::features::maps::Maps;
-use cabpilot_desktop::features::overview::Overview;
+use cabpilot_desktop::features::overview::{Overview, OverviewEvent};
+use cabpilot_desktop::model::ServiceModel;
 use companion_service::{
-    AdminApi, AdminStatus, CommandError, GameConnection, MapBuildPhase, MapBuildState,
-    MapIdentityProblem, MapIdentityState, PluginState, PublishedMap,
+    AdminApi, AdminStatus, CommandError, GameConnection, MapBuildPhase, MapBuildProblem,
+    MapBuildState, MapIdentityProblem, MapIdentityState, PluginProblem, PluginState, PublishedMap,
 };
 use gpui_kit::test::{TestQueryExt as _, TestWindowExt};
-use gpui_kit::{AppContext, Bounds, Entity, TestAppContext, WindowBounds, WindowOptions, px, size};
+use gpui_kit::{
+    App, AppContext, Bounds, Context, Entity, Render, TestAppContext, WindowBounds, WindowOptions,
+    px, size,
+};
+
+/// The service behind a screen: a status the test changes, and the commands of `commands`.
+struct Service {
+    status: Arc<Mutex<AdminStatus>>,
+    commands: Arc<dyn AdminApi>,
+}
+
+impl AdminApi for Service {
+    fn status(&self) -> AdminStatus {
+        self.status.lock().unwrap().clone()
+    }
+
+    fn begin_pairing(&self, address: Option<Ipv4Addr>) -> Result<(), CommandError> {
+        self.commands.begin_pairing(address)
+    }
+
+    fn cancel_pairing(&self) {
+        self.commands.cancel_pairing();
+    }
+
+    fn answer_approval(&self, id: u64, allow: bool) -> bool {
+        self.commands.answer_approval(id, allow)
+    }
+
+    fn revoke_device(&self, id: &str) -> Result<(), CommandError> {
+        self.commands.revoke_device(id)
+    }
+
+    fn start_map_build(&self, profile: String) -> Result<(), CommandError> {
+        self.commands.start_map_build(profile)
+    }
+
+    fn cancel_map_build(&self) {
+        self.commands.cancel_map_build();
+    }
+
+    fn delete_map(&self, id: &str) -> Result<(), CommandError> {
+        self.commands.delete_map(id)
+    }
+
+    fn install_plugin(&self) -> Result<(), CommandError> {
+        self.commands.install_plugin()
+    }
+}
+
+/// A screen over a model, and the status its service reports.
+struct Screen<V> {
+    view: Entity<V>,
+    model: Entity<ServiceModel>,
+    status: Arc<Mutex<AdminStatus>>,
+}
+
+impl<V> Screen<V> {
+    /// The service reports `status` and the next poll reads it.
+    fn show(&self, cx: &mut App, status: AdminStatus) {
+        *self.status.lock().unwrap() = status;
+        self.model.update(cx, ServiceModel::refresh);
+    }
+}
+
+async fn open_screen<V: Render>(
+    cx: &mut TestAppContext,
+    status: AdminStatus,
+    commands: Arc<dyn AdminApi>,
+    build: impl FnOnce(Entity<ServiceModel>, &mut Context<V>) -> V + 'static,
+) -> (gpui_kit::AnyWindowHandle, Screen<V>) {
+    cx.update(gpui_kit::init);
+    let status = Arc::new(Mutex::new(status));
+    let service = Arc::new(Service {
+        status: Arc::clone(&status),
+        commands,
+    });
+    let model = cx.update(|cx| cx.new(|_| ServiceModel::new(service)));
+    let (handle, view) = cx
+        .update(|cx| {
+            let model = model.clone();
+            gpui_kit::open_window(
+                WindowOptions {
+                    window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                        Default::default(),
+                        // Tall enough for every card: the page scrolls in a small window.
+                        size(px(760.), px(900.)),
+                    ))),
+                    ..Default::default()
+                },
+                cx,
+                move |_, cx| cx.new(|cx| build(model, cx)),
+            )
+        })
+        .await
+        .expect("open test window");
+    (
+        handle,
+        Screen {
+            view,
+            model,
+            status,
+        },
+    )
+}
 
 async fn open_overview(
     cx: &mut TestAppContext,
     status: AdminStatus,
-) -> (gpui_kit::AnyWindowHandle, Entity<Overview>) {
+) -> (gpui_kit::AnyWindowHandle, Screen<Overview>) {
     open_overview_with(cx, status, None).await
 }
 
@@ -24,35 +128,15 @@ async fn open_overview_with(
     cx: &mut TestAppContext,
     status: AdminStatus,
     api: Option<Arc<dyn AdminApi>>,
-) -> (gpui_kit::AnyWindowHandle, Entity<Overview>) {
-    cx.update(gpui_kit::init);
-    cx.update(|cx| {
-        gpui_kit::open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                    Default::default(),
-                    // Tall enough for every card: the page scrolls in a small window.
-                    size(px(760.), px(900.)),
-                ))),
-                ..Default::default()
-            },
-            cx,
-            move |_, cx| {
-                cx.new(|_| match api {
-                    Some(api) => Overview::new(status).with_api(api),
-                    None => Overview::new(status),
-                })
-            },
-        )
-    })
-    .await
-    .expect("open test window")
+) -> (gpui_kit::AnyWindowHandle, Screen<Overview>) {
+    let api = api.unwrap_or_else(|| Arc::new(MapApi::default()));
+    open_screen(cx, status, api, Overview::new).await
 }
 
 async fn open_maps(
     cx: &mut TestAppContext,
     status: AdminStatus,
-) -> (gpui_kit::AnyWindowHandle, Entity<Maps>) {
+) -> (gpui_kit::AnyWindowHandle, Screen<Maps>) {
     open_maps_with(cx, status, None).await
 }
 
@@ -60,28 +144,9 @@ async fn open_maps_with(
     cx: &mut TestAppContext,
     status: AdminStatus,
     api: Option<Arc<dyn AdminApi>>,
-) -> (gpui_kit::AnyWindowHandle, Entity<Maps>) {
-    cx.update(gpui_kit::init);
-    cx.update(|cx| {
-        gpui_kit::open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                    Default::default(),
-                    size(px(760.), px(900.)),
-                ))),
-                ..Default::default()
-            },
-            cx,
-            move |_, cx| {
-                cx.new(|_| match api {
-                    Some(api) => Maps::new(status).with_api(api),
-                    None => Maps::new(status),
-                })
-            },
-        )
-    })
-    .await
-    .expect("open test window")
+) -> (gpui_kit::AnyWindowHandle, Screen<Maps>) {
+    let api = api.unwrap_or_else(|| Arc::new(MapApi::default()));
+    open_screen(cx, status, api, Maps::new).await
 }
 
 #[gpui_kit::test]
@@ -163,7 +228,7 @@ impl AdminApi for MapApi {
 /// A status with the one profile a map can be built for.
 fn one_profile() -> AdminStatus {
     AdminStatus {
-        map_profiles: vec![profile("41686D6164", "Ahmad", true, &["a"], None)],
+        map_profiles: vec![profile("416C6578", "Alex", true, &["a"], None)],
         ..AdminStatus::default()
     }
 }
@@ -184,25 +249,23 @@ async fn map_card_starts_a_build_and_offers_cancel_while_it_runs(cx: &mut TestAp
         window.render_frame(cx);
         assert!(
             window
-                .find("profile-detail-0")
+                .find("profile-detail-416C6578")
                 .label()
                 .unwrap()
                 .contains("No map built yet")
         );
-        assert!(window.find("build-map-0").visible());
-        window.click("build-map-0", cx);
+        assert!(window.find("build-map-416C6578").visible());
+        window.click("build-map-416C6578", cx);
     })
     .unwrap();
     assert_eq!(*api.calls.lock().unwrap(), ["start"]);
 
     // The shell shows what the service reports next.
     cx.update(|cx| {
-        overview.update(cx, |view, cx| {
-            view.set_status(
-                map_status(MapBuildState::Running(MapBuildPhase::Tiling)),
-                cx,
-            );
-        });
+        overview.show(
+            cx,
+            map_status(MapBuildState::Running(MapBuildPhase::Tiling)),
+        );
     });
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
@@ -217,15 +280,13 @@ async fn map_card_starts_a_build_and_offers_cancel_while_it_runs(cx: &mut TestAp
     assert_eq!(*api.calls.lock().unwrap(), ["start", "cancel"]);
 
     cx.update(|cx| {
-        overview.update(cx, |view, cx| {
-            view.set_status(
-                AdminStatus {
-                    map_build: MapBuildState::Canceled,
-                    ..one_profile()
-                },
-                cx,
-            )
-        });
+        overview.show(
+            cx,
+            AdminStatus {
+                map_build: MapBuildState::Canceled,
+                ..one_profile()
+            },
+        );
     });
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
@@ -234,7 +295,7 @@ async fn map_card_starts_a_build_and_offers_cancel_while_it_runs(cx: &mut TestAp
             Some("Map build canceled")
         );
         assert!(
-            window.find("build-map-0").visible(),
+            window.find("build-map-416C6578").visible(),
             "a canceled build can be started again"
         );
     })
@@ -244,11 +305,11 @@ async fn map_card_starts_a_build_and_offers_cancel_while_it_runs(cx: &mut TestAp
 #[gpui_kit::test]
 async fn a_refused_build_says_why(cx: &mut TestAppContext) {
     let api = Arc::new(MapApi::default());
-    *api.refuse_start.lock().unwrap() = Some(CommandError::new("A map build is already running."));
+    *api.refuse_start.lock().unwrap() = Some(CommandError::BuildAlreadyRunning);
     let (handle, _) = open_maps_with(cx, one_profile(), Some(api.clone())).await;
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
-        window.click("build-map-0", cx);
+        window.click("build-map-416C6578", cx);
     })
     .unwrap();
     cx.update_window(handle, |_, window, cx| {
@@ -274,31 +335,26 @@ async fn the_overview_says_why_the_map_is_not_identified(cx: &mut TestAppContext
         window.render_frame(cx);
         for label in [
             "Game map recognized",
-            "The game loaded an old CabPilot plugin.",
+            "The game loaded an old CabPilot plugin that cannot say which map is loaded.",
         ] {
             assert!(window.try_find_by_label(label).is_none());
         }
     })
     .unwrap();
 
-    let problem = MapIdentityState::Problem(MapIdentityProblem {
-        what: "The game loaded an old CabPilot plugin.".into(),
-        recovery: "Install the current plugin.".into(),
-    });
+    let problem = MapIdentityState::Problem(MapIdentityProblem::PluginOutdated);
     cx.update_window(handle, |_, window, cx| {
-        overview.update(cx, |view, cx| view.set_status(driving(problem), cx));
+        overview.show(cx, driving(problem));
         window.render_frame(cx);
         assert_eq!(
             window.find("map-identity").label(),
-            Some("The game loaded an old CabPilot plugin.")
+            Some("The game loaded an old CabPilot plugin that cannot say which map is loaded.")
         );
     })
     .unwrap();
 
     cx.update_window(handle, |_, window, cx| {
-        overview.update(cx, |view, cx| {
-            view.set_status(driving(MapIdentityState::Identified), cx);
-        });
+        overview.show(cx, driving(MapIdentityState::Identified));
         window.render_frame(cx);
         assert_eq!(
             window.find("map-identity").label(),
@@ -307,6 +363,9 @@ async fn the_overview_says_why_the_map_is_not_identified(cx: &mut TestAppContext
     })
     .unwrap();
 }
+
+const GAME_RUNNING: &str =
+    "Close Euro Truck Simulator 2 first: the game keeps its plugin files open while it runs.";
 
 /// Records the plugin installs the Overview asks for.
 #[derive(Default)]
@@ -356,14 +415,10 @@ async fn the_plugin_card_installs_and_says_why_a_refusal_happened(cx: &mut TestA
             window.find("plugin-status").label(),
             Some("Plugin needs an update")
         );
-        *api.refuse.lock().unwrap() =
-            Some(CommandError::new("Close Euro Truck Simulator 2 first."));
+        *api.refuse.lock().unwrap() = Some(CommandError::Plugin(PluginProblem::GameRunning));
         window.click("install-plugin", cx);
         window.render_frame(cx);
-        assert_eq!(
-            window.find("plugin-error").label(),
-            Some("Close Euro Truck Simulator 2 first.")
-        );
+        assert_eq!(window.find("plugin-error").label(), Some(GAME_RUNNING));
         // The game is closed now: the next click goes through.
         *api.refuse.lock().unwrap() = None;
         window.click("install-plugin", cx);
@@ -373,19 +428,13 @@ async fn the_plugin_card_installs_and_says_why_a_refusal_happened(cx: &mut TestA
 
     // The service then reports the plugin as current; the card says what to do next.
     cx.update_window(handle, |_, window, cx| {
-        overview.update(cx, |view, cx| {
-            view.set_status(status(PluginState::Current), cx)
-        });
+        overview.show(cx, status(PluginState::Current));
         window.render_frame(cx);
         assert_eq!(
             window.find("plugin-status").label(),
             Some("Plugin installed")
         );
-        assert!(
-            window
-                .try_find_by_label("Close Euro Truck Simulator 2 first.")
-                .is_none()
-        );
+        assert!(window.try_find_by_label(GAME_RUNNING).is_none());
     })
     .unwrap();
 }
@@ -399,8 +448,8 @@ async fn a_map_is_deleted_only_after_the_second_click(cx: &mut TestAppContext) {
         size_bytes: 13_800_000,
         built_ms: 0,
         profile: companion_service::ProfileRef {
-            id: "41686D6164".into(),
-            name: "Ahmad".into(),
+            id: "416C6578".into(),
+            name: "Alex".into(),
         },
         source_map_id: "blake3:source".into(),
     };
@@ -417,19 +466,22 @@ async fn a_map_is_deleted_only_after_the_second_click(cx: &mut TestAppContext) {
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
         assert_eq!(
-            window.find("map-row-1").label(),
-            Some("ETS2 usa for Ahmad, 13.8 MB")
+            window.find("map-row-blake3:old").label(),
+            Some("ETS2 usa for Alex, 13.8 MB")
         );
-        window.click("delete-map-1", cx);
+        window.click("delete-map-blake3:old", cx);
         window.render_frame(cx);
         // Asked once; nothing is deleted yet.
         assert!(api.deleted.lock().unwrap().is_empty());
-        window.click("keep-map-1", cx);
+        window.click("keep-map-blake3:old", cx);
         window.render_frame(cx);
-        assert!(window.find("delete-map-1").visible(), "keeping goes back");
-        window.click("delete-map-1", cx);
+        assert!(
+            window.find("delete-map-blake3:old").visible(),
+            "keeping goes back"
+        );
+        window.click("delete-map-blake3:old", cx);
         window.render_frame(cx);
-        window.click("confirm-delete-map-1", cx);
+        window.click("confirm-delete-map-blake3:old", cx);
     })
     .unwrap();
     assert_eq!(*api.deleted.lock().unwrap(), ["blake3:old"]);
@@ -452,10 +504,9 @@ fn profile(
             promods: false,
             mods: mods.iter().map(|m| (*m).to_owned()).collect(),
         }),
-        blocked: mods.is_empty().then(|| companion_service::MapBuildProblem {
-            what: "CabPilot cannot find the file of the profile.".into(),
-            recovery: "Open the profile once in the game.".into(),
-        }),
+        blocked: mods
+            .is_empty()
+            .then(|| MapBuildProblem::ProfileFileMissing { name: name.into() }),
         source_map_id: None,
         map: map.map(|up_to_date| companion_service::ProfileMap {
             id: "blake3:x".into(),
@@ -470,14 +521,14 @@ async fn each_profile_builds_its_own_map(cx: &mut TestAppContext) {
     let status = AdminStatus {
         map_profiles: vec![
             profile(
-                "41686D6164",
-                "Ahmad",
+                "416C6578",
+                "Alex",
                 true,
                 &["PE-BASE1", "PE-BASE2"],
                 Some(true),
             ),
             profile("5A6F", "Zo", false, &["ProMods"], None),
-            profile("4661697A", "Faiz", false, &[], None),
+            profile("46696E6E", "Finn", false, &[], None),
         ],
         ..AdminStatus::default()
     };
@@ -487,14 +538,14 @@ async fn each_profile_builds_its_own_map(cx: &mut TestAppContext) {
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
         assert_eq!(
-            window.find("profile-detail-0").label(),
+            window.find("profile-detail-416C6578").label(),
             Some("In the game now · 2 mods · europe · Map is up to date")
         );
         assert_eq!(
-            window.find("profile-detail-1").label(),
+            window.find("profile-detail-5A6F").label(),
             Some("1 mod · europe · No map built yet")
         );
-        window.click("build-map-1", cx);
+        window.click("build-map-5A6F", cx);
     })
     .unwrap();
     assert_eq!(*api.calls.lock().unwrap(), ["start"]);
@@ -504,10 +555,10 @@ async fn each_profile_builds_its_own_map(cx: &mut TestAppContext) {
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
         assert_eq!(
-            window.find("profile-detail-2").label(),
+            window.find("profile-detail-46696E6E").label(),
             Some("No map built yet")
         );
-        window.click("build-map-2", cx);
+        window.click("build-map-46696E6E", cx);
     })
     .unwrap();
     assert_eq!(
@@ -521,8 +572,8 @@ async fn each_profile_builds_its_own_map(cx: &mut TestAppContext) {
 async fn another_profiles_map_does_not_offer_to_build_again(cx: &mut TestAppContext) {
     let status = AdminStatus {
         map_profiles: vec![
-            profile("41686D6164", "Ahmad", false, &["a"], Some(true)),
-            profile("4661697A", "Faiz", false, &["b"], None),
+            profile("416C6578", "Alex", false, &["a"], Some(true)),
+            profile("46696E6E", "Finn", false, &["b"], None),
         ],
         map_packages: vec![PublishedMap {
             id: "blake3:x".into(),
@@ -531,8 +582,8 @@ async fn another_profiles_map_does_not_offer_to_build_again(cx: &mut TestAppCont
             size_bytes: 13_800_000,
             built_ms: 0,
             profile: companion_service::ProfileRef {
-                id: "41686D6164".into(),
-                name: "Ahmad".into(),
+                id: "416C6578".into(),
+                name: "Alex".into(),
             },
             source_map_id: "blake3:source".into(),
         }],
@@ -543,15 +594,15 @@ async fn another_profiles_map_does_not_offer_to_build_again(cx: &mut TestAppCont
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
         assert_eq!(
-            window.find("build-map-0").label(),
-            Some("Build again for Ahmad")
+            window.find("build-map-416C6578").label(),
+            Some("Build again for Alex")
         );
         assert_eq!(
-            window.find("build-map-1").label(),
-            Some("Build map for Faiz")
+            window.find("build-map-46696E6E").label(),
+            Some("Build map for Finn")
         );
-        // Ahmad's map is listed with Ahmad, not apart as another map.
-        assert!(window.find("map-row-0").visible());
+        // Alex's map is listed with Alex, not apart as another map.
+        assert!(window.find("map-row-blake3:x").visible());
         assert!(window.try_find_by_label("Other maps").is_none());
     })
     .unwrap();
@@ -586,16 +637,14 @@ async fn the_progress_bar_shows_while_a_map_builds_and_only_then(cx: &mut TestAp
     .unwrap();
 
     cx.update_window(handle, |_, window, cx| {
-        maps.update(cx, |view, cx| {
-            view.set_status(
-                AdminStatus {
-                    map_build: MapBuildState::Running(MapBuildPhase::Tiling),
-                    map_build_percent: 42,
-                    ..one_profile()
-                },
-                cx,
-            );
-        });
+        maps.show(
+            cx,
+            AdminStatus {
+                map_build: MapBuildState::Running(MapBuildPhase::Tiling),
+                map_build_percent: 42,
+                ..one_profile()
+            },
+        );
         window.render_frame(cx);
         assert_eq!(
             window.find("map-build-progress").label(),
@@ -605,9 +654,7 @@ async fn the_progress_bar_shows_while_a_map_builds_and_only_then(cx: &mut TestAp
     .unwrap();
 
     cx.update_window(handle, |_, window, cx| {
-        maps.update(cx, |view, cx| {
-            view.set_status(map_status(MapBuildState::Canceled), cx);
-        });
+        maps.show(cx, map_status(MapBuildState::Canceled));
         window.render_frame(cx);
         assert!(
             window
@@ -628,45 +675,18 @@ async fn the_overview_no_longer_holds_the_map_card(cx: &mut TestAppContext) {
     .unwrap();
 }
 
-/// What the Overview's setup buttons were asked to do.
-#[derive(Default)]
-struct StepCalls(Mutex<Vec<&'static str>>);
-
 #[gpui_kit::test]
 async fn the_setup_steps_show_what_is_done_and_their_buttons_go_where_they_say(
     cx: &mut TestAppContext,
 ) {
-    use cabpilot_desktop::features::overview::OverviewActions;
-    use std::rc::Rc;
-
-    let calls = Arc::new(StepCalls::default());
-    cx.update(gpui_kit::init);
-    let (handle, overview) = cx
-        .update(|cx| {
-            let calls = Arc::clone(&calls);
-            gpui_kit::open_window(
-                WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                        Default::default(),
-                        size(px(760.), px(900.)),
-                    ))),
-                    ..Default::default()
-                },
-                cx,
-                move |_, cx| {
-                    let actions = OverviewActions {
-                        open_maps: {
-                            let calls = Arc::clone(&calls);
-                            Rc::new(move |_, _| calls.0.lock().unwrap().push("maps"))
-                        },
-                        add_device: Rc::new(move |_, _| calls.0.lock().unwrap().push("device")),
-                    };
-                    cx.new(|_| Overview::new(AdminStatus::default()).with_actions(actions))
-                },
-            )
+    let (handle, overview) = open_overview(cx, AdminStatus::default()).await;
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let _events = cx.update(|cx| {
+        let asked = Arc::clone(&asked);
+        cx.subscribe(&overview.view, move |_, event: &OverviewEvent, _| {
+            asked.lock().unwrap().push(*event);
         })
-        .await
-        .expect("open test window");
+    });
 
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
@@ -680,12 +700,15 @@ async fn the_setup_steps_show_what_is_done_and_their_buttons_go_where_they_say(
         window.click("setup-add-device", cx);
     })
     .unwrap();
-    assert_eq!(*calls.0.lock().unwrap(), ["maps", "device"]);
+    assert_eq!(
+        *asked.lock().unwrap(),
+        [OverviewEvent::OpenMaps, OverviewEvent::AddDevice]
+    );
 
     // A published map only counts once it is current for the profile in the game.
     let mut done = AdminStatus {
         plugin: PluginState::Current,
-        map_profiles: vec![profile("41686D6164", "Ahmad", true, &["a"], Some(false))],
+        map_profiles: vec![profile("416C6578", "Alex", true, &["a"], Some(false))],
         map_packages: vec![PublishedMap {
             id: "blake3:x".into(),
             game: Some("ets2".into()),
@@ -693,8 +716,8 @@ async fn the_setup_steps_show_what_is_done_and_their_buttons_go_where_they_say(
             size_bytes: 13_800_000,
             built_ms: 0,
             profile: companion_service::ProfileRef {
-                id: "41686D6164".into(),
-                name: "Ahmad".into(),
+                id: "416C6578".into(),
+                name: "Alex".into(),
             },
             source_map_id: "blake3:source".into(),
         }],
@@ -710,36 +733,36 @@ async fn the_setup_steps_show_what_is_done_and_their_buttons_go_where_they_say(
     done.map_packages[0].profile.id = "other-profile".into();
     done.map_profiles[0].map.as_mut().unwrap().up_to_date = true;
     cx.update_window(handle, |_, window, cx| {
-        overview.update(cx, |view, cx| view.set_status(done.clone(), cx));
+        overview.show(cx, done.clone());
         window.render_frame(cx);
         assert_eq!(window.find("setup-progress").label(), Some("2 of 3 done"));
         assert_eq!(
             window.find("map-step").label(),
-            Some("No map ready for Ahmad")
+            Some("No map ready for Alex")
         );
     })
     .unwrap();
     done.map_packages[0].profile.id = package_owner;
     done.map_profiles[0].map.as_mut().unwrap().up_to_date = false;
     cx.update_window(handle, |_, window, cx| {
-        overview.update(cx, |view, cx| view.set_status(done.clone(), cx));
+        overview.show(cx, done.clone());
         window.render_frame(cx);
         assert_eq!(window.find("setup-progress").label(), Some("2 of 3 done"));
         assert_eq!(
             window.find("map-step").label(),
-            Some("Map for Ahmad needs rebuilding")
+            Some("Map for Alex needs rebuilding")
         );
         assert!(window.find("open-maps").visible());
     })
     .unwrap();
     done.map_profiles[0].map.as_mut().unwrap().up_to_date = true;
     cx.update_window(handle, |_, window, cx| {
-        overview.update(cx, |view, cx| view.set_status(done, cx));
+        overview.show(cx, done);
         window.render_frame(cx);
         assert_eq!(window.find("setup-progress").label(), Some("3 of 3 done"));
         assert_eq!(
             window.find("map-step").label(),
-            Some("Map for Ahmad ready for your tablet")
+            Some("Map for Alex ready for your tablet")
         );
         assert_eq!(window.find("device-step").label(), Some("1 device paired"));
         assert!(window.try_find("open-maps").is_none());

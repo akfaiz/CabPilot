@@ -114,7 +114,7 @@ pub fn devices_page(
             div()
                 .id("server-problem")
                 .test_support()
-                .aria_label(problem.what.clone())
+                .aria_label((t.server_problem)(problem).what)
                 .child(server_problem("server-problem-alert", problem, cx)),
         );
     }
@@ -239,10 +239,7 @@ mod tests {
         };
         assert_eq!(server_line(&starting, t).as_deref(), Some("Getting ready…"));
         let failed = AdminStatus {
-            server: ServerState::Failed(ServerProblem {
-                what: "x".into(),
-                recovery: "y".into(),
-            }),
+            server: ServerState::Failed(ServerProblem::NoNetwork),
             ..AdminStatus::default()
         };
         assert_eq!(server_line(&failed, t), None);

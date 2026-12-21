@@ -26,7 +26,7 @@ internal fun manifestFor(bytes: ByteArray): VectorManifest = VectorManifest(
     MercatorProjection("cabpilot-mercator-v1", -1024.0, -1024.0, 2048.0),
     VectorTiles("mvt", "gzip", 4096, "xyz", 6, 14), listOf("roads", "prefabs"), 1, bytes.size.toLong(),
     MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it.toInt() and 255) },
-    listOf("roads", "prefabs"), emptyList(), "blake3:source", ProfileRef("41686D6164", "Ahmad"),
+    listOf("roads", "prefabs"), emptyList(), "blake3:source", ProfileRef("416C6578", "Alex"),
 )
 
 class MapPackageTest {

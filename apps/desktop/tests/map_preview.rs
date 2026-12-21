@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use cabpilot_desktop::features::maps::Maps;
+use cabpilot_desktop::model::ServiceModel;
 use companion_service::{
     AdminApi, AdminStatus, CommandError, MapBuildPhase, MapBuildState, ProfileRef, PublishedMap,
 };
@@ -85,8 +86,8 @@ fn write_package(path: &Path) {
             map_id: MAP_ID.into(),
             source_map_id: "blake3:source".into(),
             profile: ProfileInfo {
-                id: "41686D6164".into(),
-                name: "Ahmad".into(),
+                id: "416C6578".into(),
+                name: "Alex".into(),
             },
             game: "ets2".into(),
             module: "europe".into(),
@@ -110,6 +111,7 @@ fn write_package(path: &Path) {
 
 /// Answers where the package is, and records deletions.
 struct PreviewApi {
+    status: Mutex<AdminStatus>,
     package: Option<PathBuf>,
     deleted: Mutex<Vec<String>>,
 }
@@ -117,6 +119,7 @@ struct PreviewApi {
 impl PreviewApi {
     fn new(package: Option<PathBuf>) -> Arc<Self> {
         Arc::new(Self {
+            status: Mutex::new(status()),
             package,
             deleted: Mutex::new(Vec::new()),
         })
@@ -125,7 +128,7 @@ impl PreviewApi {
 
 impl AdminApi for PreviewApi {
     fn status(&self) -> AdminStatus {
-        AdminStatus::default()
+        self.status.lock().unwrap().clone()
     }
 
     fn begin_pairing(&self, _: Option<Ipv4Addr>) -> Result<(), CommandError> {
@@ -161,8 +164,8 @@ fn status() -> AdminStatus {
             size_bytes: 28_000_000,
             built_ms: 0,
             profile: ProfileRef {
-                id: "41686D6164".into(),
-                name: "Ahmad".into(),
+                id: "416C6578".into(),
+                name: "Alex".into(),
             },
             source_map_id: "blake3:source".into(),
         }],
@@ -173,23 +176,31 @@ fn status() -> AdminStatus {
 async fn open_maps(
     cx: &mut TestAppContext,
     api: Arc<PreviewApi>,
-) -> (gpui_kit::AnyWindowHandle, Entity<Maps>) {
+) -> (
+    gpui_kit::AnyWindowHandle,
+    Entity<Maps>,
+    Entity<ServiceModel>,
+) {
     cx.update(gpui_kit::init);
-    cx.update(|cx| {
-        gpui_kit::open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                    Default::default(),
-                    size(px(900.), px(1100.)),
-                ))),
-                ..Default::default()
-            },
-            cx,
-            move |_, cx| cx.new(|_| Maps::new(status()).with_api(api)),
-        )
-    })
-    .await
-    .expect("open test window")
+    let model = cx.update(|cx| cx.new(|_| ServiceModel::new(api)));
+    let (handle, maps) = cx
+        .update(|cx| {
+            let model = model.clone();
+            gpui_kit::open_window(
+                WindowOptions {
+                    window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                        Default::default(),
+                        size(px(900.), px(1100.)),
+                    ))),
+                    ..Default::default()
+                },
+                cx,
+                move |_, cx| cx.new(|cx| Maps::new(model, cx)),
+            )
+        })
+        .await
+        .expect("open test window");
+    (handle, maps, model)
 }
 
 /// Clicks Preview and lets the package open and its tiles be read.
@@ -224,7 +235,7 @@ async fn a_map_is_previewed_zoomed_and_closed(cx: &mut TestAppContext) {
     let dir = Dir::new("open");
     write_package(&dir.path("map.pmtiles"));
     let api = PreviewApi::new(Some(dir.path("map.pmtiles")));
-    let (handle, maps) = open_maps(cx, api).await;
+    let (handle, maps, _) = open_maps(cx, api).await;
 
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
@@ -283,7 +294,7 @@ async fn a_map_is_previewed_zoomed_and_closed(cx: &mut TestAppContext) {
 async fn the_wheel_and_the_keys_zoom_the_map_and_not_the_page(cx: &mut TestAppContext) {
     let dir = Dir::new("keys");
     write_package(&dir.path("map.pmtiles"));
-    let (handle, maps) = open_maps(cx, PreviewApi::new(Some(dir.path("map.pmtiles")))).await;
+    let (handle, maps, _) = open_maps(cx, PreviewApi::new(Some(dir.path("map.pmtiles")))).await;
     open_preview(cx, handle);
     let whole = zoom_of(cx, &maps);
 
@@ -321,7 +332,7 @@ async fn the_wheel_and_the_keys_zoom_the_map_and_not_the_page(cx: &mut TestAppCo
 async fn a_map_that_cannot_be_opened_says_so(cx: &mut TestAppContext) {
     let dir = Dir::new("broken");
     std::fs::write(dir.path("map.pmtiles"), b"this is not a package").unwrap();
-    let (handle, _) = open_maps(cx, PreviewApi::new(Some(dir.path("map.pmtiles")))).await;
+    let (handle, _, _) = open_maps(cx, PreviewApi::new(Some(dir.path("map.pmtiles")))).await;
     open_preview(cx, handle);
     cx.update_window(handle, |_, window, _| {
         let message = window.find("map-preview-message");
@@ -338,7 +349,7 @@ async fn a_map_that_cannot_be_opened_says_so(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 async fn a_map_that_is_gone_is_not_previewed(cx: &mut TestAppContext) {
-    let (handle, maps) = open_maps(cx, PreviewApi::new(None)).await;
+    let (handle, maps, _) = open_maps(cx, PreviewApi::new(None)).await;
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
         window.click(SharedString::from(format!("preview-map-{MAP_ID}")), cx);
@@ -360,18 +371,21 @@ async fn deleting_the_map_or_starting_a_build_closes_its_preview(cx: &mut TestAp
     let dir = Dir::new("close");
     write_package(&dir.path("map.pmtiles"));
     let api = PreviewApi::new(Some(dir.path("map.pmtiles")));
-    let (handle, maps) = open_maps(cx, api.clone()).await;
+    let (handle, maps, model) = open_maps(cx, api.clone()).await;
 
     // Deleting lets go of the file first (Windows cannot delete a file that is open).
     open_preview(cx, handle);
     assert!(cx.update(|cx| maps.read(cx).preview().is_some()));
     cx.update_window(handle, |_, window, cx| {
-        window.click("delete-map-0", cx);
+        window.click(SharedString::from(format!("delete-map-{MAP_ID}")), cx);
     })
     .unwrap();
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
-        window.click("confirm-delete-map-0", cx);
+        window.click(
+            SharedString::from(format!("confirm-delete-map-{MAP_ID}")),
+            cx,
+        );
     })
     .unwrap();
     assert_eq!(*api.deleted.lock().unwrap(), [MAP_ID]);
@@ -380,16 +394,10 @@ async fn deleting_the_map_or_starting_a_build_closes_its_preview(cx: &mut TestAp
     // A build that starts closes it too: the build replaces the old maps.
     open_preview(cx, handle);
     assert!(cx.update(|cx| maps.read(cx).preview().is_some()));
-    cx.update(|cx| {
-        maps.update(cx, |maps, cx| {
-            maps.set_status(
-                AdminStatus {
-                    map_build: MapBuildState::Running(MapBuildPhase::Tiling),
-                    ..status()
-                },
-                cx,
-            );
-        });
-    });
+    *api.status.lock().unwrap() = AdminStatus {
+        map_build: MapBuildState::Running(MapBuildPhase::Tiling),
+        ..status()
+    };
+    cx.update(|cx| model.update(cx, ServiceModel::refresh));
     assert!(cx.update(|cx| maps.read(cx).preview().is_none()));
 }

@@ -137,7 +137,7 @@ class VectorMapTest {
           "schemaVersion": 3,
           "mapId": "blake3:df616eaae212c160a0ed5f220e7e829179c5739d1e058f34ee2335a2a774c562",
           "sourceMapId": "blake3:source",
-          "profile": {"id": "41686D6164", "name": "Ahmad"},
+          "profile": {"id": "416C6578", "name": "Alex"},
           "game": "ets2",
           "module": "europe",
           "buildMode": "base_game",
@@ -163,7 +163,7 @@ class VectorMapTest {
         assertEquals("cabpilot-mercator-v1", manifest.projection.type)
         assertEquals(4096, manifest.tiles.extent)
         assertEquals("blake3:source", manifest.sourceMapId)
-        assertEquals(ProfileRef("41686D6164", "Ahmad"), manifest.profile)
+        assertEquals(ProfileRef("416C6578", "Alex"), manifest.profile)
         for (bad in listOf(
             manifestJson.replace("\"schemaVersion\": 3", "\"schemaVersion\": 2"),
             manifestJson.replace("\"mvt\"", "\"png\""),
@@ -183,7 +183,7 @@ class VectorMapTest {
         val json = Json { ignoreUnknownKeys = true }
         for (missing in listOf(
             manifestJson.replace("\"sourceMapId\": \"blake3:source\",", ""),
-            manifestJson.replace("\"profile\": {\"id\": \"41686D6164\", \"name\": \"Ahmad\"},", ""),
+            manifestJson.replace("\"profile\": {\"id\": \"416C6578\", \"name\": \"Alex\"},", ""),
         )) {
             assertFailsWith<IllegalArgumentException>(missing.take(40)) { json.decodeFromString<VectorManifest>(missing) }
         }
@@ -191,8 +191,8 @@ class VectorMapTest {
         val snapshot = """{"schemaVersion":1,"sessionId":"s","sequence":1,"timestampMs":0,"gameStatus":"driving","game":"ets2",
             "vehicle":{},"position":null,"navigation":{}""".replace("\n", "")
         assertNull(json.decodeFromString<TelemetrySnapshot>("$snapshot}").profile)
-        val withProfile = json.decodeFromString<TelemetrySnapshot>("$snapshot,\"profile\":{\"id\":\"4661697A\",\"name\":\"Faiz\"}}")
-        assertEquals(ProfileRef("4661697A", "Faiz"), withProfile.profile)
+        val withProfile = json.decodeFromString<TelemetrySnapshot>("$snapshot,\"profile\":{\"id\":\"46696E6E\",\"name\":\"Finn\"}}")
+        assertEquals(ProfileRef("46696E6E", "Finn"), withProfile.profile)
     }
 
     @Test

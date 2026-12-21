@@ -4,12 +4,7 @@
 //! what to do next. The desktop never renders live driving data, only this
 //! small administrative status.
 
-use std::rc::Rc;
-use std::sync::Arc;
-
-use companion_service::{
-    AdminApi, AdminStatus, GameConnection, MapIdentityState, PluginState, ServerState,
-};
+use companion_service::{AdminStatus, GameConnection, MapIdentityState, PluginState, ServerState};
 use gpui_kit::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _,
     button::{Button, ButtonVariants as _},
@@ -19,43 +14,35 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, FocusHandle, Role, ScrollHandle, SharedString, Subscription, TestSupportExt as _, Window,
-    div, px,
+    Entity, EventEmitter, FocusHandle, Role, ScrollHandle, SharedString, Subscription,
+    TestSupportExt as _, Window, div, px,
 };
 
 use crate::i18n::{self, Catalog};
+use crate::model::ServiceModel;
 use crate::ui::server_problem::server_problem;
 use crate::ui::theme::{PAGE_PADDING, TITLE_SIZE};
 
 mod text;
 use text::{device_step_text, map_step_text, plugin_text};
 
-/// What a setup step's button asks the shell to do.
-pub type StepHandler = Rc<dyn Fn(&mut Window, &mut App)>;
-
-/// The shell's answers to the setup steps' buttons: open the Maps page, open the Add device dialog.
-pub struct OverviewActions {
-    pub open_maps: StepHandler,
-    pub add_device: StepHandler,
-}
-
-impl std::fmt::Debug for OverviewActions {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("OverviewActions").finish_non_exhaustive()
-    }
+/// What the setup steps' buttons ask for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OverviewEvent {
+    OpenMaps,
+    AddDevice,
 }
 
 pub struct Overview {
-    status: AdminStatus,
-    /// Where the Install plugin button sends its command. Absent in views that only show status.
-    api: Option<Arc<dyn AdminApi>>,
+    model: Entity<ServiceModel>,
     /// What came of the last plugin install click, until the next click.
     plugin_result: Option<Result<(), SharedString>>,
-    /// Where the Maps and Add device buttons of the setup steps go. Absent in views that only show status.
-    actions: Option<OverviewActions>,
     scroll: ScrollHandle,
     focus: Option<OverviewFocus>,
+    _status: Subscription,
 }
+
+impl EventEmitter<OverviewEvent> for Overview {}
 
 struct OverviewFocus {
     page: FocusHandle,
@@ -65,56 +52,34 @@ struct OverviewFocus {
 
 impl std::fmt::Debug for Overview {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Overview")
-            .field("status", &self.status)
-            .finish_non_exhaustive()
+        f.debug_struct("Overview").finish_non_exhaustive()
     }
 }
 
 impl Overview {
-    pub fn new(status: AdminStatus) -> Self {
+    pub fn new(model: Entity<ServiceModel>, cx: &mut Context<Self>) -> Self {
+        let status = cx.observe(&model, |_, _, cx| cx.notify());
         Self {
-            status,
-            api: None,
+            model,
             plugin_result: None,
-            actions: None,
             scroll: ScrollHandle::new(),
             focus: None,
+            _status: status,
         }
-    }
-
-    /// Let the setup steps open the Maps page and the Add device dialog.
-    #[must_use]
-    pub fn with_actions(mut self, actions: OverviewActions) -> Self {
-        self.actions = Some(actions);
-        self
-    }
-
-    /// Let the Install plugin button command the service.
-    #[must_use]
-    pub fn with_api(mut self, api: Arc<dyn AdminApi>) -> Self {
-        self.api = Some(api);
-        self
     }
 
     fn install_plugin(&mut self, cx: &mut Context<Self>) {
-        self.plugin_result = self.api.as_ref().map(|api| {
+        let api = self.model.read(cx).api();
+        let t = i18n::t(cx);
+        self.plugin_result = Some(
             api.install_plugin()
-                .map_err(|error| SharedString::from(error.message().to_owned()))
-        });
+                .map_err(|error| SharedString::from((t.command_error)(&error))),
+        );
         cx.notify();
     }
 
-    /// Show a newer status. Redraws only when something changed.
-    pub fn set_status(&mut self, status: AdminStatus, cx: &mut Context<Self>) {
-        if self.status != status {
-            self.status = status;
-            cx.notify();
-        }
-    }
-
-    fn server_summary(&self, t: &Catalog) -> SharedString {
-        match &self.status.server {
+    fn server_summary(status: &AdminStatus, t: &Catalog) -> SharedString {
+        match &status.server {
             ServerState::Stopped => t.server_stopped.into(),
             ServerState::Starting => t.server_starting.into(),
             ServerState::Running { .. } => t.server_running.into(),
@@ -122,14 +87,17 @@ impl Overview {
         }
     }
 
-    fn connection_summary(&self, t: &Catalog) -> (IconName, &'static str, &'static str) {
-        match self.status.game {
+    fn connection_summary(
+        status: &AdminStatus,
+        t: &Catalog,
+    ) -> (IconName, &'static str, &'static str) {
+        match status.game {
             GameConnection::Disconnected => (
                 IconName::CircleX,
                 t.game_not_connected,
                 // Telling someone to install what they installed is the worst advice: say so only when it is true.
                 if matches!(
-                    self.status.plugin,
+                    status.plugin,
                     PluginState::NotInstalled | PluginState::Outdated
                 ) {
                     t.game_not_connected_install_detail
@@ -148,9 +116,12 @@ impl Overview {
 
     /// Whether the game's map is known, which decides if a tablet can show the
     /// truck. Silent until the game is driving.
-    fn map_identity_line(&self, cx: &mut Context<Self>) -> Option<gpui_kit::AnyElement> {
+    fn map_identity_line(
+        status: &AdminStatus,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui_kit::AnyElement> {
         let t = i18n::t(cx);
-        let (icon, headline, detail, color) = match &self.status.map_identity {
+        let (icon, headline, detail, color) = match &status.map_identity {
             MapIdentityState::Unknown => return None,
             MapIdentityState::Identified => (
                 IconName::CircleCheck,
@@ -158,12 +129,15 @@ impl Overview {
                 None,
                 cx.theme().muted_foreground,
             ),
-            MapIdentityState::Problem(problem) => (
-                IconName::CircleAlert,
-                SharedString::from(problem.what.clone()),
-                Some(SharedString::from(problem.recovery.clone())),
-                cx.theme().danger,
-            ),
+            MapIdentityState::Problem(problem) => {
+                let problem = (t.map_identity_problem)(problem);
+                (
+                    IconName::CircleAlert,
+                    SharedString::from(problem.what),
+                    Some(SharedString::from(problem.recovery)),
+                    cx.theme().danger,
+                )
+            }
         };
         Some(
             h_flex()
@@ -231,12 +205,17 @@ impl Overview {
 
     /// Step 1, the game plugin: whether the game has the one that ships with this app, and a button to install or
     /// update it.
-    fn plugin_step(&self, focus: &FocusHandle, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
+    fn plugin_step(
+        &self,
+        plugin: PluginState,
+        focus: &FocusHandle,
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::AnyElement {
         let t = i18n::t(cx);
-        let (headline, detail, action) = plugin_text(self.status.plugin, t);
+        let (headline, detail, action) = plugin_text(plugin, t);
         let installed_now = matches!(self.plugin_result, Some(Ok(())));
         // A finished step is one line; the longer explanation is for a step that still needs something.
-        let done = self.status.plugin == PluginState::Current;
+        let done = plugin == PluginState::Current;
         let (headline, detail): (SharedString, Option<SharedString>) = if installed_now && done {
             (
                 t.plugin_current.into(),
@@ -300,28 +279,40 @@ impl Overview {
         cx: &mut Context<Self>,
     ) -> gpui_kit::AnyElement {
         let t = i18n::t(cx);
-        let go = self.actions.as_ref().map(|a| Rc::clone(&a.open_maps));
         let body = self.step_body(
             "map-step",
             headline,
             Some(detail.into()),
-            (!ready).then_some(("open-maps", t.setup_map_action, go, focus)),
+            (!ready).then_some((
+                "open-maps",
+                t.setup_map_action,
+                OverviewEvent::OpenMaps,
+                focus,
+            )),
             cx,
         );
         self.step(2, ready, body, cx)
     }
 
     /// Step 3, a paired device; the button opens the Add device dialog.
-    fn device_step(&self, focus: &FocusHandle, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
+    fn device_step(
+        &self,
+        count: usize,
+        focus: &FocusHandle,
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::AnyElement {
         let t = i18n::t(cx);
-        let count = self.status.devices.len();
         let (headline, detail) = device_step_text(count, t);
-        let add = self.actions.as_ref().map(|a| Rc::clone(&a.add_device));
         let body = self.step_body(
             "device-step",
             headline,
             (count == 0).then_some(detail),
-            (count == 0).then_some(("setup-add-device", t.add_device_button, add, focus)),
+            (count == 0).then_some((
+                "setup-add-device",
+                t.add_device_button,
+                OverviewEvent::AddDevice,
+                focus,
+            )),
             cx,
         );
         self.step(3, count > 0, body, cx)
@@ -333,12 +324,7 @@ impl Overview {
         id: &'static str,
         headline: SharedString,
         detail: Option<SharedString>,
-        action: Option<(
-            &'static str,
-            &'static str,
-            Option<StepHandler>,
-            &FocusHandle,
-        )>,
+        action: Option<(&'static str, &'static str, OverviewEvent, &FocusHandle)>,
         cx: &mut Context<Self>,
     ) -> gpui_kit::AnyElement {
         v_flex()
@@ -361,30 +347,30 @@ impl Overview {
                         }),
                     ),
             )
-            .when_some(action, |body, (button_id, label, handler, focus)| {
+            .when_some(action, |body, (button_id, label, event, focus)| {
                 body.child(
                     h_flex().child(
                         Button::new(button_id)
                             .track_focus(focus)
                             .primary()
                             .label(label)
-                            .on_click(move |_, window, cx| {
-                                if let Some(handler) = &handler {
-                                    handler(window, cx);
-                                }
-                            }),
+                            .on_click(cx.listener(move |_, _, _, cx| cx.emit(event))),
                     ),
                 )
             })
             .into_any_element()
     }
 
-    fn setup_heading(&self, map_ready: bool, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
+    fn setup_heading(
+        status: &AdminStatus,
+        map_ready: bool,
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::AnyElement {
         let t = i18n::t(cx);
         let done = [
-            self.status.plugin == PluginState::Current,
+            status.plugin == PluginState::Current,
             map_ready,
-            !self.status.devices.is_empty(),
+            !status.devices.is_empty(),
         ];
         let finished = done.iter().filter(|done| **done).count();
         let progress = (t.setup_progress)(finished, done.len());
@@ -412,9 +398,9 @@ impl Overview {
             .into_any_element()
     }
 
-    fn status_summary(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn status_summary(status: &AdminStatus, cx: &mut Context<Self>) -> impl IntoElement {
         let t = i18n::t(cx);
-        let (icon, headline, detail) = self.connection_summary(t);
+        let (icon, headline, detail) = Self::connection_summary(status, t);
         v_flex()
             .gap_1()
             .child(
@@ -436,22 +422,22 @@ impl Overview {
                                     .child(headline),
                             ),
                     )
-                    .child(div().child((t.devices_connected)(self.status.connected_devices))),
+                    .child(div().child((t.devices_connected)(status.connected_devices))),
             )
             .child(div().text_color(cx.theme().muted_foreground).child(detail))
             .child(
                 div()
                     .id("server-summary")
                     .text_color(cx.theme().muted_foreground)
-                    .child(self.server_summary(t)),
+                    .child(Self::server_summary(status, t)),
             )
-            .children(match &self.status.server {
+            .children(match &status.server {
                 ServerState::Failed(problem) => {
                     Some(server_problem("overview-server-problem", problem, cx))
                 }
                 _ => None,
             })
-            .children(self.map_identity_line(cx))
+            .children(Self::map_identity_line(status, cx))
     }
 }
 
@@ -475,6 +461,7 @@ impl Render for Overview {
         let page_focus = focus.page.clone();
         let [plugin, map, device] = focus.steps.clone();
         let t = i18n::t(cx);
+        let status = self.model.read(cx).status();
         let scroll = self.scroll.clone();
         let mut page = v_flex()
             .id("overview")
@@ -519,20 +506,20 @@ impl Render for Overview {
                             .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                             .child(t.nav_overview),
                     )
-                    .when_some(self.status.startup_problem.as_ref(), |header, problem| {
+                    .when_some(status.startup_problem.as_ref(), |header, problem| {
                         header.child(server_problem("overview-server-problem", problem, cx))
                     })
-                    .when(self.status.startup_problem.is_none(), |header| {
-                        header.child(self.status_summary(cx))
+                    .when(status.startup_problem.is_none(), |header| {
+                        header.child(Self::status_summary(&status, cx))
                     }),
             );
-        if self.status.startup_problem.is_none() {
-            let map_state = map_step_text(&self.status, t);
+        if status.startup_problem.is_none() {
+            let map_state = map_step_text(&status, t);
             page = page
-                .child(self.setup_heading(map_state.2, cx))
-                .child(self.plugin_step(&plugin, cx))
+                .child(Self::setup_heading(&status, map_state.2, cx))
+                .child(self.plugin_step(status.plugin, &plugin, cx))
                 .child(self.map_step(&map, map_state, cx))
-                .child(self.device_step(&device, cx));
+                .child(self.device_step(status.devices.len(), &device, cx));
         }
         div()
             .relative()

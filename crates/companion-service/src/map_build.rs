@@ -1,8 +1,9 @@
 //! Building the map package for the player's installed game and mods, as a
 //! background job with states the desktop can show.
 //!
-//! The service plans from installation and mod metadata. It runs the
-//! `map-build` tool as a child process to mount the archives and read map data.
+//! Everything that reads game or mod files runs in the `map-build` tool, a
+//! child process: it says what each profile's map would be made from, and it
+//! mounts the archives and builds it. The service reads none of them itself.
 //!
 //! Distribution defaults, fixed here and not user settings:
 //!
@@ -24,15 +25,15 @@ use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+use cabpilot_protocol::builder::{BuildPlan, BuilderEvent, ProfileReport};
 use cabpilot_protocol::messages::ProfileRef;
 use companion_server::maps::{FolderMaps, MANIFEST_SUFFIX, MapCatalog, PACKAGE_SUFFIX};
 
 use crate::map_progress::ProgressTracker;
-use crate::profiles::{ProfileBook, ProfileStatus};
-
-use crate::api::CommandError;
+use crate::problem::{CommandError, MapBuildProblem, PackageCheck};
+use crate::profiles::{ProfileListing, ProfileSource, ProfileStatus};
 
 /// Prefix of the package files this module publishes. Only files with it are
 /// ever replaced or deleted.
@@ -67,22 +68,6 @@ pub struct MapBuildSummary {
     pub replaced: usize,
     /// The name of the profile the package was built for.
     pub profile: String,
-}
-
-/// Why a build did not finish, and what the player can do about it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct MapBuildProblem {
-    pub what: String,
-    pub recovery: String,
-}
-
-impl MapBuildProblem {
-    pub(crate) fn new(what: impl Into<String>, recovery: impl Into<String>) -> Self {
-        Self {
-            what: what.into(),
-            recovery: recovery.into(),
-        }
-    }
 }
 
 /// The state of the one map build job.
@@ -302,15 +287,28 @@ pub struct PublishedMap {
 }
 
 /// How long a listing of the maps folder is reused.
-const LISTING_TTL: std::time::Duration = std::time::Duration::from_secs(3);
+const LISTING_TTL: Duration = Duration::from_secs(3);
+/// How long the tool's reading of the profiles is reused. It opens the installation and every profile's mods.
+const PROFILES_TTL: Duration = Duration::from_secs(10);
+
+/// The profiles as the tool last read them.
+struct Reports {
+    found: Vec<ProfileReport>,
+    listing: ProfileListing,
+    asked_at: Option<Instant>,
+    asking: bool,
+}
 
 /// The one map build job: start it, watch its state, cancel it.
 pub struct MapBuilder {
     /// The maps folder as last listed, so a status poll does not read the disk each time.
-    listing: Mutex<Option<(std::time::Instant, Vec<PublishedMap>)>>,
-    /// The profiles as last listed, for the same reason.
-    profile_listing: Mutex<Option<(std::time::Instant, Vec<ProfileStatus>)>>,
-    profiles: ProfileBook,
+    listing: Mutex<Option<(Instant, Vec<PublishedMap>)>>,
+    reports: Arc<Mutex<Reports>>,
+    /// Reads the profiles, so a status poll never waits for the tool.
+    reader: Mutex<Option<JoinHandle<()>>>,
+    /// Set when the builder is dropped, to stop a reading that is running.
+    closing: Arc<AtomicBool>,
+    profiles: ProfileSource,
     settings: MapBuildSettings,
     process: Arc<dyn BuildProcess>,
     state: Arc<Mutex<MapBuildState>>,
@@ -337,12 +335,19 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 impl MapBuilder {
     pub fn new(settings: MapBuildSettings, process: Arc<dyn BuildProcess>) -> Self {
         Self {
-            profiles: ProfileBook::new(
-                settings.user_dir.clone(),
-                settings.game_dir.clone(),
-                settings.profile_roots.clone(),
-            ),
-            profile_listing: Mutex::new(None),
+            profiles: ProfileSource {
+                user_dir: settings.user_dir.clone(),
+                game_dir: settings.game_dir.clone(),
+                extra_roots: settings.profile_roots.clone(),
+            },
+            reports: Arc::new(Mutex::new(Reports {
+                found: Vec::new(),
+                listing: ProfileListing::Loading,
+                asked_at: None,
+                asking: false,
+            })),
+            reader: Mutex::new(None),
+            closing: Arc::new(AtomicBool::new(false)),
             settings,
             process,
             state: Arc::new(Mutex::new(MapBuildState::Idle)),
@@ -380,27 +385,73 @@ impl MapBuilder {
             })
             .collect();
         maps.sort_by_key(|map| std::cmp::Reverse(map.built_ms));
-        *listing = Some((std::time::Instant::now(), maps.clone()));
+        *listing = Some((Instant::now(), maps.clone()));
         maps
     }
 
     /// The game profiles on this PC with what is known of their mods and maps.
-    /// Reads folders and small files, so the answer is reused for a few seconds.
+    ///
+    /// Never waits: it gives what the tool last said, and asks it again in the background when that is old. Until the
+    /// first answer the list is empty and [`MapBuilder::profile_listing`] is [`ProfileListing::Loading`].
     pub fn profiles(&self) -> Vec<ProfileStatus> {
-        let mut listing = lock(&self.profile_listing);
-        if let Some((at, profiles)) = listing.as_ref()
-            && at.elapsed() < LISTING_TTL
+        self.read_profiles_if_old();
+        let published = self.published();
+        crate::profiles::statuses(&lock(&self.reports).found, &published)
+    }
+
+    /// Whether the profiles have been read.
+    pub fn profile_listing(&self) -> ProfileListing {
+        lock(&self.reports).listing.clone()
+    }
+
+    /// Read the profiles and the maps folder now, on this thread. For tools and tests, not for the UI.
+    pub fn refresh_profiles(&self) {
+        *lock(&self.listing) = None;
+        read_profiles(
+            &self.profiles,
+            self.process.as_ref(),
+            &self.reports,
+            &self.closing,
+        );
+    }
+
+    fn read_profiles_if_old(&self) {
         {
-            return profiles.clone();
+            let mut reports = lock(&self.reports);
+            if reports.asking
+                || reports
+                    .asked_at
+                    .is_some_and(|at| at.elapsed() < PROFILES_TTL)
+            {
+                return;
+            }
+            reports.asking = true;
         }
-        let profiles = self.profiles.list(&self.published());
-        *listing = Some((std::time::Instant::now(), profiles.clone()));
-        profiles
+        let mut reader = lock(&self.reader);
+        // The previous reading has finished; reap its thread.
+        if let Some(old) = reader.take() {
+            let _ = old.join();
+        }
+        let source = self.profiles.clone();
+        let process = Arc::clone(&self.process);
+        let reports = Arc::clone(&self.reports);
+        let closing = Arc::clone(&self.closing);
+        match std::thread::Builder::new()
+            .name("cabpilot-profiles".into())
+            .spawn(move || read_profiles(&source, process.as_ref(), &reports, &closing))
+        {
+            Ok(thread) => *reader = Some(thread),
+            // The next poll tries again.
+            Err(_) => lock(&self.reports).asking = false,
+        }
     }
 
     pub(crate) fn profiles_with_active(&self, active: Option<&ProfileRef>) -> Vec<ProfileStatus> {
         let mut profiles = self.profiles();
-        if let Some(active) = active {
+        // Before the first answer, a profile that is not listed says nothing about its file.
+        if let Some(active) = active
+            && self.profile_listing() != ProfileListing::Loading
+        {
             let mut status = if let Some(index) = profiles.iter().position(|p| p.id == active.id) {
                 profiles.remove(index)
             } else {
@@ -409,7 +460,9 @@ impl MapBuilder {
                     name: active.name.clone(),
                     active: true,
                     mods: None,
-                    blocked: Some(crate::profiles::missing_file(&active.name)),
+                    blocked: Some(MapBuildProblem::ProfileFileMissing {
+                        name: active.name.clone(),
+                    }),
                     source_map_id: None,
                     map: crate::profiles::latest_map(&self.published(), &active.id, None),
                 }
@@ -440,19 +493,15 @@ impl MapBuilder {
     /// without its package, then the package. Refused while a build runs.
     pub fn delete(&self, map_id: &str) -> Result<(), CommandError> {
         if self.state().is_running() {
-            return Err(CommandError::new(
-                "A map build is running. Wait until it finishes, then delete the map.",
-            ));
+            return Err(CommandError::BuildRunning);
         }
         let entry = FolderMaps::new(&self.settings.maps_dir)
             .find(map_id)
-            .ok_or_else(|| CommandError::new("That map is no longer on this PC."))?;
+            .ok_or(CommandError::MapGone)?;
         let mut manifest = entry.package.clone().into_os_string();
         manifest.push(MANIFEST_SUFFIX);
-        let failed = |error: std::io::Error| {
-            CommandError::new(format!(
-                "The map could not be deleted ({error}). A tablet may be downloading it; try again in a moment."
-            ))
+        let failed = |error: std::io::Error| CommandError::MapNotDeleted {
+            detail: error.to_string(),
         };
         let result =
             fs::remove_file(PathBuf::from(manifest)).and_then(|()| fs::remove_file(&entry.package));
@@ -460,7 +509,6 @@ impl MapBuilder {
             let _ = fs::remove_file(sidecar(&entry.package));
         }
         *lock(&self.listing) = None;
-        *lock(&self.profile_listing) = None;
         result.map_err(failed)
     }
 
@@ -471,7 +519,7 @@ impl MapBuilder {
         {
             let mut state = lock(&self.state);
             if state.is_running() {
-                return Err(CommandError::new("A map build is already running."));
+                return Err(CommandError::BuildAlreadyRunning);
             }
             *state = MapBuildState::Running(MapBuildPhase::Starting);
         }
@@ -482,7 +530,7 @@ impl MapBuilder {
         }
         self.cancel.store(false, Ordering::Release);
         let settings = self.settings.clone();
-        let book = self.profiles.clone();
+        let source = self.profiles.clone();
         let process = Arc::clone(&self.process);
         let state = Arc::clone(&self.state);
         let percent = Arc::clone(&self.percent);
@@ -493,8 +541,8 @@ impl MapBuilder {
                 .spawn(move || {
                     let end = run_job(
                         &settings,
-                        &book,
-                        profile,
+                        &source,
+                        &profile,
                         process.as_ref(),
                         &state,
                         &percent,
@@ -504,7 +552,9 @@ impl MapBuilder {
                 })
                 .map_err(|e| {
                     *lock(&self.state) = MapBuildState::Idle;
-                    CommandError::new(format!("The map build could not be started: {e}"))
+                    CommandError::BuildNotStarted {
+                        detail: e.to_string(),
+                    }
                 })?,
         );
         Ok(())
@@ -519,8 +569,11 @@ impl MapBuilder {
 impl Drop for MapBuilder {
     fn drop(&mut self) {
         self.cancel();
-        if let Some(worker) = lock(&self.worker).take() {
-            let _ = worker.join();
+        self.closing.store(true, Ordering::Release);
+        for thread in [&self.worker, &self.reader] {
+            if let Some(thread) = lock(thread).take() {
+                let _ = thread.join();
+            }
         }
     }
 }
@@ -534,63 +587,85 @@ fn set_phase(state: &Mutex<MapBuildState>, phase: MapBuildPhase) {
     }
 }
 
-/// The phase a line of the tool's output marks, if any.
-fn phase_of(line: &str) -> Option<MapBuildPhase> {
-    if line.starts_with("wrote ") {
-        Some(MapBuildPhase::Publishing)
-    } else if line.contains("road lines")
-        || line.contains("polylines")
-        || line.starts_with("  zoom")
-    {
-        Some(MapBuildPhase::Tiling)
-    } else if line.starts_with("mounted ") || line.contains(" sectors read") {
-        Some(MapBuildPhase::Reading)
-    } else {
-        None
+/// The phase a step of the tool marks, if any.
+fn phase_of(event: &BuilderEvent) -> Option<MapBuildPhase> {
+    match event {
+        BuilderEvent::Mounted | BuilderEvent::LibraryLoaded | BuilderEvent::SectorsRead => {
+            Some(MapBuildPhase::Reading)
+        }
+        BuilderEvent::LinesCollected
+        | BuilderEvent::TilingStarted { .. }
+        | BuilderEvent::ZoomBuilt { .. } => Some(MapBuildPhase::Tiling),
+        BuilderEvent::PackageWritten => Some(MapBuildPhase::Publishing),
+        BuilderEvent::Profile(_) => None,
+    }
+}
+
+/// Ask the tool for every profile and keep its answer.
+fn read_profiles(
+    source: &ProfileSource,
+    process: &dyn BuildProcess,
+    reports: &Mutex<Reports>,
+    closing: &AtomicBool,
+) {
+    let answer = source.ask(process, None, closing);
+    let mut reports = lock(reports);
+    reports.asking = false;
+    reports.asked_at = Some(Instant::now());
+    match answer {
+        Ok(Some(found)) => {
+            reports.found = found;
+            reports.listing = ProfileListing::Ready;
+        }
+        // Stopped because the builder is going away.
+        Ok(None) => {}
+        Err(problem) => reports.listing = ProfileListing::Failed(problem),
     }
 }
 
 /// The map to build.
 struct Plan {
-    game_dir: PathBuf,
-    module: String,
-    source_map_id: String,
-    mods: usize,
     /// The profile the map is for.
-    profile: scs_vfs::Profile,
-    /// That profile's own `profile.sii`, whose mods the map is built from.
-    profile_file: PathBuf,
+    profile: String,
+    name: String,
+    build: BuildPlan,
 }
 
-/// The profile's own file supplies its mods; the installed files supply the game.
-fn plan(book: &ProfileBook, profile: &str) -> Result<Plan, MapBuildProblem> {
-    let planned = book.plan(profile)?;
-    let source_map_id = planned.active.source_id().map_err(|reason| {
-        MapBuildProblem::new(
-            format!("The game files changed ({reason})."),
-            "Build again; if it repeats, verify the game files in Steam.",
-        )
-    })?;
-    Ok(Plan {
-        mods: planned.active.mod_count(),
-        game_dir: planned.active.game_dir.clone(),
-        module: planned.active.module.clone(),
-        source_map_id,
-        profile: planned.profile,
-        profile_file: planned.file,
-    })
+/// The profile's own file supplies its mods; the installed files supply the game. `Ok(None)` is a cancel.
+fn plan(
+    source: &ProfileSource,
+    process: &dyn BuildProcess,
+    profile: &str,
+    cancel: &AtomicBool,
+) -> Result<Option<Plan>, MapBuildProblem> {
+    let profile = scs_vfs::Profile::from_id(profile).ok_or(MapBuildProblem::UnknownProfile)?;
+    let Some(reports) = source.ask(process, Some(&profile.id), cancel)? else {
+        return Ok(None);
+    };
+    let report = reports
+        .into_iter()
+        .find(|report| report.id == profile.id)
+        .ok_or(MapBuildProblem::ProfileNotFound { name: profile.name })?;
+    let build = report
+        .plan
+        .map_err(|problem| crate::profiles::problem_of(&report.name, problem))?;
+    Ok(Some(Plan {
+        profile: report.id,
+        name: report.name,
+        build,
+    }))
 }
 
 fn run_job(
     settings: &MapBuildSettings,
-    book: &ProfileBook,
-    profile: String,
+    source: &ProfileSource,
+    profile: &str,
     process: &dyn BuildProcess,
     state: &Mutex<MapBuildState>,
     percent: &AtomicU8,
     cancel: &AtomicBool,
 ) -> MapBuildState {
-    match job(settings, book, &profile, process, state, percent, cancel) {
+    match job(settings, source, profile, process, state, percent, cancel) {
         Ok(Some(summary)) => MapBuildState::Succeeded(summary),
         Ok(None) => MapBuildState::Canceled,
         Err(problem) => MapBuildState::Failed(problem),
@@ -600,54 +675,58 @@ fn run_job(
 /// `Ok(None)` is a cancel.
 fn job(
     settings: &MapBuildSettings,
-    book: &ProfileBook,
+    source: &ProfileSource,
     profile: &str,
     process: &dyn BuildProcess,
     state: &Mutex<MapBuildState>,
     percent: &AtomicU8,
     cancel: &AtomicBool,
 ) -> Result<Option<MapBuildSummary>, MapBuildProblem> {
-    let plan = plan(book, profile)?;
-    let staging = &settings.staging_dir;
-    let io = |what: &str, e: std::io::Error| {
-        MapBuildProblem::new(
-            format!("{what} ({e})."),
-            "Check that there is free disk space and that the CabPilot data folder is writable, then build again.",
-        )
+    let Some(plan) = plan(source, process, profile, cancel)? else {
+        return Ok(None);
     };
+    if cancel.load(Ordering::Acquire) {
+        return Ok(None);
+    }
+    let staging = &settings.staging_dir;
     // The staging folder belongs to this job alone: start it empty.
     if staging.exists() {
-        fs::remove_dir_all(staging)
-            .map_err(|e| io("The staging folder could not be cleared", e))?;
+        fs::remove_dir_all(staging).map_err(|e| MapBuildProblem::StagingNotCleared {
+            detail: e.to_string(),
+        })?;
     }
-    fs::create_dir_all(staging).map_err(|e| io("The staging folder could not be created", e))?;
+    fs::create_dir_all(staging).map_err(|e| MapBuildProblem::StagingNotCreated {
+        detail: e.to_string(),
+    })?;
     let out = staging.join(format!("build{PACKAGE_SUFFIX}"));
-    let mut args: Vec<OsString> = [
-        OsString::from("build"),
-        plan.game_dir.clone().into(),
+    let args: Vec<OsString> = vec![
+        "build".into(),
+        plan.build.game_dir.clone().into(),
         "--user-dir".into(),
         settings.user_dir.clone().into(),
         "--out".into(),
-        out.clone().into(),
+        out.into(),
         "--dir".into(),
-        format!("map/{}", plan.module).into(),
+        format!("map/{}", plan.build.module).into(),
         "--module".into(),
-        plan.module.clone().into(),
-    ]
-    .into();
-    args.push("--profile".into());
-    args.push(plan.profile.id.clone().into());
-    args.push("--profile-file".into());
-    args.push(plan.profile_file.clone().into());
+        plan.build.module.clone().into(),
+        "--profile".into(),
+        plan.profile.clone().into(),
+        "--profile-file".into(),
+        plan.build.profile_file.clone().into(),
+    ];
     set_phase(state, MapBuildPhase::Reading);
     let mut tracker = ProgressTracker::new();
     let end = process.run(
         &args,
         &mut |line| {
-            if let Some(phase) = phase_of(line) {
+            let Some(event) = BuilderEvent::from_line(line) else {
+                return;
+            };
+            if let Some(phase) = phase_of(&event) {
                 set_phase(state, phase);
             }
-            if let Some(now) = tracker.line(line) {
+            if let Some(now) = tracker.event(&event) {
                 percent.store(now, Ordering::Release);
             }
         },
@@ -655,14 +734,8 @@ fn job(
     );
     let result = match end {
         ProcessEnd::Canceled => Ok(None),
-        ProcessEnd::NotStarted(e) => Err(MapBuildProblem::new(
-            format!("The map builder could not be started ({e})."),
-            "Reinstall CabPilot Companion: its program file could not be started.",
-        )),
-        ProcessEnd::Failed(reason) => Err(MapBuildProblem::new(
-            format!("The map build failed: {reason}"),
-            "Check the ETS2 installation and user folders in Settings and make sure the profile's mods are installed.",
-        )),
+        ProcessEnd::NotStarted(detail) => Err(MapBuildProblem::BuilderNotStarted { detail }),
+        ProcessEnd::Failed(detail) => Err(MapBuildProblem::BuildFailed { detail }),
         ProcessEnd::Finished if cancel.load(Ordering::Acquire) => Ok(None),
         ProcessEnd::Finished => {
             set_phase(state, MapBuildPhase::Publishing);
@@ -677,39 +750,30 @@ fn job(
 /// Check the package in staging against the plan and move it into the maps
 /// folder, then remove the packages it replaces.
 fn publish(settings: &MapBuildSettings, plan: &Plan) -> Result<MapBuildSummary, MapBuildProblem> {
-    let bad = |what: &str| {
-        MapBuildProblem::new(
-            format!("The finished package did not pass the checks ({what})."),
-            "Build again; if it repeats, the game files may have changed during the build.",
-        )
-    };
+    let bad = MapBuildProblem::PackageRejected;
     let staged = FolderMaps::new(&settings.staging_dir).list();
     let [entry] = staged.as_slice() else {
-        return Err(bad("the builder wrote no valid package"));
+        return Err(bad(PackageCheck::NoPackage));
     };
-    if entry.summary.source_map_id != plan.source_map_id {
-        return Err(bad(
-            "it was built from different files than the profile and installation plan",
-        ));
+    if entry.summary.source_map_id != plan.build.source_map_id {
+        return Err(bad(PackageCheck::OtherSource));
     }
-    if entry.summary.profile.id != plan.profile.id {
-        return Err(bad(
-            "it is labelled with another profile than the one asked for",
-        ));
+    if entry.summary.profile.id != plan.profile {
+        return Err(bad(PackageCheck::OtherProfile));
     }
     if entry.summary.game.as_deref() != Some("ets2")
-        || entry.summary.module.as_deref() != Some(plan.module.as_str())
+        || entry.summary.module.as_deref() != Some(plan.build.module.as_str())
     {
-        return Err(bad("wrong game or module"));
+        return Err(bad(PackageCheck::WrongGameOrModule));
     }
     let hex = entry
         .summary
         .map_id
         .strip_prefix("blake3:")
         .filter(|h| h.len() >= 12 && h.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')))
-        .ok_or_else(|| bad("unexpected map id"))?;
+        .ok_or(bad(PackageCheck::MapId))?;
     let json: serde_json::Value =
-        serde_json::from_slice(&entry.manifest).map_err(|_| bad("unreadable manifest"))?;
+        serde_json::from_slice(&entry.manifest).map_err(|_| bad(PackageCheck::Manifest))?;
     let tiles = json
         .get("tileCount")
         .and_then(serde_json::Value::as_u64)
@@ -727,14 +791,11 @@ fn publish(settings: &MapBuildSettings, plan: &Plan) -> Result<MapBuildSummary, 
 
     let name = format!(
         "{PUBLISHED_PREFIX}{}-{}{PACKAGE_SUFFIX}",
-        plan.module,
+        plan.build.module,
         &hex[..12]
     );
-    let io = |e: std::io::Error| {
-        MapBuildProblem::new(
-            format!("The package could not be moved into place ({e})."),
-            "Check that the CabPilot data folder is writable, then build again.",
-        )
+    let io = |e: std::io::Error| MapBuildProblem::PackageNotMoved {
+        detail: e.to_string(),
     };
     fs::create_dir_all(&settings.maps_dir).map_err(io)?;
     let package = settings.maps_dir.join(&name);
@@ -778,10 +839,10 @@ fn publish(settings: &MapBuildSettings, plan: &Plan) -> Result<MapBuildSummary, 
     Ok(MapBuildSummary {
         tiles,
         size_bytes: entry.summary.package_size,
-        mods: plan.mods,
+        mods: plan.build.mods,
         warnings,
         replaced,
-        profile: plan.profile.name.clone(),
+        profile: plan.name.clone(),
     })
 }
 

@@ -9,6 +9,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+cabpilot-protocol.workspace = true
 map-route.workspace = true
 map-tiles.workspace = true
 scs-map.workspace = true

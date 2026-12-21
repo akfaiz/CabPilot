@@ -1,0 +1,326 @@
+//! The companion service: identity, paired devices, the LAN API server, its
+//! mDNS announcement and the telemetry source, run on a Tokio runtime of its
+//! own so the UI thread never waits on any of it.
+//!
+//! A supervisor task keeps the server matching the PC's private network
+//! addresses. When the PC joins another network, or Wi-Fi comes back after a
+//! sleep, the server is restarted on the new addresses and announced again;
+//! when there is none, or the port is taken, the status says so and the
+//! supervisor keeps trying.
+
+mod admin;
+mod config;
+mod supervisor;
+
+use std::collections::HashSet;
+use std::fmt;
+use std::io;
+use std::net::Ipv4Addr;
+use std::sync::atomic::AtomicUsize;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
+
+use companion_server::devices::{DeviceError, DeviceRegistry};
+use companion_server::identity::{Identity, IdentityError};
+use companion_server::pairing::PairingManager;
+use companion_server::telemetry::TelemetryHub;
+use tokio::runtime::{Builder, Runtime};
+use tokio::sync::watch;
+
+use crate::api::AdminApi;
+use crate::approval::ApprovalSlot;
+use crate::problem::{CommandError, ServerProblem};
+use crate::status::{
+    AdminStatus, DiscoveryState, GameConnection, PairingCode, PairingState, ServerState,
+};
+
+pub use config::ServiceConfig;
+
+/// The service could not start at all.
+#[derive(Debug)]
+pub enum StartError {
+    Identity(IdentityError),
+    Devices(DeviceError),
+    Runtime(io::Error),
+}
+
+impl StartError {
+    /// The same failure as something the UI can show. `data_dir` is the folder the service was given.
+    pub fn problem(&self, data_dir: &std::path::Path) -> ServerProblem {
+        let data_dir = data_dir.to_path_buf();
+        match self {
+            Self::Identity(IdentityError::Corrupt(_)) => {
+                ServerProblem::IdentityDamaged { data_dir }
+            }
+            Self::Devices(DeviceError::Corrupt) => ServerProblem::DeviceListDamaged { data_dir },
+            Self::Identity(_) | Self::Devices(_) => ServerProblem::DataFolderUnusable { data_dir },
+            Self::Runtime(_) => ServerProblem::RuntimeFailed,
+        }
+    }
+}
+
+impl fmt::Display for StartError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Identity(error) => error.fmt(f),
+            Self::Devices(error) => error.fmt(f),
+            Self::Runtime(error) => write!(f, "could not start the background runtime: {error}"),
+        }
+    }
+}
+
+impl std::error::Error for StartError {}
+
+struct PairingSession {
+    known_devices: HashSet<String>,
+    code: PairingCode,
+}
+
+struct Live {
+    server: ServerState,
+    discovery: DiscoveryState,
+    pairing: PairingState,
+    session: Option<PairingSession>,
+}
+
+struct Shared {
+    config: ServiceConfig,
+    identity: Arc<Identity>,
+    registry: Arc<DeviceRegistry>,
+    pairing: Arc<PairingManager>,
+    hub: Arc<TelemetryHub>,
+    /// The CabPilot route; it also feeds route progress into `hub`.
+    navigator: Arc<companion_server::navigation::Navigator>,
+    approvals: Arc<ApprovalSlot>,
+    streams: AtomicUsize,
+    live: Mutex<Live>,
+    /// Absent when the user's game folder cannot be located.
+    map_builder: Option<crate::map_build::MapBuilder>,
+    /// Why the game's map is not identified, left by the identity worker.
+    identity_problem: crate::status::IdentityProblemSlot,
+    plugin: crate::plugin_install::PluginInstaller,
+}
+
+impl Shared {
+    fn live(&self) -> MutexGuard<'_, Live> {
+        self.live
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn set_server(&self, server: ServerState, discovery: DiscoveryState) {
+        let mut live = self.live();
+        live.server = server;
+        live.discovery = discovery;
+    }
+}
+
+/// The running companion service. Dropping it stops the server, withdraws the
+/// announcement and closes every device stream.
+pub struct CompanionService {
+    shared: Arc<Shared>,
+    runtime: Option<Runtime>,
+    stop: watch::Sender<bool>,
+    supervisor: Mutex<Option<tokio::task::JoinHandle<()>>>,
+    #[cfg(windows)]
+    _source: Option<companion_server::telemetry::SourceHandle>,
+}
+
+impl fmt::Debug for CompanionService {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("CompanionService").finish_non_exhaustive()
+    }
+}
+
+impl CompanionService {
+    /// Open the identity and device list, then start serving in the background.
+    /// Returns before the server is listening; watch [`AdminApi::status`].
+    pub fn start(config: ServiceConfig) -> Result<Self, StartError> {
+        let identity = load_identity(&config).map_err(StartError::Identity)?;
+        let registry = DeviceRegistry::open(config.data_dir.join("devices.json"))
+            .map_err(StartError::Devices)?;
+        let runtime = Builder::new_multi_thread()
+            .worker_threads(2)
+            .thread_name("cabpilot-service")
+            .enable_all()
+            .build()
+            .map_err(StartError::Runtime)?;
+
+        let hub = TelemetryHub::new();
+        let shared = Arc::new(Shared {
+            approvals: ApprovalSlot::new(config.approval_timeout),
+            pairing: Arc::new(PairingManager::new(config.pairing_lifetime)),
+            identity: Arc::new(identity),
+            registry: Arc::new(registry),
+            hub: Arc::clone(&hub),
+            navigator: companion_server::navigation::Navigator::new(Arc::new(
+                companion_server::navigation::FolderRoutes::new(config.data_dir.join("maps")),
+            )),
+            streams: AtomicUsize::new(0),
+            map_builder: config.game_user_dir.clone().map(|user_dir| {
+                crate::map_build::MapBuilder::new(
+                    crate::map_build::MapBuildSettings {
+                        user_dir,
+                        game_dir: config.game_dir.clone(),
+                        maps_dir: config.data_dir.join("maps"),
+                        staging_dir: config.data_dir.join("maps-build"),
+                        profile_roots: crate::profiles::default_cloud_roots(),
+                    },
+                    config
+                        .map_build_process
+                        .clone()
+                        .unwrap_or_else(|| Arc::new(crate::map_build::ToolProcess::this_program())),
+                )
+            }),
+            identity_problem: Arc::default(),
+            plugin: crate::plugin_install::PluginInstaller::new(
+                config.game_dir.clone(),
+                config.plugin_source.clone().unwrap_or_else(
+                    crate::plugin_install::PluginInstaller::bundled_beside_current_exe,
+                ),
+            ),
+            live: Mutex::new(Live {
+                server: ServerState::Starting,
+                discovery: DiscoveryState::Off,
+                pairing: PairingState::Idle,
+                session: None,
+            }),
+            config,
+        });
+
+        #[cfg(windows)]
+        let source = shared.config.game_telemetry.then(|| {
+            // The game's frames, then who is playing (the identity), then the
+            // route from there to the destination, then the server's hub.
+            let routed = TelemetryHub::new();
+            companion_server::navigation::spawn_stage(
+                runtime.handle(),
+                Arc::clone(&routed),
+                Arc::clone(&hub),
+                Arc::clone(&shared.navigator),
+            );
+            let source_hub = if let Some(log) = &shared.config.game_log {
+                let input = TelemetryHub::new();
+                crate::map_identity::spawn(
+                    &runtime,
+                    Arc::clone(&input),
+                    Arc::clone(&routed),
+                    log.clone(),
+                    Arc::clone(&shared.identity_problem),
+                );
+                input
+            } else {
+                Arc::clone(&routed)
+            };
+            let navigator = Arc::clone(&shared.navigator);
+            companion_server::telemetry::spawn_source_with_details(
+                companion_server::telemetry::open_game_mapping,
+                source_hub,
+                companion_server::telemetry::SourceConfig::default(),
+                move |details| {
+                    navigator.set_job_names(companion_server::telemetry::JobNames::from_details(
+                        details,
+                    ));
+                },
+            )
+        });
+
+        let (stop, stopped) = watch::channel(false);
+        let supervisor = runtime.spawn(supervisor::supervise(Arc::clone(&shared), stopped));
+        Ok(Self {
+            shared,
+            runtime: Some(runtime),
+            stop,
+            supervisor: Mutex::new(Some(supervisor)),
+            #[cfg(windows)]
+            _source: source,
+        })
+    }
+
+    /// The telemetry hub the server streams from. Tests publish into it directly.
+    pub fn hub(&self) -> Arc<TelemetryHub> {
+        Arc::clone(&self.shared.hub)
+    }
+
+    /// The server id devices pin and announcements carry.
+    pub fn server_id(&self) -> String {
+        self.shared.identity.server_id().to_owned()
+    }
+}
+
+impl CompanionService {
+    /// Stop the supervisor, which closes the server and withdraws the announcement.
+    fn stop_supervisor(&self) {
+        let _ = self.stop.send(true);
+        let handle = self
+            .supervisor
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
+        if let (Some(runtime), Some(handle)) = (&self.runtime, handle) {
+            let _ = runtime
+                .block_on(async { tokio::time::timeout(Duration::from_secs(5), handle).await });
+        }
+        self.shared
+            .set_server(ServerState::Stopped, DiscoveryState::Off);
+    }
+}
+
+impl Drop for CompanionService {
+    fn drop(&mut self) {
+        self.stop_supervisor();
+        if let Some(runtime) = self.runtime.take() {
+            runtime.shutdown_timeout(Duration::from_secs(2));
+        }
+    }
+}
+
+/// Stands in when the service could not start, so the UI can still open and
+/// say why instead of the app failing to launch.
+#[derive(Clone, Debug)]
+pub struct UnavailableService {
+    problem: ServerProblem,
+}
+
+impl UnavailableService {
+    pub fn new(problem: ServerProblem) -> Self {
+        Self { problem }
+    }
+}
+
+impl AdminApi for UnavailableService {
+    fn status(&self) -> AdminStatus {
+        AdminStatus {
+            server: ServerState::Failed(self.problem.clone()),
+            startup_problem: Some(self.problem.clone()),
+            ..AdminStatus::default()
+        }
+    }
+
+    fn game_connection(&self) -> Option<GameConnection> {
+        None
+    }
+
+    fn begin_pairing(&self, _: Option<Ipv4Addr>) -> Result<(), CommandError> {
+        Err(CommandError::ServiceUnavailable(self.problem.clone()))
+    }
+
+    fn cancel_pairing(&self) {}
+
+    fn answer_approval(&self, _: u64, _: bool) -> bool {
+        false
+    }
+
+    fn revoke_device(&self, _: &str) -> Result<(), CommandError> {
+        Err(CommandError::NoPairedDevices)
+    }
+}
+
+fn load_identity(config: &ServiceConfig) -> Result<Identity, IdentityError> {
+    let directory = config.data_dir.join("identity");
+    #[cfg(windows)]
+    if config.protect_key {
+        return Identity::load_or_create(&directory, &companion_server::protect::Dpapi);
+    }
+    Identity::load_or_create(&directory, &companion_server::protect::Unprotected)
+}

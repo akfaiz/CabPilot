@@ -14,20 +14,26 @@ mod map_identity;
 pub mod map_progress;
 pub mod paths;
 mod plugin_install;
+mod problem;
 mod profiles;
 mod service;
 mod status;
 
-pub use api::{AdminApi, CommandError};
+pub use api::AdminApi;
+pub use cabpilot_protocol::builder::ProfileMods;
 pub use cabpilot_protocol::messages::ProfileRef;
 pub use map_build::{
-    BuildProcess, MAP_BUILD_FLAG, MapBuildPhase, MapBuildProblem, MapBuildSettings, MapBuildState,
-    MapBuildSummary, MapBuilder, ProcessEnd, PublishedMap, ToolProcess,
+    BuildProcess, MAP_BUILD_FLAG, MapBuildPhase, MapBuildSettings, MapBuildState, MapBuildSummary,
+    MapBuilder, ProcessEnd, PublishedMap, ToolProcess,
 };
 pub use plugin_install::{PLUGIN_FILE, PluginInstaller, PluginState};
-pub use profiles::{ProfileBook, ProfileMap, ProfileMods, ProfileStatus, default_cloud_roots};
+pub use problem::{
+    CommandError, MapBuildProblem, MapIdentityProblem, PackageCheck, PluginProblem, PluginStep,
+    ServerProblem,
+};
+pub use profiles::{ProfileListing, ProfileMap, ProfileStatus, default_cloud_roots};
 pub use service::{CompanionService, ServiceConfig, StartError, UnavailableService};
 pub use status::{
-    AdminStatus, ApprovalPrompt, DeviceEntry, DiscoveryState, GameConnection, MapIdentityProblem,
-    MapIdentityState, PairingCode, PairingEnd, PairingState, ServerProblem, ServerState,
+    AdminStatus, ApprovalPrompt, DeviceEntry, DiscoveryState, GameConnection, MapIdentityState,
+    PairingCode, PairingEnd, PairingState, ServerState,
 };

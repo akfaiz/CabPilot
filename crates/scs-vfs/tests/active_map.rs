@@ -454,12 +454,12 @@ fn the_profile_that_was_selected_when_the_mods_were_listed_owns_them() {
     let plain = f.text(&["a", "b"], None);
     assert_eq!(active_map(&plain, &f.log, None).unwrap().profile, None);
 
-    let ahmad = with_profile(&plain, "Ahmad");
-    let map = active_map(&ahmad, &f.log, None).unwrap();
+    let alex = with_profile(&plain, "Alex");
+    let map = active_map(&alex, &f.log, None).unwrap();
     let profile = map.profile.clone().unwrap();
     assert_eq!(
         (profile.name.as_str(), profile.id.as_str()),
-        ("Ahmad", "41686D6164")
+        ("Alex", "416C6578")
     );
     // The profile is a label: it does not change which map is meant.
     assert_eq!(
@@ -471,9 +471,9 @@ fn the_profile_that_was_selected_when_the_mods_were_listed_owns_them() {
     );
 
     // A profile picked after the list was made belongs to a later list.
-    let later = ahmad.replace(
+    let later = alex.replace(
         "00:00:05.000 : Map '/map",
-        "00:00:04.500 : New profile selected: 'Faiz'\n00:00:05.000 : Map '/map",
+        "00:00:04.500 : New profile selected: 'Finn'\n00:00:05.000 : Map '/map",
     );
     assert_eq!(
         active_map(&later, &f.log, None)
@@ -481,17 +481,17 @@ fn the_profile_that_was_selected_when_the_mods_were_listed_owns_them() {
             .profile
             .unwrap()
             .name,
-        "Ahmad"
+        "Alex"
     );
     // The latest list wins, with the profile selected before it.
-    let second = format!("{ahmad}{}", with_profile(&f.text(&["a"], None), "Faiz"));
+    let second = format!("{alex}{}", with_profile(&f.text(&["a"], None), "Finn"));
     assert_eq!(
         active_map(&second, &f.log, None)
             .unwrap()
             .profile
             .unwrap()
             .name,
-        "Faiz"
+        "Finn"
     );
     // A name that cannot be one leaves the mods without a profile.
     let bad = with_profile(&plain, "");
@@ -500,7 +500,7 @@ fn the_profile_that_was_selected_when_the_mods_were_listed_owns_them() {
 
 fn profile_file(mods: &[&str]) -> scs_vfs::ProfileFile {
     let mut text = String::from(
-        "SiiNunit\n{\nuser_profile : _nameless.1 {\n map_path: \"/map/europe.mbd\"\n profile_name: Ahmad\n",
+        "SiiNunit\n{\nuser_profile : _nameless.1 {\n map_path: \"/map/europe.mbd\"\n profile_name: Alex\n",
     );
     text += &format!(" active_mods: {}\n", mods.len());
     for (i, m) in mods.iter().enumerate() {
@@ -513,15 +513,15 @@ fn profile_file(mods: &[&str]) -> scs_vfs::ProfileFile {
 #[test]
 fn a_profile_is_planned_from_disk_and_matches_the_same_live_inputs() {
     let f = Fixture::new();
-    let ahmad = Profile::from_name("Ahmad").unwrap();
+    let alex = Profile::from_name("Alex").unwrap();
     let game = InstalledGame::open(&f.game).unwrap();
     let plan = game
-        .plan(&f.root, &ahmad, &profile_file(&["a", "b"]))
+        .plan(&f.root, &alex, &profile_file(&["a", "b"]))
         .unwrap();
     assert_eq!(plan.module, "europe");
     assert_eq!(
         plan.profile.as_ref().map(|p| p.id.as_str()),
-        Some("41686D6164")
+        Some("416C6578")
     );
     assert_eq!((plan.base_count, plan.archives.len()), (5, 7));
     assert!(plan.session.is_none());
@@ -536,35 +536,35 @@ fn a_profile_is_planned_from_disk_and_matches_the_same_live_inputs() {
     fs::remove_file(f.game.join("dlc_unmounted.scs")).unwrap();
     let game = InstalledGame::open(&f.game).unwrap();
     let plan = game
-        .plan(&f.root, &ahmad, &profile_file(&["a", "b"]))
+        .plan(&f.root, &alex, &profile_file(&["a", "b"]))
         .unwrap();
     let same = active_map(&f.text(&["a", "b"], None), &f.log, None).unwrap();
     assert_eq!(plan.source_id().unwrap(), same.source_id().unwrap());
     // Another order, or other mods, is another map.
     let swapped = game
-        .plan(&f.root, &ahmad, &profile_file(&["b", "a"]))
+        .plan(&f.root, &alex, &profile_file(&["b", "a"]))
         .unwrap();
     assert_ne!(plan.source_id().unwrap(), swapped.source_id().unwrap());
-    let none = game.plan(&f.root, &ahmad, &profile_file(&[])).unwrap();
+    let none = game.plan(&f.root, &alex, &profile_file(&[])).unwrap();
     assert_eq!(none.archives.len(), 4);
 }
 
 #[test]
 fn a_profile_plan_says_which_mod_cannot_be_used() {
     let f = Fixture::new();
-    let ahmad = Profile::from_name("Ahmad").unwrap();
+    let alex = Profile::from_name("Alex").unwrap();
     let game = InstalledGame::open(&f.game).unwrap();
-    let missing = game.plan(&f.root, &ahmad, &profile_file(&["a", "gone"]));
+    let missing = game.plan(&f.root, &alex, &profile_file(&["a", "gone"]));
     let reason = missing.unwrap_err();
     assert!(
         reason.contains("gone") && reason.contains("cannot be used"),
         "{reason}"
     );
-    let twice = game.plan(&f.root, &ahmad, &profile_file(&["a", "a"]));
+    let twice = game.plan(&f.root, &alex, &profile_file(&["a", "a"]));
     assert!(twice.unwrap_err().contains("listed twice"));
     let workshop = game.plan(
         &f.root,
-        &ahmad,
+        &alex,
         &profile_file(&["mod_workshop_package.0000000026A8B6D4"]),
     );
     assert!(
@@ -573,7 +573,7 @@ fn a_profile_plan_says_which_mod_cannot_be_used() {
     );
     let mut no_map = profile_file(&["a"]);
     no_map.map_module = None;
-    assert!(game.plan(&f.root, &ahmad, &no_map).is_err());
+    assert!(game.plan(&f.root, &alex, &no_map).is_err());
 }
 
 #[test]
@@ -590,8 +590,8 @@ fn a_dlc_aware_mod_only_mounts_parts_present_in_the_installation() {
         ],
     );
     let game = InstalledGame::open(&f.game).unwrap();
-    let ahmad = Profile::from_name("Ahmad").unwrap();
-    let plan = game.plan(&f.root, &ahmad, &profile_file(&["a"])).unwrap();
+    let alex = Profile::from_name("Alex").unwrap();
+    let plan = game.plan(&f.root, &alex, &profile_file(&["a"])).unwrap();
     let parts: Vec<_> = plan.archives[plan.base_count..]
         .iter()
         .map(|mount| mount.subdir.as_deref().unwrap())

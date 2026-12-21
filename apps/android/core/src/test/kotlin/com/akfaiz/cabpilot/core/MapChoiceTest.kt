@@ -15,8 +15,8 @@ import com.akfaiz.cabpilot.core.domain.Vehicle
 import com.akfaiz.cabpilot.core.domain.chooseSavedMap
 
 class MapChoiceTest {
-    private val ahmad = ProfileRef("41686D6164", "Ahmad")
-    private val faiz = ProfileRef("4661697A", "Faiz")
+    private val alex = ProfileRef("416C6578", "Alex")
+    private val finn = ProfileRef("46696E6E", "Finn")
 
     private fun saved(tag: String, source: String, profile: ProfileRef, game: String = "ets2"): LocalMap {
         val manifest = manifestFor(ByteArray(8) { tag.hashCode().toByte() })
@@ -32,37 +32,37 @@ class MapChoiceTest {
     @Test
     fun theMapOfTheRunningProfileAndMapInputsWins() {
         val library = listOf(
-            saved("other-profile-same-mods", "mods-a", faiz),
-            saved("this-profile-old-mods", "mods-old", ahmad),
-            saved("this-profile", "mods-a", ahmad),
+            saved("other-profile-same-mods", "mods-a", finn),
+            saved("this-profile-old-mods", "mods-old", alex),
+            saved("this-profile", "mods-a", alex),
         )
-        assertEquals("this-profile", chooseSavedMap(library, snapshot("mods-a", ahmad))?.file?.name)
+        assertEquals("this-profile", chooseSavedMap(library, snapshot("mods-a", alex))?.file?.name)
     }
 
     @Test
     fun theSameModsUnderAnotherProfileStillDrawTheTruck() {
-        val library = listOf(saved("faiz-map", "mods-a", faiz), saved("zo-map", "mods-a", ProfileRef("5A6F", "Zo")))
+        val library = listOf(saved("finn-map", "mods-a", finn), saved("zo-map", "mods-a", ProfileRef("5A6F", "Zo")))
         // Equally good maps: the library's order (most recently opened first) decides.
-        assertEquals("faiz-map", chooseSavedMap(library, snapshot("mods-a", ahmad))?.file?.name)
+        assertEquals("finn-map", chooseSavedMap(library, snapshot("mods-a", alex))?.file?.name)
         assertEquals("zo-map", chooseSavedMap(library.reversed(), snapshot("mods-a", null))?.file?.name)
     }
 
     @Test
     fun aProfilesMapWhoseModsChangedIsOpenedSoThePlayerSeesItIsOutOfDate() {
-        val library = listOf(saved("faiz", "mods-b", faiz), saved("ahmad-old", "mods-old", ahmad))
-        assertEquals("ahmad-old", chooseSavedMap(library, snapshot("mods-new", ahmad))?.file?.name)
+        val library = listOf(saved("finn", "mods-b", finn), saved("alex-old", "mods-old", alex))
+        assertEquals("alex-old", chooseSavedMap(library, snapshot("mods-new", alex))?.file?.name)
         // Without the PC's map identity the profile alone picks the map.
-        assertEquals("ahmad-old", chooseSavedMap(library, snapshot(null, ahmad))?.file?.name)
+        assertEquals("alex-old", chooseSavedMap(library, snapshot(null, alex))?.file?.name)
     }
 
     @Test
     fun nothingIsChosenWithoutAnIdentityOrForAnotherGameOrWhenNothingFits() {
-        val library = listOf(saved("ahmad", "mods-a", ahmad))
+        val library = listOf(saved("alex", "mods-a", alex))
         assertNull(chooseSavedMap(library, null))
         assertNull(chooseSavedMap(library, snapshot(null, null)))
-        assertNull(chooseSavedMap(library, snapshot("mods-a", ahmad, GameKind.ATS)))
-        assertNull(chooseSavedMap(library, snapshot("mods-z", faiz)))
-        assertNull(chooseSavedMap(emptyList(), snapshot("mods-a", ahmad)))
-        assertNull(chooseSavedMap(listOf(saved("a", "mods-a", ahmad, game = "ats")), snapshot("mods-a", ahmad)))
+        assertNull(chooseSavedMap(library, snapshot("mods-a", alex, GameKind.ATS)))
+        assertNull(chooseSavedMap(library, snapshot("mods-z", finn)))
+        assertNull(chooseSavedMap(emptyList(), snapshot("mods-a", alex)))
+        assertNull(chooseSavedMap(listOf(saved("a", "mods-a", alex, game = "ats")), snapshot("mods-a", alex)))
     }
 }

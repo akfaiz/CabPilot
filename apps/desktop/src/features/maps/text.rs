@@ -7,7 +7,7 @@ use gpui_kit::SharedString;
 use crate::i18n::Catalog;
 use crate::time_text::ago;
 
-/// One map on offer: "ETS2 europe for Ahmad, 13.8 MB, built 5 minutes ago".
+/// One map on offer: "ETS2 europe for Alex, 13.8 MB, built 5 minutes ago".
 /// Without `name_profile`, for a list under its profile, the name is left out.
 pub fn package_line(
     package: &PublishedMap,
@@ -71,11 +71,11 @@ pub fn can_build(profile: &ProfileStatus) -> bool {
 }
 
 /// Why a map cannot be built for the profile, and what to do about it.
-pub fn profile_blocked(profile: &ProfileStatus) -> Option<SharedString> {
+pub fn profile_blocked(profile: &ProfileStatus, t: &Catalog) -> Option<SharedString> {
     profile
         .blocked
         .as_ref()
-        .map(|b| format!("{} {}", b.what, b.recovery).into())
+        .map(|problem| (t.map_build_problem)(problem).to_string().into())
 }
 
 /// The headline and the line under it for each state of the map build.
@@ -105,7 +105,7 @@ pub fn map_build_text(state: &MapBuildState, t: &Catalog) -> (SharedString, Shar
         ),
         MapBuildState::Failed(problem) => (
             t.map_failed.into(),
-            format!("{} {}", problem.what, problem.recovery).into(),
+            (t.map_build_problem)(problem).to_string().into(),
         ),
         MapBuildState::Canceled => (t.map_canceled.into(), t.map_canceled_detail.into()),
     }
@@ -141,15 +141,13 @@ mod tests {
             "each state reads differently"
         );
 
-        let (headline, detail) = map_build_text(
-            &MapBuildState::Failed(MapBuildProblem {
-                what: "The game log was not found.".into(),
-                recovery: "Start the game once.".into(),
-            }),
-            t,
-        );
+        let (headline, detail) =
+            map_build_text(&MapBuildState::Failed(MapBuildProblem::GameNotFound), t);
         assert_eq!(headline, "The map could not be built");
-        assert_eq!(detail, "The game log was not found. Start the game once.");
+        assert_eq!(
+            detail,
+            "The Euro Truck Simulator 2 installation was not found. Install the game through Steam or choose its installation folder in Settings."
+        );
     }
 
     #[test]
@@ -162,8 +160,8 @@ mod tests {
             size_bytes,
             built_ms,
             profile: companion_service::ProfileRef {
-                id: "41686D6164".into(),
-                name: "Ahmad".into(),
+                id: "416C6578".into(),
+                name: "Alex".into(),
             },
             source_map_id: "blake3:source".into(),
         };
@@ -171,7 +169,7 @@ mod tests {
         let one = [map("europe", 13_758_464, now - 300_000)];
         assert_eq!(
             package_line(&one[0], now, true, t),
-            "ETS2 europe for Ahmad, 13.8 MB, built 5 minutes ago"
+            "ETS2 europe for Alex, 13.8 MB, built 5 minutes ago"
         );
         assert_eq!(
             package_line(&one[0], now, false, t),
@@ -180,14 +178,14 @@ mod tests {
         let unbuilt = map("usa", 3_000_000, 0);
         assert_eq!(
             package_line(&unbuilt, now, true, t),
-            "ETS2 usa for Ahmad, 3.0 MB"
+            "ETS2 usa for Alex, 3.0 MB"
         );
     }
 
     fn profile(active: bool, mods: &[&str], map: Option<bool>) -> ProfileStatus {
         ProfileStatus {
-            id: "41686D6164".into(),
-            name: "Ahmad".into(),
+            id: "416C6578".into(),
+            name: "Alex".into(),
             active,
             mods: (!mods.is_empty()).then(|| companion_service::ProfileMods {
                 module: Some("europe".into()),
@@ -232,15 +230,17 @@ mod tests {
     #[test]
     fn a_profile_that_cannot_be_built_says_why_and_what_to_do() {
         let mut p = profile(false, &["a"], None);
-        assert!(can_build(&p) && profile_blocked(&p).is_none());
-        p.blocked = Some(companion_service::MapBuildProblem {
-            what: "The profile Ahmad cannot be mapped: the mod x cannot be used.".into(),
-            recovery: "Turn that mod off in the profile, then try again.".into(),
+        let t = english();
+        assert!(can_build(&p) && profile_blocked(&p, t).is_none());
+        p.blocked = Some(MapBuildProblem::ProfileUnmappable {
+            name: "Alex".into(),
+            detail: "the mod x cannot be used.".into(),
+            mod_fault: true,
         });
         assert!(!can_build(&p));
         assert_eq!(
-            profile_blocked(&p).unwrap(),
-            "The profile Ahmad cannot be mapped: the mod x cannot be used. Turn that mod off in the profile, then try again."
+            profile_blocked(&p, t).unwrap(),
+            "The profile Alex cannot be mapped: the mod x cannot be used. Turn that mod off in the profile, or reinstall it, then try again."
         );
     }
 
@@ -258,8 +258,8 @@ mod tests {
             })
         };
         assert_eq!(
-            map_build_text(&state("Ahmad"), t).0,
-            "Map for Ahmad ready for your tablet"
+            map_build_text(&state("Alex"), t).0,
+            "Map for Alex ready for your tablet"
         );
     }
 
@@ -274,7 +274,7 @@ mod tests {
                     mods,
                     warnings: warnings.iter().map(|w| (*w).to_owned()).collect(),
                     replaced,
-                    profile: "Ahmad".into(),
+                    profile: "Alex".into(),
                 }),
                 t,
             )

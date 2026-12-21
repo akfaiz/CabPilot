@@ -35,8 +35,8 @@ fn info() -> VectorInfo {
         map_id: Fingerprint::new().part("a").part("b").finish(),
         source_map_id: Fingerprint::new().part("source").finish(),
         profile: ProfileInfo {
-            id: "41686D6164".into(),
-            name: "Ahmad".into(),
+            id: "416C6578".into(),
+            name: "Alex".into(),
         },
         game: "ets2".into(),
         module: "europe".into(),
@@ -177,8 +177,8 @@ fn it_is_a_standard_pmtiles_v3_archive_of_gzip_vector_tiles() {
     assert_eq!(meta("schema_version"), "3");
     assert_eq!(meta("map_id"), manifest.map_id);
     assert_eq!(meta("source_map_id"), manifest.source_map_id);
-    assert_eq!(meta("profile_id"), "41686D6164");
-    assert_eq!(meta("profile_name"), "Ahmad");
+    assert_eq!(meta("profile_id"), "416C6578");
+    assert_eq!(meta("profile_name"), "Alex");
     let projection: serde_json::Value = serde_json::from_str(&meta("projection")).unwrap();
     assert_eq!(projection["type"], "cabpilot-mercator-v1");
 }
@@ -290,8 +290,8 @@ fn a_package_that_is_not_what_its_manifest_says_is_refused() {
     // A package for another profile is not this one.
     let mut other = manifest.clone();
     other.profile = ProfileInfo {
-        id: "4661697A".into(),
-        name: "Faiz".into(),
+        id: "46696E6E".into(),
+        name: "Finn".into(),
     };
     assert!(matches!(
         PmtilesPackage::open_verified(&path, &other),
@@ -436,8 +436,8 @@ fn the_shared_fixture_holds_what_the_writer_writes() {
     let meta = |name: &str| package.metadata(name).unwrap().unwrap();
     assert_eq!(meta("schema_version"), "3");
     assert_eq!(meta("format"), "pbf");
-    assert_eq!(meta("profile_id"), "41686D6164");
-    assert_eq!(meta("profile_name"), "Ahmad");
+    assert_eq!(meta("profile_id"), "416C6578");
+    assert_eq!(meta("profile_name"), "Alex");
     assert_eq!(meta("minzoom"), "6");
     assert_eq!(package.tile_count().unwrap(), 2);
     let view = package.view().unwrap();

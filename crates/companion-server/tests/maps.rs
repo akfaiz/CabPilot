@@ -35,7 +35,7 @@ fn manifest_json(map_id: &str, bytes: &[u8]) -> String {
         "game": "ets2",
         "module": "europe",
         "sourceMapId": format!("blake3:source-{map_id}"),
-        "profile": { "id": "41686D6164", "name": "Ahmad" },
+        "profile": { "id": "416C6578", "name": "Alex" },
         "packageSize": bytes.len(),
         "sha256": hex(&Sha256::digest(bytes)),
     })

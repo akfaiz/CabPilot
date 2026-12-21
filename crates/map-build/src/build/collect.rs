@@ -1,0 +1,340 @@
+//! What the parsed map holds, in the shapes the tiles are built from.
+
+use super::pictures::Logos;
+use super::report::Skipped;
+use crate::icons;
+use crate::route;
+use map_tiles::{Area, AreaColor, Building, Line, Place, Poi, RoadClass, Route};
+use scs_world::{
+    FacilityKind, Library, Sectors, TrafficKind, building_footprint, facilities, place,
+    road_polyline, shape_of, traffic_points,
+};
+use std::collections::{BTreeMap, HashMap};
+
+/// Every visible road and prefab road link as straight lines in world meters,
+/// and the area outlines of the visible prefabs.
+pub(super) fn collect_lines(
+    library: &Library,
+    sectors: &Sectors,
+) -> (Vec<Line>, Vec<Area>, Skipped) {
+    let mut lines = Vec::new();
+    let mut areas = Vec::new();
+    let mut skipped = Skipped::default();
+    for (road, hidden, _) in &sectors.roads {
+        let secret = road.secret;
+        // A hidden road is drawn faintly whatever its look; the others by lanes.
+        let class = if *hidden {
+            RoadClass::Hidden
+        } else {
+            let Some(look) = library.looks.get(&road.look) else {
+                skipped.roads_without_look += 1;
+                continue;
+            };
+            let lanes = look
+                .lanes_left
+                .iter()
+                .chain(&look.lanes_right)
+                .map(String::as_str);
+            let Some(class) = RoadClass::of_lanes(lanes) else {
+                skipped.roads_without_lanes += 1;
+                continue;
+            };
+            class
+        };
+        let Some(curve) = road_polyline(&sectors.nodes, road) else {
+            skipped.roads_without_nodes += 1;
+            continue;
+        };
+        for pair in curve.windows(2) {
+            lines.push(Line {
+                a: pair[0],
+                b: pair[1],
+                class,
+                secret,
+            });
+        }
+    }
+    for prefab in &sectors.prefabs {
+        let Some(descriptor) = library.descriptors.get(&prefab.token) else {
+            if !prefab.hidden {
+                skipped.prefabs_without_descriptor += 1;
+            }
+            continue;
+        };
+        let placement = sectors
+            .nodes_of(prefab, descriptor)
+            .and_then(|world| place(descriptor, &world, prefab.origin));
+        let Some(placement) = placement else {
+            if !prefab.hidden {
+                skipped.prefabs_without_nodes += 1;
+            }
+            continue;
+        };
+        let shape = shape_of(descriptor, &placement);
+        // A hidden prefab gives faint roads and no filled areas.
+        let class = if prefab.hidden {
+            RoadClass::Hidden
+        } else {
+            RoadClass::Junction
+        };
+        for (a, b) in shape.roads {
+            lines.push(Line {
+                a,
+                b,
+                class,
+                secret: prefab.secret,
+            });
+        }
+        if prefab.hidden {
+            continue;
+        }
+        for (ring, flags) in shape.areas {
+            areas.push(Area {
+                ring,
+                color: AreaColor::from_flags(flags),
+            });
+        }
+    }
+    for area in &sectors.map_areas {
+        // Hidden and secret areas are not on the game's map; the navigation
+        // colors are for the route planner and never drawn.
+        if area.hidden || area.flags & 0x1000_0010 != 0 {
+            continue;
+        }
+        let Some(color) = AreaColor::from_map_area(area.color) else {
+            continue;
+        };
+        let ring: Option<Vec<[f64; 2]>> = area
+            .nodes
+            .iter()
+            .map(|uid| {
+                sectors
+                    .nodes
+                    .get(uid)
+                    .map(|n| [n.position[0], n.position[2]])
+            })
+            .collect();
+        match ring {
+            Some(ring) if ring.len() >= 3 => areas.push(Area { ring, color }),
+            _ => skipped.map_areas_without_nodes += 1,
+        }
+    }
+    (lines, areas, skipped)
+}
+
+/// Road works and level crossings, as logo points with pictures drawn here
+/// (the game has no map icon for them), from zoom 12.
+pub(super) fn collect_traffic(library: &Library, sectors: &Sectors) -> Logos {
+    const FIRST_ZOOM: u8 = 12;
+    let mut out = Logos::default();
+    let points = traffic_points(library, sectors);
+    for (kind, name, picture) in [
+        (
+            TrafficKind::Roadwork,
+            "traffic-roadwork",
+            icons::roadwork_icon(),
+        ),
+        (
+            TrafficKind::RailCrossing,
+            "traffic-railcrossing",
+            icons::railcrossing_icon(),
+        ),
+    ] {
+        let Some(png) = picture else { continue };
+        let before = out.points.len();
+        out.points.extend(
+            points
+                .iter()
+                .filter(|(k, _)| *k == kind)
+                .map(|(_, position)| Poi {
+                    position: *position,
+                    kind: name.to_owned(),
+                    name: String::new(),
+                    min_zoom: FIRST_ZOOM,
+                }),
+        );
+        if out.points.len() > before {
+            out.images.push((name.to_owned(), png));
+        }
+    }
+    out
+}
+
+/// The ferry and train lines: one per pair of terminals, from the definitions of
+/// the lines and where the terminals are placed. A line with points between its
+/// ends is a smooth curve through them, using the direction given at each.
+pub(super) fn collect_routes(library: &Library, sectors: &Sectors) -> Vec<Route> {
+    // Where each terminal is, and whether it is a train terminal.
+    let mut ports: HashMap<u64, ([f64; 2], bool)> = HashMap::new();
+    for f in &sectors.ferries {
+        let at = sectors
+            .nodes
+            .get(&f.node)
+            .map_or([f64::from(f.position[0]), f64::from(f.position[2])], |n| {
+                [n.position[0], n.position[2]]
+            });
+        ports.entry(f.port).or_insert((at, f.train));
+    }
+    // One line of each pair: the one with points between its ends, else the
+    // one that starts at the smaller token.
+    let mut chosen: BTreeMap<(u64, u64), &scs_map::FerryConnection> = BTreeMap::new();
+    for c in &library.ferry_connections {
+        let key = (c.from.min(c.to), c.from.max(c.to));
+        let better = |old: &scs_map::FerryConnection| {
+            (c.via.is_empty(), c.from) < (old.via.is_empty(), old.from)
+        };
+        match chosen.get(&key) {
+            Some(old) if !better(old) => {}
+            _ => {
+                chosen.insert(key, c);
+            }
+        }
+    }
+    let mut routes = Vec::new();
+    for c in chosen.into_values() {
+        let (Some(&(from, train)), Some(&(to, _))) = (ports.get(&c.from), ports.get(&c.to)) else {
+            continue;
+        };
+        let points = route::ferry_curve(from, to, &c.via);
+        let mut names: Vec<&str> = [c.from, c.to]
+            .iter()
+            .filter_map(|t| library.ferry_names.get(t).map(String::as_str))
+            .collect();
+        names.sort_unstable();
+        routes.push(Route {
+            points,
+            kind: if train { "train" } else { "ferry" }.to_owned(),
+            name: names.join(" – "),
+        });
+    }
+    routes
+}
+
+/// The footprint of every building model placed on the map.
+pub(super) fn collect_buildings(library: &Library, sectors: &Sectors) -> Vec<Building> {
+    sectors
+        .models
+        .iter()
+        .filter_map(|m| {
+            let bounds = library.buildings.get(&m.model)?;
+            let node = sectors.nodes.get(&m.node)?;
+            let (ring, height) = building_footprint(bounds, m.scale, node)?;
+            // Under a meter is a fence or a wall, not worth a polygon.
+            (height >= 1.0).then(|| Building {
+                ring: ring.to_vec(),
+                height: height.round().min(f64::from(u16::MAX)) as u16,
+            })
+        })
+        .collect()
+}
+
+/// An icon for every facility the game's map marks: gas stations,
+/// rest areas, service stations, weigh stations, dealers, garages, recruitment
+/// agencies and landmarks. They show from zoom 11, where a tablet screen is a
+/// few kilometers wide; the rarer ones from 10, since there are few of them.
+pub(super) fn collect_pois(library: &Library, sectors: &Sectors) -> Vec<Poi> {
+    facilities(library, sectors)
+        .into_iter()
+        .map(|f| Poi {
+            position: f.position,
+            kind: f.kind.name().to_owned(),
+            name: f.label,
+            min_zoom: match f.kind {
+                FacilityKind::Gas
+                | FacilityKind::Parking
+                | FacilityKind::Landmark
+                | FacilityKind::BusStation
+                | FacilityKind::Viewpoint => 11,
+                _ => 10,
+            },
+        })
+        .collect()
+}
+
+/// One label per city: the city items of a city (there are several, one per
+/// part of it) become a point at their mean position. The rank and the first
+/// zoom come from the population: 1 from 500,000 (zoom 6), 2 from 150,000
+/// (zoom 8), 3 from 50,000 (zoom 10), 4 for the rest and for a city whose
+/// definition gives none (zoom 11). Cities with no definition get no label;
+/// the second value counts those cities (distinct tokens). Sorted by token, so
+/// the same input gives the same package.
+pub(super) fn city_places(
+    items: impl Iterator<Item = (u64, [f32; 3])>,
+    defs: &std::collections::HashMap<u64, scs_map::CityDef>,
+) -> (Vec<Place>, usize) {
+    let mut grouped: std::collections::BTreeMap<u64, (f64, f64, usize)> = Default::default();
+    for (token, position) in items {
+        let (x, z) = (f64::from(position[0]), f64::from(position[2]));
+        if !x.is_finite() || !z.is_finite() {
+            continue;
+        }
+        let entry = grouped.entry(token).or_default();
+        entry.0 += x;
+        entry.1 += z;
+        entry.2 += 1;
+    }
+    let (mut places, mut unnamed) = (Vec::new(), 0);
+    for (token, (x, z, count)) in grouped {
+        let Some(def) = defs.get(&token) else {
+            unnamed += 1;
+            continue;
+        };
+        let (rank, min_zoom) = match def.population {
+            Some(p) if p >= 500_000 => (1, 6),
+            Some(p) if p >= 150_000 => (2, 8),
+            Some(p) if p >= 50_000 => (3, 10),
+            _ => (4, 11),
+        };
+        places.push(Place {
+            position: [x / count as f64, z / count as f64],
+            name: def.name.clone(),
+            rank,
+            min_zoom,
+        });
+    }
+    (places, unnamed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_city_is_one_label_at_the_mean_of_its_items_ranked_by_population() {
+        let def = |name: &str, population| scs_map::CityDef {
+            id: name.to_lowercase(),
+            token: scs_map::string_to_token(&name.to_lowercase()).unwrap(),
+            name: name.to_owned(),
+            population,
+        };
+        let big = def("Berlin", Some(3_500_000));
+        let mid = def("Kiel", Some(250_000));
+        let small = def("Dorf", Some(9_000));
+        let nameless_pop = def("Quiet", None);
+        let defs: std::collections::HashMap<u64, scs_map::CityDef> =
+            [&big, &mid, &small, &nameless_pop]
+                .into_iter()
+                .map(|d| (d.token, d.clone()))
+                .collect();
+        let unknown = scs_map::string_to_token("nowhere").unwrap();
+        let items = vec![
+            (big.token, [0.0_f32, 0.0, 0.0]),
+            (big.token, [100.0, 0.0, 200.0]),
+            (mid.token, [5.0, 0.0, 5.0]),
+            (small.token, [1.0, 0.0, 1.0]),
+            (nameless_pop.token, [2.0, 0.0, 2.0]),
+            (unknown, [3.0, 0.0, 3.0]),
+            (unknown, [4.0, 0.0, 4.0]),
+            (mid.token, [f32::NAN, 0.0, 1.0]),
+        ];
+        let (places, unnamed) = city_places(items.into_iter(), &defs);
+        assert_eq!(unnamed, 1, "one city, not two items");
+        let by_name = |n: &str| places.iter().find(|p| p.name == n).unwrap();
+        assert_eq!(places.len(), 4);
+        assert_eq!(by_name("Berlin").position, [50.0, 100.0]);
+        assert_eq!((by_name("Berlin").rank, by_name("Berlin").min_zoom), (1, 6));
+        assert_eq!((by_name("Kiel").rank, by_name("Kiel").min_zoom), (2, 8));
+        assert_eq!((by_name("Dorf").rank, by_name("Dorf").min_zoom), (4, 11));
+        assert_eq!((by_name("Quiet").rank, by_name("Quiet").min_zoom), (4, 11));
+    }
+}

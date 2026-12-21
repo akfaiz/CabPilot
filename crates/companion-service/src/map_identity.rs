@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use cabpilot_protocol::messages::{GameKind, GameStatus, ProfileRef, TelemetrySnapshot};
 use scs_vfs::active_map::IdentityIssue;
 
-use crate::status::MapIdentityProblem;
+use crate::problem::MapIdentityProblem;
 use companion_server::telemetry::TelemetryHub;
 use tokio::sync::watch;
 
@@ -61,7 +61,7 @@ fn resolve(log: &Path, session: &str) -> Result<Match, MapIdentityProblem> {
         })
         .map_err(|reason| {
             describe(
-                &scs_vfs::active_map::diagnose(&text, log, session)
+                scs_vfs::active_map::diagnose(&text, log, session)
                     .unwrap_or(IdentityIssue::Other(reason)),
             )
         })?;
@@ -76,70 +76,29 @@ fn resolve(log: &Path, session: &str) -> Result<Match, MapIdentityProblem> {
 fn unreadable_log(log: &Path, error: &std::io::Error) -> MapIdentityProblem {
     use std::io::ErrorKind;
     match error.kind() {
-        ErrorKind::NotFound => MapIdentityProblem {
-            what: format!("The game log was not found at {}.", log.display()),
-            recovery: "Start Euro Truck Simulator 2 once; it writes this file when it starts. \
-                       If your Documents folder was moved, the log is somewhere else."
-                .into(),
+        ErrorKind::NotFound => MapIdentityProblem::LogNotFound {
+            path: log.to_path_buf(),
         },
-        ErrorKind::WouldBlock | ErrorKind::Interrupted => MapIdentityProblem {
-            what: "The game was writing its log.".into(),
-            recovery: "Wait a few seconds.".into(),
-        },
-        _ => MapIdentityProblem {
-            what: format!("The game log could not be read ({error})."),
-            recovery: "Check that the file can be opened.".into(),
+        ErrorKind::WouldBlock | ErrorKind::Interrupted => MapIdentityProblem::LogBusy,
+        _ => MapIdentityProblem::LogUnreadable {
+            detail: error.to_string(),
         },
     }
 }
 
-/// The words for each reason the identity can be missing.
-fn describe(issue: &IdentityIssue) -> MapIdentityProblem {
-    let (what, recovery) = match issue {
-        IdentityIssue::PluginOutdated => (
-            "The game loaded an old CabPilot plugin that cannot say which map is loaded."
-                .to_owned(),
-            "Close the game, install the current plugin in the game's plugins folder, then \
-             start the game again."
-                .to_owned(),
-        ),
-        IdentityIssue::PluginMissing => (
-            "The game log does not show the CabPilot plugin.".to_owned(),
-            "Check that cabpilot_telemetry.dll is in the game's plugins folder, then restart \
-             the game."
-                .to_owned(),
-        ),
-        IdentityIssue::OtherSession => (
-            "The game log is from another run of the game.".to_owned(),
-            "Wait a few seconds. If this stays, restart the game.".to_owned(),
-        ),
-        IdentityIssue::NoMapLoaded => (
-            "The game log does not show a finished map load.".to_owned(),
-            "Wait until the game has loaded your profile. If this stays, restart the game."
-                .to_owned(),
-        ),
-        IdentityIssue::UnsupportedMod { name, reason } => (
-            format!("The mod \"{name}\" cannot be identified ({reason})."),
-            "Turn it off in the game's mod manager, or reinstall it, then restart the game."
-                .to_owned(),
-        ),
-        IdentityIssue::ModHasMapData { name } => (
-            format!(
-                "The mod \"{name}\" is an unpacked folder that changes the map, which is not supported yet."
-            ),
-            "Use the packed (.scs) version of the mod, or turn it off, then restart the game."
-                .to_owned(),
-        ),
-        IdentityIssue::FilesChanged => (
-            "A game or mod file changed after the game started.".to_owned(),
-            "Restart the game.".to_owned(),
-        ),
-        IdentityIssue::Other(reason) => (
-            format!("The loaded map could not be identified ({reason})."),
-            "Restart the game. If this repeats, report it.".to_owned(),
-        ),
-    };
-    MapIdentityProblem { what, recovery }
+fn describe(issue: IdentityIssue) -> MapIdentityProblem {
+    match issue {
+        IdentityIssue::PluginOutdated => MapIdentityProblem::PluginOutdated,
+        IdentityIssue::PluginMissing => MapIdentityProblem::PluginMissing,
+        IdentityIssue::OtherSession => MapIdentityProblem::OtherSession,
+        IdentityIssue::NoMapLoaded => MapIdentityProblem::NoMapLoaded,
+        IdentityIssue::UnsupportedMod { name, reason } => {
+            MapIdentityProblem::UnsupportedMod { name, reason }
+        }
+        IdentityIssue::ModHasMapData { name } => MapIdentityProblem::ModHasMapData { name },
+        IdentityIssue::FilesChanged => MapIdentityProblem::FilesChanged,
+        IdentityIssue::Other(detail) => MapIdentityProblem::Unidentified { detail },
+    }
 }
 
 /// One worker polls the log only while there is a live pose. A second task
@@ -225,8 +184,8 @@ mod tests {
             session: "session".into(),
             source_id: "source".into(),
             profile: Some(ProfileRef {
-                id: "41686D6164".into(),
-                name: "Ahmad".into(),
+                id: "416C6578".into(),
+                name: "Alex".into(),
             }),
             checked_at: Instant::now(),
         };
@@ -236,7 +195,7 @@ mod tests {
         );
         assert_eq!(
             tag(frame.clone(), Some(&m)).profile.map(|p| p.name),
-            Some("Ahmad".to_owned())
+            Some("Alex".to_owned())
         );
         assert_eq!(tag(frame.clone(), None).source_map_id, None);
         assert_eq!(tag(frame.clone(), None).profile, None);
@@ -252,47 +211,22 @@ mod tests {
     }
 
     #[test]
-    fn every_reason_says_what_is_wrong_and_what_to_do() {
-        let issues = [
-            IdentityIssue::PluginMissing,
-            IdentityIssue::PluginOutdated,
-            IdentityIssue::OtherSession,
-            IdentityIssue::NoMapLoaded,
-            IdentityIssue::UnsupportedMod {
-                name: "Fancy Mod".into(),
-                reason: "not downloaded".into(),
-            },
-            IdentityIssue::ModHasMapData {
-                name: "Fancy Mod".into(),
-            },
-            IdentityIssue::FilesChanged,
-            IdentityIssue::Other("odd".into()),
-        ];
-        let texts: Vec<_> = issues.iter().map(describe).collect();
-        for problem in &texts {
-            assert!(
-                problem.what.ends_with('.') && problem.recovery.ends_with('.'),
-                "{problem:?}"
-            );
-        }
-        let distinct: std::collections::HashSet<_> = texts.iter().map(|p| &p.what).collect();
-        assert_eq!(distinct.len(), texts.len(), "each reason reads differently");
-        assert!(texts[4].what.contains("Fancy Mod") && texts[5].what.contains("Fancy Mod"));
-        assert!(
-            texts[1].recovery.contains("plugin"),
-            "an old plugin says to install the new one"
-        );
-    }
-
-    #[test]
     fn a_missing_log_names_the_file_and_a_busy_log_says_to_wait() {
         use std::io::{Error, ErrorKind};
         let log = Path::new("C:/Docs/game.log.txt");
-        let missing = unreadable_log(log, &Error::from(ErrorKind::NotFound));
-        assert!(missing.what.contains("game.log.txt"));
-        let busy = unreadable_log(log, &Error::from(ErrorKind::WouldBlock));
-        assert!(busy.recovery.contains("Wait"));
-        let other = unreadable_log(log, &Error::from(ErrorKind::PermissionDenied));
-        assert!(other.what.contains("could not be read"));
+        assert_eq!(
+            unreadable_log(log, &Error::from(ErrorKind::NotFound)),
+            MapIdentityProblem::LogNotFound {
+                path: log.to_path_buf()
+            }
+        );
+        assert_eq!(
+            unreadable_log(log, &Error::from(ErrorKind::WouldBlock)),
+            MapIdentityProblem::LogBusy
+        );
+        assert!(matches!(
+            unreadable_log(log, &Error::from(ErrorKind::PermissionDenied)),
+            MapIdentityProblem::LogUnreadable { .. }
+        ));
     }
 }

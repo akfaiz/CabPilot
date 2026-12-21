@@ -1,0 +1,268 @@
+//! `map-build build`: from the game's files to a vector tile package (v2).
+
+mod coast;
+mod collect;
+mod options;
+mod package;
+mod pictures;
+mod report;
+
+use crate::route;
+use crate::tell;
+use cabpilot_protocol::builder::BuilderEvent;
+use coast::game_backdrop;
+use collect::{
+    city_places, collect_buildings, collect_lines, collect_pois, collect_routes, collect_traffic,
+};
+use map_tiles::Place;
+use options::{CoastMode, Options, parse};
+use package::{Drawing, bounding_box, run_vector};
+use pictures::{collect_facility_icons, collect_logos, collect_shields, road_overlay_icons};
+use scs_world::{Library, Sectors, elevation_points, mounting};
+use std::path::PathBuf;
+use std::time::Instant;
+
+/// Zoom range of a package unless `--min-zoom` / `--max-zoom` say otherwise
+/// (a tile at zoom 14 is about 2.4 km wide, one unit about 0.6 m).
+const DEFAULT_VECTOR_ZOOMS: (u8, u8) = (6, 14);
+
+pub fn run(args: &[String]) -> Result<(), String> {
+    let started = Instant::now();
+    let options = parse(args)?;
+    let mut mounted = mounting::mount(&options.game, &options.sources)?;
+    let active = mounted
+        .active
+        .as_ref()
+        .ok_or("the profile has no map plan")?;
+    if active.module != options.module || options.dir != format!("map/{}", active.module) {
+        return Err(format!(
+            "the profile plays the map {}, not {}",
+            active.module, options.module
+        ));
+    }
+    let source_map_id = mounted
+        .source_map_id
+        .clone()
+        .ok_or("the game files cannot be identified")?;
+    println!(
+        "mounted {} game archives and {} mods",
+        mounted.game_archives, mounted.mods
+    );
+    tell(&BuilderEvent::Mounted);
+    let library = Library::load(&mut mounted.vfs)?;
+    println!("library loaded");
+    tell(&BuilderEvent::LibraryLoaded);
+    let sectors = Sectors::load(&mut mounted.vfs, &options.dir)?;
+    println!(
+        "{} sectors read ({} skipped), {} roads, {} prefabs",
+        sectors.parsed,
+        sectors.skipped,
+        sectors.roads.len(),
+        sectors.prefabs.len()
+    );
+    tell(&BuilderEvent::SectorsRead);
+
+    write_route_graph(&options, &library, &sectors, &source_map_id)?;
+
+    let (mut lines, mut areas, mut skipped) = collect_lines(&library, &sectors);
+    skipped.sectors = sectors.skipped;
+    let (mut places, unnamed) = city_places(
+        sectors.cities.iter().map(|c| (c.token, c.position)),
+        &library.cities,
+    );
+    skipped.cities_without_name = unnamed;
+    let backdrop = matches!(options.coast, CoastMode::Auto | CoastMode::Background)
+        .then(|| game_backdrop(&mut mounted.vfs));
+    // Country names are places of rank 0, carried from the first zoom.
+    places.extend(library.countries.iter().map(|c| Place {
+        position: c.position,
+        name: c.name.clone(),
+        rank: 0,
+        min_zoom: 6,
+    }));
+    let mut buildings = collect_buildings(&library, &sectors);
+    let mut routes = collect_routes(&library, &sectors);
+    println!("{} ferry and train lines", routes.len());
+    println!(
+        "{} building footprints from {} models ({} building definitions, {} without readable geometry)",
+        buildings.len(),
+        sectors.models.len(),
+        library.buildings.len(),
+        library.buildings_unreadable
+    );
+    let mut elevation = elevation_points(&sectors);
+    println!("{} height points for the elevation bands", elevation.len());
+    let mut pois = collect_pois(&library, &sectors);
+    let mut icons = collect_facility_icons(&pois, &mut mounted.vfs);
+    skipped.icons_without_picture = icons.missing.len();
+    let mut logos = collect_logos(
+        sectors.companies.iter().map(|c| (c.token, c.position)),
+        &mut mounted.vfs,
+    );
+    let shields = collect_shields(road_overlay_icons(&sectors).into_iter(), &mut mounted.vfs);
+    skipped.shields_without_picture = shields.without_logo;
+    println!(
+        "{} road shields ({} pictures), {} kinds without a picture",
+        shields.points.len(),
+        shields.images.len(),
+        shields.without_logo
+    );
+    logos.points.extend(shields.points);
+    let traffic = collect_traffic(&library, &sectors);
+    println!("{} road works and level crossings", traffic.points.len());
+    logos.points.extend(traffic.points);
+    logos.images.extend(traffic.images);
+    logos.images.extend(shields.images);
+    skipped.companies_without_logo = logos.without_logo;
+    skipped.logo_examples = logos.missing_examples.iter().take(5).cloned().collect();
+    if !logos.missing_examples.is_empty() {
+        println!(
+            "no logo for {} companies, for example: {}",
+            logos.without_logo,
+            logos.missing_examples.join(", ")
+        );
+    }
+    let total_lines = lines.len();
+    if let Some([x0, z0, x1, z1]) = options.bounds {
+        lines.retain(|l| {
+            l.a[0].max(l.b[0]) >= x0
+                && l.a[0].min(l.b[0]) <= x1
+                && l.a[1].max(l.b[1]) >= z0
+                && l.a[1].min(l.b[1]) <= z1
+        });
+        areas.retain(|a| {
+            let (lo, hi) = bounding_box(a.ring.iter().copied());
+            hi[0] >= x0 && lo[0] <= x1 && hi[1] >= z0 && lo[1] <= z1
+        });
+        routes.retain(|r| {
+            let (lo, hi) = bounding_box(r.points.iter().copied());
+            hi[0] >= x0 && lo[0] <= x1 && hi[1] >= z0 && lo[1] <= z1
+        });
+        buildings.retain(|b| {
+            let (lo, hi) = bounding_box(b.ring.iter().copied());
+            hi[0] >= x0 && lo[0] <= x1 && hi[1] >= z0 && lo[1] <= z1
+        });
+        elevation.retain(|p| p[0] >= x0 && p[0] <= x1 && p[1] >= z0 && p[1] <= z1);
+        pois.retain(|p| {
+            p.position[0] >= x0 && p.position[0] <= x1 && p.position[1] >= z0 && p.position[1] <= z1
+        });
+        places.retain(|p| {
+            p.position[0] >= x0 && p.position[0] <= x1 && p.position[1] >= z0 && p.position[1] <= z1
+        });
+        logos.points.retain(|p| {
+            p.position[0] >= x0 && p.position[0] <= x1 && p.position[1] >= z0 && p.position[1] <= z1
+        });
+        logos.keep_used_images();
+        icons.keep_used(&pois);
+    }
+    if lines.is_empty() {
+        return Err("no road lines to draw (check --dir and --bounds)".into());
+    }
+    println!(
+        "{} road lines ({total_lines} before --bounds), {} city labels, {} icons, {} company logos ({} pictures)",
+        lines.len(),
+        places.len(),
+        pois.len(),
+        logos.points.len(),
+        logos.images.len()
+    );
+    tell(&BuilderEvent::LinesCollected);
+
+    run_vector(
+        &options,
+        &mounted,
+        &Drawing {
+            lines: &lines,
+            areas: &areas,
+            places: &places,
+            pois: &pois,
+            buildings: &buildings,
+            routes: &routes,
+            elevation: &elevation,
+            backdrop: backdrop.as_ref(),
+            icons: &icons.images,
+            logos: &logos,
+        },
+        skipped,
+        source_map_id,
+        started,
+    )
+}
+
+/// Builds the road graph and writes it beside the package as `<package>.cabroute`.
+fn write_route_graph(
+    options: &Options,
+    library: &Library,
+    sectors: &Sectors,
+    source_map_id: &str,
+) -> Result<(), String> {
+    let at = Instant::now();
+    let (graph, stats) = route::build(library, sectors, source_map_id);
+    println!(
+        "route graph: {} vertices, {} edges, {} places ({} roads, {} one way, {} skipped; {} prefabs with {} turns, {} without lanes, {} skipped) in {:.1} s",
+        stats.vertices,
+        stats.edges,
+        stats.places,
+        stats.roads,
+        stats.one_way_roads,
+        stats.roads_skipped,
+        stats.prefabs,
+        stats.prefab_turns,
+        stats.prefabs_without_lanes,
+        stats.prefabs_skipped,
+        at.elapsed().as_secs_f64()
+    );
+    println!(
+        "  road speeds: {} roads at the game's limit for trucks in their country, {} at the speed of their class",
+        stats.roads_with_limit, stats.roads_without_limit
+    );
+    println!(
+        "  {} roads with only railway or tramway lanes are left out",
+        stats.rails_skipped
+    );
+    for (why, roads) in &stats.limit_missing {
+        println!("    {roads} roads: {why}");
+    }
+    println!(
+        "  roundabouts: {} prefabs, {} of their turns have an exit number",
+        stats.roundabouts, stats.roundabout_turns_numbered
+    );
+    println!("  roundabouts of several items: {}", stats.rings);
+    println!(
+        "  one-way roads checked against the prefab lanes at their ends: {} of {} agree",
+        stats.direction_agreed, stats.direction_checked
+    );
+    println!(
+        "  ferry and train lines: {} lines between {} terminals ({} reached by their pier, {} joined to the nearest node)",
+        stats.ferry_lines,
+        stats.ferry_terminals,
+        stats.ferry_terminals_on_pier,
+        stats.ferry_terminals_snapped
+    );
+    let mut path = options.out.clone().into_os_string();
+    path.push(".cabroute");
+    let path = PathBuf::from(path);
+    let bytes = graph.to_bytes();
+    std::fs::write(&path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+    println!(
+        "  wrote {} ({:.1} MB)",
+        path.display(),
+        bytes.len() as f64 / 1e6
+    );
+    Ok(())
+}
+
+/// A build may take minutes. Do not certify a source if the inputs changed
+/// while we read them (the profile's file, a mod or the game).
+fn confirm_source(options: &Options, source_map_id: String) -> Result<String, String> {
+    let now = options
+        .sources
+        .plan(&options.game)
+        .and_then(Result::ok)
+        .and_then(|active| active.source_id().ok());
+    if now.as_deref() == Some(source_map_id.as_str()) {
+        Ok(source_map_id)
+    } else {
+        Err("the profile's mods or the game files changed during the build; build again".into())
+    }
+}

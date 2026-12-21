@@ -9,7 +9,11 @@
 //! The log is untrusted text: a package name or workshop id is checked before
 //! it is used as part of a path, and nothing is written to disk.
 
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
+
+/// The most read of a Workshop item's `versions.sii`, which lists a few packages.
+const MAX_VERSIONS_BYTES: u64 = 64 * 1024;
 
 /// Where an active mod came from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -178,7 +182,7 @@ fn resolve_workshop(id: &str, game_version: Option<&str>, workshop_dir: &Path) -
     if !item.is_dir() {
         return Resolution::Unresolved(format!("workshop item {id} is not downloaded"));
     }
-    let versions = std::fs::read_to_string(item.join("versions.sii")).unwrap_or_default();
+    let versions = read_bounded(&item.join("versions.sii")).unwrap_or_default();
     let packages = parse_versions(&versions);
     let Some(package) = packages
         .iter()
@@ -206,6 +210,18 @@ fn resolve_workshop(id: &str, game_version: Option<&str>, workshop_dir: &Path) -
         "workshop item {id}: package {} is missing",
         package.name
     ))
+}
+
+/// The text of the file at `path`, or `None` if it cannot be read, is not UTF-8 or is larger than
+/// [`MAX_VERSIONS_BYTES`]: a mod's file never decides how much memory is used.
+fn read_bounded(path: &Path) -> Option<String> {
+    let mut text = String::new();
+    std::fs::File::open(path)
+        .ok()?
+        .take(MAX_VERSIONS_BYTES + 1)
+        .read_to_string(&mut text)
+        .ok()?;
+    (text.len() as u64 <= MAX_VERSIONS_BYTES).then_some(text)
 }
 
 /// One `package_version_info` block of a workshop item's `versions.sii`.
@@ -264,4 +280,19 @@ fn version_matches(pattern: &str, version: &str) -> bool {
         }
     }
     parts.next().is_none()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_oversized_versions_file_is_not_read() {
+        let file = std::env::temp_dir().join(format!("cabpilot-versions-{}", std::process::id()));
+        std::fs::write(&file, "x".repeat(MAX_VERSIONS_BYTES as usize)).unwrap();
+        assert!(read_bounded(&file).is_some());
+        std::fs::write(&file, "x".repeat(MAX_VERSIONS_BYTES as usize + 1)).unwrap();
+        assert!(read_bounded(&file).is_none());
+        let _ = std::fs::remove_file(&file);
+    }
 }

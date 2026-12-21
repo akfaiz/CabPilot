@@ -50,16 +50,16 @@ class MapLibraryTest {
 
     @Test
     fun eachProfileKeepsItsOwnMapOfTheSameMods() {
-        val ahmad = ProfileRef("41686D6164", "Ahmad")
-        val faiz = ProfileRef("4661697A", "Faiz")
+        val alex = ProfileRef("416C6578", "Alex")
+        val finn = ProfileRef("46696E6E", "Finn")
         // Save each right after its download: housekeeping removes a package that has no manifest.
-        val a = download(1, source = "same").copy(profile = ahmad).also { save(it) }
-        val b = download(2, source = "same").copy(profile = faiz).also { save(it) }
+        val a = download(1, source = "same").copy(profile = alex).also { save(it) }
+        val b = download(2, source = "same").copy(profile = finn).also { save(it) }
         assertEquals(setOf(a.sha256, b.sha256), shas().toSet(), "two profiles, two maps")
         // A newer build for the same profile replaces only that profile's map.
-        val a2 = download(3, source = "same").copy(profile = ahmad).also { save(it) }
+        val a2 = download(3, source = "same").copy(profile = alex).also { save(it) }
         assertEquals(setOf(a2.sha256, b.sha256), shas().toSet())
-        assertEquals(ahmad, library.list().first { it.manifest.sha256 == a2.sha256 }.manifest.profile)
+        assertEquals(alex, library.list().first { it.manifest.sha256 == a2.sha256 }.manifest.profile)
     }
 
     @Test

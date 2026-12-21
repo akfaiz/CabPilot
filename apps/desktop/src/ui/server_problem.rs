@@ -1,11 +1,14 @@
 //! An error and the next step, with both lines free to wrap.
 
 use companion_service::ServerProblem;
+
+use crate::i18n;
 use gpui_kit::component::{ActiveTheme as _, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, FontWeight, Role, TestSupportExt as _, div};
 
 pub fn server_problem(id: &'static str, problem: &ServerProblem, cx: &App) -> impl IntoElement {
+    let problem = (i18n::t(cx).server_problem)(problem);
     v_flex()
         .id(id)
         .role(Role::Alert)
@@ -23,6 +26,6 @@ pub fn server_problem(id: &'static str, problem: &ServerProblem, cx: &App) -> im
         .child(
             div()
                 .text_color(cx.theme().muted_foreground)
-                .child(problem.recovery.clone()),
+                .child(problem.recovery),
         )
 }
