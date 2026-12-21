@@ -31,7 +31,7 @@ Data folder contents: `identity/`, `devices.json`, `maps/`, `maps-build/` (stagi
 
 | Element | Behaviour |
 |---|---|
-| Icon | light or dark variant chosen from the Windows taskbar theme (`SystemUsesLightTheme`), not from the app theme |
+| Icon | the same `apps/desktop/assets/cabpilot.ico` embedded in the Windows executable; Windows selects the tray size |
 | Tooltip | the app name |
 | Left click, double click | open the window (the menu does not show on left click) |
 | Menu | "Open CabPilot"; a live, read-only game-status line; separator; "Quit" |

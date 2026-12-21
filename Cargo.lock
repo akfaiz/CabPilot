@@ -1067,7 +1067,6 @@ dependencies = [
  "gpui-kit",
  "map-build-core",
  "map-tiles",
- "png",
  "qrcode",
  "raw-window-handle",
  "rust-i18n",

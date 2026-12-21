@@ -68,6 +68,7 @@ impl fmt::Debug for Tray {
 impl Tray {
     /// Create the tray icon. Call on the main (message loop) thread.
     pub fn new(language: Language, game: Option<GameConnection>) -> Result<Self, TrayError> {
+        let icon = load_icon()?;
         let (sender, commands) = mpsc::channel();
 
         let menu = Menu::new();
@@ -110,7 +111,6 @@ impl Tray {
             }
         }));
 
-        let icon = build_icon().map_err(TrayError::Icon)?;
         let tray = TrayIconBuilder::new()
             .with_menu(Box::new(menu))
             .with_menu_on_left_click(false)
@@ -157,70 +157,28 @@ fn game_status_text(language: Language, game: Option<GameConnection>) -> SharedS
     }
 }
 
-/// The brand kit's tray marks: white for a dark taskbar, dark for a light one.
-const DARK_UI_ICON: &[u8] = include_bytes!("../../assets/tray/dark-ui-32.png");
-const LIGHT_UI_ICON: &[u8] = include_bytes!("../../assets/tray/light-ui-32.png");
-
-/// Whether the taskbar is light. The notification area follows the system theme, not the app theme.
-fn taskbar_is_light() -> bool {
-    #[cfg(windows)]
-    {
-        use windows_sys::Win32::System::Registry::{
-            HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW,
-        };
-        let key: Vec<u16> = "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize\0"
-            .encode_utf16()
-            .collect();
-        let value: Vec<u16> = "SystemUsesLightTheme\0".encode_utf16().collect();
-        let mut data: u32 = 0;
-        let mut size = size_of::<u32>() as u32;
-        // SAFETY: both names are NUL-terminated, and `data` and `size` describe a writable u32.
-        let status = unsafe {
-            RegGetValueW(
-                HKEY_CURRENT_USER,
-                key.as_ptr(),
-                value.as_ptr(),
-                RRF_RT_REG_DWORD,
-                std::ptr::null_mut(),
-                (&raw mut data).cast(),
-                &mut size,
-            )
-        };
-        status == 0 && data != 0
-    }
-    #[cfg(not(windows))]
-    {
-        false
-    }
+#[cfg(windows)]
+fn load_icon() -> Result<Icon, TrayError> {
+    // The application icon in assets/cabpilot.rc. Windows selects the tray size.
+    const APP_ICON_RESOURCE_ID: u16 = 1;
+    Icon::from_resource(APP_ICON_RESOURCE_ID, None)
+        .map_err(|error| TrayError::Icon(error.to_string()))
 }
 
-/// Decode the tray mark that is legible on the current taskbar.
-fn build_icon() -> Result<Icon, String> {
-    let bytes = if taskbar_is_light() {
-        LIGHT_UI_ICON
-    } else {
-        DARK_UI_ICON
-    };
-    let mut reader = png::Decoder::new(std::io::Cursor::new(bytes))
-        .read_info()
-        .map_err(|error| error.to_string())?;
-    let mut buffer = vec![0; reader.output_buffer_size().ok_or("image too large")?];
-    let info = reader
-        .next_frame(&mut buffer)
-        .map_err(|error| error.to_string())?;
-    if info.color_type != png::ColorType::Rgba || info.bit_depth != png::BitDepth::Eight {
-        return Err("the tray image must be 8-bit RGBA".to_owned());
-    }
-    buffer.truncate(info.buffer_size());
-    Icon::from_rgba(buffer, info.width, info.height).map_err(|error| error.to_string())
+#[cfg(not(windows))]
+fn load_icon() -> Result<Icon, TrayError> {
+    Err(TrayError::Icon(
+        "the tray icon is a Windows resource".into(),
+    ))
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     use super::*;
 
     #[test]
     fn icon_image_is_valid() {
-        assert!(build_icon().is_ok());
+        let icon = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/cabpilot.ico");
+        Icon::from_path(icon, None).expect("Windows can load the checked-in icon");
     }
 }

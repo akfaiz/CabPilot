@@ -30,8 +30,6 @@ gpui-kit = "=1.0.0"
 rust-i18n = "4.2"
 # Notification-area icon (MIT OR Apache-2.0). Validated on Windows only.
 tray-icon = "0.28"
-# Decodes the brand kit's tray PNGs (MIT OR Apache-2.0); already in the tree through GPUI.
-png = "0.18"
 
 [target.'cfg(windows)'.dependencies]
 # Named mutex and event for the single-instance guard; already in the tree via GPUI.
@@ -40,7 +38,6 @@ windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Security",
     "Win32_System_Com",
-    "Win32_System_Registry",
     "Win32_System_Threading",
     "Win32_UI_Shell",
 ] }
