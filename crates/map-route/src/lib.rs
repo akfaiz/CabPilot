@@ -14,6 +14,7 @@
 mod format;
 mod graph;
 mod guide;
+mod rings;
 mod router;
 
 pub use format::{FormatError, HEAD_BYTES, MAGIC, peek_source_map_id};

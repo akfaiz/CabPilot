@@ -36,6 +36,7 @@ Format (version 3, all little-endian, defined in `crates/map-route/src/format.rs
 | Road | A road item between its two nodes, and zero-length joints between items | Both ways, one way when the road's look has lanes on one side only |
 | Junction | Lane path through a prefab that is not a roundabout | From the prefab's navigation curves (below) |
 | Roundabout | Lane path through a roundabout prefab | Carries `exit`: the exit number it takes (1 is the first after the entry, 0 unknown) |
+| Ring | A piece of a roundabout built out of several junctions and road pieces (below) | Found by shape; a route names the exit |
 | Line | A ferry or train line | Both directions |
 | UTurn | The turn round where a road ends in nothing | 25 s |
 
@@ -49,6 +50,7 @@ Rules the builder applies:
 - **Ferry and train lines.** Each line of `def/ferry/connection` is an edge from where traffic arrives at one terminal to where it leaves the other, both directions, along the same curve the map draws (`route::ferry_curve`), at 20 m/s. A terminal reaches the road by the end of the pier it stands on when its berth is within 30 m of a pier prefab's line (`pier_end`); otherwise it joins the nearest road node within 250 m. Waiting time and fare are not in the cost.
 - **Places.** Each company depot and each city center is a named place (city token, company token) used to find a job's destination.
 - **Roundabout exits** (`number_exits`): the nodes of a roundabout are ordered by angle around their middle; the direction round is the direction its turns sweep, so left-hand traffic needs no special case (left-hand traffic itself is unverified). The first exit is the first node after the entry reached going round; a node nobody leaves by is not an exit; a turn that leaves where it entered is 0.
+- **Roundabouts of several items** (`GraphBuilder::mark_rings`): much of the map builds a roundabout from ordinary junctions and road pieces. A loop of one-way pieces through junctions (a road that is also driven the other way never counts) is one when it is 30 to 400 m round, turns the same way all along (a step may swerve 30 degrees back), has `4π·area/length²` of 0.85 or more (a square block is 0.79), no point nearer its middle than 0.6 of the farthest, and at least three arms.
 - **Edge shapes** are simplified to within 0.3 m (`SHAPE_TOLERANCE_M`).
 
 The build prints what it read and left out: counts of roads, one-way roads, prefabs with turns and without lanes, roads with a limit versus class speed, rail roads left out, roundabouts, ferry terminals and how they were joined, and an agreement count between inferred one-way roads and the prefab lanes at their ends.
@@ -66,7 +68,7 @@ To inspect a graph build, run `map-check route-components <graph.cabroute>`. The
 
 ## Routing
 
-`Router::route(from, to[])` is A* over vertices with the straight-line distance divided by 33.4 m/s (`FASTEST_MPS`) as the heuristic. It is admissible because no edge costs less per meter. The start edge counts only the part ahead of the truck; each target edge counts only the part before the destination point; a target ahead on the truck's own edge needs no search. The result is the polyline, its length, its time (the sum of edge costs, penalties included) and `stretches`: where the route runs through anything that is not plain road, in meters along it, with kind and roundabout exit.
+`Router::route(from, to[])` is A* over vertices with the straight-line distance divided by 33.4 m/s (`FASTEST_MPS`) as the heuristic. It is admissible because no edge costs less per meter. The start edge counts only the part ahead of the truck; each target edge counts only the part before the destination point; a target ahead on the truck's own edge needs no search. The result is the polyline, its length, its time (the sum of edge costs, penalties included) and `stretches`: where the route runs through anything that is not plain road, in meters along it, with kind and roundabout exit. A pass over a ring of several items is one roundabout stretch from the turn onto it to the turn off it; its exit is the number of places with a way off that the route passes, the one it takes included (0 when it ends on the ring).
 
 ## Destination
 

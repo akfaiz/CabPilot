@@ -388,6 +388,7 @@ fn write_route_graph(
         "  roundabouts: {} prefabs, {} of their turns have an exit number",
         stats.roundabouts, stats.roundabout_turns_numbered
     );
+    println!("  roundabouts of several items: {}", stats.rings);
     println!(
         "  one-way roads checked against the prefab lanes at their ends: {} of {} agree",
         stats.direction_agreed, stats.direction_checked

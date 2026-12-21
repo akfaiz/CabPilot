@@ -666,7 +666,7 @@ impl Navigator {
                 let kind = match s.kind {
                     EdgeKind::Road => return None,
                     EdgeKind::Junction => StretchKind::Junction,
-                    EdgeKind::Roundabout => StretchKind::Roundabout,
+                    EdgeKind::Roundabout | EdgeKind::Ring => StretchKind::Roundabout,
                     EdgeKind::Line => StretchKind::Line,
                     EdgeKind::UTurn => StretchKind::UTurn,
                 };

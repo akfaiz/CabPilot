@@ -182,6 +182,8 @@ pub fn maneuvers(points: &[[f32; 2]], stretches: &[Stretch]) -> usize {
         }
         match kind {
             EdgeKind::Roundabout | EdgeKind::UTurn | EdgeKind::Line => count += 1,
+            // A route gives a whole ring as one roundabout.
+            EdgeKind::Ring => {}
             EdgeKind::Junction => {
                 let before = bearing(
                     point_at(points, &along, (from - APPROACH_M).max(0.0)),
@@ -650,6 +652,7 @@ fn census(router: &Router, network: &Network, places: &[Place]) {
                     EdgeKind::Roundabout => "roundabout",
                     EdgeKind::Line => "ferry or train",
                     EdgeKind::UTurn => "turn round",
+                    EdgeKind::Ring => "roundabout piece",
                 };
                 *kinds.entry(kind).or_default() += 1;
             } else {

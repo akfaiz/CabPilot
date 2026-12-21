@@ -347,6 +347,135 @@ fn stops_round_trip_and_a_graph_from_before_them_has_none() {
     );
 }
 
+/// A point of a ring of radius `r`, `deg` degrees round it anticlockwise as the map draws it.
+fn round(r: f32, deg: f32) -> [f32; 2] {
+    let a = deg.to_radians();
+    [r * a.cos(), -r * a.sin()]
+}
+
+/// A roundabout of radius 20 m out of eight pieces, junctions and road in turn, with four arms: at 0, 90, 180 and
+/// 270 degrees a way off, and 45 degrees on from each a way on. The vertices are the ring's (0 to 7), then per arm
+/// the end of the way off and the start of the way on.
+fn ring_of_pieces(two_way: bool) -> GraphBuilder {
+    let mut b = GraphBuilder::new();
+    let ring: Vec<u32> = (0..8)
+        .map(|i| b.add_vertex(round(20.0, i as f32 * 45.0)))
+        .collect();
+    for i in 0..8 {
+        let at = i as f32 * 45.0;
+        let shape = vec![
+            round(20.0, at),
+            round(20.0, at + 22.5),
+            round(20.0, at + 45.0),
+        ];
+        let kind = if i % 2 == 0 {
+            EdgeKind::Junction
+        } else {
+            EdgeKind::Road
+        };
+        let (from, to) = (ring[i], ring[(i + 1) % 8]);
+        assert!(b.add_edge_of(kind, 0, from, to, shape.clone(), 10.0, 1.0));
+        if two_way {
+            let back = shape.into_iter().rev().collect();
+            assert!(b.add_edge_of(kind, 0, to, from, back, 10.0, 1.0));
+        }
+    }
+    for arm in 0..4 {
+        let at = arm as f32 * 90.0;
+        let (off, on) = (round(35.0, at + 10.0), round(35.0, at + 35.0));
+        let (off_v, on_v) = (b.add_vertex(off), b.add_vertex(on));
+        let (far_off, far_on) = (
+            b.add_vertex(round(100.0, at + 10.0)),
+            b.add_vertex(round(100.0, at + 35.0)),
+        );
+        let (leave, join) = (ring[arm * 2], ring[arm * 2 + 1]);
+        assert!(b.add_edge_of(
+            EdgeKind::Junction,
+            0,
+            leave,
+            off_v,
+            vec![round(20.0, at), off],
+            10.0,
+            1.0
+        ));
+        assert!(b.add_edge_of(
+            EdgeKind::Junction,
+            0,
+            on_v,
+            join,
+            vec![on, round(20.0, at + 45.0)],
+            10.0,
+            1.0
+        ));
+        assert!(b.add_edge(
+            off_v,
+            far_off,
+            vec![off, round(100.0, at + 10.0)],
+            10.0,
+            1.0
+        ));
+        assert!(b.add_edge(far_on, on_v, vec![round(100.0, at + 35.0), on], 10.0, 1.0));
+    }
+    b
+}
+
+#[test]
+fn a_roundabout_built_of_several_pieces_is_one_stretch_with_its_exit() {
+    let mut b = ring_of_pieces(false);
+    assert_eq!(b.mark_rings(), 1);
+    let graph = b.finish("map");
+    let bytes = graph.to_bytes();
+    assert_eq!(RouteGraph::from_bytes(&bytes), Ok(graph.clone()));
+    let router = Router::new(graph);
+    // On from the arm at 0 degrees; off at 90, 180 and 270 is exit 1, 2 and 3.
+    for (arm, exit) in [(90.0, 1), (180.0, 2), (270.0, 3)] {
+        let from = router
+            .snap(round(80.0, 35.0), SnapOptions::anywhere(5.0))
+            .unwrap();
+        let to = router.snap_all(round(80.0, arm + 10.0), 5.0, 1.0);
+        let route = router.route(from, &to).unwrap();
+        let [stretch] = route.stretches.as_slice() else {
+            panic!("one stretch, not {:?}", route.stretches);
+        };
+        assert_eq!(
+            (stretch.kind, stretch.exit),
+            (EdgeKind::Roundabout, exit),
+            "off at {arm}"
+        );
+        // From the turn onto the ring to the turn off it.
+        assert!(
+            stretch.from_m > 40.0 && stretch.to_m < route.length_m - 40.0,
+            "{stretch:?}"
+        );
+    }
+}
+
+#[test]
+fn a_ring_road_or_a_square_block_is_no_roundabout() {
+    assert_eq!(ring_of_pieces(true).mark_rings(), 0, "both ways round");
+
+    // A one-way block of four streets with a way off at each corner.
+    let mut b = GraphBuilder::new();
+    let corners = [[0.0, 0.0], [0.0, 50.0], [50.0, 50.0], [50.0, 0.0]];
+    let v: Vec<u32> = corners.iter().map(|&p| b.add_vertex(p)).collect();
+    for i in 0..4 {
+        let next = (i + 1) % 4;
+        assert!(b.add_edge_of(
+            EdgeKind::Junction,
+            0,
+            v[i],
+            v[next],
+            vec![corners[i], corners[next]],
+            10.0,
+            1.0
+        ));
+        let out = [corners[i][0] * 3.0 - 50.0, corners[i][1] * 3.0 - 50.0];
+        let end = b.add_vertex(out);
+        assert!(b.add_edge(v[i], end, vec![corners[i], out], 10.0, 1.0));
+    }
+    assert_eq!(b.mark_rings(), 0);
+}
+
 #[test]
 fn a_job_destination_is_found_by_company_and_city() {
     let mut b = GraphBuilder::new();

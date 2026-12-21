@@ -68,6 +68,8 @@ pub struct RouteStats {
     /// One-way roads checked against the lanes of the prefab at an end, and how many agreed.
     pub direction_checked: usize,
     pub direction_agreed: usize,
+    /// Roundabouts built out of several items, found by their shape.
+    pub rings: usize,
     /// Ferry and train lines that became edges, and terminals that are on the road network.
     pub ferry_lines: usize,
     pub ferry_terminals: usize,
@@ -742,6 +744,7 @@ pub fn build(
         }
     }
     stats.ferry_terminals = terminals.len();
+    stats.rings = graph.mark_rings();
     let mut lines: std::collections::BTreeSet<(u64, u64)> = std::collections::BTreeSet::new();
     for c in &library.ferry_connections {
         lines.insert((c.from, c.to));

@@ -326,23 +326,122 @@ impl Router {
             from_edge.length_m,
         ));
         points.push(g.vertex(from_edge.to));
-        // The point range of each edge that is not plain road.
-        let mut marks: Vec<(EdgeKind, u8, usize, usize)> = Vec::new();
+        // Every edge of the route, and the points it has in the line.
+        let mut edges = vec![from.edge];
+        let mut ranges = vec![(0, points.len() - 1)];
         for e in chain {
             let first = points.len();
             points.extend_from_slice(g.shape(e));
-            let edge = g.edge(e);
-            if edge.kind != EdgeKind::Road {
-                marks.push((edge.kind, edge.exit, first, points.len() - 1));
-            }
+            edges.push(e);
+            ranges.push((first, points.len() - 1));
         }
         let last = to[i];
+        let first = points.len();
         points.push(g.vertex(g.edge(last.edge).from));
         points.extend(slice_between(g.shape(last.edge), 0.0, last.offset_m));
         points.push(last.point);
-        Some(finish(points, total, &marks))
+        edges.push(last.edge);
+        ranges.push((first, points.len() - 1));
+        Some(finish(points, total, &self.marks(&edges, &ranges)))
+    }
+
+    /// The point range of each part of the route that is not plain road. The
+    /// edges on the way into a roundabout of several items, round it and out
+    /// of it are one part.
+    fn marks(&self, edges: &[u32], ranges: &[(usize, usize)]) -> Vec<(EdgeKind, u8, usize, usize)> {
+        let g = &self.graph;
+        let ring = |k: usize| g.edge(edges[k]).kind == EdgeKind::Ring;
+        // The turn that leads onto or off a ring, past any joint of no length.
+        // The truck's own edge and the destination's are left out.
+        let turn = |mut k: usize, step: isize| -> Option<usize> {
+            while k > 0 && k + 1 < edges.len() {
+                let edge = g.edge(edges[k]);
+                if edge.length_m >= 1.0 {
+                    return (edge.kind == EdgeKind::Junction && edge.length_m <= RING_TURN_MAX_M)
+                        .then_some(k);
+                }
+                k = k.checked_add_signed(step)?;
+            }
+            None
+        };
+
+        let mut marks = Vec::new();
+        let mut covered = 0;
+        let mut k = 0;
+        while k < edges.len() {
+            if !ring(k) {
+                k += 1;
+                continue;
+            }
+            let mut end = k;
+            while end + 1 < edges.len() && ring(end + 1) {
+                end += 1;
+            }
+            let lead_in = k.checked_sub(1).and_then(|b| turn(b, -1)).unwrap_or(k);
+            let lead_out = turn(end + 1, 1).unwrap_or(end);
+            let exit = if end + 1 < edges.len() {
+                self.exits_passed(&edges[k..=end])
+            } else {
+                0
+            };
+            marks.extend(self.plain_marks(edges, ranges, covered..lead_in));
+            marks.push((
+                EdgeKind::Roundabout,
+                exit,
+                ranges[lead_in].0,
+                ranges[lead_out].1,
+            ));
+            covered = lead_out + 1;
+            k = end + 1;
+        }
+        marks.extend(self.plain_marks(edges, ranges, covered..edges.len()));
+        marks
+    }
+
+    /// The marks of single edges. The truck's own edge and the destination's
+    /// are not marked.
+    fn plain_marks<'a>(
+        &'a self,
+        edges: &'a [u32],
+        ranges: &'a [(usize, usize)],
+        which: std::ops::Range<usize>,
+    ) -> impl Iterator<Item = (EdgeKind, u8, usize, usize)> + 'a {
+        which
+            .filter(|&k| k > 0 && k + 1 < edges.len())
+            .filter_map(|k| {
+                let edge = self.graph.edge(edges[k]);
+                (edge.kind != EdgeKind::Road).then_some((
+                    edge.kind,
+                    edge.exit,
+                    ranges[k].0,
+                    ranges[k].1,
+                ))
+            })
+    }
+
+    /// How many ways off a ring are passed going along `ring`, the one taken at
+    /// its end included.
+    fn exits_passed(&self, ring: &[u32]) -> u8 {
+        let g = &self.graph;
+        let mut count = 0_u8;
+        let mut last: Option<[f32; 2]> = None;
+        for &e in ring {
+            let v = g.edge(e).to;
+            let off = g.edges_from(v).any(|o| g.edge(o).kind != EdgeKind::Ring);
+            let at = g.vertex(v);
+            if off && last.is_none_or(|p| dist(p, at) > SAME_EXIT_M) {
+                count = count.saturating_add(1);
+                last = Some(at);
+            }
+        }
+        count
     }
 }
+
+/// A turn onto or off a ring is at most this long.
+const RING_TURN_MAX_M: f32 = 60.0;
+/// Ways off a ring closer than this are one exit.
+const SAME_EXIT_M: f32 = 5.0;
 
 /// The shape points strictly between `a` and `b` meters along it.
 fn slice_between(shape: &[[f32; 2]], a: f32, b: f32) -> Vec<[f32; 2]> {

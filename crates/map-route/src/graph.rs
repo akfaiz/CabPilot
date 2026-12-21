@@ -17,6 +17,10 @@ pub enum EdgeKind {
     Line,
     /// The turn round where a road ends in nothing.
     UTurn,
+    /// A piece of a roundabout that is built out of several items (see
+    /// [`GraphBuilder::mark_rings`]). A route names the exit it takes, counted
+    /// when it is searched, so `Edge::exit` is 0.
+    Ring,
 }
 
 impl EdgeKind {
@@ -27,6 +31,7 @@ impl EdgeKind {
             Self::Roundabout => 2,
             Self::Line => 3,
             Self::UTurn => 4,
+            Self::Ring => 5,
         }
     }
 
@@ -37,6 +42,7 @@ impl EdgeKind {
             2 => Self::Roundabout,
             3 => Self::Line,
             4 => Self::UTurn,
+            5 => Self::Ring,
             _ => return None,
         })
     }
@@ -222,7 +228,7 @@ pub fn polyline_length(points: &[[f32; 2]]) -> f32 {
 #[derive(Debug, Default)]
 pub struct GraphBuilder {
     vertices: Vec<[f32; 2]>,
-    edges: Vec<(Edge, Vec<[f32; 2]>)>,
+    pub(crate) edges: Vec<(Edge, Vec<[f32; 2]>)>,
     places: Vec<Place>,
     stops: Vec<Stop>,
 }
