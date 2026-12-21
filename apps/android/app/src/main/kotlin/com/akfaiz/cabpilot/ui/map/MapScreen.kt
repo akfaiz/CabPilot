@@ -18,20 +18,17 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import com.akfaiz.cabpilot.core.domain.GameKind
-import com.akfaiz.cabpilot.core.domain.ThemeMode
 import com.akfaiz.cabpilot.ui.components.CompassGlyph
 import com.akfaiz.cabpilot.ui.components.Readings
 import com.akfaiz.cabpilot.ui.components.TelemetryBar
-import com.akfaiz.cabpilot.ui.components.ThemeGlyph
 import com.akfaiz.cabpilot.ui.components.TurnCard
-import com.akfaiz.cabpilot.ui.theme.LocalDarkTheme
 import com.akfaiz.cabpilot.ui.theme.MapOverlayTheme
 import kotlin.math.roundToInt
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.akfaiz.cabpilot.core.domain.guidance.GuidanceSession
 import com.akfaiz.cabpilot.ui.components.VoiceGlyph
@@ -79,14 +76,17 @@ fun MapScreen(
     onSettings: () -> Unit,
     onSetDestination: (x: Double, z: Double) -> Unit,
     onClearDestination: () -> Unit,
-    onTheme: (ThemeMode) -> Unit,
 ) {
     val manifest = pkg.manifest
     var following by rememberSaveable { mutableStateOf(true) }
     var headingUp by rememberSaveable(headingUpByDefault) { mutableStateOf(headingUpByDefault) }
     var problem by remember { mutableStateOf<UiText?>(null) }
+    // Counts the compass presses that only turn the map back to north.
+    var northRequest by remember { mutableIntStateOf(0) }
     // The camera's bearing, for the compass. Only the compass reads it, while drawing.
     var bearing by remember { mutableFloatStateOf(0f) }
+    // A flat map turned by hand: the compass straightens it before it changes anything else.
+    val turnedByHand by remember { derivedStateOf { !following && !headingUp && !Display.isNorth(bearing) } }
 
     val fresh = live.isFresh
     val marker = manifest.liveMarker(live.snapshot, fresh)
@@ -108,11 +108,13 @@ fun MapScreen(
     val routeNotice = if (manifest.matchesMap(live.snapshot)) live.route?.status else null
 
     val vehicle = live.snapshot?.vehicle
+    val speedKmh = vehicle?.speedMps?.let { Display.speedKmh(it) }
+    val limitKmh = live.snapshot?.navigation?.speedLimitMps?.takeIf { it > 0f }?.let { Display.speedKmh(it) }
     val readings = Readings(
-        speed = vehicle?.speedMps?.let { Display.speedKmh(it).toString() } ?: "–",
-        speedLimit = live.snapshot?.navigation?.speedLimitMps?.takeIf { it > 0f }?.let { Display.speedKmh(it).toString() },
+        speed = speedKmh?.toString() ?: "–",
+        speedLimit = limitKmh?.toString(),
+        overLimit = Display.isOverLimit(speedKmh, limitKmh),
         gear = Display.gearLabel(vehicle?.gear).let { if ((vehicle?.gear ?: 0) > 0) "D$it" else it },
-        rpm = vehicle?.engineRpm?.let { "%,d".format(it.toInt()) } ?: "–",
         fuel = Display.fuelPercent(vehicle?.fuelLiters, vehicle?.fuelCapacityLiters)?.let { stringResource(R.string.fuel_percent, it) }
             ?: vehicle?.fuelLiters?.let { stringResource(R.string.fuel_liters, it.roundToInt()) } ?: "–",
         fuelRangeKm = vehicle?.fuelRangeKm?.takeIf { it > 0f }?.roundToInt(),
@@ -120,7 +122,6 @@ fun MapScreen(
         sleepMinutes = vehicle?.restStopMinutes,
         breakMinutes = vehicle?.mandatoryBreakMinutes,
     )
-    val dark = LocalDarkTheme.current
     val game = live.snapshot?.game?.takeIf { it != GameKind.UNKNOWN }?.wire?.uppercase()
     val status = if (game == null) statusWords else stringResource(R.string.map_status_line, game, statusWords)
 
@@ -131,6 +132,7 @@ fun MapScreen(
             following = following,
             onFollowingChange = { following = it },
             headingUp = headingUp,
+            northRequest = northRequest,
             onProblem = { problem = it },
             modifier = Modifier.fillMaxSize(),
             route = route,
@@ -203,16 +205,16 @@ fun MapScreen(
                                 OverlayButton(stringResource(R.string.map_action_recenter), { following = true }) { tint -> RecenterGlyph(tint) }
                             }
                             OverlayButton(
-                                description = stringResource(if (headingUp) R.string.map_action_north_up else R.string.map_action_heading_up),
-                                onClick = {
-                                    headingUp = !headingUp
-                                    if (marker != null) following = true
-                                },
+                                description = stringResource(
+                                    when {
+                                        headingUp || turnedByHand -> R.string.map_action_north_up
+                                        following -> R.string.map_action_heading_up
+                                        else -> R.string.map_action_tilt
+                                    },
+                                ),
+                                // Only the way the map is looked at. Going back to the truck is the Recenter button's.
+                                onClick = { if (turnedByHand) northRequest++ else headingUp = !headingUp },
                             ) { tint -> CompassGlyph({ bearing }, tint) }
-                            OverlayButton(
-                                description = stringResource(R.string.map_action_theme),
-                                onClick = { onTheme(if (dark) ThemeMode.LIGHT else ThemeMode.DARK) },
-                            ) { tint -> ThemeGlyph(dark, tint) }
                             Appear(visible = route != null) {
                                 OverlayButton(
                                     description = stringResource(if (voiceOn) R.string.nav_voice_off else R.string.nav_voice_on),
@@ -226,14 +228,6 @@ fun MapScreen(
                             Column(Modifier.align(Alignment.BottomEnd), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.End) { buttons() }
                         } else {
                             Row(Modifier.align(Alignment.BottomEnd), horizontalArrangement = Arrangement.spacedBy(8.dp)) { buttons() }
-                        }
-                        if (following && marker != null && maxHeight >= 240.dp) {
-                            Text(
-                                stringResource(R.string.map_following),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.align(Alignment.BottomStart).padding(start = 4.dp),
-                            )
                         }
                     }
 

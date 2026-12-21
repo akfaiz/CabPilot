@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.view.View
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import com.akfaiz.cabpilot.R
@@ -54,6 +55,7 @@ import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 import kotlin.coroutines.resume
+import kotlin.math.roundToInt
 
 private const val TRUCK_IMAGE = "truck-arrow"
 private const val TRUCK_SOURCE = "truck"
@@ -72,6 +74,20 @@ private const val LOOK_AHEAD = 0.28
 
 /** The camera glides to each new position of the truck instead of jumping, so the road ahead moves smoothly. */
 private const val FOLLOW_GLIDE_MS = 280
+
+/** How much of the screen is left clear around the whole package: more below, where the telemetry bar is. */
+private const val OVERVIEW_SIDE = 0.02
+private const val OVERVIEW_TOP = 0.05
+private const val OVERVIEW_BOTTOM = 0.18
+
+private fun packageBounds(pkg: VectorPackage): LatLngBounds {
+    val b = pkg.manifest.projection.lonLatBounds()
+    return LatLngBounds.Builder().include(LatLng(b.south, b.west)).include(LatLng(b.north, b.east)).build()
+}
+
+/** [far] up to zoom 8, growing to [near] from zoom 13 on. */
+private fun byZoom(far: Float, near: Float): Expression =
+    Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(8, far), Expression.stop(13, near))
 
 /** Drives a [MapView]'s lifecycle from a Compose lifecycle, never calling a step twice or out of order. */
 private class MapViewDriver(private val view: MapView) {
@@ -111,6 +127,8 @@ fun VectorMapView(
     following: Boolean,
     onFollowingChange: (Boolean) -> Unit,
     headingUp: Boolean,
+    /** Grows each time the map is asked to turn back to north, where it is and as close as it is. */
+    northRequest: Int,
     onProblem: (UiText) -> Unit,
     modifier: Modifier = Modifier,
     /** The CabPilot route to draw (already through the identity gate, `routeOnMap`), or null. */
@@ -193,6 +211,29 @@ fun VectorMapView(
         catch (e: Exception) { currentProblem(e.message?.let(UiText::Raw) ?: uiText(R.string.map_cannot_start)) }
     }
 
+    // Zoomed all the way out, the whole package fills the screen and no further: not a stamp in an empty page. The
+    // middle of the screen stays on the package too, so it cannot be dragged out of sight. Again on each new size.
+    DisposableEffect(map, mapView, pkg) {
+        val ready = map ?: return@DisposableEffect onDispose {}
+        val bounds = packageBounds(pkg)
+        ready.setLatLngBoundsForCameraTarget(bounds)
+        fun limit(width: Int, height: Int) {
+            if (width == 0 || height == 0) return
+            // The fit is asked for with the old limit out of the way, or the old one would answer.
+            ready.setMinZoomPreference(manifest.tiles.minZoom.toDouble())
+            val side = (width * OVERVIEW_SIDE).toInt()
+            val padding = intArrayOf(side, (height * OVERVIEW_TOP).toInt(), side, (height * OVERVIEW_BOTTOM).toInt())
+            val fit = ready.getCameraForLatLngBounds(bounds, padding, 0.0, 0.0) ?: return
+            ready.setMinZoomPreference(fit.zoom.coerceIn(manifest.tiles.minZoom.toDouble(), FOLLOW_ZOOM))
+        }
+        val listener = View.OnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+            if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) limit(right - left, bottom - top)
+        }
+        mapView.addOnLayoutChangeListener(listener)
+        limit(mapView.width, mapView.height)
+        onDispose { mapView.removeOnLayoutChangeListener(listener) }
+    }
+
     // The style, again whenever the light or dark theme changes. The truck layer lives in the style, so it is added each time.
     LaunchedEffect(map, pkg, dark) {
         val ready = map ?: return@LaunchedEffect
@@ -204,7 +245,7 @@ fun VectorMapView(
             routeSource = null
             destinationSource = null
             ready.setStyle(Style.Builder().fromJson(json)) { style ->
-                style.addImage(TRUCK_IMAGE, truckArrow(truckColor))
+                style.addImage(TRUCK_IMAGE, truckArrow(truckColor, context.resources.displayMetrics.density))
                 for ((name, bitmap) in logos) style.addImage(name, bitmap)
                 // The route and its destination go under the truck.
                 val line = GeoJsonSource(ROUTE_SOURCE, FeatureCollection.fromFeatures(emptyList()))
@@ -214,7 +255,7 @@ fun VectorMapView(
                 style.addLayer(
                     LineLayer(ROUTE_CASING_LAYER, ROUTE_SOURCE).withProperties(
                         PropertyFactory.lineColor(routeEdge),
-                        PropertyFactory.lineWidth(10f),
+                        PropertyFactory.lineWidth(byZoom(5f, 13f)),
                         PropertyFactory.lineCap("round"),
                         PropertyFactory.lineJoin("round"),
                     ),
@@ -222,17 +263,17 @@ fun VectorMapView(
                 style.addLayer(
                     LineLayer(ROUTE_LAYER, ROUTE_SOURCE).withProperties(
                         PropertyFactory.lineColor(routeColor),
-                        PropertyFactory.lineWidth(6f),
+                        PropertyFactory.lineWidth(byZoom(3f, 9f)),
                         PropertyFactory.lineCap("round"),
                         PropertyFactory.lineJoin("round"),
                     ),
                 )
                 style.addLayer(
                     CircleLayer(DESTINATION_LAYER, DESTINATION_SOURCE).withProperties(
-                        PropertyFactory.circleRadius(9f),
+                        PropertyFactory.circleRadius(byZoom(5f, 9f)),
                         PropertyFactory.circleColor(pinColor),
                         PropertyFactory.circleStrokeColor(routeEdge),
-                        PropertyFactory.circleStrokeWidth(4f),
+                        PropertyFactory.circleStrokeWidth(byZoom(2f, 4f)),
                     ),
                 )
                 val source = GeoJsonSource(TRUCK_SOURCE, FeatureCollection.fromFeatures(emptyList()))
@@ -240,6 +281,8 @@ fun VectorMapView(
                 style.addLayer(
                     SymbolLayer(TRUCK_LAYER, TRUCK_SOURCE).withProperties(
                         PropertyFactory.iconImage(TRUCK_IMAGE),
+                        // Smaller from afar, where a full-size arrow would cover a country.
+                        PropertyFactory.iconSize(byZoom(0.55f, 1f)),
                         PropertyFactory.iconRotate(Expression.get("bearing")),
                         PropertyFactory.iconRotationAlignment("map"),
                         PropertyFactory.iconAllowOverlap(true),
@@ -275,21 +318,28 @@ fun VectorMapView(
         val ready = map ?: return@LaunchedEffect
         if (styleVersion == 0 || placedCamera) return@LaunchedEffect
         if (marker == null) {
-            val b = manifest.projection.lonLatBounds()
-            ready.moveCamera(CameraUpdateFactory.newLatLngBounds(LatLngBounds.Builder().include(LatLng(b.south, b.west)).include(LatLng(b.north, b.east)).build(), 48))
+            ready.moveCamera(CameraUpdateFactory.newLatLngBounds(packageBounds(pkg), 48))
             placedCamera = true
         }
     }
 
-    // With no truck to follow, a press on the compass still answers: north goes back up, tilted or flat.
+    // While not following (or with no truck to follow), the compass changes only how the map is looked at: tilted,
+    // or flat with north up. Where it is and how close stay as the finger left them.
     var shownHeadingUp by remember(mapView) { mutableStateOf(headingUp) }
     LaunchedEffect(map, headingUp) {
         val ready = map ?: return@LaunchedEffect
         if (headingUp == shownHeadingUp) return@LaunchedEffect
         shownHeadingUp = headingUp
-        if (marker != null) return@LaunchedEffect
-        val level = CameraPosition.Builder(ready.cameraPosition).tilt(if (headingUp) FOLLOW_TILT else 0.0).bearing(0.0).build()
-        ready.animateCamera(CameraUpdateFactory.newCameraPosition(level), FOLLOW_GLIDE_MS)
+        if (following && marker != null) return@LaunchedEffect
+        val view = CameraPosition.Builder(ready.cameraPosition).tilt(if (headingUp) FOLLOW_TILT else 0.0)
+        if (!headingUp) view.bearing(0.0)
+        ready.animateCamera(CameraUpdateFactory.newCameraPosition(view.build()), FOLLOW_GLIDE_MS)
+    }
+    LaunchedEffect(map, northRequest) {
+        val ready = map ?: return@LaunchedEffect
+        if (northRequest == 0) return@LaunchedEffect
+        val north = CameraPosition.Builder(ready.cameraPosition).bearing(0.0).build()
+        ready.animateCamera(CameraUpdateFactory.newCameraPosition(north), FOLLOW_GLIDE_MS)
     }
 
     // The marker, and the camera while following.
@@ -322,18 +372,20 @@ fun VectorMapView(
 }
 
 /** A truck arrow pointing north (up); the symbol layer rotates it by the bearing. */
-private fun truckArrow(color: Int): Bitmap {
-    val size = 96
+private fun truckArrow(color: Int, density: Float): Bitmap {
+    // In dp, so it is as large on a dense screen as on any other: the arrow shows about 44 by 56 dp.
+    val size = (66 * density).roundToInt()
+    val unit = size / 96f
     val bitmap = createBitmap(size, size)
     val canvas = Canvas(bitmap)
     val path = Path().apply {
-        moveTo(size / 2f, 6f)
-        lineTo(size - 16f, size - 8f)
+        moveTo(size / 2f, 6 * unit)
+        lineTo(size - 16 * unit, size - 8 * unit)
         lineTo(size / 2f, size * 0.72f)
-        lineTo(16f, size - 8f)
+        lineTo(16 * unit, size - 8 * unit)
         close()
     }
     canvas.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color })
-    canvas.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = android.graphics.Color.WHITE; style = Paint.Style.STROKE; strokeWidth = 5f })
+    canvas.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = android.graphics.Color.WHITE; style = Paint.Style.STROKE; strokeWidth = 5 * unit })
     return bitmap
 }

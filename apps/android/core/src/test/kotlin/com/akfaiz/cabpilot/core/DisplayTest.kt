@@ -76,6 +76,32 @@ class DisplayTest {
 
 
     @Test
+    fun the_truck_is_over_the_limit_only_when_both_are_known_and_it_is_faster() {
+        assertEquals(false, Display.isOverLimit(80, 80))
+        assertTrue(Display.isOverLimit(81, 80))
+        assertEquals(false, Display.isOverLimit(81, null))
+        assertEquals(false, Display.isOverLimit(null, 80))
+    }
+
+    @Test
+    fun the_rest_shown_is_the_one_that_comes_first() {
+        assertTrue(Display.breakComesFirst(600, 120))
+        assertTrue(Display.breakComesFirst(null, 120))
+        assertEquals(false, Display.breakComesFirst(600, 600))
+        assertEquals(false, Display.breakComesFirst(120, 600))
+        assertEquals(false, Display.breakComesFirst(120, null))
+    }
+
+    @Test
+    fun north_is_up_within_a_degree_either_way_round() {
+        assertTrue(Display.isNorth(0f))
+        assertTrue(Display.isNorth(359.5f))
+        assertTrue(Display.isNorth(-0.5f))
+        assertEquals(false, Display.isNorth(2f))
+        assertEquals(false, Display.isNorth(180f))
+    }
+
+    @Test
     fun a_rest_is_due_within_the_last_hour_of_game_time() {
         assertEquals(false, Display.restIsDue(60))
         assertTrue(Display.restIsDue(59))

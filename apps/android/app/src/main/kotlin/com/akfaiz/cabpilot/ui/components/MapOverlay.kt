@@ -1,5 +1,6 @@
 package com.akfaiz.cabpilot.ui.components
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -20,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -34,16 +36,25 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import com.akfaiz.cabpilot.core.domain.guidance.Turn
-import kotlin.math.abs
+import com.akfaiz.cabpilot.core.presentation.Display
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.font.FontWeight
+import com.akfaiz.cabpilot.R
+import com.akfaiz.cabpilot.ui.theme.TabularNumbers
 
 /** The size of a floating button on the map: well above the 48 dp touch minimum, because this is read on a dash. */
-private val ButtonSize = 52.dp
+private val ButtonSize = 56.dp
+private val IconSize = 28.dp
+private val ManeuverSize = 56.dp
 
 /** The corners of everything that floats over the map. */
 val OverlayShape = RoundedCornerShape(12.dp)
@@ -125,18 +136,15 @@ fun NoticeBanner(words: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** A ring with a dot: "go back to the truck". */
+/** One Material icon (Apache 2.0) from the drawables, so every button's picture has the same size and weight. */
 @Composable
-fun RecenterGlyph(color: Color) {
-    Canvas(Modifier.size(26.dp)) {
-        val center = Offset(size.width / 2, size.height / 2)
-        drawCircle(color, radius = size.minDimension * 0.18f)
-        drawCircle(color, radius = size.minDimension * 0.4f, style = Stroke(width = 3.dp.toPx()))
-        for ((dx, dy) in listOf(0f to -1f, 0f to 1f, -1f to 0f, 1f to 0f)) {
-            drawLine(color, center + Offset(dx, dy) * size.minDimension * 0.4f, center + Offset(dx, dy) * size.minDimension * 0.5f, strokeWidth = 3.dp.toPx())
-        }
-    }
+private fun MapIcon(@DrawableRes id: Int, color: Color, size: Dp = IconSize) {
+    Icon(painterResource(id), contentDescription = null, tint = color, modifier = Modifier.size(size))
 }
+
+/** "Go back to the truck". */
+@Composable
+fun RecenterGlyph(color: Color) = MapIcon(R.drawable.ic_my_location, color)
 
 private val NorthRed = Color(0xFFD64541)
 
@@ -147,12 +155,12 @@ private val NorthRed = Color(0xFFD64541)
  */
 @Composable
 fun CompassGlyph(bearing: () -> Float, color: Color) {
-    Canvas(Modifier.size(28.dp)) {
+    Canvas(Modifier.size(32.dp)) {
         val w = size.width
         val h = size.height
         val turned = bearing()
         // How far the camera is from north-up, either way round.
-        if (abs((turned % 360f + 540f) % 360f - 180f) < 1f) {
+        if (Display.isNorth(turned)) {
             val arrow = Path().apply {
                 moveTo(w * 0.5f, 0f)
                 lineTo(w * 0.66f, h * 0.34f)
@@ -172,62 +180,37 @@ fun CompassGlyph(bearing: () -> Float, color: Color) {
         rotate(-turned) {
             val north = Path().apply {
                 moveTo(w * 0.5f, 0f)
-                lineTo(w * 0.7f, h * 0.5f)
-                lineTo(w * 0.3f, h * 0.5f)
+                lineTo(w * 0.74f, h * 0.5f)
+                lineTo(w * 0.26f, h * 0.5f)
                 close()
             }
             val south = Path().apply {
                 moveTo(w * 0.5f, h)
-                lineTo(w * 0.7f, h * 0.5f)
-                lineTo(w * 0.3f, h * 0.5f)
+                lineTo(w * 0.74f, h * 0.5f)
+                lineTo(w * 0.26f, h * 0.5f)
                 close()
             }
             drawPath(north, NorthRed)
-            drawPath(south, color.copy(alpha = 0.3f))
+            drawPath(south, color.copy(alpha = 0.45f))
         }
     }
 }
 
 /** A folded map: "open the map library". */
 @Composable
-fun MapsGlyph(color: Color) {
-    Canvas(Modifier.size(26.dp)) {
-        val w = size.width
-        val h = size.height
-        val sheet = Path().apply {
-            moveTo(w * 0.08f, h * 0.2f)
-            lineTo(w * 0.36f, h * 0.1f)
-            lineTo(w * 0.64f, h * 0.2f)
-            lineTo(w * 0.92f, h * 0.1f)
-            lineTo(w * 0.92f, h * 0.8f)
-            lineTo(w * 0.64f, h * 0.9f)
-            lineTo(w * 0.36f, h * 0.8f)
-            lineTo(w * 0.08f, h * 0.9f)
-            close()
-        }
-        drawPath(sheet, color, style = Stroke(width = 2.dp.toPx()))
-        drawLine(color, Offset(w * 0.36f, h * 0.1f), Offset(w * 0.36f, h * 0.8f), strokeWidth = 2.dp.toPx())
-        drawLine(color, Offset(w * 0.64f, h * 0.2f), Offset(w * 0.64f, h * 0.9f), strokeWidth = 2.dp.toPx())
-    }
-}
+fun MapsGlyph(color: Color) = MapIcon(R.drawable.ic_map, color)
 
 /** Three sliders: "settings". */
 @Composable
-fun SettingsGlyph(color: Color) {
-    Canvas(Modifier.size(26.dp)) {
-        val w = size.width
-        val h = size.height
-        val stroke = 2.5.dp.toPx()
-        for ((row, knob) in listOf(0.22f to 0.7f, 0.5f to 0.3f, 0.78f to 0.6f)) {
-            drawLine(color, Offset(w * 0.08f, h * row), Offset(w * 0.92f, h * row), strokeWidth = stroke)
-            drawCircle(color, radius = 3.8.dp.toPx(), center = Offset(w * knob, h * row))
-        }
-    }
-}
+fun SettingsGlyph(color: Color) = MapIcon(R.drawable.ic_tune, color)
 
 /** An arrow turned the way the next maneuver turns: up is straight on, right is a right turn. */
 @Composable
-fun ManeuverGlyph(turn: Turn?, color: Color) {
+fun ManeuverGlyph(turn: Turn?, exit: Int, color: Color) {
+    if (turn == Turn.ROUNDABOUT) {
+        RoundaboutGlyph(exit, color)
+        return
+    }
     val degrees = when (turn) {
         Turn.RIGHT -> 90f
         Turn.LEFT -> -90f
@@ -238,22 +221,9 @@ fun ManeuverGlyph(turn: Turn?, color: Color) {
         Turn.UTURN -> 180f
         Turn.ROUNDABOUT, null -> 0f
     }
-    Canvas(Modifier.size(40.dp)) {
+    Canvas(Modifier.size(ManeuverSize)) {
         val w = size.width
         val h = size.height
-        if (turn == Turn.ROUNDABOUT) {
-            // A ring with the way in underneath and an arrow out of the top.
-            drawCircle(color, radius = w * 0.26f, center = Offset(w * 0.5f, h * 0.42f), style = Stroke(w * 0.09f))
-            drawLine(color, Offset(w * 0.5f, h * 0.95f), Offset(w * 0.5f, h * 0.68f), strokeWidth = w * 0.09f)
-            val head = Path().apply {
-                moveTo(w * 0.5f, h * 0.04f)
-                lineTo(w * 0.68f, h * 0.24f)
-                lineTo(w * 0.32f, h * 0.24f)
-                close()
-            }
-            drawPath(head, color)
-            return@Canvas
-        }
         rotate(degrees) {
             val arrow = Path().apply {
                 moveTo(w * 0.5f, h * 0.08f)
@@ -270,60 +240,31 @@ fun ManeuverGlyph(turn: Turn?, color: Color) {
     }
 }
 
-/** A loudspeaker; crossed out when the voice is off. */
+/**
+ * A ring with the way in underneath and the number of the exit to take inside. The route does not say which way that
+ * exit points, so no arrow is drawn out of the ring. [exit] is 0 when the PC does not know it.
+ */
 @Composable
-fun VoiceGlyph(on: Boolean, color: Color) {
-    Canvas(Modifier.size(26.dp)) {
-        val w = size.width
-        val h = size.height
-        val body = Path().apply {
-            moveTo(w * 0.1f, h * 0.38f)
-            lineTo(w * 0.32f, h * 0.38f)
-            lineTo(w * 0.58f, h * 0.18f)
-            lineTo(w * 0.58f, h * 0.82f)
-            lineTo(w * 0.32f, h * 0.62f)
-            lineTo(w * 0.1f, h * 0.62f)
-            close()
+private fun RoundaboutGlyph(exit: Int, color: Color) {
+    Box(Modifier.size(ManeuverSize)) {
+        Canvas(Modifier.size(ManeuverSize)) {
+            val w = size.width
+            drawCircle(color, radius = w * 0.36f, center = Offset(w * 0.5f, w * 0.42f), style = Stroke(w * 0.09f))
+            drawLine(color, Offset(w * 0.5f, w * 0.98f), Offset(w * 0.5f, w * 0.78f), strokeWidth = w * 0.11f)
         }
-        drawPath(body, color)
-        if (on) {
-            drawArc(color, -40f, 80f, false, Offset(w * 0.5f, h * 0.3f), androidx.compose.ui.geometry.Size(w * 0.4f, h * 0.4f), style = Stroke(2.dp.toPx()))
-        } else {
-            drawLine(color, Offset(w * 0.68f, h * 0.35f), Offset(w * 0.92f, h * 0.65f), strokeWidth = 2.5.dp.toPx())
-            drawLine(color, Offset(w * 0.92f, h * 0.35f), Offset(w * 0.68f, h * 0.65f), strokeWidth = 2.5.dp.toPx())
+        if (exit > 0) {
+            // As tall as twice the ring's center, so the number sits in the ring. Sized in dp: it is part of the picture.
+            Box(Modifier.size(ManeuverSize, ManeuverSize * 0.84f).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
+                Text(exit.toString(), fontSize = with(LocalDensity.current) { 24.dp.toSp() }, fontWeight = FontWeight.Bold, color = color, style = TabularNumbers, maxLines = 1)
+            }
         }
     }
 }
+
+/** A loudspeaker; crossed out when the voice is off. */
+@Composable
+fun VoiceGlyph(on: Boolean, color: Color) = MapIcon(if (on) R.drawable.ic_volume_up else R.drawable.ic_volume_off, color)
 
 /** A cross: "clear". */
 @Composable
-fun CloseGlyph(color: Color) {
-    Canvas(Modifier.size(18.dp)) {
-        drawLine(color, Offset(0f, 0f), Offset(size.width, size.height), strokeWidth = 2.5.dp.toPx())
-        drawLine(color, Offset(size.width, 0f), Offset(0f, size.height), strokeWidth = 2.5.dp.toPx())
-    }
-}
-
-/** A crescent while the screen is light, a sun while it is dark: what a press changes to. */
-@Composable
-fun ThemeGlyph(dark: Boolean, color: Color) {
-    Canvas(Modifier.size(24.dp)) {
-        val w = size.width
-        val stroke = 2.dp.toPx()
-        if (dark) {
-            drawCircle(color, radius = w * 0.2f, style = Stroke(stroke))
-            for (i in 0 until 8) {
-                rotate(i * 45f) { drawLine(color, Offset(w * 0.5f, w * 0.04f), Offset(w * 0.5f, w * 0.16f), strokeWidth = stroke) }
-            }
-        } else {
-            val moon = Path().apply {
-                moveTo(w * 0.52f, w * 0.1f)
-                cubicTo(w * 0.24f, w * 0.14f, w * 0.06f, w * 0.38f, w * 0.12f, w * 0.62f)
-                cubicTo(w * 0.2f, w * 0.92f, w * 0.68f, w * 1.0f, w * 0.9f, w * 0.6f)
-                cubicTo(w * 0.62f, w * 0.72f, w * 0.34f, w * 0.44f, w * 0.52f, w * 0.1f)
-                close()
-            }
-            drawPath(moon, color, style = Stroke(stroke))
-        }
-    }
-}
+fun CloseGlyph(color: Color) = MapIcon(R.drawable.ic_close, color, 24.dp)

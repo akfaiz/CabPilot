@@ -205,7 +205,6 @@ fun AppRoot(
                     onSettings = toSettings,
                     onSetDestination = model::setDestination,
                     onClearDestination = model::clearDestination,
-                    onTheme = settingsModel::setTheme,
                 )
             }
         }

@@ -25,7 +25,7 @@ private fun statusWords(live: LiveState): Pair<Int, Color> = when (live.link) {
     LinkState.WAITING_TO_RETRY -> R.string.status_retrying to StatusColors.stale
     LinkState.CONNECTED -> when (live.freshness) {
         Freshness.LIVE -> when (live.snapshot?.gameStatus) {
-            GameStatus.PAUSED -> R.string.status_paused to StatusColors.live
+            GameStatus.PAUSED -> R.string.status_paused to StatusColors.stale
             else -> R.string.status_live to StatusColors.live
         }
         Freshness.STALE -> R.string.status_stale to StatusColors.stale

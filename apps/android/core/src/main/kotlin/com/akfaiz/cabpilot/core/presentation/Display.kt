@@ -1,5 +1,6 @@
 package com.akfaiz.cabpilot.core.presentation
 
+import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -16,6 +17,16 @@ object Display {
     }
 
     fun speedKmh(mps: Float): Int = (mps * 3.6f).roundToInt()
+
+    /** Whether a camera turned [bearingDegrees] has north at the top, give or take a degree. */
+    fun isNorth(bearingDegrees: Float): Boolean = abs((bearingDegrees % 360f + 540f) % 360f - 180f) < 1f
+
+    /** Whether the truck is faster than the road allows, both as shown in km/h; false when either is not known. */
+    fun isOverLimit(speedKmh: Int?, limitKmh: Int?): Boolean = speedKmh != null && limitKmh != null && speedKmh > limitKmh
+
+    /** Whether the mandatory break is the rest to show: it comes before the sleep, or the game tells no sleep time. */
+    fun breakComesFirst(sleepMinutes: Int?, breakMinutes: Int?): Boolean =
+        breakMinutes != null && (sleepMinutes == null || breakMinutes < sleepMinutes)
 
     /** How full the tank is, 0 to 100; null when either figure is missing or the tank size cannot be. */
     fun fuelPercent(liters: Float?, capacity: Float?): Int? {

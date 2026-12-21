@@ -197,8 +197,14 @@ pub fn build(
         },
     );
     roads.sort_by_key(|(_, secret, _)| *secret);
-    for (_, _, path) in roads {
-        frame.items.push(item(path, style.road, 1.0));
+    for (_, secret, path) in roads {
+        // White fill needs its casing to show: from afar, and for the dashed secret roads, the gray stays.
+        let fill = if secret || zoom < 11.0 {
+            style.road_far
+        } else {
+            style.road
+        };
+        frame.items.push(item(path, fill, 1.0));
     }
 
     frame.labels = labels(&placed, size, zoom, style);
@@ -476,7 +482,10 @@ mod tests {
             frame.items[0].color,
             color(style.prefab_color(AreaKind::Green), 1.0)
         );
-        assert_eq!(frame.items.last().unwrap().color, color(style.road, 1.0));
+        assert_eq!(
+            frame.items.last().unwrap().color,
+            color(style.road_far, 1.0)
+        );
         assert_eq!(frame.labels.len(), 2);
         // Larger places first.
         assert_eq!(frame.labels[0].text, "Köln");

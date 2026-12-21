@@ -64,13 +64,13 @@
     <!-- Pairing lost, and the units of the map's speed card -->
     <string name="repair_pair_again">Pair again</string>
     <string name="unit_kmh">km/h</string>
+    <string name="unit_over_limit">Over limit</string>
     <string name="unit_gear">Gear</string>
-    <string name="unit_rpm">RPM</string>
     <string name="unit_fuel">Fuel</string>
     <string name="fuel_liters">%1$d L</string>
     <string name="fuel_percent">%1$d%%</string>
     <string name="unit_fuel_low">Low fuel</string>
-    <string name="fuel_label_range">%1$s\n%2$s</string>
+    <string name="fuel_label_range">%1$s · %2$s</string>
     <string name="unit_sleep">Sleep in</string>
     <string name="unit_sleep_due">Sleep soon</string>
     <string name="unit_break">Break in</string>
@@ -79,10 +79,7 @@
     <string name="rest_now">Now</string>
     <string name="speed_limit_description">Speed limit %1$s</string>
     <string name="nav_eta">ETA</string>
-    <string name="nav_turn_line">%1$s · %2$s</string>
     <string name="map_status_line">%1$s · %2$s</string>
-    <string name="map_following">CabPilot · Following truck</string>
-    <string name="map_action_theme">Switch between light and dark</string>
 
     <!-- Maps -->
     <string name="maps_title">Maps</string>
@@ -129,6 +126,7 @@
     <string name="map_action_recenter">Center on truck</string>
     <string name="map_action_north_up">North up</string>
     <string name="map_action_heading_up">Heading up</string>
+    <string name="map_action_tilt">Tilt the map</string>
     <string name="map_action_maps">Maps</string>
     <string name="map_action_settings">Settings</string>
     <string name="nav_title_job">Job destination</string>
@@ -179,6 +177,7 @@
         <item quantity="other">In %1$d meters, %2$s</item>
     </plurals>
     <string name="map_speed_description">Speed %1$s kilometres per hour</string>
+    <string name="map_speed_over_description">Speed %1$s kilometres per hour, over the limit</string>
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>

@@ -3,17 +3,16 @@ package com.akfaiz.cabpilot.ui.components
 import android.text.format.DateFormat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -31,12 +30,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -58,7 +60,6 @@ data class Readings(
     /** Null when the game reports no limit. */
     val speedLimit: String?,
     val gear: String,
-    val rpm: String,
     /** The share of the tank that is full, or liters while the tank size is not known. */
     val fuel: String,
     /** How far the fuel goes, as the game estimates it; null when it does not say. */
@@ -69,21 +70,23 @@ data class Readings(
     val sleepMinutes: Int?,
     /** In-game minutes until the next mandatory break; null likewise. */
     val breakMinutes: Int?,
+    /** The truck is faster than the road allows. */
+    val overLimit: Boolean = false,
 ) {
-    /** How many of the two rest gauges there are. */
-    val restGauges: Int get() = listOfNotNull(sleepMinutes, breakMinutes).size
+    /** Only the rest that comes first is shown: 1 when the game tells either, else 0. */
+    val restGauges: Int get() = if (sleepMinutes == null && breakMinutes == null) 0 else 1
 }
 
 /** The narrowest bar laid out in one row, whatever it shows. */
 private val WideBar = 600.dp
 /** What the speed and its sign, each gauge and the arrival need side by side. */
-private val SpeedWidth = 180.dp
-private val GaugeWidth = 80.dp
-private val ArrivalWidth = 260.dp
+private val SpeedWidth = 220.dp
+private val GaugeWidth = 96.dp
+private val ArrivalWidth = 320.dp
 /** In one row a time left ("10h 59m") needs more room than the other values. */
 private const val RestShare = 1.3f
-/** Gear, engine speed and fuel. */
-private const val TRUCK_GAUGES = 3
+/** Gear and fuel. */
+private const val TRUCK_GAUGES = 2
 
 /** Where the route leads: its own label, or what kind of destination it is. */
 @Composable
@@ -102,19 +105,14 @@ fun TurnCard(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier) {
         shape = OverlayShape,
         color = MaterialTheme.colorScheme.surface,
         shadowElevation = 6.dp,
-        modifier = modifier.widthIn(min = 220.dp, max = 340.dp).semantics(mergeDescendants = true) {},
+        modifier = modifier.widthIn(min = 260.dp, max = 440.dp).semantics(mergeDescendants = true) {},
     ) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            ManeuverGlyph(turn.turn, MaterialTheme.colorScheme.onSurface)
+            ManeuverGlyph(turn.turn, turn.exit, MaterialTheme.colorScheme.onSurface)
             Column {
-                Text(distanceWords(turn.distanceToManeuverM.toFloat()), fontSize = 28.sp, fontWeight = FontWeight.Bold, style = TabularNumbers, maxLines = 1)
-                Text(
-                    stringResource(R.string.nav_turn_line, maneuverWords(turn.turn, turn.exit), placeWords(route)),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Text(distanceWords(turn.distanceToManeuverM.toFloat()), fontSize = 40.sp, lineHeight = 44.sp, fontWeight = FontWeight.Bold, style = TabularNumbers, maxLines = 1)
+                // Only what to do. Where the route ends is said with the arrival, not as if it were this exit's sign.
+                Text(maneuverWords(turn.turn, turn.exit), style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -138,35 +136,26 @@ fun TelemetryBar(
             val gauges = TRUCK_GAUGES + readings.restGauges
             val needed = SpeedWidth + GaugeWidth * gauges + if (route != null) ArrivalWidth else 0.dp
             if (maxWidth >= maxOf(WideBar, needed)) {
-                Row(Modifier.height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
-                    Speed(readings, Modifier.weight(1.4f).alpha(visibility))
+                // The large figures of all three parts stand on one line.
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Speed(readings, Modifier.weight(1.4f).alignByBaseline().alpha(visibility))
                     Divider()
-                    Row(Modifier.weight(0.75f * gauges).alpha(visibility)) {
+                    Row(Modifier.weight(0.75f * gauges).alignByBaseline().alpha(visibility)) {
                         TruckGauges(readings)
-                        RestGauges(readings, RestShare)
+                        RestGauge(readings, RestShare)
                     }
                     if (route != null) {
                         Divider()
-                        Arrival(route, onClear, Modifier.width(ArrivalWidth))
+                        Arrival(route, onClear, Modifier.width(ArrivalWidth).alignByBaseline())
                     }
                 }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(Modifier.alpha(visibility), verticalAlignment = Alignment.CenterVertically) {
-                        Speed(readings, Modifier.weight(1.7f))
-                        // Their own row, aligned at the top: the values stay level when one label is two lines.
-                        Row(Modifier.weight(TRUCK_GAUGES.toFloat())) { TruckGauges(readings) }
-                    }
-                    // The rest gauges do not fit beside those three: they go underneath, in the same columns.
-                    if (readings.restGauges > 0) {
-                        Row(Modifier.alpha(visibility)) {
-                            Spacer(Modifier.weight(1.7f))
-                            Row(Modifier.weight(TRUCK_GAUGES.toFloat())) {
-                                // The same share as above, to keep the columns.
-                                RestGauges(readings, 1f)
-                                repeat(TRUCK_GAUGES - readings.restGauges) { Spacer(Modifier.weight(1f)) }
-                            }
-                        }
+                    Speed(readings, Modifier.alpha(visibility))
+                    // Their own row, aligned at the top: the values stay level when one label is two lines.
+                    Row(Modifier.alpha(visibility)) {
+                        TruckGauges(readings)
+                        RestGauge(readings, RestShare)
                     }
                     if (route != null) {
                         HorizontalDivider()
@@ -180,18 +169,27 @@ fun TelemetryBar(
 
 @Composable
 private fun Divider() {
-    VerticalDivider(Modifier.fillMaxHeight().padding(horizontal = 16.dp))
+    VerticalDivider(Modifier.height(72.dp).padding(horizontal = 16.dp))
 }
 
-/** The speed, large, with the road's limit beside it as its sign. */
+/** The speed, large, with the road's limit beside it as its sign. Over the limit it turns red and says so. */
 @Composable
 private fun Speed(readings: Readings, modifier: Modifier) {
-    val unit = stringResource(R.string.unit_kmh)
-    val description = stringResource(R.string.map_speed_description, readings.speed)
+    val unit = stringResource(if (readings.overLimit) R.string.unit_over_limit else R.string.unit_kmh)
+    val description = stringResource(if (readings.overLimit) R.string.map_speed_over_description else R.string.map_speed_description, readings.speed)
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(Modifier.widthIn(min = 72.dp).semantics(mergeDescendants = true) { contentDescription = description }) {
-            Text(readings.speed, fontSize = 48.sp, lineHeight = 52.sp, fontWeight = FontWeight.Bold, style = TabularNumbers, maxLines = 1, softWrap = false)
-            Text(unit, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.widthIn(min = 124.dp).semantics(mergeDescendants = true) { contentDescription = description }) {
+            Text(
+                readings.speed,
+                fontSize = 64.sp,
+                lineHeight = 68.sp,
+                fontWeight = FontWeight.Bold,
+                style = TabularNumbers,
+                color = if (readings.overLimit) StatusColors.problem else Color.Unspecified,
+                maxLines = 1,
+                softWrap = false,
+            )
+            Text(unit, style = MaterialTheme.typography.titleMedium, color = if (readings.overLimit) StatusColors.problem else MaterialTheme.colorScheme.onSurfaceVariant)
         }
         readings.speedLimit?.let { LimitSign(it) }
     }
@@ -201,21 +199,23 @@ private fun Speed(readings: Readings, modifier: Modifier) {
 @Composable
 private fun LimitSign(limit: String) {
     val description = stringResource(R.string.speed_limit_description, limit)
-    Box(
-        Modifier.size(52.dp).background(Color.White, CircleShape).border(4.dp, Color(0xFFD64541), CircleShape)
-            .semantics(mergeDescendants = true) { contentDescription = description },
-        contentAlignment = Alignment.Center,
+    // The number is painted, not laid out as text, so the speed alone decides the line the bar's figures stand on.
+    val measurer = rememberTextMeasurer()
+    val style = TabularNumbers.copy(fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color(0xFF141414))
+    Canvas(
+        Modifier.size(64.dp).background(Color.White, CircleShape).border(5.dp, Color(0xFFD64541), CircleShape)
+            .semantics { contentDescription = description },
     ) {
-        Text(limit, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Color(0xFF141414), style = TabularNumbers, maxLines = 1)
+        val number = measurer.measure(limit, style, maxLines = 1)
+        drawText(number, topLeft = Offset((size.width - number.size.width) / 2f, (size.height - number.size.height) / 2f))
     }
 }
 
 @Composable
 private fun RowScope.TruckGauges(readings: Readings) {
     Gauge(readings.gear, stringResource(R.string.unit_gear))
-    Gauge(readings.rpm, stringResource(R.string.unit_rpm))
     val fuel = stringResource(if (readings.lowFuel) R.string.unit_fuel_low else R.string.unit_fuel)
-    val range = readings.fuelRangeKm?.let { stringResource(R.string.nav_distance_km, it.toString()) }
+    val range = readings.fuelRangeKm?.let { stringResource(R.string.nav_distance_km, "%,d".format(it)).replace(' ', '\u00A0') }
     Gauge(
         readings.fuel,
         if (range == null) fuel else stringResource(R.string.fuel_label_range, fuel, range),
@@ -224,11 +224,14 @@ private fun RowScope.TruckGauges(readings: Readings) {
     )
 }
 
-/** The time to sleep and to the next mandatory break, those the game tells. */
+/** The time to sleep or to the next mandatory break, whichever comes first, of those the game tells. */
 @Composable
-private fun RowScope.RestGauges(readings: Readings, share: Float) {
-    readings.sleepMinutes?.let { CountdownGauge(it, R.string.unit_sleep, R.string.unit_sleep_due, share) }
-    readings.breakMinutes?.let { CountdownGauge(it, R.string.unit_break, R.string.unit_break_due, share) }
+private fun RowScope.RestGauge(readings: Readings, share: Float) {
+    if (Display.breakComesFirst(readings.sleepMinutes, readings.breakMinutes)) {
+        readings.breakMinutes?.let { CountdownGauge(it, R.string.unit_break, R.string.unit_break_due, share) }
+    } else {
+        readings.sleepMinutes?.let { CountdownGauge(it, R.string.unit_sleep, R.string.unit_sleep_due, share) }
+    }
 }
 
 /** A time left, in game time. Within the last hour it turns red and its words say so. */
@@ -249,7 +252,8 @@ private fun RowScope.Gauge(value: String, label: String, alert: Boolean = false,
     Column(Modifier.weight(share).semantics(mergeDescendants = true) {}) {
         Text(
             value,
-            fontSize = 22.sp,
+            fontSize = 28.sp,
+            lineHeight = 34.sp,
             fontWeight = FontWeight.SemiBold,
             style = TabularNumbers,
             color = if (alert) StatusColors.problem else Color.Unspecified,
@@ -258,7 +262,7 @@ private fun RowScope.Gauge(value: String, label: String, alert: Boolean = false,
         )
         Text(
             label,
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.titleMedium,
             color = if (alert) StatusColors.problem else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 3,
         )
@@ -279,9 +283,15 @@ private fun Arrival(route: RouteOnMap, onClear: () -> Unit, modifier: Modifier) 
         progress?.arrived == true -> stringResource(R.string.nav_arrived)
         progress != null && progress.offRouteM > 40f -> stringResource(R.string.nav_off_route)
         distance != null && time != null -> stringResource(R.string.nav_summary, distanceWords(distance), durationWords(time))
-        else -> placeWords(route)
+        else -> null
     }
     val place = placeWords(route)
+    // The numbers first: a long place name is what gets cut off.
+    val summary = when {
+        line == null -> place
+        progress?.arrived == true || (progress != null && progress.offRouteM > 40f) -> line
+        else -> stringResource(R.string.nav_summary, line, place)
+    }
     val description = if (distance != null && time != null) {
         stringResource(R.string.nav_summary_description, place, distanceWords(distance), durationWords(time))
     } else {
@@ -290,16 +300,16 @@ private fun Arrival(route: RouteOnMap, onClear: () -> Unit, modifier: Modifier) 
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).semantics(mergeDescendants = true) { contentDescription = description }) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(arrives ?: "–", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, style = TabularNumbers, maxLines = 1, modifier = Modifier.alignByBaseline())
+                Text(arrives ?: "–", fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.SemiBold, style = TabularNumbers, maxLines = 1, modifier = Modifier.alignByBaseline())
                 Text(
                     stringResource(if (progress == null) R.string.nav_planned else R.string.nav_eta),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     modifier = Modifier.alignByBaseline(),
                 )
             }
-            Text(line, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(summary, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         if (route.source == DestinationSource.USER) {
             Box(Modifier.width(8.dp))

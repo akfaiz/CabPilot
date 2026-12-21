@@ -19,6 +19,8 @@ pub struct MapStyle {
     pub road_hidden: u32,
     pub road_casing: u32,
     pub road: u32,
+    /// Roads seen from afar, where they have no casing to stand out by.
+    pub road_far: u32,
     /// The ground by height: (meters, color).
     contours: [(f32, u32); 7],
     pub place_text: u32,
@@ -28,14 +30,15 @@ pub struct MapStyle {
 }
 
 pub const LIGHT: MapStyle = MapStyle {
-    background: 0xe9f1f6,
+    background: 0xe8edf0,
     coast: 0x7f9fb6,
     prefab: [0xdbe6ee, 0xcddce7, 0xd2e6dd, 0xe0eaf1],
     building: 0xd3dfe8,
     route: 0x6f9ab5,
-    road_hidden: 0xcad7e0,
-    road_casing: 0x566e82,
-    road: 0x7f97a8,
+    road_hidden: 0xc8d1d8,
+    road_casing: 0x90a2ae,
+    road: 0xffffff,
+    road_far: 0x7f97a8,
     contours: [
         (-75.0, 0x5fb36a),
         (0.0, 0x77c571),
@@ -47,7 +50,7 @@ pub const LIGHT: MapStyle = MapStyle {
     ],
     place_text: 0x1b2a37,
     country_text: 0x5f7a8e,
-    halo: 0xe9f1f6,
+    halo: 0xe8edf0,
 };
 
 pub const DARK: MapStyle = MapStyle {
@@ -57,8 +60,9 @@ pub const DARK: MapStyle = MapStyle {
     building: 0x1b3248,
     route: 0x4f86a8,
     road_hidden: 0x27394a,
-    road_casing: 0x41576a,
-    road: 0x7790a5,
+    road_casing: 0x5c768e,
+    road: 0x3a5066,
+    road_far: 0x7790a5,
     contours: [
         (-75.0, 0x12332e),
         (0.0, 0x17402f),
@@ -215,7 +219,7 @@ pub fn road_min_zoom(kind: RoadKind) -> f32 {
 pub fn casing_width(kind: RoadKind, zoom: f32) -> Option<f32> {
     (zoom >= 11.0 && kind != RoadKind::Hidden).then(|| {
         interpolate(
-            &[(11.0, 0.4), (14.0, 0.8), (16.0, 1.2), (18.0, 1.6)],
+            &[(11.0, 0.8), (14.0, 1.2), (16.0, 1.6), (18.0, 2.0)],
             zoom,
             1.0,
         )

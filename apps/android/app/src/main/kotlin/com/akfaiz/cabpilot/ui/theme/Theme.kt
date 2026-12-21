@@ -91,28 +91,27 @@ object StatusColors {
 }
 
 /**
- * The colors of what floats over the map: neutral ink on white (or the reverse), so the controls read the same
- * over any part of the map and do not compete with the route. The map keeps its own colors.
+ * The colors of what floats over the map. Light: neutral ink on white, so the cards do not compete with the route.
+ * Dark: the brand's navy, as the rest of the app, so they belong to the navy map under them.
  */
 @Composable
 fun MapOverlayTheme(content: @Composable () -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    val dark = LocalDarkTheme.current
-    val ink = if (dark) Color(0xFFF4F4F4) else Color(0xFF1C1C1C)
-    val paper = if (dark) Color(0xFF1C1C1E) else Color.White
-    MaterialTheme(
-        colorScheme = scheme.copy(
+    val overlay = if (LocalDarkTheme.current) {
+        scheme.copy(primary = scheme.onSurface, onPrimary = scheme.surface)
+    } else {
+        val ink = Color(0xFF1C1C1C)
+        scheme.copy(
             primary = ink,
-            onPrimary = paper,
-            surface = paper,
+            onPrimary = Color.White,
+            surface = Color.White,
             onSurface = ink,
-            surfaceVariant = if (dark) Color(0xFF2A2A2D) else Color(0xFFF1F1F1),
-            onSurfaceVariant = if (dark) Color(0xFFA6A6AA) else Color(0xFF6E6E6E),
-            outlineVariant = if (dark) Color(0xFF3A3A3E) else Color(0xFFE4E4E4),
-        ),
-        typography = MaterialTheme.typography,
-        content = content,
-    )
+            surfaceVariant = Color(0xFFF1F1F1),
+            onSurfaceVariant = Color(0xFF5E5E5E),
+            outlineVariant = Color(0xFFE4E4E4),
+        )
+    }
+    MaterialTheme(colorScheme = overlay, typography = MaterialTheme.typography, content = content)
 }
 
 @Composable

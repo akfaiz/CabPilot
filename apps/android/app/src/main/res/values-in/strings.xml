@@ -50,13 +50,13 @@
     <string name="status_waiting_game">Menunggu game dimulai</string>
     <string name="repair_pair_again">Pasangkan lagi</string>
     <string name="unit_kmh">km/jam</string>
+    <string name="unit_over_limit">Melebihi batas</string>
     <string name="unit_gear">Gigi</string>
-    <string name="unit_rpm">RPM</string>
     <string name="unit_fuel">BBM</string>
     <string name="fuel_liters">%1$d L</string>
     <string name="fuel_percent">%1$d%%</string>
     <string name="unit_fuel_low">BBM menipis</string>
-    <string name="fuel_label_range">%1$s\n%2$s</string>
+    <string name="fuel_label_range">%1$s · %2$s</string>
     <string name="unit_sleep">Tidur</string>
     <string name="unit_sleep_due">Segera tidur</string>
     <string name="unit_break">Istirahat</string>
@@ -65,10 +65,7 @@
     <string name="rest_now">Kini</string>
     <string name="speed_limit_description">Batas kecepatan %1$s</string>
     <string name="nav_eta">Tiba</string>
-    <string name="nav_turn_line">%1$s · %2$s</string>
     <string name="map_status_line">%1$s · %2$s</string>
-    <string name="map_following">CabPilot · Mengikuti truk</string>
-    <string name="map_action_theme">Ganti terang atau gelap</string>
     <string name="maps_title">Peta</string>
     <string name="maps_link_line">%1$s · %2$s</string>
     <string name="maps_refresh">Segarkan</string>
@@ -111,6 +108,7 @@
     <string name="map_action_recenter">Pusatkan ke truk</string>
     <string name="map_action_north_up">Utara di atas</string>
     <string name="map_action_heading_up">Arah di atas</string>
+    <string name="map_action_tilt">Miringkan peta</string>
     <string name="map_action_maps">Peta</string>
     <string name="map_action_settings">Pengaturan</string>
     <string name="nav_title_job">Tujuan pekerjaan</string>
@@ -159,6 +157,7 @@
         <item quantity="other">Dalam %1$d meter, %2$s</item>
     </plurals>
     <string name="map_speed_description">Kecepatan %1$s kilometer per jam</string>
+    <string name="map_speed_over_description">Kecepatan %1$s kilometer per jam, melebihi batas</string>
     <string name="settings_title">Pengaturan</string>
     <string name="settings_appearance">Tampilan</string>
     <string name="settings_theme">Tema</string>
