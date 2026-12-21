@@ -9,7 +9,6 @@ fn plural(count: u64, one: &str, many: &str) -> String {
 pub static TEXT: Catalog = Catalog {
     // The app, the sidebar and the tray
     app_name: "CabPilot Companion",
-    app_tagline: "Set up the game plugin, build a map and pair your tablet.",
     nav_overview: "Overview",
     nav_maps: "Maps",
     nav_devices: "Devices",
@@ -17,9 +16,13 @@ pub static TEXT: Catalog = Catalog {
     nav_quit: "Quit",
     tray_open: "Open CabPilot",
     tray_game_status: "Game: not connected",
+    tray_game_connected: "Game: connected",
+    tray_game_stale: "Game: connection stale",
+    tray_game_unavailable: "Game status unavailable",
     tray_quit: "Quit",
     data_folder_missing: "CabPilot couldn’t find a folder for its data.",
     data_folder_missing_recovery: "Sign in with a normal Windows account, then restart CabPilot.",
+    data_folder_location: |path| format!("Data folder: {path}"),
 
     // Time
     just_now: "just now",
@@ -35,7 +38,7 @@ pub static TEXT: Catalog = Catalog {
     // Overview: the game
     game_not_connected: "Game not connected",
     game_not_connected_detail: "Start Euro Truck Simulator 2 and load your profile.",
-    game_not_connected_install_detail: "Install the game plugin below, then start Euro Truck Simulator 2.",
+    game_not_connected_install_detail: "Install or update the game plugin, then start Euro Truck Simulator 2.",
     game_stale: "Game connection is stale",
     game_stale_detail: "The game stopped sending data. Check that Euro Truck Simulator 2 is still running.",
     game_connected: "Game connected",
@@ -44,7 +47,6 @@ pub static TEXT: Catalog = Catalog {
     server_stopped: "Not ready for devices",
     server_starting: "Getting ready for devices…",
     server_running: "Ready for devices",
-    server_not_running: |what| format!("Not ready for devices. {what}"),
     map_identified: "Game map recognized",
 
     // Overview: the setup steps
@@ -52,9 +54,12 @@ pub static TEXT: Catalog = Catalog {
     setup_progress: |done, total| format!("{done} of {total} done"),
     setup_map_none: "No map ready yet",
     setup_map_none_detail: "Build a map from your game and mods so your tablet can show where you are.",
-    setup_maps_ready: |n| plural(n as u64, "map", "maps") + " ready",
     setup_map_ready_detail: "On the tablet, open Maps and download it.",
     setup_map_action: "Go to Maps",
+    setup_map_choose: "Check your profile’s map",
+    setup_map_choose_detail: "CabPilot hasn’t identified your game profile. Choose the profile you drive with to check its map.",
+    setup_map_missing_for: |name| format!("No map ready for {name}"),
+    setup_map_outdated_for: |name| format!("Map for {name} needs rebuilding"),
     setup_device_none: "No device paired yet",
     setup_device_none_detail: "Pair your tablet or phone to see the map and your truck’s data on it.",
     setup_devices_paired: |n| plural(n as u64, "device", "devices") + " paired",
@@ -63,9 +68,9 @@ pub static TEXT: Catalog = Catalog {
     // Overview: the plugin
     plugin_card_title: "Game plugin",
     plugin_unknown: "Can’t check the plugin yet",
-    plugin_unknown_detail: "Start Euro Truck Simulator 2 once so CabPilot can find the game.",
+    plugin_unknown_detail: "Start Euro Truck Simulator 2 once. If it uses a custom game log location, choose the log in Settings.",
     plugin_game_not_found: "Can’t find the game folder",
-    plugin_game_not_found_detail: "Start Euro Truck Simulator 2 once, then close it, so CabPilot can find where it is installed.",
+    plugin_game_not_found_detail: "Start Euro Truck Simulator 2 once, then close it. If CabPilot still can’t find it, choose the game log in Settings.",
     plugin_bundle_missing: "The plugin file is missing",
     plugin_bundle_missing_detail: "cabpilot_telemetry.dll must be in the same folder as this app. Reinstall CabPilot.",
     plugin_not_installed: "Plugin not installed yet",
@@ -137,7 +142,8 @@ pub static TEXT: Catalog = Catalog {
     preview_failed: |why| format!("The map could not be opened: {why}"),
 
     profile_heading: "Game profile",
-    profiles_none: "No game profile found. Start Euro Truck Simulator 2 once and create a profile, then come back here.",
+    profiles_none: "No game profile found. Open Euro Truck Simulator 2 and load or create a profile.",
+    game_log_help: "If your profile already exists in a custom game folder, choose the game log in Settings.",
     profile_active: "In the game now",
     profile_map_current: "Map is up to date",
     profile_map_outdated: "Map is out of date: your mods or game files changed",
@@ -206,7 +212,7 @@ pub static TEXT: Catalog = Catalog {
 
     // Settings
     settings_title: "Settings",
-    settings_subtitle: "Choose how CabPilot looks on this PC.",
+    settings_subtitle: "Manage CabPilot on this PC.",
     appearance_heading: "Appearance",
     theme_label: "Theme",
     theme_note: "System follows the Windows light or dark setting.",
@@ -217,4 +223,12 @@ pub static TEXT: Catalog = Catalog {
     about_heading: "About",
     version_line: |version| format!("CabPilot Companion {version}"),
     settings_save_failed: "Your settings couldn’t be saved. They apply until you close the app.",
+    game_log_heading: "Euro Truck Simulator 2 game log",
+    game_log_automatic: "Automatic: look in the Windows Documents folder.",
+    game_log_restart: "After changing the log, quit CabPilot and reopen it.",
+    game_log_choose: "Choose game log",
+    game_log_reset: "Use automatic location",
+    game_log_invalid: "Choose the game.log.txt file from your Euro Truck Simulator 2 user folder.",
+    game_log_picker_failed: "The file picker couldn’t open. Try again.",
+    game_log_save_failed: "CabPilot couldn’t save the game log location. The previous setting is still in use.",
 };

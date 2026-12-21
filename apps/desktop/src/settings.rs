@@ -38,10 +38,11 @@ impl ThemePreference {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Settings {
     pub theme: ThemePreference,
     pub language: Language,
+    pub game_log: Option<PathBuf>,
 }
 
 impl Settings {
@@ -65,22 +66,38 @@ impl Settings {
                     }
                 }
                 "language" => settings.language = Language::from_key(value.trim()),
+                "game_log" => {
+                    let path = PathBuf::from(value.trim());
+                    settings.game_log = path.is_absolute().then_some(path);
+                }
                 _ => {}
             }
         }
         settings
     }
 
-    pub fn render(self) -> String {
-        format!(
+    pub fn render(&self) -> String {
+        let mut text = format!(
             "theme={}\nlanguage={}\n",
             self.theme.key(),
             self.language.key()
-        )
+        );
+        if let Some(path) = &self.game_log {
+            text.push_str(&format!("game_log={}\n", path.display()));
+        }
+        text
     }
 
     /// Write the settings to `dir`. The file is replaced in one step, so a crash never leaves half a file.
-    pub fn save(self, dir: &Path) -> io::Result<()> {
+    pub fn save(&self, dir: &Path) -> io::Result<()> {
+        if self.game_log.as_ref().is_some_and(|path| {
+            !path.is_absolute() || path.to_str().is_none_or(|path| path.contains(['\r', '\n']))
+        }) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "unsupported game log path",
+            ));
+        }
         std::fs::create_dir_all(dir)?;
         let target = dir.join(FILE_NAME);
         let temporary = dir.join(format!("{FILE_NAME}.tmp"));
@@ -99,12 +116,18 @@ impl gpui_kit::Global for SettingsDir {}
 
 /// The settings in force, from the composition root or the defaults.
 pub fn current(cx: &gpui_kit::App) -> Settings {
-    cx.try_global::<Settings>().copied().unwrap_or_default()
+    cx.try_global::<Settings>().cloned().unwrap_or_default()
 }
 
 /// Make `settings` the ones in force and write them to disk if there is a folder for them.
 pub fn change(settings: Settings, cx: &mut gpui_kit::App) -> io::Result<()> {
+    let saved = store(&settings, cx);
     cx.set_global(settings);
+    saved
+}
+
+/// Save a change without publishing it to the window until the write succeeds.
+pub fn store(settings: &Settings, cx: &gpui_kit::App) -> io::Result<()> {
     match cx.try_global::<SettingsDir>() {
         Some(dir) => settings.save(&dir.0),
         None => Ok(()),
@@ -131,6 +154,7 @@ mod tests {
             let settings = Settings {
                 theme,
                 language: Language::English,
+                ..Settings::default()
             };
             assert_eq!(Settings::parse(&settings.render()), settings);
         }
@@ -144,6 +168,7 @@ mod tests {
         let settings = Settings {
             theme: ThemePreference::Light,
             language: Language::English,
+            game_log: Some(dir.join("Custom ETS2").join("game.log.txt")),
         };
         settings.save(&dir).unwrap();
         assert_eq!(Settings::load(&dir), settings);

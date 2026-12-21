@@ -305,13 +305,19 @@ fn the_status_follows_the_game_connection() {
     let dir = TempDir::new("game");
     let service = CompanionService::start(config(&dir)).unwrap();
     assert_eq!(service.status().game, GameConnection::Disconnected);
+    assert_eq!(
+        service.game_connection(),
+        Some(GameConnection::Disconnected)
+    );
     let mut snapshot = (*service.hub().current()).clone();
     snapshot.game_status = GameStatus::Driving;
     service.hub().publish(snapshot.clone());
     assert_eq!(service.status().game, GameConnection::Connected);
+    assert_eq!(service.game_connection(), Some(GameConnection::Connected));
     snapshot.game_status = GameStatus::Stale;
     service.hub().publish(snapshot);
     assert_eq!(service.status().game, GameConnection::Stale);
+    assert_eq!(service.game_connection(), Some(GameConnection::Stale));
 }
 
 #[test]

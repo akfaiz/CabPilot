@@ -90,8 +90,8 @@ macro_rules! catalog {
 catalog! {
     plain: [
         // The app, the sidebar and the tray
-        app_name, app_tagline, nav_overview, nav_maps, nav_devices, nav_settings, nav_quit,
-        tray_open, tray_game_status, tray_quit,
+        app_name, nav_overview, nav_maps, nav_devices, nav_settings, nav_quit,
+        tray_open, tray_game_status, tray_game_connected, tray_game_stale, tray_game_unavailable, tray_quit,
         data_folder_missing, data_folder_missing_recovery,
         // Time
         just_now, not_seen_yet,
@@ -102,6 +102,7 @@ catalog! {
         // Overview: the setup steps
         setup_heading,
         setup_map_none, setup_map_none_detail, setup_map_ready_detail, setup_map_action,
+        setup_map_choose, setup_map_choose_detail,
         setup_device_none, setup_device_none_detail, setup_device_ready_detail,
         map_identified,
         // Overview: the plugin
@@ -121,7 +122,7 @@ catalog! {
         preview, preview_close, preview_zoom_in, preview_zoom_out, preview_fit, preview_loading,
         preview_label, preview_hint, preview_empty, map_gone,
         // Maps: the profile a map is built for
-        profile_heading, profiles_none, profile_active,
+        profile_heading, profiles_none, profile_active, game_log_help,
         profile_map_current, profile_map_outdated, profile_map_none,
         // Devices
         devices_title, add_device_button, discovery_unavailable_label, no_devices,
@@ -138,13 +139,15 @@ catalog! {
         // Settings
         settings_title, settings_subtitle, appearance_heading, theme_label, theme_note,
         theme_system, theme_light, theme_dark, language_label, about_heading,
-        settings_save_failed,
+        settings_save_failed, game_log_heading, game_log_automatic, game_log_restart,
+        game_log_choose, game_log_reset, game_log_invalid, game_log_picker_failed, game_log_save_failed,
     ],
     formatted: [
-        server_not_running: fn(&str) -> String,
+        data_folder_location: fn(&str) -> String,
         devices_connected: fn(u32) -> String,
         setup_progress: fn(usize, usize) -> String,
-        setup_maps_ready: fn(usize) -> String,
+        setup_map_missing_for: fn(&str) -> String,
+        setup_map_outdated_for: fn(&str) -> String,
         setup_devices_paired: fn(usize) -> String,
         map_progress: fn(u8) -> String,
         minutes_ago: fn(u64) -> String,

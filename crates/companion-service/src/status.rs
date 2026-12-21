@@ -180,6 +180,8 @@ pub(crate) type IdentityProblemSlot = std::sync::Arc<std::sync::Mutex<Option<Map
 pub struct AdminStatus {
     pub game: GameConnection,
     pub server: ServerState,
+    /// The service itself could not start. Its game, map and device data are unavailable.
+    pub startup_problem: Option<ServerProblem>,
     pub discovery: DiscoveryState,
     pub devices: Vec<DeviceEntry>,
     /// Devices that currently have a live telemetry screen open.

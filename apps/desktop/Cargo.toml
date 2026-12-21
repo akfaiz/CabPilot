@@ -37,8 +37,10 @@ windows-sys = { version = "0.61", features = [
     "Win32_Graphics_Dwm",
     "Win32_Foundation",
     "Win32_Security",
+    "Win32_System_Com",
     "Win32_System_Registry",
     "Win32_System_Threading",
+    "Win32_UI_Shell",
 ] }
 
 # The window's handle, to tell Windows its title bar should be dark (ui/title_bar.rs). Already in the tree through GPUI.

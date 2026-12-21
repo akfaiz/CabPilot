@@ -24,7 +24,7 @@ use cabpilot_desktop::settings::{self, Settings, SettingsDir};
 use cabpilot_desktop::shell::Shell;
 use cabpilot_desktop::ui::{theme, title_bar};
 use companion_service::{
-    AdminApi, CompanionService, ServerProblem, ServiceConfig, UnavailableService, paths,
+    AdminApi, CompanionService, ServerProblem, ServiceConfig, StartError, UnavailableService, paths,
 };
 use gpui_kit::{
     App, AppContext as _, Bounds, QuitMode, TaskExt as _, TitlebarOptions, WindowBounds,
@@ -60,7 +60,7 @@ fn run_app() {
     let settings = data_dir
         .as_deref()
         .map_or_else(Settings::default, Settings::load);
-    let api = start_service(settings.language, data_dir.clone(), loopback);
+    let api = start_service(&settings, data_dir.clone(), loopback);
 
     gpui_kit::application()
         .with_assets(gpui_kit::assets::Assets)
@@ -73,13 +73,14 @@ fn run_app() {
 
             // The choices of the last run: language, then colours (the window follows them once it opens).
             i18n::set_language(settings.language, cx);
-            cx.set_global(settings);
+            cx.set_global(settings.clone());
             if let Some(dir) = data_dir {
                 cx.set_global(SettingsDir(dir));
             }
             theme::set(settings.theme, None, cx);
 
-            let tray = match Tray::new(settings.language.text()) {
+            let tray_text = settings.language.text();
+            let tray = match Tray::new(tray_text, api.game_connection()) {
                 Ok(tray) => Some(tray),
                 Err(error) => {
                     eprintln!("cabpilot: tray unavailable ({error}); closing the window will quit");
@@ -108,7 +109,8 @@ fn run_app() {
                         .is_some_and(|instance| instance.take_activations() > 0);
                     let mut quit = false;
                     quit |= take_quit_request();
-                    if let Some(tray) = &tray {
+                    if let Some(tray) = &mut tray {
+                        tray.set_game(tray_text, api.game_connection());
                         for command in tray.take_commands() {
                             match command {
                                 TrayCommand::Open => open = true,
@@ -161,17 +163,25 @@ fn data_location() -> (Option<std::path::PathBuf>, bool) {
 
 /// Start the companion service. If it cannot start, the window still opens and says why.
 fn start_service(
-    language: i18n::Language,
+    settings: &Settings,
     data_dir: Option<std::path::PathBuf>,
     loopback: bool,
 ) -> Arc<dyn AdminApi> {
     let Some(data_dir) = data_dir else {
+        let text = settings.language.text();
         return Arc::new(UnavailableService::new(ServerProblem {
-            what: language.text().data_folder_missing.to_owned(),
-            recovery: language.text().data_folder_missing_recovery.to_owned(),
+            what: text.data_folder_missing.to_owned(),
+            recovery: text.data_folder_missing_recovery.to_owned(),
         }));
     };
-    let mut config = ServiceConfig::new(data_dir);
+    let mut config = ServiceConfig::new(data_dir.clone());
+    if let Some(path) = settings
+        .game_log
+        .clone()
+        .or_else(cabpilot_desktop::platform::default_game_log)
+    {
+        config = config.game_log(Some(path));
+    }
     if loopback {
         config = config.loopback_only();
     }
@@ -179,7 +189,14 @@ fn start_service(
         Ok(service) => Arc::new(service),
         Err(error) => {
             eprintln!("cabpilot: the companion service did not start: {error}");
-            Arc::new(UnavailableService::new(error.problem()))
+            let mut problem = error.problem();
+            if matches!(error, StartError::Identity(_) | StartError::Devices(_)) {
+                let location = (settings.language.text().data_folder_location)(
+                    &data_dir.display().to_string(),
+                );
+                problem.recovery = format!("{}\n{location}", problem.recovery);
+            }
+            Arc::new(UnavailableService::new(problem))
         }
     }
 }

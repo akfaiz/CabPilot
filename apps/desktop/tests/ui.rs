@@ -182,9 +182,12 @@ async fn map_card_starts_a_build_and_offers_cancel_while_it_runs(cx: &mut TestAp
 
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
-        assert_eq!(
-            window.find("map-build-status").label(),
-            Some("No map built yet")
+        assert!(
+            window
+                .find("profile-detail")
+                .label()
+                .unwrap()
+                .contains("No map built yet")
         );
         assert!(window.find("build-map").visible());
         window.click("build-map", cx);
@@ -486,7 +489,8 @@ async fn a_map_is_built_for_the_profile_that_is_chosen(cx: &mut TestAppContext) 
             Some("In the game now · 2 mods · europe · Map is up to date")
         );
         assert!(window.find("build-map").visible());
-        window.click("profile-1", cx);
+        window.press("tab", cx);
+        window.press("right", cx);
         window.render_frame(cx);
         assert_eq!(
             window.find("profile-detail").label(),
@@ -641,11 +645,12 @@ async fn the_setup_steps_show_what_is_done_and_their_buttons_go_where_they_say(
     .unwrap();
     assert_eq!(*calls.0.lock().unwrap(), ["maps", "device"]);
 
-    // Once a map is on offer and a device is paired, those steps are done and their buttons are gone.
-    let done = AdminStatus {
+    // A published map only counts once it is current for the profile in the game.
+    let mut done = AdminStatus {
         plugin: PluginState::Current,
+        map_profiles: vec![profile("41686D6164", "Ahmad", true, &["a"], Some(false))],
         map_packages: vec![PublishedMap {
-            id: "blake3:new".into(),
+            id: "blake3:x".into(),
             game: Some("ets2".into()),
             module: Some("europe".into()),
             size_bytes: 13_800_000,
@@ -664,11 +669,41 @@ async fn the_setup_steps_show_what_is_done_and_their_buttons_go_where_they_say(
         }],
         ..AdminStatus::default()
     };
+    let package_owner = done.map_packages[0].profile.id.clone();
+    done.map_packages[0].profile.id = "other-profile".into();
+    done.map_profiles[0].map.as_mut().unwrap().up_to_date = true;
+    cx.update_window(handle, |_, window, cx| {
+        overview.update(cx, |view, cx| view.set_status(done.clone(), cx));
+        window.render_frame(cx);
+        assert_eq!(window.find("setup-progress").label(), Some("2 of 3 done"));
+        assert_eq!(
+            window.find("map-step").label(),
+            Some("No map ready for Ahmad")
+        );
+    })
+    .unwrap();
+    done.map_packages[0].profile.id = package_owner;
+    done.map_profiles[0].map.as_mut().unwrap().up_to_date = false;
+    cx.update_window(handle, |_, window, cx| {
+        overview.update(cx, |view, cx| view.set_status(done.clone(), cx));
+        window.render_frame(cx);
+        assert_eq!(window.find("setup-progress").label(), Some("2 of 3 done"));
+        assert_eq!(
+            window.find("map-step").label(),
+            Some("Map for Ahmad needs rebuilding")
+        );
+        assert!(window.find("open-maps").visible());
+    })
+    .unwrap();
+    done.map_profiles[0].map.as_mut().unwrap().up_to_date = true;
     cx.update_window(handle, |_, window, cx| {
         overview.update(cx, |view, cx| view.set_status(done, cx));
         window.render_frame(cx);
         assert_eq!(window.find("setup-progress").label(), Some("3 of 3 done"));
-        assert_eq!(window.find("map-step").label(), Some("1 map ready"));
+        assert_eq!(
+            window.find("map-step").label(),
+            Some("Map for Ahmad ready for your tablet")
+        );
         assert_eq!(window.find("device-step").label(), Some("1 device paired"));
         assert!(window.try_find("open-maps").is_none());
         assert!(window.try_find("setup-add-device").is_none());

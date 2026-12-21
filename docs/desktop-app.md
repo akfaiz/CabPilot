@@ -34,9 +34,9 @@ Data folder contents: `identity/`, `devices.json`, `maps/`, `maps-build/` (stagi
 | Icon | light or dark variant chosen from the Windows taskbar theme (`SystemUsesLightTheme`), not from the app theme |
 | Tooltip | the app name |
 | Left click, double click | open the window (the menu does not show on left click) |
-| Menu | "Open CabPilot"; a disabled game-status line ("Game: not connected" as shown); separator; "Quit" |
+| Menu | "Open CabPilot"; a live, read-only game-status line; separator; "Quit" |
 
-The game-status line is static text in the current code; it is not updated with the connection state (ASSUMPTION: intended to be wired later, see the roadmap in the README).
+The game-status line follows Overview even while the window is closed to the tray.
 
 ## 4. Window, pages and sidebar
 
@@ -53,13 +53,13 @@ There is no Logs page and no Games page. The shell re-reads the service status e
 
 ### Overview
 
-"Get ready to drive" card with "(finished of 3)":
+Game connection, connected device count, server status and map identity appear above the “Get ready to drive” checklist:
 
 1. Plugin. The state is one of unknown, game not found, bundled plugin missing, not installed, outdated, current. The button reads Install (not installed) or Update (outdated) and is shown only for those two states. When finished the step is one line.
-2. Map. Finished when at least one map package exists; the button opens the Maps page.
+2. Map. Finished when a current package is available for the profile in the game log (or the only known profile). The step says which profile is ready and reminds the player to download its map on the tablet. Otherwise the button opens the Maps page.
 3. Device. Finished when at least one device is paired; the button opens the Add device dialog.
 
-Below the card: game connection (disconnected, stale, connected, each with an icon; install advice appears only when the plugin is not installed or outdated), "Devices connected: N", server summary (stopped, starting, "Ready for devices", failed with its reason and recovery) and the map identity line (hidden while unknown; identified; or a problem with what to do).
+If the companion service fails to start, Overview, Maps and Devices show the reason and recovery guidance in place of data the app couldn’t load.
 
 ### Devices
 
@@ -88,7 +88,7 @@ The card follows the build state: idle, running (starting, reading, tiling, publ
 
 ### Settings
 
-Theme radio group (System, Light, Dark; default System). Language row only when more than one language exists (today only English). About card with the version from `CARGO_PKG_VERSION`.
+Theme choices (System, Light, Dark; default System). Choose a game log if ETS2 uses a custom user folder, or reset to Windows Documents. Quit and reopen CabPilot to apply a log change. Language row only when more than one language exists (today only English). About card with the version from `CARGO_PKG_VERSION`.
 
 ## 5. Plugin card
 
@@ -96,7 +96,7 @@ The Overview step uses the installer in `companion-service` (rules and safety: [
 
 ## 6. Settings file, wording and theme
 
-`desktop-settings.txt` in the data folder has two keys, `theme=system|light|dark` and `language=en`. A missing file gives defaults, unknown lines are ignored, and a save writes a temporary file and renames it, so a crash cannot leave a half-written file.
+`desktop-settings.txt` in the data folder has `theme=system|light|dark`, `language=en`, and an optional `game_log=<absolute path>`. A missing file gives defaults, unknown lines are ignored, and a save writes a temporary file and renames it, so a crash cannot leave a half-written file.
 
 Wording catalogue: `apps/desktop/src/i18n/en.rs` (struct `Catalog` in `i18n/mod.rs`; screens read it through `i18n::t(cx)`). Entries are plain strings or small functions for text with numbers or names. Tests fail on empty text. To add a language: add a catalogue file and a `Language` variant. Not in the catalogue: messages produced by `companion-service` (server problems, plugin installer, map build errors).
 

@@ -2,6 +2,7 @@
 
 pub mod icons;
 pub mod logo;
+pub mod server_problem;
 pub mod sidebar;
 pub mod theme;
 pub mod title_bar;

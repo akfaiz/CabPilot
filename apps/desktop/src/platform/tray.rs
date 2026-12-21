@@ -10,6 +10,8 @@ use std::fmt;
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver};
 
+use companion_service::GameConnection;
+
 use crate::i18n::Catalog;
 use tray_icon::menu::{Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem};
 use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
@@ -49,6 +51,8 @@ const QUIT_ID: &str = "cabpilot.tray.quit";
 pub struct Tray {
     _icon: TrayIcon,
     commands: Receiver<TrayCommand>,
+    game_item: MenuItem,
+    game: Option<GameConnection>,
 }
 
 impl fmt::Debug for Tray {
@@ -59,12 +63,12 @@ impl fmt::Debug for Tray {
 
 impl Tray {
     /// Create the tray icon. Call on the main (message loop) thread.
-    pub fn new(text: &Catalog) -> Result<Self, TrayError> {
+    pub fn new(text: &Catalog, game: Option<GameConnection>) -> Result<Self, TrayError> {
         let (sender, commands) = mpsc::channel();
 
         let menu = Menu::new();
         let open = MenuItem::with_id(OPEN_ID, text.tray_open, true, None);
-        let status = MenuItem::new(text.tray_game_status, false, None);
+        let status = MenuItem::new(game_status_text(text, game), false, None);
         let quit = MenuItem::with_id(QUIT_ID, text.tray_quit, true, None);
         menu.append_items(&[&open, &status, &PredefinedMenuItem::separator(), &quit])
             .map_err(|error| TrayError::Menu(error.to_string()))?;
@@ -114,12 +118,30 @@ impl Tray {
         Ok(Self {
             _icon: tray,
             commands,
+            game_item: status,
+            game,
         })
+    }
+
+    pub fn set_game(&mut self, text: &Catalog, game: Option<GameConnection>) {
+        if self.game != game {
+            self.game = game;
+            self.game_item.set_text(game_status_text(text, game));
+        }
     }
 
     /// Drain pending commands without blocking.
     pub fn take_commands(&self) -> Vec<TrayCommand> {
         self.commands.try_iter().collect()
+    }
+}
+
+fn game_status_text(text: &Catalog, game: Option<GameConnection>) -> &'static str {
+    match game {
+        Some(GameConnection::Disconnected) => text.tray_game_status,
+        Some(GameConnection::Connected) => text.tray_game_connected,
+        Some(GameConnection::Stale) => text.tray_game_stale,
+        None => text.tray_game_unavailable,
     }
 }
 

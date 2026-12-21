@@ -104,7 +104,7 @@ fn entry(page: Page, chosen: bool, t: &Catalog, cx: &mut Context<Shell>) -> Butt
                 FontWeight::NORMAL
             },
         ))
-        .on_click(cx.listener(move |shell, _, _, cx| shell.select_page(page, cx)))
+        .on_click(cx.listener(move |shell, _, window, cx| shell.navigate(page, window, cx)))
 }
 
 fn quit(t: &Catalog, cx: &mut Context<Shell>) -> Button {

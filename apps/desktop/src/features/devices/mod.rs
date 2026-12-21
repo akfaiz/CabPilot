@@ -6,8 +6,7 @@ use std::rc::Rc;
 
 use companion_service::{AdminStatus, DeviceEntry, DiscoveryState, ServerState};
 use gpui_kit::component::{
-    ActiveTheme as _, Icon, IconName, Sizable as _,
-    alert::Alert,
+    ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _,
     button::{Button, ButtonVariants as _},
     h_flex, v_flex,
 };
@@ -16,6 +15,7 @@ use gpui_kit::{App, ClickEvent, Role, SharedString, TestSupportExt as _, Window,
 
 use crate::i18n::{self, Catalog};
 use crate::time_text::ago;
+use crate::ui::server_problem::server_problem;
 use crate::ui::theme::{PAGE_PADDING, TITLE_SIZE};
 
 /// Reports a click on "Add device…".
@@ -70,49 +70,52 @@ pub fn devices_page(
     let add = Rc::clone(&actions.add_device);
     let t = i18n::t(cx);
 
-    let mut page = v_flex().size_full().p(px(PAGE_PADDING)).gap_4().child(
-        h_flex()
-            .items_center()
-            .justify_between()
-            .child(
-                v_flex()
-                    .gap_1()
-                    .child(
-                        div()
-                            .text_size(px(TITLE_SIZE))
-                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                            .child(t.devices_title),
-                    )
-                    .children(server_line(status, t).map(|line| {
-                        div()
-                            .id("server-line")
-                            .role(Role::Status)
-                            .test_support()
-                            .aria_label(line.clone())
-                            .text_color(cx.theme().muted_foreground)
-                            .child(line)
-                    })),
-            )
-            .child(
-                Button::new("add-device")
-                    .primary()
-                    .icon(IconName::Plus)
-                    .label(t.add_device_button)
-                    .on_click(move |event, window, cx| add(event, window, cx)),
-            ),
-    );
+    let mut page = v_flex()
+        .id("devices")
+        .size_full()
+        .overflow_y_scroll()
+        .p(px(PAGE_PADDING))
+        .gap_4()
+        .child(
+            h_flex()
+                .items_center()
+                .justify_between()
+                .child(
+                    v_flex()
+                        .gap_1()
+                        .child(
+                            div()
+                                .text_size(px(TITLE_SIZE))
+                                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                .child(t.devices_title),
+                        )
+                        .children(server_line(status, t).map(|line| {
+                            div()
+                                .id("server-line")
+                                .role(Role::Status)
+                                .test_support()
+                                .aria_label(line.clone())
+                                .text_color(cx.theme().muted_foreground)
+                                .child(line)
+                        })),
+                )
+                .child(
+                    Button::new("add-device")
+                        .primary()
+                        .icon(IconName::Plus)
+                        .label(t.add_device_button)
+                        .disabled(status.startup_problem.is_some())
+                        .on_click(move |event, window, cx| add(event, window, cx)),
+                ),
+        );
 
     if let ServerState::Failed(problem) = &status.server {
         page = page.child(
             div()
                 .id("server-problem")
-                .role(Role::Alert)
                 .test_support()
                 .aria_label(problem.what.clone())
-                .child(
-                    Alert::error("server-problem-alert", problem.recovery.clone())
-                        .title(problem.what.clone()),
-                ),
+                .child(server_problem("server-problem-alert", problem, cx)),
         );
     }
     if let DiscoveryState::Failed(why) = &status.discovery {
@@ -126,7 +129,9 @@ pub fn devices_page(
         );
     }
 
-    if status.devices.is_empty() {
+    if status.startup_problem.is_some() {
+        page
+    } else if status.devices.is_empty() {
         page.child(
             v_flex()
                 .id("no-devices")

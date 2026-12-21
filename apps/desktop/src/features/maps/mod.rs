@@ -11,12 +11,16 @@ use gpui_kit::component::{
     button::{Button, ButtonVariants as _},
     h_flex,
     progress::Progress,
+    radio::Radio,
     v_flex,
 };
 use gpui_kit::prelude::*;
-use gpui_kit::{Entity, Role, SharedString, TestSupportExt as _, Window, div, px};
+use gpui_kit::{
+    Axis, Entity, Role, SharedString, TestSupportExt as _, Window, base::RadioGroup, div, px,
+};
 
 use crate::i18n::{self};
+use crate::ui::server_problem::server_problem;
 use crate::ui::theme::{CARD_PADDING, CARD_RADIUS, PAGE_PADDING, TITLE_SIZE};
 
 mod preview;
@@ -181,6 +185,9 @@ impl Maps {
 
     fn map_card(&self, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
         let t = i18n::t(cx);
+        if let Some(problem) = &self.status.startup_problem {
+            return server_problem("maps-startup-problem", problem, cx).into_any_element();
+        }
         let on_offer = matches!(self.status.map_build, MapBuildState::Idle)
             && !self.status.map_packages.is_empty();
         let (headline, detail) = if on_offer {
@@ -190,6 +197,7 @@ impl Maps {
         };
         let running = self.status.map_build.is_running();
         let profile = self.selected_profile();
+        let show_build_status = !matches!(self.status.map_build, MapBuildState::Idle) || on_offer;
         let buildable = profile.is_some_and(can_build);
         let button = if running {
             Button::new("cancel-map-build")
@@ -217,20 +225,22 @@ impl Maps {
             .border_1()
             .border_color(cx.theme().border)
             .rounded(px(CARD_RADIUS))
-            .child(
-                v_flex()
-                    .id("map-build-status")
-                    .role(Role::Status)
-                    .test_support()
-                    .aria_label(headline.clone())
-                    .gap_1()
-                    .child(
-                        div()
-                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                            .child(headline),
-                    )
-                    .child(div().text_color(cx.theme().muted_foreground).child(detail)),
-            )
+            .when(show_build_status, |card| {
+                card.child(
+                    v_flex()
+                        .id("map-build-status")
+                        .role(Role::Status)
+                        .test_support()
+                        .aria_label(headline.clone())
+                        .gap_1()
+                        .child(
+                            div()
+                                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                .child(headline),
+                        )
+                        .child(div().text_color(cx.theme().muted_foreground).child(detail)),
+                )
+            })
             .when(running, |card| {
                 card.child(self.progress_bar(&headline_for_bar(&self.status, t), cx))
             })
@@ -239,13 +249,15 @@ impl Maps {
             })
             .when(self.status.map_profiles.is_empty(), |card| {
                 card.child(
-                    div()
+                    v_flex()
                         .id("no-profiles")
                         .role(Role::Status)
                         .test_support()
                         .aria_label(t.profiles_none)
                         .text_color(cx.theme().muted_foreground)
-                        .child(t.profiles_none),
+                        .gap_1()
+                        .child(div().child(t.profiles_none))
+                        .child(div().child(t.game_log_help)),
                 )
             })
             .when_some(self.map_error.clone(), |card, error| {
@@ -299,24 +311,22 @@ impl Maps {
     fn profile_picker(&self, running: bool, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
         let t = i18n::t(cx);
         let chosen = self.selected_profile().map(|p| p.id.clone());
-        let buttons = self
+        let radios = self
             .status
             .map_profiles
             .iter()
             .enumerate()
             .map(|(i, profile)| {
                 let id = profile.id.clone();
-                let button = Button::new(SharedString::from(format!("profile-{i}")))
-                    .label(profile.name.clone())
+                Radio::new(SharedString::from(format!("profile-{i}")))
+                    .label(SharedString::from(profile.name.clone()))
+                    .checked(chosen.as_deref() == Some(profile.id.as_str()))
                     .disabled(running)
-                    .on_click(
+                    .px_2()
+                    .py_1()
+                    .on_change(
                         cx.listener(move |this, _, _, cx| this.choose_profile(id.clone(), cx)),
-                    );
-                if chosen.as_deref() == Some(profile.id.as_str()) {
-                    button.primary()
-                } else {
-                    button.outline()
-                }
+                    )
             });
         let detail = self.selected_profile().map(|profile| {
             let line = profile_detail(profile, t);
@@ -340,14 +350,13 @@ impl Maps {
                     .child(t.profile_heading),
             )
             .child(
-                h_flex()
-                    .id("profile-choices")
-                    .role(Role::RadioGroup)
-                    .test_support()
+                RadioGroup::new("profile-choices")
+                    .axis(Axis::Horizontal)
                     .aria_label(t.profile_heading)
+                    .flex()
                     .flex_wrap()
                     .gap_2()
-                    .children(buttons),
+                    .children(radios),
             )
             .children(detail)
             .into_any_element()

@@ -202,9 +202,13 @@ impl StartError {
                 what: "The list of paired devices is damaged.".to_owned(),
                 recovery: "Remove devices.json from CabPilot’s data folder to start with an empty list, then pair devices again.".to_owned(),
             },
-            other => ServerProblem {
-                what: format!("CabPilot couldn’t start its network service: {other}."),
-                recovery: "Check that the data folder is writable, then restart CabPilot.".to_owned(),
+            Self::Identity(_) | Self::Devices(_) => ServerProblem {
+                what: "CabPilot couldn’t open its data folder.".to_owned(),
+                recovery: "Check that the data folder is accessible and writable, then restart CabPilot.".to_owned(),
+            },
+            Self::Runtime(_) => ServerProblem {
+                what: "CabPilot couldn’t start its companion service.".to_owned(),
+                recovery: "Quit CabPilot and reopen it.".to_owned(),
             },
         }
     }
@@ -436,8 +440,13 @@ impl AdminApi for UnavailableService {
     fn status(&self) -> AdminStatus {
         AdminStatus {
             server: ServerState::Failed(self.problem.clone()),
+            startup_problem: Some(self.problem.clone()),
             ..AdminStatus::default()
         }
+    }
+
+    fn game_connection(&self) -> Option<GameConnection> {
+        None
     }
 
     fn begin_pairing(&self, _: Option<Ipv4Addr>) -> Result<(), CommandError> {
@@ -678,6 +687,14 @@ fn choose_address(addresses: &[Ipv4Addr], requested: Option<Ipv4Addr>) -> Option
 // ------------------------------------------------------------------ admin API
 
 impl AdminApi for CompanionService {
+    fn game_connection(&self) -> Option<GameConnection> {
+        Some(match self.shared.hub.current().game_status {
+            cabpilot_protocol::messages::GameStatus::Disconnected => GameConnection::Disconnected,
+            cabpilot_protocol::messages::GameStatus::Stale => GameConnection::Stale,
+            _ => GameConnection::Connected,
+        })
+    }
+
     fn status(&self) -> AdminStatus {
         let shared = &self.shared;
         let devices = shared.registry.list();
@@ -712,14 +729,9 @@ impl AdminApi for CompanionService {
         }
 
         AdminStatus {
-            game: match shared.hub.current().game_status {
-                cabpilot_protocol::messages::GameStatus::Disconnected => {
-                    GameConnection::Disconnected
-                }
-                cabpilot_protocol::messages::GameStatus::Stale => GameConnection::Stale,
-                _ => GameConnection::Connected,
-            },
+            game: self.game_connection().unwrap_or_default(),
             server: live.server.clone(),
+            startup_problem: None,
             discovery: live.discovery.clone(),
             devices: devices
                 .into_iter()

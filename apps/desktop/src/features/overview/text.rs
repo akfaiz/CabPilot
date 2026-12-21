@@ -1,7 +1,7 @@
 //! What the Overview says for each state of the plugin. Pure functions of the state and the catalog, so the wording
 //! and its rules (which state has a button) are tested without a window.
 
-use companion_service::PluginState;
+use companion_service::{AdminStatus, PluginState};
 use gpui_kit::SharedString;
 
 use crate::i18n::Catalog;
@@ -38,16 +38,46 @@ pub fn plugin_text(
     (headline.into(), detail.into(), action)
 }
 
-/// The map step: how many maps are ready for the tablet, and what to do about it.
-pub fn map_step_text(count: usize, t: &Catalog) -> (SharedString, SharedString) {
-    if count == 0 {
-        (t.setup_map_none.into(), t.setup_map_none_detail.into())
-    } else {
-        (
-            (t.setup_maps_ready)(count).into(),
-            t.setup_map_ready_detail.into(),
-        )
+/// A map is ready for the profile in the game log, or for the only known profile.
+pub fn map_step_text(status: &AdminStatus, t: &Catalog) -> (SharedString, &'static str, bool) {
+    let profile = status
+        .map_profiles
+        .iter()
+        .find(|profile| profile.active)
+        .or_else(|| {
+            if let [profile] = status.map_profiles.as_slice() {
+                Some(profile)
+            } else {
+                None
+            }
+        });
+    let Some(profile) = profile else {
+        return if status.map_profiles.is_empty() && status.map_packages.is_empty() {
+            (t.setup_map_none.into(), t.setup_map_none_detail, false)
+        } else {
+            (t.setup_map_choose.into(), t.setup_map_choose_detail, false)
+        };
+    };
+    let ready = profile.map.as_ref().is_some_and(|map| {
+        map.up_to_date
+            && status
+                .map_packages
+                .iter()
+                .any(|package| package.id == map.id && package.profile.id == profile.id)
+    });
+    if ready {
+        return (
+            (t.map_ready_for)(&profile.name).into(),
+            t.setup_map_ready_detail,
+            true,
+        );
     }
+    let headline = if profile.map.as_ref().is_some_and(|map| !map.up_to_date) {
+        (t.setup_map_outdated_for)(&profile.name)
+    } else {
+        (t.setup_map_missing_for)(&profile.name)
+    };
+    (headline.into(), t.setup_map_none_detail, false)
 }
 
 /// The device step: how many devices are paired, and what to do about it.
@@ -101,9 +131,10 @@ mod tests {
     #[test]
     fn the_map_and_device_steps_say_what_is_left_to_do() {
         let t = english();
-        assert_eq!(map_step_text(0, t).0, "No map ready yet");
-        assert_eq!(map_step_text(1, t).0, "1 map ready");
-        assert_eq!(map_step_text(3, t).0, "3 maps ready");
+        assert_eq!(
+            map_step_text(&AdminStatus::default(), t).0,
+            "No map ready yet"
+        );
         assert_eq!(device_step_text(0, t).0, "No device paired yet");
         assert_eq!(device_step_text(1, t).0, "1 device paired");
         assert_eq!(device_step_text(2, t).0, "2 devices paired");

@@ -9,12 +9,14 @@ use gpui_kit::component::{
     h_flex, v_flex,
 };
 use gpui_kit::prelude::*;
-use gpui_kit::{App, FontWeight, Role, TestSupportExt as _, Window, div, px};
+use gpui_kit::{
+    App, FocusHandle, FontWeight, Role, ScrollHandle, TestSupportExt as _, Window, div, px,
+};
 
 use crate::i18n::{self, Catalog, Language};
 use crate::settings::{Settings, ThemePreference};
 use crate::ui::theme::{
-    CARD_PADDING, CARD_RADIUS, CONTENT_WIDTH, PAGE_PADDING, SPACING, TITLE_SIZE, colour, palette,
+    CARD_PADDING, CARD_RADIUS, CONTENT_WIDTH, PAGE_PADDING, TITLE_SIZE, colour, palette,
 };
 
 /// Reports a click on a theme choice.
@@ -26,6 +28,8 @@ pub type LanguageHandler = Rc<dyn Fn(Language, &mut Window, &mut App)>;
 pub struct SettingsActions {
     pub set_theme: ThemeHandler,
     pub set_language: LanguageHandler,
+    pub choose_game_log: Rc<dyn Fn(&mut Window, &mut App)>,
+    pub reset_game_log: Rc<dyn Fn(&mut Window, &mut App)>,
 }
 
 impl std::fmt::Debug for SettingsActions {
@@ -42,7 +46,13 @@ fn theme_name(choice: ThemePreference, t: &Catalog) -> &'static str {
     }
 }
 
-pub fn settings_page(settings: &Settings, actions: &SettingsActions, cx: &App) -> impl IntoElement {
+pub fn settings_page(
+    settings: &Settings,
+    actions: &SettingsActions,
+    scroll: &ScrollHandle,
+    game_log_focus: &[FocusHandle; 2],
+    cx: &App,
+) -> impl IntoElement {
     let t = i18n::t(cx);
     let colors = palette(cx);
 
@@ -100,6 +110,47 @@ pub fn settings_page(settings: &Settings, actions: &SettingsActions, cx: &App) -
         ));
     }
 
+    let choose_game_log = Rc::clone(&actions.choose_game_log);
+    let reset_game_log = Rc::clone(&actions.reset_game_log);
+    let game_log = card(cx)
+        .child(
+            div()
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(t.game_log_heading),
+        )
+        .child(
+            h_flex()
+                .gap_2()
+                .flex_wrap()
+                .child(
+                    Button::new("choose-game-log")
+                        .track_focus(&game_log_focus[0])
+                        .outline()
+                        .label(t.game_log_choose)
+                        .on_click(move |_, window, cx| choose_game_log(window, cx)),
+                )
+                .when(settings.game_log.is_some(), |row| {
+                    row.child(
+                        Button::new("reset-game-log")
+                            .track_focus(&game_log_focus[1])
+                            .ghost()
+                            .label(t.game_log_reset)
+                            .on_click(move |_, window, cx| reset_game_log(window, cx)),
+                    )
+                }),
+        )
+        .child(div().text_color(colour(colors.quiet)).child(
+            settings.game_log.as_ref().map_or_else(
+                || t.game_log_automatic.to_owned(),
+                |path| path.display().to_string(),
+            ),
+        ))
+        .child(
+            div()
+                .text_color(colour(colors.quiet))
+                .child(t.game_log_restart),
+        );
+
     let about = card(cx)
         .child(
             div()
@@ -116,11 +167,13 @@ pub fn settings_page(settings: &Settings, actions: &SettingsActions, cx: &App) -
         .id("settings")
         .size_full()
         .overflow_y_scroll()
+        .track_scroll(scroll)
         .p(px(PAGE_PADDING))
-        .gap_6()
+        .gap_3()
         .child(
             v_flex()
                 .gap_1()
+                .pb_3()
                 .child(
                     div()
                         .text_size(px(TITLE_SIZE))
@@ -133,17 +186,14 @@ pub fn settings_page(settings: &Settings, actions: &SettingsActions, cx: &App) -
                         .child(t.settings_subtitle),
                 ),
         )
-        .child(
-            v_flex()
-                .gap(px(SPACING))
-                .max_w(px(CONTENT_WIDTH))
-                .child(appearance)
-                .child(about),
-        )
+        .child(appearance)
+        .child(game_log)
+        .child(about)
 }
 
 fn card(cx: &App) -> gpui_kit::Div {
     v_flex()
+        .max_w(px(CONTENT_WIDTH))
         .gap_3()
         .p(px(CARD_PADDING))
         .border_1()

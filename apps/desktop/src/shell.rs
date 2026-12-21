@@ -5,6 +5,7 @@
 //! when it changed. It never touches the network or the disk itself: every
 //! command is a quick call on [`AdminApi`].
 
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -14,7 +15,9 @@ use gpui_kit::component::button::ButtonVariant;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{ActiveTheme as _, WindowExt as _, h_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{Entity, Task, Window, div, px};
+use gpui_kit::{
+    Entity, FocusHandle, PathPromptOptions, ScrollHandle, Subscription, Task, Window, div, px,
+};
 
 use crate::features::add_device::AddDevice;
 use crate::features::devices::{DevicesActions, devices_page};
@@ -48,7 +51,11 @@ pub struct Shell {
     api: Arc<dyn AdminApi>,
     status: AdminStatus,
     page: Page,
+    page_focus: FocusHandle,
     settings: Settings,
+    settings_scroll: ScrollHandle,
+    game_log_focus: [FocusHandle; 2],
+    _game_log_reveal: [Subscription; 2],
     overview: Entity<Overview>,
     maps: Entity<Maps>,
     add_device: Option<Entity<AddDevice>>,
@@ -77,8 +84,9 @@ impl Shell {
                 let actions = OverviewActions {
                     open_maps: {
                         let shell = shell.clone();
-                        Rc::new(move |_, cx| {
-                            let _ = shell.update(cx, |shell, cx| shell.select_page(Page::Maps, cx));
+                        Rc::new(move |window, cx| {
+                            let _ = shell
+                                .update(cx, |shell, cx| shell.navigate(Page::Maps, window, cx));
                         })
                     },
                     add_device: Rc::new(move |window, cx| {
@@ -105,11 +113,23 @@ impl Shell {
                 }
             }
         });
+        let game_log_focus = std::array::from_fn(|_| cx.focus_handle());
+        let game_log_reveal = std::array::from_fn(|index| {
+            cx.on_focus(&game_log_focus[index], window, |shell, _, cx| {
+                // The game log card follows the title and appearance controls.
+                shell.settings_scroll.scroll_to_item(2);
+                cx.notify();
+            })
+        });
         let mut shell = Self {
             api,
             status,
             page: Page::Overview,
+            page_focus: cx.focus_handle(),
             settings: settings::current(cx),
+            settings_scroll: ScrollHandle::new(),
+            game_log_focus,
+            _game_log_reveal: game_log_reveal,
             overview,
             maps,
             add_device: None,
@@ -123,7 +143,7 @@ impl Shell {
 
     /// The settings in force on this window.
     pub fn settings(&self) -> Settings {
-        self.settings
+        self.settings.clone()
     }
 
     /// Paint the app in the chosen theme and keep the choice.
@@ -153,10 +173,62 @@ impl Shell {
     }
 
     fn save_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if settings::change(self.settings, cx).is_err() {
+        if settings::change(self.settings.clone(), cx).is_err() {
             let text = i18n::t(cx).settings_save_failed;
             window.push_notification(Notification::warning(text), cx);
         }
+    }
+
+    fn choose_game_log(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let selected = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some(i18n::t(cx).game_log_choose.into()),
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let result = selected.await;
+            let _ = this.update_in(cx, |shell, window, cx| {
+                let t = i18n::t(cx);
+                match result {
+                    Ok(Ok(Some(paths))) => {
+                        let Some(path) = paths.into_iter().next() else {
+                            return;
+                        };
+                        if !path
+                            .file_name()
+                            .is_some_and(|name| name.eq_ignore_ascii_case("game.log.txt"))
+                        {
+                            window.push_notification(Notification::warning(t.game_log_invalid), cx);
+                        } else {
+                            shell.set_game_log(Some(path), window, cx);
+                        }
+                    }
+                    Ok(Ok(None)) => {}
+                    _ => window
+                        .push_notification(Notification::warning(t.game_log_picker_failed), cx),
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn set_game_log(&mut self, path: Option<PathBuf>, window: &mut Window, cx: &mut Context<Self>) {
+        if self.settings.game_log == path {
+            return;
+        }
+        let mut settings = self.settings.clone();
+        settings.game_log = path;
+        let t = i18n::t(cx);
+        if let Err(error) = settings::store(&settings, cx) {
+            eprintln!("cabpilot: could not save game log setting ({error})");
+            window.push_notification(Notification::warning(t.game_log_save_failed), cx);
+            return;
+        }
+        self.settings = settings.clone();
+        cx.set_global(settings);
+        window.push_notification(Notification::info(t.game_log_restart), cx);
+        cx.notify();
     }
 
     pub fn page(&self) -> Page {
@@ -167,6 +239,14 @@ impl Shell {
         if self.page != page {
             self.page = page;
             cx.notify();
+        }
+    }
+
+    /// Move focus out of the page that is about to disappear.
+    pub fn navigate(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
+        if self.page != page {
+            self.select_page(page, cx);
+            window.focus(&self.page_focus, cx);
         }
     }
 
@@ -315,15 +395,29 @@ impl Render for Shell {
                     let _ = shell.update(cx, |shell, cx| shell.set_language(language, window, cx));
                 })
             },
+            choose_game_log: {
+                let shell = shell.clone();
+                Rc::new(move |window, cx| {
+                    let _ = shell.update(cx, |shell, cx| shell.choose_game_log(window, cx));
+                })
+            },
+            reset_game_log: Rc::new(move |window, cx| {
+                let _ = shell.update(cx, |shell, cx| shell.set_game_log(None, window, cx));
+            }),
         };
 
         let page = match self.page {
             Page::Overview => self.overview.clone().into_any_element(),
             Page::Maps => self.maps.clone().into_any_element(),
             Page::Devices => devices_page(&self.status, unix_ms(), &actions, cx).into_any_element(),
-            Page::Settings => {
-                settings_page(&self.settings, &settings_actions, cx).into_any_element()
-            }
+            Page::Settings => settings_page(
+                &self.settings,
+                &settings_actions,
+                &self.settings_scroll,
+                &self.game_log_focus,
+                cx,
+            )
+            .into_any_element(),
         };
 
         h_flex()
@@ -331,6 +425,17 @@ impl Render for Shell {
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
             .child(sidebar(self.page, cx))
-            .child(div().flex_1().min_w_0().h_full().child(page))
+            .child(
+                div()
+                    .id("page-content")
+                    .track_focus(&self.page_focus)
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .border_1()
+                    .border_color(cx.theme().background)
+                    .focus_visible(|style| style.border_color(cx.theme().ring))
+                    .child(page),
+            )
     }
 }

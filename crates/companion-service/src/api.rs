@@ -5,7 +5,7 @@
 use std::fmt;
 use std::net::Ipv4Addr;
 
-use crate::status::AdminStatus;
+use crate::status::{AdminStatus, GameConnection};
 
 /// A command could not be carried out. The text says what happened and what to do.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -38,6 +38,12 @@ impl std::error::Error for CommandError {}
 pub trait AdminApi: Send + Sync + 'static {
     /// The current snapshot. Cheap; poll a few times a second.
     fn status(&self) -> AdminStatus;
+
+    /// Live game state for the tray, where no map or device snapshot is needed.
+    fn game_connection(&self) -> Option<GameConnection> {
+        let status = self.status();
+        status.startup_problem.is_none().then_some(status.game)
+    }
 
     /// Open a pairing code for a new device. `address` picks the PC address the
     /// device is told to connect to; `None` chooses the one the PC reaches the

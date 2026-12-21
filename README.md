@@ -52,7 +52,7 @@ Open the desktop executable from `dist/cabpilot-desktop/` with `cabpilot_telemet
 
 - **Validate on real hardware:** ETS2 drives and navigation, a Windows desktop, and a physical tablet on Wi-Fi. See the [verification checklist](docs/testing.md#open-verification-list).
 - **Expand mod and route support:** editable mod order, a map-module override, unpacked mods with map data, better depot destinations, speed limits, turn restrictions and POI search. See [navigation limitations](docs/navigation.md#known-limitations).
-- **Polish the apps:** dashboard presets, localized service messages, plugin uninstall, in-app identity reset, live tray status, a hidden-roads toggle, and a decision on keeping the desktop map preview. Fix [plugin installation after a game exits](docs/telemetry.md#8-link-states-stale-paused-disconnected).
+- **Polish the apps:** dashboard presets, localized service messages, plugin uninstall, in-app identity reset, a hidden-roads toggle, and a decision on keeping the desktop map preview. Fix [plugin installation after a game exits](docs/telemetry.md#8-link-states-stale-paused-disconnected).
 - **Prepare releases:** Windows installer, signing and verified updates; Android packaging and compatibility; accessibility and security reviews; performance checks, license notices and user documentation.
 - **Later:** layout editor, trip history, American Truck Simulator, Linux and Steam Deck, macOS, differential map updates and more map layers.
 

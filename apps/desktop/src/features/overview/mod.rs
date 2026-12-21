@@ -13,13 +13,19 @@ use companion_service::{
 use gpui_kit::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _,
     button::{Button, ButtonVariants as _},
-    h_flex, v_flex,
+    h_flex,
+    scroll::{Scrollbar, ScrollbarMode},
+    v_flex,
 };
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Role, SharedString, TestSupportExt as _, Window, div, px};
+use gpui_kit::{
+    App, FocusHandle, Role, ScrollHandle, SharedString, Subscription, TestSupportExt as _, Window,
+    div, px,
+};
 
 use crate::i18n::{self, Catalog};
-use crate::ui::theme::{CARD_PADDING, CARD_RADIUS, PAGE_PADDING, TITLE_SIZE};
+use crate::ui::server_problem::server_problem;
+use crate::ui::theme::{PAGE_PADDING, TITLE_SIZE};
 
 mod text;
 use text::{device_step_text, map_step_text, plugin_text};
@@ -47,6 +53,14 @@ pub struct Overview {
     plugin_result: Option<Result<(), SharedString>>,
     /// Where the Maps and Add device buttons of the setup steps go. Absent in views that only show status.
     actions: Option<OverviewActions>,
+    scroll: ScrollHandle,
+    focus: Option<OverviewFocus>,
+}
+
+struct OverviewFocus {
+    page: FocusHandle,
+    steps: [FocusHandle; 3],
+    _reveal: [Subscription; 3],
 }
 
 impl std::fmt::Debug for Overview {
@@ -64,6 +78,8 @@ impl Overview {
             api: None,
             plugin_result: None,
             actions: None,
+            scroll: ScrollHandle::new(),
+            focus: None,
         }
     }
 
@@ -102,7 +118,7 @@ impl Overview {
             ServerState::Stopped => t.server_stopped.into(),
             ServerState::Starting => t.server_starting.into(),
             ServerState::Running { .. } => t.server_running.into(),
-            ServerState::Failed(problem) => (t.server_not_running)(&problem.what).into(),
+            ServerState::Failed(_) => t.server_stopped.into(),
         }
     }
 
@@ -202,6 +218,10 @@ impl Overview {
                 .into_any_element()
         };
         h_flex()
+            .border_t_1()
+            .border_color(cx.theme().border)
+            .pt_3()
+            .pb_2()
             .gap_3()
             .items_start()
             .child(div().pt(px(1.0)).child(marker))
@@ -211,7 +231,7 @@ impl Overview {
 
     /// Step 1, the game plugin: whether the game has the one that ships with this app, and a button to install or
     /// update it.
-    fn plugin_step(&self, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
+    fn plugin_step(&self, focus: &FocusHandle, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
         let t = i18n::t(cx);
         let (headline, detail, action) = plugin_text(self.status.plugin, t);
         let installed_now = matches!(self.plugin_result, Some(Ok(())));
@@ -262,6 +282,7 @@ impl Overview {
                     body.child(
                         h_flex().gap_3().child(
                             Button::new("install-plugin")
+                                .track_focus(focus)
                                 .primary()
                                 .label(label)
                                 .on_click(cx.listener(|this, _, _, cx| this.install_plugin(cx))),
@@ -272,23 +293,26 @@ impl Overview {
     }
 
     /// Step 2, a map on offer for the tablet; the button goes to the Maps page, where it is built.
-    fn map_step(&self, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
+    fn map_step(
+        &self,
+        focus: &FocusHandle,
+        (headline, detail, ready): (SharedString, &'static str, bool),
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::AnyElement {
         let t = i18n::t(cx);
-        let count = self.status.map_packages.len();
-        let (headline, detail) = map_step_text(count, t);
         let go = self.actions.as_ref().map(|a| Rc::clone(&a.open_maps));
         let body = self.step_body(
             "map-step",
             headline,
-            (count == 0).then_some(detail),
-            (count == 0).then_some(("open-maps", t.setup_map_action, go)),
+            Some(detail.into()),
+            (!ready).then_some(("open-maps", t.setup_map_action, go, focus)),
             cx,
         );
-        self.step(2, count > 0, body, cx)
+        self.step(2, ready, body, cx)
     }
 
     /// Step 3, a paired device; the button opens the Add device dialog.
-    fn device_step(&self, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
+    fn device_step(&self, focus: &FocusHandle, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
         let t = i18n::t(cx);
         let count = self.status.devices.len();
         let (headline, detail) = device_step_text(count, t);
@@ -297,7 +321,7 @@ impl Overview {
             "device-step",
             headline,
             (count == 0).then_some(detail),
-            (count == 0).then_some(("setup-add-device", t.add_device_button, add)),
+            (count == 0).then_some(("setup-add-device", t.add_device_button, add, focus)),
             cx,
         );
         self.step(3, count > 0, body, cx)
@@ -309,7 +333,12 @@ impl Overview {
         id: &'static str,
         headline: SharedString,
         detail: Option<SharedString>,
-        action: Option<(&'static str, &'static str, Option<StepHandler>)>,
+        action: Option<(
+            &'static str,
+            &'static str,
+            Option<StepHandler>,
+            &FocusHandle,
+        )>,
         cx: &mut Context<Self>,
     ) -> gpui_kit::AnyElement {
         v_flex()
@@ -332,143 +361,183 @@ impl Overview {
                         }),
                     ),
             )
-            .when_some(action, |body, (button_id, label, handler)| {
+            .when_some(action, |body, (button_id, label, handler, focus)| {
                 body.child(
-                    h_flex()
-                        .gap_3()
-                        .child(Button::new(button_id).primary().label(label).on_click(
-                            move |_, window, cx| {
+                    h_flex().child(
+                        Button::new(button_id)
+                            .track_focus(focus)
+                            .primary()
+                            .label(label)
+                            .on_click(move |_, window, cx| {
                                 if let Some(handler) = &handler {
                                     handler(window, cx);
                                 }
-                            },
-                        )),
+                            }),
+                    ),
                 )
             })
             .into_any_element()
     }
 
-    /// The three things that get a tablet showing the truck, in one list with what is still to do.
-    fn setup_card(&self, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
+    fn setup_heading(&self, map_ready: bool, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
         let t = i18n::t(cx);
         let done = [
             self.status.plugin == PluginState::Current,
-            !self.status.map_packages.is_empty(),
+            map_ready,
             !self.status.devices.is_empty(),
         ];
         let finished = done.iter().filter(|done| **done).count();
-        let border = cx.theme().border;
-        let divider = move || div().h(px(1.0)).w_full().bg(border);
-        v_flex()
+        let progress = (t.setup_progress)(finished, done.len());
+        h_flex()
             .id("setup")
-            .gap_4()
-            .p(px(CARD_PADDING))
-            .border_1()
-            .border_color(cx.theme().border)
-            .rounded(px(CARD_RADIUS))
+            .gap_3()
+            .justify_between()
+            .items_baseline()
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                    .child(t.setup_heading),
+            )
+            .child(
+                div()
+                    .id("setup-progress")
+                    .test_support()
+                    .aria_label(progress.clone())
+                    .flex_none()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(progress),
+            )
+            .into_any_element()
+    }
+
+    fn status_summary(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let t = i18n::t(cx);
+        let (icon, headline, detail) = self.connection_summary(t);
+        v_flex()
+            .gap_1()
             .child(
                 h_flex()
-                    .gap_3()
-                    .justify_between()
-                    .items_baseline()
+                    .gap_x_4()
+                    .flex_wrap()
+                    .items_center()
                     .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                            .child(t.setup_heading),
-                    )
-                    .child(
-                        div()
-                            .id("setup-progress")
+                        h_flex()
+                            .id("game-status")
+                            .role(Role::Status)
                             .test_support()
-                            .aria_label(SharedString::from((t.setup_progress)(
-                                finished,
-                                done.len(),
-                            )))
-                            .flex_none()
-                            .text_color(cx.theme().muted_foreground)
-                            .child((t.setup_progress)(finished, done.len())),
-                    ),
+                            .aria_label(headline)
+                            .gap_2()
+                            .child(Icon::new(icon))
+                            .child(
+                                div()
+                                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                    .child(headline),
+                            ),
+                    )
+                    .child(div().child((t.devices_connected)(self.status.connected_devices))),
             )
-            .child(divider())
-            .child(self.plugin_step(cx))
-            .child(divider())
-            .child(self.map_step(cx))
-            .child(divider())
-            .child(self.device_step(cx))
-            .into_any_element()
+            .child(div().text_color(cx.theme().muted_foreground).child(detail))
+            .child(
+                div()
+                    .id("server-summary")
+                    .text_color(cx.theme().muted_foreground)
+                    .child(self.server_summary(t)),
+            )
+            .children(match &self.status.server {
+                ServerState::Failed(problem) => {
+                    Some(server_problem("overview-server-problem", problem, cx))
+                }
+                _ => None,
+            })
+            .children(self.map_identity_line(cx))
     }
 }
 
 impl Render for Overview {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let focus = self.focus.get_or_insert_with(|| {
+            let steps = std::array::from_fn(|_| cx.focus_handle());
+            let reveal = std::array::from_fn(|index| {
+                cx.on_focus(&steps[index], window, move |this, _, cx| {
+                    // The heading and the checklist header precede the three step rows.
+                    this.scroll.scroll_to_item(index + 2);
+                    cx.notify();
+                })
+            });
+            OverviewFocus {
+                page: cx.focus_handle(),
+                steps,
+                _reveal: reveal,
+            }
+        });
+        let page_focus = focus.page.clone();
+        let [plugin, map, device] = focus.steps.clone();
         let t = i18n::t(cx);
-        let (icon, headline, detail) = self.connection_summary(t);
-        let identity_line = self.map_identity_line(cx);
-        let setup_card = self.setup_card(cx);
-        v_flex()
+        let scroll = self.scroll.clone();
+        let mut page = v_flex()
             .id("overview")
             .size_full()
             .overflow_y_scroll()
+            .track_scroll(&self.scroll)
+            .track_focus(&page_focus)
+            .tab_stop(true)
+            .aria_label(t.nav_overview)
+            .border_1()
+            .border_color(cx.theme().background)
+            .focus_visible(|style| style.border_color(cx.theme().ring))
+            .on_key_down(move |event, window, cx| {
+                let mut offset = scroll.offset();
+                let max = scroll.max_offset().y;
+                let height = scroll.bounds().size.height;
+                offset.y = match event.keystroke.key.as_str() {
+                    "up" => offset.y + px(40.),
+                    "down" => offset.y - px(40.),
+                    "pageup" => offset.y + height,
+                    "pagedown" => offset.y - height,
+                    "home" => px(0.),
+                    "end" => -max,
+                    _ => return,
+                }
+                .clamp(-max, px(0.));
+                scroll.set_offset(offset);
+                window.refresh();
+                window.prevent_default();
+                cx.stop_propagation();
+            })
             .p(px(PAGE_PADDING))
-            .gap_6()
+            .gap_4()
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
             .child(
                 v_flex()
-                    .gap_1()
+                    .gap_3()
                     .child(
                         div()
                             .text_size(px(TITLE_SIZE))
                             .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                             .child(t.nav_overview),
                     )
-                    .child(
-                        div()
-                            .text_color(cx.theme().muted_foreground)
-                            .child(t.app_tagline),
-                    ),
-            )
-            .child(setup_card)
-            .child(
-                v_flex()
-                    .gap_3()
-                    .p(px(CARD_PADDING))
-                    .border_1()
-                    .border_color(cx.theme().border)
-                    .rounded(px(CARD_RADIUS))
-                    .child(
-                        h_flex()
-                            .gap_3()
-                            .items_center()
-                            .child(Icon::new(icon).large())
-                            .child(
-                                v_flex()
-                                    .id("game-status")
-                                    .role(Role::Status)
-                                    .test_support()
-                                    .aria_label(headline)
-                                    .gap_1()
-                                    .child(
-                                        div()
-                                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                                            .child(headline),
-                                    )
-                                    .child(
-                                        div().text_color(cx.theme().muted_foreground).child(detail),
-                                    ),
-                            ),
-                    )
-                    .child(
-                        h_flex()
-                            .gap_x_6()
-                            .flex_wrap()
-                            .text_color(cx.theme().muted_foreground)
-                            .child((t.devices_connected)(self.status.connected_devices))
-                            .child(div().id("server-summary").child(self.server_summary(t))),
-                    )
-                    .children(identity_line),
-            )
+                    .when_some(self.status.startup_problem.as_ref(), |header, problem| {
+                        header.child(server_problem("overview-server-problem", problem, cx))
+                    })
+                    .when(self.status.startup_problem.is_none(), |header| {
+                        header.child(self.status_summary(cx))
+                    }),
+            );
+        if self.status.startup_problem.is_none() {
+            let map_state = map_step_text(&self.status, t);
+            page = page
+                .child(self.setup_heading(map_state.2, cx))
+                .child(self.plugin_step(&plugin, cx))
+                .child(self.map_step(&map, map_state, cx))
+                .child(self.device_step(&device, cx));
+        }
+        div()
+            .relative()
+            .size_full()
+            .child(page)
+            .child(Scrollbar::vertical(&self.scroll).mode(ScrollbarMode::Always))
     }
 }
