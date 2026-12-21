@@ -265,6 +265,88 @@ async fn the_jobs_destination_is_led_to_and_a_chosen_point_wins_over_it() {
 }
 
 #[tokio::test]
+async fn the_jobs_destination_is_labelled_with_the_games_own_names() {
+    use companion_server::telemetry::JobNames;
+    use telemetry_ipc::TelemetryDetails;
+    use telemetry_ipc::details::{JobKind, JobText};
+
+    let (server, input, token) = started().await;
+    let client = server.client();
+    let mut socket = client.websocket(Some(&token)).await.unwrap();
+    let mut details = TelemetryDetails::default();
+    let cargo = &mut details.jobs[JobKind::Cargo as usize];
+    cargo.set_text(JobText::DestinationCompanyId as usize, "tradeaux");
+    cargo.set_text(JobText::DestinationCompany as usize, "TradeAux S.A.");
+    server
+        .navigator
+        .set_job_names(JobNames::from_details(&details));
+    let job = || {
+        Some(JobPlaces {
+            destination_city: Some("lyon".into()),
+            destination_company: Some("tradeaux".into()),
+            ..JobPlaces::default()
+        })
+    };
+    let ready = loop {
+        let route = route_message(&mut socket, &input, || driving(100.0, Some(MAP), job())).await;
+        if route.status == RouteStatus::Ready {
+            break route;
+        }
+    };
+    // The company has a name from the game; the city only its id.
+    assert_eq!(
+        ready.destination.unwrap().label.as_deref(),
+        Some("TradeAux S.A., Lyon")
+    );
+}
+
+#[tokio::test]
+async fn driving_the_wrong_way_gets_a_new_route_and_reversing_does_not() {
+    let (server, input, token) = started().await;
+    let client = server.client();
+    let mut socket = client.websocket(Some(&token)).await.unwrap();
+    assert_eq!(
+        client
+            .put(
+                "/api/v1/navigation/destination",
+                Some(&token),
+                r#"{"x":2400.0,"z":0.0}"#
+            )
+            .await
+            .status,
+        StatusCode::NO_CONTENT
+    );
+    let first = loop {
+        let route = route_message(&mut socket, &input, || driving(1000.0, Some(MAP), None)).await;
+        if route.status == RouteStatus::Ready {
+            break route;
+        }
+    };
+
+    // Backing up along the route, for longer than the wrong way is put up with.
+    for _ in 0..40 {
+        let mut reversing = driving(1000.0, Some(MAP), None);
+        reversing.vehicle.speed_mps = Some(-5.0);
+        input.publish(reversing);
+        while let Some(message) = next_message(&mut socket, Duration::from_millis(100)).await {
+            assert!(!matches!(message, StreamMessage::Route(_)), "{message:?}");
+        }
+    }
+
+    // Driving west, on the line, away from where it leads.
+    let again = route_message(&mut socket, &input, || {
+        let mut west = driving(1000.0, Some(MAP), None);
+        west.position.as_mut().unwrap().heading_rad = std::f64::consts::FRAC_PI_2;
+        west
+    })
+    .await;
+    assert_eq!(again.status, RouteStatus::Ready, "{again:?}");
+    assert!(again.revision > first.revision);
+    // West to the end of the road and back past the start of the first route.
+    assert!(again.length_m.unwrap() > first.length_m.unwrap() + 1500.0);
+}
+
+#[tokio::test]
 async fn a_map_without_route_data_says_so() {
     let (server, input, token) = started().await;
     let client = server.client();

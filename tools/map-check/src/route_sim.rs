@@ -145,8 +145,9 @@ fn bearing(a: [f32; 2], b: [f32; 2]) -> f32 {
 /// How many maneuvers the app would announce on a route: the rule of
 /// `GuidanceRoute.atStretches` in the Android core (junctions within 30 m are
 /// one; one counts when the road turns 30 degrees or more between 30 m before
-/// it and 30 m after it; every roundabout and turn round counts). A check of
-/// the rule on real roads, not the app's code.
+/// it and 30 m after it; every roundabout and turn round counts, and every
+/// ferry or train passage, lines within 30 m being one). A check of the rule on
+/// real roads, not the app's code.
 pub fn maneuvers(points: &[[f32; 2]], stretches: &[Stretch]) -> usize {
     const MERGE_M: f32 = 30.0;
     const APPROACH_M: f32 = 30.0;
@@ -160,13 +161,13 @@ pub fn maneuvers(points: &[[f32; 2]], stretches: &[Stretch]) -> usize {
         along.push(along.last().copied().unwrap_or(0.0) + dist(w[0], w[1]));
     }
     let total = along[along.len() - 1];
-    // (kind, from, to), with neighbouring junctions merged.
+    // (kind, from, to), with neighbouring junctions merged, and neighbouring lines.
     let mut spans: Vec<(EdgeKind, f32, f32)> = Vec::new();
     for s in stretches {
         match spans.last_mut() {
             Some(last)
-                if s.kind == EdgeKind::Junction
-                    && last.0 == EdgeKind::Junction
+                if matches!(s.kind, EdgeKind::Junction | EdgeKind::Line)
+                    && last.0 == s.kind
                     && s.from_m - last.2 <= MERGE_M =>
             {
                 last.2 = s.to_m;
@@ -180,7 +181,7 @@ pub fn maneuvers(points: &[[f32; 2]], stretches: &[Stretch]) -> usize {
             continue;
         }
         match kind {
-            EdgeKind::Roundabout | EdgeKind::UTurn => count += 1,
+            EdgeKind::Roundabout | EdgeKind::UTurn | EdgeKind::Line => count += 1,
             EdgeKind::Junction => {
                 let before = bearing(
                     point_at(points, &along, (from - APPROACH_M).max(0.0)),
@@ -195,7 +196,7 @@ pub fn maneuvers(points: &[[f32; 2]], stretches: &[Stretch]) -> usize {
                     count += 1;
                 }
             }
-            EdgeKind::Road | EdgeKind::Line => {}
+            EdgeKind::Road => {}
         }
     }
     count

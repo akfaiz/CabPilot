@@ -18,6 +18,23 @@ object Display {
 
     fun speedKmh(mps: Float): Int = (mps * 3.6f).roundToInt()
 
+    /** The zoom that follows the truck in town, when it stands and before a maneuver. */
+    const val STREET_ZOOM = 17.0
+
+    /** The zoom at speed on the open road: further out, so more of the road ahead shows. */
+    const val OPEN_ROAD_ZOOM = 15.8
+
+    /**
+     * How close the map follows the truck: the street up to 30 km/h, then further out up to 90 km/h, and back to
+     * the street as the next maneuver comes (from 600 m on, fully there at 250 m). Either figure may be unknown;
+     * the speed may be negative, in reverse.
+     */
+    fun followZoom(speedKmh: Int?, toManeuverM: Double?): Double {
+        val fast = ((abs(speedKmh ?: 0) - 30) / 60.0).coerceIn(0.0, 1.0)
+        val near = if (toManeuverM == null || !toManeuverM.isFinite()) 0.0 else ((600.0 - toManeuverM) / 350.0).coerceIn(0.0, 1.0)
+        return STREET_ZOOM - (STREET_ZOOM - OPEN_ROAD_ZOOM) * fast * (1.0 - near)
+    }
+
     /** Whether a camera turned [bearingDegrees] has north at the top, give or take a degree. */
     fun isNorth(bearingDegrees: Float): Boolean = abs((bearingDegrees % 360f + 540f) % 360f - 180f) < 1f
 

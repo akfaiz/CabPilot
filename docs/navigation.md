@@ -87,6 +87,7 @@ To inspect a graph build, run `map-check route-components <graph.cabroute>`. The
 
 - A snapshot is matched to the route line (a window of 150 segments from the last position, then the whole line if the best is more than 40 m away). Progress is the distance along the line.
 - The route is dropped when the truck has been more than 45 m from the line for 2 s; a new search then starts. Searches start at most once per 3 s and only one runs at a time, so a truck that cannot be placed on a road does not start a search on every snapshot.
+- The route is also dropped when the truck drives against it: forward at 3 m/s or more, heading more than 120 degrees away from every part of the route where it is (10 m of slack), for 3 s. Reversing and a paused game do not count. The new search uses the heading, so the new route starts the way the truck is going.
 - Arrival is declared within 35 m of the end while no more than 40 m off the line.
 - A new destination, a new graph or a map change drops the active route and starts again.
 
@@ -101,7 +102,7 @@ Turns are found in the app (`core/guidance`), from the line and the stretches th
 **From the graph's stretches** (normal case):
 
 - A junction stretch is a turn when the road's direction 30 m before it and 30 m after it differs by 30 degrees or more. Junction stretches less than 30 m apart merge into one.
-- A roundabout stretch is one maneuver with its exit number. A U-turn stretch is one maneuver. Ferry and train lines are not maneuvers.
+- A roundabout stretch is one maneuver with its exit number. A U-turn stretch is one maneuver. Boarding a ferry or train line is a maneuver of its own, and lines less than 30 m apart are one.
 - No maneuver within 20 m of the start or the end.
 - The size of the change picks the kind: under 60 degrees slight, 60 to 110 turn, 110 to 160 sharp, 160 or more U-turn; the sign gives left or right.
 - A bend in open road is never a turn.
@@ -159,7 +160,7 @@ The check compares the graph with itself. It says nothing about whether a route 
 - **Companies off the main network get no route**, as do a few cities (graph pieces a truck cannot enter or leave: likely yards with only one-way lanes in or out, or prefabs with no lanes; cause not confirmed).
 - **No speed-limit display** and no one-way or restriction data beyond the road look and prefab lanes. Urban limits are not used. Real driving speed is not modeled.
 - **Turn restrictions** exist only as the lanes a prefab offers.
-- **Turns:** a junction the route goes straight through is not announced; no "keep left" at a fork (a ramp is a prefab with a small angle, so a slight bend can read "bear right"); no lanes; no street names (the game's roads have none); ferry and train lines are not maneuvers; labels are made from game ids (`ger_cargo` is shown as "Ger Cargo"), not from the player's language.
+- **Turns:** a junction the route goes straight through is not announced; no "keep left" at a fork (a ramp is a prefab with a small angle, so a slight bend can read "bear right"); no lanes; no street names (the game's roads have none); a ferry and a train are announced with the same words; the destination label uses the names the game gives the cargo job (in the game's language); where it gives none the game id is made readable (`ger_cargo` is shown as "Ger Cargo").
 - **No POI search** as a destination.
 - **Ferries** cost only their sailing time at 20 m/s; the choice between a ferry and a long road may differ from the game's.
 - **Left-hand traffic** is unverified.

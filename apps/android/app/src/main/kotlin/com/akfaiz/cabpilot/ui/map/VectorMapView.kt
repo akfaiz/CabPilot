@@ -10,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.ui.UiText
 import com.akfaiz.cabpilot.core.domain.LiveMarker
+import com.akfaiz.cabpilot.core.presentation.Display
 import com.akfaiz.cabpilot.core.presentation.RouteOnMap
 import com.akfaiz.cabpilot.ui.theme.LocalDarkTheme
 import com.akfaiz.cabpilot.ui.uiText
@@ -66,9 +67,6 @@ private const val ROUTE_CASING_LAYER = "route-casing"
 private const val ROUTE_LAYER = "route-line"
 private const val DESTINATION_SOURCE = "destination"
 private const val DESTINATION_LAYER = "destination-pin"
-/** Street level. Following always shows this; a finger that changes the zoom ends following. */
-private const val FOLLOW_ZOOM = 17.0
-
 /** How far the camera tilts while the map turns with the truck, and how much of the height is kept below it for the road ahead. */
 private const val FOLLOW_TILT = 45.0
 private const val LOOK_AHEAD = 0.28
@@ -138,6 +136,8 @@ fun VectorMapView(
     onLongPress: (lon: Double, lat: Double) -> Unit = { _, _ -> },
     /** The camera's bearing, degrees clockwise from north, each time it moves. */
     onBearingChange: (Float) -> Unit = {},
+    /** How close the camera follows ([Display.followZoom]); a finger that changes the zoom ends following. */
+    followZoom: Double = Display.STREET_ZOOM,
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -226,7 +226,7 @@ fun VectorMapView(
             val side = (width * OVERVIEW_SIDE).toInt()
             val padding = intArrayOf(side, (height * OVERVIEW_TOP).toInt(), side, (height * OVERVIEW_BOTTOM).toInt())
             val fit = ready.getCameraForLatLngBounds(bounds, padding, 0.0, 0.0) ?: return
-            ready.setMinZoomPreference(fit.zoom.coerceIn(manifest.tiles.minZoom.toDouble(), FOLLOW_ZOOM))
+            ready.setMinZoomPreference(fit.zoom.coerceIn(manifest.tiles.minZoom.toDouble(), Display.STREET_ZOOM))
         }
         val listener = View.OnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
             if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) limit(right - left, bottom - top)
@@ -345,7 +345,7 @@ fun VectorMapView(
     }
 
     // The marker, and the camera while following.
-    LaunchedEffect(map, truckSource, marker, following, headingUp) {
+    LaunchedEffect(map, truckSource, marker, following, headingUp, followZoom) {
         val ready = map ?: return@LaunchedEffect
         val source = truckSource ?: return@LaunchedEffect
         if (marker == null) {
@@ -354,7 +354,7 @@ fun VectorMapView(
         }
         source.setGeoJson(Feature.fromGeometry(Point.fromLngLat(marker.lon, marker.lat)).also { it.addNumberProperty("bearing", marker.bearingDegrees) })
         if (following) {
-            val zoom = FOLLOW_ZOOM.coerceIn(manifest.tiles.minZoom.toDouble(), manifest.tiles.maxZoom + 4.0)
+            val zoom = followZoom.coerceIn(manifest.tiles.minZoom.toDouble(), manifest.tiles.maxZoom + 4.0)
             val update = CameraUpdateFactory.newCameraPosition(
                 CameraPosition.Builder().target(LatLng(marker.lat, marker.lon)).zoom(zoom)
                     .tilt(if (headingUp) FOLLOW_TILT else 0.0)

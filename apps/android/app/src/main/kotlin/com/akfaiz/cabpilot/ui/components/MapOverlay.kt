@@ -211,6 +211,10 @@ fun ManeuverGlyph(turn: Turn?, exit: Int, color: Color) {
         RoundaboutGlyph(exit, color)
         return
     }
+    if (turn == Turn.FERRY) {
+        MapIcon(R.drawable.ic_ferry, color, ManeuverSize)
+        return
+    }
     val degrees = when (turn) {
         Turn.RIGHT -> 90f
         Turn.LEFT -> -90f
@@ -219,7 +223,7 @@ fun ManeuverGlyph(turn: Turn?, exit: Int, color: Color) {
         Turn.SHARP_RIGHT -> 135f
         Turn.SHARP_LEFT -> -135f
         Turn.UTURN -> 180f
-        Turn.ROUNDABOUT, null -> 0f
+        Turn.ROUNDABOUT, Turn.FERRY, null -> 0f
     }
     Canvas(Modifier.size(ManeuverSize)) {
         val w = size.width

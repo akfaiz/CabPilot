@@ -109,4 +109,19 @@ class DisplayTest {
         assertTrue(Display.restIsDue(-15))
     }
 
+    @Test
+    fun following_zooms_out_with_speed_and_back_in_before_a_maneuver() {
+        fun zoom(speed: Int?, toManeuver: Double? = null) = Display.followZoom(speed, toManeuver)
+        assertEquals(Display.STREET_ZOOM, zoom(null), 1e-9)
+        assertEquals(Display.STREET_ZOOM, zoom(30), 1e-9)
+        assertEquals(16.4, zoom(60), 1e-9)
+        assertEquals(Display.OPEN_ROAD_ZOOM, zoom(90), 1e-9)
+        assertEquals(Display.OPEN_ROAD_ZOOM, zoom(140), 1e-9)
+        assertEquals(16.4, zoom(-60), 1e-9, "reverse counts by how fast it is")
+        assertEquals(Display.OPEN_ROAD_ZOOM, zoom(90, 600.0), 1e-9)
+        assertEquals(16.4, zoom(90, 425.0), 1e-9)
+        assertEquals(Display.STREET_ZOOM, zoom(90, 250.0), 1e-9)
+        assertEquals(Display.STREET_ZOOM, zoom(90, 0.0), 1e-9)
+        assertEquals(Display.OPEN_ROAD_ZOOM, zoom(90, Double.NaN), 1e-9)
+    }
 }

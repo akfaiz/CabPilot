@@ -94,7 +94,7 @@ Camera:
 
 - Minimum zoom is the package's minimum; maximum is the package's maximum plus 4 (over-zoom).
 - Tilt gestures are disabled; compass, attribution and logo are hidden.
-- Follow mode always shows zoom 17 (street level), within the package's camera limits; a gesture that changes the zoom ends following, and resuming returns to it. Heading-up uses 45 degrees of tilt and a look-ahead padding of 0.28 so the truck sits low on the screen. North-up is flat. The default is heading-up (setting `headingUp`, default on); the compass button toggles per session.
+- Follow mode zooms by speed and by the next maneuver, within the package's camera limits: zoom 17 (street level) up to 30 km/h, out to 15.8 at 90 km/h, and back to 17 as a maneuver comes (from 600 m, fully at 250 m). A gesture that changes the zoom ends following, and resuming returns to the automatic zoom. Heading-up uses 45 degrees of tilt and a look-ahead padding of 0.28 so the truck sits low on the screen. North-up is flat. The default is heading-up (setting `headingUp`, default on); the compass button toggles per session.
 - Touching the map ends following ("map moved by hand"); the Recenter button resumes.
 - With no marker the first camera shows the whole package.
 - Long-press sets a destination, only when the link is connected and the map matches the game.

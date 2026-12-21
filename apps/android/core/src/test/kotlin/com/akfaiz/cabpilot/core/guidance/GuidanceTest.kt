@@ -206,12 +206,15 @@ class GuidanceTest {
     }
 
     @Test
-    fun a_turn_round_is_a_maneuver_and_a_ferry_line_is_not() {
+    fun a_turn_round_is_a_maneuver_and_so_is_boarding_a_ferry_or_train() {
         val line = listOf(-900.0 to 0.0, -100.0 to 0.0, -99.9 to 0.0, 100.0 to 0.0, 600.0 to 0.0)
         val turnRound = update(line, stretches = listOf(RouteStretch(StretchKind.U_TURN, 1, 2)))
         assertEquals(listOf(Turn.UTURN, null), maneuvers(turnRound).map { it.turn })
         val ferry = update(line, stretches = listOf(RouteStretch(StretchKind.LINE, 1, 3)))
-        assertEquals(listOf<Turn?>(null), maneuvers(ferry).map { it.turn })
+        assertEquals(listOf(Turn.FERRY, null), maneuvers(ferry).map { it.turn })
+        // Two lines end to end are one passage: it is announced once.
+        val twice = update(line, stretches = listOf(RouteStretch(StretchKind.LINE, 1, 2), RouteStretch(StretchKind.LINE, 2, 3)))
+        assertEquals(listOf(Turn.FERRY, null), maneuvers(twice).map { it.turn })
     }
 
     @Test

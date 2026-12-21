@@ -133,6 +133,7 @@
     <string name="nav_maneuver_sharp_left">Belok tajam kiri</string>
     <string name="nav_maneuver_sharp_right">Belok tajam kanan</string>
     <string name="nav_maneuver_uturn">Putar balik</string>
+    <string name="nav_maneuver_ferry">Naik feri atau kereta</string>
     <string name="nav_maneuver_roundabout">Bundaran</string>
     <string name="nav_maneuver_roundabout_exit">Bundaran, jalan keluar %1$d</string>
     <string name="nav_maneuver_arrive">Tiba</string>
@@ -145,6 +146,7 @@
     <string name="speak_sharp_left">belok tajam ke kiri</string>
     <string name="speak_sharp_right">belok tajam ke kanan</string>
     <string name="speak_uturn">putar balik</string>
+    <string name="speak_ferry">naik feri atau kereta</string>
     <string name="speak_roundabout">masuk ke bundaran</string>
     <string name="speak_roundabout_exit_1">di bundaran, ambil jalan keluar pertama</string>
     <string name="speak_roundabout_exit_2">di bundaran, ambil jalan keluar kedua</string>

@@ -29,6 +29,8 @@ use map_route::{EdgeKind, Guide, Route, RouteGraph, Router, SnapOptions, simplif
 use telemetry_ipc::frame::job;
 use tokio::sync::watch;
 
+use crate::telemetry::JobNames;
+
 /// Where the router for a map comes from.
 pub trait RouteSource: Send + Sync + fmt::Debug {
     /// The router for the map identified by `source_map_id` (a snapshot's
@@ -197,6 +199,11 @@ impl RouteSource for FolderRoutes {
 const OFF_ROUTE_M: f32 = 45.0;
 /// How long it must stay lost before a new route is looked for.
 const LOST_FOR: Duration = Duration::from_secs(2);
+/// The forward speed (m/s) from which driving against the route counts; slower
+/// is manoeuvring, and reversing never counts.
+const WRONG_WAY_MPS: f32 = 3.0;
+/// How long it must drive against the route before a new one is looked for.
+const WRONG_WAY_FOR: Duration = Duration::from_secs(3);
 /// Shortest wait between two searches, so a truck that cannot be placed on a
 /// road does not start a search on every snapshot.
 const SEARCH_EVERY: Duration = Duration::from_secs(3);
@@ -232,11 +239,14 @@ struct Pending {
 struct Active {
     guide: Guide,
     revision: u64,
+    wrong_way_since: Option<Instant>,
 }
 
 struct State {
     /// A point a device chose; wins over the job.
     user: Option<[f64; 2]>,
+    /// What the game calls the places of the job.
+    names: JobNames,
     revision: u64,
     current: Arc<RouteUpdate>,
     want: Option<Want>,
@@ -262,9 +272,9 @@ impl fmt::Debug for Navigator {
     }
 }
 
-fn label_of(city: Option<&str>, company: Option<&str>) -> Option<String> {
-    // The game's ids, made readable: `ger_cargo` is not a name, but it is
-    // what the map offers until display names are in the graph.
+fn label_of(names: &JobNames, city: Option<&str>, company: Option<&str>) -> Option<String> {
+    // Without a name from the game, the id made readable: `ger_cargo` is not a
+    // name, but it is better than nothing.
     let pretty = |id: &str| {
         let mut out = String::new();
         for (i, word) in id.split('_').filter(|w| !w.is_empty()).enumerate() {
@@ -279,10 +289,11 @@ fn label_of(city: Option<&str>, company: Option<&str>) -> Option<String> {
         }
         out
     };
+    let company = company.map(|id| names.company(id).map_or_else(|| pretty(id), str::to_owned));
+    let city = city.map(|id| names.city(id).map_or_else(|| pretty(id), str::to_owned));
     match (company, city) {
-        (Some(c), Some(t)) => Some(format!("{}, {}", pretty(c), pretty(t))),
-        (Some(x), None) | (None, Some(x)) => Some(pretty(x)),
-        (None, None) => None,
+        (Some(c), Some(t)) => Some(format!("{c}, {t}")),
+        (company, city) => company.or(city),
     }
 }
 
@@ -293,6 +304,7 @@ impl Navigator {
             source,
             state: Mutex::new(State {
                 user: None,
+                names: JobNames::default(),
                 revision: 0,
                 current: Arc::new(RouteUpdate::idle(0)),
                 want: None,
@@ -329,6 +341,12 @@ impl Navigator {
         }
         self.state().user = Some([x, z]);
         true
+    }
+
+    /// The game's own names for the places of the job, for the destination's
+    /// label. Takes effect at the next snapshot.
+    pub fn set_job_names(&self, names: JobNames) {
+        self.state().names = names;
     }
 
     /// Forget the chosen point; the route goes back to the job's destination, if any.
@@ -448,6 +466,7 @@ impl Navigator {
                             state.active = Some(Active {
                                 guide,
                                 revision: state.revision,
+                                wrong_way_since: None,
                             });
                             state.lost_since = None;
                         }
@@ -470,13 +489,30 @@ impl Navigator {
         if let Some(active) = &mut state.active {
             let fix = active.guide.locate(here);
             let revision = active.revision;
+            let mut lost = false;
             if fix.off_route_m > OFF_ROUTE_M {
                 let since = *state.lost_since.get_or_insert(now);
-                if now.duration_since(since) >= LOST_FOR {
-                    state.active = None;
-                    state.lost_since = None;
-                }
+                lost = now.duration_since(since) >= LOST_FOR;
             } else {
+                state.lost_since = None;
+            }
+            // On the line but heading the other way: the route is as good as
+            // lost. The new one starts in the truck's direction.
+            let speed = snapshot.vehicle.speed_mps.unwrap_or(0.0);
+            let wrong_way = snapshot.game_status == GameStatus::Driving
+                && speed >= WRONG_WAY_MPS
+                && truck.heading_rad.is_finite()
+                && active
+                    .guide
+                    .against(here, travel_of(truck.heading_rad, speed));
+            if !wrong_way {
+                active.wrong_way_since = None;
+            } else {
+                let since = *active.wrong_way_since.get_or_insert(now);
+                lost |= now.duration_since(since) >= WRONG_WAY_FOR;
+            }
+            if lost {
+                state.active = None;
                 state.lost_since = None;
             }
             if state.active.is_some() {
@@ -502,18 +538,9 @@ impl Navigator {
                 .is_none_or(|at| now.duration_since(at) >= SEARCH_EVERY)
         {
             state.last_search = Some(now);
-            let heading = (truck.heading_rad.is_finite()
-                && snapshot.vehicle.speed_mps.unwrap_or(0.0).abs() >= HEADING_TRUSTED_MPS)
-                .then(|| {
-                    let h = truck.heading_rad as f32;
-                    // The direction of travel in world axes: (east, south).
-                    let forward = if snapshot.vehicle.speed_mps.unwrap_or(0.0) >= 0.0 {
-                        1.0
-                    } else {
-                        -1.0
-                    };
-                    [-h.sin() * forward, -h.cos() * forward]
-                });
+            let speed = snapshot.vehicle.speed_mps.unwrap_or(0.0);
+            let heading = (truck.heading_rad.is_finite() && speed.abs() >= HEADING_TRUSTED_MPS)
+                .then(|| travel_of(truck.heading_rad, speed));
             let (tx, rx) = mpsc::channel();
             let target = want.point;
             state.pending = Some(Pending {
@@ -551,6 +578,7 @@ impl Navigator {
             source: DestinationSource::Job,
             point,
             label: label_of(
+                &state.names,
                 places.destination_city.as_deref(),
                 places.destination_company.as_deref(),
             ),
@@ -656,6 +684,14 @@ pub fn spawn_stage(
             }
         }
     });
+}
+
+/// The direction of travel in world axes (east, south) of a truck heading
+/// `heading_rad` at `speed_mps`, negative in reverse.
+fn travel_of(heading_rad: f64, speed_mps: f32) -> [f32; 2] {
+    let h = heading_rad as f32;
+    let forward = if speed_mps >= 0.0 { 1.0 } else { -1.0 };
+    [-h.sin() * forward, -h.cos() * forward]
 }
 
 /// Where the truck is on the map, and the cheapest way to the destination.

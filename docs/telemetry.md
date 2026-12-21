@@ -84,7 +84,7 @@ The table above is what has a field of its own in the frame. The plugin also col
 | Truck, trailer, job, car job, bus job, H-shifter and controls configurations | details | `details.rs` of both crates |
 | Gameplay events (delivered, cancelled, fined, tollgate, ferry, train), the last of each kind | details | `details.rs` of both crates |
 
-Of these the desktop app reads only `mandatory.break` today.
+Of these the desktop app reads `mandatory.break`, and from the cargo job's configuration the destination's city and company names.
 
 Not collected, on purpose: physics (velocities, accelerations, cabin and head offsets, hook and camera positions) and wheel data (`*.wheel.*` channels, wheel attributes and the `substances` configuration).
 

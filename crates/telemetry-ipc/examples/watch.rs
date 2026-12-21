@@ -6,12 +6,15 @@
 //! ```
 //!
 //! Prints "waiting" until the game has loaded the plugin. Press Ctrl+C to stop.
+//! Every few seconds it also prints a `scale:` line with the figures whose units
+//! differ (game time and distance against real ones), to compare with what the
+//! game's own dashboard and route advisor show at that moment.
 #![cfg(windows)]
 
 use std::time::{Duration, Instant};
 
 use telemetry_ipc::channels::{Bool, Float, Int};
-use telemetry_ipc::details::{EventKind, JobKind, JobText, TruckText};
+use telemetry_ipc::details::{EventKind, JobKind, JobNumber, JobRecord, JobText, TruckText};
 use telemetry_ipc::frame::{game_kind, game_state, valid};
 use telemetry_ipc::mapping::NamedMapping;
 use telemetry_ipc::{DEFAULT_MAPPING_NAME, FrameReader, TelemetryFrame};
@@ -64,12 +67,42 @@ fn slotted(frame: &TelemetryFrame) -> String {
     words.join(" ")
 }
 
+fn scale_line(frame: &TelemetryFrame, job: &JobRecord) -> String {
+    let text = |value: Option<f64>| value.map_or_else(|| "n/a".to_owned(), |v| format!("{v:.0}"));
+    let valid_number = |bit: u64, value: f32| frame.has(bit).then_some(f64::from(value));
+    let now = frame.channels.int(Int::GameTimeMinutes).map(f64::from);
+    let due = job.number(JobNumber::DeliveryTimeMinutes as usize);
+    let left = due.zip(now).map(|(due, now)| due - now);
+    format!(
+        "scale: local.scale={} game.time={} delivery.time={} (left {} min) | planned {} km | \
+         fuel range {} km | rest in {} min | game GPS {} m, {} s",
+        frame
+            .channels
+            .float(Float::LocalScale)
+            .map_or_else(|| "n/a".to_owned(), |v| format!("{v:.2}")),
+        text(now),
+        text(due),
+        text(left),
+        text(job.number(JobNumber::PlannedDistanceKm as usize)),
+        text(valid_number(valid::FUEL_RANGE, frame.fuel_range_km)),
+        text(
+            frame
+                .has(valid::REST_STOP)
+                .then_some(f64::from(frame.rest_stop_minutes))
+        ),
+        text(valid_number(valid::NAV_DISTANCE, frame.nav_distance_m)),
+        text(valid_number(valid::NAV_TIME, frame.nav_time_s)),
+    )
+}
+
 fn main() {
     let mut reader: Option<FrameReader<NamedMapping>> = None;
     let (mut last_sequence, mut last_generation) = (0u64, 0u64);
     let mut last_change = Instant::now();
     let mut announced_waiting = false;
     let mut last_details = 0u64;
+    let mut job = JobRecord::default();
+    let mut printed = 0u32;
 
     loop {
         if reader.is_none() {
@@ -106,7 +139,7 @@ fn main() {
                         && let Some((revision, details)) = active.details()
                     {
                         last_details = revision;
-                        let job = &details.jobs[JobKind::Cargo as usize];
+                        job = details.jobs[JobKind::Cargo as usize];
                         let events: Vec<_> = EventKind::ALL
                             .iter()
                             .filter(|&&kind| details.events[kind as usize].number(0).is_some())
@@ -118,6 +151,11 @@ fn main() {
                         );
                         println!("channels: {}", slotted(&snapshot.frame));
                     }
+                    // Every tenth line, about five seconds.
+                    if printed.is_multiple_of(10) {
+                        println!("{}", scale_line(&snapshot.frame, &job));
+                    }
+                    printed = printed.wrapping_add(1);
                     let stale = last_change.elapsed() > Duration::from_secs(1);
                     println!(
                         "#{:<7} {}{}",

@@ -385,10 +385,16 @@ impl CompanionService {
             } else {
                 Arc::clone(&routed)
             };
-            companion_server::telemetry::spawn_source(
+            let navigator = Arc::clone(&shared.navigator);
+            companion_server::telemetry::spawn_source_with_details(
                 companion_server::telemetry::open_game_mapping,
                 source_hub,
                 companion_server::telemetry::SourceConfig::default(),
+                move |details| {
+                    navigator.set_job_names(companion_server::telemetry::JobNames::from_details(
+                        details,
+                    ));
+                },
             )
         });
 

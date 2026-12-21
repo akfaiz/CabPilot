@@ -23,6 +23,7 @@ internal fun spokenWords(
         Turn.SHARP_LEFT -> string(R.string.speak_sharp_left, emptyList())
         Turn.SHARP_RIGHT -> string(R.string.speak_sharp_right, emptyList())
         Turn.UTURN -> string(R.string.speak_uturn, emptyList())
+        Turn.FERRY -> string(R.string.speak_ferry, emptyList())
         Turn.ROUNDABOUT -> when (spoken.exit) {
             1 -> string(R.string.speak_roundabout_exit_1, emptyList())
             2 -> string(R.string.speak_roundabout_exit_2, emptyList())

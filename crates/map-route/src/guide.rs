@@ -10,6 +10,12 @@ const WINDOW: usize = 150;
 const LOST_M: f32 = 40.0;
 /// Within this distance of the end the route is done.
 const ARRIVED_M: f32 = 35.0;
+/// Segments this much farther than the nearest one still count as being where
+/// the vehicle is: a route that comes back along its own road lies on itself.
+const SAME_PLACE_M: f32 = 10.0;
+/// A segment goes against a direction of travel when the cosine of the angle
+/// between them is below this (more than 120 degrees apart).
+const AGAINST: f32 = -0.5;
 
 /// What a position says about progress on a route.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -69,6 +75,32 @@ impl Guide {
         self.length_m
     }
 
+    /// Whether a vehicle at `p` moving along the unit vector `travel` (east,
+    /// south) goes the wrong way: every segment of the route where it is points
+    /// the other way. Looks around the last fix, so call [`Guide::locate`] first.
+    pub fn against(&self, p: [f32; 2], travel: [f32; 2]) -> bool {
+        let segments = self.points.len().saturating_sub(1);
+        let start = self.cursor.saturating_sub(3);
+        // Each segment with a direction: how far it is, and whether it opposes.
+        let near: Vec<(f32, bool)> = (start..(start + WINDOW).min(segments))
+            .filter_map(|i| {
+                let (a, b) = (self.points[i], self.points[i + 1]);
+                let (dx, dz) = (b[0] - a[0], b[1] - a[1]);
+                let length = dx.hypot(dz);
+                (length > f32::EPSILON).then(|| {
+                    let cosine = (dx * travel[0] + dz * travel[1]) / length;
+                    (nearest_on(a, b, p).0, cosine < AGAINST)
+                })
+            })
+            .collect();
+        let nearest = near.iter().map(|s| s.0).fold(f32::INFINITY, f32::min);
+        !near.is_empty()
+            && near
+                .iter()
+                .filter(|s| s.0 <= nearest + SAME_PLACE_M)
+                .all(|s| s.1)
+    }
+
     /// Progress of a vehicle at `p`. An empty route is always arrived.
     pub fn locate(&mut self, p: [f32; 2]) -> Fix {
         let segments = self.points.len().saturating_sub(1);
@@ -113,5 +145,44 @@ impl Guide {
             remaining_s,
             arrived: remaining_m <= ARRIVED_M && off_route_m <= LOST_M,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const EAST: [f32; 2] = [1.0, 0.0];
+    const WEST: [f32; 2] = [-1.0, 0.0];
+    const SOUTH: [f32; 2] = [0.0, 1.0];
+
+    fn guide(points: &[[f32; 2]]) -> Guide {
+        Guide::new(&Route {
+            points: points.to_vec(),
+            length_m: 0.0,
+            time_s: 60.0,
+            stretches: Vec::new(),
+        })
+    }
+
+    #[test]
+    fn the_wrong_way_is_against_the_route_not_across_it() {
+        let mut g = guide(&[[0.0, 0.0], [500.0, 0.0], [1000.0, 0.0]]);
+        g.locate([250.0, 2.0]);
+        assert!(!g.against([250.0, 2.0], EAST));
+        assert!(g.against([250.0, 2.0], WEST));
+        assert!(!g.against([250.0, 2.0], SOUTH), "crossing is not against");
+        assert!(!guide(&[[0.0, 0.0]]).against([0.0, 0.0], WEST));
+    }
+
+    #[test]
+    fn a_route_that_comes_back_along_its_road_goes_both_ways_there() {
+        // Out east, turn round, back west on the same line, and on beyond the start.
+        let mut g = guide(&[[0.0, 0.0], [500.0, 0.0], [0.0, 0.0], [-500.0, 0.0]]);
+        g.locate([250.0, 0.0]);
+        assert!(!g.against([250.0, 0.0], EAST), "on the way out");
+        assert!(!g.against([250.0, 0.0], WEST), "on the way back");
+        g.locate([-250.0, 0.0]);
+        assert!(g.against([-250.0, 0.0], EAST), "only westward there");
     }
 }

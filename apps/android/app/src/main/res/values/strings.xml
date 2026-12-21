@@ -151,6 +151,7 @@
     <string name="nav_maneuver_sharp_left">Sharp left</string>
     <string name="nav_maneuver_sharp_right">Sharp right</string>
     <string name="nav_maneuver_uturn">Turn around</string>
+    <string name="nav_maneuver_ferry">Board ferry or train</string>
     <string name="nav_maneuver_roundabout">Roundabout</string>
     <string name="nav_maneuver_roundabout_exit">Roundabout, exit %1$d</string>
     <string name="nav_maneuver_arrive">Arrive</string>
@@ -164,6 +165,7 @@
     <string name="speak_sharp_left">turn sharp left</string>
     <string name="speak_sharp_right">turn sharp right</string>
     <string name="speak_uturn">turn around</string>
+    <string name="speak_ferry">board the ferry or train</string>
     <string name="speak_roundabout">enter the roundabout</string>
     <string name="speak_roundabout_exit_1">at the roundabout take the first exit</string>
     <string name="speak_roundabout_exit_2">at the roundabout take the second exit</string>

@@ -21,6 +21,7 @@ use cabpilot_protocol::messages::{
     Vehicle,
 };
 use telemetry_ipc::channels::Int;
+use telemetry_ipc::details::{JobKind, JobText, TelemetryDetails};
 use telemetry_ipc::frame::{flag, game_kind, game_state, job, valid};
 use telemetry_ipc::region::RegionBacking;
 use telemetry_ipc::{FrameReader, TelemetryFrame};
@@ -156,6 +157,45 @@ pub fn status_report(snapshot: &TelemetrySnapshot) -> GameStatusReport {
         status: snapshot.game_status,
         game: snapshot.game,
         session_id: snapshot.session_id.clone(),
+    }
+}
+
+/// What the game calls the destination of the current cargo job, in its own
+/// language, each beside the id it belongs to. A snapshot carries only ids, so a
+/// name is used only for the id it came with: a late or old one labels nothing.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct JobNames {
+    city: Option<(String, String)>,
+    company: Option<(String, String)>,
+}
+
+impl JobNames {
+    pub fn from_details(details: &TelemetryDetails) -> Self {
+        let job = &details.jobs[JobKind::Cargo as usize];
+        let pair = |id: JobText, name: JobText| {
+            Some((
+                job.text(id as usize)?.to_owned(),
+                job.text(name as usize)?.to_owned(),
+            ))
+        };
+        Self {
+            city: pair(JobText::DestinationCityId, JobText::DestinationCity),
+            company: pair(JobText::DestinationCompanyId, JobText::DestinationCompany),
+        }
+    }
+
+    pub fn city(&self, id: &str) -> Option<&str> {
+        Self::named(&self.city, id)
+    }
+
+    pub fn company(&self, id: &str) -> Option<&str> {
+        Self::named(&self.company, id)
+    }
+
+    fn named<'a>(pair: &'a Option<(String, String)>, id: &str) -> Option<&'a str> {
+        pair.as_ref()
+            .filter(|(known, _)| known == id)
+            .map(|(_, name)| name.as_str())
     }
 }
 
@@ -308,9 +348,23 @@ impl Drop for SourceHandle {
 /// Poll a region and publish into `hub` at `config.poll`. `open` attaches to
 /// the shared memory and is retried until it succeeds.
 pub fn spawn_source<B>(
+    open: impl FnMut() -> Option<FrameReader<B>> + Send + 'static,
+    hub: Arc<TelemetryHub>,
+    config: SourceConfig,
+) -> SourceHandle
+where
+    B: RegionBacking + Send + 'static,
+{
+    spawn_source_with_details(open, hub, config, |_| {})
+}
+
+/// As [`spawn_source`], also handing `on_details` the game's configurations and
+/// events each time they change, before the frame read in the same poll.
+pub fn spawn_source_with_details<B>(
     mut open: impl FnMut() -> Option<FrameReader<B>> + Send + 'static,
     hub: Arc<TelemetryHub>,
     config: SourceConfig,
+    mut on_details: impl FnMut(&TelemetryDetails) + Send + 'static,
 ) -> SourceHandle
 where
     B: RegionBacking + Send + 'static,
@@ -323,6 +377,9 @@ where
             let mut tracker = Tracker::new(config.stale_after);
             let mut reader: Option<FrameReader<B>> = None;
             let mut last_attempt: Option<Instant> = None;
+            // The publisher and the revision the details were last read at: a
+            // restarted game starts counting its revisions again.
+            let mut details_seen: Option<(u64, u64)> = None;
             while !thread_stop.load(Ordering::Acquire) {
                 let now = Instant::now();
                 if reader.is_none()
@@ -336,6 +393,16 @@ where
                         let read = reader.read().map(|snapshot| {
                             (snapshot.generation, snapshot.sequence, snapshot.frame)
                         });
+                        if let Some((generation, ..)) = read {
+                            let revision = reader.details_revision();
+                            if revision != 0
+                                && details_seen != Some((generation, revision))
+                                && let Some((revision, details)) = reader.details()
+                            {
+                                details_seen = Some((generation, revision));
+                                on_details(&details);
+                            }
+                        }
                         tracker.observe(now, now_ms(), read)
                     }
                     None => tracker.region_missing(now_ms()),
@@ -645,6 +712,52 @@ mod tests {
         wait_for(&mut updates, |s| {
             s.game_status == GameStatus::Driving && s.session_id == "000000000000000c"
         });
+    }
+
+    #[test]
+    fn details_are_handed_over_when_they_change() {
+        use std::sync::mpsc;
+        use telemetry_ipc::region::{FrameWriter, HeapRegion};
+
+        let named = |city: &str| {
+            let mut details = TelemetryDetails::default();
+            let job = &mut details.jobs[JobKind::Cargo as usize];
+            job.set_text(JobText::DestinationCityId as usize, "munchen");
+            job.set_text(JobText::DestinationCity as usize, city);
+            details
+        };
+        let backing = Arc::new(HeapRegion::new());
+        let mut writer = FrameWriter::initialize(Arc::clone(&backing), 11, valid::SPEED);
+        writer.publish(&driving_frame(), 1);
+        writer.publish_details(&named("M\u{fc}nchen"));
+
+        let (sent, received) = mpsc::channel();
+        let opener_backing = Arc::clone(&backing);
+        let _source = spawn_source_with_details(
+            move || FrameReader::open(Arc::clone(&opener_backing)).ok(),
+            TelemetryHub::new(),
+            SourceConfig {
+                poll: Duration::from_millis(5),
+                ..SourceConfig::default()
+            },
+            move |details| {
+                let _ = sent.send(JobNames::from_details(details));
+            },
+        );
+        let wait = Duration::from_secs(5);
+        let first = received.recv_timeout(wait).unwrap();
+        assert_eq!(first.city("munchen"), Some("M\u{fc}nchen"));
+        assert_eq!(first.city("lyon"), None, "a name belongs to its id");
+        assert_eq!(first.company("munchen"), None);
+        assert!(
+            received.recv_timeout(Duration::from_millis(60)).is_err(),
+            "unchanged details are not read again"
+        );
+        writer.publish_details(&named("Munich"));
+        assert_eq!(
+            received.recv_timeout(wait).unwrap().city("munchen"),
+            Some("Munich")
+        );
     }
 
     fn wait_for(

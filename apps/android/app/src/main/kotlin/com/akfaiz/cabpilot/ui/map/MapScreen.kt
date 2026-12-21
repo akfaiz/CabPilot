@@ -137,6 +137,7 @@ fun MapScreen(
             modifier = Modifier.fillMaxSize(),
             route = route,
             onBearingChange = { bearing = it },
+            followZoom = Display.followZoom(speedKmh, turn?.distanceToManeuverM),
             onLongPress = { lon, lat ->
                 // Only on the map the game runs, and only while the PC is there to answer.
                 if (live.link == LinkState.CONNECTED) {

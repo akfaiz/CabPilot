@@ -21,6 +21,9 @@ enum class Turn {
 
     /** A roundabout; which exit is in [Maneuver.exit]. */
     ROUNDABOUT,
+
+    /** Board a ferry or a train: the route leaves the road. The PC does not say which of the two. */
+    FERRY,
     ;
 
     companion object {
@@ -197,8 +200,8 @@ object GuidanceRoute {
     /**
      * The turns of a route whose junctions the PC named: the road's direction is compared before and after each
      * one, so a bend in the open road is never a turn, and a turn is announced where the junction begins. A
-     * roundabout is one maneuver with its exit, a turn round at the end of a road another. Ferry and train lines
-     * are not maneuvers.
+     * roundabout is one maneuver with its exit, a turn round at the end of a road another, and so is boarding a
+     * ferry or train line.
      */
     private fun atStretches(shell: FollowedRoute, stretches: List<RouteStretch>): List<Maneuver> {
         val total = shell.totalM
@@ -211,9 +214,9 @@ object GuidanceRoute {
             val from = shell.alongAt(s.firstPoint)
             val to = shell.alongAt(s.lastPoint)
             val last = spans.lastOrNull()
-            if (s.kind == StretchKind.JUNCTION && last != null && last.kind == StretchKind.JUNCTION &&
-                from - last.to <= MERGE_GAP_M
-            ) {
+            // Junctions this close are one crossing, and lines this close one passage.
+            val merges = s.kind == StretchKind.JUNCTION || s.kind == StretchKind.LINE
+            if (merges && last != null && last.kind == s.kind && from - last.to <= MERGE_GAP_M) {
                 last.to = to
             } else {
                 spans.add(Span(s.kind, s.exit, from, to))
@@ -231,7 +234,8 @@ object GuidanceRoute {
                     val degrees = signedDifference(before, after)
                     if (abs(degrees) >= JUNCTION_MIN_DEGREES) turns.add(Maneuver(span.from, Turn.of(degrees)))
                 }
-                StretchKind.LINE, StretchKind.UNKNOWN -> Unit
+                StretchKind.LINE -> turns.add(Maneuver(span.from, Turn.FERRY))
+                StretchKind.UNKNOWN -> Unit
             }
         }
         return turns
