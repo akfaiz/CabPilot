@@ -79,7 +79,7 @@ Rendering uses MapLibre Native inside an `AndroidView`, with the MapLibre lifecy
 
 The APK bundles Noto Sans Bold glyphs for ranges 0–1279, 7680–7935 and 8192–8447. The style has no sprite; map artwork comes from the package.
 
-Layers in the style, bottom to top: background, contours (fill, up to zoom 11), coast, prefab areas (light, dark, green, other), building footprints, routes (ferry and train lines), hidden roads (from zoom 12; only in a package built before layer schema revision 17), road casings (local, junction, main, motorway, from zoom 11), roads in the same four classes, secret roads (the same four classes, dashed), 3D buildings (fill-extrusion, from zoom 13), points of interest, company logos, place names for POIs (from zoom 12), route names (from zoom 8), country names (up to zoom 9), city names.
+Layers in the style, bottom to top: background, contours (fill, up to zoom 11), coast, prefab areas (light, dark, green, other), building footprints, routes (ferry and train lines), hidden roads (from zoom 12; only in a package built before layer schema revision 17), road casings (local, junction, main, motorway, from zoom 11), roads in the same four classes, secret roads (the same four classes, dashed), roads over other roads (`elevated-*`: per level 1 then 2, a soft shadow, then casing and fill of the four classes, the shadow from zoom 12), 3D buildings (fill-extrusion, from zoom 13), points of interest, company logos, place names for POIs (from zoom 12), route names (from zoom 8), country names (up to zoom 9), city names.
 
 Added by the app on top of the style:
 

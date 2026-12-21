@@ -1,5 +1,6 @@
 //! What the parsed map holds, in the shapes the tiles are built from.
 
+use super::levels::{Piece, levels};
 use super::pictures::Logos;
 use super::report::Skipped;
 use crate::icons;
@@ -12,7 +13,8 @@ use scs_world::{
 use std::collections::{BTreeMap, HashMap};
 
 /// Every visible road and prefab road link as straight lines in world meters,
-/// and the area outlines of the visible prefabs.
+/// and the area outlines of the visible prefabs. A line that passes over
+/// another road has a `level` (see [`levels`]).
 pub(super) fn collect_lines(
     library: &Library,
     sectors: &Sectors,
@@ -20,11 +22,16 @@ pub(super) fn collect_lines(
     let mut lines = Vec::new();
     let mut areas = Vec::new();
     let mut skipped = Skipped::default();
+    // The pieces of the roads that are drawn, for working out which passes over which.
+    let mut pieces: Vec<Piece> = Vec::new();
+    let mut piece_line: Vec<usize> = Vec::new();
+    let mut item_nodes: Vec<Vec<u64>> = Vec::new();
+    // The class of the roads that hang on each node (the widest, where several do).
+    let mut node_class: HashMap<u64, RoadClass> = HashMap::new();
     for (road, hidden, _) in &sectors.roads {
         let secret = road.secret;
-        // A hidden road is one the game keeps off its map (blocked-off and
-        // service roads): it still counts for the land the roads imply, but the
-        // tiles do not carry it. A hidden road that is also secret is drawn
+        // A hidden road is one the game keeps off its map: it still counts for
+        // the land the roads imply, but the tiles do not carry it. A hidden road that is also secret is drawn
         // like any secret road, by its lanes. The others are classed by lanes.
         let class = if *hidden && !secret {
             RoadClass::Hidden
@@ -48,12 +55,43 @@ pub(super) fn collect_lines(
             skipped.roads_without_nodes += 1;
             continue;
         };
-        for pair in curve.windows(2) {
+        // The height at each end, from the nodes the road hangs on.
+        let (from, to) = match (
+            sectors.nodes.get(&road.start_node),
+            sectors.nodes.get(&road.end_node),
+        ) {
+            (Some(from), Some(to)) => (from.position[1], to.position[1]),
+            _ => (f64::NAN, f64::NAN),
+        };
+        if class != RoadClass::Hidden {
+            for node in [road.start_node, road.end_node] {
+                node_class
+                    .entry(node)
+                    .and_modify(|known| *known = (*known).max(class))
+                    .or_insert(class);
+            }
+        }
+        let item = item_nodes.len() as u32;
+        item_nodes.push(vec![road.start_node, road.end_node]);
+        let count = (curve.len() - 1) as f64;
+        for (k, pair) in curve.windows(2).enumerate() {
+            if class != RoadClass::Hidden {
+                let at = |i: f64| from + (to - from) * i / count;
+                pieces.push(Piece {
+                    a: pair[0],
+                    b: pair[1],
+                    height_a: at(k as f64),
+                    height_b: at(k as f64 + 1.0),
+                    item,
+                });
+                piece_line.push(lines.len());
+            }
             lines.push(Line {
                 a: pair[0],
                 b: pair[1],
                 class,
                 secret,
+                level: 0,
             });
         }
     }
@@ -64,9 +102,10 @@ pub(super) fn collect_lines(
             }
             continue;
         };
-        let placement = sectors
-            .nodes_of(prefab, descriptor)
-            .and_then(|world| place(descriptor, &world, prefab.origin));
+        let world = sectors.nodes_of(prefab, descriptor);
+        let placement = world
+            .as_ref()
+            .and_then(|world| place(descriptor, world, prefab.origin));
         let Some(placement) = placement else {
             if !prefab.hidden {
                 skipped.prefabs_without_nodes += 1;
@@ -76,17 +115,48 @@ pub(super) fn collect_lines(
         let shape = shape_of(descriptor, &placement);
         // A hidden prefab gives no filled areas, and roads the tiles leave out
         // unless the prefab is secret.
-        let class = if prefab.hidden && !prefab.secret {
-            RoadClass::Hidden
-        } else {
-            RoadClass::Junction
-        };
+        let hidden = prefab.hidden && !prefab.secret;
+        // The roads the prefab joins, with where: its own roads take their class
+        // (and so their width), or the road would change width at every junction.
+        let attached: Vec<([f64; 2], RoadClass)> = world
+            .iter()
+            .flatten()
+            .zip(&prefab.nodes)
+            .filter_map(|(node, uid)| {
+                Some(([node.position[0], node.position[2]], *node_class.get(uid)?))
+            })
+            .collect();
+        // A prefab has no height of its own along its roads: the middle of its nodes.
+        let height = world
+            .as_ref()
+            .map(|nodes| {
+                nodes.iter().map(|n| n.position[1]).sum::<f64>() / nodes.len().max(1) as f64
+            })
+            .unwrap_or(f64::NAN);
+        let item = item_nodes.len() as u32;
+        item_nodes.push(prefab.nodes.clone());
         for (a, b) in shape.roads {
+            let class = if hidden {
+                RoadClass::Hidden
+            } else {
+                class_near(&attached, a, b)
+            };
+            if class != RoadClass::Hidden {
+                pieces.push(Piece {
+                    a,
+                    b,
+                    height_a: height,
+                    height_b: height,
+                    item,
+                });
+                piece_line.push(lines.len());
+            }
             lines.push(Line {
                 a,
                 b,
                 class,
                 secret: prefab.secret,
+                level: 0,
             });
         }
         if prefab.hidden {
@@ -123,7 +193,24 @@ pub(super) fn collect_lines(
             _ => skipped.map_areas_without_nodes += 1,
         }
     }
+    for (level, line) in levels(&pieces, &item_nodes).into_iter().zip(piece_line) {
+        lines[line].level = level;
+    }
     (lines, areas, skipped)
+}
+
+/// The class of a piece of prefab road from `a` to `b`: that of the road hanging
+/// on the prefab's node nearest to it, so that a prefab is as wide as the roads
+/// it joins. `Junction` where no road hangs on any node of the prefab.
+fn class_near(attached: &[([f64; 2], RoadClass)], a: [f64; 2], b: [f64; 2]) -> RoadClass {
+    let middle = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
+    attached
+        .iter()
+        .min_by(|x, y| {
+            let far = |p: [f64; 2]| (p[0] - middle[0]).hypot(p[1] - middle[1]);
+            far(x.0).total_cmp(&far(y.0))
+        })
+        .map_or(RoadClass::Junction, |(_, class)| *class)
 }
 
 /// Road works and level crossings, as logo points with pictures drawn here
@@ -432,5 +519,19 @@ mod tests {
                 (RoadClass::Local, true),
             ]
         );
+    }
+
+    #[test]
+    fn a_prefab_road_takes_the_class_of_the_road_at_the_nearest_node() {
+        let attached = [
+            ([0.0, 0.0], RoadClass::Motorway),
+            ([100.0, 0.0], RoadClass::Local),
+        ];
+        let near = |a, b| class_near(&attached, a, b);
+        assert_eq!(near([5.0, 1.0], [15.0, 1.0]), RoadClass::Motorway);
+        assert_eq!(near([85.0, 0.0], [95.0, 3.0]), RoadClass::Local);
+        // Left of the first node: still the first one's.
+        assert_eq!(near([-30.0, 0.0], [-20.0, 0.0]), RoadClass::Motorway);
+        assert_eq!(class_near(&[], [0.0, 0.0], [1.0, 1.0]), RoadClass::Junction);
     }
 }

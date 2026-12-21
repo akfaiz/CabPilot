@@ -227,6 +227,7 @@ fn line(a: [f64; 2], b: [f64; 2], class: RoadClass) -> Line {
         b,
         class,
         secret: false,
+        level: 0,
     }
 }
 
@@ -315,6 +316,7 @@ fn road(points: &[[f64; 2]], class: RoadClass) -> Polyline {
         points: points.to_vec(),
         class,
         secret: false,
+        level: 0,
     }
 }
 
@@ -933,6 +935,7 @@ fn a_logo_is_written_with_its_image_name_from_its_zoom() {
 fn hidden_roads_are_left_out_and_secret_roads_are_kept() {
     let secret = Polyline {
         secret: true,
+        level: 0,
         ..road(&[[-100.0, 40.0], [100.0, 40.0]], RoadClass::Local)
     };
     let lines = [
@@ -980,18 +983,109 @@ fn hidden_roads_are_left_out_and_secret_roads_are_kept() {
             b: [10.0, 0.0],
             class: RoadClass::Local,
             secret: false,
+            level: 0,
         },
         Line {
             a: [10.0, 0.0],
             b: [20.0, 0.0],
             class: RoadClass::Hidden,
             secret: false,
+            level: 0,
         },
     ]);
     assert_eq!(joined.len(), 1);
     assert_eq!(joined[0].class, RoadClass::Local);
     assert_eq!(joined[0].points, [[0.0, 0.0], [10.0, 0.0]]);
     assert_eq!(RoadClass::Hidden.name(), "hidden");
+}
+
+#[test]
+fn a_road_over_another_is_cut_where_it_turns_back_but_a_road_on_the_ground_is_not() {
+    let line = |a: [f64; 2], b: [f64; 2], level: u8| Line {
+        a,
+        b,
+        class: RoadClass::Main,
+        secret: false,
+        level,
+    };
+    // Out along one branch of a fork and back along the other (about 160 degrees).
+    let fork = |level| {
+        chain(&[
+            line([100.0, 20.0], [0.0, 0.0], level),
+            line([0.0, 0.0], [100.0, -20.0], level),
+        ])
+    };
+    assert_eq!(fork(1).len(), 2, "a fold over another road is cut");
+    assert_eq!(fork(0).len(), 1, "on the ground it stays one line");
+    // A bend of 90 degrees is no fold.
+    let bend = chain(&[
+        line([0.0, 0.0], [50.0, 0.0], 1),
+        line([50.0, 0.0], [50.0, 50.0], 1),
+    ]);
+    assert_eq!(bend.len(), 1);
+}
+
+#[test]
+fn a_road_over_another_carries_its_level_and_is_not_chained_across_levels() {
+    let line = |a: [f64; 2], b: [f64; 2], level: u8| Line {
+        a,
+        b,
+        class: RoadClass::Main,
+        secret: false,
+        level,
+    };
+    // One road that climbs onto a bridge, then onto a second one, then back down.
+    let joined = chain(&[
+        line([0.0, 0.0], [10.0, 0.0], 0),
+        line([10.0, 0.0], [20.0, 0.0], 1),
+        line([20.0, 0.0], [30.0, 0.0], 1),
+        line([30.0, 0.0], [40.0, 0.0], 2),
+        line([40.0, 0.0], [50.0, 0.0], 0),
+    ]);
+    let levels: Vec<u8> = joined.iter().map(|p| p.level).collect();
+    assert_eq!(levels, [0, 1, 2, 0]);
+    assert_eq!(
+        joined[1].points.len(),
+        3,
+        "the pieces of one level are joined"
+    );
+
+    let lines = [
+        road(&[[-100.0, 0.0], [100.0, 0.0]], RoadClass::Main),
+        Polyline {
+            level: 1,
+            ..road(&[[-100.0, 20.0], [100.0, 20.0]], RoadClass::Main)
+        },
+        // Past the highest level written: drawn as that level.
+        Polyline {
+            level: 9,
+            ..road(&[[-100.0, 40.0], [100.0, 40.0]], RoadClass::Main)
+        },
+    ];
+    let settings = VectorSettings {
+        tolerance_units: 0.0,
+        ..VectorSettings::default()
+    };
+    let tiles = collect(&lines, 14, &settings);
+    let mut found: Vec<String> = tiles
+        .iter()
+        .flat_map(|t| &t.1)
+        .flat_map(|l| &l.features)
+        .map(|f| format!("{:?}", f.tags))
+        .collect();
+    found.sort();
+    found.dedup();
+    assert_eq!(found.len(), 3, "{found:?}");
+    assert!(found.iter().any(|t| !t.contains("level")), "{found:?}");
+    assert!(
+        found.iter().any(|t| t.contains("\"level\", \"1\"")),
+        "{found:?}"
+    );
+    assert!(
+        found.iter().any(|t| t.contains("\"level\", \"2\"")),
+        "{found:?}"
+    );
+    assert!(found.iter().all(|t| !t.contains("\"9\"")), "{found:?}");
 }
 
 /// Buildings are separate features with their height, and only from the zoom

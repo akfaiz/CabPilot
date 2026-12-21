@@ -121,6 +121,7 @@ fn synthetic_map(dir: &std::path::Path) -> Result<String, Box<dyn std::error::Er
                 b: point(&pair[1]),
                 class: RoadClass::Main,
                 secret: false,
+                level: 0,
             }
         })
         .collect();

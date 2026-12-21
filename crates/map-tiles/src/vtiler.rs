@@ -25,7 +25,18 @@ pub struct Line {
     /// A road the game flags as secret: the style draws it dashed, and the tile
     /// feature carries `secret` = `1`.
     pub secret: bool,
+    /// How many roads it passes over: 0 on the ground, 1 over a road that is
+    /// on the ground, 2 over one that is itself over another. Capped at
+    /// [`MAX_ROAD_LEVEL`]. Above 0 the tile feature carries `level` and the
+    /// style draws it over the roads under it, with a shadow.
+    pub level: u8,
 }
+
+/// The `level` attribute of each level above the ground.
+const LEVEL_TEXT: [&str; MAX_ROAD_LEVEL as usize + 1] = ["0", "1", "2"];
+
+/// The highest road level that is written; a road over more than this is drawn as this one.
+pub const MAX_ROAD_LEVEL: u8 = 2;
 
 /// Name of the road layer.
 pub const LAYER_ROADS: &str = "roads";
@@ -64,6 +75,10 @@ pub const LAYER_PLACES: &str = "places";
 ///    package's images as `facility-<kind>`; road shields are `logos` named
 ///    `road-<token>`.
 /// 8: the road class `hidden` (roads the game does not show on its map).
+/// 20: a road over another is cut where it turns back on itself (past 120 degrees).
+/// 19: prefab road shapes are of the class of the roads they join, not `junction`
+///    (which only a prefab with no road at any of its nodes keeps).
+/// 18: a road feature over another road carries `level` = `1` or `2` (see `Line::level`).
 /// 17: no road of class `hidden` is written (revision 8's class, now left out);
 ///    hidden roads that are secret are written as secret roads of their own class.
 /// 16: the `coast` line layer (the coast of the land the roads imply, every zoom);
@@ -76,7 +91,7 @@ pub const LAYER_PLACES: &str = "places";
 /// 10: the `buildings` polygon layer (footprints and `height` in meters, from zoom 12).
 /// 9: the `prefabs` layer also holds the game's map areas (rest-area ground,
 ///    car parks, green spaces), with the same `color` values.
-pub const LAYER_SCHEMA_REVISION: u32 = 17;
+pub const LAYER_SCHEMA_REVISION: u32 = 20;
 
 /// Name of the layer of icons (gas stations, places to sleep).
 pub const LAYER_POIS: &str = "pois";
@@ -84,8 +99,8 @@ pub const LAYER_POIS: &str = "pois";
 /// Name of the layer of company logos.
 pub const LAYER_LOGOS: &str = "logos";
 
-/// What a road feature is grouped by: its class and whether it is secret.
-type RoadKey = (RoadClass, bool);
+/// What a road feature is grouped by: its class, whether it is secret, and its level.
+type RoadKey = (RoadClass, bool, u8);
 
 /// Tile units per tile side.
 pub const DEFAULT_EXTENT: u32 = 4096;
@@ -96,10 +111,13 @@ pub struct Polyline {
     pub points: Vec<[f64; 2]>,
     pub class: RoadClass,
     pub secret: bool,
+    pub level: u8,
 }
 
 /// Joins consecutive straight pieces of one class that meet end to start
-/// (exactly) into polylines. Pieces that do not meet start a new polyline.
+/// (exactly) into polylines. Pieces that do not meet start a new polyline, and so
+/// does a piece of a road over another that turns back on the one before it
+/// ([`FOLD_COS`]): joined, the two would be drawn with a round tip.
 /// Hidden roads (`RoadClass::Hidden`) are left out: they are not on the game's
 /// map, so no tile carries them.
 #[must_use]
@@ -109,7 +127,9 @@ pub fn chain(lines: &[Line]) -> Vec<Polyline> {
         if let Some(last) = out.last_mut()
             && last.class == line.class
             && last.secret == line.secret
+            && last.level == line.level
             && last.points.last() == Some(&line.a)
+            && !(line.level > 0 && folds_back(&last.points, line.b))
         {
             last.points.push(line.b);
             continue;
@@ -118,9 +138,26 @@ pub fn chain(lines: &[Line]) -> Vec<Polyline> {
             points: vec![line.a, line.b],
             class: line.class,
             secret: line.secret,
+            level: line.level,
         });
     }
     out
+}
+
+/// Cosine of the turn from which a road over another is cut in two: past 120
+/// degrees it turns back on itself (a prefab's fork, walked out one branch and
+/// back along the other).
+const FOLD_COS: f64 = -0.5;
+
+/// Whether going on from the end of `points` to `next` turns back sharply.
+fn folds_back(points: &[[f64; 2]], next: [f64; 2]) -> bool {
+    let [.., before, end] = points else {
+        return false;
+    };
+    let from = [end[0] - before[0], end[1] - before[1]];
+    let to = [next[0] - end[0], next[1] - end[1]];
+    let (a, b) = (from[0].hypot(from[1]), to[0].hypot(to[1]));
+    a > 0.0 && b > 0.0 && (from[0] * to[0] + from[1] * to[1]) / (a * b) < FOLD_COS
 }
 
 /// The color the game's own map gives a prefab area, from the prefab's color
@@ -410,7 +447,10 @@ pub fn build_zoom_full<E>(
             continue;
         };
         let index = shapes.len() as u32;
-        shapes.push(((line.class, line.secret), shape));
+        shapes.push((
+            (line.class, line.secret, line.level.min(MAX_ROAD_LEVEL)),
+            shape,
+        ));
         for y in y0..=y1 {
             for x in x0..=x1 {
                 buckets.entry((y, x)).or_default().lines.push(index);
@@ -665,12 +705,15 @@ pub fn build_zoom_full<E>(
             }
         }
         let mut layer = LayerBuilder::new(LAYER_ROADS, settings.extent);
-        for ((class, secret), parts) in &by_class {
+        for ((class, secret, level), parts) in &by_class {
+            let mut tags = vec![("class", class.name())];
             if *secret {
-                layer.add_line_string(parts, &[("class", class.name()), ("secret", "1")]);
-            } else {
-                layer.add_line_string(parts, &[("class", class.name())]);
+                tags.push(("secret", "1"));
             }
+            if *level > 0 {
+                tags.push(("level", LEVEL_TEXT[usize::from(*level)]));
+            }
+            layer.add_line_string(parts, &tags);
         }
         let mut by_elevation: BTreeMap<i32, Vec<Vec<TilePoint>>> = BTreeMap::new();
         for index in bucket.contours {

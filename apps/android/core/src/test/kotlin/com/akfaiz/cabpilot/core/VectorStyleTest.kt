@@ -111,6 +111,41 @@ class VectorStyleTest {
         }
     }
 
+    /** A road over another is drawn again over everything on the ground, with a shadow, level 1 before level 2. */
+    @Test
+    fun roads_over_other_roads_are_drawn_over_them_with_a_shadow() {
+        for (name in listOf("light", "dark")) {
+            val built = Json.parseToJsonElement(VectorStyle.build(template(name), path)).jsonObject
+            val layers = built.getValue("layers").jsonArray.map { it.jsonObject }
+            val ids = layers.map { it.getValue("id").jsonPrimitive.content }
+            val classes = listOf("local", "junction", "main", "motorway")
+            val lastOnGround = maxOf(ids.indexOf("roads-motorway"), ids.indexOf("secret-roads-motorway"))
+            var previous = lastOnGround
+            for (level in 1..2) {
+                for (part in listOf("shadow", "casing", "roads")) {
+                    for (c in classes) {
+                        val id = "elevated-$part-$c-$level"
+                        assertTrue(id in ids, "$name $id")
+                        // Shadows of a level, then its casings, then its roads: a shadow never falls on a road of its own level.
+                        assertTrue(ids.indexOf(id) > previous, "$name $id is out of order")
+                        val filter = layers[ids.indexOf(id)].getValue("filter").toString()
+                        assertTrue("\"level\"" in filter && "\"$level\"" in filter, "$name $id: $filter")
+                        assertTrue("\"!\"" in filter, "$name $id leaves secret roads to their own layers")
+                    }
+                    previous = ids.indexOf("elevated-$part-motorway-$level")
+                }
+            }
+            assertTrue(previous < ids.indexOf("buildings-3d"), "$name: the walls of buildings stand over the roads")
+            // The shadow is soft and even on both sides of the deck (an offset would smear it onto one end); the road itself is the same as on the ground.
+            val shadow = layers[ids.indexOf("elevated-shadow-main-1")].getValue("paint").jsonObject
+            assertTrue("line-blur" in shadow, name)
+            assertFalse("line-translate" in shadow, name)
+            val ground = layers[ids.indexOf("roads-main")].getValue("paint").jsonObject
+            val over = layers[ids.indexOf("elevated-roads-main-1")].getValue("paint").jsonObject
+            assertEquals(ground, over, name)
+        }
+    }
+
     private fun base(extra: String = "", source: String = """{"type":"vector","url":"{{TILES_URL}}"}""", layer: String = """{"id":"b","type":"background"}""") =
         """{"version":8,$extra"sources":{"map":$source},"layers":[$layer]}"""
 

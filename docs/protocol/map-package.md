@@ -51,11 +51,11 @@ header (127 bytes) | root directory | metadata (JSON) | leaf directories | tile 
 
 ## Layers
 
-Each layer is filled only where the game data provides it; an attribute with no data is omitted, never invented. The layer schema revision is **17** (`LAYER_SCHEMA_REVISION`); it goes up whenever the content of a layer changes, and it is part of `mapId`, so installed packages of an older revision are built again.
+Each layer is filled only where the game data provides it; an attribute with no data is omitted, never invented. The layer schema revision is **20** (`LAYER_SCHEMA_REVISION`); it goes up whenever the content of a layer changes, and it is part of `mapId`, so installed packages of an older revision are built again.
 
 | Layer | Geometry | Attributes and content |
 |---|---|---|
-| `roads` | LineString | `class`: `local`, `main`, `motorway` or `junction` (class `hidden`, roads the game does not show on its own map, is no longer written; a package of an earlier revision may hold it, from zoom 12). `secret` = `1` on a road or prefab road the game flags as secret (road flag bit 16, prefab flag bit 5), absent otherwise |
+| `roads` | LineString | `class`: `local`, `main`, `motorway` (a prefab road has the class of the road it joins) or `junction` (a prefab road with no road at any of its nodes) (class `hidden`, roads the game does not show on its own map, is no longer written; a package of an earlier revision may hold it, from zoom 12). `secret` = `1` on a road or prefab road the game flags as secret (road flag bit 16, prefab flag bit 5), absent otherwise. `level` = `1` or `2` on a road that passes over another road (by height at their crossing), absent on the ground |
 | `prefabs` | Polygon (filled, no holes) | `color`: `light`, `dark`, `green`, `other`, the color the game's own map gives the area, from the prefab's color flags. The layer also holds the game's *map area* items (the paved ground of a rest area, car parks, green spaces) with the same values: index 0 (road) is `other`, 1 `light`, 2 `dark`, 3 `green`; hidden and secret areas and the navigation colors (4 to 8) are left out. The meaning of `light` as "paved" is an ASSUMPTION; bit 0 of the flags ("drawn over roads") is not kept |
 | `places` | Point | `name` (UTF-8) and `rank`. Rank `0` is a country name, from the country definition and carried from zoom 6. Ranks `1` to `4` are cities, from the population: 1 from 500,000, 2 from 150,000, 3 from 50,000, else 4. One point per city, at the mean of its city items. A tile carries a place only from its first zoom (rank 1 from 6, 2 from 8, 3 from 10, 4 from 11). Cities with no definition are left out |
 | `contours` | Polygon | `elevation`: the lower limit in meters of a band 25 m high (a string; game heights run from about -75 to 200). Ground colored by height, estimated from the heights of the nodes of roads and prefabs, over the land and up to its coast. Only in tiles of zoom 6 to 10, cut finer as the zoom grows (cells of 4000 m at zoom 6 and 7, 2000, 1000 and 500 m at zoom 8, 9 and 10). The style draws it under everything, fading out toward zoom 11 |
@@ -80,7 +80,7 @@ Stable game identifiers are kept apart from display labels. Geometry is clipped 
   "buildMode": "profile",
   "gameVersion": null,
   "parserVersion": "0.1.0",
-  "layerSchemaRevision": 17,
+  "layerSchemaRevision": 20,
   "projection": { "type": "cabpilot-mercator-v1", "originX": -93118.0, "originZ": -121962.0,
                   "span": 208896.0, "zPositive": "south", "earthRadiusM": 6378137 },
   "tiles": { "format": "mvt", "compression": "gzip", "extent": 4096, "scheme": "xyz",

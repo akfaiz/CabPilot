@@ -864,6 +864,7 @@ mod tests {
             b,
             class: RoadClass::Local,
             secret: false,
+            level: 0,
         }
     }
 

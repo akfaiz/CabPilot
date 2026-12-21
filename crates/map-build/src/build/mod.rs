@@ -2,6 +2,7 @@
 
 mod coast;
 mod collect;
+mod levels;
 mod options;
 mod package;
 mod pictures;

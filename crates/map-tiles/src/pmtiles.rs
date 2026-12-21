@@ -56,6 +56,7 @@ impl LayerInfo {
             fields: BTreeMap::from([
                 ("class".to_owned(), "String".to_owned()),
                 ("secret".to_owned(), "String".to_owned()),
+                ("level".to_owned(), "String".to_owned()),
             ]),
         }
     }
