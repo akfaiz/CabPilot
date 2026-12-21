@@ -126,6 +126,18 @@ pub struct Vehicle {
     /// Negative is reverse, 0 is neutral.
     pub gear: Option<i32>,
     pub fuel_liters: Option<f32>,
+    /// What the tank holds; with `fuel_liters` it gives the level as a share.
+    pub fuel_capacity_liters: Option<f32>,
+    /// The game's estimate of how far the fuel in the tank goes.
+    pub fuel_range_km: Option<f32>,
+    /// The game's low fuel warning.
+    pub fuel_warning: Option<bool>,
+    /// In-game minutes until the driver has to rest. With fatigue turned off
+    /// in the game it may be absent, or a figure that has no effect.
+    pub rest_stop_minutes: Option<i32>,
+    /// In-game minutes until the next mandatory break. As unreliable as
+    /// `rest_stop_minutes` when the game has the rule turned off.
+    pub mandatory_break_minutes: Option<i32>,
     /// The game's own odometer figure; it does not equal distance from positions.
     pub odometer_km: Option<f32>,
     /// -1 (full left) to 1 (full right).

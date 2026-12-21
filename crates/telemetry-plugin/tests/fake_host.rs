@@ -56,11 +56,7 @@ unsafe extern "system" fn host_register_channel(
         return SCS_RESULT_NOT_FOUND;
     }
     // The plugin must request exactly the type the SDK documents.
-    let expected = match name.as_str() {
-        "truck.world.placement" => SCS_VALUE_TYPE_DPLACEMENT,
-        "truck.engine.gear" => SCS_VALUE_TYPE_S32,
-        _ => SCS_VALUE_TYPE_FLOAT,
-    };
+    let expected = documented_type(&name);
     assert_eq!(
         value_type, expected,
         "wrong value type requested for {name}"
@@ -72,6 +68,67 @@ unsafe extern "system" fn host_register_channel(
         context: context as usize,
     });
     SCS_RESULT_OK
+}
+
+/// The type the SDK headers give each channel.
+fn documented_type(name: &str) -> scs_value_type_t {
+    const S32: &[&str] = &[
+        "truck.engine.gear",
+        "truck.displayed.gear",
+        "rest.stop",
+        "mandatory.break",
+        "multiplayer.time.offset",
+    ];
+    const U32: &[&str] = &[
+        "game.time",
+        "truck.hshifter.slot",
+        "truck.brake.retarder",
+        "truck.light.aux.front",
+        "truck.light.aux.roof",
+    ];
+    const BOOL: &[&str] = &[
+        "truck.hshifter.select",
+        "truck.brake.parking",
+        "truck.brake.motor",
+        "truck.brake.air.pressure.warning",
+        "truck.brake.air.pressure.emergency",
+        "truck.fuel.warning",
+        "truck.adblue.warning",
+        "truck.oil.pressure.warning",
+        "truck.water.temperature.warning",
+        "truck.battery.voltage.warning",
+        "truck.electric.enabled",
+        "truck.engine.enabled",
+        "truck.lblinker",
+        "truck.rblinker",
+        "truck.hazard.warning",
+        "truck.light.lblinker",
+        "truck.light.rblinker",
+        "truck.light.parking",
+        "truck.light.beam.low",
+        "truck.light.beam.high",
+        "truck.light.beacon",
+        "truck.light.brake",
+        "truck.light.reverse",
+        "truck.wipers",
+        "truck.differential_lock",
+        "truck.lift_axle",
+        "truck.lift_axle.indicator",
+        "truck.trailer.lift_axle",
+        "truck.trailer.lift_axle.indicator",
+    ];
+    if S32.contains(&name) {
+        SCS_VALUE_TYPE_S32
+    } else if U32.contains(&name) {
+        SCS_VALUE_TYPE_U32
+    } else if BOOL.contains(&name) || (name.starts_with("trailer.") && name.ends_with(".connected"))
+    {
+        SCS_VALUE_TYPE_BOOL
+    } else if name.ends_with(".world.placement") {
+        SCS_VALUE_TYPE_DPLACEMENT
+    } else {
+        SCS_VALUE_TYPE_FLOAT
+    }
 }
 
 unsafe extern "system" fn host_unregister_channel(
@@ -194,6 +251,18 @@ fn float(value: f32) -> scs_value_t {
     }
 }
 
+fn boolean(on: bool) -> scs_value_t {
+    scs_value_t {
+        r#type: SCS_VALUE_TYPE_BOOL,
+        _padding: 0,
+        value: scs_value_union_t {
+            value_bool: scs_value_bool_t {
+                value: u8::from(on),
+            },
+        },
+    }
+}
+
 fn gear(value: i32) -> scs_value_t {
     scs_value_t {
         r#type: SCS_VALUE_TYPE_S32,
@@ -262,7 +331,7 @@ fn full_session_through_the_sdk_entry_points() {
 
     // Every documented channel is requested, with `no_value` so unavailability is reported.
     let names = channel_names();
-    assert_eq!(names.len(), 14);
+    assert_eq!(names.len(), 138);
     for expected in [
         "truck.speed",
         "truck.world.placement",
@@ -286,7 +355,7 @@ fn full_session_through_the_sdk_entry_points() {
             .unwrap()
             .logs
             .iter()
-            .any(|l| l.contains("ready (14 of 14"))
+            .any(|l| l.contains("ready (138 of 138"))
     );
 
     let reader = open_reader(&name);
@@ -399,7 +468,7 @@ fn a_refused_channel_is_logged_and_left_out_of_capabilities() {
             .unwrap()
             .logs
             .iter()
-            .any(|l| l.contains("13 of 14"))
+            .any(|l| l.contains("137 of 138"))
     );
 
     let reader = open_reader(&name);
@@ -588,6 +657,23 @@ fn the_jobs_places_reach_the_frame_and_go_when_the_job_does() {
     assert!(frame.has(valid::JOB), "known: there is no job");
     assert_eq!(frame.job, [0; 4]);
 
+    // The truck says how much its tank holds; no truck takes that back.
+    send_configuration(
+        c"truck",
+        &[
+            attribute(c"brand.id", string_value(c"scania")),
+            attribute(c"fuel.capacity", float(600.0)),
+            list_end(),
+        ],
+    );
+    frame_end();
+    let frame = read(&reader).frame;
+    assert!(frame.has(valid::FUEL_CAPACITY));
+    assert_eq!(frame.fuel_capacity_liters, 600.0);
+    send_configuration(c"truck", &[list_end()]);
+    frame_end();
+    assert!(!read(&reader).frame.has(valid::FUEL_CAPACITY));
+
     // A null attribute list is survived too.
     let configuration = scs_telemetry_configuration_t {
         id: c"job".as_ptr(),
@@ -599,4 +685,89 @@ fn the_jobs_places_reach_the_frame_and_go_when_the_job_does() {
     );
     send_event(SCS_TELEMETRY_EVENT_CONFIGURATION, std::ptr::null());
     shutdown();
+}
+
+#[test]
+fn slots_trailers_configurations_and_events_reach_the_region() {
+    use telemetry_ipc::channels::{Bool, Int};
+    use telemetry_ipc::details::{
+        EventKind, EventNumber, JobKind, JobText, TrailerText, TruckNumber, TruckText,
+    };
+    let _serial = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    reset_host();
+    let name = mapping_name("details");
+    let params = init_params(c"eut2");
+    // SAFETY: valid parameters for the whole call.
+    let result = unsafe { init_with_mapping(&name, SCS_TELEMETRY_VERSION_1_01, &params) };
+    assert_eq!(result, SCS_RESULT_OK);
+    let reader = open_reader(&name);
+    assert!(reader.details().is_none(), "nothing told yet");
+    send_event(SCS_TELEMETRY_EVENT_STARTED, std::ptr::null());
+
+    send_channel("mandatory.break", Some(gear(95)));
+    send_channel("trailer.1.connected", Some(boolean(true)));
+    send_channel("trailer.1.wear.chassis", Some(float(0.5)));
+    send_channel("truck.brake.parking", Some(boolean(true)));
+    frame_start(1, 1, 1);
+    frame_end();
+    let frame = read(&reader).frame;
+    assert_eq!(frame.channels.signed(Int::MandatoryBreakMinutes), Some(95));
+    assert_eq!(frame.channels.bool(Bool::ParkingBrake), Some(true));
+    assert_eq!(frame.trailers[1].connected, 1);
+    assert_eq!(frame.trailers[1].wear_chassis, 0.5);
+    assert_eq!(frame.trailers[0].present, 0);
+
+    send_configuration(
+        c"truck",
+        &[
+            attribute(c"name", string_value(c"S")),
+            attribute(c"rpm.limit", float(2500.0)),
+            attribute(c"fuel.capacity", float(700.0)),
+            list_end(),
+        ],
+    );
+    send_configuration(
+        c"trailer.1",
+        &[attribute(c"name", string_value(c"Krone")), list_end()],
+    );
+    send_configuration(
+        c"job",
+        &[
+            attribute(c"cargo", string_value(c"Cheese")),
+            attribute(c"destination.city.id", string_value(c"lyon")),
+            list_end(),
+        ],
+    );
+    let fine = [
+        attribute(c"fine.offence", string_value(c"speeding")),
+        list_end(),
+    ];
+    let event = scs_telemetry_gameplay_event_t {
+        id: c"player.fined".as_ptr(),
+        attributes: fine.as_ptr(),
+    };
+    send_event(
+        SCS_TELEMETRY_EVENT_GAMEPLAY,
+        (&event as *const scs_telemetry_gameplay_event_t).cast(),
+    );
+
+    let (_, details) = reader.details().expect("published");
+    assert_eq!(details.truck.text(TruckText::Name as usize), Some("S"));
+    assert_eq!(
+        details.truck.number(TruckNumber::RpmLimit as usize),
+        Some(2500.0)
+    );
+    assert_eq!(
+        details.trailers[1].text(TrailerText::Name as usize),
+        Some("Krone")
+    );
+    let job = &details.jobs[JobKind::Cargo as usize];
+    assert_eq!(job.text(JobText::Cargo as usize), Some("Cheese"));
+    assert_eq!(
+        details.events[EventKind::Fined as usize].number(EventNumber::Sequence as usize),
+        Some(1.0)
+    );
+
+    shutdown();
+    assert_eq!(*reader.details().expect("cleared").1, Default::default());
 }

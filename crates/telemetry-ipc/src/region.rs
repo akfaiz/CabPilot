@@ -1,6 +1,7 @@
 //! The shared region: header, seqlock protocol, writer and reader.
 //!
-//! Layout: eight 64-bit header words followed by [`FRAME_WORDS`] payload words.
+//! Layout: eight 64-bit header words, [`FRAME_WORDS`] payload words, then the
+//! [`TelemetryDetails`] block with a seqlock word of its own in front.
 //! **Every** shared word is an atomic, so concurrent access from two processes
 //! has no data race. A seqlock makes the multi-word payload coherent:
 //!
@@ -16,6 +17,7 @@ use core::marker::PhantomData;
 use core::ptr::NonNull;
 use core::sync::atomic::{AtomicU64, Ordering, fence};
 
+use crate::details::{DETAILS_WORDS, TelemetryDetails};
 use crate::frame::{FRAME_WORDS, TelemetryFrame};
 
 /// First header word: the ASCII string `CABPILOT`. Written last during
@@ -23,14 +25,16 @@ use crate::frame::{FRAME_WORDS, TelemetryFrame};
 pub const MAGIC: u64 = u64::from_le_bytes(*b"CABPILOT");
 
 /// Incompatible layout changes bump the major version.
-pub const VERSION_MAJOR: u16 = 0;
+pub const VERSION_MAJOR: u16 = 1;
 /// Compatible additions bump the minor version.
-pub const VERSION_MINOR: u16 = 2;
+pub const VERSION_MINOR: u16 = 0;
 
 pub const HEADER_WORDS: usize = 8;
 pub const HEADER_SIZE: usize = HEADER_WORDS * 8;
-/// Total bytes of the region: header plus payload.
-pub const REGION_SIZE: usize = HEADER_SIZE + FRAME_WORDS * 8;
+/// The details' seqlock word, right after the frame.
+const DETAILS_SEQLOCK: usize = HEADER_WORDS + FRAME_WORDS;
+/// Total bytes of the region: header, payload and details.
+pub const REGION_SIZE: usize = (DETAILS_SEQLOCK + 1 + DETAILS_WORDS) * 8;
 
 /// Maximum attempts for one [`FrameReader::read`] before giving up.
 const READ_ATTEMPTS: usize = 128;
@@ -108,6 +112,19 @@ impl<'a> Region<'a> {
     fn payload(&self) -> &'a [AtomicU64] {
         // SAFETY: the payload follows the header inside the validated length.
         unsafe { core::slice::from_raw_parts(self.base.as_ptr().add(HEADER_WORDS), FRAME_WORDS) }
+    }
+
+    /// Odd while the details are being written; 0 while there are none.
+    fn details_seqlock(&self) -> &'a AtomicU64 {
+        // SAFETY: the word is inside the validated length.
+        unsafe { &*self.base.as_ptr().add(DETAILS_SEQLOCK) }
+    }
+
+    fn details(&self) -> &'a [AtomicU64] {
+        // SAFETY: the details end exactly at the validated length.
+        unsafe {
+            core::slice::from_raw_parts(self.base.as_ptr().add(DETAILS_SEQLOCK + 1), DETAILS_WORDS)
+        }
     }
 }
 
@@ -196,6 +213,7 @@ pub struct FrameWriter<B: RegionBacking> {
     /// Seqlock counter value; kept locally because only the writer changes it.
     seqlock: u64,
     frames: u64,
+    details_seqlock: u64,
 }
 
 impl<B: RegionBacking> FrameWriter<B> {
@@ -219,7 +237,9 @@ impl<B: RegionBacking> FrameWriter<B> {
             (HEADER_SIZE as u64) << 32 | FRAME_WORDS as u64,
             Ordering::Relaxed,
         );
-        for word in backing.region().payload() {
+        let region = backing.region();
+        region.details_seqlock().store(0, Ordering::Relaxed);
+        for word in region.payload().iter().chain(region.details()) {
             word.store(0, Ordering::Relaxed);
         }
         header.magic.store(MAGIC, Ordering::Release);
@@ -227,6 +247,7 @@ impl<B: RegionBacking> FrameWriter<B> {
             backing,
             seqlock: 0,
             frames: 0,
+            details_seqlock: 0,
         }
     }
 
@@ -249,6 +270,27 @@ impl<B: RegionBacking> FrameWriter<B> {
 
         self.seqlock = self.seqlock.wrapping_add(1); // even: coherent again
         header.seqlock.store(self.seqlock, Ordering::Release);
+    }
+
+    /// Publish the details; call it when they change, not every frame.
+    pub fn publish_details(&mut self, details: &TelemetryDetails) {
+        let region = self.backing.region();
+        let seqlock = region.details_seqlock();
+
+        self.details_seqlock = self.details_seqlock.wrapping_add(1);
+        seqlock.store(self.details_seqlock, Ordering::Relaxed);
+        fence(Ordering::Release);
+
+        for (slot, bytes) in region
+            .details()
+            .iter()
+            .zip(details.as_bytes().as_chunks::<8>().0)
+        {
+            slot.store(u64::from_ne_bytes(*bytes), Ordering::Relaxed);
+        }
+
+        self.details_seqlock = self.details_seqlock.wrapping_add(1);
+        seqlock.store(self.details_seqlock, Ordering::Release);
     }
 
     pub fn backing(&self) -> &B {
@@ -323,6 +365,45 @@ impl<B: RegionBacking> FrameReader<B> {
         None
     }
 
+    /// Changes when the details do; 0 while none were published. Cheap, so a
+    /// poller can tell whether [`Self::details`] is worth calling.
+    pub fn details_revision(&self) -> u64 {
+        let region = self.backing.region();
+        if region.header().magic.load(Ordering::Acquire) != MAGIC {
+            return 0;
+        }
+        region.details_seqlock().load(Ordering::Acquire)
+    }
+
+    /// Copy the latest details and their revision, or `None` if there are none
+    /// or the read kept losing the race.
+    pub fn details(&self) -> Option<(u64, Box<TelemetryDetails>)> {
+        let region = self.backing.region();
+        if region.header().magic.load(Ordering::Acquire) != MAGIC {
+            return None;
+        }
+        let seqlock = region.details_seqlock();
+        let mut words = vec![0u64; DETAILS_WORDS];
+        for _ in 0..READ_ATTEMPTS {
+            let before = seqlock.load(Ordering::Acquire);
+            if before == 0 {
+                return None;
+            }
+            if before & 1 == 1 {
+                core::hint::spin_loop();
+                continue;
+            }
+            for (word, slot) in words.iter_mut().zip(region.details()) {
+                *word = slot.load(Ordering::Relaxed);
+            }
+            fence(Ordering::Acquire);
+            if seqlock.load(Ordering::Relaxed) == before {
+                return Some((before, TelemetryDetails::from_words(&words)));
+            }
+        }
+        None
+    }
+
     pub fn backing(&self) -> &B {
         &self.backing
     }
@@ -368,7 +449,12 @@ mod tests {
             nav_distance_m: 0.0,
             nav_time_s: 0.0,
             nav_speed_limit_mps: 0.0,
+            fuel_capacity_liters: 0.0,
+            fuel_range_km: 0.0,
+            rest_stop_minutes: 0,
+            reserved: 0,
             job: [n; 4],
+            ..TelemetryFrame::default()
         }
     }
 
@@ -379,7 +465,7 @@ mod tests {
     #[test]
     fn region_layout_constants() {
         assert_eq!(HEADER_SIZE, 64);
-        assert_eq!(REGION_SIZE, 64 + 176);
+        assert_eq!(REGION_SIZE, 64 + 1056 + 8 + DETAILS_WORDS * 8);
         assert_eq!(&MAGIC.to_le_bytes(), b"CABPILOT");
     }
 
@@ -440,6 +526,25 @@ mod tests {
         assert_eq!(snapshot.generation, 2);
         assert_eq!(snapshot.sequence, 1);
         assert!(is_coherent(&snapshot.frame, 9));
+    }
+
+    #[test]
+    fn details_are_read_whole_and_only_after_a_publish() {
+        let backing = Arc::new(HeapRegion::new());
+        let mut writer = FrameWriter::initialize(Arc::clone(&backing), 1, 0);
+        let reader = FrameReader::open(backing).unwrap();
+        assert_eq!(reader.details_revision(), 0);
+        assert!(reader.details().is_none());
+
+        let mut details = TelemetryDetails::default();
+        details.truck.set_text(0, "scania");
+        details.events[9].set_number(0, 3.0);
+        writer.publish_details(&details);
+
+        let (revision, read) = reader.details().expect("published");
+        assert_eq!(revision, reader.details_revision());
+        assert_eq!(*read, details);
+        assert_eq!(reader.read(), None, "details are not a frame");
     }
 
     #[test]

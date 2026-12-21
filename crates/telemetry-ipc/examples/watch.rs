@@ -10,6 +10,8 @@
 
 use std::time::{Duration, Instant};
 
+use telemetry_ipc::channels::{Bool, Float, Int};
+use telemetry_ipc::details::{EventKind, JobKind, JobText, TruckText};
 use telemetry_ipc::frame::{game_kind, game_state, valid};
 use telemetry_ipc::mapping::NamedMapping;
 use telemetry_ipc::{DEFAULT_MAPPING_NAME, FrameReader, TelemetryFrame};
@@ -43,11 +45,31 @@ fn describe(frame: &TelemetryFrame) -> String {
     )
 }
 
+/// Every slotted channel the game provides, and the trailers that are there.
+fn slotted(frame: &TelemetryFrame) -> String {
+    let channels = &frame.channels;
+    let floats = Float::ALL
+        .iter()
+        .filter_map(|&slot| channels.float(slot).map(|v| format!("{slot:?}={v:.2}")));
+    let ints = Int::ALL
+        .iter()
+        .filter_map(|&slot| channels.signed(slot).map(|v| format!("{slot:?}={v}")));
+    let bools = Bool::ALL
+        .iter()
+        .filter(|&&slot| channels.bool(slot) == Some(true))
+        .map(|slot| format!("{slot:?}"));
+    let trailers = frame.trailers.iter().filter(|t| t.connected != 0).count();
+    let mut words: Vec<String> = floats.chain(ints).chain(bools).collect();
+    words.push(format!("trailers={trailers}"));
+    words.join(" ")
+}
+
 fn main() {
     let mut reader: Option<FrameReader<NamedMapping>> = None;
     let (mut last_sequence, mut last_generation) = (0u64, 0u64);
     let mut last_change = Instant::now();
     let mut announced_waiting = false;
+    let mut last_details = 0u64;
 
     loop {
         if reader.is_none() {
@@ -78,6 +100,23 @@ fn main() {
                     if snapshot.sequence != last_sequence {
                         last_sequence = snapshot.sequence;
                         last_change = Instant::now();
+                    }
+                    let revision = active.details_revision();
+                    if revision != last_details
+                        && let Some((revision, details)) = active.details()
+                    {
+                        last_details = revision;
+                        let job = &details.jobs[JobKind::Cargo as usize];
+                        let events: Vec<_> = EventKind::ALL
+                            .iter()
+                            .filter(|&&kind| details.events[kind as usize].number(0).is_some())
+                            .collect();
+                        println!(
+                            "details: truck {:?}, cargo {:?}, events {events:?}",
+                            details.truck.text(TruckText::Name as usize),
+                            job.text(JobText::Cargo as usize),
+                        );
+                        println!("channels: {}", slotted(&snapshot.frame));
                     }
                     let stale = last_change.elapsed() > Duration::from_secs(1);
                     println!(

@@ -243,7 +243,11 @@ pub struct scs_telemetry_configuration_t {
     pub attributes: *const scs_named_value_t,
 }
 
-/// The configuration that describes the current job (`scssdk_telemetry_common_configs.h`).
+/// `scs_telemetry_gameplay_event_t`, the information of
+/// `SCS_TELEMETRY_EVENT_GAMEPLAY`: laid out like a configuration.
+pub type scs_telemetry_gameplay_event_t = scs_telemetry_configuration_t;
+
+/// The configurations read by the plugin (`scssdk_telemetry_common_configs.h`).
 pub mod configs {
     use super::CStr;
 
@@ -256,6 +260,11 @@ pub mod configs {
     pub const JOB_SOURCE_CITY_ID: &CStr = c"source.city.id";
     /// string, id of the source company
     pub const JOB_SOURCE_COMPANY_ID: &CStr = c"source.company.id";
+
+    /// The configuration that describes the player's truck.
+    pub const TRUCK: &CStr = c"truck";
+    /// float, liters the tank holds
+    pub const TRUCK_FUEL_CAPACITY: &CStr = c"fuel.capacity";
 }
 
 pub type scs_telemetry_event_callback_t =
@@ -335,6 +344,12 @@ pub mod channels {
     pub const TRUCK_CRUISE_CONTROL: &CStr = c"truck.cruise_control";
     /// float, liters
     pub const TRUCK_FUEL_AMOUNT: &CStr = c"truck.fuel.amount";
+    /// bool, the low fuel warning is lit
+    pub const TRUCK_FUEL_WARNING: &CStr = c"truck.fuel.warning";
+    /// float, km the fuel in the tank is estimated to last
+    pub const TRUCK_FUEL_RANGE: &CStr = c"truck.fuel.range";
+    /// s32, in-game minutes until the driver has to rest
+    pub const REST_STOP: &CStr = c"rest.stop";
     /// float, km
     pub const TRUCK_ODOMETER: &CStr = c"truck.odometer";
     /// float, meters

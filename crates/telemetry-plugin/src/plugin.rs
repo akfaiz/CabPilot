@@ -14,17 +14,21 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use scs_sdk_sys::{
     SCS_RESULT_GENERIC_ERROR, SCS_RESULT_INVALID_PARAMETER, SCS_RESULT_OK, SCS_RESULT_UNSUPPORTED,
     SCS_TELEMETRY_CHANNEL_FLAG_NO_VALUE, SCS_TELEMETRY_EVENT_CONFIGURATION,
-    SCS_TELEMETRY_EVENT_FRAME_END, SCS_TELEMETRY_EVENT_FRAME_START, SCS_TELEMETRY_EVENT_PAUSED,
-    SCS_TELEMETRY_EVENT_STARTED, SCS_U32_NIL, SCS_VALUE_TYPE_DPLACEMENT, SCS_VALUE_TYPE_FLOAT,
-    SCS_VALUE_TYPE_S32, SCS_VALUE_TYPE_STRING, channels, configs, scs_context_t, scs_log_t,
-    scs_major_version, scs_named_value_t, scs_result_t, scs_telemetry_configuration_t,
-    scs_telemetry_frame_start_t, scs_telemetry_init_params_v100_t, scs_value_t, scs_value_type_t,
+    SCS_TELEMETRY_EVENT_FRAME_END, SCS_TELEMETRY_EVENT_FRAME_START, SCS_TELEMETRY_EVENT_GAMEPLAY,
+    SCS_TELEMETRY_EVENT_PAUSED, SCS_TELEMETRY_EVENT_STARTED, SCS_U32_NIL, SCS_VALUE_TYPE_BOOL,
+    SCS_VALUE_TYPE_DPLACEMENT, SCS_VALUE_TYPE_FLOAT, SCS_VALUE_TYPE_S32, SCS_VALUE_TYPE_S64,
+    SCS_VALUE_TYPE_STRING, SCS_VALUE_TYPE_U32, SCS_VALUE_TYPE_U64, channels, scs_context_t,
+    scs_log_t, scs_major_version, scs_named_value_t, scs_result_t, scs_telemetry_configuration_t,
+    scs_telemetry_frame_start_t, scs_telemetry_gameplay_event_t, scs_telemetry_init_params_v100_t,
+    scs_value_t, scs_value_type_t,
 };
 use telemetry_ipc::frame::valid;
 use telemetry_ipc::mapping::NamedMapping;
-use telemetry_ipc::{DEFAULT_MAPPING_NAME, FrameWriter};
+use telemetry_ipc::{DEFAULT_MAPPING_NAME, FrameWriter, TelemetryDetails};
 
-use crate::collector::{Channel, Collector, JobPlaces, Value};
+use crate::collector::{Channel, Collector, Value};
+use crate::details::{Attr, Attribute};
+use crate::tables::{EXTRA, Subscription, TRAILER};
 
 struct Plugin {
     writer: FrameWriter<NamedMapping>,
@@ -53,7 +57,7 @@ fn unix_millis() -> u64 {
 }
 
 /// Channels and the SDK value type each is requested as.
-const CHANNEL_TABLE: [(Channel, &CStr, scs_value_type_t); 14] = [
+const CHANNEL_TABLE: [(Channel, &CStr, scs_value_type_t); 17] = [
     (
         Channel::WorldPlacement,
         channels::TRUCK_WORLD_PLACEMENT,
@@ -120,6 +124,17 @@ const CHANNEL_TABLE: [(Channel, &CStr, scs_value_type_t); 14] = [
         channels::TRUCK_NAVIGATION_SPEED_LIMIT,
         SCS_VALUE_TYPE_FLOAT,
     ),
+    (
+        Channel::FuelWarning,
+        channels::TRUCK_FUEL_WARNING,
+        SCS_VALUE_TYPE_BOOL,
+    ),
+    (
+        Channel::FuelRange,
+        channels::TRUCK_FUEL_RANGE,
+        SCS_VALUE_TYPE_FLOAT,
+    ),
+    (Channel::RestStop, channels::REST_STOP, SCS_VALUE_TYPE_S32),
 ];
 
 /// Write one line to the game's log. Only used during init and shutdown.
@@ -133,17 +148,18 @@ fn log(sink: Option<scs_log_t>, kind: i32, message: &str) {
 }
 
 /// Decode a channel callback value into the collector's plain representation.
+/// Whether it suits the channel is the collector's call.
 ///
 /// # Safety
 ///
 /// `value` must be null or point to a valid `scs_value_t` for this call.
-unsafe fn decode(channel: Channel, value: *const scs_value_t) -> Option<Value> {
+unsafe fn decode(value: *const scs_value_t) -> Option<Value> {
     // SAFETY: guaranteed by the caller.
     let value = unsafe { value.as_ref() }?;
     // SAFETY: each union field is read only after `type` says it is the active one.
     unsafe {
-        match (channel, value.r#type) {
-            (Channel::WorldPlacement, SCS_VALUE_TYPE_DPLACEMENT) => {
+        match value.r#type {
+            SCS_VALUE_TYPE_DPLACEMENT => {
                 let placement = value.value.value_dplacement;
                 Some(Value::Placement {
                     x: placement.position.x,
@@ -154,11 +170,10 @@ unsafe fn decode(channel: Channel, value: *const scs_value_t) -> Option<Value> {
                     roll: placement.orientation.roll,
                 })
             }
-            (Channel::EngineGear, SCS_VALUE_TYPE_S32) => {
-                Some(Value::Int(value.value.value_s32.value))
-            }
-            (Channel::WorldPlacement | Channel::EngineGear, _) => None,
-            (_, SCS_VALUE_TYPE_FLOAT) => Some(Value::Float(value.value.value_float.value)),
+            SCS_VALUE_TYPE_BOOL => Some(Value::Bool(value.value.value_bool.value != 0)),
+            SCS_VALUE_TYPE_S32 => Some(Value::Int(value.value.value_s32.value)),
+            SCS_VALUE_TYPE_U32 => Some(Value::Uint(value.value.value_u32.value)),
+            SCS_VALUE_TYPE_FLOAT => Some(Value::Float(value.value.value_float.value)),
             _ => None,
         }
     }
@@ -171,60 +186,77 @@ unsafe extern "system" fn on_channel(
     context: scs_context_t,
 ) {
     guarded((), || {
-        let Some(channel) = Channel::from_context(context as usize) else {
+        let Some(subscription) = Subscription::from_context(context as usize) else {
             return;
         };
         // SAFETY: the game passes null or a valid value for the callback's duration.
-        let decoded = unsafe { decode(channel, value) };
-        with_plugin(|plugin| plugin.collector.set_channel(channel, decoded));
+        let decoded = unsafe { decode(value) };
+        with_plugin(|plugin| match subscription {
+            Subscription::Channel(channel) => plugin.collector.set_channel(channel, decoded),
+            Subscription::Extra(at) => plugin.collector.set_slot(EXTRA[at].slot, decoded),
+            Subscription::Trailer(trailer, at) => {
+                plugin
+                    .collector
+                    .set_trailer(trailer, TRAILER[at].field, decoded);
+            }
+        });
     });
 }
 
-/// Most attributes read from one configuration. The job has about a dozen.
-const MAX_ATTRIBUTES: usize = 64;
-/// Longest id read: a token holds twelve characters, so a longer id has none.
-const MAX_ID_BYTES: usize = 64;
+/// Most attributes read from one configuration or event. A truck has a few
+/// hundred, several of them per wheel.
+const MAX_ATTRIBUTES: usize = 4096;
+/// Longest text read from the game. Far more than is kept.
+const MAX_TEXT_BYTES: usize = 1024;
 
-/// The string value of a configuration attribute, if it is one and is short.
+/// An attribute's value as a number or a text; `None` for the other shapes.
 ///
 /// # Safety
 ///
-/// `attribute` must be a valid entry of the game's attribute list.
-unsafe fn attribute_text(attribute: &scs_named_value_t) -> Option<String> {
-    if attribute.value.r#type != SCS_VALUE_TYPE_STRING {
-        return None;
+/// `value` must be a value of the game's attribute list.
+unsafe fn attribute_value(value: &scs_value_t) -> Option<Attr> {
+    // SAFETY: each union field is read only after `type` says it is the active one.
+    unsafe {
+        let number = match value.r#type {
+            SCS_VALUE_TYPE_BOOL => f64::from(value.value.value_bool.value != 0),
+            SCS_VALUE_TYPE_S32 => f64::from(value.value.value_s32.value),
+            SCS_VALUE_TYPE_U32 => f64::from(value.value.value_u32.value),
+            SCS_VALUE_TYPE_U64 => value.value.value_u64.value as f64,
+            SCS_VALUE_TYPE_S64 => value.value.value_s64.value as f64,
+            SCS_VALUE_TYPE_FLOAT => f64::from(value.value.value_float.value),
+            SCS_VALUE_TYPE_STRING => {
+                let text = value.value.value_string.value;
+                if text.is_null() {
+                    return None;
+                }
+                // The SDK promises a NUL-terminated string for a string value.
+                let bytes = CStr::from_ptr(text).to_bytes();
+                return (bytes.len() <= MAX_TEXT_BYTES)
+                    .then(|| Attr::Text(String::from_utf8_lossy(bytes).into_owned()));
+            }
+            _ => return None,
+        };
+        number.is_finite().then_some(Attr::Number(number))
     }
-    // SAFETY: the type says the string member is the active one.
-    let text = unsafe { attribute.value.value.value_string.value };
-    if text.is_null() {
-        return None;
-    }
-    // SAFETY: the SDK promises a NUL-terminated string for a string value.
-    let bytes = unsafe { CStr::from_ptr(text) }.to_bytes();
-    (bytes.len() <= MAX_ID_BYTES).then(|| String::from_utf8_lossy(bytes).into_owned())
 }
 
-/// Read the places out of the game's `job` configuration.
+/// The id and attributes of a configuration or gameplay event.
 ///
 /// # Safety
 ///
 /// `info` must be null or point to a valid `scs_telemetry_configuration_t`
-/// whose attribute list ends with an entry that has no name.
-unsafe fn on_configuration(info: *const c_void) {
+/// whose attribute list, unless null, ends with an entry that has no name; all
+/// of it stays valid for `'a`.
+unsafe fn attributes<'a>(info: *const c_void) -> Option<(&'a CStr, Vec<Attribute<'a>>)> {
     // SAFETY: guaranteed by the caller.
-    let Some(configuration) = (unsafe { info.cast::<scs_telemetry_configuration_t>().as_ref() })
-    else {
-        return;
-    };
-    if configuration.id.is_null()
-        // SAFETY: the SDK passes a NUL-terminated id.
-        || unsafe { CStr::from_ptr(configuration.id) } != configs::JOB
-    {
-        return;
+    let message = unsafe { info.cast::<scs_telemetry_configuration_t>().as_ref() }?;
+    if message.id.is_null() {
+        return None;
     }
-    let (mut destination_city, mut destination_company) = (None, None);
-    let (mut source_city, mut source_company) = (None, None);
-    let mut at = configuration.attributes;
+    // SAFETY: the SDK passes a NUL-terminated id.
+    let id = unsafe { CStr::from_ptr(message.id) };
+    let mut sent = Vec::new();
+    let mut at: *const scs_named_value_t = message.attributes;
     for _ in 0..MAX_ATTRIBUTES {
         // SAFETY: the list is valid up to its terminating entry, and we stop there.
         let Some(attribute) = (unsafe { at.as_ref() }) else {
@@ -233,40 +265,55 @@ unsafe fn on_configuration(info: *const c_void) {
         if attribute.name.is_null() {
             break;
         }
-        // SAFETY: a non-null name is a NUL-terminated string.
-        let name = unsafe { CStr::from_ptr(attribute.name) };
-        let slot = if name == configs::JOB_DESTINATION_CITY_ID {
-            Some(&mut destination_city)
-        } else if name == configs::JOB_DESTINATION_COMPANY_ID {
-            Some(&mut destination_company)
-        } else if name == configs::JOB_SOURCE_CITY_ID {
-            Some(&mut source_city)
-        } else if name == configs::JOB_SOURCE_COMPANY_ID {
-            Some(&mut source_company)
-        } else {
-            None
-        };
-        if let Some(slot) = slot {
-            // SAFETY: `attribute` is a valid entry.
-            *slot = unsafe { attribute_text(attribute) };
+        // SAFETY: `attribute` is a valid entry.
+        if let Some(value) = unsafe { attribute_value(&attribute.value) } {
+            sent.push(Attribute {
+                // SAFETY: a non-null name is a NUL-terminated string.
+                name: unsafe { CStr::from_ptr(attribute.name) },
+                index: attribute.index,
+                value,
+            });
         }
         // SAFETY: the entry after a named one exists (the list ends with an unnamed one).
         at = unsafe { at.add(1) };
     }
+    Some((id, sent))
+}
+
+/// Take a configuration or a gameplay event, and publish the details when it
+/// changed them.
+///
+/// # Safety
+///
+/// As for [`attributes`]; a gameplay event's information is laid out like a
+/// configuration's.
+unsafe fn on_details(info: *const c_void, gameplay: bool) {
+    // SAFETY: guaranteed by the caller.
+    let Some((id, sent)) = (unsafe { attributes(info) }) else {
+        return;
+    };
     with_plugin(|plugin| {
-        plugin.collector.set_job(JobPlaces {
-            destination_city: destination_city.as_deref(),
-            destination_company: destination_company.as_deref(),
-            source_city: source_city.as_deref(),
-            source_company: source_company.as_deref(),
-        });
+        let changed = if gameplay {
+            plugin.collector.gameplay(id.to_bytes(), &sent)
+        } else {
+            plugin.collector.configuration(id.to_bytes(), &sent)
+        };
+        if changed {
+            plugin.writer.publish_details(plugin.collector.details());
+        }
     });
 }
+
+const _: () = assert!(
+    size_of::<scs_telemetry_gameplay_event_t>() == size_of::<scs_telemetry_configuration_t>()
+);
 
 unsafe extern "system" fn on_event(event: u32, info: *const c_void, _context: scs_context_t) {
     guarded((), || match event {
         // SAFETY: for this event the game passes a `scs_telemetry_configuration_t`.
-        SCS_TELEMETRY_EVENT_CONFIGURATION => unsafe { on_configuration(info) },
+        SCS_TELEMETRY_EVENT_CONFIGURATION => unsafe { on_details(info, false) },
+        // SAFETY: for this event the game passes a `scs_telemetry_gameplay_event_t`.
+        SCS_TELEMETRY_EVENT_GAMEPLAY => unsafe { on_details(info, true) },
         SCS_TELEMETRY_EVENT_FRAME_START => {
             // SAFETY: for this event the game passes a `scs_telemetry_frame_start_t`.
             let Some(start) = (unsafe { info.cast::<scs_telemetry_frame_start_t>().as_ref() })
@@ -343,21 +390,23 @@ pub unsafe fn init_with_mapping(
     };
 
     let mut registered = Vec::with_capacity(CHANNEL_TABLE.len());
-    for (channel, name, value_type) in CHANNEL_TABLE {
+    let (mut taken, mut asked) = (0_usize, 0_usize);
+    let mut register = |name: &CStr, index: u32, value_type: scs_value_type_t, to: Subscription| {
+        asked += 1;
         // SAFETY: `register_channel` is the SDK function; `name` is a static
-        // C string; the context carries only the channel id, never a pointer.
+        // C string; the context carries only a number, never a pointer.
         let result = unsafe {
             register_channel(
                 name.as_ptr(),
-                SCS_U32_NIL,
+                index,
                 value_type,
                 SCS_TELEMETRY_CHANNEL_FLAG_NO_VALUE,
                 on_channel,
-                channel as usize as scs_context_t,
+                to.context() as scs_context_t,
             )
         };
         if result == SCS_RESULT_OK {
-            registered.push(channel);
+            taken += 1;
         } else {
             log(
                 sink,
@@ -365,12 +414,29 @@ pub unsafe fn init_with_mapping(
                 &format!("[CabPilot] channel {name:?} unavailable (code {result})"),
             );
         }
+        result == SCS_RESULT_OK
+    };
+    for (channel, name, value_type) in CHANNEL_TABLE {
+        let subscription = Subscription::Channel(channel);
+        if register(name, SCS_U32_NIL, value_type, subscription) {
+            registered.push(channel);
+        }
+    }
+    for (at, extra) in EXTRA.iter().enumerate() {
+        let subscription = Subscription::Extra(at);
+        register(extra.name, extra.index, extra.value_type, subscription);
+    }
+    for (at, channel) in TRAILER.iter().enumerate() {
+        for (trailer, name) in channel.names.iter().enumerate() {
+            let subscription = Subscription::Trailer(trailer, at);
+            register(name, SCS_U32_NIL, channel.value_type, subscription);
+        }
     }
 
     let generation = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(1, |elapsed| elapsed.as_nanos() as u64);
-    let capabilities = Collector::capabilities(&registered) | valid::JOB;
+    let capabilities = Collector::capabilities(&registered) | valid::JOB | valid::FUEL_CAPACITY;
     let writer = FrameWriter::initialize(mapping, generation, capabilities);
     *PLUGIN.lock().unwrap_or_else(PoisonError::into_inner) = Some(Plugin {
         writer,
@@ -397,21 +463,21 @@ pub unsafe fn init_with_mapping(
         }
     }
 
-    // The job's places are a bonus: without them the dashboard still works.
-    // SAFETY: `register_event` is the SDK function and `on_event` matches the callback type.
-    let job = unsafe {
-        register_event(
-            SCS_TELEMETRY_EVENT_CONFIGURATION,
-            on_event,
-            std::ptr::null_mut(),
-        )
-    };
-    if job != SCS_RESULT_OK {
-        log(
-            sink,
-            1,
-            &format!("[CabPilot] job configuration unavailable (code {job})"),
-        );
+    // Configurations and gameplay events are a bonus: without them the
+    // channels still work.
+    for (event, what) in [
+        (SCS_TELEMETRY_EVENT_CONFIGURATION, "configuration"),
+        (SCS_TELEMETRY_EVENT_GAMEPLAY, "gameplay events"),
+    ] {
+        // SAFETY: `register_event` is the SDK function and `on_event` matches the callback type.
+        let result = unsafe { register_event(event, on_event, std::ptr::null_mut()) };
+        if result != SCS_RESULT_OK {
+            log(
+                sink,
+                1,
+                &format!("[CabPilot] {what} unavailable (code {result})"),
+            );
+        }
     }
 
     // Bind the plain-text game log to this IPC publisher, not to a previous
@@ -420,11 +486,7 @@ pub unsafe fn init_with_mapping(
     log(
         sink,
         0,
-        &format!(
-            "[CabPilot] telemetry plugin ready ({} of {} channels)",
-            registered.len(),
-            CHANNEL_TABLE.len()
-        ),
+        &format!("[CabPilot] telemetry plugin ready ({taken} of {asked} channels)"),
     );
     SCS_RESULT_OK
 }
@@ -436,6 +498,7 @@ pub fn shutdown() {
     if let Some(mut plugin) = guard.take() {
         let cleared = plugin.collector.cleared_frame();
         plugin.writer.publish(&cleared, unix_millis());
+        plugin.writer.publish_details(&TelemetryDetails::default());
     }
 }
 

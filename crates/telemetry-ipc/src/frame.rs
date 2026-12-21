@@ -11,8 +11,10 @@
 
 use core::mem::size_of;
 
+use crate::channels::{Channels, TRAILERS, Trailer};
+
 /// Number of 64-bit words in the payload.
-pub const FRAME_WORDS: usize = 22;
+pub const FRAME_WORDS: usize = 132;
 
 /// Bits of [`TelemetryFrame::valid`], one per channel group.
 pub mod valid {
@@ -34,6 +36,17 @@ pub mod valid {
     /// [`TelemetryFrame::job`] is meaningful: the game has sent its job
     /// configuration. A token of zero in it means the job has no such place.
     pub const JOB: u64 = 1 << 14;
+    pub const FUEL_CAPACITY: u64 = 1 << 15;
+    pub const FUEL_RANGE: u64 = 1 << 16;
+    /// [`flag::FUEL_WARNING`](super::flag::FUEL_WARNING) is meaningful.
+    pub const FUEL_WARNING: u64 = 1 << 17;
+    pub const REST_STOP: u64 = 1 << 18;
+}
+
+/// Bits of [`TelemetryFrame::flags`], one per boolean channel. A bit counts
+/// only when its channel's [`valid`] bit is set.
+pub mod flag {
+    pub const FUEL_WARNING: u64 = 1 << 0;
 }
 
 /// Indices into [`TelemetryFrame::job`].
@@ -108,7 +121,7 @@ pub mod game_kind {
 pub struct TelemetryFrame {
     /// Which channel groups carry a value. See [`valid`].
     pub valid: u64,
-    /// Reserved for boolean channels (lights, warnings); zero for now.
+    /// Boolean channels (warnings). See [`flag`].
     pub flags: u64,
     pub game_state: u32,
     pub game_kind: u32,
@@ -153,6 +166,16 @@ pub struct TelemetryFrame {
     /// destination company, source city, source company. Zero is no place.
     /// Valid only with [`valid::JOB`].
     pub job: [u64; 4],
+    /// Liters the tank holds, from the truck configuration.
+    pub fuel_capacity_liters: f32,
+    pub fuel_range_km: f32,
+    /// In-game minutes until the driver has to rest.
+    pub rest_stop_minutes: i32,
+    /// Keeps the struct free of padding; zero.
+    pub reserved: u32,
+    /// The channels without a field of their own.
+    pub channels: Channels,
+    pub trailers: [Trailer; TRAILERS],
 }
 
 const _: () = assert!(size_of::<TelemetryFrame>() == FRAME_WORDS * 8);
@@ -211,7 +234,7 @@ mod tests {
 
     #[test]
     fn layout_is_stable_and_padding_free() {
-        assert_eq!(TelemetryFrame::SIZE, 176);
+        assert_eq!(TelemetryFrame::SIZE, 1056);
         assert_eq!(offset_of!(TelemetryFrame, valid), 0);
         assert_eq!(offset_of!(TelemetryFrame, flags), 8);
         assert_eq!(offset_of!(TelemetryFrame, game_state), 16);
@@ -225,8 +248,14 @@ mod tests {
         assert_eq!(offset_of!(TelemetryFrame, cruise_control_mps), 120);
         assert_eq!(offset_of!(TelemetryFrame, nav_speed_limit_mps), 140);
         assert_eq!(offset_of!(TelemetryFrame, job), 144);
+        assert_eq!(offset_of!(TelemetryFrame, fuel_capacity_liters), 176);
+        assert_eq!(offset_of!(TelemetryFrame, fuel_range_km), 180);
         // Last field ends exactly at the end of the struct: no tail padding.
-        assert_eq!(144 + 4 * 8, TelemetryFrame::SIZE);
+        assert_eq!(offset_of!(TelemetryFrame, rest_stop_minutes), 184);
+        assert_eq!(offset_of!(TelemetryFrame, reserved), 188);
+        assert_eq!(offset_of!(TelemetryFrame, channels), 192);
+        assert_eq!(offset_of!(TelemetryFrame, trailers), 416);
+        assert_eq!(416 + TRAILERS * 64, TelemetryFrame::SIZE);
     }
 
     #[test]

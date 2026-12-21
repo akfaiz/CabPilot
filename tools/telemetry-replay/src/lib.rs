@@ -12,6 +12,7 @@ use std::io::{self, Read, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use telemetry_ipc::channels::{Channels, Int};
 use telemetry_ipc::frame::{FRAME_WORDS, valid};
 use telemetry_ipc::{FrameReader, FrameWriter, RegionBacking, TelemetryFrame};
 
@@ -325,7 +326,11 @@ pub fn synthetic_drive(seconds: u32) -> (RecordingHeader, Vec<Record>) {
         | valid::ENGINE_GEAR
         | valid::THROTTLE
         | valid::BRAKE
-        | valid::FUEL;
+        | valid::FUEL
+        | valid::FUEL_CAPACITY
+        | valid::FUEL_RANGE
+        | valid::FUEL_WARNING
+        | valid::REST_STOP;
     let header = RecordingHeader {
         ipc_major: telemetry_ipc::VERSION_MAJOR,
         ipc_minor: telemetry_ipc::VERSION_MINOR,
@@ -399,6 +404,15 @@ pub fn synthetic_drive(seconds: u32) -> (RecordingHeader, Vec<Record>) {
                     0.0
                 },
                 fuel_liters: 400.0 - (t as f32) * 0.01,
+                fuel_capacity_liters: 600.0,
+                fuel_range_km: 1200.0 - (t as f32) * 0.03,
+                rest_stop_minutes: 320 - (t / 3.0) as i32,
+                channels: {
+                    let mut channels = Channels::default();
+                    let minutes = 200 - (t / 3.0) as u32;
+                    channels.set_int(Int::MandatoryBreakMinutes, Some(minutes));
+                    channels
+                },
                 ..TelemetryFrame::default()
             },
         });
@@ -421,7 +435,7 @@ pub struct Summary {
     pub truncated: bool,
 }
 
-const COVERAGE_BITS: [(&str, u64); 14] = [
+const COVERAGE_BITS: [(&str, u64); 18] = [
     ("pose", valid::POSE),
     ("speed", valid::SPEED),
     ("engine rpm", valid::ENGINE_RPM),
@@ -436,6 +450,10 @@ const COVERAGE_BITS: [(&str, u64); 14] = [
     ("navigation distance", valid::NAV_DISTANCE),
     ("navigation time", valid::NAV_TIME),
     ("navigation speed limit", valid::NAV_SPEED_LIMIT),
+    ("fuel capacity", valid::FUEL_CAPACITY),
+    ("fuel range", valid::FUEL_RANGE),
+    ("fuel warning", valid::FUEL_WARNING),
+    ("rest stop", valid::REST_STOP),
 ];
 
 pub fn summarize<R: Read>(mut reader: RecordingReader<R>) -> Result<Summary, RecordingError> {
@@ -526,9 +544,9 @@ mod tests {
     #[test]
     fn sizes_are_what_the_format_document_says() {
         assert_eq!(HEADER_SIZE, 40);
-        assert_eq!(RECORD_SIZE, 192);
+        assert_eq!(RECORD_SIZE, 1072);
         let bytes = write_all(&[record_for(1), record_for(2)]);
-        assert_eq!(bytes.len(), 40 + 2 * 192);
+        assert_eq!(bytes.len(), 40 + 2 * 1072);
         assert_eq!(&bytes[0..8], b"CABREC01");
     }
 
@@ -561,7 +579,7 @@ mod tests {
             Err(RecordingError::UnsupportedVersion(9))
         ));
         let mut bytes = write_all(&[]);
-        bytes[12] = 8;
+        bytes[12..16].copy_from_slice(&8u32.to_le_bytes());
         assert!(matches!(
             RecordingReader::new(Cursor::new(bytes)),
             Err(RecordingError::FrameSizeMismatch { found: 8 })

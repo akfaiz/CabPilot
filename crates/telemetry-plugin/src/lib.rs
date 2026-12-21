@@ -3,12 +3,15 @@
 //!
 //! The game loads the library from its `plugins` folder and calls the
 //! `scs_telemetry_init` and `scs_telemetry_shutdown` exports. The plugin copies
-//! a fixed set of channels into the shared region defined by `telemetry-ipc`
-//! and does nothing else inside the game process.
+//! the game's channels (all but physics and wheels), configurations and
+//! gameplay events into the shared region defined by `telemetry-ipc` and does
+//! nothing else inside the game process.
 
 pub mod collector;
+pub mod details;
 #[cfg(windows)]
 pub mod plugin;
+pub mod tables;
 
 #[cfg(windows)]
 pub use plugin::{init_with_mapping, scs_telemetry_init, scs_telemetry_shutdown, shutdown};

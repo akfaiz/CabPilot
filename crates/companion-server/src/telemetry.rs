@@ -20,7 +20,8 @@ use cabpilot_protocol::messages::{
     GameKind, GameStatus, GameStatusReport, JobPlaces, Navigation, Position, TelemetrySnapshot,
     Vehicle,
 };
-use telemetry_ipc::frame::{game_kind, game_state, job, valid};
+use telemetry_ipc::channels::Int;
+use telemetry_ipc::frame::{flag, game_kind, game_state, job, valid};
 use telemetry_ipc::region::RegionBacking;
 use telemetry_ipc::{FrameReader, TelemetryFrame};
 use tokio::sync::watch;
@@ -99,6 +100,15 @@ pub fn snapshot_from_frame(
             engine_rpm: channel(frame, valid::ENGINE_RPM, frame.engine_rpm),
             gear: frame.has(valid::ENGINE_GEAR).then_some(frame.engine_gear),
             fuel_liters: channel(frame, valid::FUEL, frame.fuel_liters),
+            fuel_capacity_liters: channel(frame, valid::FUEL_CAPACITY, frame.fuel_capacity_liters),
+            fuel_range_km: channel(frame, valid::FUEL_RANGE, frame.fuel_range_km),
+            fuel_warning: frame
+                .has(valid::FUEL_WARNING)
+                .then_some(frame.flags & flag::FUEL_WARNING != 0),
+            rest_stop_minutes: frame
+                .has(valid::REST_STOP)
+                .then_some(frame.rest_stop_minutes),
+            mandatory_break_minutes: frame.channels.signed(Int::MandatoryBreakMinutes),
             odometer_km: channel(frame, valid::ODOMETER, frame.odometer_km),
             steering: channel(frame, valid::STEERING, frame.steering),
             throttle: channel(frame, valid::THROTTLE, frame.throttle),

@@ -6,7 +6,7 @@ CabPilot is a local-first companion for Euro Truck Simulator 2 (ETS2). A plugin 
 
 | Deliverable | What it is | Where |
 |---|---|---|
-| Telemetry plugin | `cabpilot_telemetry.dll`, a Rust `cdylib` loaded by the game through the official SCS Telemetry SDK. Copies 14 channels and the job's places into shared memory. | `crates/telemetry-plugin` |
+| Telemetry plugin | `cabpilot_telemetry.dll`, a Rust `cdylib` loaded by the game through the official SCS Telemetry SDK. Copies the game's channels (all but physics and wheels), configurations and gameplay events into shared memory. | `crates/telemetry-plugin` |
 | Desktop companion | One executable (`cabpilot.exe`, GPUI UI). Hosts the companion service (LAN API, pairing, telemetry reader, route engine), installs the plugin, builds map packages, pairs devices. Windows only. | `apps/desktop`, `crates/companion-*` |
 | Android app | Kotlin and Jetpack Compose. The only interactive driving surface: live gauges, the map (MapLibre Native), CabPilot routes and turn by turn. | `apps/android` |
 
