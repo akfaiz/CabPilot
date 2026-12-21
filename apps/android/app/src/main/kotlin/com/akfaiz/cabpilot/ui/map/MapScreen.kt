@@ -185,7 +185,8 @@ fun MapScreen(
                             Problem(problem)
                             Problem(live.routeProblem)
                             val warnings = Display.tripWarnings(
-                                route?.game,
+                                // Nothing to warn of once there.
+                                route?.takeUnless { it.arrived }?.game,
                                 live.snapshot?.gameTimeMinutes,
                                 live.snapshot?.job?.deliveryTimeMinutes,
                                 readings.sleepMinutes,

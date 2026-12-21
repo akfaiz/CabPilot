@@ -109,7 +109,10 @@ fun TurnCard(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier) {
     ) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             ManeuverGlyph(turn.turn, turn.exit, MaterialTheme.colorScheme.onSurface)
-            Column {
+            // There, with no turn left to take: a distance would only contradict it.
+            if (route.arrived && turn.turn == null) {
+                Text(stringResource(R.string.nav_arrived), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, maxLines = 2)
+            } else Column {
                 Text(distanceWords(turn.distanceToManeuverM.toFloat()), fontSize = 40.sp, lineHeight = 44.sp, fontWeight = FontWeight.Bold, style = TabularNumbers, maxLines = 1)
                 // Only what to do. Where the route ends is said with the arrival, not as if it were this exit's sign.
                 Text(maneuverWords(turn.turn, turn.exit), style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -272,8 +275,8 @@ private fun RowScope.Gauge(value: String, label: String, alert: Boolean = false,
 /**
  * When the truck gets there, and how far that is. The time of arrival is worked out from the PC's own route. How far
  * and how long are the game's own figures to the job's destination, the time said to be game time; without them (a
- * chosen point) they are the PC's route's. Before the truck's progress is known the planned ones stand, said so. A
- * point the player chose can be cleared.
+ * chosen point, or near the end) they are the PC's route's. Before the truck's progress is known the planned ones
+ * stand, said so. There, it says only that and where. A point the player chose can be cleared.
  */
 @Composable
 private fun Arrival(route: RouteOnMap, onClear: () -> Unit, modifier: Modifier) {
@@ -282,11 +285,12 @@ private fun Arrival(route: RouteOnMap, onClear: () -> Unit, modifier: Modifier) 
     val time = progress?.remainingTimeS ?: route.timeS
     val arrives = time?.let { DateFormat.getTimeFormat(LocalContext.current).format(Date(System.currentTimeMillis() + (it * 1000).toLong())) }
     // How far and how long, as the truck's own dashboard counts them where it can.
-    val far = (route.game?.distanceM ?: distance)?.let { distanceWords(it) }
-    val long = route.game?.let { stringResource(R.string.nav_game_time, durationWords(it.timeS)) } ?: time?.let { durationWords(it) }
+    val game = route.panelGame
+    val far = (game?.distanceM ?: distance)?.let { distanceWords(it) }
+    val long = game?.let { stringResource(R.string.nav_game_time, durationWords(it.timeS)) } ?: time?.let { durationWords(it) }
     val line = when {
-        progress?.arrived == true -> stringResource(R.string.nav_arrived)
-        progress != null && progress.offRouteM > 40f -> stringResource(R.string.nav_off_route)
+        route.arrived -> null
+        route.offRoute -> stringResource(R.string.nav_off_route)
         far != null && long != null -> stringResource(R.string.nav_summary, far, long)
         else -> null
     }
@@ -294,17 +298,19 @@ private fun Arrival(route: RouteOnMap, onClear: () -> Unit, modifier: Modifier) 
     // The numbers first: a long place name is what gets cut off.
     val summary = when {
         line == null -> place
-        progress?.arrived == true || (progress != null && progress.offRouteM > 40f) -> line
+        route.offRoute -> line
         else -> stringResource(R.string.nav_summary, line, place)
     }
-    val description = if (far != null && long != null) {
+    val description = if (!route.arrived && far != null && long != null) {
         stringResource(R.string.nav_summary_description, place, far, long)
     } else {
         place
     }
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).semantics(mergeDescendants = true) { contentDescription = description }) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (route.arrived) {
+                Text(stringResource(R.string.nav_arrived), fontSize = 28.sp, lineHeight = 38.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
+            } else Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(arrives ?: "–", fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.SemiBold, style = TabularNumbers, maxLines = 1, modifier = Modifier.alignByBaseline())
                 Text(
                     stringResource(if (progress == null) R.string.nav_planned else R.string.nav_eta),

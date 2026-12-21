@@ -305,6 +305,39 @@ async fn the_jobs_destination_is_labelled_with_the_games_own_names() {
 }
 
 #[tokio::test]
+async fn a_truck_standing_still_is_led_the_way_it_faces() {
+    let quarter = std::f64::consts::FRAC_PI_2;
+    // Mid-road: facing west towards a point west of it, and east towards one east.
+    for (heading, x, meters) in [(quarter, 900.0, 600.0), (3.0 * quarter, 2100.0, 600.0)] {
+        let (server, input, token) = started().await;
+        let client = server.client();
+        let mut socket = client.websocket(Some(&token)).await.unwrap();
+        let body = format!(r#"{{"x":{x},"z":0.0}}"#);
+        assert_eq!(
+            client
+                .put("/api/v1/navigation/destination", Some(&token), &body)
+                .await
+                .status,
+            StatusCode::NO_CONTENT
+        );
+        let ready = loop {
+            let route = route_message(&mut socket, &input, || {
+                let mut standing = driving(1500.0, Some(MAP), None);
+                standing.vehicle.speed_mps = Some(0.0);
+                standing.position.as_mut().unwrap().heading_rad = heading;
+                standing
+            })
+            .await;
+            if route.status == RouteStatus::Ready {
+                break route;
+            }
+        };
+        let length = ready.length_m.unwrap();
+        assert!((length - meters).abs() < 5.0, "{heading}: {length}");
+    }
+}
+
+#[tokio::test]
 async fn driving_the_wrong_way_gets_a_new_route_and_reversing_does_not() {
     let (server, input, token) = started().await;
     let client = server.client();

@@ -48,7 +48,30 @@ class RouteOnMap(
      * lead there), while the load is still to be picked up (it leads to the load), or while the game does not say.
      */
     val game: GameFigures? = null,
-)
+) {
+    /** The truck has left the line. */
+    val offRoute: Boolean get() = progress != null && progress.offRouteM > OFF_ROUTE_M
+
+    /**
+     * The truck is there. For a job the PC leads to the company's point on the map, which can be a yard's length
+     * from where the load is left, so being within [JOB_ARRIVED_M] of it counts too.
+     */
+    val arrived: Boolean
+        get() = progress != null &&
+            (progress.arrived || (source == DestinationSource.JOB && !offRoute && progress.remainingDistanceM <= JOB_ARRIVED_M))
+
+    /**
+     * The game's figures while the panel is to show them. Near the end it counts as the turn card does, in meters
+     * on the map, so that one distance to the destination is on the screen, not two.
+     */
+    val panelGame: GameFigures? get() = game?.takeIf { progress == null || progress.remainingDistanceM >= NEAR_ARRIVAL_M }
+
+    private companion object {
+        const val OFF_ROUTE_M = 40f
+        const val JOB_ARRIVED_M = 60f
+        const val NEAR_ARRIVAL_M = 300f
+    }
+}
 
 /**
  * What of the PC's route may be drawn on this map: only a route that is ready, only while the game runs the

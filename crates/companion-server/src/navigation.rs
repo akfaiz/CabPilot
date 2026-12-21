@@ -220,8 +220,11 @@ const ORIGIN_RADIUS_ANY_M: f32 = 150.0;
 const DESTINATION_RADIUS_M: f32 = 150.0;
 /// How many stops, the nearest in a straight line, the quickest is looked for among.
 const STOPS_TRIED: usize = 12;
-/// The speed (m/s) above which the heading says which road the truck is on.
+/// The speed (m/s) from which the direction of travel says which road the truck is on.
 const HEADING_TRUSTED_MPS: f32 = 2.0;
+/// Roads this much farther than the nearest (meters) are still the road a truck
+/// that is standing is on: both ways of it, and its lanes.
+const SAME_ROAD_M: f32 = 5.0;
 /// The line sent to devices stays within this many meters of the route, and has
 /// at most this many points.
 const LINE_TOLERANCE_M: f32 = 2.0;
@@ -261,8 +264,8 @@ struct State {
     map_id: Option<String>,
     router: Option<Arc<Router>>,
     asked_at: Option<Instant>,
-    /// Where the truck last was, and its direction of travel while moving.
-    truck: Option<([f32; 2], Option<[f32; 2]>)>,
+    /// Where the truck last was, and the way it pointed.
+    truck: Option<([f32; 2], Option<Course>)>,
 }
 
 /// Turns telemetry snapshots and destinations into a route.
@@ -355,14 +358,14 @@ impl Navigator {
     /// no route data with stops, or none can be reached. This searches for a
     /// route, so call it off the async threads.
     pub fn lead_to_nearest(&self, kind: StopKind) -> bool {
-        let (router, here, travel) = {
+        let (router, here, course) = {
             let state = self.state();
             match (&state.router, state.truck) {
-                (Some(router), Some((here, travel))) => (Arc::clone(router), here, travel),
+                (Some(router), Some((here, course))) => (Arc::clone(router), here, course),
                 _ => return false,
             }
         };
-        let Some(stop) = quickest_stop(&router, here, travel, kind) else {
+        let Some(stop) = quickest_stop(&router, here, course, kind) else {
             return false;
         };
         self.set_destination(f64::from(stop[0]), f64::from(stop[1]))
@@ -398,11 +401,7 @@ impl Navigator {
         );
         let truck = snapshot.position.filter(|_| driving);
         let speed = snapshot.vehicle.speed_mps.unwrap_or(0.0);
-        state.truck = truck.map(|p| {
-            let travel = (p.heading_rad.is_finite() && speed.abs() >= HEADING_TRUSTED_MPS)
-                .then(|| travel_of(p.heading_rad, speed));
-            ([p.x as f32, p.z as f32], travel)
-        });
+        state.truck = truck.map(|p| ([p.x as f32, p.z as f32], course_of(p.heading_rad, speed)));
 
         // The router of the map the game runs.
         if state.map_id != snapshot.source_map_id {
@@ -571,8 +570,7 @@ impl Navigator {
         {
             state.last_search = Some(now);
             let speed = snapshot.vehicle.speed_mps.unwrap_or(0.0);
-            let heading = (truck.heading_rad.is_finite() && speed.abs() >= HEADING_TRUSTED_MPS)
-                .then(|| travel_of(truck.heading_rad, speed));
+            let course = course_of(truck.heading_rad, speed);
             let (tx, rx) = mpsc::channel();
             let target = want.point;
             state.pending = Some(Pending {
@@ -582,7 +580,7 @@ impl Navigator {
             let spawned = std::thread::Builder::new()
                 .name("cabpilot-route".into())
                 .spawn(move || {
-                    let _ = tx.send(search(&router, here, heading, target));
+                    let _ = tx.send(search(&router, here, course, target));
                 });
             if spawned.is_err() {
                 state.pending = None;
@@ -740,24 +738,51 @@ fn travel_of(heading_rad: f64, speed_mps: f32) -> [f32; 2] {
     [-h.sin() * forward, -h.cos() * forward]
 }
 
-/// The road the truck is on: with its heading if it says one that fits, else the nearest.
-fn start_at(router: &Router, here: [f32; 2], heading: Option<[f32; 2]>) -> Option<Snap> {
-    router
-        .snap(
+/// The way a truck points, for choosing the road it starts on.
+#[derive(Clone, Copy, Debug)]
+struct Course {
+    /// The direction of travel, or of the cab while slower than that tells.
+    ahead: [f32; 2],
+    moving: bool,
+}
+
+fn course_of(heading_rad: f64, speed_mps: f32) -> Option<Course> {
+    let moving = speed_mps.abs() >= HEADING_TRUSTED_MPS;
+    heading_rad.is_finite().then(|| Course {
+        ahead: travel_of(heading_rad, if moving { speed_mps } else { 0.0 }),
+        moving,
+    })
+}
+
+/// The road the truck is on. Moving, the one its direction fits. Standing, the
+/// nearest, and of the two ways of that road the one it faces: parked across it,
+/// neither, and the nearest stands.
+fn start_at(router: &Router, here: [f32; 2], course: Option<Course>) -> Option<Snap> {
+    let nearest = || router.snap(here, SnapOptions::anywhere(ORIGIN_RADIUS_ANY_M));
+    let along = |radius_m, ahead| {
+        router.snap(
             here,
             SnapOptions {
-                radius_m: ORIGIN_RADIUS_M,
-                heading,
+                radius_m,
+                heading: Some(ahead),
             },
         )
-        .or_else(|| router.snap(here, SnapOptions::anywhere(ORIGIN_RADIUS_ANY_M)))
+    };
+    match course {
+        Some(course) if course.moving => along(ORIGIN_RADIUS_M, course.ahead).or_else(nearest),
+        Some(course) => {
+            let close = nearest()?;
+            along(close.distance_m + SAME_ROAD_M, course.ahead).or(Some(close))
+        }
+        None => nearest(),
+    }
 }
 
 /// Of the stops of `kind` near the truck, the one the route reaches first.
 fn quickest_stop(
     router: &Router,
     here: [f32; 2],
-    heading: Option<[f32; 2]>,
+    course: Option<Course>,
     kind: StopKind,
 ) -> Option<[f32; 2]> {
     let wanted = match kind {
@@ -774,7 +799,7 @@ fn quickest_stop(
         .collect();
     stops.sort_by(|a, b| distance(*a).total_cmp(&distance(*b)));
     stops.truncate(STOPS_TRIED);
-    let from = start_at(router, here, heading)?;
+    let from = start_at(router, here, course)?;
     stops
         .into_iter()
         .filter_map(|stop| {
@@ -789,10 +814,10 @@ fn quickest_stop(
 fn search(
     router: &Router,
     here: [f32; 2],
-    heading: Option<[f32; 2]>,
+    course: Option<Course>,
     target: [f32; 2],
 ) -> Option<Route> {
-    let from = start_at(router, here, heading)?;
+    let from = start_at(router, here, course)?;
     let to = router.snap_all(target, DESTINATION_RADIUS_M, 3.0);
     router.route(from, &to)
 }

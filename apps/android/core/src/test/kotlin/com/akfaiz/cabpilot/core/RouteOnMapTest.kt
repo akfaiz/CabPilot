@@ -1,5 +1,8 @@
 package com.akfaiz.cabpilot.core
 
+import kotlin.test.assertTrue
+import kotlin.test.assertFalse
+import com.akfaiz.cabpilot.core.presentation.RouteOnMap
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -70,6 +73,35 @@ class RouteOnMapTest {
         assertNotNull(manifest.routeOnMap(told.copy(job = JobPlaces(cargoLoaded = true)), route(), fresh = true)?.game)
         val chosen = route().copy(destination = Destination(200.0, 50.0, DestinationSource.USER))
         assertNull(manifest.routeOnMap(told, chosen, fresh = true)?.game, "the game does not lead to a chosen point")
+    }
+
+    @Test
+    fun a_job_is_reached_within_a_yard_of_its_point_and_a_chosen_point_is_not() {
+        fun at(remaining: Float, off: Float = 2f, chosen: Boolean = false, arrived: Boolean = false): Boolean {
+            val source = if (chosen) DestinationSource.USER else DestinationSource.JOB
+            val to = route().copy(destination = Destination(200.0, 50.0, source))
+            val snapshot = snapshot(progress = RouteProgress(7, remaining, 10f, off, arrived))
+            return assertNotNull(manifest.routeOnMap(snapshot, to, fresh = true)).arrived
+        }
+        assertTrue(at(36f))
+        assertTrue(at(60f))
+        assertFalse(at(61f))
+        assertFalse(at(36f, off = 41f), "beside the route, not on it")
+        assertFalse(at(36f, chosen = true), "the PC says when a chosen point is reached")
+        assertTrue(at(20f, chosen = true, arrived = true))
+        assertFalse(assertNotNull(manifest.routeOnMap(snapshot(), route(), fresh = true)).arrived, "no progress yet")
+    }
+
+    @Test
+    fun near_the_end_the_panel_leaves_the_game_figures_for_the_map_ones() {
+        fun at(remaining: Float): RouteOnMap {
+            val told = snapshot(progress = RouteProgress(7, remaining, 10f, 2f, false))
+                .copy(navigation = Navigation(remainingDistanceM = 900f, remainingTimeS = 60f))
+            return assertNotNull(manifest.routeOnMap(told, route(), fresh = true))
+        }
+        assertEquals(GameFigures(900f, 60f), at(300f).panelGame)
+        assertNull(at(299f).panelGame)
+        assertNotNull(at(299f).game, "still there for the warnings")
     }
 
     @Test

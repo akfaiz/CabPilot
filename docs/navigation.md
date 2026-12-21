@@ -63,7 +63,7 @@ To inspect a graph build, run `map-check route-components <graph.cabroute>`. The
 
 - `snap(position, options)`: all edge segments within `radius_m`, nearest first (ties broken by edge id so the same question always gives the same answer). With a heading `[east, south]`, an edge whose direction has a dot product of 0.2 or less with it is rejected, and the rest score `distance + 30 * (1 - dot)`, so a straighter road beats a nearer crossing one.
 - `snap_all(position, radius, slack)`: every edge within `slack` of the nearest, which gives both directions of a two-way road and parallel lanes. Used for destinations.
-- The server snaps the truck within 40 m using the heading, only when speed is at least 2 m/s (reverse flips the heading); otherwise, or when that finds nothing, within 150 m with no heading.
+- From 2 m/s the server snaps the truck within 40 m using the direction of travel (the heading, flipped in reverse), or within 150 m with no heading when that finds nothing. Slower or standing, it takes the nearest road within 150 m and lets the way the cab faces choose among the edges within 5 m of that distance, so a truck that has stopped is not routed backwards; parked across the road, the nearest stands.
 - The truck is not matched to the graph continuously. Progress along an existing route is measured against the route line (`Guide`), not the graph.
 
 ## Routing
@@ -89,6 +89,8 @@ To inspect a graph build, run `map-check route-components <graph.cabroute>`. The
 ## Distance and time on the panel
 
 The arrival time is the clock time now plus the time left on CabPilot's route. Beside it, for the destination of a job, the app shows the game's GPS distance and time (`navigation.remainingDistanceM` and `remainingTimeS`, the figures on the truck's dashboard; the time is taken to be game time, ASSUMPTION) and says that the time is game time. For a chosen point the game leads nowhere there, so the figures are those of CabPilot's route, in meters on the map, which are many times shorter. Turn distances are always meters on the map. The game's route may differ from CabPilot's.
+
+Near the end the app counts in one unit. Below 300 m of CabPilot's route the panel shows that route's meters, as the turn card does: the game's figure is scaled (3 times the map in a yard), so the two would disagree on one screen. The destination of a job is reached within 60 m of its point (the PC's own `arrived` is 35 m, and is what clears a chosen point): the point is the company's on the map, and where the load is left is not given by the SDK. Reached, the card and the panel say so with no figures and no warnings; a turn still ahead stays on the card.
 
 While `job.cargoLoaded` is false the game's GPS leads to the load, so its figures are not shown beside the destination (ASSUMPTION).
 
