@@ -577,6 +577,57 @@ fn a_graph_built_again_replaces_the_one_in_use() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[test]
+fn the_newest_graph_of_a_map_is_used_whatever_the_order_of_the_folder() {
+    use companion_server::navigation::FolderRoutes;
+    use std::time::SystemTime;
+    let dir = std::env::temp_dir().join(format!("cabpilot-routes-{:016x}", support::rand_u64()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let graph = |end: f32| {
+        let mut b = GraphBuilder::new();
+        let (a, c) = (b.add_vertex([0.0, 0.0]), b.add_vertex([end, 0.0]));
+        b.add_edge(a, c, vec![[0.0, 0.0], [end, 0.0]], 10.0, 1.0);
+        b.finish("blake3:same").to_bytes()
+    };
+    let write = |name: &str, end: f32, age: u64| {
+        let file = dir.join(name);
+        std::fs::write(&file, graph(end)).unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(&file)
+            .unwrap()
+            .set_modified(SystemTime::now() - Duration::from_secs(age))
+            .unwrap();
+    };
+    // The old one is listed first by name, and is the one a map built before
+    // names were kept leaves behind.
+    write("a-old.mbtiles.cabroute", 100.0, 3600);
+    write("b-new.pmtiles.cabroute", 250.0, 60);
+    // A newer file that cannot be read does not hide the one before it.
+    std::fs::write(dir.join("c-broken.pmtiles.cabroute"), b"CABROUTE junk").unwrap();
+
+    let routes = FolderRoutes::with_recheck(&dir, Duration::from_millis(20));
+    let length = || {
+        routes
+            .router("blake3:same")
+            .map(|r| r.graph().shape(0).last().map(|p| p[0] as usize))
+    };
+    let wait_for = |want: usize| {
+        for _ in 0..300 {
+            if length() == Some(Some(want)) {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        false
+    };
+    assert!(wait_for(250), "the newest readable graph is loaded");
+    // A map built again leaves a newer file beside the one in use.
+    write("a-newer.pmtiles.cabroute", 400.0, 0);
+    assert!(wait_for(400), "a newer file replaces the one in use");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// The source of a map whose graph can be swapped for another while it runs.
 #[derive(Debug)]
 struct Swappable(std::sync::Mutex<Arc<Router>>);

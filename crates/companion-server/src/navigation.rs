@@ -74,17 +74,20 @@ struct Loaded {
     id: Option<String>,
     router: Option<Arc<Router>>,
     /// The file `router` was read from, and what it looked like then.
-    file: Option<(PathBuf, SystemTime, u64)>,
+    file: Option<FileStamp>,
     loading: bool,
     /// When the folder was last searched without finding the map's graph, or
     /// the loaded file was last looked at.
     checked: Option<(String, Instant)>,
 }
 
+/// A graph file and what it looked like: its path, modification time and size.
+type FileStamp = (PathBuf, SystemTime, u64);
+
 /// A graph read from its file.
 struct Read {
     router: Router,
-    file: (PathBuf, SystemTime, u64),
+    file: FileStamp,
 }
 
 impl FolderRoutes {
@@ -101,9 +104,16 @@ impl FolderRoutes {
         }
     }
 
-    /// The graph file in `dir` built for `source_map_id`, read in full.
-    fn load(dir: &Path, source_map_id: &str) -> Option<Read> {
-        for entry in fs::read_dir(dir).ok()?.filter_map(Result::ok) {
+    /// The graph files in `dir` built for `source_map_id`, the newest first.
+    /// Several can exist for one map (a map built again, or a file left by an
+    /// older version), and the newest is the one to trust.
+    fn candidates(dir: &Path, source_map_id: &str) -> Vec<FileStamp> {
+        let mut found = Vec::new();
+        for entry in fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .filter_map(Result::ok)
+        {
             let Ok(name) = entry.file_name().into_string() else {
                 continue;
             };
@@ -122,27 +132,55 @@ impl FolderRoutes {
             {
                 continue;
             }
-            let bytes = fs::read(entry.path()).ok()?;
-            let stamp = fs::metadata(entry.path())
+            if let Some((modified, len)) = fs::metadata(entry.path())
                 .ok()
-                .and_then(|m| Some((m.modified().ok()?, m.len())))?;
-            return RouteGraph::from_bytes(&bytes).ok().map(|graph| Read {
+                .and_then(|m| Some((m.modified().ok()?, m.len())))
+            {
+                found.push((entry.path(), modified, len));
+            }
+        }
+        // Newest first; the name settles a tie, so the choice never depends on
+        // the order the folder lists its files in.
+        found.sort_by(|a, b| (b.1, &b.0).cmp(&(a.1, &a.0)));
+        found
+    }
+
+    /// The newest readable graph file in `dir` built for `source_map_id`, read
+    /// in full. `None` when there is none, or when the newest readable one is
+    /// `known`, the file already in use.
+    fn load(dir: &Path, source_map_id: &str, known: Option<&FileStamp>) -> Option<Read> {
+        for file in Self::candidates(dir, source_map_id) {
+            if known == Some(&file) {
+                return None;
+            }
+            let Some(graph) = fs::read(&file.0)
+                .ok()
+                .and_then(|bytes| RouteGraph::from_bytes(&bytes).ok())
+            else {
+                continue;
+            };
+            return Some(Read {
                 router: Router::new(graph),
-                file: (entry.path(), stamp.0, stamp.1),
+                file,
             });
         }
         None
     }
 
-    /// Read the graph for `id` on a thread of its own. A graph that cannot be
-    /// read leaves the one in use where it is.
+    /// Look for the graph for `id` on a thread of its own, and read it if it
+    /// is not the one in use. A graph that cannot be read leaves the one in
+    /// use where it is.
     fn start_loading(&self, state: &mut Loaded, id: &str) {
         state.loading = true;
+        let known = state
+            .file
+            .clone()
+            .filter(|_| state.id.as_deref() == Some(id));
         let (dir, id, shared) = (self.dir.clone(), id.to_owned(), Arc::clone(&self.state));
         let spawned = std::thread::Builder::new()
             .name("cabpilot-route-data".into())
             .spawn(move || {
-                let read = Self::load(&dir, &id);
+                let read = Self::load(&dir, &id, known.as_ref());
                 let mut state = shared.lock().unwrap_or_else(PoisonError::into_inner);
                 state.loading = false;
                 state.checked = Some((id.clone(), Instant::now()));
@@ -175,19 +213,10 @@ impl RouteSource for FolderRoutes {
             .clone()
             .filter(|_| state.id.as_deref() == Some(source_map_id));
         if let Some(router) = in_use {
-            // The map was built again: the file is another one. Serve the old
-            // graph until the new one is read.
+            // The map was built again: the newest file is another one. Serve
+            // the old graph until the new one is read.
             if due {
-                state.checked = Some((source_map_id.to_owned(), Instant::now()));
-                let changed = state.file.as_ref().is_none_or(|(path, modified, len)| {
-                    fs::metadata(path)
-                        .ok()
-                        .and_then(|m| Some((m.modified().ok()?, m.len())))
-                        != Some((*modified, *len))
-                });
-                if changed {
-                    self.start_loading(&mut state, source_map_id);
-                }
+                self.start_loading(&mut state, source_map_id);
             }
             return Some(router);
         }
