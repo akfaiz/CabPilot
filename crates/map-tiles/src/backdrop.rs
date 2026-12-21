@@ -6,12 +6,9 @@
 //! shape, so a coast read from it is faithful to the game, to the islands that
 //! the game makes broader than they are and to the maps that are not Earth at all.
 //!
-//! The picture is the game's four tiles of `map0` to `map3` (8-bit, in the game's
-//! own archives) or one DDS of BC1 or BC3 blocks (`map.dds`, in a mod). Where it lies on the map is told by
-//! `def/map_data/ui_map.sui` (the game position of its center and its size) and by
-//! `def/climate.sii` (how a game meter maps to a meter of the world); that is
-//! close to exact, and is refined here against the roads, since a hand-made
-//! picture is a kilometer or so off.
+//! The picture is one texture or four tiles (`map0` to `map3`), stored as game
+//! textures or DDS files. Its placement comes from the game definitions and
+//! can be refined against the roads.
 
 mod landmasses;
 
@@ -24,6 +21,8 @@ const SEARCH_STEP_M: f64 = 250.0;
 /// A pond of the picture smaller than this many pixels is not a lake: it is
 /// a speck in the painting.
 const SPECK_PIXELS: usize = 64;
+/// Maximum difference in any RGB channel for pixels of the same sea color.
+const SEA_COLOR_TOLERANCE: u8 = 6;
 /// Meters of the world to a degree on the sphere the game uses.
 const METERS_PER_DEGREE: f64 = 6_370_997.0 * std::f64::consts::PI / 180.0;
 
@@ -32,11 +31,19 @@ const METERS_PER_DEGREE: f64 = 6_370_997.0 * std::f64::consts::PI / 180.0;
 pub struct Placement {
     /// The game position of the center of the picture, in meters.
     pub center: [f64; 2],
-    /// The size of the picture on the world, in kilometers (`ui_map_size`).
-    pub size_km: [f64; 2],
-    /// Degrees of the world to a game meter, east and south
-    /// (`map_factor` of `def/climate.sii`, which gives the south one first).
-    pub degrees_per_meter: [f64; 2],
+    /// The width and height of the picture in game meters.
+    pub size_m: [f64; 2],
+}
+
+impl Placement {
+    /// Converts a picture sized in real-world kilometers using the climate's
+    /// `map_factor`, which gives the south factor first.
+    #[must_use]
+    pub fn from_world(center: [f64; 2], size_km: [f64; 2], map_factor: [f64; 2]) -> Self {
+        let size_m =
+            [0, 1].map(|k| size_km[k] * 1000.0 / (map_factor[1 - k].abs() * METERS_PER_DEGREE));
+        Self { center, size_m }
+    }
 }
 
 /// The world picture of a map.
@@ -46,6 +53,7 @@ pub struct Backdrop {
     width: usize,
     height: usize,
     placement: Placement,
+    sea: Option<[u8; 3]>,
 }
 
 #[derive(Debug)]
@@ -60,6 +68,8 @@ enum Source {
         bytes: usize,
         colour: usize,
     },
+    /// Four quadrants, first column first.
+    Tiles(Box<[Backdrop; 4]>),
 }
 
 /// The part of the picture under some area of the map, as land and sea.
@@ -88,7 +98,7 @@ pub struct Agreement {
 }
 
 impl Backdrop {
-    /// The picture in `file` (a DDS of BC1 or BC3 blocks), laid on the map as
+    /// The picture in `file` (a DDS of BC1, BC3 or BC7 blocks), laid on the map as
     /// `placement` says.
     ///
     /// # Errors
@@ -104,21 +114,44 @@ impl Backdrop {
         }
         let (height, width) = (le(12).unwrap_or(0) as usize, le(16).unwrap_or(0) as usize);
         // The block bytes, and where the colors are in a block.
-        let (data, bytes, colour) = match file.get(84..88) {
-            Some(b"DXT1") => (128, 8, 0),
-            Some(b"DXT5") => (128, 16, 8),
+        let (data, bytes, colour, bc7): (usize, usize, usize, bool) = match file.get(84..88) {
+            Some(b"DXT1") => (128, 8, 0, false),
+            Some(b"DXT5") => (128, 16, 8, false),
             Some(b"DX10") => match le(128) {
-                Some(71 | 72) => (148, 8, 0),
-                Some(77 | 78) => (148, 16, 8),
-                _ => return Err("the picture is not a BC1 or BC3 texture".to_owned()),
+                Some(71 | 72) => (148, 8, 0, false),
+                Some(77 | 78) => (148, 16, 8, false),
+                Some(98 | 99) => (148, 16, 0, true),
+                _ => return Err("the picture is not a BC1, BC3 or BC7 texture".to_owned()),
             },
-            _ => return Err("the picture is not a BC1 or BC3 texture".to_owned()),
+            _ => return Err("the picture is not a BC1, BC3 or BC7 texture".to_owned()),
         };
         if width < 16 || height < 16 || width % 4 != 0 || height % 4 != 0 {
             return Err(format!("the picture is {width} x {height} pixels"));
         }
-        if file.len() < data + width * height / 16 * bytes {
-            return Err("the picture is cut short".to_owned());
+        let blocks = (width / 4)
+            .checked_mul(height / 4)
+            .and_then(|n| n.checked_mul(bytes))
+            .and_then(|n| file.get(data..data.checked_add(n)?))
+            .ok_or("the picture is cut short")?;
+        if bc7 {
+            // Evaluate each block once, with the same decoded size limit as a
+            // large game texture in the builder.
+            let size = blocks.len().saturating_mul(4);
+            if size > 64 << 20 {
+                return Err("the BC7 picture exceeds 64 MiB of pixels".to_owned());
+            }
+            let mut rgba = vec![0; size];
+            let mut pixels = [0; 64];
+            for (i, block) in blocks.as_chunks::<16>().0.iter().enumerate() {
+                bcdec_rs::bc7(block, &mut pixels, 16);
+                let x = (i % (width / 4)) * 4;
+                let y = (i / (width / 4)) * 4;
+                for (row, pixels) in pixels.as_chunks::<16>().0.iter().enumerate() {
+                    let at = ((y + row) * width + x) * 4;
+                    rgba[at..at + 16].copy_from_slice(pixels);
+                }
+            }
+            return Self::from_rgba(width, height, rgba, placement);
         }
         Self::checked(
             Source::Blocks {
@@ -143,10 +176,54 @@ impl Backdrop {
         rgba: Vec<u8>,
         placement: Placement,
     ) -> Result<Self, String> {
-        if width < 16 || height < 16 || rgba.len() != width * height * 4 {
+        let size = width.checked_mul(height).and_then(|n| n.checked_mul(4));
+        if width < 16 || height < 16 || size != Some(rgba.len()) {
             return Err(format!("the picture is {width} x {height} pixels"));
         }
         Self::checked(Source::Rgba(rgba), width, height, placement)
+    }
+
+    /// Joins four equal-sized quadrants, numbered down the left column and
+    /// then down the right column. The placement applies to the whole picture.
+    ///
+    /// # Errors
+    /// If the quadrants differ in size or the placement is unusable.
+    pub fn from_tiles(tiles: [Self; 4], placement: Placement) -> Result<Self, String> {
+        let (w, h) = tiles[0].size();
+        if tiles.iter().any(|tile| tile.size() != (w, h)) {
+            return Err("the four tiles are not of one size".to_owned());
+        }
+        Self::checked(Source::Tiles(Box::new(tiles)), w * 2, h * 2, placement)
+    }
+
+    /// Painted maps can have land in the top-left corner. Look for a color
+    /// shared by a majority of the border, allowing for compression differences
+    /// between tiles.
+    ///
+    /// # Errors
+    /// If the border has no consistent sea color.
+    pub fn with_border_sea(mut self) -> Result<Self, String> {
+        const SAMPLES: usize = 64;
+        let mut border = Vec::with_capacity(SAMPLES * 4);
+        for i in 0..SAMPLES {
+            let x = i * (self.width - 1) / (SAMPLES - 1);
+            let y = i * (self.height - 1) / (SAMPLES - 1);
+            for (x, y) in [(x, 0), (x, self.height - 1), (0, y), (self.width - 1, y)] {
+                border.push(self.pixel(x, y));
+            }
+        }
+        let (color, _) = border
+            .iter()
+            .copied()
+            .map(|color| {
+                let count = border.iter().filter(|&&p| same_sea_color(p, color)).count();
+                (color, count)
+            })
+            .max_by_key(|&(_, count)| count)
+            .filter(|&(_, count)| count > border.len() / 2)
+            .ok_or("the picture has no consistent sea color along its border")?;
+        self.sea = Some(color);
+        Ok(self)
     }
 
     fn checked(
@@ -158,13 +235,9 @@ impl Backdrop {
         let finite = placement
             .center
             .iter()
-            .chain(&placement.size_km)
-            .chain(&placement.degrees_per_meter)
+            .chain(&placement.size_m)
             .all(|v| v.is_finite());
-        if !finite
-            || placement.size_km.iter().any(|v| *v <= 0.0)
-            || placement.degrees_per_meter.contains(&0.0)
-        {
+        if !finite || placement.size_m.iter().any(|v| *v <= 0.0) {
             return Err("the place of the picture on the map is not usable".to_owned());
         }
         Ok(Self {
@@ -172,6 +245,7 @@ impl Backdrop {
             width,
             height,
             placement,
+            sea: None,
         })
     }
 
@@ -185,18 +259,14 @@ impl Backdrop {
     fn per_pixel(&self) -> [f64; 2] {
         let p = &self.placement;
         [
-            p.size_km[0] * 1000.0
-                / self.width as f64
-                / (p.degrees_per_meter[1].abs() * METERS_PER_DEGREE),
-            p.size_km[1] * 1000.0
-                / self.height as f64
-                / (p.degrees_per_meter[0].abs() * METERS_PER_DEGREE),
+            p.size_m[0] / self.width as f64,
+            p.size_m[1] / self.height as f64,
         ]
     }
 
     /// The land under the box `lo..hi` of the map (game meters), `margin` more on
-    /// every side, or `None` if that is not on the picture. What is not the color
-    /// of the sea in the corner of the picture is land.
+    /// every side, or `None` if that is not on the picture. Colors distinct from
+    /// the sea color are land.
     #[must_use]
     pub fn window(&self, lo: [f64; 2], hi: [f64; 2], margin: f64) -> Option<Window> {
         let per = self.per_pixel();
@@ -213,25 +283,19 @@ impl Backdrop {
         let (x0, z0) = corner(lo[0] - margin, lo[1] - margin);
         let (x1, z1) = corner(hi[0] + margin, hi[1] + margin);
         let (x1, z1) = (
-            (x1 + 1).min(self.width as i64),
-            (z1 + 1).min(self.height as i64),
+            x1.saturating_add(1).min(self.width as i64),
+            z1.saturating_add(1).min(self.height as i64),
         );
-        if x1 <= x0 + 8 || z1 <= z0 + 8 || !lo.iter().chain(&hi).all(|v| v.is_finite()) {
+        if x1 - x0 <= 8 || z1 - z0 <= 8 || !lo.iter().chain(&hi).all(|v| v.is_finite()) {
             return None;
         }
         let (w, h) = ((x1 - x0) as usize, (z1 - z0) as usize);
-        let sea = self.pixel(0, 0);
+        let sea = self.sea.unwrap_or_else(|| self.pixel(0, 0));
         let mut land = vec![false; w * h];
         for pz in z0..z1 {
             for px in x0..x1 {
                 let colour = self.pixel(px as usize, pz as usize);
-                let far = colour
-                    .iter()
-                    .zip(&sea)
-                    .map(|(a, b)| a.abs_diff(*b))
-                    .max()
-                    .unwrap_or(0);
-                land[(pz - z0) as usize * w + (px - x0) as usize] = far > 6;
+                land[(pz - z0) as usize * w + (px - x0) as usize] = !same_sea_color(colour, sea);
             }
         }
         let mut window = Window {
@@ -250,6 +314,10 @@ impl Backdrop {
     /// The color of the pixel `(x, y)`.
     fn pixel(&self, x: usize, y: usize) -> [u8; 3] {
         match &self.source {
+            Source::Tiles(tiles) => {
+                let (w, h) = tiles[0].size();
+                tiles[(x / w) * 2 + y / h].pixel(x % w, y % h)
+            }
             Source::Rgba(rgba) => {
                 let at = (y * self.width + x) * 4;
                 [rgba[at], rgba[at + 1], rgba[at + 2]]
@@ -275,6 +343,7 @@ impl Backdrop {
                     u16::from_le_bytes([b[2], b[3]]),
                 );
                 let (a, z) = (rgb(c0), rgb(c1));
+                let four_colors = *colour != 0 || c0 > c1;
                 let k = (y % 4) * 4 + x % 4;
                 let code = (u32::from_le_bytes([b[4], b[5], b[6], b[7]]) >> (2 * k)) & 3;
                 let mix = |wa: u32, wz: u32, d: u32| {
@@ -283,14 +352,20 @@ impl Backdrop {
                 match code {
                     0 => a.map(|v| v as u8),
                     1 => z.map(|v| v as u8),
-                    2 if c0 > c1 => mix(2, 1, 3),
+                    2 if four_colors => mix(2, 1, 3),
                     2 => mix(1, 1, 2),
-                    _ if c0 > c1 => mix(1, 2, 3),
+                    _ if four_colors => mix(1, 2, 3),
                     _ => [0, 0, 0],
                 }
             }
         }
     }
+}
+
+fn same_sea_color(a: [u8; 3], b: [u8; 3]) -> bool {
+    a.into_iter()
+        .zip(b)
+        .all(|(a, b)| a.abs_diff(b) <= SEA_COLOR_TOLERANCE)
 }
 
 impl Window {
@@ -474,11 +549,11 @@ mod tests {
 
     fn placement() -> Placement {
         // 400 pixels of 100 m on a side: 40 km, the center at the origin.
-        Placement {
-            center: [0.0, 0.0],
-            size_km: [40.0 * 19.0, 40.0 * 19.0],
-            degrees_per_meter: [-19.0 / METERS_PER_DEGREE, 19.0 / METERS_PER_DEGREE],
-        }
+        Placement::from_world(
+            [0.0, 0.0],
+            [40.0 * 19.0, 40.0 * 19.0],
+            [-19.0 / METERS_PER_DEGREE, 19.0 / METERS_PER_DEGREE],
+        )
     }
 
     #[test]
@@ -557,6 +632,50 @@ mod tests {
     }
 
     #[test]
+    fn the_sea_can_have_slightly_different_colors_across_quadrants() {
+        let placement = Placement {
+            center: [0.0, 0.0],
+            size_m: [3200.0, 3200.0],
+        };
+        let tile = |land: fn(usize) -> bool| {
+            let mut file = vec![0; 148];
+            file[..4].copy_from_slice(b"DDS ");
+            file[12..16].copy_from_slice(&16_u32.to_le_bytes());
+            file[16..20].copy_from_slice(&16_u32.to_le_bytes());
+            file[84..88].copy_from_slice(b"DX10");
+            file[128..132].copy_from_slice(&99_u32.to_le_bytes());
+            // BC7 mode 6, indices zero, both endpoints either white or black.
+            let white = [
+                0xc0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 1, 0, 0, 0, 0, 0, 0, 0,
+            ];
+            let black = [0x40, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+            for i in 0..16 {
+                file.extend(if land(i) { white } else { black });
+            }
+            Backdrop::from_dds(file, placement).unwrap()
+        };
+        let slightly_lighter_sea =
+            || Backdrop::from_rgba(16, 16, [2, 2, 2, 255].repeat(16 * 16), placement).unwrap();
+        let backdrop = Backdrop::from_tiles(
+            [
+                tile(|_| true),
+                tile(|block| block / 4 < 2 && block % 4 < 2),
+                slightly_lighter_sea(),
+                slightly_lighter_sea(),
+            ],
+            placement,
+        )
+        .unwrap()
+        .with_border_sea()
+        .unwrap();
+        let window = backdrop.window([-1600.0; 2], [1600.0; 2], 0.0).unwrap();
+        assert!(window.land_at(-1200.0, -1200.0));
+        assert!(window.land_at(-1200.0, 400.0));
+        assert!(!window.land_at(-1200.0, 1200.0));
+        assert!(!window.land_at(1200.0, -1200.0));
+    }
+
+    #[test]
     fn an_rgba_picture_is_land_where_it_is_not_the_color_of_its_corner() {
         let mut rgba = Vec::new();
         for z in 0..64 {
@@ -571,8 +690,7 @@ mod tests {
         }
         let placement = Placement {
             center: [0.0, 0.0],
-            size_km: [64.0 * 19.0, 64.0 * 19.0],
-            degrees_per_meter: [-19.0 / METERS_PER_DEGREE, 19.0 / METERS_PER_DEGREE],
+            size_m: [64_000.0, 64_000.0],
         };
         let backdrop = Backdrop::from_rgba(64, 64, rgba.clone(), placement).unwrap();
         let window = backdrop
@@ -594,7 +712,7 @@ mod tests {
         cut.truncate(200);
         assert!(bad(cut));
         let mut bad_placement = placement();
-        bad_placement.size_km[0] = f64::NAN;
+        bad_placement.size_m[0] = f64::NAN;
         assert!(Backdrop::from_dds(picture(64, 64, |_, _| true), bad_placement).is_err());
     }
 }

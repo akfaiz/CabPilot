@@ -617,9 +617,9 @@ Measured (base + DLC): 1,855 building definitions, none without a readable `.pmg
 
 The game draws a picture of the world under its map. It is read from `material/ui/map/`:
 
-- `map0.tobj` to `map3.tobj`: four large GDeflate textures (limit 64 MiB each), all the same size, laid out two by two, first column first: tiles 0 and 1 are above each other, tiles 2 and 3 beside them.
-- Otherwise the single `map.tobj`: either a texture of the game's archives, or (in a mod) a small file naming a `/…/map.dds`, which is then read as DDS.
-- Placement comes from the definitions: `ui_map_center: (a, b)` and `ui_map_size: (a, b)` in `def/map_data.sii` (a map mod keeps them in `def/map_data/ui_map.sui`, both files are read), and `map_factor: (a, b)` (degrees per meter) in `def/climate.sii`. Units of the center and size are not documented (the size is handled as kilometers; ASSUMPTION).
+- `map0.tobj` to `map3.tobj`: four textures of the same size, laid out two by two, first column first: tiles 0 and 1 are above each other, with tiles 2 and 3 beside them. Otherwise, the single `map.tobj`.
+- Each `.tobj` is a game archive texture or a file naming a DDS in the mounted archives. DDS formats: BC1, BC3 and BC7. Game archive and BC7 textures are limited to 64 MiB decoded per texture.
+- Placement uses `ui_map_center: (a, b)` and `ui_map_size: (a, b)` from `def/map_data.sii` or `def/map_data/ui_map.sui`. The size is handled as kilometers in editor coordinates when `ui_map_camera_min` and `ui_map_camera_max` agree with the implied image edges. Otherwise it is converted from world kilometers using `map_factor: (a, b)` (degrees per meter) in `def/climate.sii`.
 
 How the picture is used (land and coast, placement fitting) is in [map-pipeline.md](map-pipeline.md).
 

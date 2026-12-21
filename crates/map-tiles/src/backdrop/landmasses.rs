@@ -633,8 +633,7 @@ mod tests {
         }
         let placement = Placement {
             center: [0.0, 0.0],
-            size_km: [60.0 * 19.0, 60.0 * 19.0],
-            degrees_per_meter: [-19.0 / 111_194.9, 19.0 / 111_194.9],
+            size_m: [60_000.0, 60_000.0],
         };
         Backdrop::from_rgba(600, 600, rgba, placement).unwrap()
     }

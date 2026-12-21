@@ -24,7 +24,7 @@ const DEFAULT_VECTOR_ZOOMS: (u8, u8) = (6, 14);
 
 /// The version of how the land and the coast are made, in the identity of a
 /// package: raised when the same game files give another coast.
-const COAST_VERSION: u32 = 5;
+const COAST_VERSION: u32 = 7;
 
 /// How high an elevation band is, in meters.
 const CONTOUR_INTERVAL_M: f64 = 25.0;
@@ -439,7 +439,7 @@ struct Drawing<'a> {
     /// Heights `[x, z, height]` for the elevation bands.
     elevation: &'a [[f64; 3]],
     /// The picture the game draws under its map, if the coast may come from it.
-    backdrop: Option<&'a Result<Backdrop, String>>,
+    backdrop: Option<&'a Result<GameBackdrop, String>>,
     /// Pictures of the facility kinds, by image name.
     icons: &'a [(String, Vec<u8>)],
     logos: &'a Logos,
@@ -1245,7 +1245,7 @@ fn build_land(
     mode: CoastMode,
     lines: &[Line],
     routes: &[Route],
-    backdrop: Option<&Result<Backdrop, String>>,
+    backdrop: Option<&Result<GameBackdrop, String>>,
 ) -> Result<Option<Land>, String> {
     let settings = LandSettings::default();
     if mode == CoastMode::Roads {
@@ -1272,10 +1272,13 @@ fn build_land(
 /// not sit on it.
 fn backdrop_land(
     lines: &[Line],
-    backdrop: Option<&Result<Backdrop, String>>,
+    backdrop: Option<&Result<GameBackdrop, String>>,
     settings: &LandSettings,
 ) -> Result<Land, String> {
-    let backdrop = match backdrop {
+    let GameBackdrop {
+        picture,
+        editor_scale,
+    } = match backdrop {
         Some(Ok(backdrop)) => backdrop,
         Some(Err(why)) => return Err(why.clone()),
         None => return Err("it was not read".to_owned()),
@@ -1290,43 +1293,52 @@ fn backdrop_land(
         }
     }
     // The land is all of the picture, as far as the game draws it.
-    let mut window = backdrop
+    let mut window = picture
         .window(lo, hi, 1.0e7)
         .ok_or("the roads are not on the picture")?;
     let points: Vec<[f64; 2]> = lines.iter().map(|l| l.a).collect();
-    let mut agreement = window.align(&points);
-    // A landmass that the game draws at another scale (Britain) gets its own place.
-    for landmass in window.fit_landmasses(&road_networks(lines)) {
-        println!(
-            "coast: a landmass round ({:.0}, {:.0}) of {} road points ({} px of land) drawn {:.2} times larger, turned {:.1} degrees and moved {:.1} km east, {:.1} km south; its roads on land: {:.1} percent, from {:.1}",
-            landmass.centre[0],
-            landmass.centre[1],
-            landmass.road_points,
-            landmass.land_pixels,
-            landmass.scale,
-            landmass.turn_deg,
-            landmass.moved_m[0] / 1000.0,
-            landmass.moved_m[1] / 1000.0,
-            landmass.on_land_after * 100.0,
-            landmass.on_land_before * 100.0
-        );
+    let mut shift = [0.0; 2];
+    let mut settings = *settings;
+    if *editor_scale {
+        // The picture was made for these coordinates. Roads over water should
+        // stay bridges instead of growing new strips of land.
+        settings.geo_reach = 0.0;
+    } else {
+        shift = window.align(&points).shift_m;
+        // A landmass the game draws at another scale (Britain) gets its own place.
+        for landmass in window.fit_landmasses(&road_networks(lines)) {
+            println!(
+                "coast: a landmass round ({:.0}, {:.0}) of {} road points ({} px of land) drawn {:.2} times larger, turned {:.1} degrees and moved {:.1} km east, {:.1} km south; its roads on land: {:.1} percent, from {:.1}",
+                landmass.centre[0],
+                landmass.centre[1],
+                landmass.road_points,
+                landmass.land_pixels,
+                landmass.scale,
+                landmass.turn_deg,
+                landmass.moved_m[0] / 1000.0,
+                landmass.moved_m[1] / 1000.0,
+                landmass.on_land_after * 100.0,
+                landmass.on_land_before * 100.0
+            );
+        }
     }
-    agreement.on_land = window.on_land(&points);
-    if agreement.on_land < 0.9 {
+    let on_land = window.on_land(&points);
+    if on_land < 0.9 {
         return Err(format!(
             "only {:.0} percent of the road points are on its land",
-            agreement.on_land * 100.0
+            on_land * 100.0
         ));
     }
-    let (land, fit) = Land::from_backdrop(lines, &window, settings)
+    let (land, fit) = Land::from_backdrop(lines, &window, &settings)
         .ok_or("the roads do not make a grid of land")?;
     println!(
-        "coast: the game's picture ({} x {} px), moved by {:.0} m east and {:.0} m south to sit on the roads; {:.1} percent of the road points on its land; {} of {} road cells are off it, the farthest 5 percent by {:.1} km or more",
-        backdrop.size().0,
-        backdrop.size().1,
-        agreement.shift_m[0],
-        agreement.shift_m[1],
-        agreement.on_land * 100.0,
+        "coast: the game's picture ({} x {} px, {:.1} percent land), shifted {:.0} m east and {:.0} m south; {:.1} percent of the road points on its land; {} of {} road cells are off it, the farthest 5 percent by {:.1} km or more",
+        picture.size().0,
+        picture.size().1,
+        window.land_share() * 100.0,
+        shift[0],
+        shift[1],
+        on_land * 100.0,
         fit.off_land_cells,
         fit.road_cells,
         fit.off_land_p95_m / 1000.0
@@ -1334,79 +1346,97 @@ fn backdrop_land(
     Ok(land)
 }
 
-/// The picture the game draws under its map: the texture that the mounted
-/// archives give for `material/ui/map/map.tobj`, and where the game's
-/// definitions put it. Or why there is none to read.
-fn game_backdrop(vfs: &mut scs_vfs::Vfs) -> Result<Backdrop, String> {
+/// The picture the game draws under its map and where the definitions put it.
+struct GameBackdrop {
+    picture: Backdrop,
+    editor_scale: bool,
+}
+
+fn game_backdrop(vfs: &mut scs_vfs::Vfs) -> Result<GameBackdrop, String> {
     let text = |vfs: &mut scs_vfs::Vfs, path: &str| -> Result<String, String> {
         let bytes = vfs
             .read(path)
             .map_err(|e| format!("{path} cannot be read: {e}"))?;
         Ok(String::from_utf8_lossy(&bytes).into_owned())
     };
-    // A map mod keeps these in an included file; the game's own has them in
-    // `map_data.sii` itself.
+    // Some mods put these in an included file. Prefer direct definitions so a
+    // lower-priority include cannot override a mod's complete map_data.sii.
     let ui_map = format!(
         "{}\n{}",
-        text(vfs, "def/map_data/ui_map.sui").unwrap_or_default(),
-        text(vfs, "def/map_data.sii")?
+        text(vfs, "def/map_data.sii")?,
+        text(vfs, "def/map_data/ui_map.sui").unwrap_or_default()
     );
-    let climate = text(vfs, "def/climate.sii")?;
-    let placement = Placement {
-        center: definition_pair(&ui_map, "ui_map_center")?,
-        size_km: definition_pair(&ui_map, "ui_map_size")?,
-        degrees_per_meter: definition_pair(&climate, "map_factor")?,
+    let center = definition_pair(&ui_map, "ui_map_center")?;
+    let size_km = definition_pair(&ui_map, "ui_map_size")?;
+    let size_m = size_km.map(|km| km * 1000.0);
+    let editor_scale = map_camera_matches(&ui_map, center, size_m);
+    let placement = if editor_scale {
+        Placement { center, size_m }
+    } else {
+        let climate = text(vfs, "def/climate.sii")?;
+        Placement::from_world(center, size_km, definition_pair(&climate, "map_factor")?)
     };
-    match backdrop_from_tiles(vfs, placement) {
+    let picture = match backdrop_from_tiles(vfs, placement) {
         Ok(backdrop) => Ok(backdrop),
-        Err(tiles) => backdrop_from_file(vfs, placement)
+        Err(tiles) => backdrop_texture(vfs, "material/ui/map/map.tobj", placement)
             .map_err(|file| format!("{tiles}; as one file, {file}")),
-    }
+    }?;
+    let picture = if editor_scale {
+        picture.with_border_sea()?
+    } else {
+        picture
+    };
+    Ok(GameBackdrop {
+        picture,
+        editor_scale,
+    })
 }
 
-/// The four tiles `map0` to `map3` of the game's own archives, which lie two
-/// by two, the first column first: 0 and 1 above each other, 2 and 3 beside them.
+/// A standalone map can give the image's exact edges as camera limits, as
+/// Grand Utopia does. In this case its size is in editor kilometers, even if
+/// the base game's climate definition is still present.
+fn map_camera_matches(ui_map: &str, center: [f64; 2], size_m: [f64; 2]) -> bool {
+    let (Ok(min), Ok(max)) = (
+        definition_pair(ui_map, "ui_map_camera_min"),
+        definition_pair(ui_map, "ui_map_camera_max"),
+    ) else {
+        return false;
+    };
+    (0..2).all(|axis| {
+        let half = size_m[axis] / 2.0;
+        half > 0.0
+            && min[axis] < max[axis]
+            && (min[axis] - (center[axis] - half)).abs() <= 1.0
+            && (max[axis] - (center[axis] + half)).abs() <= 1.0
+    })
+}
+
+/// The four tiles `map0` to `map3`, numbered down the first column and then the second.
 fn backdrop_from_tiles(vfs: &mut scs_vfs::Vfs, placement: Placement) -> Result<Backdrop, String> {
-    const LIMIT: usize = 64 << 20;
-    let mut tiles = Vec::new();
-    for n in 0..4 {
-        let path = format!("material/ui/map/map{n}.tobj");
-        tiles.push(
-            vfs.read_large_texture(&path, LIMIT)
-                .map_err(|e| format!("{path}: {e}"))?,
-        );
-    }
-    let (w, h) = (tiles[0].width as usize, tiles[0].height as usize);
-    if tiles
-        .iter()
-        .any(|t| t.width as usize != w || t.height as usize != h)
-    {
-        return Err("the four tiles are not of one size".to_owned());
-    }
-    let mut rgba = vec![0_u8; 4 * w * h * 4];
-    for (n, tile) in tiles.iter().enumerate() {
-        let (column, row) = (n / 2, n % 2);
-        for y in 0..h {
-            let to = ((row * h + y) * 2 * w + column * w) * 4;
-            rgba[to..to + w * 4].copy_from_slice(&tile.rgba[y * w * 4..(y + 1) * w * 4]);
-        }
-    }
-    Backdrop::from_rgba(2 * w, 2 * h, rgba, placement)
+    let tile =
+        |vfs: &mut _, n| backdrop_texture(vfs, &format!("material/ui/map/map{n}.tobj"), placement);
+    Backdrop::from_tiles(
+        [tile(vfs, 0)?, tile(vfs, 1)?, tile(vfs, 2)?, tile(vfs, 3)?],
+        placement,
+    )
 }
 
-/// The single picture `map.tobj`: a DDS (a mod) or a texture of the game's
-/// archives.
-fn backdrop_from_file(vfs: &mut scs_vfs::Vfs, placement: Placement) -> Result<Backdrop, String> {
-    if let Ok(tobj) = vfs.read("material/ui/map/map.tobj") {
-        let path = texture_path(&tobj).ok_or("material/ui/map/map.tobj names no texture")?;
+/// An archive texture or, for a plain `.tobj` file, the DDS file it names.
+fn backdrop_texture(
+    vfs: &mut scs_vfs::Vfs,
+    path: &str,
+    placement: Placement,
+) -> Result<Backdrop, String> {
+    if let Ok(tobj) = vfs.read(path) {
+        let path = texture_path(&tobj).ok_or_else(|| format!("{path} names no texture"))?;
         let file = vfs
             .read(&path)
             .map_err(|e| format!("{path} cannot be read: {e}"))?;
-        return Backdrop::from_dds(file, placement);
+        return Backdrop::from_dds(file, placement).map_err(|e| format!("{path}: {e}"));
     }
     let texture = vfs
-        .read_large_texture("material/ui/map/map.tobj", 64 << 20)
-        .map_err(|e| format!("material/ui/map/map.tobj: {e}"))?;
+        .read_large_texture(path, 64 << 20)
+        .map_err(|e| format!("{path}: {e}"))?;
     Backdrop::from_rgba(
         texture.width as usize,
         texture.height as usize,
@@ -1871,6 +1901,31 @@ mod backdrop_tests {
         assert!(definition_pair(text, "map_origin").is_err());
         assert!(definition_pair("ui_map_size: (1, x)", "ui_map_size").is_err());
         assert!(definition_pair("ui_map_size: 5", "ui_map_size").is_err());
+    }
+
+    #[test]
+    fn editor_scale_requires_both_camera_edges_to_match_the_picture() {
+        let ui_map = "ui_map_camera_min: (2000, -15000)\nui_map_camera_max: (10000, 5000)\n";
+        assert!(map_camera_matches(
+            ui_map,
+            [6000.0, -5000.0],
+            [8000.0, 20_000.0]
+        ));
+        assert!(!map_camera_matches(
+            ui_map,
+            [6000.0, -5000.0],
+            [8000.0, 21_000.0]
+        ));
+        assert!(!map_camera_matches(
+            ui_map,
+            [6000.0, -6000.0],
+            [8000.0, 20_000.0]
+        ));
+        assert!(!map_camera_matches(
+            "",
+            [6000.0, -5000.0],
+            [8000.0, 20_000.0]
+        ));
     }
 
     #[test]

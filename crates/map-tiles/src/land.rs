@@ -34,8 +34,8 @@ pub struct LandSettings {
     pub reach: f64,
     /// Gaps between land narrower than twice this are closed, in meters.
     pub close: f64,
-    /// With a picture: how far from a road the ground goes where the picture
-    /// does not reach it, in meters.
+    /// With a picture: how much land to add around roads, in meters. Zero
+    /// keeps the shoreline exactly as the picture supplies it.
     pub geo_reach: f64,
     /// With a picture: how many times finer than `cell` the real coast is
     /// drawn; where the roads decide, the land stays in cells of `cell`.
@@ -202,9 +202,8 @@ impl Land {
         })
     }
 
-    /// The land from the picture the game draws under its map, put on
-    /// the roads: all the land of the picture, the ground a little round every road
-    /// in case the picture is a little off, and nothing else. The picture goes on
+    /// The land from the picture the game draws under its map, with optional land
+    /// round the roads in case the picture is a little off. The picture goes on
     /// past where the map ends (Africa, Russia), and so does the land. How well the
     /// roads and the picture agree is told in the [`GeoFit`].
     #[must_use]
@@ -255,10 +254,7 @@ impl Land {
             off_land_p95_m: off.get(off.len() * 95 / 100).copied().unwrap_or(0.0),
         };
 
-        let by_marks = within(&marks, nx, nz, settings.geo_reach / cell);
-        // No filling of regions the sea does not reach: the picture knows what is
-        // a lake (land) and what is sea, and a strait of the Baltic that is narrower
-        // than a cell would otherwise shut it in and turn it into land.
+        // Do not fill enclosed water: the picture supplies the lakes and sea.
         // The picture is finer than the roads: the island straits of the real world
         // are a fraction of a cell at the scale of the game. As fine as fits.
         let wanted = (settings.refine.max(1) as usize).min(8);
@@ -266,34 +262,26 @@ impl Land {
             .rev()
             .find(|r| nx.saturating_mul(nz).saturating_mul(r * r) <= MAX_CELLS)
             .unwrap_or(1);
-        if refine > 1 {
-            let (fine, fnx, fnz) = (cell / refine as f64, nx * refine, nz * refine);
-            let real = real_at(origin, fine, fnx, fnz);
-            let mut mask = vec![false; fnx * fnz];
-            for j in 0..fnz {
-                for i in 0..fnx {
-                    mask[j * fnx + i] =
-                        real[j * fnx + i] || by_marks[(j / refine) * nx + i / refine];
+        let (cell_fine, nx_fine, nz_fine) = (cell / refine as f64, nx * refine, nz * refine);
+        let mut mask = if refine > 1 {
+            real_at(origin, cell_fine, nx_fine, nz_fine)
+        } else {
+            real
+        };
+        if settings.geo_reach > 0.0 {
+            let by_marks = within(&marks, nx, nz, settings.geo_reach / cell);
+            for (j, row) in mask.chunks_exact_mut(nx_fine).enumerate() {
+                for (i, land) in row.iter_mut().enumerate() {
+                    *land |= by_marks[(j / refine) * nx + i / refine];
                 }
             }
-            return Some((
-                Self {
-                    origin,
-                    cell: fine,
-                    nx: fnx,
-                    nz: fnz,
-                    mask,
-                },
-                fit,
-            ));
         }
-        let mask = (0..nx * nz).map(|k| real[k] || by_marks[k]).collect();
         Some((
             Self {
                 origin,
-                cell,
-                nx,
-                nz,
+                cell: cell_fine,
+                nx: nx_fine,
+                nz: nz_fine,
                 mask,
             },
             fit,
@@ -1074,8 +1062,7 @@ mod tests {
         }
         let placement = crate::Placement {
             center,
-            size_km: [40.0 * 19.0, 40.0 * 19.0],
-            degrees_per_meter: [-19.0 / 111_194.9, 19.0 / 111_194.9],
+            size_m: [40_000.0, 40_000.0],
         };
         let backdrop = crate::Backdrop::from_rgba(400, 400, rgba, placement).unwrap();
         backdrop
@@ -1109,6 +1096,16 @@ mod tests {
             "{fit:?}"
         );
         assert!((4000.0..5600.0).contains(&fit.off_land_p95_m), "{fit:?}");
+        for refine in [1, 4] {
+            let exact = LandSettings {
+                geo_reach: 0.0,
+                refine,
+                ..LandSettings::default()
+            };
+            let (land, _) = Land::from_backdrop(&lines, &picture, &exact).unwrap();
+            assert!(land_at(&land, 3000.0, 12_000.0));
+            assert!(!land_at(&land, 26_000.0, 12_000.0), "water under the road");
+        }
     }
 
     #[test]
@@ -1145,8 +1142,7 @@ mod tests {
         }
         let placement = Placement {
             center: [0.0, 0.0],
-            size_km: [40.0 * 19.0, 40.0 * 19.0],
-            degrees_per_meter: [-19.0 / 111_194.9, 19.0 / 111_194.9],
+            size_m: [40_000.0, 40_000.0],
         };
         let backdrop = Backdrop::from_rgba(400, 400, rgba, placement).unwrap();
         let lines = loop_of_road(-5000.0, -5000.0, 5000.0, 5000.0);
