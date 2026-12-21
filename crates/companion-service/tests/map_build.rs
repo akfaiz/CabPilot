@@ -4,6 +4,7 @@
 
 use std::ffi::OsString;
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -18,7 +19,7 @@ use companion_service::{
 
 struct Fixture {
     root: PathBuf,
-    log: PathBuf,
+    game: PathBuf,
     maps: PathBuf,
     staging: PathBuf,
 }
@@ -32,26 +33,24 @@ impl Fixture {
         ));
         let _ = fs::remove_dir_all(&root);
         let game = root.join("steam/ETS2");
-        fs::create_dir_all(&game).unwrap();
+        fs::create_dir_all(game.join("bin/win_x64")).unwrap();
+        fs::write(game.join("bin/win_x64/eurotrucks2.exe"), b"game fixture").unwrap();
         for name in ["base.scs", "base_map.scs", "def.scs"] {
             fs::write(game.join(name), b"archive fixture").unwrap();
         }
         fs::create_dir_all(root.join("mod")).unwrap();
-        let mut log = "************ : log created on : fixture\n00:00:00.300 : [ufs] Loaded pack set version 1.62.4.2\n".to_owned();
-        for name in ["base.scs", "base_map.scs", "def.scs"] {
-            log += &format!(
-                "00:00:01.000 : [fs] device {} mounted to scs pool.\n",
-                game.join(name).to_string_lossy().replace('\\', "/")
-            );
-        }
-        log += "00:00:03.000 : [mods] Active 0 mods (local: 0, workshop: 0)\n";
-        log += "00:00:05.000 : Map '/map/europe.mbd' loading started ....\n00:00:06.000 : Map loaded\n";
-        let log_path = root.join("game.log.txt");
-        fs::write(&log_path, log).unwrap();
+        let mut version = zip::ZipWriter::new(fs::File::create(game.join("version.scs")).unwrap());
+        version
+            .start_file("version.sii", zip::write::SimpleFileOptions::default())
+            .unwrap();
+        version
+            .write_all(b"SiiNunit\n{\nfs_pack_set : .pack {\n version: \"1.62.4.2\"\n}\n}")
+            .unwrap();
+        version.finish().unwrap();
         let this = Self {
             maps: root.join("data/maps"),
             staging: root.join("data/maps-build"),
-            log: log_path,
+            game,
             root,
         };
         // Ahmad's own file, with no mods: the profile every default build is for.
@@ -61,40 +60,17 @@ impl Fixture {
 
     fn settings(&self) -> MapBuildSettings {
         MapBuildSettings {
-            game_log: self.log.clone(),
+            user_dir: self.root.clone(),
+            game_dir: Some(self.game.clone()),
             maps_dir: self.maps.clone(),
             staging_dir: self.staging.clone(),
             profile_roots: vec![],
         }
     }
 
-    /// Make the log say that `name` was the selected profile (or none).
-    fn select_profile(&self, name: Option<&str>) {
-        let text = fs::read_to_string(&self.log).unwrap();
-        let text: String = text
-            .lines()
-            .filter(|l| !l.contains("New profile selected"))
-            .map(|l| format!("{l}\n"))
-            .collect();
-        let text = match name {
-            Some(name) => text.replace(
-                "00:00:03.000 : [mods] Active",
-                &format!(
-                    "00:00:02.500 : New profile selected: '{name}'\n00:00:03.000 : [mods] Active"
-                ),
-            ),
-            None => text,
-        };
-        fs::write(&self.log, text).unwrap();
-    }
-
-    /// What the tool must report as the source of a build from this log.
+    /// The source of a build with the fixture's default profile.
     fn source_id(&self) -> String {
-        let text = scs_vfs::active_map::read_log(&self.log).unwrap();
-        scs_vfs::active_map::active_map(&text, &self.log, None)
-            .unwrap()
-            .source_id()
-            .unwrap()
+        profile_source(self, AHMAD)
     }
 }
 
@@ -394,7 +370,7 @@ fn a_build_publishes_the_package_and_replaces_only_its_own_older_ones() {
         .map(|a| a.to_string_lossy().into_owned())
         .collect();
     assert_eq!(args[0], "build");
-    for flag in ["--log", "--out", "--dir", "--module"] {
+    for flag in ["--user-dir", "--out", "--dir", "--module"] {
         assert!(
             args.contains(&flag.to_owned()),
             "{flag} missing in {args:?}"
@@ -445,16 +421,21 @@ fn write_profile_file(f: &Fixture, id: &str, name: &str, mods: &[&str]) {
 
 /// A local mod the profile can name.
 fn write_mod(f: &Fixture, name: &str) {
-    fs::write(f.root.join("mod").join(format!("{name}.scs")), b"mod").unwrap();
+    fs::write(
+        f.root.join("mod").join(format!("{name}.scs")),
+        b"SCS#fixture",
+    )
+    .unwrap();
 }
 
 /// What the tool must report as the source of a build for this profile's file.
 fn profile_source(f: &Fixture, id: &str) -> String {
-    let text = scs_vfs::active_map::read_log(&f.log).unwrap();
     let profile = scs_vfs::Profile::from_id(id).unwrap();
     let file =
         scs_vfs::read_profile_file(&f.root.join("profiles").join(id).join("profile.sii")).unwrap();
-    scs_vfs::active_map::active_map_for_profile(&text, &f.log, None, &profile, &file)
+    scs_vfs::InstalledGame::open(&f.game)
+        .unwrap()
+        .plan(&f.root, &profile, &file)
         .unwrap()
         .source_id()
         .unwrap()
@@ -463,7 +444,6 @@ fn profile_source(f: &Fixture, id: &str) -> String {
 #[test]
 fn a_build_for_a_profile_uses_its_own_file_and_labels_the_package() {
     let f = Fixture::new("profile-live");
-    f.select_profile(Some("Ahmad"));
     write_profile_file(&f, AHMAD, "Ahmad", &[]);
     let source = profile_source(&f, AHMAD);
     fs::create_dir_all(&f.maps).unwrap();
@@ -497,7 +477,9 @@ fn a_build_for_a_profile_uses_its_own_file_and_labels_the_package() {
         let at = args.iter().position(|a| a == flag).unwrap();
         PathBuf::from(&args[at + 1])
     };
-    assert_eq!(value("--log"), f.log, "the game's own log");
+    assert_eq!(value("--user-dir"), f.root, "the ETS2 user folder");
+    assert!(!args.iter().any(|arg| arg == "--log"));
+    assert!(!f.root.join("game.log.txt").exists());
     assert_eq!(value("--profile"), PathBuf::from(AHMAD));
     assert_eq!(
         value("--profile-file"),
@@ -512,14 +494,13 @@ fn a_build_for_a_profile_uses_its_own_file_and_labels_the_package() {
 }
 
 #[test]
-fn a_profile_that_is_not_the_one_in_the_log_is_built_from_its_own_mods() {
+fn a_profile_that_has_never_run_is_built_from_its_own_mods() {
     let f = Fixture::new("profile-other");
-    // The game last ran with Faiz and no mods; Ahmad has one mod and was never played.
-    f.select_profile(Some("Faiz"));
+    let base_source = f.source_id();
     write_mod(&f, "a");
     write_profile_file(&f, AHMAD, "Ahmad", &["a"]);
     let source = profile_source(&f, AHMAD);
-    assert_ne!(source, f.source_id(), "the mod makes it another map");
+    assert_ne!(source, base_source, "the mod makes it another map");
     let fake = Fake::new(source, write_ok()).labelled(AHMAD, "Ahmad");
     let (builder, _) = start_with(&f, fake, AHMAD);
     let MapBuildState::Succeeded(summary) = finished(&builder) else {
@@ -532,7 +513,6 @@ fn a_profile_that_is_not_the_one_in_the_log_is_built_from_its_own_mods() {
 #[test]
 fn a_profile_that_cannot_be_planned_says_why_and_never_starts_the_tool() {
     let f = Fixture::new("profile-unplanned");
-    f.select_profile(Some("Ahmad"));
     let fake = Arc::new(Fake::new(f.source_id(), Outcome::Fail("unused")));
     let builder = MapBuilder::new(f.settings(), fake.clone());
     let why = |builder: &MapBuilder, id: &str| {
@@ -575,7 +555,6 @@ fn a_profile_that_cannot_be_planned_says_why_and_never_starts_the_tool() {
 #[test]
 fn a_package_labelled_with_another_profile_is_not_published() {
     let f = Fixture::new("profile-label");
-    f.select_profile(Some("Ahmad"));
     write_profile_file(&f, AHMAD, "Ahmad", &[]);
     for label in [None, Some((FAIZ, "Faiz"))] {
         let mut fake = Fake::new(f.source_id(), write_ok()).unlabelled();
@@ -600,15 +579,14 @@ fn a_package_labelled_with_another_profile_is_not_published() {
 #[test]
 fn the_profile_list_shows_each_profiles_mods_and_whether_its_map_is_current() {
     let f = Fixture::new("profile-list");
-    f.select_profile(Some("Ahmad"));
     write_mod(&f, "a");
     write_profile_file(&f, AHMAD, "Ahmad", &[]);
     write_profile_file(&f, FAIZ, "Faiz", &["a"]);
     let builder = MapBuilder::new(f.settings(), Arc::new(Fake::new(f.source_id(), write_ok())));
     let profiles = builder.profiles();
     let names: Vec<_> = profiles.iter().map(|p| p.name.as_str()).collect();
-    assert_eq!(names, ["Ahmad", "Faiz"], "the active one first");
-    assert!(profiles[0].active && !profiles[1].active);
+    assert_eq!(names, ["Ahmad", "Faiz"]);
+    assert!(profiles.iter().all(|p| !p.active));
     // Faiz was never played, yet his mods are known and a map can be built.
     let faiz = profiles[1].mods.as_ref().unwrap();
     assert_eq!(
@@ -641,10 +619,10 @@ fn the_profile_list_shows_each_profiles_mods_and_whether_its_map_is_current() {
 #[test]
 fn a_profile_that_cannot_be_planned_is_listed_with_its_mods_and_the_reason() {
     let f = Fixture::new("profile-blocked");
-    f.select_profile(Some("Ahmad"));
+    let source = f.source_id();
     write_profile_file(&f, AHMAD, "Ahmad", &["gone"]);
     fs::create_dir_all(f.root.join("profiles").join(FAIZ)).unwrap();
-    let builder = MapBuilder::new(f.settings(), Arc::new(Fake::new(f.source_id(), write_ok())));
+    let builder = MapBuilder::new(f.settings(), Arc::new(Fake::new(source, write_ok())));
     let profiles = builder.profiles();
     let ahmad = &profiles[0];
     assert_eq!(ahmad.mods.as_ref().unwrap().mod_count, 1, "still shown");
@@ -720,7 +698,7 @@ fn a_failing_tool_reports_why_and_publishes_nothing() {
 }
 
 #[test]
-fn a_package_that_does_not_match_the_log_is_not_published() {
+fn a_package_that_does_not_match_the_plan_is_not_published() {
     let f = Fixture::new("mismatch");
     for (what, source, module, game) in [
         ("other source", "blake3:other".to_owned(), "europe", "ets2"),
@@ -740,16 +718,9 @@ fn a_package_that_does_not_match_the_log_is_not_published() {
 }
 
 #[test]
-fn a_log_that_does_not_show_the_game_never_starts_the_tool() {
-    let f = Fixture::new("nolog");
-    // A log with no base archive mounts (the game was just starting).
-    let text: String = fs::read_to_string(&f.log)
-        .unwrap()
-        .lines()
-        .filter(|l| !l.contains("[fs] device"))
-        .map(|l| format!("{l}\n"))
-        .collect();
-    fs::write(&f.log, text).unwrap();
+fn an_incomplete_or_missing_installation_never_starts_the_tool() {
+    let f = Fixture::new("incomplete");
+    fs::remove_file(f.game.join("base_map.scs")).unwrap();
     let (builder, fake) = start(
         &f,
         Fake::new("blake3:x".to_owned(), Outcome::Fail("unused")),
@@ -757,15 +728,15 @@ fn a_log_that_does_not_show_the_game_never_starts_the_tool() {
     let MapBuildState::Failed(problem) = finished(&builder) else {
         panic!("{:?}", builder.state());
     };
-    assert!(problem.what.contains("game log"), "{problem:?}");
+    assert!(problem.what.contains("base_map.scs"), "{problem:?}");
     assert!(
-        problem.recovery.contains("Start Euro Truck Simulator 2"),
+        problem.recovery.contains("Verify the game files in Steam"),
         "{problem:?}"
     );
     assert_eq!(fake.calls.load(Ordering::SeqCst), 0);
 
-    // A log that is not there says so differently.
-    fs::remove_file(&f.log).unwrap();
+    // An installation that is not there says so differently.
+    fs::remove_file(f.game.join("bin/win_x64/eurotrucks2.exe")).unwrap();
     builder.start(AHMAD.to_owned()).unwrap();
     let MapBuildState::Failed(problem) = finished(&builder) else {
         panic!("{:?}", builder.state());

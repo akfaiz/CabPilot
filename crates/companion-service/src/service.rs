@@ -64,6 +64,8 @@ pub struct ServiceConfig {
     protect_key: bool,
     address_source: Option<AddressSource>,
     game_log: Option<PathBuf>,
+    game_user_dir: Option<PathBuf>,
+    game_dir: Option<PathBuf>,
     map_build_process: Option<Arc<dyn crate::map_build::BuildProcess>>,
     plugin_source: Option<PathBuf>,
 }
@@ -71,6 +73,7 @@ pub struct ServiceConfig {
 impl ServiceConfig {
     /// Defaults for a real installation, keeping its files in `data_dir`.
     pub fn new(data_dir: impl Into<PathBuf>) -> Self {
+        let game_user_dir = crate::paths::default_game_user_dir();
         Self {
             data_dir: data_dir.into(),
             display_name: crate::paths::default_display_name(),
@@ -83,7 +86,9 @@ impl ServiceConfig {
             network_poll: Duration::from_secs(5),
             protect_key: true,
             address_source: None,
-            game_log: crate::paths::default_game_log(),
+            game_log: game_user_dir.as_ref().map(|dir| dir.join("game.log.txt")),
+            game_user_dir,
+            game_dir: None,
             map_build_process: None,
             plugin_source: None,
         }
@@ -128,9 +133,22 @@ impl ServiceConfig {
         self
     }
 
-    /// Override the ETS2 game log location, or disable active-map discovery.
+    /// Override the log used for live map verification, or disable verification.
     pub fn game_log(mut self, path: Option<PathBuf>) -> Self {
         self.game_log = path;
+        self
+    }
+
+    /// Choose the ETS2 user folder for profiles, mods and live map verification.
+    pub fn game_user_dir(mut self, dir: PathBuf) -> Self {
+        self.game_log = Some(dir.join("game.log.txt"));
+        self.game_user_dir = Some(dir);
+        self
+    }
+
+    /// Choose an explicit ETS2 installation instead of searching Steam.
+    pub fn game_dir(mut self, dir: PathBuf) -> Self {
+        self.game_dir = Some(dir);
         self
     }
 
@@ -249,7 +267,7 @@ struct Shared {
     approvals: Arc<ApprovalSlot>,
     streams: AtomicUsize,
     live: Mutex<Live>,
-    /// Absent when the game log location is unknown: there is nothing to build from.
+    /// Absent when the user's game folder cannot be located.
     map_builder: Option<crate::map_build::MapBuilder>,
     /// Why the game's map is not identified, left by the identity worker.
     identity_problem: crate::status::IdentityProblemSlot,
@@ -312,10 +330,11 @@ impl CompanionService {
                 companion_server::navigation::FolderRoutes::new(config.data_dir.join("maps")),
             )),
             streams: AtomicUsize::new(0),
-            map_builder: config.game_log.clone().map(|game_log| {
+            map_builder: config.game_user_dir.clone().map(|user_dir| {
                 crate::map_build::MapBuilder::new(
                     crate::map_build::MapBuildSettings {
-                        game_log,
+                        user_dir,
+                        game_dir: config.game_dir.clone(),
                         maps_dir: config.data_dir.join("maps"),
                         staging_dir: config.data_dir.join("maps-build"),
                         profile_roots: crate::profiles::default_cloud_roots(),
@@ -328,7 +347,7 @@ impl CompanionService {
             }),
             identity_problem: Arc::default(),
             plugin: crate::plugin_install::PluginInstaller::new(
-                config.game_log.clone(),
+                config.game_dir.clone(),
                 config.plugin_source.clone().unwrap_or_else(
                     crate::plugin_install::PluginInstaller::bundled_beside_current_exe,
                 ),
@@ -728,6 +747,7 @@ impl AdminApi for CompanionService {
             }
         }
 
+        let telemetry = shared.hub.current();
         AdminStatus {
             game: self.game_connection().unwrap_or_default(),
             server: live.server.clone(),
@@ -764,9 +784,9 @@ impl AdminApi for CompanionService {
             map_profiles: shared
                 .map_builder
                 .as_ref()
-                .map(crate::map_build::MapBuilder::profiles)
+                .map(|builder| builder.profiles_with_active(telemetry.profile.as_ref()))
                 .unwrap_or_default(),
-            map_identity: if shared.hub.current().source_map_id.is_some() {
+            map_identity: if telemetry.source_map_id.is_some() {
                 crate::status::MapIdentityState::Identified
             } else {
                 shared
@@ -806,7 +826,7 @@ impl AdminApi for CompanionService {
         match &self.shared.map_builder {
             Some(builder) => builder.start(profile),
             None => Err(CommandError::new(
-                "The game log location is unknown, so there is nothing to build a map from.",
+                "The ETS2 user folder is unknown. Choose it in Settings before building a map.",
             )),
         }
     }

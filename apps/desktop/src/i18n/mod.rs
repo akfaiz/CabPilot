@@ -122,7 +122,7 @@ catalog! {
         preview, preview_close, preview_zoom_in, preview_zoom_out, preview_fit, preview_loading,
         preview_label, preview_hint, preview_empty, map_gone,
         // Maps: the profile a map is built for
-        profile_heading, profiles_none, profile_active, game_log_help,
+        profile_heading, profiles_none, profile_active, game_user_dir_help,
         profile_map_current, profile_map_outdated, profile_map_none,
         // Devices
         devices_title, add_device_button, discovery_unavailable_label, no_devices,
@@ -139,8 +139,9 @@ catalog! {
         // Settings
         settings_title, settings_subtitle, appearance_heading, theme_label, theme_note,
         theme_system, theme_light, theme_dark, language_label, about_heading,
-        settings_save_failed, game_log_heading, game_log_automatic, game_log_restart,
-        game_log_choose, game_log_reset, game_log_invalid, game_log_picker_failed, game_log_save_failed,
+        settings_save_failed, game_dirs_heading, game_install_heading, game_user_dir_heading,
+        game_install_automatic, game_user_dir_automatic, game_dir_restart, game_dir_choose,
+        game_dir_reset, game_install_invalid, game_user_dir_invalid, game_dir_picker_failed, game_dir_save_failed,
     ],
     formatted: [
         data_folder_location: fn(&str) -> String,

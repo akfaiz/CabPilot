@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 /// ETS2 uses the Windows Documents known folder, which can be redirected.
 #[cfg(windows)]
-pub fn default_game_log() -> Option<PathBuf> {
+pub fn default_game_user_dir() -> Option<PathBuf> {
     use std::ffi::OsString;
     use std::os::windows::ffi::OsStringExt as _;
     use std::ptr::null_mut;
@@ -44,11 +44,11 @@ pub fn default_game_log() -> Option<PathBuf> {
     };
     // SAFETY: the caller must free the non-null pointer with CoTaskMemFree.
     unsafe { CoTaskMemFree(path.cast()) };
-    documents.map(|dir| dir.join("Euro Truck Simulator 2").join("game.log.txt"))
+    documents.map(|dir| dir.join("Euro Truck Simulator 2"))
 }
 
 #[cfg(not(windows))]
-pub fn default_game_log() -> Option<PathBuf> {
+pub fn default_game_user_dir() -> Option<PathBuf> {
     None
 }
 

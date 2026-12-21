@@ -176,11 +176,14 @@ fn start_service(
     };
     let mut config = ServiceConfig::new(data_dir.clone());
     if let Some(path) = settings
-        .game_log
+        .game_user_dir
         .clone()
-        .or_else(cabpilot_desktop::platform::default_game_log)
+        .or_else(cabpilot_desktop::platform::default_game_user_dir)
     {
-        config = config.game_log(Some(path));
+        config = config.game_user_dir(path);
+    }
+    if let Some(path) = &settings.game_dir {
+        config = config.game_dir(path.clone());
     }
     if loopback {
         config = config.loopback_only();

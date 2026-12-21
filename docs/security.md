@@ -121,7 +121,7 @@ Credential exposure rule: if a token, pairing link or private key is ever pasted
 
 The installer copies the bundled `cabpilot_telemetry.dll` into the game's plugin folder when the user clicks Install or Update. It is the only write outside CabPilot's data folder.
 
-- Game folder discovery uses the game's own log and Steam library folders. A folder counts only if `bin/win_x64` and `base.scs` exist. The registry is not used. Euro Truck Simulator 2 only.
+- Game folder discovery uses the chosen installation or Steam libraries. A folder counts only if `bin/win_x64/eurotrucks2.exe` and `base.scs` exist. The registry is not used. Euro Truck Simulator 2 only.
 - The source is the DLL beside the running executable; its size is capped (16 MiB) and it must be a regular file.
 - Refused while the game runs.
 - Sequence: copy to `.new`, verify SHA-256, move the old file to `.bak`, rename the new file into place, verify again, delete `.bak`. On any failure the old file is restored and staging removed. A permission or sharing violation produces a message naming the folder.

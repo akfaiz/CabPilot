@@ -16,11 +16,13 @@ use std::path::{Path, PathBuf};
 use scs_archive::{Archive, ArchiveError, DirListing, Limits};
 
 pub mod active_map;
+mod installation;
 mod mods;
 mod profile;
 mod profile_sii;
 mod subdir;
 
+pub use installation::InstalledGame;
 pub use profile::{FoundProfile, Profile, find_profiles};
 pub use profile_sii::{
     ProfileFile, ProfileFileError, ProfileMod, parse_profile_bytes, read_profile_file,

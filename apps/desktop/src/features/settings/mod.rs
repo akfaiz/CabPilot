@@ -14,7 +14,7 @@ use gpui_kit::{
 };
 
 use crate::i18n::{self, Catalog, Language};
-use crate::settings::{Settings, ThemePreference};
+use crate::settings::{GameFolder, Settings, ThemePreference};
 use crate::ui::theme::{
     CARD_PADDING, CARD_RADIUS, CONTENT_WIDTH, PAGE_PADDING, TITLE_SIZE, colour, palette,
 };
@@ -23,13 +23,14 @@ use crate::ui::theme::{
 pub type ThemeHandler = Rc<dyn Fn(ThemePreference, &mut Window, &mut App)>;
 /// Reports a click on a language choice.
 pub type LanguageHandler = Rc<dyn Fn(Language, &mut Window, &mut App)>;
+pub type FolderHandler = Rc<dyn Fn(GameFolder, &mut Window, &mut App)>;
 
 /// What the page asks the shell to do.
 pub struct SettingsActions {
     pub set_theme: ThemeHandler,
     pub set_language: LanguageHandler,
-    pub choose_game_log: Rc<dyn Fn(&mut Window, &mut App)>,
-    pub reset_game_log: Rc<dyn Fn(&mut Window, &mut App)>,
+    pub choose_game_folder: FolderHandler,
+    pub reset_game_folder: FolderHandler,
 }
 
 impl std::fmt::Debug for SettingsActions {
@@ -50,7 +51,7 @@ pub fn settings_page(
     settings: &Settings,
     actions: &SettingsActions,
     scroll: &ScrollHandle,
-    game_log_focus: &[FocusHandle; 2],
+    game_folder_focus: &[FocusHandle; 4],
     cx: &App,
 ) -> impl IntoElement {
     let t = i18n::t(cx);
@@ -110,45 +111,70 @@ pub fn settings_page(
         ));
     }
 
-    let choose_game_log = Rc::clone(&actions.choose_game_log);
-    let reset_game_log = Rc::clone(&actions.reset_game_log);
-    let game_log = card(cx)
+    let game_folders = card(cx)
         .child(
             div()
                 .font_weight(FontWeight::SEMIBOLD)
-                .child(t.game_log_heading),
+                .child(t.game_dirs_heading),
         )
-        .child(
-            h_flex()
-                .gap_2()
-                .flex_wrap()
-                .child(
-                    Button::new("choose-game-log")
-                        .track_focus(&game_log_focus[0])
-                        .outline()
-                        .label(t.game_log_choose)
-                        .on_click(move |_, window, cx| choose_game_log(window, cx)),
-                )
-                .when(settings.game_log.is_some(), |row| {
-                    row.child(
-                        Button::new("reset-game-log")
-                            .track_focus(&game_log_focus[1])
-                            .ghost()
-                            .label(t.game_log_reset)
-                            .on_click(move |_, window, cx| reset_game_log(window, cx)),
-                    )
+        .children(
+            GameFolder::ALL
+                .into_iter()
+                .enumerate()
+                .map(|(index, folder)| {
+                    let (id, heading, automatic) = match folder {
+                        GameFolder::Installation => (
+                            "game-install",
+                            t.game_install_heading,
+                            t.game_install_automatic,
+                        ),
+                        GameFolder::UserData => (
+                            "game-user-dir",
+                            t.game_user_dir_heading,
+                            t.game_user_dir_automatic,
+                        ),
+                    };
+                    let path = folder.path(settings);
+                    let choose = Rc::clone(&actions.choose_game_folder);
+                    let reset = Rc::clone(&actions.reset_game_folder);
+                    v_flex()
+                        .gap_1()
+                        .child(div().child(heading))
+                        .child(div().text_color(colour(colors.quiet)).child(
+                            path.as_ref().map_or_else(
+                                || automatic.to_owned(),
+                                |path| path.display().to_string(),
+                            ),
+                        ))
+                        .child(
+                            h_flex()
+                                .gap_2()
+                                .flex_wrap()
+                                .child(
+                                    Button::new(format!("choose-{id}"))
+                                        .track_focus(&game_folder_focus[index * 2])
+                                        .outline()
+                                        .label(t.game_dir_choose)
+                                        .on_click(move |_, window, cx| choose(folder, window, cx)),
+                                )
+                                .when(path.is_some(), |row| {
+                                    row.child(
+                                        Button::new(format!("reset-{id}"))
+                                            .track_focus(&game_folder_focus[index * 2 + 1])
+                                            .ghost()
+                                            .label(t.game_dir_reset)
+                                            .on_click(move |_, window, cx| {
+                                                reset(folder, window, cx)
+                                            }),
+                                    )
+                                }),
+                        )
                 }),
         )
-        .child(div().text_color(colour(colors.quiet)).child(
-            settings.game_log.as_ref().map_or_else(
-                || t.game_log_automatic.to_owned(),
-                |path| path.display().to_string(),
-            ),
-        ))
         .child(
             div()
                 .text_color(colour(colors.quiet))
-                .child(t.game_log_restart),
+                .child(t.game_dir_restart),
         );
 
     let about = card(cx)
@@ -187,7 +213,7 @@ pub fn settings_page(
                 ),
         )
         .child(appearance)
-        .child(game_log)
+        .child(game_folders)
         .child(about)
 }
 

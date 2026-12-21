@@ -169,12 +169,12 @@ Compression 3 is DirectStorage GDeflate. Stream header: `u8 4`, `u8 0xfb` (bitwi
 
 Mount order used:
 
-1. Game archives: for a profile build, the base archives named by the game log's `core pool` and `scs pool` mounts, sorted by path. They must include `base.scs`, `base_map.scs` and `def.scs`, and must all lie directly in the game folder. For a by-hand diagnostic mount, every `.scs` file directly in the game folder in file-name order (base first, then core, def and `dlc_*`).
+1. Game archives: for a profile build, the known base archives and installed `dlc_*.scs` files, sorted by path. They must include `base.scs`, `base_map.scs` and `def.scs`, and must all lie directly in the game folder. The pack-set version is read from `version.sii` inside `version.scs`. For a by-hand diagnostic mount, every `.scs` file directly in the game folder in file-name order.
 2. Mods, in the profile's order (the game's order), later mods over earlier ones.
 
 The game's own order for its base archives was not compared with the name-sorted order (ASSUMPTION: no file exists in two base archives with different content; unverified). The rule "last mount wins" is the game's convention but was not observed on a file that two mods both contain. For prefab definitions no token had two different descriptors; for other files override behavior was not measured.
 
-Subdirectory mounts: the game can mount a mod archive with a "requested subdirectory": only that folder is visible and it serves as the archive's root (example: a map mod's DLC-support package mounted once per DLC folder). `scs-vfs` mounts each view as an archive of its own, named `file#folder`; the archive's root files and the other folders are not visible. The folder name must be a plain name (`[A-Za-z0-9_.-]`, not `.` or `..`) and must exist. The game log does not say which folder was mounted first, so mounting several views of one archive is refused when two of them serve the same file path (the order would matter).
+Subdirectory mounts: the game can mount a mod archive with a "requested subdirectory": only that folder is visible and it serves as the archive's root. The profile build recognizes ZIP mod `base` and `dlc_*` directories (one part per installed matching DLC); nested ZIP parts are unsupported. `scs-vfs` mounts each view as an archive of its own, named `file#folder`; the archive's root files and the other folders are not visible. The folder name must be a plain name (`[A-Za-z0-9_.-]`, not `.` or `..`) and must exist. Mounting several views of one archive is refused when two of them serve the same file path (the game's precedence would matter).
 
 Unpacked mods (folders instead of archives) are not mounted. See [section 5](#5-game-log-and-active-mods) for when such a mod is tolerated.
 

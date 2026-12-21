@@ -24,7 +24,7 @@ The package is built on the player's PC from the player's own game installation 
 
 ```mermaid
 flowchart TD
-    A[Desktop: pick profile] --> B[Plan: profile.sii mods and module + game.log game folder, base archives, version]
+    A[Desktop: pick profile] --> B[Plan: profile.sii mods and module + installed archives and version]
     B --> C[Source identity: sourceMapId]
     C --> D[Mount archives read-only in game order]
     D --> E[Library: definitions, prefab descriptors, road looks, cities, countries, ferries, models, localization]
@@ -41,7 +41,7 @@ flowchart TD
 
 Stages in code order (`crates/map-build/src/build.rs`):
 
-1. **Resolve inputs.** `map-build build <game folder> --out <package.pmtiles> --log <game.log.txt> --profile <ID> --profile-file <profile.sii> --dir map/<module> --module <module>`. The `--log`, `--profile` and `--profile-file` options are all required; a build without a profile does not exist. `--bounds`, `--min-zoom`, `--max-zoom` and `--coast auto|background|roads` are optional and used for diagnostics; the desktop passes none of them.
+1. **Resolve inputs.** `map-build build <game folder> --out <package.pmtiles> --user-dir <ETS2 user folder> --profile <ID> --profile-file <profile.sii> --dir map/<module> --module <module>`. The `--user-dir`, `--profile` and `--profile-file` options are all required; a build without a profile does not exist. `--bounds`, `--min-zoom`, `--max-zoom` and `--coast auto|background|roads` are optional and used for diagnostics; the desktop passes none of them.
 2. **Mount.** Archives are mounted read-only in the order the profile plan gives (base archives in the parser's deterministic order, then the profile's mods in the profile's order; a mod mounted by subfolder is mounted once per folder). Later mounts win, as in the game. The module the profile plays must equal `--module`, otherwise the build stops.
 3. **Parse.** `Library::load` reads definitions (prefabs and descriptors, road looks, cities, countries, ferry ports and connections, building model sizes, localization). `Sectors::load` reads every `.base` and `.aux` sector of `map/<module>`. Sectors that cannot be read are counted and listed as a warning; the build does not guess. Byte layouts are in [game-formats.md](game-formats.md).
 4. **Route graph.** Built from the same library and sectors and written beside the package as `<package>.cabroute` ([navigation.md](navigation.md)). It is written before tiling starts.
@@ -58,7 +58,8 @@ Stages in code order (`crates/map-build/src/build.rs`):
 | Source | Gives | Reason |
 |---|---|---|
 | Profile's own `profile.sii` (read-only) | active mods in order, map module, profile name | A profile can be built without having been played on this PC |
-| Game log (`game.log.txt`) | game folder, base archives, game version; which profile is playing now; the live session marker; mount-by-subfolder facts | These do not depend on the profile, and the live match must use what the running game actually mounted |
+| Game installation and ETS2 user folder | `version.scs`, base archives and installed DLCs, local and Workshop mods | The desktop finds the installation through Steam or Settings; ZIP mod `base` and installed `dlc_*` subfolders are mounted at the root |
+| Game log (`game.log.txt`) | the live session marker, profile, version and actual mounts | Live verification uses what the running game actually mounted |
 | Mounted archives | everything drawn | Nothing is taken from outside the game's files |
 
 The profile file is parsed under caps (4 MB file, 16 MB text after decompression, at most 1000 mods, names validated); a damaged or unexpected file is an error, never a guess. Nothing is written to a profile.
@@ -90,11 +91,11 @@ The marker may be drawn only if the tablet's package matches what the running ga
 - When identity fails, the desktop names the reason (plugin not in the log, plugin too old to write the session line, log from another run, no finished map load, a named mod missing or unusable, an unpacked mod with map data, a file changed since the game started). A reason is shown only after two polls (4 s) agree. The tablet is not sent the reason.
 - The tablet draws the truck only if all hold: the telemetry link is connected and fresh; the snapshot's game and `sourceMapId` equal the package's; the heading is finite; the position is inside the package extent (half-open; never clamped). Unknown or mismatched identity hides the marker, not the map or the gauges.
 
-The identity of a build comes from the profile file; the live identity comes from the log. A profile file cannot prove what a running game mounted (it is saved during play, and it lists mods the game may have skipped). When the two agree the packages match; when they do not, the marker stays hidden.
+The identity of a build comes from the profile and installation; the live identity comes from the log. A profile file cannot prove what a running game mounted (it is saved during play, and it lists mods the game may have skipped). When the two agree the packages match; when they do not, the marker stays hidden.
 
 ## Desktop build job
 
-The desktop service never parses archives itself. It starts its own executable with `--map-build` plus the tool's arguments as a separate process. Reason: archives are untrusted input, and a crash or runaway parse can be killed without touching the server. On Windows the child has no console window and runs at below-normal priority so a build during a drive does not make the game stutter.
+The desktop service reads installation metadata and ZIP mod directory entries to plan a build. It starts its own executable with `--map-build` to mount archives, read map data and build the package. On Windows the child has no console window and runs at below-normal priority so a build during a drive does not make the game stutter.
 
 **States** (`MapBuildState`): `Idle`, `Running(phase)`, `Succeeded(tiles, size, mods, warnings, replaced, profile)`, `Failed(what happened, what to do)`, `Canceled`. Phases `Starting`, `Reading`, `Tiling`, `Publishing` come from the tool's output lines and only move forward. One job at a time; starting while one runs is refused. A failure carries a recovery instruction in plain words.
 

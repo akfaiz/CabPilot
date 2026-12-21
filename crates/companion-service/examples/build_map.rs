@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! cargo build -p map-build
-//! cargo run -p companion-service --example build_map -- [--data-dir DIR] [--log game.log.txt] [--tool PATH]
+//! cargo run -p companion-service --example build_map -- [--data-dir DIR] [--user-dir DIR] [--game-dir DIR] [--tool PATH]
 //!     [--profile NAME] [--list-profiles]
 //! ```
 //!
@@ -27,16 +27,17 @@ fn main() {
     let data = PathBuf::from(
         option(&args, "--data-dir").unwrap_or_else(|| "target/build-map-data".into()),
     );
-    let log = option(&args, "--log")
+    let user_dir = option(&args, "--user-dir")
         .map(PathBuf::from)
-        .or_else(companion_service::paths::default_game_log)
-        .expect("no game log: pass --log");
+        .or_else(companion_service::paths::default_game_user_dir)
+        .expect("no ETS2 user folder: pass --user-dir");
     let tool = option(&args, "--tool")
         .map(PathBuf::from)
         .unwrap_or_else(ToolProcess::beside_current_exe);
     let builder = MapBuilder::new(
         MapBuildSettings {
-            game_log: log,
+            user_dir,
+            game_dir: option(&args, "--game-dir").map(PathBuf::from),
             maps_dir: data.join("maps"),
             staging_dir: data.join("maps-build"),
             profile_roots: companion_service::default_cloud_roots(),
@@ -60,11 +61,8 @@ fn main() {
                 |b| format!("blocked: {}", b.what),
             );
             println!(
-                "{} ({}){} - {mods}; {blocked}; map: {:?}",
-                p.name,
-                p.id,
-                if p.active { " [active]" } else { "" },
-                p.map
+                "{} ({}) - {mods}; {blocked}; map: {:?}",
+                p.name, p.id, p.map
             );
         }
         return;

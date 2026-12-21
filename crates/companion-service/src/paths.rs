@@ -1,6 +1,8 @@
 //! Where the service keeps its data and what it calls this PC.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+
+const GAME_FOLDER: &str = "Euro Truck Simulator 2";
 
 /// `%LOCALAPPDATA%\akfaiz\CabPilot` on Windows, `$XDG_DATA_HOME/cabpilot` or
 /// `~/.local/share/cabpilot` elsewhere. `None` if the platform gives no home.
@@ -20,15 +22,60 @@ fn default_data_dir_from(var: impl Fn(&str) -> Option<PathBuf>) -> Option<PathBu
     }
 }
 
-/// Conventional ETS2 user folder. An explicit path can override this for
-/// redirected Documents folders or the game's `-homedir` setting.
-pub fn default_game_log() -> Option<PathBuf> {
+/// Conventional ETS2 user folder. The desktop can override it for a redirected
+/// Documents folder or the game's `-homedir` setting.
+pub fn default_game_user_dir() -> Option<PathBuf> {
     let home = std::env::var_os("USERPROFILE").map(PathBuf::from)?;
-    Some(
-        home.join("Documents")
-            .join("Euro Truck Simulator 2")
-            .join("game.log.txt"),
-    )
+    Some(home.join("Documents").join(GAME_FOLDER))
+}
+
+pub fn is_game_dir(dir: &Path) -> bool {
+    dir.is_absolute()
+        && dir.join("bin/win_x64/eurotrucks2.exe").is_file()
+        && dir.join("base.scs").is_file()
+}
+
+/// The Steam folder and any other libraries it lists. A custom installation
+/// replaces automatic discovery; a stale override must not install into a
+/// different copy of the game.
+pub(crate) fn find_game_dir(
+    override_dir: Option<&Path>,
+    steam_roots: &[PathBuf],
+) -> Option<PathBuf> {
+    if let Some(dir) = override_dir {
+        return is_game_dir(dir).then(|| dir.to_path_buf());
+    }
+    steam_roots
+        .iter()
+        .flat_map(|root| steam_libraries(root))
+        .map(|library| library.join("steamapps").join("common").join(GAME_FOLDER))
+        .find(|dir| is_game_dir(dir))
+}
+
+pub(crate) fn default_steam_roots() -> Vec<PathBuf> {
+    ["ProgramFiles(x86)", "ProgramFiles"]
+        .iter()
+        .filter_map(|name| std::env::var_os(name).map(PathBuf::from))
+        .filter(|dir| dir.is_absolute())
+        .map(|dir| dir.join("Steam"))
+        .collect()
+}
+
+pub(crate) fn steam_libraries(root: &Path) -> Vec<PathBuf> {
+    let mut libraries = vec![root.to_path_buf()];
+    if let Ok(text) = std::fs::read_to_string(root.join("steamapps/libraryfolders.vdf")) {
+        libraries.extend(libraries_in_vdf(&text));
+    }
+    libraries
+}
+
+fn libraries_in_vdf(text: &str) -> impl Iterator<Item = PathBuf> + '_ {
+    text.lines().filter_map(|line| {
+        let rest = line.trim().strip_prefix("\"path\"")?;
+        let value = rest.trim().strip_prefix('"')?.strip_suffix('"')?;
+        let path = PathBuf::from(value.replace("\\\\", "\\"));
+        path.is_absolute().then_some(path)
+    })
 }
 
 /// "CabPilot on <computer name>", or just "CabPilot" when the name is unknown.

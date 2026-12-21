@@ -107,7 +107,7 @@ fn parse(args: &[String]) -> Result<Options, String> {
         let mut value = |name: &str| iter.next().cloned().ok_or(format!("{name} needs a value"));
         match arg.as_str() {
             "--out" => out = Some(PathBuf::from(value("--out")?)),
-            "--log" => sources.log = Some(value("--log")?),
+            "--user-dir" => sources.user_dir = Some(value("--user-dir")?),
             "--profile" => sources.profile = Some(value("--profile")?),
             "--profile-file" => sources.profile_file = Some(value("--profile-file")?),
             "--dir" => dir = value("--dir")?,
@@ -141,8 +141,8 @@ fn parse(args: &[String]) -> Result<Options, String> {
             other => return Err(format!("unexpected argument {other}")),
         }
     }
-    if sources.log.is_none() || sources.profile.is_none() || sources.profile_file.is_none() {
-        return Err("--log, --profile and --profile-file are needed".into());
+    if sources.user_dir.is_none() || sources.profile.is_none() || sources.profile_file.is_none() {
+        return Err("--user-dir, --profile and --profile-file are needed".into());
     }
     Ok(Options {
         coast,

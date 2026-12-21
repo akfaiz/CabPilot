@@ -2,7 +2,7 @@
 //! the game's files. Shared by the standalone CLI and the desktop app.
 //!
 //! ```text
-//! map-build build <game folder> --out <package.pmtiles> --log <game.log.txt> --profile <ID> --profile-file <profile.sii>
+//! map-build build <game folder> --out <package.pmtiles> --user-dir <ETS2 user folder> --profile <ID> --profile-file <profile.sii>
 //!           [--dir map/europe] [--bounds minx,minz,maxx,maxz] [--min-zoom N] [--max-zoom N] [--module europe]
 //!           [--coast auto|background|roads]
 //! map-build identity <game.log.txt>
@@ -10,8 +10,8 @@
 //! ```
 //!
 //! The mods and the map module are the ones the profile's own file lists; the
-//! log only gives the game folder, its base archives and the version; the
-//! package is labelled with that profile.
+//! installation provides its base archives, installed DLCs and version; the
+//! package is labelled with the profile.
 //!
 //! Next to the package it writes `<package>.cabroute`, the road graph that
 //! routes are computed on.
@@ -28,7 +28,7 @@ mod route;
 use std::process::ExitCode;
 
 const USAGE: &str = "usage:
-  map-build build <game folder> --out <package.pmtiles> --log <game.log.txt> --profile <ID> --profile-file <profile.sii>
+  map-build build <game folder> --out <package.pmtiles> --user-dir <ETS2 user folder> --profile <ID> --profile-file <profile.sii>
             [--dir map/europe] [--bounds minx,minz,maxx,maxz] [--min-zoom N] [--max-zoom N] [--module europe]
             [--coast auto|background|roads]
   map-build identity <game.log.txt>

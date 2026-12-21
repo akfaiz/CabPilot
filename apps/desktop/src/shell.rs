@@ -25,7 +25,7 @@ use crate::features::maps::Maps;
 use crate::features::overview::{Overview, OverviewActions};
 use crate::features::settings::{SettingsActions, settings_page};
 use crate::i18n::{self, Language};
-use crate::settings::{self, Settings, ThemePreference};
+use crate::settings::{self, GameFolder, Settings, ThemePreference};
 use crate::ui::{sidebar::sidebar, theme};
 
 /// How often the shell reads the service's status. Administrative state is
@@ -54,8 +54,8 @@ pub struct Shell {
     page_focus: FocusHandle,
     settings: Settings,
     settings_scroll: ScrollHandle,
-    game_log_focus: [FocusHandle; 2],
-    _game_log_reveal: [Subscription; 2],
+    game_folder_focus: [FocusHandle; 4],
+    _game_folder_reveal: [Subscription; 4],
     overview: Entity<Overview>,
     maps: Entity<Maps>,
     add_device: Option<Entity<AddDevice>>,
@@ -113,10 +113,10 @@ impl Shell {
                 }
             }
         });
-        let game_log_focus = std::array::from_fn(|_| cx.focus_handle());
-        let game_log_reveal = std::array::from_fn(|index| {
-            cx.on_focus(&game_log_focus[index], window, |shell, _, cx| {
-                // The game log card follows the title and appearance controls.
+        let game_folder_focus = std::array::from_fn(|_| cx.focus_handle());
+        let game_folder_reveal = std::array::from_fn(|index| {
+            cx.on_focus(&game_folder_focus[index], window, |shell, _, cx| {
+                // The game folders card follows the title and appearance controls.
                 shell.settings_scroll.scroll_to_item(2);
                 cx.notify();
             })
@@ -128,8 +128,8 @@ impl Shell {
             page_focus: cx.focus_handle(),
             settings: settings::current(cx),
             settings_scroll: ScrollHandle::new(),
-            game_log_focus,
-            _game_log_reveal: game_log_reveal,
+            game_folder_focus,
+            _game_folder_reveal: game_folder_reveal,
             overview,
             maps,
             add_device: None,
@@ -179,12 +179,17 @@ impl Shell {
         }
     }
 
-    fn choose_game_log(&self, window: &mut Window, cx: &mut Context<Self>) {
+    fn choose_game_folder(&self, folder: GameFolder, window: &mut Window, cx: &mut Context<Self>) {
+        let t = i18n::t(cx);
+        let prompt = match folder {
+            GameFolder::Installation => t.game_install_heading,
+            GameFolder::UserData => t.game_user_dir_heading,
+        };
         let selected = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: false,
+            files: false,
+            directories: true,
             multiple: false,
-            prompt: Some(i18n::t(cx).game_log_choose.into()),
+            prompt: Some(prompt.into()),
         });
         cx.spawn_in(window, async move |this, cx| {
             let result = selected.await;
@@ -195,39 +200,53 @@ impl Shell {
                         let Some(path) = paths.into_iter().next() else {
                             return;
                         };
-                        if !path
-                            .file_name()
-                            .is_some_and(|name| name.eq_ignore_ascii_case("game.log.txt"))
-                        {
-                            window.push_notification(Notification::warning(t.game_log_invalid), cx);
+                        let invalid = match folder {
+                            GameFolder::Installation => {
+                                (!companion_service::paths::is_game_dir(&path))
+                                    .then_some(t.game_install_invalid)
+                            }
+                            GameFolder::UserData => (!path.is_absolute() || !path.is_dir())
+                                .then_some(t.game_user_dir_invalid),
+                        };
+                        if let Some(message) = invalid {
+                            window.push_notification(Notification::warning(message), cx);
                         } else {
-                            shell.set_game_log(Some(path), window, cx);
+                            shell.set_game_folder(folder, Some(path), window, cx);
                         }
                     }
                     Ok(Ok(None)) => {}
                     _ => window
-                        .push_notification(Notification::warning(t.game_log_picker_failed), cx),
+                        .push_notification(Notification::warning(t.game_dir_picker_failed), cx),
                 }
             });
         })
         .detach();
     }
 
-    fn set_game_log(&mut self, path: Option<PathBuf>, window: &mut Window, cx: &mut Context<Self>) {
-        if self.settings.game_log == path {
+    fn set_game_folder(
+        &mut self,
+        folder: GameFolder,
+        path: Option<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if folder.path(&self.settings) == &path {
             return;
         }
         let mut settings = self.settings.clone();
-        settings.game_log = path;
+        match folder {
+            GameFolder::Installation => settings.game_dir = path,
+            GameFolder::UserData => settings.game_user_dir = path,
+        }
         let t = i18n::t(cx);
         if let Err(error) = settings::store(&settings, cx) {
-            eprintln!("cabpilot: could not save game log setting ({error})");
-            window.push_notification(Notification::warning(t.game_log_save_failed), cx);
+            eprintln!("cabpilot: could not save game folder setting ({error})");
+            window.push_notification(Notification::warning(t.game_dir_save_failed), cx);
             return;
         }
         self.settings = settings.clone();
         cx.set_global(settings);
-        window.push_notification(Notification::info(t.game_log_restart), cx);
+        window.push_notification(Notification::info(t.game_dir_restart), cx);
         cx.notify();
     }
 
@@ -395,14 +414,17 @@ impl Render for Shell {
                     let _ = shell.update(cx, |shell, cx| shell.set_language(language, window, cx));
                 })
             },
-            choose_game_log: {
+            choose_game_folder: {
                 let shell = shell.clone();
-                Rc::new(move |window, cx| {
-                    let _ = shell.update(cx, |shell, cx| shell.choose_game_log(window, cx));
+                Rc::new(move |folder, window, cx| {
+                    let _ =
+                        shell.update(cx, |shell, cx| shell.choose_game_folder(folder, window, cx));
                 })
             },
-            reset_game_log: Rc::new(move |window, cx| {
-                let _ = shell.update(cx, |shell, cx| shell.set_game_log(None, window, cx));
+            reset_game_folder: Rc::new(move |folder, window, cx| {
+                let _ = shell.update(cx, |shell, cx| {
+                    shell.set_game_folder(folder, None, window, cx)
+                });
             }),
         };
 
@@ -414,7 +436,7 @@ impl Render for Shell {
                 &self.settings,
                 &settings_actions,
                 &self.settings_scroll,
-                &self.game_log_focus,
+                &self.game_folder_focus,
                 cx,
             )
             .into_any_element(),

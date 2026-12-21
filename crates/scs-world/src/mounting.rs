@@ -1,9 +1,8 @@
 //! Mounts the game's archives and then mods. Later mounts win.
 //!
 //! Two ways, never mixed:
-//! - **A profile** (`--profile`, `--profile-file`, `--log`): exactly the archives
-//!   of that profile's map, as `scs_vfs::active_map::active_map_for_profile`
-//!   plans them from the profile's own mods.
+//! - **A profile** (`--profile`, `--profile-file`, `--user-dir`): the installed
+//!   game archives and the profile's own mods, planned by `InstalledGame`.
 //! - **By hand** (diagnostics): every archive in the game folder, then the
 //!   `--mod` files in order. Such a mount proves no map identity.
 
@@ -15,10 +14,8 @@ use scs_vfs::Vfs;
 /// Where the archives come from.
 #[derive(Debug, Default)]
 pub struct Sources {
-    /// `--log FILE`: the game's `game.log.txt`. With a profile it supplies the
-    /// game folder, its base archives and the game version, and the folder next
-    /// to it that holds the `mod` folder.
-    pub log: Option<String>,
+    /// `--user-dir DIR`: the ETS2 user folder containing the local `mod` folder.
+    pub user_dir: Option<String>,
     /// `--profile ID` with `--profile-file profile.sii`: the mods are the ones
     /// the profile's own file lists.
     pub profile: Option<String>,
@@ -32,8 +29,8 @@ impl Sources {
     /// (a mount by hand); `Some(Err)` says why the profile cannot be planned.
     pub fn plan(&self, game: &str) -> Option<Result<scs_vfs::active_map::ActiveMap, String>> {
         let id = self.profile.as_ref()?;
-        let (Some(file), Some(log)) = (&self.profile_file, &self.log) else {
-            return Some(Err("--profile needs --profile-file and --log".into()));
+        let (Some(file), Some(user_dir)) = (&self.profile_file, &self.user_dir) else {
+            return Some(Err("--profile needs --profile-file and --user-dir".into()));
         };
         if !self.mods.is_empty() {
             return Some(Err("--mod cannot be combined with --profile".into()));
@@ -42,14 +39,10 @@ impl Sources {
             scs_vfs::Profile::from_id(id)
                 .ok_or_else(|| format!("{id} is not a profile id"))
                 .and_then(|profile| {
-                    let text = scs_vfs::active_map::read_log(Path::new(log))
-                        .map_err(|e| format!("{log}: {e}"))?;
                     let read = scs_vfs::read_profile_file(Path::new(file))
                         .map_err(|e| format!("{file}: {e}"))?;
-                    scs_vfs::active_map::active_map_for_profile(
-                        &text,
-                        Path::new(log),
-                        Some(Path::new(game)),
+                    scs_vfs::InstalledGame::open(Path::new(game))?.plan(
+                        Path::new(user_dir),
                         &profile,
                         &read,
                     )

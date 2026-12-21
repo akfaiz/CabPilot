@@ -1,7 +1,6 @@
-//! Conservative identity of the map inputs described by a completed game log.
+//! Conservative identity of a profile's planned inputs or a completed live load.
 //! Unlike a package ID, this does not include the renderer, bounds or zoom.
-//! No archive payload is read here. The builder and live resolver use the same
-//! ordered inputs, and neither may identify an incomplete or ambiguous mount.
+//! The builder and live resolver use the same identity for matching inputs.
 
 use std::fs;
 use std::io::{self, Read};
@@ -10,13 +9,14 @@ use std::time::UNIX_EPOCH;
 
 use crate::profile::selected_in;
 use crate::{
-    ActiveMod, ModSource, Profile, ProfileFile, Resolution, parse_game_log, resolve_mods,
-    workshop_folder,
+    ActiveMod, ModSource, Profile, Resolution, parse_game_log, resolve_mods, workshop_folder,
 };
 
 const MAX_LOG_BYTES: u64 = 32 * 1024 * 1024;
+pub(crate) const REQUIRED_BASE: [&str; 3] = ["base.scs", "base_map.scs", "def.scs"];
 
-/// A complete map load described by the log. Paths stay on the PC.
+/// The inputs to a profile map, planned from disk or observed in a live load.
+/// Paths stay on the PC.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ActiveMap {
     pub game_dir: PathBuf,
@@ -40,7 +40,7 @@ pub struct ActiveMap {
     pub session: Option<String>,
     /// Approximate game start from the publisher's timestamp and log elapsed
     /// time. Refuse archive modifications since startup on the live path.
-    start_ns: Option<u64>,
+    pub(crate) start_ns: Option<u64>,
 }
 
 /// One archive mount of the map. `subdir` is set when the game mounted only
@@ -56,18 +56,6 @@ pub struct MapArchive {
 struct ModMount<'a> {
     path: &'a str,
     subdirs: Vec<&'a str>,
-}
-
-/// The game folder the log's base mounts name, if the log shows them.
-#[must_use]
-pub fn game_dir_in(text: &str) -> Option<PathBuf> {
-    parse_evidence(text)
-        .base
-        .iter()
-        .map(Path::new)
-        .find(|p| p.file_name().is_some_and(|n| n == "base_map.scs"))
-        .and_then(Path::parent)
-        .map(Path::to_path_buf)
 }
 
 /// Read a bounded, complete log snapshot. A concurrent write invalidates this
@@ -269,7 +257,7 @@ fn base_archives(
     game_dir: Option<&Path>,
 ) -> Result<(PathBuf, Vec<MapArchive>), String> {
     // The base/core list must include the three map-bearing base archives.
-    for required in ["base.scs", "base_map.scs", "def.scs"] {
+    for required in REQUIRED_BASE {
         if !mounts
             .iter()
             .any(|p| Path::new(p).file_name().is_some_and(|n| n == required))
@@ -304,7 +292,7 @@ fn base_archives(
 /// The mod an entry of a profile's `active_mods[]` names: a Workshop package
 /// `mod_workshop_package.<16 hex digits>` is the Workshop item with that number,
 /// anything else is a file in the user's `mod` folder.
-fn profile_mod(name: &str) -> Option<ActiveMod> {
+pub(crate) fn profile_mod(name: &str) -> Option<ActiveMod> {
     let (source, id) = match name.strip_prefix("mod_workshop_package.") {
         Some(hex) => (
             ModSource::Workshop,
@@ -318,90 +306,6 @@ fn profile_mod(name: &str) -> Option<ActiveMod> {
         name: name.to_owned(),
         version: String::new(),
         author: String::new(),
-    })
-}
-
-/// The map a profile plays, for a build: the **mods and the map
-/// module come from the profile's own file** (`profile`), in its order; what
-/// does not depend on the profile (the game folder, its base archives, the game
-/// version) comes from the game's log, which any session of this installation
-/// shows. How the game mounted a mod, whole or by subfolders, is taken from the
-/// log if it mounted that archive; otherwise the archive is mounted whole.
-///
-/// It never proves a live match: it has no session, and the profile file can
-/// have changed since the game started.
-pub fn active_map_for_profile(
-    text: &str,
-    log_path: &Path,
-    game_dir: Option<&Path>,
-    profile: &Profile,
-    file: &ProfileFile,
-) -> Result<ActiveMap, String> {
-    let e = parse_evidence(text);
-    let version = parse_game_log(text)
-        .game_version
-        .ok_or("the game log shows no game version")?;
-    let module = file
-        .map_module
-        .clone()
-        .ok_or("the profile does not say which map it plays")?;
-    let (game_dir, mut archives) = base_archives(&e.base, game_dir)?;
-    let base_count = archives.len();
-    let local = log_path
-        .parent()
-        .ok_or("game log has no parent")?
-        .join("mod");
-    let workshop =
-        workshop_folder(game_dir.as_path()).unwrap_or_else(|| game_dir.join("no-workshop"));
-    let mods: Vec<ActiveMod> = file
-        .active_mods
-        .iter()
-        .map(|m| profile_mod(&m.name).ok_or_else(|| format!("the mod {} has a bad name", m.name)))
-        .collect::<Result<_, _>>()?;
-    let mut folder_mods = Vec::new();
-    for m in resolve_mods(&mods, Some(&version), &local, &workshop) {
-        let shown: String = m.active.name.chars().take(80).collect();
-        let path = match m.resolution {
-            Resolution::File(path) => path,
-            Resolution::Folder(dir) => {
-                folder_has_no_map_data(&dir)
-                    .map_err(|reason| format!("the mod {shown}: {reason}"))?;
-                folder_mods.push(dir);
-                continue;
-            }
-            Resolution::Unresolved(reason) => {
-                return Err(format!("the mod {shown} cannot be used: {reason}"));
-            }
-        };
-        let path = archive_path(&path)?;
-        if archives.iter().any(|a| a.path == path) {
-            return Err(format!("the mod {shown} is listed twice"));
-        }
-        let subdirs = e
-            .mods
-            .iter()
-            .find(|logged| archive_path(Path::new(logged.path)).ok().as_ref() == Some(&path))
-            .map(|logged| logged.subdirs.clone())
-            .unwrap_or_default();
-        if subdirs.is_empty() {
-            archives.push(MapArchive { path, subdir: None });
-        } else {
-            archives.extend(subdirs.into_iter().map(|subdir| MapArchive {
-                path: path.clone(),
-                subdir: Some(subdir.to_owned()),
-            }));
-        }
-    }
-    Ok(ActiveMap {
-        game_dir,
-        version,
-        module,
-        archives,
-        folder_mods,
-        profile: Some(profile.clone()),
-        base_count,
-        session: None,
-        start_ns: None,
     })
 }
 
@@ -486,7 +390,7 @@ const MOD_HAS_MAP_DATA: &str = "an unpacked mod carries map data, which is not s
 /// mod (sounds, trucks, weather) cannot change the tiles, so it is neither
 /// mounted nor hashed beyond its name. Anything else, or anything that cannot
 /// be read, refuses the identity.
-fn folder_has_no_map_data(dir: &Path) -> Result<(), String> {
+pub(crate) fn folder_has_no_map_data(dir: &Path) -> Result<(), String> {
     const UNREADABLE: &str = "an unpacked mod cannot be inspected";
     const HAS_MAP: &str = MOD_HAS_MAP_DATA;
     if !fs::symlink_metadata(dir).map_err(|_| UNREADABLE)?.is_dir() {
@@ -604,7 +508,7 @@ fn mod_issue(e: &Evidence<'_>, log: &crate::GameLog, log_path: &Path) -> Option<
     None
 }
 
-fn archive_path(path: &Path) -> Result<PathBuf, String> {
+pub(crate) fn archive_path(path: &Path) -> Result<PathBuf, String> {
     if !path.is_absolute()
         || !path
             .extension()

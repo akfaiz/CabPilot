@@ -1,9 +1,11 @@
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use scs_vfs::active_map::{active_map, active_map_for_profile, read_log};
-use scs_vfs::{Profile, parse_profile_bytes};
+use scs_vfs::active_map::{active_map, read_log};
+use scs_vfs::{InstalledGame, Profile, parse_profile_bytes};
+use zip::write::{SimpleFileOptions, ZipWriter};
 
 struct Fixture {
     root: PathBuf,
@@ -31,9 +33,15 @@ impl Fixture {
             fs::write(game.join(name), b"archive fixture").unwrap();
         }
         fs::create_dir_all(root.join("mod")).unwrap();
-        for name in ["a.scs", "b.zip"] {
-            fs::write(root.join("mod").join(name), b"mod fixture").unwrap();
-        }
+        fs::write(root.join("mod/a.scs"), b"SCS#fixture").unwrap();
+        write_zip(&root.join("mod/b.zip"), &[("def/b.sii", "mod fixture")]);
+        write_zip(
+            &game.join("version.scs"),
+            &[(
+                "version.sii",
+                "SiiNunit\n{\nfs_pack_set : .pack {\n version: \"1.62.4.2\"\n}\n}",
+            )],
+        );
         let log = root.join("game.log.txt");
         Self { root, game, log }
     }
@@ -75,6 +83,15 @@ impl Drop for Fixture {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.root);
     }
+}
+
+fn write_zip(path: &Path, files: &[(&str, &str)]) {
+    let mut zip = ZipWriter::new(fs::File::create(path).unwrap());
+    for &(name, text) in files {
+        zip.start_file(name, SimpleFileOptions::default()).unwrap();
+        zip.write_all(text.as_bytes()).unwrap();
+    }
+    zip.finish().unwrap();
 }
 
 fn recent_session() -> String {
@@ -494,33 +511,41 @@ fn profile_file(mods: &[&str]) -> scs_vfs::ProfileFile {
 }
 
 #[test]
-fn a_profile_files_mods_make_the_map_when_the_log_shows_other_mods() {
+fn a_profile_is_planned_from_disk_and_matches_the_same_live_inputs() {
     let f = Fixture::new();
     let ahmad = Profile::from_name("Ahmad").unwrap();
-    // The last session was another profile's, with one mod; Ahmad uses two.
-    let log = f.text(&["a"], None);
-    let plan =
-        active_map_for_profile(&log, &f.log, None, &ahmad, &profile_file(&["a", "b"])).unwrap();
+    let game = InstalledGame::open(&f.game).unwrap();
+    let plan = game
+        .plan(&f.root, &ahmad, &profile_file(&["a", "b"]))
+        .unwrap();
     assert_eq!(plan.module, "europe");
     assert_eq!(
         plan.profile.as_ref().map(|p| p.id.as_str()),
         Some("41686D6164")
     );
-    assert_eq!((plan.base_count, plan.archives.len()), (4, 6));
+    assert_eq!((plan.base_count, plan.archives.len()), (5, 7));
     assert!(plan.session.is_none());
     assert!(
         plan.live_source_id("any").is_err(),
         "a profile plan never proves a live match"
     );
 
-    // The same mods in the same order are the same map as the log's own plan.
+    // The installed DLC has to match the live load too.
+    let same_mods = active_map(&f.text(&["a", "b"], None), &f.log, None).unwrap();
+    assert_ne!(plan.source_id().unwrap(), same_mods.source_id().unwrap());
+    fs::remove_file(f.game.join("dlc_unmounted.scs")).unwrap();
+    let game = InstalledGame::open(&f.game).unwrap();
+    let plan = game
+        .plan(&f.root, &ahmad, &profile_file(&["a", "b"]))
+        .unwrap();
     let same = active_map(&f.text(&["a", "b"], None), &f.log, None).unwrap();
     assert_eq!(plan.source_id().unwrap(), same.source_id().unwrap());
     // Another order, or other mods, is another map.
-    let swapped =
-        active_map_for_profile(&log, &f.log, None, &ahmad, &profile_file(&["b", "a"])).unwrap();
+    let swapped = game
+        .plan(&f.root, &ahmad, &profile_file(&["b", "a"]))
+        .unwrap();
     assert_ne!(plan.source_id().unwrap(), swapped.source_id().unwrap());
-    let none = active_map_for_profile(&log, &f.log, None, &ahmad, &profile_file(&[])).unwrap();
+    let none = game.plan(&f.root, &ahmad, &profile_file(&[])).unwrap();
     assert_eq!(none.archives.len(), 4);
 }
 
@@ -528,19 +553,17 @@ fn a_profile_files_mods_make_the_map_when_the_log_shows_other_mods() {
 fn a_profile_plan_says_which_mod_cannot_be_used() {
     let f = Fixture::new();
     let ahmad = Profile::from_name("Ahmad").unwrap();
-    let log = f.text(&["a"], None);
-    let missing = active_map_for_profile(&log, &f.log, None, &ahmad, &profile_file(&["a", "gone"]));
+    let game = InstalledGame::open(&f.game).unwrap();
+    let missing = game.plan(&f.root, &ahmad, &profile_file(&["a", "gone"]));
     let reason = missing.unwrap_err();
     assert!(
         reason.contains("gone") && reason.contains("cannot be used"),
         "{reason}"
     );
-    let twice = active_map_for_profile(&log, &f.log, None, &ahmad, &profile_file(&["a", "a"]));
+    let twice = game.plan(&f.root, &ahmad, &profile_file(&["a", "a"]));
     assert!(twice.unwrap_err().contains("listed twice"));
-    let workshop = active_map_for_profile(
-        &log,
-        &f.log,
-        None,
+    let workshop = game.plan(
+        &f.root,
         &ahmad,
         &profile_file(&["mod_workshop_package.0000000026A8B6D4"]),
     );
@@ -548,9 +571,43 @@ fn a_profile_plan_says_which_mod_cannot_be_used() {
         workshop.unwrap_err().contains("648591060"),
         "the Workshop item is named by number"
     );
-    // No base archives in the log, or no map in the profile, is no plan.
-    assert!(active_map_for_profile("", &f.log, None, &ahmad, &profile_file(&["a"])).is_err());
     let mut no_map = profile_file(&["a"]);
     no_map.map_module = None;
-    assert!(active_map_for_profile(&log, &f.log, None, &ahmad, &no_map).is_err());
+    assert!(game.plan(&f.root, &ahmad, &no_map).is_err());
+}
+
+#[test]
+fn a_dlc_aware_mod_only_mounts_parts_present_in_the_installation() {
+    let f = Fixture::new();
+    fs::remove_file(f.game.join("dlc_unmounted.scs")).unwrap();
+    write_zip(
+        &f.root.join("mod/a.scs"),
+        &[
+            ("manifest.sii", "metadata"),
+            ("base/def/base.sii", "base"),
+            ("dlc_mounted/def/owned.sii", "owned"),
+            ("dlc_unmounted/def/absent.sii", "absent"),
+        ],
+    );
+    let game = InstalledGame::open(&f.game).unwrap();
+    let ahmad = Profile::from_name("Ahmad").unwrap();
+    let plan = game.plan(&f.root, &ahmad, &profile_file(&["a"])).unwrap();
+    let parts: Vec<_> = plan.archives[plan.base_count..]
+        .iter()
+        .map(|mount| mount.subdir.as_deref().unwrap())
+        .collect();
+    assert_eq!(parts, ["base", "dlc_mounted"]);
+    assert_eq!(plan.mod_count(), 1);
+
+    let text = f.text(&["a"], None);
+    let mount = text
+        .lines()
+        .find(|line| line.ends_with("mounted to mod pool."))
+        .unwrap();
+    let live = text.replace(mount, &format!(
+        "00:00:04.000 : [zipfs] a.scs: Created, requested subdirectory: base, 4 entries (1 entries in requested subdirectory)\n{mount}\n\
+         00:00:04.000 : [zipfs] a.scs: Created, requested subdirectory: dlc_mounted, 4 entries (1 entries in requested subdirectory)\n{mount}"
+    ));
+    let observed = active_map(&live, &f.log, None).unwrap();
+    assert_eq!(plan.source_id().unwrap(), observed.source_id().unwrap());
 }

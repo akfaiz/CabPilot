@@ -79,19 +79,19 @@ All tools are read-only on game files. Build once, then run from `target/debug` 
 The standalone CLI at `tools/map-build` and the desktop's `--map-build` flag both call the library in `crates/map-build`.
 
 ```text
-map-build build <game folder> --out <package.pmtiles> --log <game.log.txt> --profile <ID> --profile-file <profile.sii>
+map-build build <game folder> --out <package.pmtiles> --user-dir <ETS2 user folder> --profile <ID> --profile-file <profile.sii>
           [--dir map/europe] [--module europe] [--bounds minx,minz,maxx,maxz]
           [--min-zoom N] [--max-zoom N] [--coast auto|background|roads]
 map-build identity <game.log.txt>
 map-build profile <profile.sii>
 ```
 
-- `build` needs `--log`, `--profile` and `--profile-file` together; there is no `--mod` option (a profile's mods come from its own `profile.sii`). `<ID>` is the profile's folder name (the hex of its UTF-8 name). Defaults: `--dir map/europe`, `--module europe`, zoom 6 to 14 (maximum allowed 24), whole map when `--bounds` is absent (game meters, x east, z south), `--coast auto`.
+- `build` needs `--user-dir`, `--profile` and `--profile-file` together; there is no `--mod` option (a profile's mods come from its own `profile.sii`). `<ID>` is the profile's folder name (the hex of its UTF-8 name). Defaults: `--dir map/europe`, `--module europe`, zoom 6 to 14 (maximum allowed 24), whole map when `--bounds` is absent (game meters, x east, z south), `--coast auto`.
 - Output: `<out>` (PMTiles v3), its manifest `<out>.manifest.json`, and the route graph `<out>.cabroute`. Details in [map-pipeline.md](map-pipeline.md) and [navigation.md](navigation.md). The build fails if the profile's mods or game files change while it runs.
 - `identity` prints the module, archive counts and the `sourceMapId` the game log implies; `profile` lists a profile file's map module and active mods.
 - Exit code 2 and a message on stderr on any error.
 
-The service runs the same code as `cabpilot --map-build build ...` and publishes the result into `maps/` (see [desktop-app.md](desktop-app.md)). `cargo run -p companion-service --example build_map -- [--data-dir DIR] [--log FILE] [--tool PATH] [--profile NAME] [--list-profiles]` runs that job with its states printed; use a scratch `--data-dir`.
+The service runs the same code as `cabpilot --map-build build ...` and publishes the result into `maps/` (see [desktop-app.md](desktop-app.md)). `cargo run -p companion-service --example build_map -- [--data-dir DIR] [--user-dir DIR] [--game-dir DIR] [--tool PATH] [--profile NAME] [--list-profiles]` runs that job with its states printed; use a scratch `--data-dir`.
 
 ### `map-check`
 
@@ -146,7 +146,7 @@ telemetry-replay replay <file.cabrec> [--speed X] [--loop] [--name MAPPING]
 
 - **Synthetic drive through the real pipeline.** `cargo run -p companion-server --example serve -- --loopback --synthetic-drive --synthetic-map --print-link --auto-approve-for-testing` runs the LAN server with a repeating made-up drive and a tiny matching map package, and prints a pairing link. Add `--data-dir DIR` and `--port N` as needed; on an emulator replace the host in the link with `10.0.2.2`. `--auto-approve-for-testing` skips the approval prompt: never use it on a network you do not control. `--synthetic-map` requires `--synthetic-drive`.
 - **Replay a recording.** `telemetry-replay replay <file.cabrec>` feeds the desktop app (Windows). A replay carries no map identity from the game log (the log has no session marker for it), so the live marker stays hidden behind the identity gate (ASSUMPTION: derived from how the identity is established; see [telemetry.md](telemetry.md) and [map-pipeline.md](map-pipeline.md)). The example server with `--synthetic-map` is the path that shows a marker.
-- **Offline map build.** `map-build build` needs the archives, the target profile's `profile.sii`, and a log from that game installation showing its version and base archive mounts. The profile supplies the mod list and order and can differ from the profile in the log. The builder uses subfolder mount details for any matching archives it finds in the log; otherwise it mounts those archives whole. A complete session-matched load is required for [live map identity](map-pipeline.md#session-bound-identity-and-the-freshness-gate-live-match).
+- **Offline map build.** `map-build build` needs the installation, the ETS2 user folder, and the target profile's `profile.sii`. The profile supplies the module and mod order. The installation supplies the pack-set version and installed DLCs. A complete session-matched game log is required for [live map identity](map-pipeline.md#session-bound-identity-and-the-freshness-gate-live-match).
 - **Fake host for the plugin.** The plugin's tests drive its SDK entry points with a fake host; no game is needed.
 - **Cross-language check.** `./gradlew :core:test` includes a test that starts the Rust example server (`cargo build -p companion-server --example serve` first; the test is skipped, with a message, when `target/debug/examples/serve.exe` is missing).
 - `cargo run -p companion-server --example announce` and `cargo run -p telemetry-ipc --example watch` are small helpers for mDNS announcement and for watching the shared memory (not documented further here; read the files for their arguments).

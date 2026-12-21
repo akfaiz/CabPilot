@@ -2,19 +2,18 @@
 //! one makes.
 //!
 //! A profile's own `profile.sii` lists its active mods and its map module, so
-//! any profile can be shown and built **without having been played here**. The
-//! game's log (the last session, whichever profile it was) only supplies what
-//! does not depend on the profile: the game folder, its base archives and the
-//! game version.
+//! any profile can be shown and built **without having been played here**.
 //!
 //! The folders under `profiles` are listed by name, and each profile's file is
-//! read, never written. No game archive is opened here.
+//! read, never written.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use scs_vfs::active_map::{ActiveMap, active_map, active_map_for_profile, game_dir_in, read_log};
-use scs_vfs::{FoundProfile, Profile, ProfileFile, find_profiles, read_profile_file};
+use scs_vfs::active_map::ActiveMap;
+use scs_vfs::{
+    FoundProfile, InstalledGame, Profile, ProfileFile, find_profiles, read_profile_file,
+};
 
 use crate::map_build::{MapBuildProblem, PublishedMap};
 
@@ -47,7 +46,7 @@ pub struct ProfileStatus {
     /// The profile's folder name: its name as hex.
     pub id: String,
     pub name: String,
-    /// The game's current log shows this profile selected.
+    /// The live map resolver shows this profile selected.
     pub active: bool,
     /// What the profile's own file says; `None` if it cannot be read.
     pub mods: Option<ProfileMods>,
@@ -70,7 +69,8 @@ pub struct ProfilePlan {
 /// Where the profiles are.
 #[derive(Clone, Debug)]
 pub struct ProfileBook {
-    game_log: PathBuf,
+    user_dir: PathBuf,
+    game_dir: Option<PathBuf>,
     extra_roots: Vec<PathBuf>,
 }
 
@@ -82,51 +82,49 @@ fn problem(what: impl Into<String>, recovery: impl Into<String>) -> MapBuildProb
 }
 
 impl ProfileBook {
-    /// `game_log` is the game's `game.log.txt`, whose folder is the user
-    /// folder. `extra_roots` are further folders that hold one folder per
-    /// profile, such as the Steam Cloud copy.
-    pub fn new(game_log: PathBuf, extra_roots: Vec<PathBuf>) -> Self {
+    /// `user_dir` holds profiles and local mods. With no explicit installation
+    /// path, find the game through Steam.
+    pub fn new(user_dir: PathBuf, game_dir: Option<PathBuf>, extra_roots: Vec<PathBuf>) -> Self {
         Self {
-            game_log,
+            user_dir,
+            game_dir,
             extra_roots,
         }
     }
 
-    fn user_dir(&self) -> &Path {
-        self.game_log.parent().unwrap_or(Path::new("."))
+    fn game_dir(&self) -> Option<PathBuf> {
+        crate::paths::find_game_dir(
+            self.game_dir.as_deref(),
+            &crate::paths::default_steam_roots(),
+        )
     }
 
-    fn read_log(&self) -> Result<String, MapBuildProblem> {
-        read_log(&self.game_log).map_err(|e| match e.kind() {
-            std::io::ErrorKind::NotFound => problem(
-                "The game log was not found.",
-                "Start Euro Truck Simulator 2 once so that it writes its log, then try again.",
-            ),
-            std::io::ErrorKind::WouldBlock => {
-                problem("The game was writing its log.", "Try again in a moment.")
-            }
-            _ => problem(
-                format!("The game log could not be read ({e})."),
-                "Check that the log file can be opened, then try again.",
-            ),
-        })
-    }
-
-    /// The folders that hold one folder per profile: Documents, the Steam Cloud
-    /// copies, and any given by hand.
-    fn roots(&self, log: Option<&str>) -> Vec<PathBuf> {
+    fn roots(&self, game_dir: Option<&Path>) -> Vec<PathBuf> {
         let mut roots = vec![
-            self.user_dir().join("profiles"),
-            self.user_dir().join("steam_profiles"),
+            self.user_dir.join("profiles"),
+            self.user_dir.join("steam_profiles"),
         ];
         roots.extend(self.extra_roots.iter().cloned());
-        let game_dir = log.and_then(game_dir_in);
-        roots.extend(steam_cloud_roots(game_dir.as_deref()));
+        roots.extend(steam_cloud_roots(game_dir));
         roots
     }
 
-    /// The map to build for profile `id`: its mods from its own file, the game
-    /// from the log.
+    fn installation(game_dir: Option<&Path>) -> Result<InstalledGame, MapBuildProblem> {
+        let dir = game_dir.ok_or_else(|| {
+            problem(
+                "The Euro Truck Simulator 2 installation was not found.",
+                "Install the game through Steam or choose its installation folder in Settings.",
+            )
+        })?;
+        InstalledGame::open(dir).map_err(|reason| {
+            problem(
+                format!("The Euro Truck Simulator 2 installation could not be read ({reason})."),
+                "Verify the game files in Steam, or check the installation folder in Settings.",
+            )
+        })
+    }
+
+    /// The map to build for profile `id`, using the installed game files.
     pub fn plan(&self, id: &str) -> Result<ProfilePlan, MapBuildProblem> {
         let profile = Profile::from_id(id).ok_or_else(|| {
             problem(
@@ -134,146 +132,121 @@ impl ProfileBook {
                 "Choose a profile from the list, then build again.",
             )
         })?;
-        let text = self.read_log()?;
-        let found = find_profiles(&self.roots(Some(&text)))
+        let game_dir = self.game_dir();
+        let found = find_profiles(&self.roots(game_dir.as_deref()))
             .into_iter()
             .find(|f| f.profile.id == profile.id)
             .ok_or_else(|| {
                 problem(
                     format!("The profile {} was not found.", profile.name),
-                    "Check that the game stores its profiles in the Documents folder or in Steam Cloud, then try again.",
+                    "Check the ETS2 user folder in Settings or make sure your Steam Cloud profile was downloaded.",
                 )
             })?;
-        self.plan_in(&text, found).map(|(plan, _)| plan)
+        let (file, read) = read_profile(&found)?;
+        let game = Self::installation(game_dir.as_deref())?;
+        let active = self.plan_map(&game, &found.profile, &read)?;
+        Ok(ProfilePlan {
+            file: file.to_path_buf(),
+            profile: found.profile,
+            active,
+        })
     }
 
-    fn plan_in(
+    fn plan_map(
         &self,
-        text: &str,
-        found: FoundProfile,
-    ) -> Result<(ProfilePlan, ProfileFile), MapBuildProblem> {
-        let name = found.profile.name.clone();
-        let file = found.file.ok_or_else(|| {
+        game: &InstalledGame,
+        profile: &Profile,
+        read: &ProfileFile,
+    ) -> Result<ActiveMap, MapBuildProblem> {
+        game.plan(&self.user_dir, profile, read).map_err(|reason| {
+            let recovery = if reason.starts_with("the mod ") {
+                "Turn that mod off in the profile, or reinstall it, then try again."
+            } else {
+                "Open the profile in the game and save, then try again."
+            };
             problem(
-                format!("CabPilot cannot find the file of the profile {name}."),
-                "Open the profile once in the game so that it saves its files, then try again.",
+                format!(
+                    "The profile {} cannot be mapped: {}.",
+                    profile.name,
+                    reason.trim_end_matches('.')
+                ),
+                recovery,
             )
-        })?;
-        let read = read_profile_file(&file).map_err(|e| {
-            problem(
-                format!("The file of the profile {name} could not be read ({e})."),
-                "Open the profile in the game and save, then try again.",
-            )
-        })?;
-        let active =
-            active_map_for_profile(text, &self.game_log, None, &found.profile, &read).map_err(
-                |reason| {
-                    if reason.starts_with("the mod ") {
-                        problem(
-                            format!(
-                                "The profile {name} cannot be mapped: {}.",
-                                reason.trim_end_matches('.')
-                            ),
-                            "Turn that mod off in the profile, or reinstall it, then try again.",
-                        )
-                    } else {
-                        problem(
-                            format!("The game log does not show the game's files yet ({reason})."),
-                            "Start Euro Truck Simulator 2 once and wait for the main menu, then try again.",
-                        )
-                    }
-                },
-            )?;
-        Ok((
-            ProfilePlan {
-                profile: found.profile,
-                file,
-                active,
-            },
-            read,
-        ))
+        })
     }
 
     /// Every profile found on this PC, with its mods and the map built for it.
     /// Reads folders and small files; call it from a worker, not a UI thread.
     pub fn list(&self, published: &[PublishedMap]) -> Vec<ProfileStatus> {
-        let log = self.read_log();
-        let text = log.as_ref().ok();
-        let live_id = text
-            .and_then(|t| active_map(t, &self.game_log, None).ok())
-            .and_then(|a| a.profile)
-            .map(|p| p.id);
-        let mut found = find_profiles(&self.roots(text.map(String::as_str)));
-        // The profile the game has selected is listed even if its folder is not
-        // found (a Steam library in another place).
-        if let Some(id) = &live_id
-            && !found.iter().any(|f| &f.profile.id == id)
-            && let Some(profile) = Profile::from_id(id)
-        {
-            found.push(FoundProfile {
-                profile,
-                file: None,
-            });
-        }
-
-        let mut statuses: Vec<ProfileStatus> = found
+        let game_dir = self.game_dir();
+        let game = Self::installation(game_dir.as_deref());
+        let mut statuses: Vec<_> = find_profiles(&self.roots(game_dir.as_deref()))
             .into_iter()
             .map(|found| {
-                let profile = found.profile.clone();
-                let planned = match &log {
-                    Ok(text) => self.plan_in(text, found),
-                    Err(problem) => Err(problem.clone()),
-                };
-                let (mods, blocked, source_map_id) = match planned {
-                    Ok((plan, read)) => (
-                        Some(profile_mods(&read)),
-                        None,
-                        plan.active.source_id().ok(),
-                    ),
-                    Err(blocked) => (None, Some(blocked), None),
-                };
-                // A profile whose plan failed on its mods still shows them.
-                let mods = mods.or_else(|| {
-                    self.file_of(&profile.id)
-                        .and_then(|file| read_profile_file(&file).ok())
-                        .map(|read| profile_mods(&read))
+                let read = read_profile(&found);
+                let planned = read.as_ref().map_err(Clone::clone).and_then(|(_, file)| {
+                    self.plan_map(game.as_ref().map_err(Clone::clone)?, &found.profile, file)
                 });
-                let blocked = blocked.or_else(|| {
-                    source_map_id
-                        .is_none()
-                        .then(|| problem("The game's files changed.", "Try again in a moment."))
+                let source = planned.and_then(|active| {
+                    active.source_id().map_err(|why| {
+                        problem(
+                            format!("The game's files changed ({why})."),
+                            "Try again in a moment.",
+                        )
+                    })
                 });
-                let map = published
-                    .iter()
-                    .filter(|m| m.profile.id == profile.id)
-                    .max_by_key(|m| m.built_ms)
-                    .map(|m| ProfileMap {
-                        id: m.id.clone(),
-                        built_ms: m.built_ms,
-                        up_to_date: source_map_id.as_deref() == Some(m.source_map_id.as_str()),
-                    });
+                let mods = read.ok().map(|(_, file)| profile_mods(&file));
+                let source_map_id = source.as_ref().ok().cloned();
+                let map = latest_map(published, &found.profile.id, source_map_id.as_deref());
                 ProfileStatus {
-                    active: live_id.as_deref() == Some(profile.id.as_str()),
-                    id: profile.id,
-                    name: profile.name,
+                    active: false,
+                    id: found.profile.id,
+                    name: found.profile.name,
                     mods,
-                    blocked,
+                    blocked: source.err(),
                     source_map_id,
                     map,
                 }
             })
             .collect();
-        // The profile in the game now first, then those a map can be built for.
-        statuses.sort_by_key(|p| (!p.active, p.blocked.is_some(), p.name.to_lowercase()));
+        statuses.sort_by_key(|p| (p.blocked.is_some(), p.name.to_lowercase()));
         statuses
     }
+}
 
-    fn file_of(&self, id: &str) -> Option<PathBuf> {
-        find_profiles(&self.roots(None))
-            .into_iter()
-            .find(|f| f.profile.id == id)
-            .and_then(|f| f.file)
-    }
+pub(crate) fn latest_map(
+    published: &[PublishedMap],
+    profile_id: &str,
+    source: Option<&str>,
+) -> Option<ProfileMap> {
+    published
+        .iter()
+        .filter(|m| m.profile.id == profile_id)
+        .max_by_key(|m| m.built_ms)
+        .map(|m| ProfileMap {
+            id: m.id.clone(),
+            built_ms: m.built_ms,
+            up_to_date: source == Some(m.source_map_id.as_str()),
+        })
+}
+
+pub(crate) fn missing_file(name: &str) -> MapBuildProblem {
+    problem(
+        format!("CabPilot cannot find the file of the profile {name}."),
+        "Open the profile once in the game so that it saves its files, then try again.",
+    )
+}
+
+fn read_profile(found: &FoundProfile) -> Result<(&Path, ProfileFile), MapBuildProblem> {
+    let name = &found.profile.name;
+    let file = found.file.as_deref().ok_or_else(|| missing_file(name))?;
+    let read = read_profile_file(file).map_err(|e| {
+        problem(
+            format!("The file of the profile {name} could not be read ({e})."),
+            "Open the profile in the game and save, then try again.",
+        )
+    })?;
+    Ok((file, read))
 }
 
 fn profile_mods(file: &ProfileFile) -> ProfileMods {
@@ -312,26 +285,11 @@ fn cloud_roots_in(steam: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-/// The Steam Cloud profile folders of the default Steam install
-/// (`%ProgramFiles(x86)%\Steam`), for [`ProfileBook::new`]'s `extra_roots`.
-/// The Steam folder that holds the game's own library is found without this.
+/// Steam Cloud profile folders in the default Steam locations.
 pub fn default_cloud_roots() -> Vec<PathBuf> {
-    std::env::var_os("ProgramFiles(x86)")
-        .map(|dir| cloud_roots_in(&PathBuf::from(dir).join("Steam")))
-        .unwrap_or_default()
-}
-
-/// The library folders a `libraryfolders.vdf` lists: its `"path"` values, with
-/// the file's `\\` escapes undone. The Steam folder itself is one of them, and
-/// the only one that holds `userdata`.
-fn libraries_in_vdf(text: &str) -> Vec<PathBuf> {
-    text.lines()
-        .filter_map(|line| {
-            let rest = line.trim().strip_prefix("\"path\"")?;
-            let value = rest.trim().strip_prefix('"')?.strip_suffix('"')?;
-            let path = PathBuf::from(value.replace("\\\\", "\\"));
-            path.is_absolute().then_some(path)
-        })
+    crate::paths::default_steam_roots()
+        .iter()
+        .flat_map(|steam| cloud_roots_in(steam))
         .collect()
 }
 
@@ -340,42 +298,13 @@ fn libraries_in_vdf(text: &str) -> Vec<PathBuf> {
 /// itself, or, if the game is in another library, one that
 /// `libraryfolders.vdf` lists and that holds `userdata`.
 fn steam_cloud_roots(game_dir: Option<&Path>) -> Vec<PathBuf> {
-    let mut steam: Vec<PathBuf> = Vec::new();
-    for dir in game_dir.into_iter().flat_map(Path::ancestors) {
-        if dir.join("userdata").is_dir() {
-            steam.push(dir.to_path_buf());
-        }
-        if let Ok(text) = fs::read_to_string(dir.join("steamapps").join("libraryfolders.vdf")) {
-            steam.extend(libraries_in_vdf(&text));
-        }
-    }
-    let mut roots: Vec<PathBuf> = Vec::new();
-    for dir in steam {
-        for root in cloud_roots_in(&dir) {
-            if !roots.contains(&root) {
-                roots.push(root);
-            }
-        }
-    }
-    roots
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_steam_folder_is_found_from_the_library_list() {
-        let vdf = "\"libraryfolders\"\n{\n\t\"0\"\n\t{\n\t\t\"path\"\t\t\"C:\\\\Program Files (x86)\\\\Steam\"\n\t\t\"label\"\t\t\"\"\n\t}\n\t\"1\"\n\t{\n\t\t\"path\"\t\t\"E:\\\\SteamLibrary\"\n\t}\n}\n";
-        if cfg!(windows) {
-            assert_eq!(
-                libraries_in_vdf(vdf),
-                [
-                    PathBuf::from(r"C:\Program Files (x86)\Steam"),
-                    PathBuf::from(r"E:\SteamLibrary")
-                ]
-            );
-        }
-        assert!(libraries_in_vdf("\"path\" \"relative\"").is_empty());
-    }
+    game_dir
+        .and_then(Path::parent)
+        .and_then(Path::parent)
+        .filter(|dir| dir.file_name().is_some_and(|name| name == "steamapps"))
+        .and_then(Path::parent)
+        .into_iter()
+        .flat_map(crate::paths::steam_libraries)
+        .flat_map(|steam| cloud_roots_in(&steam))
+        .collect()
 }

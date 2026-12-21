@@ -1,16 +1,14 @@
 //! Building the map package for the player's installed game and mods, as a
 //! background job with states the desktop can show.
 //!
-//! The service never parses game archives itself. It runs the `map-build` tool
-//! as a child process, so archives that a mod author controls are read in a
-//! process that can be killed, and a crash there cannot take the server down.
+//! The service plans from installation and mod metadata. It runs the
+//! `map-build` tool as a child process to mount the archives and read map data.
 //!
 //! Distribution defaults, fixed here and not user settings:
 //!
 //! * the whole map, zoom 6 to 14 (the tool's own defaults: 14 to
 //!   19 MB for the base game or ProMods, so a full download is cheap);
-//! * built from the game log's last complete map load, which also names the
-//!   game folder, so no Steam detection is needed;
+//! * built from the installed game files and the selected profile;
 //! * written to a staging folder, checked, then moved into the folder the
 //!   server lists, package first and manifest second, so a half-published map
 //!   is never offered;
@@ -48,7 +46,7 @@ const POLL: Duration = Duration::from_millis(100);
 /// from the steps it announces (`map_progress`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum MapBuildPhase {
-    /// Reading the game log and starting the tool.
+    /// Resolving the installation and profile, and starting the tool.
     Starting,
     /// Mounting the game and mod archives and reading the map's sectors.
     Reading,
@@ -273,8 +271,10 @@ fn last_line(text: &str) -> Option<String> {
 /// What the builder needs to know, fixed when the service starts.
 #[derive(Clone, Debug)]
 pub struct MapBuildSettings {
-    /// The game's `game.log.txt`.
-    pub game_log: PathBuf,
+    /// The ETS2 user folder containing profiles and local mods.
+    pub user_dir: PathBuf,
+    /// An explicit game installation. `None` searches the Steam libraries.
+    pub game_dir: Option<PathBuf>,
     /// The folder the server lists maps from.
     pub maps_dir: PathBuf,
     /// Where a build is written and checked before it is published. Must not
@@ -337,7 +337,11 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 impl MapBuilder {
     pub fn new(settings: MapBuildSettings, process: Arc<dyn BuildProcess>) -> Self {
         Self {
-            profiles: ProfileBook::new(settings.game_log.clone(), settings.profile_roots.clone()),
+            profiles: ProfileBook::new(
+                settings.user_dir.clone(),
+                settings.game_dir.clone(),
+                settings.profile_roots.clone(),
+            ),
             profile_listing: Mutex::new(None),
             settings,
             process,
@@ -391,6 +395,28 @@ impl MapBuilder {
         }
         let profiles = self.profiles.list(&self.published());
         *listing = Some((std::time::Instant::now(), profiles.clone()));
+        profiles
+    }
+
+    pub(crate) fn profiles_with_active(&self, active: Option<&ProfileRef>) -> Vec<ProfileStatus> {
+        let mut profiles = self.profiles();
+        if let Some(active) = active {
+            let mut status = if let Some(index) = profiles.iter().position(|p| p.id == active.id) {
+                profiles.remove(index)
+            } else {
+                ProfileStatus {
+                    id: active.id.clone(),
+                    name: active.name.clone(),
+                    active: true,
+                    mods: None,
+                    blocked: Some(crate::profiles::missing_file(&active.name)),
+                    source_map_id: None,
+                    map: crate::profiles::latest_map(&self.published(), &active.id, None),
+                }
+            };
+            status.active = true;
+            profiles.insert(0, status);
+        }
         profiles
     }
 
@@ -536,13 +562,13 @@ struct Plan {
     profile_file: PathBuf,
 }
 
-/// The profile's own file says which mods, the game log says which game.
+/// The profile's own file supplies its mods; the installed files supply the game.
 fn plan(book: &ProfileBook, profile: &str) -> Result<Plan, MapBuildProblem> {
     let planned = book.plan(profile)?;
     let source_map_id = planned.active.source_id().map_err(|reason| {
         MapBuildProblem::new(
             format!("The game files changed ({reason})."),
-            "Build again; if it repeats, start the game once so its log matches the installed files.",
+            "Build again; if it repeats, verify the game files in Steam.",
         )
     })?;
     Ok(Plan {
@@ -599,8 +625,8 @@ fn job(
     let mut args: Vec<OsString> = [
         OsString::from("build"),
         plan.game_dir.clone().into(),
-        "--log".into(),
-        settings.game_log.clone().into(),
+        "--user-dir".into(),
+        settings.user_dir.clone().into(),
         "--out".into(),
         out.clone().into(),
         "--dir".into(),
@@ -635,7 +661,7 @@ fn job(
         )),
         ProcessEnd::Failed(reason) => Err(MapBuildProblem::new(
             format!("The map build failed: {reason}"),
-            "Check that the game and the mods are installed where the game log says, then build again.",
+            "Check the ETS2 installation and user folders in Settings and make sure the profile's mods are installed.",
         )),
         ProcessEnd::Finished if cancel.load(Ordering::Acquire) => Ok(None),
         ProcessEnd::Finished => {
@@ -662,7 +688,9 @@ fn publish(settings: &MapBuildSettings, plan: &Plan) -> Result<MapBuildSummary, 
         return Err(bad("the builder wrote no valid package"));
     };
     if entry.summary.source_map_id != plan.source_map_id {
-        return Err(bad("it was built from other files than the game log shows"));
+        return Err(bad(
+            "it was built from different files than the profile and installation plan",
+        ));
     }
     if entry.summary.profile.id != plan.profile.id {
         return Err(bad(

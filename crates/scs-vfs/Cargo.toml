@@ -15,7 +15,6 @@ aes = "0.9"
 cbc = "0.2"
 flate2 = "1"
 
-[dev-dependencies]
 zip = { version = "9.10.0", default-features = false, features = ["deflate-flate2"] }
 
 [lints]

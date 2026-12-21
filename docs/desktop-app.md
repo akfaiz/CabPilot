@@ -78,7 +78,7 @@ QR drawing: dark modules are painted as quads inside one canvas element, at leas
 
 The card follows the build state: idle, running (starting, reading, tiling, publishing), succeeded, failed, canceled.
 
-- Profile picker: a radio group with one button per game profile found on the PC. The default is the first profile listed (the profile selected in the game's last session is listed first). Disabled while a build runs.
+- Profile picker: a radio group with one button per game profile found on the PC. The default is the first profile listed (the verified live profile is listed first when available). Disabled while a build runs.
 - Profile detail line: "In the game now" when applicable, mod count, module, and whether the PC's map is up to date, out of date or missing. A blocked profile shows why and what to do, and its Build button is disabled.
 - Button: Build map, Build again, or Try again, for the chosen profile. Cancel replaces it while running.
 - Progress bar with percentage while running; its accessible name is the step and the percentage.
@@ -88,15 +88,15 @@ The card follows the build state: idle, running (starting, reading, tiling, publ
 
 ### Settings
 
-Theme choices (System, Light, Dark; default System). Choose a game log if ETS2 uses a custom user folder, or reset to Windows Documents. Quit and reopen CabPilot to apply a log change. Language row only when more than one language exists (today only English). About card with the version from `CARGO_PKG_VERSION`.
+Theme choices (System, Light, Dark; default System). ETS2 folder choices: the installation folder defaults to Steam library discovery; the user folder containing profiles and mods defaults to Windows Documents. Choose either folder directly for a custom location. Quit and reopen CabPilot to apply a folder change. Language row only when more than one language exists (today only English). About card with the version from `CARGO_PKG_VERSION`.
 
 ## 5. Plugin card
 
-The Overview step uses the installer in `companion-service` (rules and safety: [security.md](security.md), section 8). In short: it finds the game folder from the game's log and Steam libraries, refuses while the game runs, copies atomically with SHA-256 checks and rolls back on failure. A failure message names the folder when Windows denies access. The state is cached for 3 s. The plugin comes from the DLL beside the running executable. Euro Truck Simulator 2 only.
+The Overview step uses the installer in `companion-service` (rules and safety: [security.md](security.md), section 8). It uses the configured game installation or finds it through Steam libraries, refuses while the game runs, copies atomically with SHA-256 checks and rolls back on failure. A failure message names the folder when Windows denies access. The state is cached for 3 s. The plugin comes from the DLL beside the running executable. Euro Truck Simulator 2 only.
 
 ## 6. Settings file, wording and theme
 
-`desktop-settings.txt` in the data folder has `theme=system|light|dark`, `language=en`, and an optional `game_log=<absolute path>`. A missing file gives defaults, unknown lines are ignored, and a save writes a temporary file and renames it, so a crash cannot leave a half-written file.
+`desktop-settings.txt` in the data folder has `theme=system|light|dark`, `language=en`, and optional `game_dir=<absolute path>` and `game_user_dir=<absolute path>` values. An older `game_log` setting is migrated to its parent folder. A missing file gives defaults, unknown lines are ignored, and a save writes a temporary file and renames it, so a crash cannot leave a half-written file.
 
 Wording catalogue: `apps/desktop/src/i18n/en.rs` (struct `Catalog` in `i18n/mod.rs`; screens read it through `i18n::t(cx)`). Entries are plain strings or small functions for text with numbers or names. Tests fail on empty text. To add a language: add a catalogue file and a `Language` variant. Not in the catalogue: messages produced by `companion-service` (server problems, plugin installer, map build errors).
 
@@ -108,7 +108,7 @@ The build runs as a child process of the same executable (`cabpilot --map-build 
 
 | Aspect | Behaviour |
 |---|---|
-| Launch | arguments: game folder, game log, staging output path, map directory and module, profile id, profile file |
+| Launch | arguments: game installation and user folders, staging output path, map directory and module, profile id, profile file |
 | Window | none (`CREATE_NO_WINDOW`) |
 | Priority | below normal, so the game and the rest of the PC stay smooth |
 | Output | standard output is read line by line for progress; standard error is capped at 16 KiB |

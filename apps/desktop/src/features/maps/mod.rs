@@ -257,7 +257,7 @@ impl Maps {
                         .text_color(cx.theme().muted_foreground)
                         .gap_1()
                         .child(div().child(t.profiles_none))
-                        .child(div().child(t.game_log_help)),
+                        .child(div().child(t.game_user_dir_help)),
                 )
             })
             .when_some(self.map_error.clone(), |card, error| {

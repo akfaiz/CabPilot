@@ -207,14 +207,14 @@ The desktop app ships `cabpilot_telemetry.dll` beside its own executable (`scrip
 
 | State | Meaning |
 |---|---|
-| Unknown | Not looked at yet, or the game log location is unknown |
+| Unknown | Not looked at yet |
 | Bundle missing | The DLL beside the app is missing (reinstall CabPilot) |
 | Game not found | No ETS2 folder found |
 | Not installed | The game's `plugins` folder has no CabPilot plugin |
 | Outdated | A file with the plugin's name exists but its SHA-256 differs from the shipped one (an older build or a damaged file) |
 | Current | Same SHA-256 as the shipped plugin |
 
-**Finding the game** (no registry access): the game folder from the last run in `game.log.txt` (the `[sys] Command line:` entry, else the `loading 'cabpilot_telemetry'` path), newest entry first; then the Steam folders under `%ProgramFiles(x86)%` and `%ProgramFiles%` and every library listed in `libraryfolders.vdf`. A folder counts only if it has `bin/win_x64` and `base.scs`. The log is read from `Documents\Euro Truck Simulator 2\game.log.txt` unless configured otherwise. Target: `<game>/bin/win_x64/plugins/cabpilot_telemetry.dll`. ETS2 only.
+**Finding the game** (no registry access): the folder chosen in Settings, or the Steam folders under `%ProgramFiles(x86)%` and `%ProgramFiles%` and every library listed in `libraryfolders.vdf`. A folder counts only if it contains `bin/win_x64/eurotrucks2.exe` and `base.scs`. Target: `<game>/bin/win_x64/plugins/cabpilot_telemetry.dll`. ETS2 only.
 
 **Install or update** (the same action repairs an outdated or damaged file):
 
@@ -227,7 +227,7 @@ Plugin files are capped at 16 MiB when hashed and must be regular files (symlink
 
 **What it never touches**: any other file in the `plugins` folder (other vendors' telemetry plugins coexist, since the game calls all plugins), the game archives, saves, the mod load order, the registry. There is no uninstall button; removing the plugin means deleting the file by hand. ASSUMPTION: the game may ask the user to confirm a plugin the first time it loads; this has not been observed or documented here.
 
-Tests: the states, an install that is re-checked and leaves no backup, refusal while the game runs or the bundle is missing, rollback after a failed swap, a file held open with no sharing, game folder discovery from the log (spaces and quotes), Steam libraries, and the Overview card in a headless window. The install button itself has not been tried on a real game folder.
+Tests: the states, an install that is re-checked and leaves no backup, refusal while the game runs or the bundle is missing, rollback after a failed swap, a file held open with no sharing, discovery through Steam libraries without a game log, and the Overview card in a headless window. The install button itself has not been tried on a real game folder.
 
 ## 10. Recordings and replay (`tools/telemetry-replay`)
 

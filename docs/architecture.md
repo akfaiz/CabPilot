@@ -18,7 +18,7 @@ The desktop has no driving UI: no instruments and no live map. Its Maps page can
 |---|---|
 | Local-first, no cloud | No account, no cloud service, no Internet requirement. The server binds private IPv4 addresses only and never opens a router port (no UPnP). Style, glyphs and tiles of the map ship in the APK or the package; nothing is fetched from the network. |
 | Official SDK only | The plugin uses the SCS Telemetry SDK entry points and nothing else. No memory scanning, no injection, no game-state writes. |
-| Never modify game files | The only thing CabPilot ever writes into the game folder is its own plugin file, and only when the administrator presses the install button ([telemetry.md](telemetry.md), section 9). Map building only reads game archives, the game log and `profile.sii`. Saves and mod load order are never touched. |
+| Never modify game files | The only thing CabPilot writes into the installation is its own plugin file, when the administrator presses the install button ([telemetry.md](telemetry.md)). Map building reads the installation and profile files; live map verification reads the game log. Saves and mod load order are never touched. |
 | Untrusted input | Game and mod archives and map sectors are parsed with hard limits and bounds checks, in a child process (section 4), never in the server. |
 | Own data stays local | Map packages are built on the user's PC from the user's own game files. Game archives, mod content, extracted maps, textures and recordings are never committed (`.gitignore`: `*.scs`, `*.mbd`, `*.cabrec`, `/local/`). |
 | Telemetry never blocks the game | The plugin does no I/O, takes no cross-process lock and allocates nothing in the per-frame path ([telemetry.md](telemetry.md)). |
@@ -49,7 +49,6 @@ flowchart LR
     Log[game.log.txt] --> Identity
     Server <-->|"LAN, pinned TLS"| Android[Android app]
     Archives[game and mod archives] --> Builder["cabpilot.exe --map-build (child process)"]
-    Log --> Builder
     Profile[profile.sii] --> Builder
     Builder --> Pkg[(".pmtiles + manifest + .cabroute")]
     Pkg --> Server
@@ -72,7 +71,7 @@ Map path, in order: the service starts the same executable with `--map-build`. T
 |---|---|---|
 | Game (ETS2) | The plugin, on the game's thread | Short callbacks only. No database, no network, no archive work. No panic may cross the FFI boundary. |
 | Desktop (`cabpilot.exe`) | GPUI UI thread, the service's Tokio runtime, the telemetry source thread, tray and single-instance guard | A per-user process, not an elevated service. A second launch signals the first and exits. Closing the window destroys it and keeps the process in the tray; if no tray icon can be created, closing the last window quits. |
-| Map build (child) | The same `cabpilot.exe`, started with `--map-build` plus the tool's arguments | `main` checks the flag first, before the single-instance guard, the service or any window. Separate process so untrusted archives are parsed outside the server, a crash or runaway parse can be killed, and on Windows it runs with no console window at below-normal priority. |
+| Map build (child) | The same `cabpilot.exe`, started with `--map-build` plus the tool's arguments | `main` checks the flag first, before the single-instance guard, the service or any window. The child mounts archives and parses the map payload outside the server; on Windows it runs with no console window at below-normal priority. |
 | Android app | Client of the LAN API | Stores verified map packages locally and draws the live overlay. Has no access to the PC's game folders. |
 
 Telemetry keeps working when a map build fails or is cancelled; a build is a separate process and cannot stall the server.
