@@ -2,7 +2,7 @@
 //! that are loaded. Building it needs no window, so it is tested as plain data;
 //! painting it is a loop over the result.
 //!
-//! The order is the tablet's style: ground, coast, prefab areas, buildings,
+//! The order is the tablet's style: ground, land, coast, prefab areas, buildings,
 //! routes, roads (the ones the game hides, then casings, then the roads, the
 //! secret ones dashed), then names. Every layer is drawn for all tiles before the
 //! next one begins, so a tile's ground never covers a neighbour's roads.
@@ -129,12 +129,24 @@ pub fn build(
         .collect();
     let mut frame = Frame::default();
 
-    let opacity = style::contour_opacity(zoom);
+    let opacity = style.contour_opacity(zoom);
     if opacity > 0.0 {
         for (meters, path) in fill_passes(&placed, size, |t| &t.contours) {
             frame.items.push(DrawItem {
                 path,
                 color: color(style.contour_color(meters), opacity),
+            });
+        }
+    }
+    // The land, flat, over the bands: from zoom 10 the sea is the background and
+    // the land is the pieces of the same layer (a package of an older revision
+    // has none above zoom 10, and so shows only sea there).
+    let land = style::MapStyle::land_opacity(zoom);
+    if land > 0.0 {
+        for (_, path) in fill_passes(&placed, size, |t| &t.contours) {
+            frame.items.push(DrawItem {
+                path,
+                color: color(style.land, land),
             });
         }
     }

@@ -129,7 +129,7 @@ Controls: drag to pan; mouse wheel zoom (a 40 px notch, 240 px per zoom level); 
 
 Parameters: tiles are 512 px; cache of 160 tiles with least-recently-used eviction; over-scroll 25%; fit uses 90% of the panel; zoom range is the package's minus 1 to plus 2; while a tile loads the nearest parent tile (up to 3 levels up) is drawn; at most 400 labels.
 
-Draws, in order: ground and contours, coast, prefab areas (light, dark, green, other), building footprints, routes (ferry and train lines), roads (casings, roads; secret roads dashed; a package of an earlier revision also holds faint hidden roads, drawn first), names (countries, then cities, with a halo, collisions resolved in favour of the more important name).
+Draws, in order: the sea (the style's background color), elevation bands (faded out from zoom 6 to 11), the flat land (faded in from zoom 10 to 11, from the same `contours` layer), coast, prefab areas (light, dark, green, other), building footprints, routes (ferry and train lines), roads (casings, roads; secret roads dashed; a package of an earlier revision also holds faint hidden roads, drawn first), names (countries, then cities, with a halo, collisions resolved in favour of the more important name).
 
 The preview omits points of interest, company logos, 3D buildings, live truck position, navigation routes and the APK's glyph fonts. It does draw ferry and train lines stored in the package.
 

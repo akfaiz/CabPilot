@@ -11,7 +11,10 @@ use super::scene::{AreaKind, RoadKind};
 /// One look of the map, as 0xRRGGBB.
 #[derive(Debug)]
 pub struct MapStyle {
+    /// The sea: the style's background.
     pub background: u32,
+    /// The land from zoom 10, over the elevation bands, which fade out.
+    pub land: u32,
     pub coast: u32,
     prefab: [u32; 4],
     pub building: u32,
@@ -23,6 +26,8 @@ pub struct MapStyle {
     pub road_far: u32,
     /// The ground by height: (meters, color).
     contours: [(f32, u32); 7],
+    /// How opaque the bands are at zoom 6, 9 and 11 (the style's stops).
+    contour_opacity: [f32; 3],
     pub place_text: u32,
     pub country_text: u32,
     /// Around the words, so they read over roads.
@@ -30,7 +35,8 @@ pub struct MapStyle {
 }
 
 pub const LIGHT: MapStyle = MapStyle {
-    background: 0xe8edf0,
+    background: 0xc9dfee,
+    land: 0xe9efe1,
     coast: 0x7f9fb6,
     prefab: [0xdbe6ee, 0xcddce7, 0xd2e6dd, 0xe0eaf1],
     building: 0xd3dfe8,
@@ -40,21 +46,23 @@ pub const LIGHT: MapStyle = MapStyle {
     road: 0xffffff,
     road_far: 0x7f97a8,
     contours: [
-        (-75.0, 0x5fb36a),
-        (0.0, 0x77c571),
-        (40.0, 0xafd35f),
-        (80.0, 0xece75b),
-        (120.0, 0xd2b446),
-        (160.0, 0xbf9c4a),
-        (220.0, 0xac792d),
+        (-75.0, 0xb9dcc4),
+        (0.0, 0xc6e3c3),
+        (40.0, 0xdbebbf),
+        (80.0, 0xeeeec0),
+        (120.0, 0xe6dcb4),
+        (160.0, 0xdccbab),
+        (220.0, 0xcfb79a),
     ],
+    contour_opacity: [0.85, 0.7, 0.0],
     place_text: 0x1b2a37,
-    country_text: 0x5f7a8e,
+    country_text: 0x4d6a80,
     halo: 0xe8edf0,
 };
 
 pub const DARK: MapStyle = MapStyle {
-    background: 0x0d1c2a,
+    background: 0x0a1621,
+    land: 0x192d29,
     coast: 0x4d7088,
     prefab: [0x14293c, 0x0f2233, 0x10302c, 0x122638],
     building: 0x1b3248,
@@ -72,6 +80,7 @@ pub const DARK: MapStyle = MapStyle {
         (160.0, 0x5c4429),
         (220.0, 0x5a3d26),
     ],
+    contour_opacity: [0.8, 0.65, 0.0],
     place_text: 0xe6edf3,
     country_text: 0x7e9db5,
     halo: 0x0d1c2a,
@@ -91,6 +100,24 @@ impl MapStyle {
             AreaKind::Green => self.prefab[2],
             AreaKind::Other => self.prefab[3],
         }
+    }
+
+    /// How opaque the elevation bands are: they fade out toward zoom 11, where
+    /// the flat land takes over.
+    #[must_use]
+    pub fn contour_opacity(&self, zoom: f32) -> f32 {
+        let [near, mid, far] = self.contour_opacity;
+        if zoom >= 11.0 {
+            0.0
+        } else {
+            interpolate(&[(6.0, near), (9.0, mid), (11.0, far)], zoom, 1.0)
+        }
+    }
+
+    /// How opaque the flat land is: it fades in between zoom 10 and 11.
+    #[must_use]
+    pub fn land_opacity(zoom: f32) -> f32 {
+        interpolate(&[(10.0, 0.0), (11.0, 1.0)], zoom, 1.0)
     }
 
     /// The color of ground at `meters` above the sea, between the style's stops.
@@ -236,16 +263,6 @@ pub fn route_width(zoom: f32) -> f32 {
     interpolate(&[(6.0, 0.8), (12.0, 1.6), (16.0, 3.0)], zoom, 1.0)
 }
 
-/// How opaque the elevation bands are: they fade out as roads take over.
-#[must_use]
-pub fn contour_opacity(zoom: f32) -> f32 {
-    if zoom >= 11.0 {
-        0.0
-    } else {
-        interpolate(&[(6.0, 0.7), (9.0, 0.55), (11.0, 0.0)], zoom, 1.0)
-    }
-}
-
 /// The text size of a city of `rank` (1 largest).
 #[must_use]
 pub fn place_text_size(rank: u8, zoom: f32) -> f32 {
@@ -299,16 +316,29 @@ mod tests {
 
     #[test]
     fn the_bands_fade_out_and_the_ground_changes_color_with_height() {
-        assert!((contour_opacity(6.0) - 0.7).abs() < 1e-6);
-        assert_eq!(contour_opacity(11.0), 0.0);
-        assert_eq!(contour_opacity(14.0), 0.0);
+        assert!((LIGHT.contour_opacity(6.0) - 0.85).abs() < 1e-6);
+        assert!((DARK.contour_opacity(6.0) - 0.8).abs() < 1e-6);
+        assert!((LIGHT.contour_opacity(9.0) - 0.7).abs() < 1e-6);
+        assert_eq!(LIGHT.contour_opacity(11.0), 0.0);
+        assert_eq!(DARK.contour_opacity(14.0), 0.0);
         let style = &LIGHT;
-        assert_eq!(style.contour_color(-500), 0x5fb36a);
-        assert_eq!(style.contour_color(0), 0x77c571);
-        assert_eq!(style.contour_color(900), 0xac792d);
+        assert_eq!(style.contour_color(-500), 0xb9dcc4);
+        assert_eq!(style.contour_color(0), 0xc6e3c3);
+        assert_eq!(style.contour_color(900), 0xcfb79a);
         let between = style.contour_color(20);
-        assert_ne!(between, 0x77c571);
-        assert_ne!(between, 0xafd35f);
+        assert_ne!(between, 0xc6e3c3);
+        assert_ne!(between, 0xdbebbf);
+    }
+
+    #[test]
+    fn the_flat_land_fades_in_as_the_bands_fade_out_and_differs_from_the_sea() {
+        assert_eq!(MapStyle::land_opacity(9.0), 0.0);
+        assert_eq!(MapStyle::land_opacity(10.0), 0.0);
+        assert!((MapStyle::land_opacity(10.5) - 0.5).abs() < 1e-6);
+        assert_eq!(MapStyle::land_opacity(12.0), 1.0);
+        for style in [&LIGHT, &DARK] {
+            assert_ne!(style.land, style.background);
+        }
     }
 
     #[test]
