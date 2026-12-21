@@ -21,9 +21,9 @@ Windows is the only supported platform. The non-Windows single-instance stub alw
 5. Start the service. If it fails (damaged identity or device file, no private network, port in use), the app still opens with a placeholder service and the Overview and Devices pages say why and what to do. The service reports the reason as a value (`ServerProblem`); the words are the desktop catalogue's.
 6. Start GPUI with an explicit quit mode, then language, theme, tray and the main window.
 7. The window is 780 x 560, centred, minimum 640 x 480, titled from the catalogue (`app_name`).
-8. A 100 ms shell loop drains: second-launch activations, tray commands (Open, Quit), the sidebar's Quit request, and a pending pairing approval (which opens the window).
+8. A 100 ms shell loop handles second-launch activations, tray commands (Open, Quit), confirmed quit requests, and pending pairing approvals (which open the window).
 
-Quit: drop the tray icon, release the instance guard, call `shutdown()` on the service (closes streams, withdraws the mDNS announcement), then quit GPUI. Closing the window only destroys it (freeing the GPU surface); the tray keeps the app and the server running. If the tray icon could not be created, closing the last window quits the app (an error line is printed to standard error).
+**Quit** in the sidebar and the Windows close button open the same confirmation. **Keep in tray** closes the window and frees its GPU surface while the service keeps running. **Quit CabPilot** removes the tray icon, releases the instance guard, calls `shutdown()` on the service (closing streams and withdrawing the mDNS announcement), and quits GPUI. **Cancel** or Escape keeps the window open. If the tray icon could not be created, only Cancel and Quit CabPilot are offered.
 
 Data folder contents: `identity/`, `devices.json`, `maps/`, `maps-build/` (staging), `desktop-settings.txt`.
 

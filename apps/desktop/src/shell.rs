@@ -11,7 +11,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use companion_service::{AdminApi, DeviceEntry};
-use gpui_kit::component::button::ButtonVariant;
+use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
+use gpui_kit::component::dialog::{DialogClose, DialogFooter};
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{ActiveTheme as _, WindowExt as _, h_flex};
 use gpui_kit::prelude::*;
@@ -53,6 +54,8 @@ pub struct Shell {
     maps: Entity<Maps>,
     settings: Entity<SettingsPage>,
     add_device: Option<Entity<AddDevice>>,
+    tray_available: bool,
+    exit_confirmation_open: bool,
     last_redraw: Instant,
     /// Owns the polling loop; dropping the shell cancels it.
     _poll: Task<()>,
@@ -68,11 +71,23 @@ impl std::fmt::Debug for Shell {
 }
 
 impl Shell {
-    pub fn new(api: Arc<dyn AdminApi>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        api: Arc<dyn AdminApi>,
+        tray_available: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let model = cx.new(|_| ServiceModel::new(api));
         let overview = cx.new(|cx| Overview::new(model.clone(), cx));
         let maps = cx.new(|cx| Maps::new(model.clone(), cx));
         let settings = cx.new(|cx| SettingsPage::new(window, cx));
+        let shell = cx.entity().downgrade();
+        window.on_window_should_close(cx, move |window, cx| {
+            shell
+                .update(cx, |shell, cx| shell.confirm_exit(window, cx))
+                .is_err()
+        });
+
         let subscriptions = [
             cx.observe(&model, |shell, _, cx| {
                 shell.last_redraw = Instant::now();
@@ -106,6 +121,8 @@ impl Shell {
             maps,
             settings,
             add_device: None,
+            tray_available,
+            exit_confirmation_open: false,
             last_redraw: Instant::now(),
             _poll: poll,
             _subscriptions: subscriptions,
@@ -139,6 +156,55 @@ impl Shell {
         self.add_device.is_some()
     }
 
+    pub(crate) fn confirm_exit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.exit_confirmation_open {
+            return;
+        }
+        self.exit_confirmation_open = true;
+        let shell = cx.entity().downgrade();
+        let tray_available = self.tray_available;
+        window.open_alert_dialog(cx, move |dialog, _, cx| {
+            let t = i18n::current(cx);
+            let shell = shell.clone();
+            let description = if tray_available {
+                tr!(t, "exit_description")
+            } else {
+                tr!(t, "exit_description_no_tray")
+            };
+            let cancel = tr!(t, "cancel");
+            dialog
+                .centered()
+                .width(px(480.))
+                .title(tr!(t, "exit_title"))
+                .description(description)
+                .footer(
+                    DialogFooter::new()
+                        .child(
+                            DialogClose::new().trigger(|button| {
+                                button.accessibility_label(&cancel).label(cancel)
+                            }),
+                        )
+                        .when(tray_available, |footer| {
+                            footer.child(
+                                Button::new("exit-keep-in-tray")
+                                    .primary()
+                                    .label(tr!(t, "exit_keep_in_tray"))
+                                    .on_click(|_, window, _| window.remove_window()),
+                            )
+                        })
+                        .child(
+                            Button::new("exit-quit")
+                                .danger()
+                                .label(tr!(t, "exit_quit"))
+                                .on_click(|_, _, _| crate::platform::request_quit()),
+                        ),
+                )
+                .on_close(move |_, _, cx| {
+                    let _ = shell.update(cx, |shell, _| shell.exit_confirmation_open = false);
+                })
+        });
+    }
+
     /// Read the service's status and show what changed. Called by the poll loop.
     pub fn refresh(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.model.update(cx, ServiceModel::refresh);
@@ -161,7 +227,10 @@ impl Shell {
 
     /// A device that holds a valid code is waiting. Answering must always be possible.
     fn surface_pending_approval(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.add_device.is_none() && self.model.read(cx).status().approval.is_some() {
+        if !self.exit_confirmation_open
+            && self.add_device.is_none()
+            && self.model.read(cx).status().approval.is_some()
+        {
             self.open_add_device(false, window, cx);
         }
     }

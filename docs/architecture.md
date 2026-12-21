@@ -71,7 +71,7 @@ Map path, in order: the service starts the same executable with `--map-build`. W
 | Process | Runs | Rules |
 |---|---|---|
 | Game (ETS2) | The plugin, on the game's thread | Short callbacks only. No database, no network, no archive work. No panic may cross the FFI boundary. |
-| Desktop (`cabpilot.exe`) | GPUI UI thread, the service's Tokio runtime, the telemetry source thread, tray and single-instance guard | A per-user process, not an elevated service. A second launch signals the first and exits. Closing the window destroys it and keeps the process in the tray; if no tray icon can be created, closing the last window quits. |
+| Desktop (`cabpilot.exe`) | GPUI UI thread, the service's Tokio runtime, the telemetry source thread, tray and single-instance guard | A per-user process, not an elevated service. A second launch signals the first and exits. A close request lets the user keep the process in the tray or quit it; the tray option is available only when the tray icon was created. |
 | Map build (child) | The same `cabpilot.exe`, started with `--map-build` plus the tool's arguments (`profiles` or `build`) | `main` checks the flag first, before the single-instance guard, the service or any window. The child opens profiles and archives and parses them outside the desktop process; on Windows it runs with no console window at below-normal priority. It tells the service what it finds and how far it is in messages on standard output (`cabpilot-protocol`, `builder.rs`). |
 | Android app | Client of the LAN API | Stores verified map packages locally and draws the live overlay. Has no access to the PC's game folders. |
 

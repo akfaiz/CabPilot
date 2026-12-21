@@ -3,10 +3,9 @@
 //! Composition root of the CabPilot desktop manager.
 //!
 //! Owns the GPUI application, the single-instance guard, the tray icon and the
-//! main window lifecycle. Closing the window does not stop the app while the
-//! tray is available: the window is destroyed (freeing its GPU resources while
-//! a game is running) and "Open CabPilot" creates it again. If the tray cannot
-//! be created, closing the last window quits, so no invisible process remains.
+//! main window lifecycle. The exit dialog can quit the app or close the window
+//! while keeping the service in the tray. Closing the window frees its GPU
+//! resources while a game is running, and "Open CabPilot" creates it again.
 //!
 //! It also starts the companion service (the LAN server for paired devices).
 //! The service keeps running while the window is closed to the tray. When a
@@ -64,9 +63,7 @@ fn run_app() {
 
     gpui_kit::application()
         .with_assets(gpui_kit::assets::Assets)
-        // GPUI quits when the last window closes on Windows by default. The
-        // shell decides instead: tray "Quit", or last window closed when no
-        // tray exists.
+        // Keeping CabPilot in the tray must not quit GPUI with the last window.
         .with_quit_mode(QuitMode::Explicit)
         .run(move |cx| {
             gpui_kit::init(cx);
@@ -82,17 +79,17 @@ fn run_app() {
             let tray = match Tray::new(settings.language, api.game_connection()) {
                 Ok(tray) => Some(tray),
                 Err(error) => {
-                    eprintln!("cabpilot: tray unavailable ({error}); closing the window will quit");
+                    eprintln!("cabpilot: tray unavailable ({error})");
                     None
                 }
             };
             let tray_available = tray.is_some();
 
-            show_main_window(cx, &api);
+            show_main_window(cx, &api, tray_available);
 
             cx.on_window_closed(move |cx, _window_id| {
                 if !tray_available && cx.windows().is_empty() {
-                    cx.quit();
+                    cabpilot_desktop::platform::request_quit();
                 }
             })
             .detach();
@@ -106,8 +103,7 @@ fn run_app() {
                     let mut open = instance
                         .as_ref()
                         .is_some_and(|instance| instance.take_activations() > 0);
-                    let mut quit = false;
-                    quit |= take_quit_request();
+                    let mut quit = take_quit_request();
                     if let Some(tray) = &mut tray {
                         let language = cx.read_global(|language: &i18n::Language, _| *language);
                         tray.update(language, api.game_connection());
@@ -138,7 +134,7 @@ fn run_app() {
                     }
                     if open {
                         let api = Arc::clone(&api);
-                        cx.update(move |cx| show_main_window(cx, &api));
+                        cx.update(move |cx| show_main_window(cx, &api, tray_available));
                     }
                 }
             })
@@ -194,7 +190,7 @@ fn start_service(
 }
 
 /// Focus the main window if it exists, otherwise create it.
-fn show_main_window(cx: &mut App, api: &Arc<dyn AdminApi>) {
+fn show_main_window(cx: &mut App, api: &Arc<dyn AdminApi>, tray_available: bool) {
     if let Some(handle) = cx.windows().first().copied() {
         let _ = handle.update(cx, |_, window, _| window.activate_window());
         return;
@@ -221,7 +217,7 @@ fn show_main_window(cx: &mut App, api: &Arc<dyn AdminApi>) {
         let preference = settings::current(cx).theme;
         theme::set(preference, Some(window), cx);
         title_bar::follow(window, theme::is_dark(cx));
-        cx.new(|cx| Shell::new(api, window, cx))
+        cx.new(|cx| Shell::new(api, tray_available, window, cx))
     })
     .detach_and_log_err(cx);
 }

@@ -115,5 +115,5 @@ fn quit(t: Language, cx: &mut Context<Shell>) -> Button {
         .h(px(36.0))
         .rounded(px(CONTROL_RADIUS))
         .child(row(icons::quit(), tr!(t, "nav_quit"), FontWeight::NORMAL))
-        .on_click(cx.listener(|_, _, _, _| crate::platform::request_quit()))
+        .on_click(cx.listener(|shell, _, window, cx| shell.confirm_exit(window, cx)))
 }

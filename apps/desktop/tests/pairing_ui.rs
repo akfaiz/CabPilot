@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use cabpilot_desktop::i18n::Language;
+use cabpilot_desktop::platform::take_quit_request;
 use cabpilot_desktop::settings::{self, ThemePreference};
 use cabpilot_desktop::shell::{Page, Shell};
 use companion_service::{
@@ -16,8 +17,8 @@ use companion_service::{
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
-    AnyWindowHandle, AppContext, Bounds, Entity, TestAppContext, WindowBounds, WindowOptions, px,
-    size,
+    AnyWindowHandle, AppContext, Bounds, Entity, TestAppContext, VisualTestContext, WindowBounds,
+    WindowOptions, px, size,
 };
 
 const PC: Ipv4Addr = Ipv4Addr::new(192, 168, 1, 5);
@@ -136,13 +137,14 @@ fn prompt(id: u64, name: &str) -> ApprovalPrompt {
 }
 
 async fn open_shell(cx: &mut TestAppContext, api: Arc<Fake>) -> (AnyWindowHandle, Entity<Shell>) {
-    open_shell_of_height(cx, api, 560.).await
+    open_shell_with_options(cx, api, 560., true).await
 }
 
-async fn open_shell_of_height(
+async fn open_shell_with_options(
     cx: &mut TestAppContext,
     api: Arc<Fake>,
     height: f32,
+    tray_available: bool,
 ) -> (AnyWindowHandle, Entity<Shell>) {
     cx.update(gpui_kit::init);
     cx.update(|cx| {
@@ -155,7 +157,7 @@ async fn open_shell_of_height(
                 ..Default::default()
             },
             cx,
-            move |window, cx| cx.new(|cx| Shell::new(api, window, cx)),
+            move |window, cx| cx.new(|cx| Shell::new(api, tray_available, window, cx)),
         )
     })
     .await
@@ -589,7 +591,7 @@ async fn a_failed_revoke_is_reported_not_swallowed(cx: &mut TestAppContext) {
 async fn the_setup_steps_lead_to_the_maps_page_and_the_pairing_dialog(cx: &mut TestAppContext) {
     let api = Fake::new(running());
     // Tall enough for every setup step: the page scrolls in a small window.
-    let (handle, shell) = open_shell_of_height(cx, api.clone(), 900.).await;
+    let (handle, shell) = open_shell_with_options(cx, api.clone(), 900., true).await;
 
     click(cx, handle, "open-maps");
     assert_eq!(cx.update(|cx| shell.read(cx).page()), Page::Maps);
@@ -647,4 +649,49 @@ async fn the_language_dropdown_updates_the_desktop_interface(cx: &mut TestAppCon
         );
     })
     .unwrap();
+}
+
+#[gpui_kit::test]
+async fn the_sidebar_and_window_close_share_the_exit_confirmation(cx: &mut TestAppContext) {
+    let (handle, _) = open_shell(cx, Fake::new(running())).await;
+    click(cx, handle, "nav-quit");
+    assert!(visible(cx, handle, "exit-keep-in-tray"));
+    press(cx, handle, "escape");
+    assert!(!dialog_open(cx, handle));
+
+    let mut window = VisualTestContext::from_window(handle, cx);
+    assert!(!window.simulate_close());
+    assert!(!window.simulate_close());
+    assert!(visible(cx, handle, "exit-quit"));
+    press(cx, handle, "escape");
+    assert!(
+        !dialog_open(cx, handle),
+        "repeated close requests open only one dialog"
+    );
+
+    assert!(!window.simulate_close());
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("exit-keep-in-tray", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    assert!(cx.update(|cx| cx.windows().is_empty()));
+}
+
+#[gpui_kit::test]
+async fn without_a_tray_the_exit_dialog_can_cancel_or_request_quit(cx: &mut TestAppContext) {
+    let (handle, _) = open_shell_with_options(cx, Fake::new(running()), 480., false).await;
+    click(cx, handle, "nav-quit");
+    assert!(!visible(cx, handle, "exit-keep-in-tray"));
+    assert!(visible(cx, handle, "exit-quit"));
+    assert!(!take_quit_request());
+
+    click(cx, handle, "close");
+    assert!(!dialog_open(cx, handle));
+    assert!(!take_quit_request());
+
+    click(cx, handle, "nav-quit");
+    click(cx, handle, "exit-quit");
+    assert!(take_quit_request());
 }

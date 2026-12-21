@@ -54,8 +54,7 @@ pub fn default_game_user_dir() -> Option<PathBuf> {
 
 static QUIT_REQUESTED: AtomicBool = AtomicBool::new(false);
 
-/// The sidebar's Quit button asks the composition root to quit, which stops the service and removes the tray
-/// icon before the process ends, exactly as the tray's Quit does.
+/// Ask the composition root to stop the service and remove the tray icon before quitting.
 pub fn request_quit() {
     QUIT_REQUESTED.store(true, Ordering::Release);
 }
