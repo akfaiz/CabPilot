@@ -116,6 +116,8 @@ Time left is the route's total estimated time scaled by the share of its length 
 
 Turns are found in the app (`core/guidance`), from the line and the stretches the PC sent. The PC does not send turn instructions.
 
+**Splits** are found on the PC, which has the roads the route does not take (`crates/map-route/src/forks.rs`). At each vertex of the route with another road out, that road is followed the straightest way for 240 m and the two are compared 120 m on. A side is named when both bend at most 35 degrees from the direction of travel, they are 12 m or more apart sideways, and the other road is not the straighter one (by more than 3 degrees), so a motorway exit passed says nothing and one taken does. Not splits: a branch that comes back to the route within the distance followed, a roundabout on either way, ways off on both sides at once, and a split within 100 m of the last one.
+
 **From the graph's stretches** (normal case):
 
 - A junction stretch is a turn when the road's direction 30 m before it and 30 m after it differs by 30 degrees or more. Junction stretches less than 30 m apart merge into one.
@@ -123,6 +125,7 @@ Turns are found in the app (`core/guidance`), from the line and the stretches th
 - No maneuver within 20 m of the start or the end.
 - The size of the change picks the kind: under 60 degrees slight, 60 to 110 turn, 110 to 160 sharp, 160 or more U-turn; the sign gives left or right.
 - A bend in open road is never a turn.
+- A split the PC named (`forks`) is "keep left" or "keep right", unless another maneuver is within 60 m of it.
 
 **Fallback** when the PC sends no stretches (an older PC): bends of the line. The line is sampled every 5 m; direction is compared over 30 m before and after a 10 m gap; 35 degrees or more is a turn; none within 50 m of the ends; turns at least 60 m apart (the sharper of two closer bends wins).
 

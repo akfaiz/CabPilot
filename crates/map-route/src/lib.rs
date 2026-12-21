@@ -11,6 +11,7 @@
 //! costs are estimates and the game's turn restrictions beyond the lanes are
 //! not known.
 
+mod forks;
 mod format;
 mod graph;
 mod guide;
@@ -23,4 +24,4 @@ pub use graph::{
     simplify_keeping,
 };
 pub use guide::{Fix, Guide};
-pub use router::{FASTEST_MPS, Route, Router, Snap, SnapOptions, Stretch};
+pub use router::{FASTEST_MPS, Fork, Route, Router, Side, Snap, SnapOptions, Stretch};

@@ -1,7 +1,7 @@
 //! Routing on small graphs built by hand, the file format and following a route.
 
 use map_route::{
-    EdgeKind, FormatError, GraphBuilder, Guide, HEAD_BYTES, MAGIC, Route, RouteGraph, Router,
+    EdgeKind, FormatError, GraphBuilder, Guide, HEAD_BYTES, MAGIC, Route, RouteGraph, Router, Side,
     SnapOptions, StopKind, peek_source_map_id, simplify, simplify_keeping,
 };
 
@@ -274,6 +274,7 @@ fn straight_route() -> Route {
         length_m: 200.0,
         time_s: 20.0,
         stretches: Vec::new(),
+        forks: Vec::new(),
     }
 }
 
@@ -310,6 +311,7 @@ fn an_empty_route_is_arrived() {
         length_m: 0.0,
         time_s: 0.0,
         stretches: Vec::new(),
+        forks: Vec::new(),
     });
     assert!(guide.locate([5.0, 5.0]).arrived);
 }
@@ -638,4 +640,60 @@ fn simplifying_can_keep_the_points_a_caller_names() {
     let (kept2, at2) = simplify_keeping(&line, 0.5, &[0, 99]);
     assert_eq!(kept2.len(), 2);
     assert_eq!(at2, [0, 1]);
+}
+
+/// A road north from (0,0) that splits at (0,-200): straight on to (0,-600), and
+/// `branch` from the split. A route from the start to the end of either.
+fn split(kind: EdgeKind, branch: &[[f32; 2]], take_branch: bool) -> Vec<Side> {
+    let mut b = GraphBuilder::new();
+    let (start, at, end) = ([0.0, 0.0], [0.0, -200.0], [0.0, -600.0]);
+    let v: Vec<u32> = [start, at, end].iter().map(|&p| b.add_vertex(p)).collect();
+    assert!(b.add_edge(v[0], v[1], vec![start, at], SPEED, 1.0));
+    assert!(b.add_edge(v[1], v[2], vec![at, end], SPEED, 1.0));
+    let tip = branch[branch.len() - 1];
+    let last = b.add_vertex(tip);
+    let mut shape = vec![at];
+    shape.extend_from_slice(branch);
+    assert!(b.add_edge_of(kind, 0, v[1], last, shape, SPEED, 1.0));
+    let router = Router::new(b.finish("test-map"));
+    let to = router.snap_all(if take_branch { tip } else { end }, 3.0, 0.5);
+    let route = router.route(at_start(&router), &to).expect("a route");
+    route.forks.iter().map(|f| f.side).collect()
+}
+
+fn at_start(router: &Router) -> map_route::Snap {
+    at(router, [0.0, -1.0])
+}
+
+const EXIT: [[f32; 2]; 4] = [
+    [8.0, -260.0],
+    [35.0, -330.0],
+    [75.0, -400.0],
+    [120.0, -470.0],
+];
+
+#[test]
+fn an_exit_taken_names_its_side_and_one_passed_says_nothing() {
+    assert_eq!(split(EdgeKind::Road, &EXIT, true), [Side::Right]);
+    assert_eq!(split(EdgeKind::Road, &EXIT, false), []);
+    let left = EXIT.map(|[x, z]| [-x, z]);
+    assert_eq!(split(EdgeKind::Road, &left, true), [Side::Left]);
+}
+
+#[test]
+fn a_turning_a_rejoining_lane_and_a_roundabout_are_not_splits() {
+    let turning = [[30.0, -205.0], [300.0, -210.0]];
+    assert_eq!(split(EdgeKind::Road, &turning, true), [], "a turn");
+    assert_eq!(
+        split(EdgeKind::Road, &turning, false),
+        [],
+        "a turning passed"
+    );
+    let beside = [[6.0, -240.0], [8.0, -400.0], [6.0, -600.0]];
+    assert_eq!(
+        split(EdgeKind::Road, &beside, true),
+        [],
+        "lanes of one road"
+    );
+    assert_eq!(split(EdgeKind::Roundabout, &EXIT, true), []);
 }

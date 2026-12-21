@@ -1,5 +1,7 @@
 package com.akfaiz.cabpilot.core.domain.guidance
 
+import com.akfaiz.cabpilot.core.domain.ForkSide
+import com.akfaiz.cabpilot.core.domain.RouteFork
 import com.akfaiz.cabpilot.core.domain.RouteStretch
 import com.akfaiz.cabpilot.core.domain.RouteUpdate
 import com.akfaiz.cabpilot.core.domain.StretchKind
@@ -24,6 +26,10 @@ enum class Turn {
 
     /** Board a ferry or a train: the route leaves the road. The PC does not say which of the two. */
     FERRY,
+
+    /** Take the left side where the road parts: an exit, or a split. */
+    KEEP_LEFT,
+    KEEP_RIGHT,
     ;
 
     companion object {
@@ -165,7 +171,7 @@ object GuidanceRoute {
         if (total < 1.0) return null
 
         val shell = FollowedRoute(xs.toDoubleArray(), zs.toDoubleArray(), along, emptyList(), 0.0)
-        val turns = route.stretches?.let { atStretches(shell, it) } ?: atBends(shell)
+        val turns = route.stretches?.let { withForks(shell, atStretches(shell, it), route.forks) } ?: atBends(shell)
         val seconds = route.timeS?.toDouble()?.takeIf { it.isFinite() && it > 0 } ?: (total / DEFAULT_MPS)
         return FollowedRoute(xs.toDoubleArray(), zs.toDoubleArray(), along, turns + Maneuver(total, null), seconds)
     }
@@ -239,6 +245,25 @@ object GuidanceRoute {
             }
         }
         return turns
+    }
+
+    /**
+     * [turns] with the splits the PC named added, in order. A split beside a turn says nothing the turn does not.
+     */
+    private fun withForks(shell: FollowedRoute, turns: List<Maneuver>, forks: List<RouteFork>): List<Maneuver> {
+        val all = ArrayList(turns)
+        for (fork in forks) {
+            if (fork.point !in 0 until shell.pointCount) continue
+            val at = shell.alongAt(fork.point)
+            if (at < GRAPH_FROM_ENDS_M || at > shell.totalM - GRAPH_FROM_ENDS_M) continue
+            val turn = when (fork.side) {
+                ForkSide.LEFT -> Turn.KEEP_LEFT
+                ForkSide.RIGHT -> Turn.KEEP_RIGHT
+                ForkSide.UNKNOWN -> continue
+            }
+            if (all.none { abs(it.atM - at) < MIN_BETWEEN_TURNS_M }) all.add(Maneuver(at, turn))
+        }
+        return all.sortedBy { it.atM }
     }
 
     class Bend(val at: Double, val degrees: Double)

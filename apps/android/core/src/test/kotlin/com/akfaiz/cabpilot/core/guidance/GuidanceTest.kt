@@ -2,10 +2,12 @@ package com.akfaiz.cabpilot.core.guidance
 
 import com.akfaiz.cabpilot.core.domain.Destination
 import com.akfaiz.cabpilot.core.domain.DestinationSource
+import com.akfaiz.cabpilot.core.domain.ForkSide
 import com.akfaiz.cabpilot.core.domain.GameKind
 import com.akfaiz.cabpilot.core.domain.GameStatus
 import com.akfaiz.cabpilot.core.domain.Navigation
 import com.akfaiz.cabpilot.core.domain.Position
+import com.akfaiz.cabpilot.core.domain.RouteFork
 import com.akfaiz.cabpilot.core.domain.RouteStatus
 import com.akfaiz.cabpilot.core.domain.RouteStretch
 import com.akfaiz.cabpilot.core.domain.RouteUpdate
@@ -148,6 +150,19 @@ class GuidanceTest {
     }
 
     // ---- turns from the junctions the PC names ----
+
+    @Test
+    fun a_split_the_pc_named_is_a_maneuver_unless_a_turn_is_there() {
+        val line = listOf(0.0 to 0.0, 500.0 to 0.0, 1_000.0 to 0.0, 1_500.0 to 0.0)
+        val route = update(line, stretches = emptyList()).copy(
+            forks = listOf(RouteFork(2, ForkSide.RIGHT), RouteFork(1, ForkSide.LEFT), RouteFork(9, ForkSide.LEFT), RouteFork(1, ForkSide.UNKNOWN)),
+        )
+        assertEquals(listOf(Turn.KEEP_LEFT, Turn.KEEP_RIGHT, null), maneuvers(route).map { it.turn })
+        assertEquals(500.0, maneuvers(route).first().atM, 0.1)
+
+        val corner = update(cornerLine, stretches = listOf(junction(1, 2))).copy(forks = listOf(RouteFork(1, ForkSide.RIGHT)))
+        assertEquals(listOf(Turn.RIGHT, null), maneuvers(corner).map { it.turn }, "the turn says it")
+    }
 
     private fun junction(first: Int, last: Int) = RouteStretch(StretchKind.JUNCTION, first, last)
 

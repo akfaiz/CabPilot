@@ -52,6 +52,23 @@ pub struct Route {
     /// Where the route leaves plain road: its junctions, roundabouts, lines and
     /// turns round, in order along the route.
     pub stretches: Vec<Stretch>,
+    /// Where it takes one side of a split, in order along the route.
+    pub forks: Vec<Fork>,
+}
+
+/// The side of a split a route takes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Side {
+    Left,
+    Right,
+}
+
+/// A split of the road where the driver has to choose a side.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Fork {
+    /// Meters along the route to where the road parts.
+    pub at_m: f32,
+    pub side: Side,
 }
 
 /// A stretch of a route that is not plain road, by meters along it.
@@ -342,7 +359,11 @@ impl Router {
         points.push(last.point);
         edges.push(last.edge);
         ranges.push((first, points.len() - 1));
-        Some(finish(points, total, &self.marks(&edges, &ranges)))
+        let ends: Vec<usize> = ranges.iter().map(|&(_, last)| last).collect();
+        let forks = self.forks(&edges, &points, &ends);
+        let mut route = finish(points, total, &self.marks(&edges, &ranges));
+        route.forks = forks;
+        Some(route)
     }
 
     /// The point range of each part of the route that is not plain road. The
@@ -483,6 +504,7 @@ fn finish(mut points: Vec<[f32; 2]>, time_s: f32, marks: &[(EdgeKind, u8, usize,
         length_m,
         time_s,
         stretches,
+        forks: Vec::new(),
     }
 }
 

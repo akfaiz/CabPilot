@@ -33,8 +33,10 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
 import com.akfaiz.cabpilot.core.domain.guidance.Turn
 import com.akfaiz.cabpilot.core.presentation.Display
 import androidx.compose.ui.semantics.Role
@@ -215,6 +217,10 @@ fun ManeuverGlyph(turn: Turn?, exit: Int, color: Color) {
         MapIcon(R.drawable.ic_ferry, color, ManeuverSize)
         return
     }
+    if (turn == Turn.KEEP_LEFT || turn == Turn.KEEP_RIGHT) {
+        ForkGlyph(right = turn == Turn.KEEP_RIGHT, color)
+        return
+    }
     val degrees = when (turn) {
         Turn.RIGHT -> 90f
         Turn.LEFT -> -90f
@@ -223,7 +229,7 @@ fun ManeuverGlyph(turn: Turn?, exit: Int, color: Color) {
         Turn.SHARP_RIGHT -> 135f
         Turn.SHARP_LEFT -> -135f
         Turn.UTURN -> 180f
-        Turn.ROUNDABOUT, Turn.FERRY, null -> 0f
+        Turn.ROUNDABOUT, Turn.FERRY, Turn.KEEP_LEFT, Turn.KEEP_RIGHT, null -> 0f
     }
     Canvas(Modifier.size(ManeuverSize)) {
         val w = size.width
@@ -240,6 +246,29 @@ fun ManeuverGlyph(turn: Turn?, exit: Int, color: Color) {
                 close()
             }
             drawPath(arrow, color)
+        }
+    }
+}
+
+/** The road parting in two: the side to take drawn solid with an arrowhead, the other faint. */
+@Composable
+private fun ForkGlyph(right: Boolean, color: Color) {
+    Canvas(Modifier.size(ManeuverSize)) {
+        val w = size.width
+        val stroke = w * 0.13f
+        val split = Offset(w * 0.5f, w * 0.6f)
+        // Mirrored for the left side: the drawing is of the right one.
+        scale(if (right) 1f else -1f, 1f) {
+            drawLine(color.copy(alpha = 0.3f), split, Offset(w * 0.2f, w * 0.14f), strokeWidth = stroke, cap = StrokeCap.Round)
+            drawLine(color, Offset(w * 0.5f, w * 0.94f), split, strokeWidth = stroke, cap = StrokeCap.Round)
+            drawLine(color, split, Offset(w * 0.72f, w * 0.27f), strokeWidth = stroke, cap = StrokeCap.Round)
+            val head = Path().apply {
+                moveTo(w * 0.86f, w * 0.05f)
+                lineTo(w * 0.88f, w * 0.42f)
+                lineTo(w * 0.57f, w * 0.22f)
+                close()
+            }
+            drawPath(head, color)
         }
     }
 }

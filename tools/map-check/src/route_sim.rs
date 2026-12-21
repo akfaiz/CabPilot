@@ -295,6 +295,8 @@ struct PairResult {
     stretches: Vec<Stretch>,
     /// The route's length and how many maneuvers the app would announce on it.
     announced: Option<(f32, usize)>,
+    /// The splits of the route where a side is named.
+    forks: usize,
     ms: f64,
 }
 
@@ -342,6 +344,7 @@ fn run_pair(router: &Router, network: &Network, from: [f32; 2], to: [f32; 2]) ->
         announced: best
             .as_ref()
             .map(|r| (r.length_m, maneuvers(&r.points, &r.stretches))),
+        forks: best.as_ref().map_or(0, |r| r.forks.len()),
         ms: started.elapsed().as_secs_f64() * 1000.0,
     }
 }
@@ -445,9 +448,11 @@ pub fn run(args: &[&String]) -> Result<ExitCode, String> {
     let mut failures: Vec<Failure> = Vec::new();
     let mut stretches: Vec<Stretch> = Vec::new();
     let mut announced: Vec<(f32, usize)> = Vec::new();
+    let mut forks = 0_usize;
     for &(from, to) in &chosen {
         let result = run_pair(&router, &network, from, to);
         announced.extend(result.announced);
+        forks += result.forks;
         millis.push(result.ms as f32);
         outcomes.push(result.outcome);
         failures.extend(result.failure);
@@ -456,6 +461,10 @@ pub fn run(args: &[&String]) -> Result<ExitCode, String> {
 
     report(&outcomes, &failures, &mut millis, args.seed, &map_id);
     kinds_report(&stretches, &announced);
+    println!(
+        "  splits where a side is named: {:.1} per route",
+        forks as f64 / announced.len().max(1) as f64
+    );
     census(&router, &network, &router_places);
 
     if let Some(path) = &args.save {

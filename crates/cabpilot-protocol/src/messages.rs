@@ -308,6 +308,27 @@ pub struct RouteUpdate {
     /// empty means the route is plain road all the way.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stretches: Option<Vec<RouteStretch>>,
+    /// Where the route takes one side of a split (a motorway exit, a road
+    /// parting in two), in order. Apart from `stretches` so that a client that
+    /// does not know it sees those unchanged.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub forks: Vec<RouteFork>,
+}
+
+/// The side of a split to take.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ForkSide {
+    Left,
+    Right,
+}
+
+/// A split of the road, by the index of the point of `line` where it parts.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RouteFork {
+    pub point: u32,
+    pub side: ForkSide,
 }
 
 impl RouteUpdate {
@@ -321,6 +342,7 @@ impl RouteUpdate {
             length_m: None,
             time_s: None,
             stretches: None,
+            forks: Vec::new(),
         }
     }
 }
@@ -500,6 +522,7 @@ mod tests {
                 line: vec![0.0, 0.0, 5.0, 5.0],
                 length_m: Some(7.07),
                 time_s: Some(1.0),
+                forks: Vec::new(),
                 stretches: Some(vec![
                     RouteStretch {
                         kind: StretchKind::Junction,

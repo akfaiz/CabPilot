@@ -349,6 +349,8 @@ private fun maneuverWords(turn: Turn?, exit: Int): String {
             Turn.SHARP_RIGHT -> R.string.nav_maneuver_sharp_right
             Turn.UTURN -> R.string.nav_maneuver_uturn
             Turn.FERRY -> R.string.nav_maneuver_ferry
+            Turn.KEEP_LEFT -> R.string.nav_maneuver_keep_left
+            Turn.KEEP_RIGHT -> R.string.nav_maneuver_keep_right
             Turn.ROUNDABOUT -> R.string.nav_maneuver_roundabout
             null -> R.string.nav_maneuver_arrive
         },

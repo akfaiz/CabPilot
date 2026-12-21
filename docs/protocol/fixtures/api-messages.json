@@ -276,6 +276,12 @@
             "lastPoint": 2,
             "exit": 2
           }
+        ],
+        "forks": [
+          {
+            "point": 1,
+            "side": "left"
+          }
         ]
       }
     },

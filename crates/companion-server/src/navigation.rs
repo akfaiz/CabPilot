@@ -22,10 +22,12 @@ use std::time::SystemTime;
 use std::time::{Duration, Instant};
 
 use cabpilot_protocol::messages::{
-    Destination, DestinationSource, GameStatus, JobPlaces, RouteProgress, RouteStatus,
-    RouteStretch, RouteUpdate, StopKind, StretchKind, TelemetrySnapshot,
+    Destination, DestinationSource, ForkSide, GameStatus, JobPlaces, RouteFork, RouteProgress,
+    RouteStatus, RouteStretch, RouteUpdate, StopKind, StretchKind, TelemetrySnapshot,
 };
-use map_route::{EdgeKind, Guide, Route, RouteGraph, Router, Snap, SnapOptions, simplify_keeping};
+use map_route::{
+    EdgeKind, Guide, Route, RouteGraph, Router, Side, Snap, SnapOptions, simplify_keeping,
+};
 use telemetry_ipc::frame::job;
 use tokio::sync::watch;
 
@@ -481,7 +483,7 @@ impl Navigator {
                     match found {
                         Some(route) => {
                             let guide = Guide::new(&route);
-                            let (line, stretches) = Self::sent_line(&route);
+                            let (line, stretches, forks) = Self::sent_line(&route);
                             let update = RouteUpdate {
                                 status: RouteStatus::Ready,
                                 destination: Some(Self::destination(&want)),
@@ -489,6 +491,7 @@ impl Navigator {
                                 length_m: Some(route.length_m),
                                 time_s: Some(route.time_s),
                                 stretches: Some(stretches),
+                                forks,
                                 ..RouteUpdate::idle(0)
                             };
                             self.publish(state, update);
@@ -625,9 +628,10 @@ impl Navigator {
 
     /// The line to send: the route's points thinned to within
     /// [`LINE_TOLERANCE_M`] (further when it is still too long), with the ends
-    /// of every junction, roundabout, line and turn round kept, and those
-    /// stretches by the indices of their points in the thinned line.
-    fn sent_line(route: &Route) -> (Vec<[f32; 2]>, Vec<RouteStretch>) {
+    /// of every junction, roundabout, line and turn round kept and every split,
+    /// and those stretches and splits by the indices of their points in the
+    /// thinned line.
+    fn sent_line(route: &Route) -> (Vec<[f32; 2]>, Vec<RouteStretch>, Vec<RouteFork>) {
         // Meters along the route at each point; a stretch end is the point nearest to it.
         let mut along = Vec::with_capacity(route.points.len());
         let mut at = 0.0_f32;
@@ -651,6 +655,7 @@ impl Navigator {
             .stretches
             .iter()
             .flat_map(|s| [nearest(s.from_m), nearest(s.to_m)])
+            .chain(route.forks.iter().map(|f| nearest(f.at_m)))
             .collect();
         let mut tolerance = LINE_TOLERANCE_M;
         let (mut line, mut mapped) = simplify_keeping(&route.points, tolerance, &keep);
@@ -678,7 +683,19 @@ impl Navigator {
                 })
             })
             .collect();
-        (line, stretches)
+        let forks = route
+            .forks
+            .iter()
+            .zip(&mapped[2 * route.stretches.len()..])
+            .map(|(fork, &point)| RouteFork {
+                point: point as u32,
+                side: match fork.side {
+                    Side::Left => ForkSide::Left,
+                    Side::Right => ForkSide::Right,
+                },
+            })
+            .collect();
+        (line, stretches, forks)
     }
 }
 
