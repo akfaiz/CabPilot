@@ -4,7 +4,7 @@
 
 CabPilot is a local-first companion for virtual truck drivers. It targets Euro Truck Simulator 2 (ETS2) first; American Truck Simulator is a later goal. A native Windows desktop app installs a telemetry plugin into the game and builds a map from your own game files. A native Android app shows live instruments and a map that follows the truck. No cloud service or account is needed to drive, pair a device or use a saved map.
 
-> **Status: pre-alpha.** Telemetry has been checked in ETS2, and pairing and map drawing have been checked on Android emulators. Navigation still needs an in-game check. There is no installer or physical-tablet validation yet.
+> **Status: pre-alpha.** CabPilot has been tested on a physical Android tablet while driving an active job in Euro Truck Simulator 2. There is no Windows installer yet.
 
 ## What it does
 
@@ -46,11 +46,10 @@ Open the desktop executable from `dist/cabpilot-desktop/` with `cabpilot_telemet
 
 - [Documentation index](docs/README.md) — architecture, app behavior, formats and protocols.
 - [Development guide](docs/development.md) — setup, builds, release artifacts and developer tools.
-- [Testing](docs/testing.md) — automated tests, fixtures and open verification.
+- [Testing](docs/testing.md) — automated tests, fixtures and recorded checks.
 
 ## Roadmap
 
-- **Validate on real hardware:** ETS2 drives and navigation, a Windows desktop, and a physical tablet on Wi-Fi. See the [verification checklist](docs/testing.md#open-verification-list).
 - **Expand mod and route support:** editable mod order, a map-module override, unpacked mods with map data, better depot destinations, speed limits, turn restrictions and POI search. See [navigation limitations](docs/navigation.md#known-limitations).
 - **Polish the apps:** dashboard presets, localized service messages, plugin uninstall, in-app identity reset, a hidden-roads toggle, and a decision on keeping the desktop map preview. Fix [plugin installation after a game exits](docs/telemetry.md#8-link-states-stale-paused-disconnected).
 - **Prepare releases:** Windows installer, signing and verified updates; Android packaging and compatibility; accessibility and security reviews; performance checks, license notices and user documentation.

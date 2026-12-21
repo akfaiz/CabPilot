@@ -71,7 +71,7 @@ Key reset: there is no in-app action. If the identity folder is damaged the serv
 | Discovery | mDNS `_cabpilot._tcp.local.` with TXT `v=1` and `id=<server id>`, announced on the server's own interfaces only. The announcement is a hint: the tablet accepts only a private IPv4 and the paired server id, and the pin is checked on every connect. |
 | No per-IP rate limit | Unauthenticated requests (`server/info`, failed `pair`) are not rate limited per address; the offer lifetime and attempt cap bound pairing only (open). |
 
-Windows Firewall: the first run may show Windows' prompt. The desktop app tells the user to allow CabPilot on private networks. Virtual adapters are eligible if they use private addresses; see [Testing](testing.md#open-verification-list) for the network checks still open.
+Windows Firewall: the first run may show Windows' prompt. The desktop app tells the user to allow CabPilot on private networks. Virtual adapters are eligible if they use private addresses.
 
 ## 5. Transport security and credentials
 
@@ -127,7 +127,6 @@ The installer copies the bundled `cabpilot_telemetry.dll` into the game's plugin
 - Refused while the game runs.
 - Sequence: copy to `.new`, verify SHA-256, move the old file to `.bak`, rename the new file into place, verify again, delete `.bak`. On any failure the old file is restored and staging removed. A permission or sharing violation produces a message naming the folder.
 - State "current" means the installed file's SHA-256 equals the bundled one. There is no uninstall button; the user deletes the file to remove the plugin.
-- Real-game installation is on the [verification checklist](testing.md#open-verification-list).
 
 ## 9. Game content and licensing
 
@@ -139,4 +138,4 @@ The installer copies the bundled `cabpilot_telemetry.dll` into the game's plugin
 
 ## 10. Verification
 
-See [Testing](testing.md) for loopback and cross-language coverage, independent checks, and real-device verification still open. Pinning and pairing have not undergone a formal security review.
+See [Testing](testing.md) for loopback and cross-language coverage and independent checks. Pinning and pairing have not undergone a formal security review.

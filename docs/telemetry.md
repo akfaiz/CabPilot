@@ -248,4 +248,4 @@ Verified on the real game (ETS2 on Windows, other vendors' telemetry plugins loa
 - `speed` can read `-0.0`; the normalizer maps negative zero to zero.
 - The live match of the game log session line with the IPC generation worked on a modded profile (map identity), see [map-pipeline.md](map-pipeline.md).
 
-See the [verification checklist](testing.md#open-verification-list) for real-game gaps. The measured publish rate describes the game session; it does not establish the plugin's effect on frame time.
+The measured publish rate describes the game session; it does not establish the plugin's effect on frame time.

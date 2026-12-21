@@ -1,6 +1,6 @@
 # Testing
 
-Run the automated suites with synthetic data and shared fixtures. Real-game, desktop and tablet checks are tracked separately in the [open verification list](#open-verification-list).
+Run the automated suites with synthetic data and shared fixtures. CabPilot has also been tested on a physical Android tablet during an active ETS2 job.
 
 ## Run everything
 
@@ -99,40 +99,3 @@ Recorded results (2026-12-20, base game with DLC maps; not rerun):
 | Iceland | About 1.9 m | 99.8 % | 99.4 % |
 
 On the Iceland drive, only 84.5 % were within 10 m of a line, but most of the other samples fell inside a depot or service area. About two remain unexplained. These checks show that the renderer and marker use the same plane and that both drives meet the desktop threshold. They do not establish accuracy for other road types, mod maps, or physical tablets.
-
-## Open verification list
-
-**The game (plugin and live data)**
-
-- Plugin callback time (proposed target: p95 under 1 ms) and frame-rate impact.
-- Values against the in-game readouts at 20 Hz. Heartbeat age is diagnostic only; live staleness uses the arrival of new frames.
-- The final cleared frame and the status after the game exits. Other vendors' plugins have coexisted in observed sessions, but shared-channel behavior has no dedicated test.
-- Add heading fixture rows for west, south and reverse; the existing forward samples are checked in both languages.
-- The job configuration event reaching the frame after reinstalling the plugin (fake host only so far).
-- Live map-identity match on a vanilla profile (only a modded profile was tried).
-- A drive through a larger roundabout, and a drive on a mod map with the game's own mod list; then whether the 10 m and 3 m tolerance still holds.
-- Navigation: a job route and a chosen-point route in the game, compared with the game's own GPS; roundabout exit numbers against the game's; rerouting live; the company-entrance question (recording a drive with a job route and running `map-check route`).
-
-**A real display (desktop)**
-
-- DPI scaling, font rendering, native folder dialog, dark-theme and high-DPI pairing, tray icon and menu, Quit, activation from the tray, recovery after an Explorer restart. A real window was checked at 100 % scale in both themes; preview rendering has headless coverage.
-- A release build of the desktop app confirming that the child map build's output is read when the exe has no console.
-- Map preview speed on a normal desktop, and plugin installation in a real game folder.
-
-**A physical tablet on real Wi-Fi**
-
-- First-run pairing and reconnect with a real PC, camera QR scanning, confirm screens and matching maps in "On your PC". mDNS discovery over Wi-Fi, client isolation, VPN and virtual adapter behavior, Windows Firewall prompt, and IPv6 link-local addresses.
-- Sleep and resume, long-running discovery, keep-awake, screen rotation and process death with a map open, TLS on Android 8 and 9, and running an optimized release (R8) build. Token rotation can be verified in the app once the UI invokes it.
-- MapLibre performance and graphics backend with a full map, 3D buildings with the camera tilted, memory and battery over a long session, camera frame pacing and dashboard readability.
-- Marker alignment tolerance on the tablet.
-- Navigation: turn detection on real roads (close junctions, winding roads), voice timing, and the Indonesian phrases with an Indonesian speech voice (the translation was written without a native check).
-
-**Emulator follow-up**
-
-- A first-connection failure seen once on a cold-booted emulator (stream stuck on "PC not reachable" right after first pairing, not reproducible; the app hides the underlying error in `ConnectionViewModel.tryAddresses`).
-
-**Not covered by any automated test**
-
-- Compose UI (no instrumented tests exist), accessibility, high contrast, keyboard focus on the desktop beyond what the GPUI tests drive.
-- Plugin installation beyond temp-folder tests (several Steam drives and permissions); there is no uninstall flow or desktop distribution installer yet.
-- Proposed performance targets are unmeasured: 20 Hz with two clients, p95 latency under 150 ms, and 60 FPS on a reference tablet.

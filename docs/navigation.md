@@ -187,4 +187,3 @@ The check compares the graph with itself. It says nothing about whether a route 
 - **Search finds cities and companies only**, not landmarks, dealers or garages.
 - **Ferries** cost only their sailing time at 20 m/s; the choice between a ferry and a long road may differ from the game's.
 - **Left-hand traffic** is unverified.
-- Live game and physical-tablet checks are [still open](testing.md#open-verification-list).

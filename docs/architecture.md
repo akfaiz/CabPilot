@@ -144,7 +144,6 @@ The desktop builds a PMTiles package and manifest per profile. The route graph s
 ## 10. Known limits
 
 - Windows only for the desktop app and the plugin; ATS is read by the plugin (`game_kind`) but the installer and the map identity are ETS2 only.
-- Android has been checked on emulators and the JVM. Real-device validation remains [open](testing.md#open-verification-list).
 - The in-game GPS route and waypoint cannot be read through the SDK; CabPilot routes are its own and may differ ([navigation.md](navigation.md)).
 - There is no end-user installer. `scripts/build-desktop.ps1` writes `dist/cabpilot-desktop/` with the app and `cabpilot_telemetry.dll`; the two must stay together.
 

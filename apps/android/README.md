@@ -155,4 +155,4 @@ The screen also has a "Forget this PC" action (confirm dialog; clears the creden
 
 See [Development](../../docs/development.md#build) for Gradle, APK builds and license checks. The unit, integration and architecture tests are described in [TESTING.md](TESTING.md). MapLibre's native libraries make up much of the APK; see [Release artifacts](../../docs/development.md#release-artifacts) for how to compare ABI sizes.
 
-Pairing, the local-network permission prompt, reconnect, revoked and changed identities, and offline maps have been checked on emulators. Physical-tablet and release checks are listed in [Testing](../../docs/testing.md#open-verification-list).
+Pairing, the local-network permission prompt, reconnect, revoked and changed identities, and offline maps have been checked on emulators. The app has also been tested on a physical Android tablet during an active ETS2 job.

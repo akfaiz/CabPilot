@@ -277,7 +277,7 @@ See [Testing: marker alignment](testing.md#marker-alignment-tolerance) for the a
 | Item | State |
 |---|---|
 | Road widths and lanes | Not decoded. Only about 5.4 percent of roads state a width in their look; the rest use road-template models whose geometry is not read. Roads are drawn by class with widths set in the style. |
-| Roundabouts and map mods | Larger roundabouts and map-mod drives still need [verification](testing.md#open-verification-list). |
+| Roundabouts and map mods | The [recorded marker alignment checks](testing.md#marker-alignment-tolerance) do not cover larger roundabouts or map mods. |
 | Captured landmarks | Cannot be shown as captured: the map file holds no photo progress; all landmarks use the not-captured icon. |
 | City labels | Six city items of three cities have no definition in the mounted archives (cause not found), so they get no label. Names are the default `city_name` only (no localization). The mean of a city's items as label spot is an ASSUMPTION; items of one city can be kilometers apart. |
 | Facilities | Whether the game shows every parking point is unverified; two close points are merged within 25 m, which may join two real ones. Truck-stop and hotel spawn points and bus-stop items are not drawn. |
