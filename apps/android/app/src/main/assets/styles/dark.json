@@ -16,7 +16,7 @@
       "id": "background",
       "type": "background",
       "paint": {
-        "background-color": "#0d1c2a"
+        "background-color": "#0a1621"
       }
     },
     {
@@ -68,6 +68,30 @@
           0.65,
           11,
           0
+        ]
+      }
+    },
+    {
+      "id": "land",
+      "type": "fill",
+      "source": "map",
+      "source-layer": "contours",
+      "minzoom": 10,
+      "paint": {
+        "fill-color": "#192d29",
+        "fill-antialias": true,
+        "fill-opacity": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          10,
+          0,
+          11,
+          1
         ]
       }
     },

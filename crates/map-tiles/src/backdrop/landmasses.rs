@@ -21,6 +21,11 @@ const KEEP_POINTS: usize = 4000;
 const TRY_POINTS: usize = 1500;
 /// A network of fewer kept points than this is too small to fit a placement on.
 const MIN_POINTS: usize = 200;
+/// Road points of the mainland's network (the sample of it that a network
+/// keeps is thin: about one in several hundred roads) on a piece of land that
+/// make it a part of the mainland: islands the mainland's roads reach by bridge
+/// (Funen, Zealand) are not landmasses of their own and never move.
+const MAINLAND_POINTS: usize = 8;
 /// A network already this much on land is left where it is.
 const FINE_SHARE: f64 = 0.97;
 /// A placement must put this much more of the roads on land, and this much in all.
@@ -267,10 +272,12 @@ impl Window {
         }
         let (label, pieces) = self.pieces();
 
-        // The piece each network is mostly on is its own, and stays with it. Of the
-        // rest, a piece goes with the network that has the road point nearest to its
-        // middle.
+        // The piece each network is mostly on is its own, and stays with it; but a
+        // piece that the mainland's roads reach is the mainland's. Of the rest, a
+        // piece goes with the network that has the road point nearest to its middle.
         let mut home = vec![usize::MAX; pieces.len()];
+        // The road points of the mainland's network on each piece.
+        let mut mainland = vec![0_usize; pieces.len()];
         let mut top_piece = vec![0_u32; networks.len()];
         for (k, points) in networks.iter().enumerate() {
             let mut votes: HashMap<u32, usize> = HashMap::new();
@@ -278,6 +285,11 @@ impl Window {
                 let id = self.label_at(&label, *p);
                 if id != 0 {
                     *votes.entry(id).or_default() += 1;
+                }
+            }
+            if k == 0 {
+                for (id, n) in &votes {
+                    mainland[*id as usize - 1] = *n;
                 }
             }
             let top = votes
@@ -295,7 +307,11 @@ impl Window {
         let wanted: Vec<bool> = wanted
             .iter()
             .enumerate()
-            .map(|(k, w)| *w && top_piece[k] != 0 && home[top_piece[k] as usize - 1] == k)
+            .map(|(k, w)| {
+                *w && top_piece[k] != 0
+                    && home[top_piece[k] as usize - 1] == k
+                    && mainland[top_piece[k] as usize - 1] < MAINLAND_POINTS
+            })
             .collect();
         if !wanted.contains(&true) {
             return Vec::new();
@@ -312,6 +328,9 @@ impl Window {
             .iter()
             .enumerate()
             .map(|(idx, piece)| {
+                if mainland[idx] >= MAINLAND_POINTS {
+                    return 0;
+                }
                 if home[idx] != usize::MAX {
                     return home[idx];
                 }
@@ -676,5 +695,38 @@ mod tests {
             "moved out with the first"
         );
         assert!(!window.land_at(-19_000.0, 40_000.0));
+    }
+    #[test]
+    fn an_island_with_roads_of_the_mainland_does_not_go_with_a_small_network() {
+        // As the test above, but the second island (x -24 to -14 km, z 14 to 22 km,
+        // middle at (-19 km, 18 km)) has roads of the mainland's network in its
+        // far corner, linked to the mainland by a road along z = 21.5 km. The first
+        // island's network is nearer to the middle of the second island than any
+        // of those roads, but the second island is not its own: it must not go
+        // along when the first one is moved.
+        let backdrop = picture();
+        let mut window = backdrop
+            .window([-40_000.0, -30_000.0], [30_000.0, 30_000.0], 1.0e7)
+            .unwrap();
+        let scale = 1.4;
+        let mut lines = grid([8_000.0, -25_000.0], [28_000.0, 25_000.0], 500.0);
+        lines.extend(grid(
+            [-19_000.0 - 5_000.0 * scale, -10_000.0 * scale],
+            [-19_000.0 + 5_000.0 * scale, 10_000.0 * scale],
+            500.0,
+        ));
+        lines.extend(grid([-15_000.0, 21_000.0], [-14_000.0, 22_000.0], 100.0));
+        let mut x = -14_000.0;
+        while x < 8_000.0 {
+            lines.push(road([x, 21_500.0], [x + 500.0, 21_500.0]));
+            x += 500.0;
+        }
+        let networks = road_networks(&lines);
+        assert_eq!(networks.len(), 2, "the corner's roads join the mainland's");
+        let fitted = window.fit_landmasses(&networks);
+        assert_eq!(fitted.len(), 1, "{fitted:?}");
+        // The second island stays where the picture has it.
+        assert!(window.land_at(-19_000.0, 18_000.0), "stayed");
+        assert!(!window.land_at(-19_000.0, 27_000.0), "did not move out");
     }
 }

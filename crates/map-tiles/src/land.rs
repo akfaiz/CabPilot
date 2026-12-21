@@ -34,9 +34,14 @@ pub struct LandSettings {
     pub reach: f64,
     /// Gaps between land narrower than twice this are closed, in meters.
     pub close: f64,
-    /// With a picture: how much land to add around roads, in meters. Zero
-    /// keeps the shoreline exactly as the picture supplies it.
+    /// With a picture: how much land to add around roads, in meters; half a
+    /// cell is the cells the roads are in. Zero keeps the shoreline exactly as
+    /// the picture supplies it.
     pub geo_reach: f64,
+    /// With a picture: only a road within this far of the picture's land gets
+    /// the land of `geo_reach` round it, in meters. A road farther out is a
+    /// bridge, not a road the picture misplaced, and the sea under it stays.
+    pub geo_attach: f64,
     /// With a picture: how many times finer than `cell` the real coast is
     /// drawn; where the roads decide, the land stays in cells of `cell`.
     pub refine: u32,
@@ -52,7 +57,8 @@ impl Default for LandSettings {
             cell: LAND_CELL_M,
             reach: 750.0,
             close: 1500.0,
-            geo_reach: 300.0,
+            geo_reach: 125.0,
+            geo_attach: 250.0,
             refine: 4,
             ferry_ends: 3000.0,
             ferry_width: 750.0,
@@ -269,7 +275,15 @@ impl Land {
             real
         };
         if settings.geo_reach > 0.0 {
-            let by_marks = within(&marks, nx, nz, settings.geo_reach / cell);
+            // Only the roads at the picture's coast give land round them: a road
+            // over the sea (a bridge) leaves the strait it crosses open.
+            let attach = settings.geo_attach / cell;
+            let attached: Vec<bool> = marks
+                .iter()
+                .zip(&from_real)
+                .map(|(m, d)| *m && *d <= attach * attach + 1e-9)
+                .collect();
+            let by_marks = within(&attached, nx, nz, settings.geo_reach / cell);
             for (j, row) in mask.chunks_exact_mut(nx_fine).enumerate() {
                 for (i, land) in row.iter_mut().enumerate() {
                     *land |= by_marks[(j / refine) * nx + i / refine];
@@ -1090,8 +1104,10 @@ mod tests {
         assert!(land_at(&land, 3000.0, 12_000.0));
         // Past the coast, away from roads: sea.
         assert!(!land_at(&land, 24_000.0, 20_000.0));
-        // The road that leaves the land keeps ground round it.
-        assert!(land_at(&land, 26_000.0, 12_000.0));
+        // The road that leaves the land is a bridge: it has ground round it only
+        // where it is at the coast, and the sea under the rest of it stays.
+        assert!(land_at(&land, 22_100.0, 12_000.0), "at the coast");
+        assert!(!land_at(&land, 26_000.0, 12_000.0), "over the sea");
         assert!(
             fit.off_land_cells > 0 && fit.off_land_cells < fit.road_cells / 2,
             "{fit:?}"
@@ -1107,6 +1123,31 @@ mod tests {
             assert!(land_at(&land, 3000.0, 12_000.0));
             assert!(!land_at(&land, 26_000.0, 12_000.0), "water under the road");
         }
+    }
+
+    #[test]
+    fn a_road_over_a_strait_leaves_the_strait_open_but_a_road_off_the_coast_keeps_its_ground() {
+        // Two lands, 1 km of sea between them (x 12 to 13 km); a road across the
+        // strait (a bridge), and a road along the coast 200 m out to sea.
+        let picture = picture_of(
+            |x, z| {
+                (2000.0..22_000.0).contains(&z)
+                    && ((2000.0..12_000.0).contains(&x) || (13_000.0..22_000.0).contains(&x))
+            },
+            [12_000.0, 12_000.0],
+        );
+        let mut lines = vec![road([6000.0, 12_000.0], [18_000.0, 12_000.0])];
+        lines.push(road([13_200.0, 4000.0], [13_200.0, 8000.0]));
+        let (land, _) = Land::from_backdrop(&lines, &picture, &LandSettings::default()).unwrap();
+        assert!(land_at(&land, 8000.0, 12_000.0));
+        assert!(
+            !land_at(&land, 12_500.0, 12_000.0),
+            "the strait under the bridge"
+        );
+        assert!(
+            land_at(&land, 13_200.0, 6000.0),
+            "the road that sits 200 m out to sea"
+        );
     }
 
     #[test]

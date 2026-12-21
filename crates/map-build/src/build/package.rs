@@ -10,7 +10,7 @@ use cabpilot_protocol::builder::BuilderEvent;
 use map_tiles::{
     Area, Building, Fingerprint, LAYER_SCHEMA_REVISION, Land, LandField, LayerInfo, Line,
     MercatorProjection, Place, PmtilesPackage, PmtilesWriter, Poi, Points, ProfileInfo, Route,
-    VectorInfo, VectorSettings, build_zoom_full, chain, contour_bands,
+    VectorInfo, VectorSettings, build_zoom_full, chain, contour_bands, land_pieces,
 };
 use scs_world::mounting;
 use std::time::Instant;
@@ -149,9 +149,12 @@ pub(super) fn run_vector(
         }
         let field = &fielded.1;
         // Elevation bands only at the low zooms, cut finer as the zoom grows
-        // (about three pixels a cell); above them they would only be blocks.
+        // (about three pixels a cell); above them they would only be blocks, so
+        // there the layer holds the land in flat pieces: the style draws the sea
+        // as the background and needs the land to differ from it.
         let bands = match (field, contour_cell(zoom)) {
             (Some(field), Some(cell)) => contour_bands(elevation, field, cell, CONTOUR_INTERVAL_M),
+            (Some(field), None) => land_pieces(field),
             _ => Vec::new(),
         };
         let coast = field.as_ref().map(LandField::coast).unwrap_or_default();

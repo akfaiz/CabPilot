@@ -36,8 +36,16 @@ class VectorStyleTest {
             assertEquals("background", ids.first())
             // The ground colored by height is the first thing drawn, under the areas.
             assertEquals("contours", ids[1], "$ids")
-            // The coast line lies right over the bands, which end on it, and under everything else.
-            assertEquals("coast", ids[2], "$ids")
+            // From zoom 10 the land is drawn flat over the bands, in a color other than the sea (the background): the bands end at zoom 11.
+            assertEquals("land", ids[2], "$ids")
+            val land = layers[2]
+            assertEquals("contours", land.getValue("source-layer").jsonPrimitive.content)
+            assertEquals(10, land.getValue("minzoom").jsonPrimitive.content.toInt())
+            val seaColor = layers.first().getValue("paint").jsonObject.getValue("background-color").jsonPrimitive.content
+            val landColor = land.getValue("paint").jsonObject.getValue("fill-color").jsonPrimitive.content
+            assertTrue(seaColor != landColor, "$name draws the land in the color of the sea")
+            // The coast line lies right over the land, which ends on it, and under everything else.
+            assertEquals("coast", ids[3], "$ids")
             // Areas are drawn under every road.
             assertTrue(ids.indexOfLast { it.startsWith("prefabs-") } < ids.indexOfFirst { it.startsWith("roads-") }, "$ids")
             assertEquals(setOf("contours", "coast", "roads", "prefabs", "buildings", "routes", "pois", "logos", "places"), layers.mapNotNull { it["source-layer"]?.jsonPrimitive?.content }.toSet())

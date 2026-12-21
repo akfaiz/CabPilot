@@ -157,6 +157,61 @@ pub fn contour_bands(
     out
 }
 
+/// The land of `land` as flat pieces, all of elevation 0, for the zooms with no
+/// bands: the style needs ground to draw as land, since the sea is the
+/// background. Land far from the coast is a few large squares, found by halving
+/// blocks of cells until each is wholly land or sea; a cell the coast crosses is
+/// one piece clipped to the land, as the coast layer has it.
+#[must_use]
+pub fn land_pieces(land: &LandField) -> Vec<ContourBand> {
+    /// Cells on the side of the first blocks; a power of two.
+    const FIRST_BLOCK: usize = 64;
+    let (nx, nz) = land.cells();
+    let (spacing, origin) = (land.spacing(), land.origin());
+    let mut out = Vec::new();
+    let mut open: Vec<(usize, usize, usize)> = Vec::new();
+    for j in (0..nz).step_by(FIRST_BLOCK) {
+        for i in (0..nx).step_by(FIRST_BLOCK) {
+            open.push((i, j, FIRST_BLOCK));
+        }
+    }
+    while let Some((i, j, size)) = open.pop() {
+        match land.cover(i, j, size) {
+            Cover::Sea => {}
+            Cover::Land => {
+                let (x0, z0) = (
+                    origin[0] + i as f64 * spacing,
+                    origin[1] + j as f64 * spacing,
+                );
+                let side = size as f64 * spacing;
+                out.push(ContourBand {
+                    ring: vec![
+                        [x0, z0],
+                        [x0 + side, z0],
+                        [x0 + side, z0 + side],
+                        [x0, z0 + side],
+                    ],
+                    elevation: 0,
+                });
+            }
+            Cover::Coast if size == 1 => {
+                if let Some(ring) = land.piece(i, j) {
+                    out.push(ContourBand { ring, elevation: 0 });
+                }
+            }
+            Cover::Coast => {
+                let half = size / 2;
+                for (di, dj) in [(0, 0), (half, 0), (0, half), (half, half)] {
+                    if i + di < nx && j + dj < nz {
+                        open.push((i + di, j + dj, half));
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
 /// The bands of one cell that the coast crosses, whose corner heights are `v`
 /// (the corners in the order of [`LandField::corners`]); the height inside it is
 /// spread bilinearly.
@@ -584,5 +639,34 @@ mod tests {
             "{sum}"
         );
         assert!(bands.iter().all(|b| b.elevation == 50), "all of 50 to 75 m");
+    }
+    #[test]
+    fn the_land_as_flat_pieces_covers_the_island_with_few_of_them() {
+        let radius = 6000.0;
+        let mid = 10_000.0;
+        let land = island(radius).field(1);
+        let pieces = land_pieces(&land);
+        assert!(pieces.iter().all(|b| b.elevation == 0));
+        for b in &pieces {
+            for p in &b.ring {
+                let d = ((p[0] - mid).powi(2) + (p[1] - mid).powi(2)).sqrt();
+                assert!(d < radius + land.spacing(), "{p:?} is {d} m out");
+            }
+        }
+        let want = std::f64::consts::PI * radius * radius;
+        let sum = total(&pieces);
+        assert!((sum - want).abs() < want * 0.03, "{sum} against {want}");
+        // The middle is a few large squares: far fewer pieces than cells of land.
+        assert!(
+            pieces.len() < land.cells().0 * land.cells().1 / 6,
+            "{}",
+            pieces.len()
+        );
+    }
+
+    #[test]
+    fn the_land_of_a_sea_only_field_is_no_pieces() {
+        let land = Land::from_mask([0.0, 0.0], 250.0, 8, 8, vec![false; 64]).field(1);
+        assert!(land_pieces(&land).is_empty());
     }
 }

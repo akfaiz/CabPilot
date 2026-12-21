@@ -75,6 +75,11 @@ pub const LAYER_PLACES: &str = "places";
 ///    package's images as `facility-<kind>`; road shields are `logos` named
 ///    `road-<token>`.
 /// 8: the road class `hidden` (roads the game does not show on its map).
+/// 23: the land the roads add to the game's picture is the cells of roads at its coast only,
+///    so a road over a strait (a bridge) leaves the sea under it.
+/// 22: the land of the game's picture keeps islands that the mainland's roads reach (Zealand, Funen)
+///    where the picture has them, and no longer moves them to a small network of roads near them.
+/// 21: the `contours` layer also holds the land from zoom 11, as flat pieces (elevation 0).
 /// 20: a road over another is cut where it turns back on itself (past 120 degrees).
 /// 19: prefab road shapes are of the class of the roads they join, not `junction`
 ///    (which only a prefab with no road at any of its nodes keeps).
@@ -91,7 +96,7 @@ pub const LAYER_PLACES: &str = "places";
 /// 10: the `buildings` polygon layer (footprints and `height` in meters, from zoom 12).
 /// 9: the `prefabs` layer also holds the game's map areas (rest-area ground,
 ///    car parks, green spaces), with the same `color` values.
-pub const LAYER_SCHEMA_REVISION: u32 = 20;
+pub const LAYER_SCHEMA_REVISION: u32 = 23;
 
 /// Name of the layer of icons (gas stations, places to sleep).
 pub const LAYER_POIS: &str = "pois";

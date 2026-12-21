@@ -20,7 +20,7 @@ mod tile;
 mod vtiler;
 
 pub use backdrop::{Agreement, Backdrop, Landmass, Placement, Window, road_networks};
-pub use contour::{ContourBand, SECTOR_M, contour_bands};
+pub use contour::{ContourBand, SECTOR_M, contour_bands, land_pieces};
 pub use land::{LAND_CELL_M, Land, LandField, LandSettings};
 pub use mercator::{EARTH_RADIUS_M, MercatorInfo, MercatorProjection, WORLD_SPAN_M};
 pub use mvt::{LayerBuilder, TileBuilder, TilePoint};
