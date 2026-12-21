@@ -46,13 +46,13 @@ Developer tools (`map-build`, `map-check`, `scs-inspect`, `telemetry-replay`) ar
 
 Live path: game → `telemetry-plugin` → shared memory (`telemetry-ipc`, seqlock) → 20 Hz source thread → map identity stage (from `game.log.txt`) → route stage → `TelemetryHub` (latest value only) → `companion-server` (HTTPS/WSS, pinned TLS) → Android.
 
-Map path: `companion-service` starts the desktop executable again with `--map-build`. That child reads archives (`scs-archive`, `scs-vfs`), parses and assembles them (`scs-map`, `scs-world`), and writes a PMTiles package (`map-tiles`) plus a route graph (`map-route`). The package goes to Android; the graph stays on the PC.
+Map path: `companion-service` starts the desktop executable again with `--map-build`. Run with `profiles`, that child reads the game profiles for the Maps page. Run with `build`, it reads archives (`scs-archive`, `scs-vfs`), parses and assembles them (`scs-map`, `scs-world`), and writes a PMTiles package (`map-tiles`) plus a route graph (`map-route`). The package goes to Android; the graph stays on the PC.
 
 Boundaries to keep:
 
 - `scs-*`, `map-tiles`, `map-route`, `telemetry-ipc` and `cabpilot-protocol` never depend on the server, service or UI. `companion-service` never depends on GPUI.
 - `telemetry-plugin` depends only on `scs-sdk-sys` and `telemetry-ipc`. Its per-frame path does no I/O, locking or allocation, and no panic may cross the FFI boundary.
-- Game and mod files are untrusted and are parsed only in the map-build child, never in the server. Check every size, count and offset before it drives an allocation or loop.
+- Game and mod files are untrusted. Profiles and archives are parsed only in the map-build child, never in the desktop process or the server. The one exception is map identity: the service reads the game log and Workshop `versions.sii` files, both as size-capped text. Check every size, count and offset before it drives an allocation or loop.
 - The desktop UI reaches the service only through `AdminApi` (synchronous, quick, safe on the UI thread; polled every 250 ms). Pairing approval, plugin install, map build and revocation exist there and not on the LAN API.
 - Android `:core` is pure Kotlin/JVM with `domain`, `data` and `presentation` depending inward only (`LayeringTest`). Screens in `:app` never see credentials or network types (`UiLayerTest`).
 
