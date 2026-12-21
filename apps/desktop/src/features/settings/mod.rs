@@ -14,15 +14,15 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, FocusHandle, FontWeight, PathPromptOptions, Role, ScrollHandle, Subscription,
+    FocusHandle, FontWeight, PathPromptOptions, Role, ScrollHandle, Subscription,
     TestSupportExt as _, Window, div, px,
 };
 
 use crate::i18n::{self, Catalog, Language};
 use crate::settings::{self, GameFolder, Settings, ThemePreference};
-use crate::ui::theme::{
-    self, CARD_PADDING, CARD_RADIUS, CONTENT_WIDTH, PAGE_PADDING, TITLE_SIZE, colour, palette,
-};
+use crate::ui::card::card;
+use crate::ui::page::{page_title, scrollable_page};
+use crate::ui::theme::{self, CONTENT_WIDTH, colour, palette};
 
 pub struct SettingsPage {
     scroll: ScrollHandle,
@@ -202,6 +202,7 @@ impl Render for SettingsPage {
             }));
 
         let mut appearance = card(cx)
+            .max_w(px(CONTENT_WIDTH))
             .child(
                 div()
                     .font_weight(FontWeight::SEMIBOLD)
@@ -239,6 +240,7 @@ impl Render for SettingsPage {
         }
 
         let game_folders = card(cx)
+            .max_w(px(CONTENT_WIDTH))
             .child(
                 div()
                     .font_weight(FontWeight::SEMIBOLD)
@@ -309,6 +311,7 @@ impl Render for SettingsPage {
             );
 
         let about = card(cx)
+            .max_w(px(CONTENT_WIDTH))
             .child(
                 div()
                     .font_weight(FontWeight::SEMIBOLD)
@@ -320,23 +323,14 @@ impl Render for SettingsPage {
                     .child((t.version_line)(env!("CARGO_PKG_VERSION"))),
             );
 
-        v_flex()
-            .id("settings")
-            .size_full()
-            .overflow_y_scroll()
+        scrollable_page("settings")
             .track_scroll(&self.scroll)
-            .p(px(PAGE_PADDING))
             .gap_3()
             .child(
                 v_flex()
                     .gap_1()
                     .pb_3()
-                    .child(
-                        div()
-                            .text_size(px(TITLE_SIZE))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(t.settings_title),
-                    )
+                    .child(page_title(t.settings_title))
                     .child(
                         div()
                             .text_color(cx.theme().muted_foreground)
@@ -347,14 +341,4 @@ impl Render for SettingsPage {
             .child(game_folders)
             .child(about)
     }
-}
-
-fn card(cx: &App) -> gpui_kit::Div {
-    v_flex()
-        .max_w(px(CONTENT_WIDTH))
-        .gap_3()
-        .p(px(CARD_PADDING))
-        .border_1()
-        .border_color(cx.theme().border)
-        .rounded(px(CARD_RADIUS))
 }

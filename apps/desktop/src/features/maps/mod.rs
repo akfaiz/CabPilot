@@ -19,8 +19,11 @@ use gpui_kit::{
 
 use crate::i18n;
 use crate::model::ServiceModel;
+use crate::ui::card::card;
+use crate::ui::feedback::{inline_error, status_text};
+use crate::ui::page::{page_title, scrollable_page};
 use crate::ui::server_problem::server_problem;
-use crate::ui::theme::{CARD_PADDING, CARD_RADIUS, CONTENT_WIDTH, PAGE_PADDING, TITLE_SIZE};
+use crate::ui::theme::CONTENT_WIDTH;
 
 mod preview;
 mod state;
@@ -177,20 +180,12 @@ impl Maps {
         let percent = status.map_build_percent;
         Some(
             card(cx)
-                .child(
-                    v_flex()
-                        .id("map-build-status")
-                        .role(Role::Status)
-                        .test_support()
-                        .aria_label(headline.clone())
-                        .gap_1()
-                        .child(
-                            div()
-                                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                                .child(headline.clone()),
-                        )
-                        .child(div().text_color(cx.theme().muted_foreground).child(detail)),
-                )
+                .child(status_text(
+                    "map-build-status",
+                    headline.clone(),
+                    Some(detail),
+                    cx,
+                ))
                 .when(running, |card| {
                     card.child(Self::progress_bar(&headline, percent, cx))
                         .child(
@@ -410,15 +405,7 @@ impl Maps {
             .gap_3()
             .children(build)
             .when_some(self.map_error.clone(), |page, error| {
-                page.child(
-                    div()
-                        .id("map-build-error")
-                        .role(Role::Alert)
-                        .test_support()
-                        .aria_label(error.clone())
-                        .text_color(cx.theme().danger)
-                        .child(error),
-                )
+                page.child(inline_error("map-build-error", error, cx))
             })
             .when_some(note, |page, (headline, detail)| {
                 page.child(
@@ -456,29 +443,17 @@ impl Render for Maps {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = i18n::t(cx);
         let content = self.content(cx);
-        v_flex()
-            .id("maps")
-            .size_full()
-            .overflow_y_scroll()
+        scrollable_page("maps")
             .track_scroll(&self.scroll)
-            .p(px(PAGE_PADDING))
             .gap_6()
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
             .child(
-                column()
-                    .gap_1()
-                    .child(
-                        div()
-                            .text_size(px(TITLE_SIZE))
-                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                            .child(t.nav_maps),
-                    )
-                    .child(
-                        div()
-                            .text_color(cx.theme().muted_foreground)
-                            .child(t.maps_subtitle),
-                    ),
+                column().gap_1().child(page_title(t.nav_maps)).child(
+                    div()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(t.maps_subtitle),
+                ),
             )
             .child(column().child(content))
             .children(self.preview_panel(cx))
@@ -492,14 +467,11 @@ impl Maps {
         let t = i18n::t(cx);
         let title = SharedString::from((t.preview_title)(&open.profile));
         Some(
-            column()
+            card(cx)
                 .id("map-preview-panel")
+                .w_full()
+                .max_w(px(CONTENT_WIDTH))
                 .flex_none()
-                .gap_3()
-                .p(px(CARD_PADDING))
-                .border_1()
-                .border_color(cx.theme().border)
-                .rounded(px(CARD_RADIUS))
                 .child(
                     h_flex()
                         .gap_3()
@@ -533,16 +505,6 @@ impl Maps {
 /// The page's column: full width up to the shared content width.
 fn column() -> gpui_kit::Div {
     v_flex().w_full().max_w(px(CONTENT_WIDTH))
-}
-
-/// A bordered block of the page.
-fn card(cx: &gpui_kit::App) -> gpui_kit::Div {
-    v_flex()
-        .gap_3()
-        .p(px(CARD_PADDING))
-        .border_1()
-        .border_color(cx.theme().border)
-        .rounded(px(CARD_RADIUS))
 }
 
 fn now_ms() -> u64 {

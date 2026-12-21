@@ -20,8 +20,9 @@ use gpui_kit::{
 
 use crate::i18n::{self, Catalog};
 use crate::model::ServiceModel;
+use crate::ui::feedback::{inline_error, status_text};
+use crate::ui::page::{page_title, scrollable_page};
 use crate::ui::server_problem::server_problem;
-use crate::ui::theme::{PAGE_PADDING, TITLE_SIZE};
 
 mod text;
 use text::{device_step_text, map_step_text, plugin_text};
@@ -224,50 +225,24 @@ impl Overview {
         } else {
             (headline, (!done).then_some(detail))
         };
-        let body =
-            v_flex()
-                .gap_3()
-                .child(
-                    v_flex()
-                        .id("plugin-status")
-                        .role(Role::Status)
-                        .test_support()
-                        .aria_label(headline.clone())
-                        .gap_1()
-                        .child(
-                            div()
-                                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                                .child(headline),
-                        )
-                        .children(detail.map(|detail| {
-                            div().text_color(cx.theme().muted_foreground).child(detail)
-                        })),
+        let body = v_flex()
+            .gap_3()
+            .child(status_text("plugin-status", headline, detail, cx))
+            .when_some(
+                self.plugin_result.clone().and_then(Result::err),
+                |body, error| body.child(inline_error("plugin-error", error, cx)),
+            )
+            .when_some(action, |body, label| {
+                body.child(
+                    h_flex().gap_3().child(
+                        Button::new("install-plugin")
+                            .track_focus(focus)
+                            .primary()
+                            .label(label)
+                            .on_click(cx.listener(|this, _, _, cx| this.install_plugin(cx))),
+                    ),
                 )
-                .when_some(
-                    self.plugin_result.clone().and_then(Result::err),
-                    |body, error| {
-                        body.child(
-                            div()
-                                .id("plugin-error")
-                                .role(Role::Alert)
-                                .test_support()
-                                .aria_label(error.clone())
-                                .text_color(cx.theme().danger)
-                                .child(error),
-                        )
-                    },
-                )
-                .when_some(action, |body, label| {
-                    body.child(
-                        h_flex().gap_3().child(
-                            Button::new("install-plugin")
-                                .track_focus(focus)
-                                .primary()
-                                .label(label)
-                                .on_click(cx.listener(|this, _, _, cx| this.install_plugin(cx))),
-                        ),
-                    )
-                });
+            });
         self.step(1, done, body, cx)
     }
 
@@ -329,24 +304,7 @@ impl Overview {
     ) -> gpui_kit::AnyElement {
         v_flex()
             .gap_3()
-            .child(
-                v_flex()
-                    .id(id)
-                    .role(Role::Status)
-                    .test_support()
-                    .aria_label(headline.clone())
-                    .gap_1()
-                    .child(
-                        div()
-                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                            .child(headline),
-                    )
-                    .children(
-                        detail.map(|detail| {
-                            div().text_color(cx.theme().muted_foreground).child(detail)
-                        }),
-                    ),
-            )
+            .child(status_text(id, headline, detail, cx))
             .when_some(action, |body, (button_id, label, event, focus)| {
                 body.child(
                     h_flex().child(
@@ -463,10 +421,7 @@ impl Render for Overview {
         let t = i18n::t(cx);
         let status = self.model.read(cx).status();
         let scroll = self.scroll.clone();
-        let mut page = v_flex()
-            .id("overview")
-            .size_full()
-            .overflow_y_scroll()
+        let mut page = scrollable_page("overview")
             .track_scroll(&self.scroll)
             .track_focus(&page_focus)
             .tab_stop(true)
@@ -493,19 +448,13 @@ impl Render for Overview {
                 window.prevent_default();
                 cx.stop_propagation();
             })
-            .p(px(PAGE_PADDING))
             .gap_4()
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
             .child(
                 v_flex()
                     .gap_3()
-                    .child(
-                        div()
-                            .text_size(px(TITLE_SIZE))
-                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                            .child(t.nav_overview),
-                    )
+                    .child(page_title(t.nav_overview))
                     .when_some(status.startup_problem.as_ref(), |header, problem| {
                         header.child(server_problem("overview-server-problem", problem, cx))
                     })

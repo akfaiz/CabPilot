@@ -11,12 +11,12 @@ use gpui_kit::component::{
     h_flex, v_flex,
 };
 use gpui_kit::prelude::*;
-use gpui_kit::{App, ClickEvent, Role, SharedString, TestSupportExt as _, Window, div, px};
+use gpui_kit::{App, ClickEvent, Role, SharedString, TestSupportExt as _, Window, div};
 
 use crate::i18n::{self, Catalog};
 use crate::time_text::ago;
+use crate::ui::page::{page_title, scrollable_page};
 use crate::ui::server_problem::server_problem;
-use crate::ui::theme::{PAGE_PADDING, TITLE_SIZE};
 
 /// Reports a click on "Add device…".
 pub type AddDeviceHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -70,44 +70,33 @@ pub fn devices_page(
     let add = Rc::clone(&actions.add_device);
     let t = i18n::t(cx);
 
-    let mut page = v_flex()
-        .id("devices")
-        .size_full()
-        .overflow_y_scroll()
-        .p(px(PAGE_PADDING))
-        .gap_4()
-        .child(
-            h_flex()
-                .items_center()
-                .justify_between()
-                .child(
-                    v_flex()
-                        .gap_1()
-                        .child(
-                            div()
-                                .text_size(px(TITLE_SIZE))
-                                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                                .child(t.devices_title),
-                        )
-                        .children(server_line(status, t).map(|line| {
-                            div()
-                                .id("server-line")
-                                .role(Role::Status)
-                                .test_support()
-                                .aria_label(line.clone())
-                                .text_color(cx.theme().muted_foreground)
-                                .child(line)
-                        })),
-                )
-                .child(
-                    Button::new("add-device")
-                        .primary()
-                        .icon(IconName::Plus)
-                        .label(t.add_device_button)
-                        .disabled(status.startup_problem.is_some())
-                        .on_click(move |event, window, cx| add(event, window, cx)),
-                ),
-        );
+    let mut page = scrollable_page("devices").gap_4().child(
+        h_flex()
+            .items_center()
+            .justify_between()
+            .child(
+                v_flex()
+                    .gap_1()
+                    .child(page_title(t.devices_title))
+                    .children(server_line(status, t).map(|line| {
+                        div()
+                            .id("server-line")
+                            .role(Role::Status)
+                            .test_support()
+                            .aria_label(line.clone())
+                            .text_color(cx.theme().muted_foreground)
+                            .child(line)
+                    })),
+            )
+            .child(
+                Button::new("add-device")
+                    .primary()
+                    .icon(IconName::Plus)
+                    .label(t.add_device_button)
+                    .disabled(status.startup_problem.is_some())
+                    .on_click(move |event, window, cx| add(event, window, cx)),
+            ),
+    );
 
     if let ServerState::Failed(problem) = &status.server {
         page = page.child(

@@ -1,7 +1,10 @@
-//! What every screen shares: the brand theme, the sidebar and the window's title bar.
+//! Shared desktop components, the brand theme and window chrome.
 
+pub(crate) mod card;
+pub(crate) mod feedback;
 pub mod icons;
 pub mod logo;
+pub(crate) mod page;
 pub mod server_problem;
 pub mod sidebar;
 pub mod theme;
