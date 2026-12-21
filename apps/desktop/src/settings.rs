@@ -203,12 +203,15 @@ mod tests {
     #[test]
     fn settings_are_saved_to_the_folder_and_read_back() {
         let dir = std::env::temp_dir().join(format!("cabpilot-settings-{}", std::process::id()));
-        let settings = Settings {
+        let mut settings = Settings {
             theme: ThemePreference::Light,
             language: Language::English,
             game_dir: Some(dir.join("Custom ETS2")),
             game_user_dir: Some(dir.join("Game data")),
         };
+        settings.save(&dir).unwrap();
+        assert_eq!(Settings::load(&dir), settings);
+        settings.language = Language::Indonesian;
         settings.save(&dir).unwrap();
         assert_eq!(Settings::load(&dir), settings);
         let _ = std::fs::remove_dir_all(&dir);

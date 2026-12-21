@@ -6,19 +6,21 @@
 use std::path::PathBuf;
 
 use gpui_kit::component::{
-    ActiveTheme as _, WindowExt as _,
+    ActiveTheme as _, IndexPath, WindowExt as _,
     button::{Button, ButtonVariants as _},
     h_flex,
     notification::Notification,
+    searchable_list::{SearchableListItem, SearchableVec},
+    select::{Select, SelectEvent, SelectState},
     v_flex,
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    FocusHandle, FontWeight, PathPromptOptions, Role, ScrollHandle, Subscription,
-    TestSupportExt as _, Window, div, px,
+    Entity, FocusHandle, FontWeight, PathPromptOptions, Role, ScrollHandle, SharedString,
+    Subscription, TestSupportExt as _, Window, div, px,
 };
 
-use crate::i18n::{self, Catalog, Language};
+use crate::i18n::{self, Language, tr};
 use crate::settings::{self, GameFolder, Settings, ThemePreference};
 use crate::ui::card::card;
 use crate::ui::page::{page_title, scrollable_page};
@@ -26,9 +28,23 @@ use crate::ui::theme::{self, CONTENT_WIDTH, colour, palette};
 
 pub struct SettingsPage {
     scroll: ScrollHandle,
+    language_select: Entity<SelectState<SearchableVec<Language>>>,
+    _language_selection: Subscription,
     /// The choose and reset buttons of each game folder, to scroll to the one that gets the keyboard.
     folder_focus: [FocusHandle; 4],
     _reveal: [Subscription; 4],
+}
+
+impl SearchableListItem for Language {
+    type Value = Self;
+
+    fn title(&self) -> SharedString {
+        self.name()
+    }
+
+    fn value(&self) -> &Self {
+        self
+    }
 }
 
 impl std::fmt::Debug for SettingsPage {
@@ -37,16 +53,31 @@ impl std::fmt::Debug for SettingsPage {
     }
 }
 
-fn theme_name(choice: ThemePreference, t: &Catalog) -> &'static str {
+fn theme_name(choice: ThemePreference, t: Language) -> SharedString {
     match choice {
-        ThemePreference::System => t.theme_system,
-        ThemePreference::Light => t.theme_light,
-        ThemePreference::Dark => t.theme_dark,
+        ThemePreference::System => tr!(t, "theme_system"),
+        ThemePreference::Light => tr!(t, "theme_light"),
+        ThemePreference::Dark => tr!(t, "theme_dark"),
     }
 }
 
 impl SettingsPage {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let language = settings::current(cx).language;
+        let selected = Language::ALL
+            .iter()
+            .position(|&choice| choice == language)
+            .map(IndexPath::new);
+        let language_select = cx.new(|cx| {
+            SelectState::new(SearchableVec::new(Language::ALL), selected, window, cx)
+                .searchable(false)
+        });
+        let language_selection =
+            cx.subscribe_in(&language_select, window, |page, _, event, window, cx| {
+                if let SelectEvent::Confirm(Some(language)) = event {
+                    page.set_language(*language, window, cx);
+                }
+            });
         let folder_focus = std::array::from_fn(|_| cx.focus_handle());
         let reveal = std::array::from_fn(|index| {
             cx.on_focus(&folder_focus[index], window, |page, _, cx| {
@@ -57,6 +88,8 @@ impl SettingsPage {
         });
         Self {
             scroll: ScrollHandle::new(),
+            language_select,
+            _language_selection: language_selection,
             folder_focus,
             _reveal: reveal,
         }
@@ -76,13 +109,11 @@ impl SettingsPage {
     }
 
     /// Show every view in the chosen language and keep the choice.
-    pub fn set_language(
-        &mut self,
-        language: Language,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn set_language(&mut self, language: Language, window: &mut Window, cx: &mut Context<Self>) {
         let mut settings = settings::current(cx);
+        if settings.language == language {
+            return;
+        }
         settings.language = language;
         i18n::set_language(language, cx);
         Self::keep(settings, window, cx);
@@ -90,7 +121,7 @@ impl SettingsPage {
 
     fn keep(settings: Settings, window: &mut Window, cx: &mut Context<Self>) {
         if settings::change(settings, cx).is_err() {
-            let text = i18n::t(cx).settings_save_failed;
+            let text = tr!(i18n::current(cx), "settings_save_failed");
             window.push_notification(Notification::warning(text), cx);
         }
         // The whole window reads the theme and the language.
@@ -104,21 +135,21 @@ impl SettingsPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let t = i18n::t(cx);
+        let t = i18n::current(cx);
         let prompt = match folder {
-            GameFolder::Installation => t.game_install_heading,
-            GameFolder::UserData => t.game_user_dir_heading,
+            GameFolder::Installation => tr!(t, "game_install_heading"),
+            GameFolder::UserData => tr!(t, "game_user_dir_heading"),
         };
         let selected = cx.prompt_for_paths(PathPromptOptions {
             files: false,
             directories: true,
             multiple: false,
-            prompt: Some(prompt.into()),
+            prompt: Some(prompt),
         });
         cx.spawn_in(window, async move |this, cx| {
             let result = selected.await;
             let _ = this.update_in(cx, |page, window, cx| {
-                let t = i18n::t(cx);
+                let t = i18n::current(cx);
                 match result {
                     Ok(Ok(Some(paths))) => {
                         let Some(path) = paths.into_iter().next() else {
@@ -127,10 +158,10 @@ impl SettingsPage {
                         let invalid = match folder {
                             GameFolder::Installation => {
                                 (!companion_service::paths::is_game_dir(&path))
-                                    .then_some(t.game_install_invalid)
+                                    .then_some(tr!(t, "game_install_invalid"))
                             }
                             GameFolder::UserData => (!path.is_absolute() || !path.is_dir())
-                                .then_some(t.game_user_dir_invalid),
+                                .then_some(tr!(t, "game_user_dir_invalid")),
                         };
                         if let Some(message) = invalid {
                             window.push_notification(Notification::warning(message), cx);
@@ -139,8 +170,10 @@ impl SettingsPage {
                         }
                     }
                     Ok(Ok(None)) => {}
-                    _ => window
-                        .push_notification(Notification::warning(t.game_dir_picker_failed), cx),
+                    _ => window.push_notification(
+                        Notification::warning(tr!(t, "game_dir_picker_failed")),
+                        cx,
+                    ),
                 }
             });
         })
@@ -163,21 +196,21 @@ impl SettingsPage {
             GameFolder::Installation => settings.game_dir = path,
             GameFolder::UserData => settings.game_user_dir = path,
         }
-        let t = i18n::t(cx);
+        let t = i18n::current(cx);
         if let Err(error) = settings::store(&settings, cx) {
             eprintln!("cabpilot: could not save game folder setting ({error})");
-            window.push_notification(Notification::warning(t.game_dir_save_failed), cx);
+            window.push_notification(Notification::warning(tr!(t, "game_dir_save_failed")), cx);
             return;
         }
         cx.set_global(settings);
-        window.push_notification(Notification::info(t.game_dir_restart), cx);
+        window.push_notification(Notification::info(tr!(t, "game_dir_restart")), cx);
         cx.notify();
     }
 }
 
 impl Render for SettingsPage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let t = i18n::t(cx);
+        let t = i18n::current(cx);
         let colors = palette(cx);
         let settings = settings::current(cx);
 
@@ -185,7 +218,7 @@ impl Render for SettingsPage {
             .id("theme-choices")
             .role(Role::RadioGroup)
             .test_support()
-            .aria_label(t.theme_label)
+            .aria_label(tr!(t, "theme_label"))
             .gap_2()
             .children(ThemePreference::ALL.map(|choice| {
                 let chosen = settings.theme == choice;
@@ -201,50 +234,44 @@ impl Render for SettingsPage {
                 }
             }));
 
-        let mut appearance = card(cx)
+        let appearance = card(cx)
             .max_w(px(CONTENT_WIDTH))
             .child(
                 div()
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(t.appearance_heading),
+                    .child(tr!(t, "appearance_heading")),
             )
             .child(
                 v_flex()
                     .gap_1()
-                    .child(div().child(t.theme_label))
+                    .child(div().child(tr!(t, "theme_label")))
                     .child(
                         div()
                             .text_color(cx.theme().muted_foreground)
-                            .child(t.theme_note),
+                            .child(tr!(t, "theme_note")),
                     )
                     .child(div().pt_2().child(theme_choices)),
+            )
+            .child(
+                v_flex()
+                    .gap_2()
+                    .child(div().child(tr!(t, "language_label")))
+                    .child(
+                        div().w_full().max_w(px(240.)).child(
+                            Select::new(&self.language_select)
+                                .id("settings-language")
+                                .accessibility_label(tr!(t, "language_label"))
+                                .w_full(),
+                        ),
+                    ),
             );
-
-        // A language row only makes sense once there is a second language to choose.
-        if Language::ALL.len() > 1 {
-            appearance =
-                appearance.child(v_flex().gap_2().child(div().child(t.language_label)).child(
-                    h_flex().gap_2().children(Language::ALL.map(|language| {
-                        let button = Button::new(format!("language-{}", language.key()))
-                            .label(language.name())
-                            .on_click(cx.listener(move |page, _, window, cx| {
-                                page.set_language(language, window, cx);
-                            }));
-                        if settings.language == language {
-                            button.primary()
-                        } else {
-                            button.outline()
-                        }
-                    })),
-                ));
-        }
 
         let game_folders = card(cx)
             .max_w(px(CONTENT_WIDTH))
             .child(
                 div()
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(t.game_dirs_heading),
+                    .child(tr!(t, "game_dirs_heading")),
             )
             .children(
                 GameFolder::ALL
@@ -254,13 +281,13 @@ impl Render for SettingsPage {
                         let (id, heading, automatic) = match folder {
                             GameFolder::Installation => (
                                 "game-install",
-                                t.game_install_heading,
-                                t.game_install_automatic,
+                                tr!(t, "game_install_heading"),
+                                tr!(t, "game_install_automatic"),
                             ),
                             GameFolder::UserData => (
                                 "game-user-dir",
-                                t.game_user_dir_heading,
-                                t.game_user_dir_automatic,
+                                tr!(t, "game_user_dir_heading"),
+                                tr!(t, "game_user_dir_automatic"),
                             ),
                         };
                         let path = folder.path(&settings);
@@ -269,8 +296,8 @@ impl Render for SettingsPage {
                             .child(div().child(heading))
                             .child(div().text_color(colour(colors.quiet)).child(
                                 path.as_ref().map_or_else(
-                                    || automatic.to_owned(),
-                                    |path| path.display().to_string(),
+                                    || automatic,
+                                    |path| path.display().to_string().into(),
                                 ),
                             ))
                             .child(
@@ -281,7 +308,7 @@ impl Render for SettingsPage {
                                         Button::new(format!("choose-{id}"))
                                             .track_focus(&self.folder_focus[index * 2])
                                             .outline()
-                                            .label(t.game_dir_choose)
+                                            .label(tr!(t, "game_dir_choose"))
                                             .on_click(cx.listener(move |page, _, window, cx| {
                                                 page.choose_game_folder(folder, window, cx);
                                             })),
@@ -291,7 +318,7 @@ impl Render for SettingsPage {
                                             Button::new(format!("reset-{id}"))
                                                 .track_focus(&self.folder_focus[index * 2 + 1])
                                                 .ghost()
-                                                .label(t.game_dir_reset)
+                                                .label(tr!(t, "game_dir_reset"))
                                                 .on_click(cx.listener(
                                                     move |page, _, window, cx| {
                                                         page.set_game_folder(
@@ -307,7 +334,7 @@ impl Render for SettingsPage {
             .child(
                 div()
                     .text_color(colour(colors.quiet))
-                    .child(t.game_dir_restart),
+                    .child(tr!(t, "game_dir_restart")),
             );
 
         let about = card(cx)
@@ -315,13 +342,13 @@ impl Render for SettingsPage {
             .child(
                 div()
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(t.about_heading),
+                    .child(tr!(t, "about_heading")),
             )
-            .child(
-                div()
-                    .text_color(colour(colors.quiet))
-                    .child((t.version_line)(env!("CARGO_PKG_VERSION"))),
-            );
+            .child(div().text_color(colour(colors.quiet)).child(tr!(
+                t,
+                "version_line",
+                version = env!("CARGO_PKG_VERSION")
+            )));
 
         scrollable_page("settings")
             .track_scroll(&self.scroll)
@@ -330,11 +357,11 @@ impl Render for SettingsPage {
                 v_flex()
                     .gap_1()
                     .pb_3()
-                    .child(page_title(t.settings_title))
+                    .child(page_title(tr!(t, "settings_title")))
                     .child(
                         div()
                             .text_color(cx.theme().muted_foreground)
-                            .child(t.settings_subtitle),
+                            .child(tr!(t, "settings_subtitle")),
                     ),
             )
             .child(appearance)

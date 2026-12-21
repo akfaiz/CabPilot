@@ -26,6 +26,8 @@ qrcode = { version = "0.15.0", default-features = false }
 # Exact pin (spike S1): GPUI, platform, base, components and default icons ship
 # as this one crate. No floating versions and no git main references.
 gpui-kit = "=1.0.0"
+# Compile the desktop translation files into the executable (also used by GPUI Kit).
+rust-i18n = "4.2"
 # Notification-area icon (MIT OR Apache-2.0). Validated on Windows only.
 tray-icon = "0.28"
 # Decodes the brand kit's tray PNGs (MIT OR Apache-2.0); already in the tree through GPUI.
@@ -55,6 +57,7 @@ embed-resource = "3"
 gpui-kit = { version = "=1.0.0", features = ["test-support"] }
 # Writes the tiles of the small package the preview tests open (same version as map-tiles uses).
 flate2 = "1"
+serde_json = "1"
 
 [features]
 # Lets a script click, type and screenshot the running app (development only).

@@ -6,6 +6,7 @@ One row per external component that is reused, bundled or ported. Record the exa
 |---|---|---|---|---|---|
 | SCS Telemetry SDK | 1.17 (API 1.01; ETS2 game version 1.22, ATS 1.08) | MIT, Copyright (C) 2016 SCS Software (`sdk_license.txt`) | FFI layouts transcribed in `scs-sdk-sys`; license text kept in `crates/scs-sdk-sys/SDK_LICENSE.txt` | yes (2026-12-19) | Cleared for GPLv3 use; keep the notice with derived files. The SDK files themselves are not committed. |
 | GPUI Kit (bundles GPUI 0.3.0) | =1.0.0 | Apache-2.0 (crate metadata); whole tree passes `cargo deny check licenses` | Desktop UI | yes (2026-12-19) | Pinned in `apps/desktop/Cargo.toml` |
+| rust-i18n | 4.2.4 | MIT, Copyright (c) 2021 Longbridge | Desktop locale loading and formatting; also used by GPUI Kit | Crate LICENSE read | Include the notice with desktop releases |
 | Lucide icons | 1.43.0, from `gpui-kit-assets` 1.0.0 | ISC; Feather-derived icons also carry MIT notices | Sidebar and quit icons embedded in the desktop executable | Notices checked in [LICENSE-LUCIDE](../../apps/desktop/assets/ui/LICENSE-LUCIDE) | Include the notices with desktop releases |
 | tray-icon | 0.28 | MIT OR Apache-2.0 | Tray icon and menu | yes (2026-12-19) | Windows validated only |
 | windows-sys | 0.61 | MIT OR Apache-2.0 | Single-instance mutex and event | yes (2026-12-19) | Already in the tree via GPUI |

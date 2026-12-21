@@ -12,7 +12,8 @@ use std::sync::mpsc::{self, Receiver};
 
 use companion_service::GameConnection;
 
-use crate::i18n::Catalog;
+use crate::i18n::{Language, tr};
+use gpui_kit::SharedString;
 use tray_icon::menu::{Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem};
 use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 
@@ -51,8 +52,11 @@ const QUIT_ID: &str = "cabpilot.tray.quit";
 pub struct Tray {
     _icon: TrayIcon,
     commands: Receiver<TrayCommand>,
+    open_item: MenuItem,
     game_item: MenuItem,
+    quit_item: MenuItem,
     game: Option<GameConnection>,
+    language: Language,
 }
 
 impl fmt::Debug for Tray {
@@ -63,13 +67,13 @@ impl fmt::Debug for Tray {
 
 impl Tray {
     /// Create the tray icon. Call on the main (message loop) thread.
-    pub fn new(text: &Catalog, game: Option<GameConnection>) -> Result<Self, TrayError> {
+    pub fn new(language: Language, game: Option<GameConnection>) -> Result<Self, TrayError> {
         let (sender, commands) = mpsc::channel();
 
         let menu = Menu::new();
-        let open = MenuItem::with_id(OPEN_ID, text.tray_open, true, None);
-        let status = MenuItem::new(game_status_text(text, game), false, None);
-        let quit = MenuItem::with_id(QUIT_ID, text.tray_quit, true, None);
+        let open = MenuItem::with_id(OPEN_ID, tr!(language, "tray_open"), true, None);
+        let status = MenuItem::new(game_status_text(language, game), false, None);
+        let quit = MenuItem::with_id(QUIT_ID, tr!(language, "tray_quit"), true, None);
         menu.append_items(&[&open, &status, &PredefinedMenuItem::separator(), &quit])
             .map_err(|error| TrayError::Menu(error.to_string()))?;
 
@@ -110,7 +114,7 @@ impl Tray {
         let tray = TrayIconBuilder::new()
             .with_menu(Box::new(menu))
             .with_menu_on_left_click(false)
-            .with_tooltip(text.app_name)
+            .with_tooltip(language.app_name())
             .with_icon(icon)
             .build()
             .map_err(|error| TrayError::Build(error.to_string()))?;
@@ -118,15 +122,23 @@ impl Tray {
         Ok(Self {
             _icon: tray,
             commands,
+            open_item: open,
             game_item: status,
+            quit_item: quit,
             game,
+            language,
         })
     }
 
-    pub fn set_game(&mut self, text: &Catalog, game: Option<GameConnection>) {
-        if self.game != game {
+    pub fn update(&mut self, language: Language, game: Option<GameConnection>) {
+        if self.language != language || self.game != game {
             self.game = game;
-            self.game_item.set_text(game_status_text(text, game));
+            self.game_item.set_text(game_status_text(language, game));
+        }
+        if self.language != language {
+            self.language = language;
+            self.open_item.set_text(tr!(language, "tray_open"));
+            self.quit_item.set_text(tr!(language, "tray_quit"));
         }
     }
 
@@ -136,12 +148,12 @@ impl Tray {
     }
 }
 
-fn game_status_text(text: &Catalog, game: Option<GameConnection>) -> &'static str {
+fn game_status_text(language: Language, game: Option<GameConnection>) -> SharedString {
     match game {
-        Some(GameConnection::Disconnected) => text.tray_game_status,
-        Some(GameConnection::Connected) => text.tray_game_connected,
-        Some(GameConnection::Stale) => text.tray_game_stale,
-        None => text.tray_game_unavailable,
+        Some(GameConnection::Disconnected) => tr!(language, "tray_game_status"),
+        Some(GameConnection::Connected) => tr!(language, "tray_game_connected"),
+        Some(GameConnection::Stale) => tr!(language, "tray_game_stale"),
+        None => tr!(language, "tray_game_unavailable"),
     }
 }
 

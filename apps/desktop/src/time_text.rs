@@ -3,7 +3,9 @@
 
 use std::time::Duration;
 
-use crate::i18n::Catalog;
+use gpui_kit::SharedString;
+
+use crate::i18n::{Language, tr};
 
 /// "1:42" for a countdown. Rounds up, so the display reaches 0:00 only when the time is over.
 pub fn countdown(remaining: Duration) -> String {
@@ -12,28 +14,23 @@ pub fn countdown(remaining: Duration) -> String {
 }
 
 /// "just now", "5 minutes ago", "3 days ago". `then_ms` of 0 means never.
-pub fn ago(now_ms: u64, then_ms: u64, text: &Catalog) -> Option<String> {
+pub fn ago(now_ms: u64, then_ms: u64, language: Language) -> Option<SharedString> {
     if then_ms == 0 {
         return None;
     }
     let seconds = now_ms.saturating_sub(then_ms) / 1000;
     Some(match seconds {
-        0..=59 => text.just_now.to_owned(),
-        60..=3_599 => (text.minutes_ago)(seconds / 60),
-        3_600..=86_399 => (text.hours_ago)(seconds / 3_600),
-        86_400..=2_591_999 => (text.days_ago)(seconds / 86_400),
-        _ => (text.months_ago)(seconds / 2_592_000),
+        0..=59 => tr!(language, "just_now"),
+        60..=3_599 => language.count("minutes_ago", seconds / 60),
+        3_600..=86_399 => language.count("hours_ago", seconds / 3_600),
+        86_400..=2_591_999 => language.count("days_ago", seconds / 86_400),
+        _ => language.count("months_ago", seconds / 2_592_000),
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::i18n::Language;
-
-    fn english() -> &'static Catalog {
-        Language::English.text()
-    }
 
     #[test]
     fn countdown_rounds_up_and_pads_seconds() {
@@ -46,7 +43,7 @@ mod tests {
     #[test]
     fn ago_picks_a_sensible_unit() {
         let now = 10_000_000_000;
-        let t = english();
+        let t = Language::English;
         assert_eq!(ago(now, 0, t), None);
         assert_eq!(ago(now, now - 5_000, t).unwrap(), "just now");
         assert_eq!(ago(now, now - 60_000, t).unwrap(), "1 minute ago");

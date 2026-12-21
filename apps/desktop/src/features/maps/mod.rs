@@ -4,7 +4,7 @@
 //! and its own maps, so nothing on screen has to be matched to a choice made elsewhere. The build's progress and
 //! result are above the profiles. Maps whose profile is no longer found are listed last.
 
-use companion_service::{AdminStatus, MapBuildState, PublishedMap};
+use companion_service::{AdminStatus, CommandError, MapBuildState, PublishedMap};
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, IconName,
     button::{Button, ButtonVariants as _},
@@ -17,7 +17,7 @@ use gpui_kit::{
     Entity, Role, ScrollHandle, SharedString, Subscription, TestSupportExt as _, Window, div, px,
 };
 
-use crate::i18n;
+use crate::i18n::{self, tr};
 use crate::model::ServiceModel;
 use crate::ui::card::card;
 use crate::ui::feedback::{inline_error, status_text};
@@ -37,8 +37,8 @@ const PREVIEW_CHILD: usize = 2;
 
 pub struct Maps {
     model: Entity<ServiceModel>,
-    /// Why the last Build map click was refused, until the next click.
-    map_error: Option<SharedString>,
+    /// Why the last map action failed.
+    map_error: Option<CommandError>,
     /// The map the administrator is being asked to confirm deleting.
     confirm_delete: Option<String>,
     /// The profile whose build was last started here (its id), so its block can
@@ -108,7 +108,7 @@ impl Maps {
         let profile = package.profile.name.clone();
         let path = self.model.read(cx).api().map_package_path(&id);
         let Some(path) = path else {
-            self.map_error = Some(i18n::t(cx).map_gone.into());
+            self.map_error = Some(CommandError::MapGone);
             cx.notify();
             return;
         };
@@ -133,7 +133,7 @@ impl Maps {
                 self.building = Some(profile);
                 self.map_error = None;
             }
-            Err(error) => self.map_error = Some((i18n::t(cx).command_error)(&error).into()),
+            Err(error) => self.map_error = Some(error),
         }
         cx.notify();
     }
@@ -149,14 +149,7 @@ impl Maps {
             // Let go of the file first: a file that is open cannot be deleted on Windows.
             self.preview = None;
         }
-        let t = i18n::t(cx);
-        self.map_error = self
-            .model
-            .read(cx)
-            .api()
-            .delete_map(id)
-            .err()
-            .map(|error| (t.command_error)(&error).into());
+        self.map_error = self.model.read(cx).api().delete_map(id).err();
         cx.notify();
     }
 
@@ -174,7 +167,7 @@ impl Maps {
         if matches!(status.map_build, MapBuildState::Idle) {
             return None;
         }
-        let t = i18n::t(cx);
+        let t = i18n::current(cx);
         let (headline, detail) = map_build_text(&status.map_build, t);
         let running = status.map_build.is_running();
         let percent = status.map_build_percent;
@@ -192,7 +185,7 @@ impl Maps {
                             h_flex().child(
                                 Button::new("cancel-map-build")
                                     .outline()
-                                    .label(t.cancel)
+                                    .label(tr!(t, "cancel"))
                                     .on_click(
                                         cx.listener(|this, _, _, cx| this.cancel_map_build(cx)),
                                     ),
@@ -205,9 +198,9 @@ impl Maps {
 
     /// How far the running build is: a bar and the percentage beside it.
     fn progress_bar(step: &str, percent: u8, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
-        let t = i18n::t(cx);
+        let t = i18n::current(cx);
         let percent = percent.min(100);
-        let label = SharedString::from((t.map_progress)(percent));
+        let label = tr!(t, "map_progress", percent = percent);
         h_flex()
             .id("map-build-progress")
             .role(Role::ProgressIndicator)
@@ -306,7 +299,7 @@ impl Maps {
         cx: &mut Context<Self>,
     ) -> Vec<gpui_kit::AnyElement> {
         let now = now_ms();
-        let t = i18n::t(cx);
+        let t = i18n::current(cx);
         // A build replaces map files, and a file in use cannot be deleted.
         let running = status.map_build.is_running();
         status
@@ -328,14 +321,14 @@ impl Maps {
                                 package.id
                             )))
                             .danger()
-                            .label(t.delete_it)
+                            .label(tr!(t, "delete_it"))
                             .disabled(running)
                             .on_click(cx.listener(move |this, _, _, cx| this.delete_map(&id, cx))),
                         )
                         .child(
                             Button::new(SharedString::from(format!("keep-map-{}", package.id)))
                                 .outline()
-                                .label(t.keep)
+                                .label(tr!(t, "keep"))
                                 .on_click(
                                     cx.listener(|this, _, _, cx| this.ask_to_delete(None, cx)),
                                 ),
@@ -351,7 +344,7 @@ impl Maps {
                         .child(
                             Button::new(SharedString::from(format!("preview-map-{}", package.id)))
                                 .outline()
-                                .label(t.preview)
+                                .label(tr!(t, "preview"))
                                 .disabled(previewing || running)
                                 .on_click(cx.listener(move |this, _, window, cx| {
                                     this.open_preview(preview_id.clone(), window, cx);
@@ -360,7 +353,7 @@ impl Maps {
                         .child(
                             Button::new(SharedString::from(format!("delete-map-{}", package.id)))
                                 .ghost()
-                                .label(t.delete)
+                                .label(tr!(t, "delete"))
                                 .disabled(running)
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.ask_to_delete(Some(id.clone()), cx);
@@ -377,7 +370,7 @@ impl Maps {
                     .items_center()
                     .justify_between()
                     .child(div().flex_1().min_w(gpui_kit::rems(12.0)).child(if asking {
-                        SharedString::from(t.delete_question)
+                        tr!(t, "delete_question")
                     } else {
                         shown
                     }))
@@ -393,7 +386,7 @@ impl Maps {
         if let Some(problem) = &status.startup_problem {
             return server_problem("maps-startup-problem", problem, cx).into_any_element();
         }
-        let t = i18n::t(cx);
+        let t = i18n::current(cx);
         let build = self.build_status(&status, cx);
         let profiles: Vec<_> = profile_rows(&status, self.building.as_deref(), t)
             .into_iter()
@@ -404,8 +397,8 @@ impl Maps {
         v_flex()
             .gap_3()
             .children(build)
-            .when_some(self.map_error.clone(), |page, error| {
-                page.child(inline_error("map-build-error", error, cx))
+            .when_some(self.map_error.as_ref(), |page, error| {
+                page.child(inline_error("map-build-error", t.command_error(error), cx))
             })
             .when_some(note, |page, (headline, detail)| {
                 page.child(
@@ -430,7 +423,7 @@ impl Maps {
                         .child(
                             div()
                                 .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                                .child(t.other_maps_heading),
+                                .child(tr!(t, "other_maps_heading")),
                         )
                         .children(others),
                 )
@@ -441,7 +434,7 @@ impl Maps {
 
 impl Render for Maps {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let t = i18n::t(cx);
+        let t = i18n::current(cx);
         let content = self.content(cx);
         scrollable_page("maps")
             .track_scroll(&self.scroll)
@@ -449,11 +442,14 @@ impl Render for Maps {
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
             .child(
-                column().gap_1().child(page_title(t.nav_maps)).child(
-                    div()
-                        .text_color(cx.theme().muted_foreground)
-                        .child(t.maps_subtitle),
-                ),
+                column()
+                    .gap_1()
+                    .child(page_title(tr!(t, "nav_maps")))
+                    .child(
+                        div()
+                            .text_color(cx.theme().muted_foreground)
+                            .child(tr!(t, "maps_subtitle")),
+                    ),
             )
             .child(column().child(content))
             .children(self.preview_panel(cx))
@@ -464,8 +460,8 @@ impl Maps {
     /// The panel with the preview of one map, under the map card.
     fn preview_panel(&self, cx: &mut Context<Self>) -> Option<gpui_kit::AnyElement> {
         let open = self.preview.as_ref()?;
-        let t = i18n::t(cx);
-        let title = SharedString::from((t.preview_title)(&open.profile));
+        let t = i18n::current(cx);
+        let title = tr!(t, "preview_title", profile = &open.profile);
         Some(
             card(cx)
                 .id("map-preview-panel")
@@ -485,7 +481,7 @@ impl Maps {
                         .child(
                             Button::new("close-preview")
                                 .outline()
-                                .label(t.preview_close)
+                                .label(tr!(t, "preview_close"))
                                 .on_click(cx.listener(|this, _, _, cx| this.close_preview(cx))),
                         ),
                 )

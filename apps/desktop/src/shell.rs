@@ -22,7 +22,7 @@ use crate::features::devices::{DevicesActions, devices_page};
 use crate::features::maps::Maps;
 use crate::features::overview::{Overview, OverviewEvent};
 use crate::features::settings::SettingsPage;
-use crate::i18n;
+use crate::i18n::{self, tr};
 use crate::model::ServiceModel;
 use crate::ui::sidebar::sidebar;
 
@@ -182,7 +182,7 @@ impl Shell {
         window.open_dialog(cx, move |dialog, _, cx| {
             let shell = shell.clone();
             dialog
-                .title(i18n::t(cx).add_device_title)
+                .title(tr!(i18n::current(cx), "add_device_title"))
                 .w(px(600.))
                 .overlay_closable(false)
                 .child(view.clone())
@@ -212,16 +212,17 @@ impl Shell {
         let api = self.model.read(cx).api();
         window.open_alert_dialog(cx, move |alert, _, cx| {
             let (api, device) = (Arc::clone(&api), device.clone());
-            let t = i18n::t(cx);
+            let t = i18n::current(cx);
             alert
-                .title((t.revoke_title)(&device.name))
-                .description(t.revoke_description)
+                .title(tr!(t, "revoke_title", name = &device.name))
+                .description(tr!(t, "revoke_description"))
                 .confirm()
-                .ok_text(t.revoke_ok)
+                .cancel_text(tr!(t, "cancel"))
+                .ok_text(tr!(t, "revoke_ok"))
                 .ok_variant(ButtonVariant::Danger)
                 .on_ok(move |_, window, cx| {
                     if let Err(error) = api.revoke_device(&device.id) {
-                        let text = (i18n::t(cx).command_error)(&error);
+                        let text = i18n::current(cx).command_error(&error);
                         window.push_notification(Notification::error(text), cx);
                     }
                     true

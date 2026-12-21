@@ -6,9 +6,9 @@ use gpui_kit::component::{
     h_flex, v_flex,
 };
 use gpui_kit::prelude::*;
-use gpui_kit::{Context, FontWeight, IntoElement, div, px};
+use gpui_kit::{Context, FontWeight, IntoElement, SharedString, div, px};
 
-use crate::i18n::{self, Catalog};
+use crate::i18n::{self, Language, tr};
 use crate::shell::{Page, Shell};
 use crate::ui::icons;
 use crate::ui::logo::logo;
@@ -27,18 +27,18 @@ impl Page {
         }
     }
 
-    pub fn label(self, t: &Catalog) -> &'static str {
+    pub fn label(self, t: Language) -> SharedString {
         match self {
-            Self::Overview => t.nav_overview,
-            Self::Maps => t.nav_maps,
-            Self::Devices => t.nav_devices,
-            Self::Settings => t.nav_settings,
+            Self::Overview => tr!(t, "nav_overview"),
+            Self::Maps => tr!(t, "nav_maps"),
+            Self::Devices => tr!(t, "nav_devices"),
+            Self::Settings => tr!(t, "nav_settings"),
         }
     }
 }
 
 pub fn sidebar(current: Page, cx: &mut Context<Shell>) -> impl IntoElement {
-    let t = i18n::t(cx);
+    let t = i18n::current(cx);
     let colors = palette(cx);
     v_flex()
         .w(px(SIDEBAR_WIDTH))
@@ -69,7 +69,7 @@ pub fn sidebar(current: Page, cx: &mut Context<Shell>) -> impl IntoElement {
         .child(quit(t, cx))
 }
 
-fn row(icon: Icon, label: &'static str, weight: FontWeight) -> impl IntoElement {
+fn row(icon: Icon, label: SharedString, weight: FontWeight) -> impl IntoElement {
     h_flex()
         .w_full()
         .justify_start()
@@ -86,12 +86,12 @@ fn row(icon: Icon, label: &'static str, weight: FontWeight) -> impl IntoElement 
 
 /// One entry. The chosen page is shown by the entry's own fill, and its words are heavier. The words are given as
 /// content, not as the button's label, because a label is centred.
-fn entry(page: Page, chosen: bool, t: &Catalog, cx: &mut Context<Shell>) -> Button {
+fn entry(page: Page, chosen: bool, t: Language, cx: &mut Context<Shell>) -> Button {
     let label = page.label(t);
     Button::new(page.id())
         .ghost()
         .selected(chosen)
-        .accessibility_label(label)
+        .accessibility_label(label.clone())
         .w_full()
         .h(px(36.0))
         .rounded(px(CONTROL_RADIUS))
@@ -107,13 +107,13 @@ fn entry(page: Page, chosen: bool, t: &Catalog, cx: &mut Context<Shell>) -> Butt
         .on_click(cx.listener(move |shell, _, window, cx| shell.navigate(page, window, cx)))
 }
 
-fn quit(t: &Catalog, cx: &mut Context<Shell>) -> Button {
+fn quit(t: Language, cx: &mut Context<Shell>) -> Button {
     Button::new("nav-quit")
         .ghost()
-        .accessibility_label(t.nav_quit)
+        .accessibility_label(tr!(t, "nav_quit"))
         .w_full()
         .h(px(36.0))
         .rounded(px(CONTROL_RADIUS))
-        .child(row(icons::quit(), t.nav_quit, FontWeight::NORMAL))
+        .child(row(icons::quit(), tr!(t, "nav_quit"), FontWeight::NORMAL))
         .on_click(cx.listener(|_, _, _, _| crate::platform::request_quit()))
 }

@@ -47,7 +47,7 @@ Sidebar (208 px): app name, pages in this order, and Quit at the bottom.
 | Overview | setup checklist, game connection, devices connected, server status, map identity |
 | Maps | build, progress, profile picker, maps list, preview |
 | Devices | server note, paired devices, Add device, Remove |
-| Settings | theme, language (hidden while there is only one), About |
+| Settings | theme, language, ETS2 folders, About |
 
 There is no Logs page and no Games page. The shell has the service status re-read every 250 ms and the views redraw only when it changed; the Devices page also redraws every 20 s so "paired 3 min ago" stays right.
 
@@ -88,7 +88,7 @@ From top to bottom: the build's status (only once a build has been started), one
 
 ### Settings
 
-Theme choices (System, Light, Dark; default System). ETS2 folder choices: the installation folder defaults to Steam library discovery; the user folder containing profiles and mods defaults to Windows Documents. Choose either folder directly for a custom location. Quit and reopen CabPilot to apply a folder change. Language row only when more than one language exists (today only English). About card with the version from `CARGO_PKG_VERSION`.
+Under Appearance, choose a theme (System, Light, or Dark; default System) and a language (English or Bahasa Indonesia; default English). The language dropdown updates the desktop interface and tray without restarting, and the choice is saved for the next launch. The installation folder defaults to Steam library discovery; the user folder containing profiles and mods defaults to Windows Documents. Choose either folder directly for a custom location. Quit and reopen CabPilot to apply a folder change. The About card shows the version from `CARGO_PKG_VERSION`.
 
 ## 5. Plugin card
 
@@ -96,9 +96,9 @@ The Overview step uses the installer in `companion-service` (rules and safety: [
 
 ## 6. Settings file, wording and theme
 
-`desktop-settings.txt` in the data folder has `theme=system|light|dark`, `language=en`, and optional `game_dir=<absolute path>` and `game_user_dir=<absolute path>` values. An older `game_log` setting is migrated to its parent folder. A missing file gives defaults, unknown lines are ignored, and a save writes a temporary file and renames it, so a crash cannot leave a half-written file.
+`desktop-settings.txt` in the data folder has `theme=system|light|dark`, `language=en|id`, and optional `game_dir=<absolute path>` and `game_user_dir=<absolute path>` values. An older `game_log` setting is migrated to its parent folder. A missing file gives defaults, unknown lines are ignored, and a save writes a temporary file and renames it, so a crash cannot leave a half-written file.
 
-Wording catalogue: `apps/desktop/src/i18n/en.rs` (struct `Catalog` in `i18n/mod.rs`; screens read it through `i18n::t(cx)`). Entries are plain strings or small functions for text with numbers or names. Tests fail on empty text. To add a language: add a catalogue file and a `Language` variant. `companion-service` reports problems and refused commands as values (`problem.rs`), and the catalogue has the words for them. A technical detail inside one (a system error, or the reason a file could not be read) is shown as it was produced, in English.
+`rust-i18n` embeds `apps/desktop/locales/en.json` and `id.json` in the executable. Views read the language from the GPUI app context and pass it to the translation lookup. English is the fallback. The locale files use `%{name}` placeholders for values like profile names; tests check that both files have the same keys and placeholders. `companion-service` reports typed problems and refused commands, which the desktop translates. Technical details from the system or parser are shown as provided.
 
 Theme: `apps/desktop/src/ui/theme.rs` holds a light and a dark palette applied over the GPUI Kit theme, plus shared sizes (page padding 24, card padding 16, card radius 12, spacing 12, content width 680, sidebar 208). Brand colours: Cab Navy and Ice White for surfaces, Navigation Teal for live state and the main action, a darker teal where the accent carries words on a light page. The title bar follows the theme (Windows DWM). The QR is the one deliberate exception.
 

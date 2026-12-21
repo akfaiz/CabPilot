@@ -4,42 +4,49 @@
 use companion_service::{AdminStatus, PluginState};
 use gpui_kit::SharedString;
 
-use crate::i18n::Catalog;
+use crate::i18n::{Language, tr};
 
 /// The headline, the line under it and the button label (if any) for each plugin state.
 pub fn plugin_text(
     state: PluginState,
-    t: &Catalog,
-) -> (SharedString, SharedString, Option<&'static str>) {
-    let (headline, detail, action) = match state {
-        PluginState::Unknown => (t.plugin_unknown, t.plugin_unknown_detail, None),
+    t: Language,
+) -> (SharedString, SharedString, Option<SharedString>) {
+    match state {
+        PluginState::Unknown => (
+            tr!(t, "plugin_unknown"),
+            tr!(t, "plugin_unknown_detail"),
+            None,
+        ),
         PluginState::GameNotFound => (
-            t.plugin_game_not_found,
-            t.plugin_game_not_found_detail,
+            tr!(t, "plugin.game_not_found"),
+            tr!(t, "plugin_game_not_found_detail"),
             None,
         ),
         PluginState::BundleMissing => (
-            t.plugin_bundle_missing,
-            t.plugin_bundle_missing_detail,
+            tr!(t, "plugin_bundle_missing"),
+            tr!(t, "plugin_bundle_missing_detail"),
             None,
         ),
         PluginState::NotInstalled => (
-            t.plugin_not_installed,
-            t.plugin_not_installed_detail,
-            Some(t.plugin_install),
+            tr!(t, "plugin_not_installed"),
+            tr!(t, "plugin_not_installed_detail"),
+            Some(tr!(t, "plugin_install")),
         ),
         PluginState::Outdated => (
-            t.plugin_outdated,
-            t.plugin_outdated_detail,
-            Some(t.plugin_update),
+            tr!(t, "plugin_outdated"),
+            tr!(t, "plugin_outdated_detail"),
+            Some(tr!(t, "plugin_update")),
         ),
-        PluginState::Current => (t.plugin_current, t.plugin_current_detail, None),
-    };
-    (headline.into(), detail.into(), action)
+        PluginState::Current => (
+            tr!(t, "plugin_current"),
+            tr!(t, "plugin_current_detail"),
+            None,
+        ),
+    }
 }
 
 /// A map is ready for the profile in the game log, or for the only known profile.
-pub fn map_step_text(status: &AdminStatus, t: &Catalog) -> (SharedString, &'static str, bool) {
+pub fn map_step_text(status: &AdminStatus, t: Language) -> (SharedString, SharedString, bool) {
     let profile = status
         .map_profiles
         .iter()
@@ -50,9 +57,17 @@ pub fn map_step_text(status: &AdminStatus, t: &Catalog) -> (SharedString, &'stat
         });
     let Some(profile) = profile else {
         return if status.map_profiles.is_empty() && status.map_packages.is_empty() {
-            (t.setup_map_none.into(), t.setup_map_none_detail, false)
+            (
+                tr!(t, "setup_map_none"),
+                tr!(t, "setup_map_none_detail"),
+                false,
+            )
         } else {
-            (t.setup_map_choose.into(), t.setup_map_choose_detail, false)
+            (
+                tr!(t, "setup_map_choose"),
+                tr!(t, "setup_map_choose_detail"),
+                false,
+            )
         };
     };
     let ready = profile.map.as_ref().is_some_and(|map| {
@@ -64,30 +79,30 @@ pub fn map_step_text(status: &AdminStatus, t: &Catalog) -> (SharedString, &'stat
     });
     if ready {
         return (
-            (t.map_ready_for)(&profile.name).into(),
-            t.setup_map_ready_detail,
+            tr!(t, "map_ready_for", name = &profile.name),
+            tr!(t, "setup_map_ready_detail"),
             true,
         );
     }
     let headline = if profile.map.as_ref().is_some_and(|map| !map.up_to_date) {
-        (t.setup_map_outdated_for)(&profile.name)
+        tr!(t, "setup_map_outdated_for", name = &profile.name)
     } else {
-        (t.setup_map_missing_for)(&profile.name)
+        tr!(t, "setup_map_missing_for", name = &profile.name)
     };
-    (headline.into(), t.setup_map_none_detail, false)
+    (headline, tr!(t, "setup_map_none_detail"), false)
 }
 
 /// The device step: how many devices are paired, and what to do about it.
-pub fn device_step_text(count: usize, t: &Catalog) -> (SharedString, SharedString) {
+pub fn device_step_text(count: usize, t: Language) -> (SharedString, SharedString) {
     if count == 0 {
         (
-            t.setup_device_none.into(),
-            t.setup_device_none_detail.into(),
+            tr!(t, "setup_device_none"),
+            tr!(t, "setup_device_none_detail"),
         )
     } else {
         (
-            (t.setup_devices_paired)(count).into(),
-            t.setup_device_ready_detail.into(),
+            t.count("setup_devices_paired", count as u64),
+            tr!(t, "setup_device_ready_detail"),
         )
     }
 }
@@ -95,10 +110,9 @@ pub fn device_step_text(count: usize, t: &Catalog) -> (SharedString, SharedStrin
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::i18n::Language;
 
-    fn english() -> &'static Catalog {
-        Language::English.text()
+    fn english() -> Language {
+        Language::English
     }
 
     #[test]

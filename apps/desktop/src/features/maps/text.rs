@@ -4,7 +4,7 @@
 use companion_service::{MapBuildPhase, MapBuildState, ProfileStatus, PublishedMap};
 use gpui_kit::SharedString;
 
-use crate::i18n::Catalog;
+use crate::i18n::{Language, tr};
 use crate::time_text::ago;
 
 /// One map on offer: "ETS2 europe for Alex, 13.8 MB, built 5 minutes ago".
@@ -13,21 +13,24 @@ pub fn package_line(
     package: &PublishedMap,
     now_ms: u64,
     name_profile: bool,
-    t: &Catalog,
+    t: Language,
 ) -> SharedString {
-    let game = package.game.as_deref().unwrap_or(t.map_word).to_uppercase();
+    let game = package
+        .game
+        .as_deref()
+        .map_or_else(|| tr!(t, "map_word").to_uppercase(), str::to_uppercase);
     let region = package
         .module
         .as_deref()
         .map(|m| format!(" {m}"))
         .unwrap_or_default();
     let profile = if name_profile {
-        (t.for_profile)(&package.profile.name)
+        tr!(t, "for_profile", name = &package.profile.name)
     } else {
-        String::new()
+        SharedString::default()
     };
     let built = ago(now_ms, package.built_ms, t)
-        .map(|when| (t.built_ago)(&when))
+        .map(|when| tr!(t, "built_ago", when = &when))
         .unwrap_or_default();
     format!(
         "{game}{region}{profile}, {:.1} MB{built}",
@@ -39,29 +42,26 @@ pub fn package_line(
 /// What is known of a profile, in one line: whether it is in the game, what
 /// it plays with and whether its map is current. "In the game now · 11 mods ·
 /// europe · Map is up to date".
-pub fn profile_detail(profile: &ProfileStatus, t: &Catalog) -> SharedString {
-    let mut parts: Vec<String> = Vec::new();
+pub fn profile_detail(profile: &ProfileStatus, t: Language) -> SharedString {
+    let mut parts: Vec<SharedString> = Vec::new();
     if profile.active {
-        parts.push(t.profile_active.to_owned());
+        parts.push(tr!(t, "profile_active"));
     }
     if let Some(mods) = &profile.mods {
-        parts.push((t.profile_mods_count)(mods.mod_count));
+        parts.push(t.count("profile_mods_count", mods.mod_count as u64));
         parts.extend(mods.module.as_ref().map(|module| {
             if mods.promods {
-                (t.module_with_promods)(module)
+                tr!(t, "module_with_promods", module = module)
             } else {
-                module.clone()
+                module.as_str().into()
             }
         }));
     }
-    parts.push(
-        match &profile.map {
-            Some(map) if map.up_to_date => t.profile_map_current,
-            Some(_) => t.profile_map_outdated,
-            None => t.profile_map_none,
-        }
-        .to_owned(),
-    );
+    parts.push(match &profile.map {
+        Some(map) if map.up_to_date => tr!(t, "profile_map_current"),
+        Some(_) => tr!(t, "profile_map_outdated"),
+        None => tr!(t, "profile_map_none"),
+    });
     parts.join(" · ").into()
 }
 
@@ -71,43 +71,48 @@ pub fn can_build(profile: &ProfileStatus) -> bool {
 }
 
 /// Why a map cannot be built for the profile, and what to do about it.
-pub fn profile_blocked(profile: &ProfileStatus, t: &Catalog) -> Option<SharedString> {
+pub fn profile_blocked(profile: &ProfileStatus, t: Language) -> Option<SharedString> {
     profile
         .blocked
         .as_ref()
-        .map(|problem| (t.map_build_problem)(problem).to_string().into())
+        .map(|problem| t.map_build_problem(problem).to_string().into())
 }
 
 /// The headline and the line under it for each state of the map build.
-pub fn map_build_text(state: &MapBuildState, t: &Catalog) -> (SharedString, SharedString) {
+pub fn map_build_text(state: &MapBuildState, t: Language) -> (SharedString, SharedString) {
     match state {
-        MapBuildState::Idle => (t.map_none.into(), t.map_none_detail.into()),
+        MapBuildState::Idle => (tr!(t, "map_none"), tr!(t, "map_none_detail")),
         MapBuildState::Running(phase) => (
             match phase {
-                MapBuildPhase::Starting => t.map_starting,
-                MapBuildPhase::Reading => t.map_reading,
-                MapBuildPhase::Tiling => t.map_tiling,
-                MapBuildPhase::Publishing => t.map_publishing,
-            }
-            .into(),
-            t.map_running_detail.into(),
+                MapBuildPhase::Starting => tr!(t, "map_starting"),
+                MapBuildPhase::Reading => tr!(t, "map_reading"),
+                MapBuildPhase::Tiling => tr!(t, "map_tiling"),
+                MapBuildPhase::Publishing => tr!(t, "map_publishing"),
+            },
+            tr!(t, "map_running_detail"),
         ),
-        MapBuildState::Succeeded(done) => (
-            (t.map_ready_for)(&done.profile).into(),
-            (t.map_done_detail)(
-                done.tiles,
-                done.size_bytes as f64 / 1_000_000.0,
-                done.mods as u32,
-                done.replaced as u32,
-                &done.warnings,
+        MapBuildState::Succeeded(done) => {
+            let mut detail = tr!(
+                t,
+                "map_done_detail",
+                tiles = done.tiles,
+                megabytes = format_args!("{:.1}", done.size_bytes as f64 / 1_000_000.0),
+                mods = t.count("profile_mods_count", done.mods as u64),
             )
-            .into(),
-        ),
+            .to_string();
+            if done.replaced > 0 {
+                detail.push_str(&t.count("map_done_replaced", done.replaced as u64));
+            }
+            if !done.warnings.is_empty() {
+                detail.push_str(&tr!(t, "map_done_notes", notes = done.warnings.join("; ")));
+            }
+            (tr!(t, "map_ready_for", name = &done.profile), detail.into())
+        }
         MapBuildState::Failed(problem) => (
-            t.map_failed.into(),
-            (t.map_build_problem)(problem).to_string().into(),
+            tr!(t, "map_failed"),
+            t.map_build_problem(problem).to_string().into(),
         ),
-        MapBuildState::Canceled => (t.map_canceled.into(), t.map_canceled_detail.into()),
+        MapBuildState::Canceled => (tr!(t, "map_canceled"), tr!(t, "map_canceled_detail")),
     }
 }
 
@@ -116,10 +121,9 @@ mod tests {
     use companion_service::{MapBuildProblem, MapBuildSummary};
 
     use super::*;
-    use crate::i18n::Language;
 
-    fn english() -> &'static Catalog {
-        Language::English.text()
+    fn english() -> Language {
+        Language::English
     }
 
     #[test]

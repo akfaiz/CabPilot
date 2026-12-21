@@ -159,7 +159,7 @@ telemetry-replay replay <file.cabrec> [--speed X] [--loop] [--name MAPPING]
 - **Dependencies.** Follow [deny.toml](../deny.toml) for Rust's license and source policy. Add every shipped dependency to [licenses/README.md](licenses/README.md).
 - **Android licenses.** `:app:checkLicense` fails on a license that is not in `apps/android/app/allowed-licenses.json`.
 - **Lints.** Workspace-wide: `unsafe_op_in_unsafe_fn` is denied, `missing_debug_implementations` warns, clippy `all` warns. Android: lint warnings are errors; Kotlin warnings are errors in `:core`.
-- **Language.** User-visible words live in one catalog per app: the desktop's `src/i18n` (English only) and Android's `strings.xml` (English and Indonesian). On Android `StringsTest` fails if the Kotlin code shows words of its own or a translation drifts.
+- **Language.** User-visible words live in `apps/desktop/locales/` (embedded with `rust-i18n`) and Android's `strings.xml` catalogs. Both apps support English and Indonesian. On Android `StringsTest` fails if the Kotlin code shows words of its own or a translation drifts.
 - **Pinned UI crate.** The desktop UI crate is pinned to an exact version in `apps/desktop/Cargo.toml` (`gpui-kit = "=1.0.0"`); no git dependencies.
 - **Data.** Never commit game archives, mod files, extracted maps, textures, recordings made from them, or secrets. `*.scs`, `*.cabrec`, `*.apk`, keystores, `/local/`, `/tests/private/` and `/dist/` are git-ignored. Fixtures are synthetic (see [testing.md](testing.md)). No personal data (profile names, account ids, user names in paths) in code, tests, docs or logs.
 

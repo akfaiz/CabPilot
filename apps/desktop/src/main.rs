@@ -79,8 +79,7 @@ fn run_app() {
             }
             theme::set(settings.theme, None, cx);
 
-            let tray_text = settings.language.text();
-            let tray = match Tray::new(tray_text, api.game_connection()) {
+            let tray = match Tray::new(settings.language, api.game_connection()) {
                 Ok(tray) => Some(tray),
                 Err(error) => {
                     eprintln!("cabpilot: tray unavailable ({error}); closing the window will quit");
@@ -110,7 +109,8 @@ fn run_app() {
                     let mut quit = false;
                     quit |= take_quit_request();
                     if let Some(tray) = &mut tray {
-                        tray.set_game(tray_text, api.game_connection());
+                        let language = cx.read_global(|language: &i18n::Language, _| *language);
+                        tray.update(language, api.game_connection());
                         for command in tray.take_commands() {
                             match command {
                                 TrayCommand::Open => open = true,
@@ -205,7 +205,7 @@ fn show_main_window(cx: &mut App, api: &Arc<dyn AdminApi>) {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         window_min_size: Some(size(px(640.), px(480.))),
         titlebar: Some(TitlebarOptions {
-            title: Some(i18n::t(cx).app_name.into()),
+            title: Some(i18n::current(cx).app_name()),
             ..Default::default()
         }),
         ..Default::default()

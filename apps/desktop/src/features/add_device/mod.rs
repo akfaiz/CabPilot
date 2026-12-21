@@ -29,7 +29,7 @@ use gpui_kit::component::{
 use gpui_kit::prelude::*;
 use gpui_kit::{Entity, Role, SharedString, TestSupportExt as _, Window, div, px};
 
-use crate::i18n::{self, Catalog};
+use crate::i18n::{self, Language, tr};
 use crate::model::ServiceModel;
 use crate::qr::{QrMatrix, qr_view};
 use crate::time_text::countdown;
@@ -120,11 +120,11 @@ impl AddDevice {
     /// Ask the service for a code, on `address` or the default one.
     pub fn show_code(&mut self, address: Option<Ipv4Addr>, cx: &mut Context<Self>) {
         let api = self.model.read(cx).api();
-        let t = i18n::t(cx);
+        let t = i18n::current(cx);
         self.error = api
             .begin_pairing(address)
             .err()
-            .map(|error| SharedString::from((t.command_error)(&error)));
+            .map(|error| t.command_error(&error));
         self.reload(cx);
     }
 
@@ -218,15 +218,15 @@ impl AddDevice {
             .as_secs()
     }
 
-    fn label(&self, t: &Catalog) -> String {
+    fn label(&self, t: Language) -> SharedString {
         match self.step() {
-            Step::Approve { device_name } => (t.step_approve)(&device_name),
-            Step::Scan => t.step_scan.to_owned(),
-            Step::Paired { device_name } => (t.step_paired)(&device_name),
-            Step::Expired => t.step_expired.to_owned(),
-            Step::NotCompleted => t.step_not_completed.to_owned(),
-            Step::Unavailable => t.step_unavailable.to_owned(),
-            Step::Preparing => t.step_preparing.to_owned(),
+            Step::Approve { device_name } => tr!(t, "step_approve", name = &device_name),
+            Step::Scan => tr!(t, "step_scan"),
+            Step::Paired { device_name } => tr!(t, "step_paired", name = &device_name),
+            Step::Expired => tr!(t, "step_expired"),
+            Step::NotCompleted => tr!(t, "step_not_completed"),
+            Step::Unavailable => tr!(t, "step_unavailable"),
+            Step::Preparing => tr!(t, "step_preparing"),
         }
     }
 
@@ -248,7 +248,7 @@ impl AddDevice {
     fn close_button(
         &self,
         id: &'static str,
-        label: &'static str,
+        label: SharedString,
         cx: &mut Context<Self>,
     ) -> Button {
         Button::new(id)
@@ -265,17 +265,19 @@ impl AddDevice {
     }
 
     fn scan(&self, code: &PairingCode, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
-        let t = i18n::t(cx);
+        let t = i18n::current(cx);
         let remaining = code.expires_at().saturating_duration_since(self.now);
         let qr = match self.qr.as_ref().and_then(|(_, matrix)| matrix.as_ref()) {
             Some(matrix) => div()
                 .id("pairing-qr")
                 .role(Role::Image)
                 .test_support()
-                .aria_label(t.pairing_code_label)
+                .aria_label(tr!(t, "pairing_code_label"))
                 .child(qr_view(matrix, px(QR_EDGE)))
                 .into_any_element(),
-            None => Alert::error("pairing-qr-failed", t.pairing_qr_failed).into_any_element(),
+            None => {
+                Alert::error("pairing-qr-failed", tr!(t, "pairing_qr_failed")).into_any_element()
+            }
         };
 
         // The code on the left, what to do with it on the right: one row, so the
@@ -285,28 +287,28 @@ impl AddDevice {
             .gap_3()
             .flex_1()
             .min_w_0()
-            .child(self.heading(t.scan_heading, cx))
-            .child(self.muted(t.scan_instructions, cx));
+            .child(self.heading(tr!(t, "scan_heading"), cx))
+            .child(self.muted(tr!(t, "scan_instructions"), cx));
 
         if self.addresses.len() > 1 {
             let selected = self
                 .addresses
                 .iter()
                 .position(|address| *address == code.address());
-            let options: Vec<String> = self
+            let options: Vec<SharedString> = self
                 .addresses
                 .iter()
-                .map(|address| (t.through_address)(&address.to_string()))
+                .map(|address| tr!(t, "through_address", address = &address.to_string()))
                 .collect();
             steps = steps.child(
                 v_flex()
                     .gap_2()
-                    .child(self.muted(t.network_hint, cx))
+                    .child(self.muted(tr!(t, "network_hint"), cx))
                     .child(
                         div()
                             .id("pairing-address")
                             .test_support()
-                            .aria_label(t.network_label)
+                            .aria_label(tr!(t, "network_label"))
                             .child(
                                 RadioGroup::new("pairing-address-options")
                                     .children(options)
@@ -321,7 +323,7 @@ impl AddDevice {
             );
         }
 
-        steps = steps.child(self.muted(t.firewall_hint, cx).text_sm());
+        steps = steps.child(self.muted(tr!(t, "firewall_hint"), cx).text_sm());
 
         v_flex()
             .gap_4()
@@ -335,30 +337,36 @@ impl AddDevice {
                                 .id("pairing-countdown")
                                 .role(Role::Timer)
                                 .test_support()
-                                .aria_label((t.code_ends_in)(&countdown(remaining)))
+                                .aria_label(tr!(t, "code_ends_in", time = &countdown(remaining)))
                                 .text_color(cx.theme().muted_foreground)
-                                .child((t.code_ends_in)(&countdown(remaining))),
+                                .child(tr!(t, "code_ends_in", time = &countdown(remaining))),
                         ),
                     )
                     .child(steps),
             )
             .child(h_flex().w_full().justify_end().child(self.close_button(
                 "pairing-cancel",
-                t.cancel,
+                tr!(t, "cancel"),
                 cx,
             )))
             .into_any_element()
     }
 
     fn approve(&self, prompt: &ApprovalPrompt, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
-        let t = i18n::t(cx);
+        let t = i18n::current(cx);
         let id = prompt.id;
         let remaining = prompt.expires_at.saturating_duration_since(self.now);
         v_flex()
             .gap_4()
-            .child(self.heading((t.approve_heading)(&prompt.device_name), cx))
-            .child(self.muted((t.approve_detail)(&prompt.peer.to_string()), cx))
-            .child(self.muted((t.approve_countdown)(&countdown(remaining)), cx))
+            .child(self.heading(tr!(t, "approve_heading", name = &prompt.device_name), cx))
+            .child(self.muted(
+                tr!(t, "approve_detail", peer = &prompt.peer.to_string()),
+                cx,
+            ))
+            .child(self.muted(
+                tr!(t, "approve_countdown", time = &countdown(remaining)),
+                cx,
+            ))
             .child(
                 h_flex()
                     .w_full()
@@ -367,7 +375,7 @@ impl AddDevice {
                     .child(
                         Button::new("approval-deny")
                             .outline()
-                            .label(t.deny)
+                            .label(tr!(t, "deny"))
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 this.model.read(cx).api().answer_approval(id, false);
                                 this.finish(window, cx);
@@ -376,7 +384,7 @@ impl AddDevice {
                     .child(
                         Button::new("approval-allow")
                             .primary()
-                            .label(t.allow)
+                            .label(tr!(t, "allow"))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.model.read(cx).api().answer_approval(id, true);
                                 this.reload(cx);
@@ -415,7 +423,7 @@ impl AddDevice {
 
 impl Render for AddDevice {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let t = i18n::t(cx);
+        let t = i18n::current(cx);
         let body = match self.step() {
             Step::Approve { .. } => match self.approval.clone() {
                 Some(prompt) => self.approve(&prompt, cx),
@@ -428,29 +436,32 @@ impl Render for AddDevice {
             Step::Paired { device_name } => {
                 let done = Button::new("pairing-done")
                     .primary()
-                    .label(t.done)
+                    .label(tr!(t, "done"))
                     .on_click(cx.listener(|this, _, window, cx| this.finish(window, cx)));
                 self.result(
                     IconName::CircleCheck,
-                    (t.step_paired)(&device_name),
-                    t.paired_detail,
+                    tr!(t, "step_paired", name = &device_name),
+                    tr!(t, "paired_detail"),
                     done,
                     cx,
                 )
             }
             Step::Expired | Step::NotCompleted => {
                 let (title, detail) = if self.step() == Step::Expired {
-                    (t.step_expired, t.expired_detail)
+                    (tr!(t, "step_expired"), tr!(t, "expired_detail"))
                 } else {
-                    (t.not_completed_title, t.not_completed_detail)
+                    (
+                        tr!(t, "not_completed_title"),
+                        tr!(t, "not_completed_detail"),
+                    )
                 };
                 let actions = h_flex()
                     .gap_2()
-                    .child(self.close_button("pairing-close", t.close, cx))
+                    .child(self.close_button("pairing-close", tr!(t, "close"), cx))
                     .child(
                         Button::new("pairing-new-code")
                             .primary()
-                            .label(t.show_new_code)
+                            .label(tr!(t, "show_new_code"))
                             .on_click(cx.listener(|this, _, _, cx| this.show_code(None, cx))),
                     );
                 self.result(IconName::CircleAlert, title, detail, actions, cx)
@@ -458,11 +469,11 @@ impl Render for AddDevice {
             Step::Unavailable => {
                 let (what, recovery) = match (&self.problem, &self.error) {
                     (Some(problem), _) => {
-                        let problem = (t.server_problem)(problem);
+                        let problem = t.server_problem(problem);
                         (problem.what, problem.recovery)
                     }
-                    (None, Some(error)) => (t.code_unavailable.to_owned(), error.to_string()),
-                    (None, None) => (String::new(), String::new()),
+                    (None, Some(error)) => (tr!(t, "code_unavailable"), error.clone()),
+                    (None, None) => (SharedString::default(), SharedString::default()),
                 };
                 v_flex()
                     .gap_4()
@@ -475,12 +486,12 @@ impl Render for AddDevice {
                     )
                     .child(h_flex().w_full().justify_end().child(self.close_button(
                         "pairing-close",
-                        t.close,
+                        tr!(t, "close"),
                         cx,
                     )))
                     .into_any_element()
             }
-            Step::Preparing => self.muted(t.preparing_code, cx).into_any_element(),
+            Step::Preparing => self.muted(tr!(t, "preparing_code"), cx).into_any_element(),
         };
 
         v_flex()

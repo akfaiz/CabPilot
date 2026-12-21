@@ -32,7 +32,7 @@ use gpui_kit::{
 };
 use map_tiles::{PackageError, PackageView, PmtilesPackage, TileId, decode_tile};
 
-use crate::i18n;
+use crate::i18n::{self, tr};
 use crate::ui::theme::{CARD_RADIUS, is_dark};
 use frame::{Frame, LabelSpec};
 use scene::PreparedTile;
@@ -73,7 +73,7 @@ enum Load {
     /// The package is being opened; the task is dropped (and so canceled) with the view.
     Opening(#[allow(dead_code)] Task<()>),
     Ready(Box<Ready>),
-    Failed(SharedString),
+    Failed(String),
 }
 
 struct Ready {
@@ -185,10 +185,7 @@ impl MapPreview {
                 }));
                 self.request_tiles(cx);
             }
-            Err(error) => {
-                let t = i18n::t(cx);
-                self.load = Load::Failed((t.preview_failed)(&error.to_string()).into());
-            }
+            Err(error) => self.load = Load::Failed(error.to_string()),
         }
         cx.notify();
     }
@@ -417,10 +414,10 @@ impl Ready {
 
 impl Render for MapPreview {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let t = i18n::t(cx);
+        let t = i18n::current(cx);
         let body = match &self.load {
-            Load::Opening(_) => self.message(t.preview_loading, false, cx),
-            Load::Failed(why) => self.message(why.clone(), true, cx),
+            Load::Opening(_) => self.message(tr!(t, "preview_loading"), false, cx),
+            Load::Failed(why) => self.message(tr!(t, "preview_failed", why = why), true, cx),
             Load::Ready(ready) => self.surface_of(ready, cx),
         };
         v_flex()
@@ -431,7 +428,7 @@ impl Render for MapPreview {
             .child(
                 div()
                     .text_color(cx.theme().muted_foreground)
-                    .child(t.preview_hint),
+                    .child(tr!(t, "preview_hint")),
             )
     }
 }
@@ -473,7 +470,7 @@ impl MapPreview {
 
     /// The map itself: a canvas that paints the picture, with the zoom buttons over it.
     fn surface_of(&self, ready: &Ready, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
-        let t = i18n::t(cx);
+        let t = i18n::current(cx);
         let dark = is_dark(cx);
         let style = MapStyle::for_mode(dark);
         let viewport = ready.viewport;
@@ -534,7 +531,7 @@ impl MapPreview {
                     .outline()
                     .small()
                     .icon(IconName::Plus)
-                    .tooltip(t.preview_zoom_in)
+                    .tooltip(tr!(t, "preview_zoom_in"))
                     .on_click(cx.listener(|this, _, _, cx| this.zoom_in(cx))),
             )
             .child(
@@ -542,14 +539,14 @@ impl MapPreview {
                     .outline()
                     .small()
                     .icon(IconName::Minus)
-                    .tooltip(t.preview_zoom_out)
+                    .tooltip(tr!(t, "preview_zoom_out"))
                     .on_click(cx.listener(|this, _, _, cx| this.zoom_out(cx))),
             )
             .child(
                 Button::new("preview-fit")
                     .outline()
                     .small()
-                    .label(t.preview_fit)
+                    .label(tr!(t, "preview_fit"))
                     .on_click(cx.listener(|this, _, _, cx| this.show_whole_map(cx))),
             );
 
@@ -557,7 +554,7 @@ impl MapPreview {
             .id("map-preview-surface")
             .role(Role::Image)
             .test_support()
-            .aria_label(t.preview_label)
+            .aria_label(tr!(t, "preview_label"))
             .track_focus(&self.focus)
             .relative()
             .size_full()
@@ -581,7 +578,7 @@ impl MapPreview {
                         .top_3()
                         .left_3()
                         .text_color(frame::color(style.place_text, 1.0))
-                        .child(t.preview_empty),
+                        .child(tr!(t, "preview_empty")),
                 )
             })
             .child(controls)

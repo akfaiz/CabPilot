@@ -8,7 +8,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::{App, FontWeight, Role, TestSupportExt as _, div};
 
 pub fn server_problem(id: &'static str, problem: &ServerProblem, cx: &App) -> impl IntoElement {
-    let problem = (i18n::t(cx).server_problem)(problem);
+    let problem = i18n::current(cx).server_problem(problem);
     v_flex()
         .id(id)
         .role(Role::Alert)

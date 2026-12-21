@@ -13,7 +13,7 @@ use gpui_kit::component::{
 use gpui_kit::prelude::*;
 use gpui_kit::{App, ClickEvent, Role, SharedString, TestSupportExt as _, Window, div};
 
-use crate::i18n::{self, Catalog};
+use crate::i18n::{self, Language, tr};
 use crate::time_text::ago;
 use crate::ui::page::{page_title, scrollable_page};
 use crate::ui::server_problem::server_problem;
@@ -37,27 +37,26 @@ impl std::fmt::Debug for DevicesActions {
 
 /// The one-line note under the page title, only when the PC is not yet ready for devices. A PC that is ready needs
 /// no line: the Add device dialog picks the network.
-pub fn server_line(status: &AdminStatus, t: &Catalog) -> Option<String> {
+pub fn server_line(status: &AdminStatus, t: Language) -> Option<SharedString> {
     match &status.server {
         ServerState::Running { .. } => None,
-        ServerState::Starting => Some(t.server_line_starting.to_owned()),
-        ServerState::Stopped => Some(t.server_line_stopped.to_owned()),
+        ServerState::Starting => Some(tr!(t, "server_line_starting")),
+        ServerState::Stopped => Some(tr!(t, "server_line_stopped")),
         ServerState::Failed(_) => None, // shown as an alert with its recovery
     }
 }
 
 /// How one device row reads: pairing age and last use.
-pub fn device_detail(device: &DeviceEntry, now_ms: u64, t: &Catalog) -> String {
-    let paired =
-        ago(now_ms, device.paired_at_ms, t).map_or_else(String::new, |when| (t.paired_ago)(&when));
+pub fn device_detail(device: &DeviceEntry, now_ms: u64, t: Language) -> SharedString {
+    let paired = ago(now_ms, device.paired_at_ms, t).map(|when| tr!(t, "paired_ago", when = &when));
     let seen = ago(now_ms, device.last_seen_ms, t).map_or_else(
-        || t.not_seen_yet.to_owned(),
-        |when| (t.last_seen_ago)(&when),
+        || tr!(t, "not_seen_yet"),
+        |when| tr!(t, "last_seen_ago", when = &when),
     );
-    if paired.is_empty() {
-        seen
+    if let Some(paired) = paired {
+        format!("{paired} · {seen}").into()
     } else {
-        format!("{paired} · {seen}")
+        seen
     }
 }
 
@@ -68,7 +67,7 @@ pub fn devices_page(
     cx: &App,
 ) -> impl IntoElement {
     let add = Rc::clone(&actions.add_device);
-    let t = i18n::t(cx);
+    let t = i18n::current(cx);
 
     let mut page = scrollable_page("devices").gap_4().child(
         h_flex()
@@ -77,7 +76,7 @@ pub fn devices_page(
             .child(
                 v_flex()
                     .gap_1()
-                    .child(page_title(t.devices_title))
+                    .child(page_title(tr!(t, "devices_title")))
                     .children(server_line(status, t).map(|line| {
                         div()
                             .id("server-line")
@@ -92,7 +91,7 @@ pub fn devices_page(
                 Button::new("add-device")
                     .primary()
                     .icon(IconName::Plus)
-                    .label(t.add_device_button)
+                    .label(tr!(t, "add_device_button"))
                     .disabled(status.startup_problem.is_some())
                     .on_click(move |event, window, cx| add(event, window, cx)),
             ),
@@ -103,7 +102,7 @@ pub fn devices_page(
             div()
                 .id("server-problem")
                 .test_support()
-                .aria_label((t.server_problem)(problem).what)
+                .aria_label(t.server_problem(problem).what)
                 .child(server_problem("server-problem-alert", problem, cx)),
         );
     }
@@ -112,9 +111,9 @@ pub fn devices_page(
             div()
                 .id("discovery-note")
                 .test_support()
-                .aria_label(t.discovery_unavailable_label)
+                .aria_label(tr!(t, "discovery_unavailable_label"))
                 .text_color(cx.theme().muted_foreground)
-                .child((t.discovery_unavailable)(why)),
+                .child(tr!(t, "discovery_unavailable", why = why)),
         );
     }
 
@@ -125,7 +124,7 @@ pub fn devices_page(
             v_flex()
                 .id("no-devices")
                 .test_support()
-                .aria_label(t.no_devices)
+                .aria_label(tr!(t, "no_devices"))
                 .flex_1()
                 .items_center()
                 .justify_center()
@@ -136,9 +135,9 @@ pub fn devices_page(
                     div()
                         .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                         .text_color(cx.theme().foreground)
-                        .child(t.no_devices),
+                        .child(tr!(t, "no_devices")),
                 )
-                .child(t.no_devices_hint),
+                .child(tr!(t, "no_devices_hint")),
         )
     } else {
         let mut list = v_flex()
@@ -180,7 +179,7 @@ pub fn devices_page(
                     div().flex_none().child(
                         Button::new(id)
                             .outline()
-                            .label(t.revoke_button)
+                            .label(tr!(t, "revoke_button"))
                             .on_click(move |_, window, cx| revoke(&entry, window, cx)),
                     ),
                 );
@@ -200,7 +199,6 @@ mod tests {
     use companion_service::ServerProblem;
 
     use super::*;
-    use crate::i18n::Language;
 
     fn device(paired: u64, seen: u64) -> DeviceEntry {
         DeviceEntry {
@@ -213,7 +211,7 @@ mod tests {
 
     #[test]
     fn the_server_line_appears_only_while_the_pc_is_not_ready() {
-        let t = Language::English.text();
+        let t = Language::English;
         let status = AdminStatus {
             server: ServerState::Running {
                 addresses: vec![Ipv4Addr::new(10, 0, 0, 5), Ipv4Addr::new(192, 168, 1, 9)],
@@ -236,7 +234,7 @@ mod tests {
 
     #[test]
     fn a_device_row_says_when_it_was_paired_and_last_seen() {
-        let t = Language::English.text();
+        let t = Language::English;
         let now = 100 * 86_400_000;
         assert_eq!(
             device_detail(&device(now - 3 * 86_400_000, now - 120_000), now, t),

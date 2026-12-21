@@ -6,6 +6,7 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use cabpilot_desktop::i18n::Language;
 use cabpilot_desktop::settings::{self, ThemePreference};
 use cabpilot_desktop::shell::{Page, Shell};
 use companion_service::{
@@ -614,4 +615,36 @@ async fn a_theme_chosen_in_settings_is_the_one_in_force(cx: &mut TestAppContext)
         cx.update(|cx| settings::current(cx).theme),
         ThemePreference::Light
     );
+}
+
+#[gpui_kit::test]
+async fn the_language_dropdown_updates_the_desktop_interface(cx: &mut TestAppContext) {
+    let (handle, _) = open_shell(cx, Fake::new(running())).await;
+    click(cx, handle, "nav-settings");
+
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        assert_eq!(window.find("settings-language").value(), Some("English"));
+        window.within("settings-language").click("input", cx);
+        window.press("down", cx);
+        window.press("enter", cx);
+    })
+    .unwrap();
+
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        assert_eq!(settings::current(cx).language, Language::Indonesian);
+        assert_eq!(
+            window.find("settings-language").value(),
+            Some("Bahasa Indonesia")
+        );
+        assert_eq!(window.find("nav-settings").label(), Some("Pengaturan"));
+        window.click("nav-overview", cx);
+        window.render_frame(cx);
+        assert_eq!(
+            window.find("setup-progress").label(),
+            Some("0 dari 3 selesai")
+        );
+    })
+    .unwrap();
 }

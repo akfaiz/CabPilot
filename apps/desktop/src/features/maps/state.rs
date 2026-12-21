@@ -5,7 +5,7 @@ use companion_service::{AdminStatus, MapBuildState, ProfileListing, ProfileStatu
 use gpui_kit::SharedString;
 
 use super::text::{can_build, profile_blocked, profile_detail};
-use crate::i18n::Catalog;
+use crate::i18n::{Language, tr};
 
 /// One game profile's block.
 pub(super) struct ProfileRow {
@@ -35,7 +35,7 @@ pub(super) struct BuildButton {
 pub(super) fn profile_rows(
     status: &AdminStatus,
     started: Option<&str>,
-    t: &Catalog,
+    t: Language,
 ) -> Vec<ProfileRow> {
     let running = status.map_build.is_running();
     let only = status.map_profiles.len() == 1;
@@ -78,17 +78,17 @@ pub(super) fn is_other_map(status: &AdminStatus, map: &PublishedMap) -> bool {
 /// What stands where the profiles would be: a headline and, maybe, what to do. `None` when there are profiles.
 pub(super) fn no_profiles_note(
     status: &AdminStatus,
-    t: &Catalog,
+    t: Language,
 ) -> Option<(SharedString, Option<SharedString>)> {
     if !status.map_profiles.is_empty() {
         return None;
     }
     Some(match &status.profile_listing {
-        ProfileListing::Loading => (t.profiles_loading.into(), None),
-        ProfileListing::Ready => (t.profiles_none.into(), Some(t.game_user_dir_help.into())),
+        ProfileListing::Loading => (tr!(t, "profiles_loading"), None),
+        ProfileListing::Ready => (tr!(t, "profiles_none"), Some(tr!(t, "game_user_dir_help"))),
         ProfileListing::Failed(problem) => {
-            let problem = (t.map_build_problem)(problem);
-            (problem.what.into(), Some(problem.recovery.into()))
+            let problem = t.map_build_problem(problem);
+            (problem.what, Some(problem.recovery))
         }
     })
 }
@@ -98,19 +98,20 @@ fn build_label(
     state: &MapBuildState,
     profile: &ProfileStatus,
     started_here: bool,
-    t: &Catalog,
+    t: Language,
 ) -> (SharedString, SharedString) {
     let name = &profile.name;
-    let same = |text: &'static str| (text.into(), text.into());
+    let same = |text: SharedString| (text.clone(), text);
     // A build that just finished may not be in the profile list yet.
     let just_built = matches!(state, MapBuildState::Succeeded(done) if done.profile == *name);
     match state {
-        MapBuildState::Running(_) if started_here => same(t.building),
-        MapBuildState::Failed(_) if started_here => same(t.try_again),
-        _ if just_built || profile.map.is_some() => {
-            (t.build_again.into(), (t.build_again_for)(name).into())
-        }
-        _ => (t.build_map.into(), (t.build_map_for)(name).into()),
+        MapBuildState::Running(_) if started_here => same(tr!(t, "building")),
+        MapBuildState::Failed(_) if started_here => same(tr!(t, "try_again")),
+        _ if just_built || profile.map.is_some() => (
+            tr!(t, "build_again"),
+            tr!(t, "build_again_for", name = name),
+        ),
+        _ => (tr!(t, "build_map"), tr!(t, "build_map_for", name = name)),
     }
 }
 
@@ -119,7 +120,6 @@ mod tests {
     use companion_service::{MapBuildPhase, MapBuildProblem, ProfileMap};
 
     use super::*;
-    use crate::i18n::Language;
 
     fn profile(id: &str, active: bool, up_to_date: Option<bool>) -> ProfileStatus {
         ProfileStatus {
@@ -145,7 +145,7 @@ mod tests {
     }
 
     fn primary(status: &AdminStatus) -> Vec<bool> {
-        profile_rows(status, None, Language::English.text())
+        profile_rows(status, None, Language::English)
             .iter()
             .map(|row| row.build.primary)
             .collect()
@@ -178,7 +178,7 @@ mod tests {
     fn a_running_build_stops_every_button_and_marks_the_one_that_started_it() {
         let mut running = status(vec![profile("a", false, None), profile("b", false, None)]);
         running.map_build = MapBuildState::Running(MapBuildPhase::Reading);
-        let rows = profile_rows(&running, Some("b"), Language::English.text());
+        let rows = profile_rows(&running, Some("b"), Language::English);
         assert!(rows.iter().all(|row| !row.build.enabled));
         assert_eq!(
             rows.iter().map(|row| row.build.busy).collect::<Vec<_>>(),
@@ -189,7 +189,7 @@ mod tests {
 
     #[test]
     fn without_profiles_the_page_says_whether_it_is_still_looking() {
-        let t = Language::English.text();
+        let t = Language::English;
         let note = |listing| {
             no_profiles_note(
                 &AdminStatus {
@@ -201,8 +201,8 @@ mod tests {
             .unwrap()
             .0
         };
-        assert_eq!(note(ProfileListing::Loading), t.profiles_loading);
-        assert_eq!(note(ProfileListing::Ready), t.profiles_none);
+        assert_eq!(note(ProfileListing::Loading), tr!(t, "profiles_loading"));
+        assert_eq!(note(ProfileListing::Ready), tr!(t, "profiles_none"));
         assert_eq!(
             note(ProfileListing::Failed(MapBuildProblem::GameNotFound)),
             "The Euro Truck Simulator 2 installation was not found."

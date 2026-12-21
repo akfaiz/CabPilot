@@ -1070,6 +1070,8 @@ dependencies = [
  "png",
  "qrcode",
  "raw-window-handle",
+ "rust-i18n",
+ "serde_json",
  "tray-icon",
  "windows-sys 0.61.2",
 ]
