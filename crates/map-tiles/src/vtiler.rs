@@ -4,7 +4,7 @@
 //! MVT. The MVT format
 //! itself does none of the clipping or simplification, so it is done here.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::Write;
 
 use flate2::Compression;
@@ -75,6 +75,8 @@ pub const LAYER_PLACES: &str = "places";
 ///    package's images as `facility-<kind>`; road shields are `logos` named
 ///    `road-<token>`.
 /// 8: the road class `hidden` (roads the game does not show on its map).
+/// 25: roads are joined wherever their pieces meet (not only the ones that follow each other), and
+///    below zoom 12 they are simplified by 2 tile units and pieces under 6 units are left out.
 /// 24: the `places` layer names cities as the English localization has them (Copenhagen, not København).
 /// 23: the land the roads add to the game's picture is the cells of roads at its coast only,
 ///    so a road over a strait (a bridge) leaves the sea under it.
@@ -97,7 +99,7 @@ pub const LAYER_PLACES: &str = "places";
 /// 10: the `buildings` polygon layer (footprints and `height` in meters, from zoom 12).
 /// 9: the `prefabs` layer also holds the game's map areas (rest-area ground,
 ///    car parks, green spaces), with the same `color` values.
-pub const LAYER_SCHEMA_REVISION: u32 = 24;
+pub const LAYER_SCHEMA_REVISION: u32 = 25;
 
 /// Name of the layer of icons (gas stations, places to sleep).
 pub const LAYER_POIS: &str = "pois";
@@ -111,6 +113,16 @@ type RoadKey = (RoadClass, bool, u8);
 /// Tile units per tile side.
 pub const DEFAULT_EXTENT: u32 = 4096;
 
+/// Below this zoom the roads are an overview: the style draws every road as a thin
+/// line, and a tile holds the roads of a whole region.
+const OVERVIEW_BELOW_ZOOM: u8 = 12;
+/// How far a road may move when simplified in an overview, in tile units (a tile is
+/// drawn 512 px wide, 4096 units: 8 units are a pixel).
+const OVERVIEW_TOLERANCE_UNITS: f64 = 2.0;
+/// A piece of road shorter than this in an overview is left out: it would be a
+/// dot, and the roads it touches go on without it.
+const OVERVIEW_MIN_PART_UNITS: f64 = 6.0;
+
 /// A connected run of road in game coordinates (x east, z south, meters).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Polyline {
@@ -120,10 +132,14 @@ pub struct Polyline {
     pub level: u8,
 }
 
-/// Joins consecutive straight pieces of one class that meet end to start
-/// (exactly) into polylines. Pieces that do not meet start a new polyline, and so
-/// does a piece of a road over another that turns back on the one before it
-/// ([`FOLD_COS`]): joined, the two would be drawn with a round tip.
+/// Joins straight pieces of one class that meet end to start (exactly) into
+/// polylines: first the ones that follow each other in `lines`, then the runs that
+/// meet anywhere in it, at a point where exactly two runs of the same class, secrecy
+/// and level end (a junction of three or more is left as it is). Pieces that do not
+/// meet start a new polyline, and so does a piece of a road over another that turns
+/// back on the one before it ([`FOLD_COS`]): joined, the two would be drawn with a
+/// round tip. Long runs matter: simplifying cannot thin a road that is a hundred
+/// pieces of two points.
 /// Hidden roads (`RoadClass::Hidden`) are left out: they are not on the game's
 /// map, so no tile carries them.
 #[must_use]
@@ -147,7 +163,98 @@ pub fn chain(lines: &[Line]) -> Vec<Polyline> {
             level: line.level,
         });
     }
-    out
+    join_at_ends(out)
+}
+
+/// The most rounds of [`join_at_ends`]: each joins runs in pairs, so a road of
+/// n pieces is whole in about log2(n) rounds.
+const MAX_JOIN_ROUNDS: usize = 40;
+
+/// Joins the polylines that meet end to end where no other of their kind ends.
+/// The order of the result follows the first polyline of each join, so the same
+/// input gives the same output.
+fn join_at_ends(mut lines: Vec<Polyline>) -> Vec<Polyline> {
+    type End = (RoadClass, bool, u8, [u64; 2]);
+    // `+ 0.0` makes -0.0 and 0.0 one point, as `==` has them.
+    let end_of = |line: &Polyline, p: [f64; 2]| -> End {
+        (
+            line.class,
+            line.secret,
+            line.level,
+            [(p[0] + 0.0).to_bits(), (p[1] + 0.0).to_bits()],
+        )
+    };
+    for _ in 0..MAX_JOIN_ROUNDS {
+        // Which polylines end at each point (a closed one is there twice).
+        let mut ends: HashMap<End, Vec<usize>> = HashMap::with_capacity(lines.len() * 2);
+        for (i, line) in lines.iter().enumerate() {
+            let (Some(first), Some(last)) = (line.points.first(), line.points.last()) else {
+                continue;
+            };
+            ends.entry(end_of(line, *first)).or_default().push(i);
+            ends.entry(end_of(line, *last)).or_default().push(i);
+        }
+        let mut joined = false;
+        let mut used = vec![false; lines.len()];
+        for i in 0..lines.len() {
+            for at_end in [true, false] {
+                if used[i] || lines[i].points.len() < 2 {
+                    break;
+                }
+                let point = if at_end {
+                    lines[i].points[lines[i].points.len() - 1]
+                } else {
+                    lines[i].points[0]
+                };
+                let Some(group) = ends.get(&end_of(&lines[i], point)) else {
+                    continue;
+                };
+                let [first, second] = group[..] else {
+                    continue;
+                };
+                let j = if first == i { second } else { first };
+                if j == i || used[j] || lines[j].points.len() < 2 {
+                    continue;
+                }
+                // The first run ends at `point`, the second starts there.
+                let mut head = std::mem::take(&mut lines[i].points);
+                if !at_end {
+                    head.reverse();
+                }
+                let mut tail = std::mem::take(&mut lines[j].points);
+                if tail[0] != point {
+                    tail.reverse();
+                }
+                if tail[0] != point || (lines[i].level > 0 && folds_back(&head, tail[1])) {
+                    // Not a clean meeting (or a fold over another road): put them back.
+                    if !at_end {
+                        head.reverse();
+                    }
+                    lines[i].points = head;
+                    lines[j].points = tail;
+                    continue;
+                }
+                head.extend_from_slice(&tail[1..]);
+                lines[i].points = head;
+                used[i] = true;
+                used[j] = true;
+                joined = true;
+            }
+        }
+        lines.retain(|line| !line.points.is_empty());
+        if !joined {
+            break;
+        }
+    }
+    lines
+}
+
+/// How long a line is, in the units of its points.
+fn length_of(points: &[[f64; 2]]) -> f64 {
+    points
+        .windows(2)
+        .map(|w| (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]))
+        .sum()
 }
 
 /// Cosine of the turn from which a road over another is cut in two: past 120
@@ -408,6 +515,12 @@ pub fn build_zoom_full<E>(
         .meters_per_unit(zoom, settings.extent)
         .map_err(VectorBuildError::Projection)?;
     let tolerance = settings.tolerance_units * unit_meters;
+    let overview = zoom < OVERVIEW_BELOW_ZOOM;
+    let road_tolerance = if overview {
+        tolerance.max(OVERVIEW_TOLERANCE_UNITS * unit_meters)
+    } else {
+        tolerance
+    };
     let side = 1_u32 << zoom;
     let extent = f64::from(settings.extent);
     let pad = f64::from(settings.buffer) / extent;
@@ -438,7 +551,7 @@ pub fn build_zoom_full<E>(
         if line.points.len() < 2 || !line.points.iter().flatten().all(|v| v.is_finite()) {
             continue;
         }
-        let simplified = simplify(&line.points, tolerance);
+        let simplified = simplify(&line.points, road_tolerance);
         if simplified.len() < 2 {
             continue;
         }
@@ -669,6 +782,9 @@ pub fn build_zoom_full<E>(
         for index in bucket.lines {
             let (class, shape) = &shapes[index as usize];
             for part in clip_polyline(&to_tile(shape), low, high) {
+                if overview && length_of(&part) < OVERVIEW_MIN_PART_UNITS {
+                    continue;
+                }
                 let points = quantize(&part);
                 if points.len() >= 2 {
                     by_class.entry(*class).or_default().push(points);

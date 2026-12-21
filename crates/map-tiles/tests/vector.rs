@@ -936,11 +936,11 @@ fn hidden_roads_are_left_out_and_secret_roads_are_kept() {
     let secret = Polyline {
         secret: true,
         level: 0,
-        ..road(&[[-100.0, 40.0], [100.0, 40.0]], RoadClass::Local)
+        ..road(&[[-3000.0, 40.0], [3000.0, 40.0]], RoadClass::Local)
     };
     let lines = [
-        road(&[[-100.0, 0.0], [100.0, 0.0]], RoadClass::Hidden),
-        road(&[[-100.0, 20.0], [100.0, 20.0]], RoadClass::Local),
+        road(&[[-3000.0, 0.0], [3000.0, 0.0]], RoadClass::Hidden),
+        road(&[[-3000.0, 20.0], [3000.0, 20.0]], RoadClass::Local),
         secret,
     ];
     let settings = VectorSettings {
@@ -1276,4 +1276,89 @@ fn the_coast_is_written_as_untagged_lines_that_follow_the_ring() {
     // The ring keeps its corners: at least four distinct points in the tile that holds it.
     let points: usize = lines.iter().flat_map(|f| &f.parts).map(Vec::len).sum();
     assert!(points >= 5, "{points}");
+}
+
+#[test]
+fn pieces_that_meet_anywhere_in_the_list_become_one_road_but_not_at_a_junction() {
+    let line = |a: [f64; 2], b: [f64; 2], class: RoadClass| Line {
+        a,
+        b,
+        class,
+        secret: false,
+        level: 0,
+    };
+    let l = RoadClass::Local;
+    // One road in three pieces, with another road's pieces between them.
+    let joined = chain(&[
+        line([0.0, 0.0], [10.0, 0.0], l),
+        line([100.0, 100.0], [110.0, 100.0], RoadClass::Main),
+        line([20.0, 0.0], [30.0, 0.0], l),
+        line([10.0, 0.0], [20.0, 0.0], l),
+    ]);
+    let local: Vec<_> = joined.iter().filter(|p| p.class == l).collect();
+    assert_eq!(local.len(), 1, "{joined:?}");
+    let mut xs: Vec<f64> = local[0].points.iter().map(|p| p[0]).collect();
+    if xs[0] > xs[3] {
+        xs.reverse();
+    }
+    assert_eq!(xs, [0.0, 10.0, 20.0, 30.0]);
+    // A piece may meet the next one at its end instead of its start.
+    let backwards = chain(&[
+        line([0.0, 0.0], [10.0, 0.0], l),
+        line([50.0, 5.0], [60.0, 5.0], RoadClass::Main),
+        line([20.0, 0.0], [10.0, 0.0], l),
+    ]);
+    assert_eq!(backwards.iter().filter(|p| p.class == l).count(), 1);
+    // Three roads of one kind that meet at one point stay three.
+    let fork = chain(&[
+        line([0.0, 0.0], [10.0, 0.0], l),
+        line([50.0, 5.0], [60.0, 5.0], RoadClass::Main),
+        line([10.0, 0.0], [20.0, 10.0], l),
+        line([60.0, 5.0], [70.0, 5.0], RoadClass::Main),
+        line([10.0, 0.0], [20.0, -10.0], l),
+    ]);
+    assert_eq!(fork.iter().filter(|p| p.class == l).count(), 3);
+    // A closed loop is not joined to itself.
+    let ring = chain(&[
+        line([0.0, 0.0], [10.0, 0.0], l),
+        line([5.0, 5.0], [6.0, 6.0], RoadClass::Main),
+        line([10.0, 0.0], [10.0, 10.0], l),
+        line([5.0, 5.0], [6.0, 7.0], RoadClass::Main),
+        line([10.0, 10.0], [0.0, 0.0], l),
+    ]);
+    assert_eq!(ring.iter().filter(|p| p.class == l).count(), 1);
+}
+
+#[test]
+fn an_overview_leaves_out_roads_too_short_to_see_and_thins_the_rest_but_a_close_zoom_keeps_them() {
+    // A road of 40 m, and a long road with a bend of 5 m in it.
+    let lines = [
+        road(&[[0.0, 0.0], [40.0, 0.0]], RoadClass::Local),
+        road(
+            &[
+                [0.0, 500.0],
+                [3000.0, 500.0],
+                [6000.0, 505.0],
+                [9000.0, 500.0],
+            ],
+            RoadClass::Main,
+        ),
+    ];
+    let settings = VectorSettings::default();
+    let counts = |zoom: u8| -> (usize, usize) {
+        let tiles = collect(&lines, zoom, &settings);
+        let features: Vec<_> = tiles
+            .iter()
+            .flat_map(|t| &t.1)
+            .flat_map(|l| &l.features)
+            .collect();
+        let locals = features
+            .iter()
+            .filter(|f| f.tags.iter().any(|t| t.1 == "local"))
+            .count();
+        (locals, features.len())
+    };
+    assert_eq!(counts(8).0, 0, "a dot in an overview");
+    assert!(counts(14).0 > 0, "the road is there when close");
+    assert!(counts(8).1 > 0, "the long road stays");
 }

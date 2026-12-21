@@ -25,6 +25,9 @@ use super::viewport::Viewport;
 /// Points closer than this to the one before (in logical pixels, summed over
 /// both axes) are left out of a line: they would not show.
 const MIN_STEP_PX: f32 = 1.0;
+/// A line (not an outline) whose whole length is under this many logical pixels
+/// is left out: it would be a dot, and the lines it touches go on without it.
+const MIN_LINE_PX: f32 = 0.5;
 /// Lines at least this wide get round ends and corners; thinner ones are beveled.
 const ROUND_FROM_PX: f32 = 6.0;
 /// How far past the view a shape may lie and still be drawn, for its line width.
@@ -260,6 +263,9 @@ struct Pending {
 /// Adds a ring or a line to `pending` in screen coordinates, leaving out
 /// points that would land on the one before.
 fn add(pending: &mut Pending, placed: &Placed<'_>, points: &[TilePos], close: bool) {
+    if !close && length_px(placed, points) < MIN_LINE_PX {
+        return;
+    }
     let mut last: Option<Point<Pixels>> = None;
     let mut emitted = 0;
     for (i, p) in points.iter().enumerate() {
@@ -289,6 +295,16 @@ fn add(pending: &mut Pending, placed: &Placed<'_>, points: &[TilePos], close: bo
         }
         pending.used = true;
     }
+}
+
+/// How long a line is on screen, in logical pixels (the sum of the steps along
+/// both axes: cheap, and within a factor of 1.5 of the true length).
+fn length_px(placed: &Placed<'_>, points: &[TilePos]) -> f32 {
+    let side = placed.side as f32;
+    points
+        .windows(2)
+        .map(|w| ((w[1][0] - w[0][0]).abs() + (w[1][1] - w[0][1]).abs()) * side)
+        .sum()
 }
 
 /// One path per kind of area, in the kind's order, for the areas on screen.
@@ -505,6 +521,37 @@ mod tests {
     }
 
     #[test]
+    fn a_line_too_short_to_see_is_left_out_and_one_you_can_see_is_not() {
+        let (viewport, id) = tile_in_view();
+        let style = MapStyle::for_mode(false);
+        let side = (viewport.tile_rect(id).1) as f32;
+        let roads = |length_px: f32| {
+            let end = 0.5 + length_px / side;
+            PreparedTile {
+                roads: vec![Strokes {
+                    kind: RoadKind::Main,
+                    secret: false,
+                    bounds: [0.5, 0.5, end, 0.5],
+                    parts: vec![vec![[0.5, 0.5], [end, 0.5]]],
+                }],
+                ..PreparedTile::default()
+            }
+        };
+        let drawn = |length_px: f32| {
+            build(
+                &viewport,
+                &[(id, Arc::new(roads(length_px)))],
+                style,
+                [0.0, 0.0],
+            )
+            .items
+            .len()
+        };
+        assert_eq!(drawn(0.2), 0, "a dot");
+        assert!(drawn(5.0) > 0, "a short line is still drawn");
+    }
+
+    #[test]
     fn a_tile_out_of_view_draws_nothing() {
         let (viewport, id) = tile_in_view();
         let far = TileId {
@@ -567,6 +614,293 @@ mod tests {
                 bytes / 1024,
                 frame.items.len(),
                 frame.labels.len()
+            );
+        }
+    }
+
+    /// Times a picture where the map is densest, and the pictures of a drag from there:
+    /// the busiest tile of each zoom (by size) at the middle of a 1200 x 700 view.
+    /// `CABPILOT_PREVIEW_PACKAGE=<file.pmtiles> cargo test -p cabpilot-desktop --release --lib -- --ignored --nocapture real_package_busiest`
+    #[test]
+    #[ignore = "needs a real package: set CABPILOT_PREVIEW_PACKAGE"]
+    fn real_package_busiest_tiles() {
+        use std::time::Instant;
+
+        let path = std::env::var("CABPILOT_PREVIEW_PACKAGE").expect("CABPILOT_PREVIEW_PACKAGE");
+        let package = map_tiles::PmtilesPackage::open(std::path::Path::new(&path)).unwrap();
+        let view = package.view().unwrap();
+        let half = view.projection.span / map_tiles::WORLD_SPAN_M / 2.0;
+        let style = MapStyle::for_mode(false);
+        for zoom in (view.min_zoom + 2)..=view.max_zoom {
+            let tiles = f64::from(zoom).exp2();
+            let range =
+                |v: f64| ((0.5 - v) * tiles).floor() as u32..=((0.5 + v) * tiles).ceil() as u32;
+            let mut busiest = (0, TileId { zoom, x: 0, y: 0 });
+            for x in range(half) {
+                for y in range(half) {
+                    let id = TileId { zoom, x, y };
+                    if let Some(data) = package.tile(id).unwrap()
+                        && data.len() > busiest.0
+                    {
+                        busiest = (data.len(), id);
+                    }
+                }
+            }
+            let id = busiest.1;
+            let mut viewport = Viewport::new([1200.0, 700.0], &view);
+            viewport.zoom_by_around_center(f64::from(zoom) - viewport.zoom());
+            let middle = [
+                (f64::from(id.x) + 0.5) / tiles,
+                (f64::from(id.y) + 0.5) / tiles,
+            ];
+            let screen = viewport.to_screen(middle);
+            viewport.pan_by([600.0 - screen[0], 350.0 - screen[1]]);
+            let mut loaded = Vec::new();
+            let started = Instant::now();
+            for id in viewport.visible_tiles() {
+                if let Some(data) = package.tile(id).unwrap() {
+                    let decoded = decode_tile(&data).unwrap();
+                    loaded.push((id, Arc::new(PreparedTile::from_decoded(&decoded))));
+                }
+            }
+            let read = started.elapsed();
+            let started = Instant::now();
+            let frame = build(&viewport, &loaded, style, [0.0, 0.0]);
+            let first = started.elapsed();
+            // A drag: the view moves by 7 px each time, so every picture is new.
+            let mut times = Vec::new();
+            for _ in 0..20 {
+                viewport.pan_by([7.0, 3.0]);
+                let started = Instant::now();
+                let _ = build(&viewport, &loaded, style, [0.0, 0.0]);
+                times.push(started.elapsed());
+            }
+            times.sort();
+            println!(
+                "zoom {zoom:>2}: busiest tile {} KB gz, {} tiles in view, read+prepare {read:?}, \
+                 first frame {first:?} ({} paths, {} names), drag frame median {:?} worst {:?}",
+                busiest.0 / 1024,
+                loaded.len(),
+                frame.items.len(),
+                frame.labels.len(),
+                times[times.len() / 2],
+                times[times.len() - 1],
+            );
+        }
+    }
+
+    /// Where the time of a picture goes: the same view built with one layer of its tiles left out.
+    /// `CABPILOT_PREVIEW_PACKAGE=<file.pmtiles> cargo test -p cabpilot-desktop --release --lib -- --ignored --nocapture real_package_layers`
+    #[test]
+    #[ignore = "needs a real package: set CABPILOT_PREVIEW_PACKAGE"]
+    fn real_package_layers() {
+        use std::time::Instant;
+
+        let path = std::env::var("CABPILOT_PREVIEW_PACKAGE").expect("CABPILOT_PREVIEW_PACKAGE");
+        let package = map_tiles::PmtilesPackage::open(std::path::Path::new(&path)).unwrap();
+        let view = package.view().unwrap();
+        let half = view.projection.span / map_tiles::WORLD_SPAN_M / 2.0;
+        let style = MapStyle::for_mode(false);
+        let median = |viewport: &Viewport, tiles: &[(TileId, Arc<PreparedTile>)]| {
+            let mut times: Vec<_> = (0..5)
+                .map(|_| {
+                    let started = Instant::now();
+                    let _ = build(viewport, tiles, style, [0.0, 0.0]);
+                    started.elapsed()
+                })
+                .collect();
+            times.sort();
+            times[2]
+        };
+        type Cut = fn(&mut PreparedTile);
+        let cuts: [(&str, Cut); 9] = [
+            ("contours+land", |t| t.contours.clear()),
+            ("coast", |t| t.coast.clear()),
+            ("prefabs", |t| t.prefabs.clear()),
+            ("buildings", |t| t.buildings.clear()),
+            ("routes", |t| t.routes.clear()),
+            ("roads", |t| t.roads.clear()),
+            ("secret roads (dashed)", |t| t.roads.retain(|r| !r.secret)),
+            ("regular roads", |t| t.roads.retain(|r| r.secret)),
+            ("places", |t| t.places.clear()),
+        ];
+        for zoom in [8_u8, 9, 10, 11, 12] {
+            let tiles = f64::from(zoom).exp2();
+            let range =
+                |v: f64| ((0.5 - v) * tiles).floor() as u32..=((0.5 + v) * tiles).ceil() as u32;
+            let mut busiest = (0, TileId { zoom, x: 0, y: 0 });
+            for x in range(half) {
+                for y in range(half) {
+                    let id = TileId { zoom, x, y };
+                    if let Some(data) = package.tile(id).unwrap()
+                        && data.len() > busiest.0
+                    {
+                        busiest = (data.len(), id);
+                    }
+                }
+            }
+            let id = busiest.1;
+            let mut viewport = Viewport::new([1200.0, 700.0], &view);
+            viewport.zoom_by_around_center(f64::from(zoom) - viewport.zoom());
+            let middle = [
+                (f64::from(id.x) + 0.5) / tiles,
+                (f64::from(id.y) + 0.5) / tiles,
+            ];
+            let screen = viewport.to_screen(middle);
+            viewport.pan_by([600.0 - screen[0], 350.0 - screen[1]]);
+            let mut full = Vec::new();
+            for id in viewport.visible_tiles() {
+                if let Some(data) = package.tile(id).unwrap() {
+                    let decoded = decode_tile(&data).unwrap();
+                    full.push((id, PreparedTile::from_decoded(&decoded)));
+                }
+            }
+            let share = |tiles: &[(TileId, PreparedTile)]| -> Vec<(TileId, Arc<PreparedTile>)> {
+                tiles
+                    .iter()
+                    .map(|(i, t)| (*i, Arc::new(t.clone())))
+                    .collect()
+            };
+            let all = median(&viewport, &share(&full));
+            let mut line = format!("zoom {zoom:>2}: all {all:?};");
+            for (name, cut) in cuts {
+                let mut without = full.clone();
+                for (_, tile) in &mut without {
+                    cut(tile);
+                }
+                let left = median(&viewport, &share(&without));
+                line.push_str(&format!(" {name} {:?};", all.saturating_sub(left)));
+            }
+            let (rings, points) =
+                full.iter()
+                    .flat_map(|(_, t)| &t.contours)
+                    .fold((0, 0), |(r, p), a| {
+                        (
+                            r + a.rings.len(),
+                            p + a.rings.iter().map(Vec::len).sum::<usize>(),
+                        )
+                    });
+            let (lines, road_points) =
+                full.iter()
+                    .flat_map(|(_, t)| &t.roads)
+                    .fold((0, 0), |(l, p), r| {
+                        (
+                            l + r.parts.len(),
+                            p + r.parts.iter().map(Vec::len).sum::<usize>(),
+                        )
+                    });
+            line.push_str(&format!(" [road lines {lines}, points {road_points}]"));
+            // How long the lines are on screen (a tile is 512 px at its own zoom).
+            let mut hist = [(0_usize, 0_usize); 5];
+            for part in full
+                .iter()
+                .flat_map(|(_, t)| &t.roads)
+                .flat_map(|r| &r.parts)
+            {
+                let length: f32 = part
+                    .windows(2)
+                    .map(|w| (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]) * 512.0)
+                    .sum();
+                let bin = match length {
+                    l if l < 1.0 => 0,
+                    l if l < 2.0 => 1,
+                    l if l < 4.0 => 2,
+                    l if l < 16.0 => 3,
+                    _ => 4,
+                };
+                hist[bin].0 += 1;
+                hist[bin].1 += part.len();
+            }
+            line.push_str(&format!(
+                " [lines (points) by length <1px {:?}, <2px {:?}, <4px {:?}, <16px {:?}, more {:?}]",
+                hist[0], hist[1], hist[2], hist[3], hist[4]
+            ));
+            line.push_str(&format!(" [contour rings {rings}, points {points}]"));
+            println!("{line}");
+        }
+    }
+
+    /// How much the look of the roads changes between two packages of one map: the busiest
+    /// tile of each zoom drawn as 1 px lines at its own size, and the pixels one has and
+    /// the other has not within 1 px.
+    /// `CABPILOT_PREVIEW_PACKAGE=<new> CABPILOT_PREVIEW_PACKAGE_OLD=<old> cargo test -p cabpilot-desktop --release --lib -- --ignored --nocapture real_package_roads`
+    #[test]
+    #[ignore = "needs two real packages: set CABPILOT_PREVIEW_PACKAGE and CABPILOT_PREVIEW_PACKAGE_OLD"]
+    fn real_package_roads_look_the_same() {
+        let open = |name: &str| {
+            let path = std::env::var(name).expect(name);
+            map_tiles::PmtilesPackage::open(std::path::Path::new(&path)).unwrap()
+        };
+        let (new, old) = (
+            open("CABPILOT_PREVIEW_PACKAGE"),
+            open("CABPILOT_PREVIEW_PACKAGE_OLD"),
+        );
+        let view = new.view().unwrap();
+        let half = view.projection.span / map_tiles::WORLD_SPAN_M / 2.0;
+        const N: usize = 512;
+        let mask = |package: &map_tiles::PmtilesPackage, id: TileId| -> Vec<bool> {
+            let mut mask = vec![false; N * N];
+            let Some(data) = package.tile(id).unwrap() else {
+                return mask;
+            };
+            let tile = PreparedTile::from_decoded(&decode_tile(&data).unwrap());
+            for road in tile.roads.iter().filter(|r| r.kind != RoadKind::Hidden) {
+                for part in &road.parts {
+                    for w in part.windows(2) {
+                        let (a, b) = (w[0], w[1]);
+                        let steps = ((b[0] - a[0]).abs().max((b[1] - a[1]).abs()) * N as f32).ceil()
+                            as usize
+                            + 1;
+                        for i in 0..=steps {
+                            let t = i as f32 / steps as f32;
+                            let x = ((a[0] + (b[0] - a[0]) * t) * N as f32) as i32;
+                            let y = ((a[1] + (b[1] - a[1]) * t) * N as f32) as i32;
+                            if (0..N as i32).contains(&x) && (0..N as i32).contains(&y) {
+                                mask[y as usize * N + x as usize] = true;
+                            }
+                        }
+                    }
+                }
+            }
+            mask
+        };
+        let near = |mask: &[bool], x: usize, y: usize| {
+            (y.saturating_sub(1)..=(y + 1).min(N - 1))
+                .any(|yy| (x.saturating_sub(1)..=(x + 1).min(N - 1)).any(|xx| mask[yy * N + xx]))
+        };
+        for zoom in 8..=12_u8 {
+            let tiles = f64::from(zoom).exp2();
+            let range =
+                |v: f64| ((0.5 - v) * tiles).floor() as u32..=((0.5 + v) * tiles).ceil() as u32;
+            let mut busiest = (0, TileId { zoom, x: 0, y: 0 });
+            for x in range(half) {
+                for y in range(half) {
+                    let id = TileId { zoom, x, y };
+                    if let Some(data) = old.tile(id).unwrap()
+                        && data.len() > busiest.0
+                    {
+                        busiest = (data.len(), id);
+                    }
+                }
+            }
+            let (before, after) = (mask(&old, busiest.1), mask(&new, busiest.1));
+            let (mut had, mut lost, mut gained) = (0, 0, 0);
+            for y in 0..N {
+                for x in 0..N {
+                    if before[y * N + x] {
+                        had += 1;
+                        if !near(&after, x, y) {
+                            lost += 1;
+                        }
+                    }
+                    if after[y * N + x] && !near(&before, x, y) {
+                        gained += 1;
+                    }
+                }
+            }
+            println!(
+                "zoom {zoom:>2}: old {had} px of road, {lost} px not within 1 px in the new ({:.2} %), {gained} px new ones not within 1 px of the old",
+                100.0 * lost as f64 / had.max(1) as f64
             );
         }
     }

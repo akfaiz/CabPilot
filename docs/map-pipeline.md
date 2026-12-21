@@ -10,7 +10,7 @@ Related documents: the file format is [protocol/map-package.md](protocol/map-pac
 |---|---|
 | Output | `<name>.pmtiles` (PMTiles v3, gzip MVT, extent 4096) + `<name>.pmtiles.manifest.json` + `<name>.pmtiles.cabroute` (route graph) |
 | Manifest `schemaVersion` / PMTiles metadata `schema_version` | 3 |
-| Layer schema revision (`LAYER_SCHEMA_REVISION`) | 24 |
+| Layer schema revision (`LAYER_SCHEMA_REVISION`) | 25 |
 | Projection | `cabpilot-mercator-v1`, synthetic, 1 game meter = 1 Mercator meter, centered on longitude 0, latitude 0 |
 | Zoom range | 6 to 14, whole map, no region split |
 | One package per | game profile (its mods and map module) |
@@ -135,7 +135,7 @@ The weights come from timing builds on one machine and one profile. ASSUMPTION: 
 - **Prefab areas.** Each visible prefab's filled outline becomes a `prefabs` polygon whose `color` (`light`, `dark`, `green`, `other`) is read from the prefab's color flags (bit 1 `light`, bit 2 `dark`, bit 3 `green`, else `other`; bit 0 "drawn over roads" is not kept). ASSUMPTION: the mapping follows TsMap's reading of those flags, not game documentation; `light` is taken to mean paved.
 - **Map areas.** The game's map-area items (rest-area ground, car parks, green spaces) are added to the same `prefabs` layer with index 0 `other`, 1 `light`, 2 `dark`, 3 `green`. Hidden areas, areas whose flags match the mask `0x1000_0010` (the secret flag; ASSUMPTION: the mask follows another project's reading of the flags), navigation colors 4 to 8 and areas with a missing node are left out.
 - **Levels.** A road that passes over another carries `level` = `1` (over a road on the ground) or `2` (over a road of level 1); roads on the ground carry none. Each drawn road piece and each prefab road piece is tested against the others in a 64 m grid: where two pieces of items that share no node cross on the map and their heights at the crossing differ by at least 4 m, the higher one is over the lower one. Heights are the nodes' height, linear between a road's two nodes; a prefab has one height, the mean of its nodes. Pieces beside a piece that is over another road, on the same road, are over it too. Hidden roads take no part. Levels above 2 are written as 2. A road with a level is cut where it turns back on itself by more than 120 degrees (a prefab's fork, walked out one branch and back along the other: 12 such places in the base game), so each branch ends flat instead of in a round tip; on the ground it stays whole. ASSUMPTION: the 4 m threshold; in the base game 4,318 of 4,321 crossings of unconnected visible roads (prefabs left out) differ by 4 m or more, mostly 6 to 12 m. The style draws a road with a level again over everything on the ground, with a soft shadow, level 1 before level 2.
-- **Chaining.** Consecutive straight pieces of one class, secret state and level that meet end to start exactly are joined into polylines before tiling.
+- **Chaining.** Straight pieces of one class, secret state and level that meet end to start exactly are joined into polylines before tiling: first the ones that follow each other, then runs that meet anywhere, where exactly two runs of that kind end (a junction of three or more stays as it is; a road over another is still cut where it folds back). A road is thus whole polylines, which simplification can thin; as pieces of two points it could not (in the base game 99 percent of the 204,000 road lines in a zoom 8 view were under one pixel long, and after joining 13,000 remained).
 
 ### Buildings
 
@@ -232,7 +232,7 @@ The builder fits the road lines, prefab areas and land into a square with a 64 m
 
 ## Tiles
 
-`map-tiles::vtiler` writes, for each zoom, every tile that has something in it. Settings (`VectorSettings::default`, part of `mapId`): extent 4096, buffer 64 units, simplification tolerance 0.75 units at the zoom being built.
+`map-tiles::vtiler` writes, for each zoom, every tile that has something in it. Settings (`VectorSettings::default`, part of `mapId`): extent 4096, buffer 64 units, simplification tolerance 0.75 units at the zoom being built. Roads below zoom 12 are an overview and are simplified by 2 units (a quarter of a pixel at the 512 px the style draws a tile), and pieces of road shorter than 6 units there are left out. In the base game this took the package from 26.4 to 21.7 MB and the roads of a zoom 8 view from 204,000 lines to 13,000; against the old package, at most 1.6 percent of the road pixels of the busiest tile of a zoom (at zoom 8) moved by more than a pixel and none were added.
 
 - **Default zooms 6 to 14.** At zoom 14 a tile unit is about 0.6 m. Overzooming avoids storing a deeper level for data that rarely provides measured road widths and lanes. Zoom 6 is low enough to show the full map.
 - **Default region.** Build the whole map as one package per profile, with no country or DLC split.
