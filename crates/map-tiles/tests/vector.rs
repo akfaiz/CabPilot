@@ -930,34 +930,68 @@ fn a_logo_is_written_with_its_image_name_from_its_zoom() {
 }
 
 #[test]
-fn hidden_roads_are_only_carried_from_their_first_zoom() {
+fn hidden_roads_are_left_out_and_secret_roads_are_kept() {
+    let secret = Polyline {
+        secret: true,
+        ..road(&[[-100.0, 40.0], [100.0, 40.0]], RoadClass::Local)
+    };
     let lines = [
         road(&[[-100.0, 0.0], [100.0, 0.0]], RoadClass::Hidden),
         road(&[[-100.0, 20.0], [100.0, 20.0]], RoadClass::Local),
+        secret,
     ];
     let settings = VectorSettings {
         tolerance_units: 0.0,
         ..VectorSettings::default()
     };
-    let classes = |zoom: u8| -> Vec<String> {
+    let features = |zoom: u8| -> Vec<String> {
         let tiles = collect(&lines, zoom, &settings);
-        let mut names: Vec<String> = tiles
+        let mut tags: Vec<String> = tiles
             .iter()
             .flat_map(|t| &t.1)
             .flat_map(|l| &l.features)
             .map(|f| format!("{:?}", f.tags))
             .collect();
-        names.sort();
-        names.dedup();
-        names
+        tags.sort();
+        tags.dedup();
+        tags
     };
-    let low = classes(11);
-    let high = classes(12);
-    assert!(low.iter().all(|t| !t.contains("hidden")), "{low:?}");
-    assert!(high.iter().any(|t| t.contains("hidden")), "{high:?}");
-    assert!(high.iter().any(|t| t.contains("local")), "{high:?}");
+    for zoom in [8, 12, 16] {
+        let found = features(zoom);
+        assert!(
+            found.iter().all(|t| !t.contains("hidden")),
+            "{zoom}: {found:?}"
+        );
+        assert!(
+            found
+                .iter()
+                .any(|t| t.contains("local") && !t.contains("secret")),
+            "{zoom}: {found:?}"
+        );
+        assert!(
+            found.iter().any(|t| t.contains("secret")),
+            "{zoom}: {found:?}"
+        );
+    }
+    // A hidden road is not chained into the lines that are drawn either.
+    let joined = chain(&[
+        Line {
+            a: [0.0, 0.0],
+            b: [10.0, 0.0],
+            class: RoadClass::Local,
+            secret: false,
+        },
+        Line {
+            a: [10.0, 0.0],
+            b: [20.0, 0.0],
+            class: RoadClass::Hidden,
+            secret: false,
+        },
+    ]);
+    assert_eq!(joined.len(), 1);
+    assert_eq!(joined[0].class, RoadClass::Local);
+    assert_eq!(joined[0].points, [[0.0, 0.0], [10.0, 0.0]]);
     assert_eq!(RoadClass::Hidden.name(), "hidden");
-    assert!(RoadClass::Hidden < RoadClass::Local, "drawn under the rest");
 }
 
 /// Buildings are separate features with their height, and only from the zoom

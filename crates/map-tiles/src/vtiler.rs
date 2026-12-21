@@ -64,6 +64,8 @@ pub const LAYER_PLACES: &str = "places";
 ///    package's images as `facility-<kind>`; road shields are `logos` named
 ///    `road-<token>`.
 /// 8: the road class `hidden` (roads the game does not show on its map).
+/// 17: no road of class `hidden` is written (revision 8's class, now left out);
+///    hidden roads that are secret are written as secret roads of their own class.
 /// 16: the `coast` line layer (the coast of the land the roads imply, every zoom);
 ///    the `contours` bands cover that land and end on its coast.
 /// 15: the `contours` polygon layer (elevation bands, zoom 6 to 10).
@@ -74,7 +76,7 @@ pub const LAYER_PLACES: &str = "places";
 /// 10: the `buildings` polygon layer (footprints and `height` in meters, from zoom 12).
 /// 9: the `prefabs` layer also holds the game's map areas (rest-area ground,
 ///    car parks, green spaces), with the same `color` values.
-pub const LAYER_SCHEMA_REVISION: u32 = 16;
+pub const LAYER_SCHEMA_REVISION: u32 = 17;
 
 /// Name of the layer of icons (gas stations, places to sleep).
 pub const LAYER_POIS: &str = "pois";
@@ -98,10 +100,12 @@ pub struct Polyline {
 
 /// Joins consecutive straight pieces of one class that meet end to start
 /// (exactly) into polylines. Pieces that do not meet start a new polyline.
+/// Hidden roads (`RoadClass::Hidden`) are left out: they are not on the game's
+/// map, so no tile carries them.
 #[must_use]
 pub fn chain(lines: &[Line]) -> Vec<Polyline> {
     let mut out: Vec<Polyline> = Vec::new();
-    for line in lines {
+    for line in lines.iter().filter(|l| l.class != RoadClass::Hidden) {
         if let Some(last) = out.last_mut()
             && last.class == line.class
             && last.secret == line.secret
@@ -384,7 +388,8 @@ pub fn build_zoom_full<E>(
     let mut area_shapes: Vec<(AreaColor, Vec<[f64; 2]>)> = Vec::new();
     let mut buckets: BTreeMap<(u32, u32), Bucket> = BTreeMap::new();
     for line in lines {
-        if line.class.min_zoom() > zoom {
+        // `chain` leaves these out already; a caller's own polylines are held to it too.
+        if line.class == RoadClass::Hidden {
             continue;
         }
         if line.points.len() < 2 || !line.points.iter().flatten().all(|v| v.is_finite()) {

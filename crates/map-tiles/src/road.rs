@@ -5,8 +5,9 @@
 /// later variants are drawn over earlier ones.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum RoadClass {
-    /// Roads and prefab roads the game flags as hidden: not on its map, drawn
-    /// faintly and only from zoom 12, under everything else.
+    /// Roads and prefab roads the game flags as hidden: not on its map. They
+    /// shape the land the roads imply, but no tile carries them (`chain`
+    /// drops them). A hidden road that is also secret is not of this class.
     Hidden,
     /// Roads and streets of any other lane type.
     Local,
@@ -37,16 +38,6 @@ impl RoadClass {
             found = found.max(Some(class));
         }
         found
-    }
-
-    /// The first zoom level that carries this class: hidden roads are many and
-    /// only worth their bytes close up.
-    #[must_use]
-    pub fn min_zoom(self) -> u8 {
-        match self {
-            Self::Hidden => 12,
-            _ => 0,
-        }
     }
 
     /// The value of the `class` attribute in the vector tiles (map package v2).

@@ -22,8 +22,11 @@ pub(super) fn collect_lines(
     let mut skipped = Skipped::default();
     for (road, hidden, _) in &sectors.roads {
         let secret = road.secret;
-        // A hidden road is drawn faintly whatever its look; the others by lanes.
-        let class = if *hidden {
+        // A hidden road is one the game keeps off its map (blocked-off and
+        // service roads): it still counts for the land the roads imply, but the
+        // tiles do not carry it. A hidden road that is also secret is drawn
+        // like any secret road, by its lanes. The others are classed by lanes.
+        let class = if *hidden && !secret {
             RoadClass::Hidden
         } else {
             let Some(look) = library.looks.get(&road.look) else {
@@ -71,8 +74,9 @@ pub(super) fn collect_lines(
             continue;
         };
         let shape = shape_of(descriptor, &placement);
-        // A hidden prefab gives faint roads and no filled areas.
-        let class = if prefab.hidden {
+        // A hidden prefab gives no filled areas, and roads the tiles leave out
+        // unless the prefab is secret.
+        let class = if prefab.hidden && !prefab.secret {
             RoadClass::Hidden
         } else {
             RoadClass::Junction
@@ -336,5 +340,97 @@ mod tests {
         assert_eq!((by_name("Kiel").rank, by_name("Kiel").min_zoom), (2, 8));
         assert_eq!((by_name("Dorf").rank, by_name("Dorf").min_zoom), (4, 11));
         assert_eq!((by_name("Quiet").rank, by_name("Quiet").min_zoom), (4, 11));
+    }
+
+    fn empty_library() -> Library {
+        Library {
+            defs: Default::default(),
+            descriptors: Default::default(),
+            looks: Default::default(),
+            cities: Default::default(),
+            companies: Default::default(),
+            buildings: Default::default(),
+            l10n: Default::default(),
+            album: Default::default(),
+            countries: Vec::new(),
+            lane_classes: Default::default(),
+            truck_limits: Default::default(),
+            ferry_names: Default::default(),
+            ferry_connections: Vec::new(),
+            buildings_unreadable: 0,
+            look_files: 0,
+            look_total: 0,
+            look_conflicts: 0,
+            def_files: 0,
+            def_total: 0,
+            conflicts: 0,
+            missing: 0,
+            failed: 0,
+            versions: Default::default(),
+            samples: Vec::new(),
+        }
+    }
+
+    /// A hidden road is left to the land only; a secret one stays on the map,
+    /// hidden or not, classed by its lanes.
+    #[test]
+    fn hidden_roads_get_the_hidden_class_unless_they_are_secret() {
+        let node = |uid: u64, x: f64| scs_map::Node {
+            uid,
+            position: [x, 0.0, 0.0],
+            rotation: [1.0, 0.0, 0.0, 0.0],
+            flags: 0,
+        };
+        let mut sectors = Sectors::default();
+        sectors.nodes.insert(1, node(1, 0.0));
+        sectors.nodes.insert(2, node(2, 100.0));
+        let look = scs_map::RoadLook {
+            name: "look1".into(),
+            token: 7,
+            title: None,
+            lanes_left: Vec::new(),
+            lanes_right: vec!["traffic_lane.road.local".into()],
+            size_left: None,
+            size_right: None,
+            offset: 0.0,
+        };
+        let mut library = empty_library();
+        library.looks.insert(look.token, look);
+        // (hidden, secret) of each road, in order.
+        let flags = [(false, false), (true, false), (true, true), (false, true)];
+        for (hidden, secret) in flags {
+            let road = scs_map::RoadItem {
+                look: 7,
+                start_node: 1,
+                end_node: 2,
+                secret,
+            };
+            sectors.roads.push((road, hidden, [0.0; 3]));
+        }
+
+        let (lines, _, skipped) = collect_lines(&library, &sectors);
+
+        assert_eq!(skipped.roads_without_look, 0);
+        let per_road = lines.len() / flags.len();
+        assert!(per_road > 0 && lines.len() % flags.len() == 0);
+        let got: Vec<(RoadClass, bool)> = lines
+            .chunks(per_road)
+            .map(|road| {
+                assert!(
+                    road.iter()
+                        .all(|l| (l.class, l.secret) == (road[0].class, road[0].secret))
+                );
+                (road[0].class, road[0].secret)
+            })
+            .collect();
+        assert_eq!(
+            got,
+            [
+                (RoadClass::Local, false),
+                (RoadClass::Hidden, false),
+                (RoadClass::Local, true),
+                (RoadClass::Local, true),
+            ]
+        );
     }
 }

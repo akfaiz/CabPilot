@@ -10,7 +10,7 @@ Related documents: the file format is [protocol/map-package.md](protocol/map-pac
 |---|---|
 | Output | `<name>.pmtiles` (PMTiles v3, gzip MVT, extent 4096) + `<name>.pmtiles.manifest.json` + `<name>.pmtiles.cabroute` (route graph) |
 | Manifest `schemaVersion` / PMTiles metadata `schema_version` | 3 |
-| Layer schema revision (`LAYER_SCHEMA_REVISION`) | 16 |
+| Layer schema revision (`LAYER_SCHEMA_REVISION`) | 17 |
 | Projection | `cabpilot-mercator-v1`, synthetic, 1 game meter = 1 Mercator meter, centered on longitude 0, latitude 0 |
 | Zoom range | 6 to 14, whole map, no region split |
 | One package per | game profile (its mods and map module) |
@@ -130,8 +130,8 @@ The weights come from timing builds on one machine and one profile. ASSUMPTION: 
 
 - **Road class.** A road's class comes from the lane type names of its look: any `motorway` lane gives `motorway`; else any `expressway` lane gives `main`; else `local`. A road with no lanes (or no known look, or a missing node) is not drawn and is counted in the manifest warnings.
 - **Prefab roads** (junctions, exits, roundabouts) become class `junction` lines from the placed prefab's shape. Placement of a prefab from its descriptor and nodes is in [game-formats.md](game-formats.md).
-- **Hidden.** Roads and prefab road shapes the game flags as hidden form class `hidden`, whatever their look; hidden prefabs add no filled areas. The tiler carries `hidden` from zoom 12 only (more bytes than value below that). The style draws it faintly under everything else.
-- **Secret.** A road or prefab road with the game's secret flag carries `secret` = `1` and is never chained to a non-secret line. The style draws it dashed and keeps it out of the solid layers and the casing.
+- **Hidden.** Roads and prefab road shapes the game flags as hidden (not shown on its map) get class `hidden`, whatever their look, and no tile carries them: `chain` and the tiler leave the class out. They still count for the land the roads imply (coast, contours, extent) and for the route graph ([navigation.md](navigation.md)). Hidden prefabs add no filled areas. A hidden road or prefab that is also secret is not `hidden`: it is a secret road, classed by its lanes (`junction` for a prefab).
+- **Secret.** A road or prefab road with the game's secret flag carries `secret` = `1` and is never chained to a non-secret line. It is always written. The style draws it dashed in its own `secret-roads-*` layers and keeps it out of the solid layers and the casing; the Android setting *Show secret roads* (default on) shows or hides those layers.
 - **Prefab areas.** Each visible prefab's filled outline becomes a `prefabs` polygon whose `color` (`light`, `dark`, `green`, `other`) is read from the prefab's color flags (bit 1 `light`, bit 2 `dark`, bit 3 `green`, else `other`; bit 0 "drawn over roads" is not kept). ASSUMPTION: the mapping follows TsMap's reading of those flags, not game documentation; `light` is taken to mean paved.
 - **Map areas.** The game's map-area items (rest-area ground, car parks, green spaces) are added to the same `prefabs` layer with index 0 `other`, 1 `light`, 2 `dark`, 3 `green`. Hidden areas, areas whose flags match the mask `0x1000_0010` (the secret flag; ASSUMPTION: the mask follows another project's reading of the flags), navigation colors 4 to 8 and areas with a missing node are left out.
 - **Chaining.** Consecutive straight pieces of one class and secret state that meet end to start exactly are joined into polylines before tiling.
@@ -281,7 +281,7 @@ See [Testing: marker alignment](testing.md#marker-alignment-tolerance) for the a
 | Captured landmarks | Cannot be shown as captured: the map file holds no photo progress; all landmarks use the not-captured icon. |
 | City labels | Six city items of three cities have no definition in the mounted archives (cause not found), so they get no label. Names are the default `city_name` only (no localization). The mean of a city's items as label spot is an ASSUMPTION; items of one city can be kilometers apart. |
 | Facilities | Whether the game shows every parking point is unverified; two close points are merged within 25 m, which may join two real ones. Truck-stop and hotel spawn points and bus-stop items are not drawn. |
-| Faint roads | There is no setting to hide hidden roads (nor to show secret roads another way); removing the `roads-hidden` layer from a style turns them off. |
+| Hidden roads | Not in the tiles, so they cannot be shown; they are still in the route graph, where they cost more. A package built before revision 17 carries them, and the styles keep a `roads-hidden` layer for those until the map is built again. |
 | Coast | Road-derived coast is rough to a kilometer or two. A picture in a block format other than BC1/BC3 falls back to it. Land stops at the picture's edge and the coast runs along that edge. No land fill under the bands from zoom 11 up (the coast line shows, the ground color does not). |
 | Elevation | Estimated; broad bands where roads are few. |
 | Packages | Only `.pmtiles` with `schemaVersion` 3 are listed or read; a package built before a layer schema bump is rebuilt, not migrated. |
