@@ -817,7 +817,7 @@ pub fn build(
     let cities = sectors.companies.iter().map(|c| c.city);
     for city in cities.chain(sectors.cities.iter().map(|c| c.token)) {
         if let Some(def) = library.cities.get(&city) {
-            graph.name_city(city, &def.name);
+            graph.name_city(city, def.display_name(&library.l10n));
         }
     }
     for facility in facilities(library, sectors) {

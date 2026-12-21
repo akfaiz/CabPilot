@@ -10,7 +10,7 @@ Related documents: the file format is [protocol/map-package.md](protocol/map-pac
 |---|---|
 | Output | `<name>.pmtiles` (PMTiles v3, gzip MVT, extent 4096) + `<name>.pmtiles.manifest.json` + `<name>.pmtiles.cabroute` (route graph) |
 | Manifest `schemaVersion` / PMTiles metadata `schema_version` | 3 |
-| Layer schema revision (`LAYER_SCHEMA_REVISION`) | 23 |
+| Layer schema revision (`LAYER_SCHEMA_REVISION`) | 24 |
 | Projection | `cabpilot-mercator-v1`, synthetic, 1 game meter = 1 Mercator meter, centered on longitude 0, latitude 0 |
 | Zoom range | 6 to 14, whole map, no region split |
 | One package per | game profile (its mods and map module) |
@@ -168,7 +168,7 @@ All pictures are PNG, stored in the package after the tile data (index in the me
 
 ### Places (`places`)
 
-One point per city at the mean of its city items, `name` from the city definition (`city_name`, UTF-8) and `rank` as a string. Countries are places of rank `0` (name and position from the country definition), carried from zoom 6. Cities with no definition are left out and counted.
+One point per city at the mean of its city items, `name` the English text of the definition's `city_name_localized` key (else `city_name`, UTF-8; the route graph names the city the same way, so a search for `Copenhagen` finds it) and `rank` as a string. Countries are places of rank `0` (name and position from the country definition), carried from zoom 6. Cities with no definition are left out and counted.
 
 | Rank | Population | First zoom |
 |---|---|---|
@@ -280,7 +280,7 @@ See [Testing: marker alignment](testing.md#marker-alignment-tolerance) for the a
 | Road widths and lanes | Not decoded. Only about 5.4 percent of roads state a width in their look; the rest use road-template models whose geometry is not read. Roads are drawn by class with widths set in the style. |
 | Roundabouts and map mods | The [recorded marker alignment checks](testing.md#marker-alignment-tolerance) do not cover larger roundabouts or map mods. |
 | Captured landmarks | Cannot be shown as captured: the map file holds no photo progress; all landmarks use the not-captured icon. |
-| City labels | Six city items of three cities have no definition in the mounted archives (cause not found), so they get no label. Names are the default `city_name` only (no localization). The mean of a city's items as label spot is an ASSUMPTION; items of one city can be kilometers apart. |
+| City labels | Six city items of three cities have no definition in the mounted archives (cause not found), so they get no label. Names are the English localization where the game has one (393 of 400 cities in the base game with its map DLCs), else the default `city_name`; other languages are not read. The mean of a city's items as label spot is an ASSUMPTION; items of one city can be kilometers apart. |
 | Facilities | Whether the game shows every parking point is unverified; two close points are merged within 25 m, which may join two real ones. Truck-stop and hotel spawn points and bus-stop items are not drawn. |
 | Hidden roads | Not in the tiles, so they cannot be shown; they are still in the route graph, where they cost more. A package built before revision 17 carries them, and the styles keep a `roads-hidden` layer for those until the map is built again. |
 | Coast | Road-derived coast is rough to a kilometer or two. A picture in a block format other than BC1/BC3 falls back to it. Land stops at the picture's edge and the coast runs along that edge. No land fill under the bands from zoom 11 up (the coast line shows, the ground color does not). |

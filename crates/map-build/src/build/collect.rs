@@ -348,10 +348,12 @@ pub(super) fn collect_pois(library: &Library, sectors: &Sectors) -> Vec<Poi> {
 /// (zoom 8), 3 from 50,000 (zoom 10), 4 for the rest and for a city whose
 /// definition gives none (zoom 11). Cities with no definition get no label;
 /// the second value counts those cities (distinct tokens). Sorted by token, so
-/// the same input gives the same package.
+/// the same input gives the same package. A city is named as the game's English
+/// localization names it (`l10n`: Copenhagen), else by its own name (København).
 pub(super) fn city_places(
     items: impl Iterator<Item = (u64, [f32; 3])>,
     defs: &std::collections::HashMap<u64, scs_map::CityDef>,
+    l10n: &std::collections::HashMap<String, String>,
 ) -> (Vec<Place>, usize) {
     let mut grouped: std::collections::BTreeMap<u64, (f64, f64, usize)> = Default::default();
     for (token, position) in items {
@@ -378,7 +380,7 @@ pub(super) fn city_places(
         };
         places.push(Place {
             position: [x / count as f64, z / count as f64],
-            name: def.name.clone(),
+            name: def.display_name(l10n).to_owned(),
             rank,
             min_zoom,
         });
@@ -396,6 +398,7 @@ mod tests {
             id: name.to_lowercase(),
             token: scs_map::string_to_token(&name.to_lowercase()).unwrap(),
             name: name.to_owned(),
+            name_key: None,
             population,
         };
         let big = def("Berlin", Some(3_500_000));
@@ -418,7 +421,7 @@ mod tests {
             (unknown, [4.0, 0.0, 4.0]),
             (mid.token, [f32::NAN, 0.0, 1.0]),
         ];
-        let (places, unnamed) = city_places(items.into_iter(), &defs);
+        let (places, unnamed) = city_places(items.into_iter(), &defs, &Default::default());
         assert_eq!(unnamed, 1, "one city, not two items");
         let by_name = |n: &str| places.iter().find(|p| p.name == n).unwrap();
         assert_eq!(places.len(), 4);
@@ -427,6 +430,32 @@ mod tests {
         assert_eq!((by_name("Kiel").rank, by_name("Kiel").min_zoom), (2, 8));
         assert_eq!((by_name("Dorf").rank, by_name("Dorf").min_zoom), (4, 11));
         assert_eq!((by_name("Quiet").rank, by_name("Quiet").min_zoom), (4, 11));
+    }
+
+    #[test]
+    fn a_city_is_named_as_the_english_localization_has_it_else_by_its_own_name() {
+        let def = |id: &str, name: &str, key: Option<&str>| scs_map::CityDef {
+            id: id.to_owned(),
+            token: scs_map::string_to_token(id).unwrap(),
+            name: name.to_owned(),
+            name_key: key.map(str::to_owned),
+            population: Some(600_000),
+        };
+        let copenhagen = def("copenhagen", "København", Some("copenhagen"));
+        let unlisted = def("dorf", "Dorf", Some("dorf"));
+        let plain = def("plain", "Plain", None);
+        let defs: std::collections::HashMap<u64, scs_map::CityDef> =
+            [&copenhagen, &unlisted, &plain]
+                .into_iter()
+                .map(|d| (d.token, d.clone()))
+                .collect();
+        let l10n: std::collections::HashMap<String, String> =
+            [("copenhagen".to_owned(), "Copenhagen".to_owned())].into();
+        let items = defs.keys().map(|t| (*t, [0.0_f32, 0.0, 0.0]));
+        let (places, _) = city_places(items, &defs, &l10n);
+        let mut names: Vec<&str> = places.iter().map(|p| p.name.as_str()).collect();
+        names.sort_unstable();
+        assert_eq!(names, ["Copenhagen", "Dorf", "Plain"]);
     }
 
     fn empty_library() -> Library {

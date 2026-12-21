@@ -70,6 +70,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let (mut places, unnamed) = city_places(
         sectors.cities.iter().map(|c| (c.token, c.position)),
         &library.cities,
+        &library.l10n,
     );
     skipped.cities_without_name = unnamed;
     let backdrop = matches!(options.coast, CoastMode::Auto | CoastMode::Background)

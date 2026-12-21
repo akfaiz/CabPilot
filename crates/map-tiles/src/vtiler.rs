@@ -75,6 +75,7 @@ pub const LAYER_PLACES: &str = "places";
 ///    package's images as `facility-<kind>`; road shields are `logos` named
 ///    `road-<token>`.
 /// 8: the road class `hidden` (roads the game does not show on its map).
+/// 24: the `places` layer names cities as the English localization has them (Copenhagen, not København).
 /// 23: the land the roads add to the game's picture is the cells of roads at its coast only,
 ///    so a road over a strait (a bridge) leaves the sea under it.
 /// 22: the land of the game's picture keeps islands that the mainland's roads reach (Zealand, Funen)
@@ -96,7 +97,7 @@ pub const LAYER_PLACES: &str = "places";
 /// 10: the `buildings` polygon layer (footprints and `height` in meters, from zoom 12).
 /// 9: the `prefabs` layer also holds the game's map areas (rest-area ground,
 ///    car parks, green spaces), with the same `color` values.
-pub const LAYER_SCHEMA_REVISION: u32 = 23;
+pub const LAYER_SCHEMA_REVISION: u32 = 24;
 
 /// Name of the layer of icons (gas stations, places to sleep).
 pub const LAYER_POIS: &str = "pois";
