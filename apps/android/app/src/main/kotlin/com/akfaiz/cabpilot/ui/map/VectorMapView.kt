@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.createBitmap
 import androidx.lifecycle.Lifecycle
@@ -144,6 +145,7 @@ fun VectorMapView(
     // The map follows the app's own theme (its setting, not the device's), so it never clashes with the screen around it.
     val dark = LocalDarkTheme.current
     val truckColor = MaterialTheme.colorScheme.primary.toArgb()
+    val density = LocalDensity.current.density
     val currentFollowingChange by rememberUpdatedState(onFollowingChange)
     val currentProblem by rememberUpdatedState(onProblem)
     val currentLongPress by rememberUpdatedState(onLongPress)
@@ -245,7 +247,7 @@ fun VectorMapView(
             routeSource = null
             destinationSource = null
             ready.setStyle(Style.Builder().fromJson(json)) { style ->
-                style.addImage(TRUCK_IMAGE, truckArrow(truckColor, context.resources.displayMetrics.density))
+                style.addImage(TRUCK_IMAGE, truckArrow(truckColor, density))
                 for ((name, bitmap) in logos) style.addImage(name, bitmap)
                 // The route and its destination go under the truck.
                 val line = GeoJsonSource(ROUTE_SOURCE, FeatureCollection.fromFeatures(emptyList()))

@@ -44,12 +44,9 @@ pub fn map_step_text(status: &AdminStatus, t: &Catalog) -> (SharedString, &'stat
         .map_profiles
         .iter()
         .find(|profile| profile.active)
-        .or_else(|| {
-            if let [profile] = status.map_profiles.as_slice() {
-                Some(profile)
-            } else {
-                None
-            }
+        .or(match status.map_profiles.as_slice() {
+            [profile] => Some(profile),
+            _ => None,
         });
     let Some(profile) = profile else {
         return if status.map_profiles.is_empty() && status.map_packages.is_empty() {
