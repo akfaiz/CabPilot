@@ -199,6 +199,7 @@ mod tests {
             end_rotation: rotation(yaw_b),
             length: (a[0] - b[0]).hypot(a[1] - b[1]) * 1.11,
             next: next.to_vec(),
+            flags: 0,
         }
     }
 

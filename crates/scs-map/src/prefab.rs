@@ -15,7 +15,7 @@
 //!      curves that start at the node (traffic entering the prefab), the last 8
 //!      those that end at it (traffic leaving)
 //! nav curve table (offset at 0x34 for version > 21, 0x30 for 21):
-//!      entry 0x84 bytes: f32 start x at 0x10, z at 0x18; end x at 0x1c, z at 0x24;
+//!      entry 0x84 bytes: u32 flags at 0x08 (bits 5 and 6: who the lane is for); f32 start x at 0x10, z at 0x18; end x at 0x1c, z at 0x24;
 //!      start rotation w, x, y, z at 0x28; end rotation at 0x38; length at 0x48;
 //!      4 next-curve indices at 0x4c (-1 = none), their count at 0x6c
 //! map point (0x30 bytes): road look byte at 1, color flags at 2, nav flags at 5,
@@ -56,6 +56,19 @@ pub struct NavCurve {
     pub length: f32,
     /// Indices of the curves traffic can continue on.
     pub next: Vec<u32>,
+    /// The curve's flags, as the game stores them.
+    pub flags: u32,
+}
+
+/// The flag bits that say which vehicles a lane is for: both set for all of them.
+const VEHICLES_MASK: u32 = 0x60;
+const SMALL_VEHICLES: u32 = 0x20;
+
+impl NavCurve {
+    /// Whether the lane is for small vehicles only, so not for trucks.
+    pub fn small_vehicles_only(&self) -> bool {
+        self.flags & VEHICLES_MASK == SMALL_VEHICLES
+    }
 }
 
 /// A connection point of the prefab, in the prefab's own coordinates.
@@ -404,6 +417,7 @@ fn read_curves(r: &Reader<'_>, count: usize, pointer_at: usize) -> Vec<NavCurve>
             end_rotation: quaternion(at + 0x38)?,
             length: r.f32(at + 0x48).ok()?,
             next,
+            flags: r.u32(at + 0x08).ok()?,
         };
         let finite = curve
             .start

@@ -35,6 +35,12 @@ const HIDDEN_PENALTY: f32 = 2.5;
 /// Prefabs with spawn points are depots, stations and parkings: a destination,
 /// not a way through.
 const SERVICE_PENALTY: f32 = 4.0;
+/// A way through a junction that has lanes for small vehicles only: a truck can
+/// drive it, but the game sends no truck there.
+const SMALL_LANE_PENALTY: f32 = 10.0;
+/// Added to the length of a lane for small vehicles when a chain is chosen, so
+/// one is taken only when no lane for trucks leads there.
+const SMALL_LANE_AVOID_M: f32 = 100_000.0;
 /// A ferry or train line is driven at this speed in the route's time: a crossing
 /// is taken when it saves a good part of the way round, not for a few minutes.
 const FERRY_MPS: f32 = 20.0;
@@ -891,7 +897,8 @@ fn prefab_turns(
         if from.inputs.is_empty() {
             continue;
         }
-        let (dist, via) = shortest(curves.iter().map(|c| c.length).collect(), curves, from);
+        let lengths = curves.iter().map(truck_length).collect();
+        let (dist, via) = shortest(lengths, curves, from);
         for (j, to) in descriptor.node_lanes.iter().enumerate() {
             // The cheapest of the lanes that end at node j.
             let Some(&end) = to
@@ -908,11 +915,16 @@ fn prefab_turns(
                 chain.push(prev);
             }
             chain.reverse();
+            let small_only = chain.iter().any(|&c| curves[c].small_vehicles_only());
             turns.push(Turn {
                 enter: uid_of(k),
                 leave: uid_of(j),
                 shape: chain_shape(descriptor, placement, &chain),
-                penalty,
+                penalty: if small_only {
+                    penalty.max(SMALL_LANE_PENALTY)
+                } else {
+                    penalty
+                },
                 kind: if roundabout {
                     EdgeKind::Roundabout
                 } else {
@@ -986,6 +998,15 @@ fn number_exits(turns: &mut [Turn]) {
     }
 }
 
+/// The length of a lane as a truck's chain of lanes weighs it.
+fn truck_length(curve: &scs_map::NavCurve) -> f32 {
+    if curve.small_vehicles_only() {
+        curve.length + SMALL_LANE_AVOID_M
+    } else {
+        curve.length
+    }
+}
+
 /// Cheapest cost to the end of each curve, starting at any curve in
 /// `from.inputs`, and the curve before it on that path.
 fn shortest(
@@ -1054,7 +1075,37 @@ fn chain_shape(
 
 #[cfg(test)]
 mod tests {
-    use super::{TERMINAL_SNAP_M, ferry_curve, nearest_nodes, pier_end};
+    use super::{TERMINAL_SNAP_M, ferry_curve, nearest_nodes, pier_end, shortest, truck_length};
+
+    #[test]
+    fn a_lane_for_small_vehicles_is_taken_only_when_no_other_leads_there() {
+        let curve = |length, flags, next: &[u32]| scs_map::NavCurve {
+            start: [0.0, 0.0],
+            end: [0.0, 0.0],
+            start_rotation: [1.0, 0.0, 0.0, 0.0],
+            end_rotation: [1.0, 0.0, 0.0, 0.0],
+            length,
+            next: next.to_vec(),
+            flags,
+        };
+        // From curve 0 to curve 3: a short lane for small vehicles, a long one for all.
+        let mut curves = [
+            curve(10.0, 0x60, &[1, 2]),
+            curve(5.0, 0x20, &[3]),
+            curve(50.0, 0x60, &[3]),
+            curve(10.0, 0x60, &[]),
+        ];
+        let from = scs_map::NodeLanes {
+            inputs: vec![0],
+            outputs: Vec::new(),
+        };
+        let lengths = curves.iter().map(truck_length).collect();
+        assert_eq!(shortest(lengths, &curves, &from).1[3], Some(2));
+        // With the other lane gone there is still a way.
+        curves[0].next = vec![1];
+        let lengths = curves.iter().map(truck_length).collect();
+        assert_eq!(shortest(lengths, &curves, &from).1[3], Some(1));
+    }
 
     #[test]
     fn a_terminal_joins_every_node_that_is_nearest_to_it() {
