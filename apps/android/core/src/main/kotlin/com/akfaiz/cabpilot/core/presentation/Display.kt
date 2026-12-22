@@ -79,7 +79,7 @@ object Display {
 
     /**
      * The minute of the day, on the game's clock, [inMinutes] from now; a time already up is now. Null while the game
-     * does not tell its clock. ASSUMPTION: the clock's minute zero is a midnight.
+     * does not tell its clock. The game counts its clock in minutes from 00:00 of its first day.
      */
     fun gameMinuteOfDay(gameTimeMinutes: Long?, inMinutes: Int): Int? =
         gameTimeMinutes?.let { (it + inMinutes.coerceAtLeast(0)).mod(MINUTES_PER_DAY) }

@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
@@ -80,6 +82,7 @@ import com.akfaiz.cabpilot.ui.asString
 import com.akfaiz.cabpilot.ui.components.ActionButton
 import com.akfaiz.cabpilot.ui.components.CompassGlyph
 import com.akfaiz.cabpilot.ui.components.FuelGlyph
+import com.akfaiz.cabpilot.ui.components.GameClock
 import com.akfaiz.cabpilot.ui.components.GaugeCluster
 import com.akfaiz.cabpilot.ui.components.HudMaxFontScale
 import com.akfaiz.cabpilot.ui.components.HudScale
@@ -110,6 +113,7 @@ import kotlinx.coroutines.launch
  * buttons at the side, the dials and the arrival in the corners at the bottom. The marker obeys the same identity and freshness rules as ever
  * (`VectorManifest.liveMarker`); the banner under the state says why a truck is hidden.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MapScreen(
     pkg: VectorPackage,
@@ -413,6 +417,10 @@ fun MapScreen(
                         // Over small buttons the pill has less width: a word larger than the cards' would break in two.
                         if (minimal) HudScale(pill) else pill()
                     }
+                    val clock: @Composable () -> Unit = {
+                        val minute = Display.gameMinuteOfDay(live.snapshot?.gameTimeMinutes, 0).takeIf { readings.shows(TelemetryWidget.GAME_TIME) }
+                        if (minute != null) HudScale { GameClock(minute, fresh) }
+                    }
                     val places: @Composable () -> Unit = {
                         Row(Modifier.offset(x = bleed), horizontalArrangement = Arrangement.spacedBy(buttonGap)) {
                             OverlayButton(stringResource(R.string.map_action_navigate), { navigating = true }) { tint -> SearchGlyph(tint) }
@@ -423,13 +431,18 @@ fun MapScreen(
                     if (wide) {
                         // The chip's words change length, so it goes first: the buttons stay where the thumb finds them.
                         Row(Modifier.offset(y = -bleed), horizontalArrangement = Arrangement.spacedBy(ButtonGap), verticalAlignment = Alignment.CenterVertically) {
+                            clock()
                             chip()
                             places()
                         }
                     } else {
                         // No wider than its buttons, whatever the chip says: the turn card beside it keeps its room.
                         Column(Modifier.widthIn(max = buttonRun), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(buttonGap)) {
-                            chip()
+                            // Side by side while both fit over the buttons; a long state goes under the clock.
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                clock()
+                                chip()
+                            }
                             places()
                         }
                     }

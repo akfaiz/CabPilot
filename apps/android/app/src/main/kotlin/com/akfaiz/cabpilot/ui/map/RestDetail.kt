@@ -131,7 +131,7 @@ private fun RestFigures(name: String?, minutes: Int, gameTimeMinutes: Long?, gam
         Figure(stringResource(R.string.rest_detail_left), restWords(minutes), alert = Display.restIsDue(minutes))
         // Once the time is up it is due now, which the line above says.
         val due = Display.gameMinuteOfDay(gameTimeMinutes, minutes)?.takeIf { minutes > 0 }
-        if (due != null) Figure(stringResource(R.string.rest_detail_due), stringResource(R.string.rest_detail_clock, due / 60, due % 60))
+        if (due != null) Figure(stringResource(R.string.rest_detail_due), stringResource(R.string.game_clock, due / 60, due % 60))
         val spare = Display.restSpareMinutes(game, minutes)
         if (spare != null) {
             val words = if (spare < 0) R.string.rest_detail_late else R.string.rest_detail_spare

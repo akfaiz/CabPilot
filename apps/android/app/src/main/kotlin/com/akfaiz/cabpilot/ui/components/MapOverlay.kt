@@ -5,6 +5,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -133,6 +134,25 @@ fun StatusChip(words: String, color: Color, modifier: Modifier = Modifier, pulsi
         ) {
             StatusDot(color, pulsing = pulsing)
             Text(words, style = if (small) CabType.caption else CabType.label, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** The time of day in the game, beside the state at the top of the map. Dimmed once it is old. */
+@Composable
+fun GameClock(minuteOfDay: Int, fresh: Boolean, modifier: Modifier = Modifier) {
+    val small = LocalSmallOverlay.current
+    val time = stringResource(R.string.game_clock, minuteOfDay / 60, minuteOfDay % 60)
+    val description = stringResource(R.string.game_clock_description, time)
+    val visibility by animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "clockFresh")
+    Panel(modifier.clearAndSetSemantics { contentDescription = description }, shape = if (small) CabShapes.inner else CabShapes.button, elevation = OverlayElevation) {
+        Row(
+            Modifier.heightIn(min = if (small) 28.dp else 34.dp).padding(horizontal = if (small) 11.dp else 14.dp, vertical = if (small) 4.dp else 6.dp).alpha(visibility),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            MapIcon(R.drawable.ic_schedule, Cab.colors.ink, if (small) 14.dp else 16.dp)
+            Text(time, style = TabularNumbers.merge(if (small) CabType.caption else CabType.label), maxLines = 1, softWrap = false)
         }
     }
 }

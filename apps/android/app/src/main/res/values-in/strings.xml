@@ -67,7 +67,8 @@
     <string name="rest_detail_both">Istirahat dan tidur</string>
     <string name="rest_detail_left">Sisa waktu</string>
     <string name="rest_detail_due">Batas, jam game</string>
-    <string name="rest_detail_clock">%1$02d:%2$02d</string>
+    <string name="game_clock">%1$02d:%2$02d</string>
+    <string name="game_clock_description">Jam game %1$s</string>
     <string name="rest_detail_spare">Anda tiba %1$s sebelum batas waktu</string>
     <string name="rest_detail_late">Batas waktunya %1$s sebelum Anda tiba</string>
     <string name="rest_time">%1$dj %2$02dm</string>
@@ -234,6 +235,8 @@
     <string name="widget_break_note">Sisa waktu game sampai yang berikutnya. Rute ke tempat istirahat tetap ditawarkan saat waktunya tiba.</string>
     <string name="widget_sleep">Tidur</string>
     <string name="widget_sleep_note">Sisa waktu game sampai sopir harus tidur. Rute ke tempat istirahat tetap ditawarkan saat waktunya tiba.</string>
+    <string name="widget_game_time">Jam game</string>
+    <string name="widget_game_time_note">Jam di game-mu, di bagian atas peta.</string>
     <string name="settings_language">Bahasa</string>
     <string name="settings_language_note">Sistem mengikuti bahasa perangkat Anda. Jika aplikasi belum punya terjemahannya, bahasa Inggris ditampilkan.</string>
     <string name="language_system">Sistem</string>

@@ -110,7 +110,7 @@ Everything on the map floats: cards, square buttons and round readings, neutral 
 | Where | What |
 |---|---|
 | Top left | The turn card (maneuver glyph, distance and words; a roundabout shows its exit number in a ring), and the banners under it |
-| Top right | The status pill, then Navigate, Maps and Settings. The pill comes first, so its changing width never moves the buttons |
+| Top right | The game clock and the status pill, then Navigate, Maps and Settings. The pills come first, so their changing widths never move the buttons |
 | Right side | Voice (only when a route is shown), the compass, and Recenter (only after the map was moved by hand). The compass never moves: down the side of a wide screen it is between the other two, whose places are kept; on a narrow or short screen it is the last, and they join it |
 | Bottom left | The readings (`GaugeCluster`): speed, engine, fuel |
 | Bottom right | Low fuel while the game warns of it, and the time left to the break and to the sleep (one card with both pictures where the two are the same), over the arrival card |
@@ -136,7 +136,7 @@ In all three:
 
 Pressing a break or sleep card opens its details in a small card at the bottom right, over the cards, without dimming the map; the close button, Back, a tap on the map or the same card again closes it. It shows the time left, when that is on the game clock, how it compares with the game's time to the job's destination, and a way to a rest place (not while already led to a chosen point). The merged card opens both.
 
-Each of `TelemetryWidget` (speed, speed limit, engine speed, gear, fuel, mandatory break, sleep) can be hidden in Settings, in every layout; the others take its room. Hiding fuel also hides the low fuel card, but the offers of a stop and the trip warnings under the turn card stay. The gear without the engine stands on a pill of its own.
+Each of `TelemetryWidget` (speed, speed limit, engine speed, gear, fuel, mandatory break, sleep, game time) can be hidden in Settings, in every layout; the others take its room. Hiding fuel also hides the low fuel card, but the offers of a stop and the trip warnings under the turn card stay. The gear without the engine stands on a pill of its own.
 
 Two cards show the game time left until the next mandatory break (a cup) and until the driver has to sleep (a bed), side by side where they fit. Each is red under one hour, with "Break soon" or "Sleep soon" (not on a short screen, nor on a narrow one while both are shown), and absent when the game does not say. The arrival card, on a route, shows the arrival time on the tablet's clock, distance and time left, and the destination ("Planned route" before progress is known, "You have arrived" or "Off route" in their place), with a button to clear a chosen point.
 

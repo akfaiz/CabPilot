@@ -57,6 +57,8 @@ enum class TelemetryWidget(val key: String) {
     BREAK("break"),
     /** The time left until the driver has to sleep. */
     SLEEP("sleep"),
+    /** The clock of the game, at the top of the map. */
+    GAME_TIME("game_time"),
     ;
 
     companion object {

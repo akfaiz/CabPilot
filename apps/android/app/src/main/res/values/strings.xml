@@ -81,7 +81,8 @@
     <string name="rest_detail_both">Break and sleep</string>
     <string name="rest_detail_left">Time left</string>
     <string name="rest_detail_due">Due at, game time</string>
-    <string name="rest_detail_clock">%1$02d:%2$02d</string>
+    <string name="game_clock">%1$02d:%2$02d</string>
+    <string name="game_clock_description">Game time %1$s</string>
     <string name="rest_detail_spare">You get there %1$s before it is due</string>
     <string name="rest_detail_late">Due %1$s before you get there</string>
     <string name="rest_time">%1$dh %2$02dm</string>
@@ -256,6 +257,8 @@
     <string name="widget_break_note">The game time left to the next one. Route to a rest place is still offered when it is due.</string>
     <string name="widget_sleep">Sleep</string>
     <string name="widget_sleep_note">The game time left until your driver has to sleep. Route to a rest place is still offered when it is due.</string>
+    <string name="widget_game_time">Game time</string>
+    <string name="widget_game_time_note">The clock in your game, at the top of the map.</string>
     <string name="settings_language">Language</string>
     <string name="settings_language_note">System follows your device’s language. If the app has no translation for it, English is shown.</string>
     <string name="language_system">System</string>
