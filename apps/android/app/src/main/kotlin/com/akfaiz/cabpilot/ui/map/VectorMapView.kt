@@ -22,6 +22,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -226,6 +227,9 @@ fun VectorMapView(
     var previewSource by remember(mapView) { mutableStateOf<GeoJsonSource?>(null) }
     var placedCamera by remember(mapView) { mutableStateOf(false) }
     var followed by remember(mapView) { mutableStateOf(false) }
+    // Where the camera last rested (latitude, longitude, zoom, bearing, tilt), for the new view after the screen is
+    // made again, as on a theme or language change.
+    var restingCamera by rememberSaveable(manifest.sha256) { mutableStateOf<DoubleArray?>(null) }
 
     LaunchedEffect(mapView) {
         try {
@@ -246,7 +250,13 @@ fun VectorMapView(
                 currentFocusScreen(at?.let { Offset(it.x, it.y) })
             }
             ready.addOnCameraMoveListener { report() }
-            ready.addOnCameraIdleListener { report() }
+            ready.addOnCameraIdleListener {
+                report()
+                // Until it has been placed, the camera is only where a new view starts.
+                if (!placedCamera) return@addOnCameraIdleListener
+                val at = ready.cameraPosition
+                at.target?.let { restingCamera = doubleArrayOf(it.latitude, it.longitude, at.zoom, at.bearing, at.tilt) }
+            }
             report()
             ready.addOnMapLongClickListener { at ->
                 currentLongPress(at.longitude, at.latitude)
@@ -419,11 +429,18 @@ fun VectorMapView(
         ready.animateCamera(CameraUpdateFactory.newCameraPosition(view), PREVIEW_FLIGHT_MS)
     }
 
-    // First camera: on the truck if it is known, otherwise the whole package.
+    // First camera: where it was left if the player had taken it from the truck; otherwise the whole package while the
+    // truck is unknown (the truck's own camera is below).
     LaunchedEffect(map, styleVersion) {
         val ready = map ?: return@LaunchedEffect
         if (styleVersion == 0 || placedCamera) return@LaunchedEffect
-        if (marker == null) {
+        val left = restingCamera?.takeUnless { following }
+        if (left != null) {
+            val (lat, lon, zoom, bearing, tilt) = left
+            val view = CameraPosition.Builder().target(LatLng(lat, lon)).zoom(zoom).bearing(bearing).tilt(tilt).build()
+            ready.moveCamera(CameraUpdateFactory.newCameraPosition(view))
+            placedCamera = true
+        } else if (marker == null) {
             ready.moveCamera(CameraUpdateFactory.newLatLngBounds(packageBounds(pkg), 48))
             placedCamera = true
         }
