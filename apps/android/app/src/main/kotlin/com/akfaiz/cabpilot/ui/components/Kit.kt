@@ -247,7 +247,7 @@ fun Field(
 
 /** A setting that is on or off: the whole row is what is pressed. */
 @Composable
-fun SwitchRow(title: String, note: String, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+fun SwitchRow(title: String, note: String?, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     Row(
         modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = onChange).heightIn(min = 64.dp).padding(horizontal = 18.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -255,7 +255,7 @@ fun SwitchRow(title: String, note: String, checked: Boolean, onChange: (Boolean)
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, style = CabType.heading)
-            Text(note, style = CabType.note, color = Cab.colors.inkQuiet)
+            if (note != null) Text(note, style = CabType.note, color = Cab.colors.inkQuiet)
         }
         SwitchFace(checked)
     }

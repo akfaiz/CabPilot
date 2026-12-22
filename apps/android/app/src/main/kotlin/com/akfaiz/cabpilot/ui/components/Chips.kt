@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.akfaiz.cabpilot.R
+import com.akfaiz.cabpilot.core.domain.TelemetryWidget
 import com.akfaiz.cabpilot.ui.theme.Cab
 import com.akfaiz.cabpilot.ui.theme.CabShapes
 import com.akfaiz.cabpilot.ui.theme.CabType
@@ -36,7 +37,7 @@ private fun speedNumber(tight: Boolean) = TabularNumbers.copy(fontSize = if (tig
 
 /**
  * The readings of the minimalist layout, each a figure on a small chip: the speed beside the road's limit, the gear,
- * the engine and the fuel. They keep the text size setting, and take a second row where one is too short for them.
+ * the engine and the fuel, without those the driver hid. They keep the text size setting, and take a second row where one is too short for them.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -50,34 +51,44 @@ internal fun ReadingChips(readings: Readings, fresh: Boolean, tight: Boolean, mo
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         SpeedChip(readings, tight, visibility)
-        // The gear is read out with the engine, as in the other layouts.
-        Chip("", tight, visibility) { Text(readings.gear, style = figure, maxLines = 1, softWrap = false) }
-        val tooFast = (readings.rpm ?: 0) >= RpmTooFast.start
-        Chip(engineDescription(readings), tight, visibility) {
-            Text(rpmWords(readings), style = figure, color = if (tooFast) StatusColors.problem else Cab.colors.ink, maxLines = 1, softWrap = false)
-            Text(stringResource(R.string.unit_rpm), style = CabType.caption, maxLines = 1, softWrap = false)
+        val engine = readings.shows(TelemetryWidget.ENGINE)
+        if (readings.shows(TelemetryWidget.GEAR)) {
+            // The gear is read out with the engine, as in the other layouts.
+            Chip(if (engine) "" else stringResource(R.string.map_gear_description, readings.gear), tight, visibility) { Text(readings.gear, style = figure, maxLines = 1, softWrap = false) }
         }
-        val fuelInk = if (readings.lowFuel) StatusColors.problem else Cab.colors.ink
-        Chip(fuelDescription(readings), tight, visibility) {
-            FuelGlyph(fuelInk, 18.dp)
-            Text(fuelWords(readings), style = figure, color = fuelInk, maxLines = 1, softWrap = false)
+        if (engine) {
+            val tooFast = (readings.rpm ?: 0) >= RpmTooFast.start
+            Chip(engineDescription(readings), tight, visibility) {
+                Text(rpmWords(readings), style = figure, color = if (tooFast) StatusColors.problem else Cab.colors.ink, maxLines = 1, softWrap = false)
+                Text(stringResource(R.string.unit_rpm), style = CabType.caption, maxLines = 1, softWrap = false)
+            }
+        }
+        if (readings.shows(TelemetryWidget.FUEL)) {
+            val fuelInk = if (readings.lowFuel) StatusColors.problem else Cab.colors.ink
+            Chip(fuelDescription(readings), tight, visibility) {
+                FuelGlyph(fuelInk, 18.dp)
+                Text(fuelWords(readings), style = figure, color = fuelInk, maxLines = 1, softWrap = false)
+            }
         }
     }
 }
 
 @Composable
 private fun SpeedChip(readings: Readings, tight: Boolean, visibility: State<Float>) {
+    val speed = readings.shows(TelemetryWidget.SPEED)
+    val limit = readings.limitKmh.takeIf { readings.shows(TelemetryWidget.SPEED_LIMIT) }
+    if (!speed && limit == null) return
     val description = speedDescription(readings)
     val side = if (tight) 8.dp else 12.dp
     val sign = 30.dp * LocalDensity.current.fontScale
     Panel(shape = CabShapes.button, elevation = OverlayElevation) {
         Row(
-            Modifier.heightIn(min = 40.dp).padding(start = if (readings.limitKmh != null) minOf(side, 6.dp) else side, end = side, top = 4.dp, bottom = 4.dp),
+            Modifier.heightIn(min = 40.dp).padding(start = if (limit != null) minOf(side, 6.dp) else side, end = if (speed) side else minOf(side, 6.dp), top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(if (tight) 6.dp else 8.dp),
         ) {
-            readings.limitKmh?.let { LimitSign(it, sign, Modifier, visibility, elevation = 0.dp) }
-            Row(
+            limit?.let { LimitSign(it, sign, Modifier, visibility, elevation = 0.dp) }
+            if (speed) Row(
                 Modifier.clearAndSetSemantics { contentDescription = description }.graphicsLayer { alpha = visibility.value },
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {

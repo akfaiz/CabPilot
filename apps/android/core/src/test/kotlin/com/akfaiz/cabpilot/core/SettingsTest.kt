@@ -6,6 +6,7 @@ import kotlin.test.assertTrue
 import com.akfaiz.cabpilot.core.domain.AppLanguage
 import com.akfaiz.cabpilot.core.domain.AppSettings
 import com.akfaiz.cabpilot.core.domain.MapLayout
+import com.akfaiz.cabpilot.core.domain.TelemetryWidget
 import com.akfaiz.cabpilot.core.domain.ThemeMode
 
 class SettingsTest {
@@ -34,6 +35,23 @@ class SettingsTest {
         assertEquals(MapLayout.DEFAULT, MapLayout.fromKey("neon"))
         assertEquals(MapLayout.entries.size, MapLayout.entries.map { it.key }.toSet().size)
         assertEquals(MapLayout.DEFAULT, AppSettings().layout)
+    }
+
+    @Test
+    fun every_widget_shows_until_it_is_hidden_and_hidden_ones_survive_the_disk() {
+        assertEquals(emptySet(), AppSettings().hiddenWidgets)
+        for (widget in TelemetryWidget.entries) assertEquals(setOf(widget), TelemetryWidget.fromKeys(widget.key))
+        val all = TelemetryWidget.entries.toSet()
+        assertEquals(all, TelemetryWidget.fromKeys(TelemetryWidget.toKeys(all)))
+        assertEquals(TelemetryWidget.entries.size, TelemetryWidget.entries.map { it.key }.toSet().size)
+        assertEquals("", TelemetryWidget.toKeys(emptySet()))
+    }
+
+    @Test
+    fun unknown_or_missing_widget_keys_hide_nothing() {
+        assertEquals(emptySet(), TelemetryWidget.fromKeys(null))
+        assertEquals(emptySet(), TelemetryWidget.fromKeys(""))
+        assertEquals(setOf(TelemetryWidget.FUEL), TelemetryWidget.fromKeys("turbo,fuel,"))
     }
 
     @Test

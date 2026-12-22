@@ -64,6 +64,7 @@ import com.akfaiz.cabpilot.core.domain.LinkState
 import com.akfaiz.cabpilot.core.domain.MapLayout
 import com.akfaiz.cabpilot.core.domain.RouteStatus
 import com.akfaiz.cabpilot.core.domain.StopKind
+import com.akfaiz.cabpilot.core.domain.TelemetryWidget
 import com.akfaiz.cabpilot.core.domain.Whereabouts
 import com.akfaiz.cabpilot.core.domain.guidance.GuidanceSession
 import com.akfaiz.cabpilot.core.presentation.Display
@@ -115,6 +116,7 @@ fun MapScreen(
     headingUpByDefault: Boolean,
     showSecretRoads: Boolean,
     layout: MapLayout,
+    hiddenWidgets: Set<TelemetryWidget>,
     onMaps: () -> Unit,
     onSettings: () -> Unit,
     onSetDestination: (x: Double, z: Double, label: String?) -> Unit,
@@ -193,6 +195,7 @@ fun MapScreen(
         lowFuel = vehicle?.fuelWarning == true,
         sleepMinutes = vehicle?.restStopMinutes,
         breakMinutes = vehicle?.mandatoryBreakMinutes,
+        hidden = hiddenWidgets,
     )
     val game = live.snapshot?.game?.takeIf { it != GameKind.UNKNOWN }?.wire?.uppercase()
     // While all is well a word is enough; anything else is said in full, with the game it is about.

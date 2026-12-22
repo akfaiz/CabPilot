@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.core.domain.MapLayout
+import com.akfaiz.cabpilot.core.domain.TelemetryWidget
 import com.akfaiz.cabpilot.core.presentation.Display
 import com.akfaiz.cabpilot.ui.theme.Cab
 import com.akfaiz.cabpilot.ui.theme.CabShapes
@@ -71,7 +72,11 @@ data class Readings(
     val sleepMinutes: Int?,
     /** In-game minutes until the next mandatory break. */
     val breakMinutes: Int?,
+    /** What the driver does not want on the map. */
+    val hidden: Set<TelemetryWidget> = emptySet(),
 ) {
+    fun shows(widget: TelemetryWidget): Boolean = widget !in hidden
+
     /** The truck is faster than the road allows. */
     val overLimit: Boolean get() = Display.isOverLimit(speedKmh, limitKmh)
 }
@@ -104,6 +109,10 @@ private val DialSizes = ClusterSizes(speed = 144.dp, engine = 126.dp, fuel = 70.
 private val FigureSizes = ClusterSizes(speed = 121.dp, engine = 93.dp, fuel = 77.dp, sign = 45.dp, rise = 42.dp, largest = 1.1f)
 private val DialGap = 10.dp
 
+/** The gear on its own is this share of the engine's width, and the engine with the gear above it this much of its height. */
+private const val GEAR_WIDTH = 0.6f
+private const val ENGINE_HEIGHT = 1.4f
+
 /** Below this share of their size three readings are hard to read: the engine's gives its room to the others. */
 private const val SMALLEST_WITH_RPM = 0.78f
 
@@ -115,8 +124,9 @@ private const val HEIGHT_SHARE = 0.5f
 
 /**
  * The readings in the corner of the map: the speed with the road's limit as its sign, the engine with the gear, and the
- * fuel, as figures or, in the classic [layout], as dials with needles (the minimalist one has [ReadingChips]). They fit themselves to the room: larger with a large text size, smaller beside a panel, and without the
- * engine's where three would be too small. [dials] goes on the readings themselves. Old values are dimmed, so a needle
+ * fuel, as figures or, in the classic [layout], as dials with needles (the minimalist one has [ReadingChips]). What the
+ * driver hid leaves its room to the others. They fit themselves to the room: larger with a large text size, smaller
+ * beside a panel, and without the engine's where they would be too small with it. [dials] goes on the readings themselves. Old values are dimmed, so a needle
  * that stopped never looks current.
  */
 @Composable
@@ -130,24 +140,41 @@ fun GaugeCluster(readings: Readings, layout: MapLayout, fresh: Boolean, modifier
     BoxWithConstraints(modifier, contentAlignment = Alignment.BottomStart) {
         val classic = layout == MapLayout.CLASSIC
         val sizes = if (classic) DialSizes else FigureSizes
-        val three = sizes.speed + sizes.engine + sizes.fuel + DialGap * 2
-        val two = sizes.speed + sizes.fuel + DialGap
-        val withRpm = maxWidth / three >= SMALLEST_WITH_RPM
+        val speed = readings.shows(TelemetryWidget.SPEED)
+        val limit = readings.limitKmh.takeIf { readings.shows(TelemetryWidget.SPEED_LIMIT) }
+        val engine = readings.shows(TelemetryWidget.ENGINE)
+        val gear = readings.shows(TelemetryWidget.GEAR)
+        val fuel = readings.shows(TelemetryWidget.FUEL)
+        // The sign stands over the speed's shoulder; its room is kept while the road has no limit.
+        val rise = if (speed && readings.shows(TelemetryWidget.SPEED_LIMIT)) sizes.rise else 0.dp
+        val others = listOfNotNull(if (speed) sizes.speed else if (limit != null) sizes.sign else null, sizes.fuel.takeIf { fuel })
+        val all = others + listOfNotNull(if (engine) sizes.engine else if (gear) sizes.engine * GEAR_WIDTH else null)
+        fun run(parts: List<Dp>) = parts.fold(0.dp) { sum, part -> sum + part } + DialGap * maxOf(0, parts.size - 1)
+        val withEngine = others.isEmpty() || maxWidth / run(all) >= SMALLEST_WITH_RPM
+        val tallest = maxOf(if (speed) sizes.speed + rise else sizes.sign, if (engine) sizes.engine * ENGINE_HEIGHT else 0.dp, if (fuel) sizes.fuel * 1.05f else 0.dp)
         val scale = minOf(
             LocalDensity.current.fontScale.coerceIn(1f, sizes.largest),
-            maxWidth / (if (withRpm) three else two),
-            maxHeight * HEIGHT_SHARE / (sizes.speed + sizes.rise),
+            maxWidth / maxOf(1.dp, run(if (withEngine) all else others)),
+            maxHeight * HEIGHT_SHARE / tallest,
         ).coerceAtLeast(SMALLEST)
         val visibility = animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "gaugesFresh")
         Row(dials, verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(DialGap * scale)) {
-            Box(Modifier.padding(top = sizes.rise * scale)) {
-                if (classic) SpeedDial(readings, sizes.speed * scale, visibility) else SpeedFigure(readings, sizes.speed * scale, visibility)
-                readings.limitKmh?.let { LimitSign(it, sizes.sign * scale, Modifier.offset(y = -sizes.rise * scale), visibility) }
+            if (speed || limit != null) {
+                Box(Modifier.padding(top = rise * scale)) {
+                    if (speed) {
+                        if (classic) SpeedDial(readings, sizes.speed * scale, visibility) else SpeedFigure(readings, sizes.speed * scale, visibility)
+                    }
+                    limit?.let { LimitSign(it, sizes.sign * scale, Modifier.offset(y = -rise * scale), visibility) }
+                }
             }
-            if (withRpm) {
+            if (withEngine && engine) {
                 if (classic) RpmDial(readings, sizes.engine * scale, visibility) else EngineFigure(readings, sizes.engine * scale, visibility)
+            } else if (withEngine && gear) {
+                GearPill(readings, FigureSizes.engine * scale, visibility)
             }
-            if (classic) FuelDial(readings, sizes.fuel * scale, visibility) else FuelFigure(readings, sizes.fuel * scale, visibility)
+            if (fuel) {
+                if (classic) FuelDial(readings, sizes.fuel * scale, visibility) else FuelFigure(readings, sizes.fuel * scale, visibility)
+            }
         }
     }
 }
@@ -186,7 +213,9 @@ internal fun speedDescription(readings: Readings): String =
     stringResource(if (readings.overLimit) R.string.map_speed_over_description else R.string.map_speed_description, speedWords(readings))
 
 @Composable
-internal fun engineDescription(readings: Readings): String = stringResource(R.string.map_engine_description, readings.gear, rpmWords(readings))
+internal fun engineDescription(readings: Readings): String =
+    if (readings.shows(TelemetryWidget.GEAR)) stringResource(R.string.map_engine_description, readings.gear, rpmWords(readings))
+    else stringResource(R.string.map_rpm_description, rpmWords(readings))
 
 @Composable
 internal fun fuelDescription(readings: Readings): String {
@@ -221,9 +250,11 @@ private fun RpmDial(readings: Readings, size: Dp, visibility: State<Float>) {
         // To the side, where no needle stands at the speeds an engine is driven at.
         At(0.44f, size, x = 0.72f) { Text(stringResource(R.string.rpm_scale), style = dialText(size * 0.072f), color = Cab.colors.inkQuiet, maxLines = 1, softWrap = false) }
         if (rpm != null) Needle(RpmScale, rpm.toFloat())
-        At(0.635f, size) {
-            Box(Modifier.background(Cab.colors.ink, CabShapes.pill).padding(horizontal = size * 0.06f, vertical = size * 0.012f)) {
-                Text(readings.gear, style = dialText(size * 0.098f, FontWeight.Bold), color = Cab.colors.card, maxLines = 1, softWrap = false)
+        if (readings.shows(TelemetryWidget.GEAR)) {
+            At(0.635f, size) {
+                Box(Modifier.background(Cab.colors.ink, CabShapes.pill).padding(horizontal = size * 0.06f, vertical = size * 0.012f)) {
+                    Text(readings.gear, style = dialText(size * 0.098f, FontWeight.Bold), color = Cab.colors.card, maxLines = 1, softWrap = false)
+                }
             }
         }
         At(0.775f, size) { Text(rpmWords(readings), style = dialText(size * 0.13f, FontWeight.Bold), color = Cab.colors.ink, maxLines = 1, softWrap = false) }

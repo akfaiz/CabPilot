@@ -215,6 +215,8 @@
     <string name="map_speed_description">Speed %1$s kilometres per hour</string>
     <string name="map_speed_over_description">Speed %1$s kilometres per hour, over the limit</string>
     <string name="map_engine_description">Gear %1$s, %2$s revolutions per minute</string>
+    <string name="map_rpm_description">%1$s revolutions per minute</string>
+    <string name="map_gear_description">Gear %1$s</string>
     <string name="map_fuel_description">Fuel %1$s</string>
     <string name="map_fuel_range_description">Fuel %1$s, enough for %2$s</string>
 
@@ -231,6 +233,16 @@
     <string name="layout_default">Default</string>
     <string name="layout_minimalist">Minimalist</string>
     <string name="layout_classic">Classic</string>
+    <string name="settings_widgets">Shown on the map</string>
+    <string name="settings_widgets_note">In every layout. A hidden reading leaves its room to the map.</string>
+    <string name="widget_speed">Speed</string>
+    <string name="widget_speed_limit">Speed limit</string>
+    <string name="widget_engine">Engine speed</string>
+    <string name="widget_gear">Gear</string>
+    <string name="widget_fuel">Fuel</string>
+    <string name="widget_fuel_note">With the low fuel warning. Route to fuel is still offered when it runs low.</string>
+    <string name="widget_rest">Sleep and breaks</string>
+    <string name="widget_rest_note">The time left to the next one. Route to a rest place is still offered when it is due.</string>
     <string name="settings_language">Language</string>
     <string name="settings_language_note">System follows your device’s language. If the app has no translation for it, English is shown.</string>
     <string name="language_system">System</string>

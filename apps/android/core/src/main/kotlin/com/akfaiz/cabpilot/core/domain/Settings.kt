@@ -45,6 +45,26 @@ enum class MapLayout(val key: String) {
     }
 }
 
+/** One thing the truck tells that is drawn on the map, and that the driver can hide. [key] is what is kept on disk. */
+enum class TelemetryWidget(val key: String) {
+    SPEED("speed"),
+    SPEED_LIMIT("speed_limit"),
+    ENGINE("engine"),
+    GEAR("gear"),
+    /** The tank, and the card that says it is low. */
+    FUEL("fuel"),
+    /** The time left to sleep or to the next break. */
+    REST("rest"),
+    ;
+
+    companion object {
+        /** Every widget named in [keys]; one that is not known is left out, so a damaged preference never breaks the app. */
+        fun fromKeys(keys: String?): Set<TelemetryWidget> = keys.orEmpty().split(',').let { named -> entries.filter { it.key in named }.toSet() }
+
+        fun toKeys(widgets: Set<TelemetryWidget>): String = entries.filter { it in widgets }.joinToString(",") { it.key }
+    }
+}
+
 /** What the driver chose on this device. */
 data class AppSettings(
     val theme: ThemeMode = ThemeMode.SYSTEM,
@@ -56,4 +76,6 @@ data class AppSettings(
     /** The dashed secret roads (roads the game keeps off its normal map view) are drawn on the map. */
     val showSecretRoads: Boolean = true,
     val layout: MapLayout = MapLayout.DEFAULT,
+    /** Kept as what is hidden, so a widget that is new to the app shows until it is hidden too. */
+    val hiddenWidgets: Set<TelemetryWidget> = emptySet(),
 )

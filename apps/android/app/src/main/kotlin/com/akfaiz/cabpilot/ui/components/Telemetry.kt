@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.core.domain.DestinationSource
+import com.akfaiz.cabpilot.core.domain.TelemetryWidget
 import com.akfaiz.cabpilot.core.domain.guidance.Guidance
 import com.akfaiz.cabpilot.core.domain.guidance.Turn
 import com.akfaiz.cabpilot.core.presentation.Display
@@ -145,10 +146,10 @@ private fun FigurePill(figure: String?, words: String?, description: String, ale
     }
 }
 
-/** The game's low fuel warning in words, and how far the fuel still goes; only how far when [brief]. Nothing while it is not lit. */
+/** The game's low fuel warning in words, and how far the fuel still goes; only how far when [brief]. Nothing while it is not lit, or the fuel is hidden. */
 @Composable
 fun LowFuelPill(readings: Readings, fresh: Boolean, brief: Boolean = false) {
-    if (!readings.lowFuel) return
+    if (!readings.lowFuel || !readings.shows(TelemetryWidget.FUEL)) return
     val words = stringResource(R.string.unit_fuel_low)
     val range = readings.fuelRangeKm?.let { stringResource(R.string.nav_distance_km, "%,d".format(it)) }
     FigurePill(range, words.takeUnless { brief && range != null }, listOfNotNull(words, range).joinToString(), alert = true, fresh = fresh) { ink, size -> FuelGlyph(ink, size) }
@@ -160,6 +161,7 @@ fun LowFuelPill(readings: Readings, fresh: Boolean, brief: Boolean = false) {
  */
 @Composable
 fun RestPill(readings: Readings, fresh: Boolean, brief: Boolean = false) {
+    if (!readings.shows(TelemetryWidget.REST)) return
     val toBreak = Display.breakComesFirst(readings.sleepMinutes, readings.breakMinutes)
     val minutes = (if (toBreak) readings.breakMinutes else readings.sleepMinutes) ?: return
     val due = Display.restIsDue(minutes)

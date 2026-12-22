@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.akfaiz.cabpilot.core.domain.MapLayout
+import com.akfaiz.cabpilot.core.domain.TelemetryWidget
 import com.akfaiz.cabpilot.core.presentation.RouteOnMap
 import com.akfaiz.cabpilot.ui.components.ArrivalCard
 import com.akfaiz.cabpilot.ui.components.GaugeCluster
@@ -115,7 +116,7 @@ fun NarrowHud(
 ) {
     HudScale {
         Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            val together = short && readings.lowFuel
+            val together = short && readings.lowFuel && readings.shows(TelemetryWidget.FUEL) && readings.shows(TelemetryWidget.REST)
             if (!together) LowFuelPill(readings, fresh)
             val warnings: @Composable () -> Unit = {
                 if (together) {
@@ -129,7 +130,10 @@ fun NarrowHud(
                     RestPill(readings, fresh)
                 }
             }
-            RestOverReadings(layout, warnings, { GaugeCluster(readings, layout, fresh, Modifier.fillMaxWidth(), gauges) })
+            // Only the speed under its sign stands high enough for that.
+            val roomBeside = layout != MapLayout.MINIMALIST && readings.shows(TelemetryWidget.SPEED) && readings.shows(TelemetryWidget.SPEED_LIMIT)
+            val gearAbove = layout == MapLayout.DEFAULT && readings.shows(TelemetryWidget.ENGINE) && readings.shows(TelemetryWidget.GEAR)
+            RestOverReadings(roomBeside, gearAbove, warnings, { GaugeCluster(readings, layout, fresh, Modifier.fillMaxWidth(), gauges) })
             if (route != null) ArrivalCard(route, fresh, onClear, Modifier.fillMaxWidth())
         }
     }
@@ -137,21 +141,23 @@ fun NarrowHud(
 
 /**
  * The rest over the right of the readings. The speed stands higher than the others, so there is room for it beside the
- * limit's sign; where its words are too long for that, and over the minimalist layout's one row, it stands above.
+ * limit's sign ([roomBeside]); where its words are too long for that, and where nothing stands higher, it stands above.
+ * With the [gearAbove] the engine's figure they reach a little higher.
  */
 @Composable
-private fun RestOverReadings(layout: MapLayout, rest: @Composable () -> Unit, readings: @Composable () -> Unit) {
+private fun RestOverReadings(roomBeside: Boolean, gearAbove: Boolean, rest: @Composable () -> Unit, readings: @Composable () -> Unit) {
     Layout(contents = listOf({ Box { rest() } }, { Box { readings() } })) { (restPart, readingsPart), constraints ->
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
         val below = readingsPart.single().measure(loose)
         val pill = restPart.single().measure(loose)
         val sign = (60.dp * fontScale.coerceAtMost(1.3f)).roundToPx()
-        val beside = layout != MapLayout.MINIMALIST && pill.width <= constraints.maxWidth - sign
+        val beside = roomBeside && pill.width <= constraints.maxWidth - sign
         // The gear over the engine's figure takes some of the room beside the sign, which is given back.
-        val gear = if (layout == MapLayout.DEFAULT) (16.dp * fontScale).roundToPx() else 0
+        val gear = if (gearAbove) (16.dp * fontScale).roundToPx() else 0
         val top = when {
             pill.width == 0 -> 0
             beside -> gear
+            below.height == 0 -> pill.height
             else -> pill.height + 10.dp.roundToPx()
         }
         layout(constraints.maxWidth, top + below.height) {

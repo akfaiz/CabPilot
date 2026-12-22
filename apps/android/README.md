@@ -134,11 +134,13 @@ In all three:
 - Fuel is in litres, with no bar or ring, from a PC that does not send the tank size. The range is read out by a screen reader. While the game's low fuel warning is lit the fuel is red and a card over the rest says "Low fuel" with the range.
 - In Default and Classic they are drawn in shares of their size, so they scale as a whole: up to 1.1 times (Default) or 1.3 times (Classic) with the text size setting, down beside the Navigate panel or on a short screen, and without the engine's where three would be under 78 % of their size.
 
+Each of `TelemetryWidget` (speed, speed limit, engine speed, gear, fuel, sleep and breaks) can be hidden in Settings, in every layout; the others take its room. Hiding fuel also hides the low fuel card, and hiding sleep and breaks the rest card, but the offers of a stop and the trip warnings under the turn card stay. The gear without the engine stands on a pill of its own.
+
 The rest card shows the game time left until the driver has to sleep (a bed) or until the next mandatory break (a cup), whichever comes first; it is red with "Sleep soon" or "Break soon" under one hour and absent when the game does not say. The arrival card, on a route, shows the arrival time on the tablet's clock, distance and time left, and the destination ("Planned route" before progress is known, "You have arrived" or "Off route" in their place), with a button to clear a chosen point.
 
 On a wide screen each corner is measured on its own (`MapCorners`): the bottom ones first, then each top one in the height its own side leaves, and the cards never take the last 135 dp of width from the readings. A screen is short with less than 360 dp of height between its edges when wide (a phone on its side), or less than 450 dp plus 210 dp times the text size when narrow. There low fuel and the rest share a row as small figures without words, on a narrow screen only while both are shown; a wide one also draws the arrival small, and puts the banners and the offers of a stop beside the turn card.
 
-Below 600 dp of width the arrival card takes the whole width under the dials, and the rest card stands over the right of them, or above them where it would reach the limit's sign. When data stops coming, what the cards and dials show is dimmed and their faces stay solid. The cards follow the system text size up to 1.5 times (`HudMaxFontScale`), so at the largest setting they leave room for the map; on a phone too narrow for the turn card beside the top buttons, the buttons take a row above it. The truck sits low on the screen where nothing stands under it, and above the dials where they or the arrival reach the middle; it is centered in the part the Navigate panel leaves.
+Below 600 dp of width the arrival card takes the whole width under the dials, and the rest card stands over the right of them, or above them where it would reach the limit's sign or where the speed or its sign is hidden. When data stops coming, what the cards and dials show is dimmed and their faces stay solid. The cards follow the system text size up to 1.5 times (`HudMaxFontScale`), so at the largest setting they leave room for the map; on a phone too narrow for the turn card beside the top buttons, the buttons take a row above it. The truck sits low on the screen where nothing stands under it, and above the dials where they or the arrival reach the middle; it is centered in the part the Navigate panel leaves.
 
 Under the banners, **Route to fuel** appears while the game's low fuel warning is lit and **Route to a rest place** within the last hour before sleep or a break; both are hidden while the truck is already led to a chosen point or a place is being looked at.
 
@@ -171,6 +173,7 @@ Stored in a private SharedPreferences file `settings`.
 |---|---|---|
 | Theme | System | System, Light, Dark; both from the brand palette (section 8) |
 | Layout | Default | Default, Minimalist, Classic: how the map shows speed, engine and fuel, and how large what floats over it is (section 5) |
+| Shown on the map | All on | a switch for each reading (section 5); kept as the hidden ones, `hidden_widgets`, so a new one shows |
 | Keep screen on | On | applies while paired |
 | Heading-up map | On | the map's starting orientation |
 | Show secret roads | On | the dashed `secret-roads-*` layers; the switch changes their visibility at once, without loading the style again |

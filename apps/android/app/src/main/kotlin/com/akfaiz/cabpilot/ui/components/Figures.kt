@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import com.akfaiz.cabpilot.R
+import com.akfaiz.cabpilot.core.domain.TelemetryWidget
 import com.akfaiz.cabpilot.core.presentation.Display
 import com.akfaiz.cabpilot.ui.theme.Cab
 import com.akfaiz.cabpilot.ui.theme.CabShapes
@@ -59,15 +60,7 @@ internal fun EngineFigure(readings: Readings, size: Dp, visibility: State<Float>
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(size * 0.09f),
     ) {
-        Panel(shape = CabShapes.pill, elevation = OverlayElevation) {
-            Text(
-                readings.gear,
-                Modifier.padding(horizontal = size * 0.12f, vertical = size * 0.035f).graphicsLayer { alpha = visibility.value },
-                style = dialText(size * 0.185f, FontWeight.Bold),
-                maxLines = 1,
-                softWrap = false,
-            )
-        }
+        if (readings.shows(TelemetryWidget.GEAR)) GearPill(readings, size, visibility)
         Dial(size, description, visibility) {
             Canvas(Modifier.fillMaxSize()) {
                 if (reach.value > 0f) band(arc, EngineArc, 0f..reach.value, inset = 0.055f, width = 0.05f)
@@ -75,6 +68,21 @@ internal fun EngineFigure(readings: Readings, size: Dp, visibility: State<Float>
             At(0.48f, size) { Text(rpmWords(readings), style = dialText(size * 0.255f, FontWeight.Bold), color = Cab.colors.ink, maxLines = 1, softWrap = false) }
             At(0.74f, size) { Text(stringResource(R.string.unit_rpm), style = dialText(size * 0.155f), color = Cab.colors.ink, maxLines = 1, softWrap = false) }
         }
+    }
+}
+
+/** The gear on a pill, sized for an engine's figure of [engine]: above it, or alone where the engine's is hidden. */
+@Composable
+internal fun GearPill(readings: Readings, engine: Dp, visibility: State<Float>) {
+    val description = stringResource(R.string.map_gear_description, readings.gear)
+    Panel(Modifier.clearAndSetSemantics { contentDescription = description }, shape = CabShapes.pill, elevation = OverlayElevation) {
+        Text(
+            readings.gear,
+            Modifier.padding(horizontal = engine * 0.12f, vertical = engine * 0.035f).graphicsLayer { alpha = visibility.value },
+            style = dialText(engine * 0.185f, FontWeight.Bold),
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
 

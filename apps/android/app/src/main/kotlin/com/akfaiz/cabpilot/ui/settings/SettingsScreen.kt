@@ -21,6 +21,7 @@ import com.akfaiz.cabpilot.core.domain.AppLanguage
 import com.akfaiz.cabpilot.core.domain.AppSettings
 import com.akfaiz.cabpilot.core.domain.MapLayout
 import com.akfaiz.cabpilot.core.domain.PairedInfo
+import com.akfaiz.cabpilot.core.domain.TelemetryWidget
 import com.akfaiz.cabpilot.core.domain.ThemeMode
 import com.akfaiz.cabpilot.ui.components.ActionButton
 import com.akfaiz.cabpilot.ui.components.ActionKind
@@ -45,6 +46,7 @@ fun SettingsScreen(
     version: String,
     onTheme: (ThemeMode) -> Unit,
     onLayout: (MapLayout) -> Unit,
+    onWidgetShown: (TelemetryWidget, Boolean) -> Unit,
     onKeepScreenOn: (Boolean) -> Unit,
     onHeadingUp: (Boolean) -> Unit,
     onShowSecretRoads: (Boolean) -> Unit,
@@ -68,6 +70,14 @@ fun SettingsScreen(
                     Note(R.string.settings_layout_note)
                     Segments(MapLayout.entries, settings.layout, onLayout, Modifier.padding(top = 6.dp)) { stringResource(layoutName(it)) }
                 }
+                SectionTitle(stringResource(R.string.settings_widgets))
+                RowsCard {
+                    for ((index, widget) in TelemetryWidget.entries.withIndex()) {
+                        if (index > 0) RowLine()
+                        SwitchRow(stringResource(widgetName(widget)), widgetNote(widget)?.let { stringResource(it) }, widget !in settings.hiddenWidgets, { onWidgetShown(widget, it) })
+                    }
+                }
+                Note(R.string.settings_widgets_note)
                 SectionTitle(stringResource(R.string.settings_language))
                 // Each language is written in itself, so it can be found in any language.
                 RowsCard {
@@ -126,6 +136,22 @@ private fun layoutName(layout: MapLayout): Int = when (layout) {
     MapLayout.DEFAULT -> R.string.layout_default
     MapLayout.MINIMALIST -> R.string.layout_minimalist
     MapLayout.CLASSIC -> R.string.layout_classic
+}
+
+private fun widgetName(widget: TelemetryWidget): Int = when (widget) {
+    TelemetryWidget.SPEED -> R.string.widget_speed
+    TelemetryWidget.SPEED_LIMIT -> R.string.widget_speed_limit
+    TelemetryWidget.ENGINE -> R.string.widget_engine
+    TelemetryWidget.GEAR -> R.string.widget_gear
+    TelemetryWidget.FUEL -> R.string.widget_fuel
+    TelemetryWidget.REST -> R.string.widget_rest
+}
+
+/** What goes with a widget that its name does not say. */
+private fun widgetNote(widget: TelemetryWidget): Int? = when (widget) {
+    TelemetryWidget.FUEL -> R.string.widget_fuel_note
+    TelemetryWidget.REST -> R.string.widget_rest_note
+    else -> null
 }
 
 private fun themeName(mode: ThemeMode): Int = when (mode) {
