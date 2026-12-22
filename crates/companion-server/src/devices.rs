@@ -264,8 +264,9 @@ impl DeviceRegistry {
             .find(|d| d.id == id)
             .ok_or(DeviceError::UnknownDevice)?;
         let token = new_token();
-        device.previous_verifier =
-            Some(std::mem::replace(&mut device.verifier, verifier_of(&token)));
+        let replaced = std::mem::replace(&mut device.verifier, verifier_of(&token));
+        // A previous one still stored means `replaced` never arrived, so the device holds the older one.
+        device.previous_verifier.get_or_insert(replaced);
         self.save(&updated)?;
         *devices = updated;
         Ok(token)
@@ -456,6 +457,17 @@ mod tests {
         // ...until the new one is used once.
         assert_eq!(registry.authenticate(&new), Some(id));
         assert_eq!(registry.authenticate(&old), None);
+    }
+
+    #[test]
+    fn two_lost_responses_in_a_row_do_not_lock_the_device_out() {
+        let registry = DeviceRegistry::in_memory();
+        let (id, old) = registry.add("Tablet").unwrap();
+        let lost = registry.rotate(&id).unwrap();
+        assert_eq!(registry.authenticate(&old), Some(id.clone()));
+        let _lost_again = registry.rotate(&id).unwrap();
+        assert_eq!(registry.authenticate(&old), Some(id));
+        assert_eq!(registry.authenticate(&lost), None);
     }
 
     #[test]
