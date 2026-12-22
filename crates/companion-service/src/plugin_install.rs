@@ -13,7 +13,6 @@ use std::fs;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
 
 use sha2::{Digest, Sha256};
 
@@ -24,8 +23,6 @@ pub const PLUGIN_FILE: &str = "cabpilot_telemetry.dll";
 
 /// The most a plugin file may be, so a wrong file is never read whole.
 const MAX_PLUGIN_BYTES: u64 = 16 * 1024 * 1024;
-/// How long a look at the disk is reused.
-const TTL: Duration = Duration::from_secs(3);
 
 /// Whether the game has the plugin this app ships.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -51,7 +48,9 @@ pub struct PluginInstaller {
     game_dir: Option<PathBuf>,
     bundled: PathBuf,
     steam_roots: Vec<PathBuf>,
-    cache: Mutex<Option<(Instant, PluginState)>>,
+    seen: Mutex<PluginState>,
+    /// Held across a look and its storing, so an older look never replaces a newer one.
+    looking: Mutex<()>,
 }
 
 impl PluginInstaller {
@@ -61,7 +60,8 @@ impl PluginInstaller {
             game_dir,
             bundled,
             steam_roots: crate::paths::default_steam_roots(),
-            cache: Mutex::new(None),
+            seen: Mutex::default(),
+            looking: Mutex::default(),
         }
     }
 
@@ -80,27 +80,25 @@ impl PluginInstaller {
         self
     }
 
-    /// The state, reusing a look at the disk for a few seconds.
+    /// The state as of the last look, without touching the disk. [`PluginState::Unknown`] before the first.
     pub fn state(&self) -> PluginState {
-        let mut cache = self
-            .cache
+        *self
+            .seen
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Some((at, state)) = *cache
-            && at.elapsed() < TTL
-        {
-            return state;
-        }
-        let state = self.look();
-        *cache = Some((Instant::now(), state));
-        state
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    fn forget(&self) {
-        *self
-            .cache
+    /// Look at the disk now, on this thread.
+    pub fn refresh(&self) {
+        let _one_at_a_time = self
+            .looking
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let state = self.look();
+        *self
+            .seen
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = state;
     }
 
     fn game_dir(&self) -> Option<PathBuf> {
@@ -128,7 +126,7 @@ impl PluginInstaller {
     /// too, whatever the caller knew.
     pub fn install(&self, game_running: bool) -> Result<(), PluginProblem> {
         let result = self.install_inner(game_running);
-        self.forget();
+        self.refresh();
         result
     }
 
@@ -283,6 +281,19 @@ mod tests {
     }
 
     #[test]
+    fn the_state_changes_only_when_the_disk_is_looked_at() {
+        let f = Fixture::new("seen");
+        let installer = f.installer();
+        assert_eq!(installer.state(), PluginState::Unknown);
+        installer.refresh();
+        fs::create_dir_all(plugins_dir(&f.game)).unwrap();
+        fs::write(f.installed(), b"new plugin").unwrap();
+        assert_eq!(installer.state(), PluginState::NotInstalled);
+        installer.refresh();
+        assert_eq!(installer.state(), PluginState::Current);
+    }
+
+    #[test]
     fn an_install_is_checked_and_leaves_no_backup_behind() {
         let f = Fixture::new("install");
         let installer = f.installer();
@@ -298,7 +309,7 @@ mod tests {
         assert_eq!(
             installer.state(),
             PluginState::Current,
-            "the cache is dropped"
+            "an install looks again"
         );
 
         fs::write(&f.bundled, b"newer plugin").unwrap();

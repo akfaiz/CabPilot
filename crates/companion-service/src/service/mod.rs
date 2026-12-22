@@ -83,6 +83,9 @@ struct Live {
     session: Option<PairingSession>,
 }
 
+/// How often the disk is read again for the status.
+const DISK_POLL: Duration = Duration::from_secs(3);
+
 struct Shared {
     config: ServiceConfig,
     identity: Arc<Identity>,
@@ -106,6 +109,14 @@ impl Shared {
         self.live
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Re-read what the status reports from disk: the plugin in the game folder and the maps folder.
+    fn look_at_disk(&self) {
+        self.plugin.refresh();
+        if let Some(builder) = &self.map_builder {
+            builder.refresh_published();
+        }
     }
 
     fn set_server(&self, server: ServerState, discovery: DiscoveryState) {
@@ -223,6 +234,18 @@ impl CompanionService {
                     ));
                 },
             )
+        });
+
+        // Once before the app can ask, then in the background: a status poll only reads what was seen.
+        shared.look_at_disk();
+        let watched = Arc::clone(&shared);
+        runtime.spawn(async move {
+            loop {
+                tokio::time::sleep(DISK_POLL).await;
+                let shared = Arc::clone(&watched);
+                // Ends with the runtime.
+                let _ = tokio::task::spawn_blocking(move || shared.look_at_disk()).await;
+            }
         });
 
         let (stop, stopped) = watch::channel(false);

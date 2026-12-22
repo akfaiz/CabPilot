@@ -92,7 +92,7 @@ Under Appearance, choose a theme (System, Light, or Dark; default System) and a 
 
 ## 5. Plugin card
 
-The Overview step uses the installer in `companion-service` (rules and safety: [security.md](security.md), section 8). It uses the configured game installation or finds it through Steam libraries, refuses while the game runs, copies atomically with SHA-256 checks and rolls back on failure. A failure message names the folder when Windows denies access. The state is cached for 3 s. The plugin comes from the DLL beside the running executable. Euro Truck Simulator 2 only.
+The Overview step uses the installer in `companion-service` (rules and safety: [security.md](security.md), section 8). It uses the configured game installation or finds it through Steam libraries, refuses while the game runs, copies atomically with SHA-256 checks and rolls back on failure. A failure message names the folder when Windows denies access. The state and the maps folder are read again every 3 s on a background thread, and at once after an install, a build or a deletion, so reading the status never touches the disk. The plugin comes from the DLL beside the running executable. Euro Truck Simulator 2 only.
 
 ## 6. Settings file, wording and theme
 
@@ -117,7 +117,7 @@ The build runs as a child process of the same executable (`cabpilot --map-build 
 | Progress and publication | see the [desktop build job in the pipeline](map-pipeline.md#desktop-build-job) for progress, checks, and publish and replacement order |
 | Warnings | at most 20, each cut to 200 characters |
 | Delete | manifest first, then package, then sidecar; refused while a build runs |
-| Listing | cached for 3 s |
+| Listing | read again every 3 s in the background, and after a build or a deletion |
 
 Defaults: whole map, zoom 6 to 14. The build reads the target profile's own `profile.sii`; it can differ from the last profile played. See [where build inputs come from](map-pipeline.md#what-comes-from-where).
 

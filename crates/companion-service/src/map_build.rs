@@ -286,8 +286,6 @@ pub struct PublishedMap {
     pub source_map_id: String,
 }
 
-/// How long a listing of the maps folder is reused.
-const LISTING_TTL: Duration = Duration::from_secs(3);
 /// How long the tool's reading of the profiles is reused. It opens the installation and every profile's mods.
 const PROFILES_TTL: Duration = Duration::from_secs(10);
 
@@ -299,10 +297,43 @@ struct Reports {
     asking: bool,
 }
 
+/// The packages in the maps folder, listed by whoever may wait for the disk and read from memory by everyone else.
+struct MapListing {
+    dir: PathBuf,
+    found: Mutex<Vec<PublishedMap>>,
+    /// Held across a listing and its storing, so an older listing never replaces a newer one.
+    listing: Mutex<()>,
+}
+
+impl MapListing {
+    fn refresh(&self) {
+        let _one_at_a_time = lock(&self.listing);
+        let mut maps: Vec<PublishedMap> = FolderMaps::new(&self.dir)
+            .list()
+            .into_iter()
+            .map(|entry| PublishedMap {
+                id: entry.summary.map_id,
+                game: entry.summary.game,
+                module: entry.summary.module,
+                size_bytes: entry.summary.package_size,
+                built_ms: fs::metadata(&entry.package)
+                    .and_then(|meta| meta.modified())
+                    .ok()
+                    .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map_or(0, |since| u64::try_from(since.as_millis()).unwrap_or(0)),
+                profile: entry.summary.profile,
+                source_map_id: entry.summary.source_map_id,
+            })
+            .collect();
+        maps.sort_by_key(|map| std::cmp::Reverse(map.built_ms));
+        *lock(&self.found) = maps;
+    }
+}
+
 /// The one map build job: start it, watch its state, cancel it.
 pub struct MapBuilder {
-    /// The maps folder as last listed, so a status poll does not read the disk each time.
-    listing: Mutex<Option<(Instant, Vec<PublishedMap>)>>,
+    /// The maps folder as last listed, so a status poll never reads the disk.
+    maps: Arc<MapListing>,
     reports: Arc<Mutex<Reports>>,
     /// Reads the profiles, so a status poll never waits for the tool.
     reader: Mutex<Option<JoinHandle<()>>>,
@@ -334,6 +365,12 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl MapBuilder {
     pub fn new(settings: MapBuildSettings, process: Arc<dyn BuildProcess>) -> Self {
+        let maps = Arc::new(MapListing {
+            dir: settings.maps_dir.clone(),
+            found: Mutex::default(),
+            listing: Mutex::default(),
+        });
+        maps.refresh();
         Self {
             profiles: ProfileSource {
                 user_dir: settings.user_dir.clone(),
@@ -354,39 +391,19 @@ impl MapBuilder {
             percent: Arc::new(AtomicU8::new(0)),
             cancel: Arc::new(AtomicBool::new(false)),
             worker: Mutex::new(None),
-            listing: Mutex::new(None),
+            maps,
         }
     }
 
-    /// The packages on offer, newest first. Read from the maps folder, so maps
-    /// from an earlier run of the app are included.
+    /// The packages on offer, newest first, as the maps folder was last listed. Never reads the disk:
+    /// [`MapBuilder::refresh_published`] does, as do a finished build and a deletion.
     pub fn published(&self) -> Vec<PublishedMap> {
-        let mut listing = lock(&self.listing);
-        if let Some((at, maps)) = listing.as_ref()
-            && at.elapsed() < LISTING_TTL
-        {
-            return maps.clone();
-        }
-        let mut maps: Vec<PublishedMap> = FolderMaps::new(&self.settings.maps_dir)
-            .list()
-            .into_iter()
-            .map(|entry| PublishedMap {
-                id: entry.summary.map_id,
-                game: entry.summary.game,
-                module: entry.summary.module,
-                size_bytes: entry.summary.package_size,
-                built_ms: fs::metadata(&entry.package)
-                    .and_then(|meta| meta.modified())
-                    .ok()
-                    .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
-                    .map_or(0, |since| u64::try_from(since.as_millis()).unwrap_or(0)),
-                profile: entry.summary.profile,
-                source_map_id: entry.summary.source_map_id,
-            })
-            .collect();
-        maps.sort_by_key(|map| std::cmp::Reverse(map.built_ms));
-        *listing = Some((Instant::now(), maps.clone()));
-        maps
+        lock(&self.maps.found).clone()
+    }
+
+    /// List the maps folder now, on this thread. Maps from an earlier run of the app are included.
+    pub fn refresh_published(&self) {
+        self.maps.refresh();
     }
 
     /// The game profiles on this PC with what is known of their mods and maps.
@@ -406,7 +423,7 @@ impl MapBuilder {
 
     /// Read the profiles and the maps folder now, on this thread. For tools and tests, not for the UI.
     pub fn refresh_profiles(&self) {
-        *lock(&self.listing) = None;
+        self.refresh_published();
         read_profiles(
             &self.profiles,
             self.process.as_ref(),
@@ -508,7 +525,7 @@ impl MapBuilder {
         if result.is_ok() {
             let _ = fs::remove_file(sidecar(&entry.package));
         }
-        *lock(&self.listing) = None;
+        self.refresh_published();
         result.map_err(failed)
     }
 
@@ -535,6 +552,7 @@ impl MapBuilder {
         let state = Arc::clone(&self.state);
         let percent = Arc::clone(&self.percent);
         let cancel = Arc::clone(&self.cancel);
+        let maps = Arc::clone(&self.maps);
         *worker = Some(
             std::thread::Builder::new()
                 .name("cabpilot-map-build".into())
@@ -548,6 +566,8 @@ impl MapBuilder {
                         &percent,
                         &cancel,
                     );
+                    // Listed before the build is seen to have ended, so its map is there when it is.
+                    maps.refresh();
                     *lock(&state) = end;
                 })
                 .map_err(|e| {
