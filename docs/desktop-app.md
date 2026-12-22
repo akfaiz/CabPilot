@@ -15,8 +15,8 @@ Windows is the only supported platform. The non-Windows single-instance stub alw
 ## 2. Start-up flow
 
 1. If the first argument is `--map-build`, the process runs the [map build job](#7-map-build-from-the-desktop) and exits before the UI and service start.
-2. Acquire the single-instance guard (Windows named mutex and event, name `akfaiz.CabPilot`). If another instance exists, ask it to show its window and exit (observed about 100 ms). If the guard itself fails, continue with a warning.
-3. Resolve the data folder: `%LOCALAPPDATA%\akfaiz\CabPilot` (a driver build may override it).
+2. Acquire the single-instance guard (Windows named mutex and event, name `CabPilot`). If another instance exists, ask it to show its window and exit (observed about 100 ms). If the guard itself fails, continue with a warning.
+3. Resolve the data folder: `%LOCALAPPDATA%\CabPilot` (a driver build may override it).
 4. Load `desktop-settings.txt` (section 6).
 5. Start the service. If it fails (damaged identity or device file, no private network, port in use), the app still opens with a placeholder service and the Overview and Devices pages say why and what to do. The service reports the reason as a value (`ServerProblem`); the words are the desktop catalogue's.
 6. Start GPUI with an explicit quit mode, then language, theme, tray and the main window.

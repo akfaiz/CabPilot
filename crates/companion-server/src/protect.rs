@@ -44,7 +44,7 @@ mod dpapi {
     /// Extra secret mixed into the encryption so another program running as the
     /// same user cannot decrypt the file with a bare `CryptUnprotectData` call.
     /// This is an obstacle, not a boundary against code running as the user.
-    const ENTROPY: &[u8] = b"akfaiz.CabPilot.server-key.v1";
+    const ENTROPY: &[u8] = b"CabPilot.server-key.v1";
 
     /// Windows Data Protection API, scoped to the current user.
     #[derive(Clone, Copy, Debug, Default)]

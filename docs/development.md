@@ -62,7 +62,7 @@ scripts\build-android.ps1 -Target universal -Variant release
 cargo run -p cabpilot-desktop            # binary name: cabpilot
 ```
 
-- The app keeps its data in `%LOCALAPPDATA%\akfaiz\CabPilot` (elsewhere `$XDG_DATA_HOME/cabpilot` or `~/.local/share/cabpilot`): `maps/` (published packages with their manifests and `.cabroute` graphs), `maps-build/` (staging, emptied around every build), and the server identity and paired-device state.
+- The app keeps its data in `%LOCALAPPDATA%\CabPilot` (elsewhere `$XDG_DATA_HOME/cabpilot` or `~/.local/share/cabpilot`): `maps/` (published packages with their manifests and `.cabroute` graphs), `maps-build/` (staging, emptied around every build), and the server identity and paired-device state.
 - A second launch activates the running instance (single-instance guard). Quit from the tray icon.
 - Started with `--map-build` as its first argument the program runs the map builder and exits before any window, guard or service starts. The service starts its own executable this way for every map build, so the build is a separate low-priority process that can be killed on cancel. The `map-build-core` library is linked into the desktop binary; there is no second executable to install.
 - Development only, behind the `driver` Cargo feature (`cargo run -p cabpilot-desktop --features driver`): `CABPILOT_DATA_DIR` moves the data folder and `CABPILOT_LOOPBACK_ONLY` keeps the service off the network, so a UI test script can click, type and take screenshots. Ordinary builds ignore both variables.
@@ -139,7 +139,7 @@ telemetry-replay info   <file.cabrec>
 telemetry-replay replay <file.cabrec> [--speed X] [--loop] [--name MAPPING]
 ```
 
-- `record` samples the latest frame in the plugin's shared memory (`Local\akfaiz.CabPilot.Telemetry.v1` unless `--name` is given). It counts gaps in the sequence; without `--seconds` it stops on Enter. Windows only; the game must be running with the plugin.
+- `record` samples the latest frame in the plugin's shared memory (`Local\CabPilot.Telemetry.v1` unless `--name` is given). It counts gaps in the sequence; without `--seconds` it stops on Enter. Windows only; the game must be running with the plugin.
 - `synth` writes a deterministic synthetic drive (`--seconds` 10 to 3600, default 60). Works without the game and on any OS.
 - `info` prints frames, duration, rate, gaps, driving and paused counts, top speed and channel coverage; it warns about a file cut off mid-record.
 - `replay` publishes a recording into the mapping as if the game were running (`--speed` default 1.0, `--loop`). It refuses to start when a publisher already exists for that name (use `--name` for a separate mapping). Windows only.

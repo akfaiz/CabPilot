@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 const GAME_FOLDER: &str = "Euro Truck Simulator 2";
 
-/// `%LOCALAPPDATA%\akfaiz\CabPilot` on Windows, `$XDG_DATA_HOME/cabpilot` or
+/// `%LOCALAPPDATA%\CabPilot` on Windows, `$XDG_DATA_HOME/cabpilot` or
 /// `~/.local/share/cabpilot` elsewhere. `None` if the platform gives no home.
 pub fn default_data_dir() -> Option<PathBuf> {
     default_data_dir_from(|name| std::env::var_os(name).map(PathBuf::from))
@@ -13,7 +13,7 @@ pub fn default_data_dir() -> Option<PathBuf> {
 fn default_data_dir_from(var: impl Fn(&str) -> Option<PathBuf>) -> Option<PathBuf> {
     if cfg!(windows) {
         let base = var("LOCALAPPDATA").filter(|path| path.is_absolute())?;
-        Some(base.join("akfaiz").join("CabPilot"))
+        Some(base.join("CabPilot"))
     } else if let Some(base) = var("XDG_DATA_HOME").filter(|path| path.is_absolute()) {
         Some(base.join("cabpilot"))
     } else {
@@ -121,7 +121,7 @@ mod tests {
             default_data_dir_from(
                 |name| (name == "LOCALAPPDATA").then(|| PathBuf::from(r"C:\Users\x\AppData\Local"))
             ),
-            Some(PathBuf::from(r"C:\Users\x\AppData\Local\akfaiz\CabPilot"))
+            Some(PathBuf::from(r"C:\Users\x\AppData\Local\CabPilot"))
         );
     }
 }

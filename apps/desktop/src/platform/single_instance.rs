@@ -19,7 +19,7 @@ pub enum Acquired {
 }
 
 /// Application-wide name; the OS keeps one mutex and one event per user session.
-pub const APP_NAME: &str = "akfaiz.CabPilot";
+pub const APP_NAME: &str = "CabPilot";
 
 #[cfg(windows)]
 pub use windows_impl::{PrimaryInstance, acquire_named};
@@ -178,7 +178,7 @@ mod windows_impl {
         use std::time::{Duration, Instant};
 
         fn unique_name(tag: &str) -> String {
-            format!("akfaiz.CabPilot.Test.{tag}.{}", std::process::id())
+            format!("CabPilot.Test.{tag}.{}", std::process::id())
         }
 
         #[test]

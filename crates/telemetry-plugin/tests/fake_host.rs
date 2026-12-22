@@ -186,10 +186,7 @@ fn reset_host() {
 }
 
 fn mapping_name(tag: &str) -> String {
-    format!(
-        "Local\\akfaiz.CabPilot.Test.plugin.{tag}.{}",
-        std::process::id()
-    )
+    format!("Local\\CabPilot.Test.plugin.{tag}.{}", std::process::id())
 }
 
 fn channel_names() -> Vec<String> {

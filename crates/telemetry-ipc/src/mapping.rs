@@ -129,7 +129,7 @@ mod tests {
     use crate::region::{FrameReader, FrameWriter, RegionError};
 
     fn unique_name(tag: &str) -> String {
-        format!("Local\\akfaiz.CabPilot.Test.{tag}.{}", std::process::id())
+        format!("Local\\CabPilot.Test.{tag}.{}", std::process::id())
     }
 
     #[test]

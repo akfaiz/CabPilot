@@ -31,7 +31,7 @@ The SDK files themselves are not in the repository. Re-check the transcribed lay
 
 ### Init sequence
 
-1. Create the named mapping (`Local\akfaiz.CabPilot.Telemetry.v1`); on failure log an error and return `SCS_RESULT_GENERIC_ERROR`.
+1. Create the named mapping (`Local\CabPilot.Telemetry.v1`); on failure log an error and return `SCS_RESULT_GENERIC_ERROR`.
 2. Register the 138 channels (section 3). A refused channel is logged as a warning and left out of the capabilities; the plugin still starts.
 3. Create the writer with a new `generation` (nanoseconds since the Unix epoch) and the capability bitmask.
 4. Register the events `frame_start`, `frame_end`, `paused` and `started`. A failure here is fatal: the plugin drops its state and returns `SCS_RESULT_GENERIC_ERROR`.
@@ -137,7 +137,7 @@ Not collected, on purpose: physics (velocities, accelerations, cabin and head of
 
 **Heartbeat**: `heartbeat_ms` is for diagnostics. Staleness is decided by the reader from the arrival of new `frame_sequence` values on its own clock (section 8). The game's timestamps are never trusted for liveness.
 
-**Windows mapping** (`mapping.rs`): a named file mapping in the `Local\` namespace (the user's session, where the game and the companion both run), name `Local\akfaiz.CabPilot.Telemetry.v1` (`DEFAULT_MAPPING_NAME`).
+**Windows mapping** (`mapping.rs`): a named file mapping in the `Local\` namespace (the user's session, where the game and the companion both run), name `Local\CabPilot.Telemetry.v1` (`DEFAULT_MAPPING_NAME`).
 
 | Party | Access |
 |---|---|

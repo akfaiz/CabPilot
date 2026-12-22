@@ -26,4 +26,4 @@ pub use region::{
 
 /// Default name of the mapping. `Local\` keeps it inside the user's session,
 /// where the game and the companion both run.
-pub const DEFAULT_MAPPING_NAME: &str = "Local\\akfaiz.CabPilot.Telemetry.v1";
+pub const DEFAULT_MAPPING_NAME: &str = "Local\\CabPilot.Telemetry.v1";

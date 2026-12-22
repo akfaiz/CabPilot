@@ -1,6 +1,6 @@
 # CabPilot
 
-**Your virtual driving companion.** By Ahmad Faiz.
+**Your virtual driving companion.** By akfaiz.
 
 CabPilot is a local-first companion for virtual truck drivers. It targets Euro Truck Simulator 2 (ETS2) first; American Truck Simulator is a later goal. A native Windows desktop app installs a telemetry plugin into the game and builds a map from your own game files. A native Android app shows live instruments and a map that follows the truck. No cloud service or account is needed to drive, pair a device or use a saved map.
 
@@ -57,7 +57,7 @@ Open the desktop executable from `dist/cabpilot-desktop/` with `cabpilot_telemet
 
 ## License
 
-Copyright (C) Ahmad Faiz. CabPilot is free software under the **GNU General Public License v3.0 or later** (`GPL-3.0-or-later`); see [LICENSE](LICENSE).
+Copyright (C) akfaiz and CabPilot contributors. CabPilot is free software under the **GNU General Public License v3.0 or later** (`GPL-3.0-or-later`); see [LICENSE](LICENSE).
 
 The license covers CabPilot's own code only. Game archives, mod content, extracted maps and SCS trademarks are not part of this repository and are not covered by it. CabPilot is not affiliated with or endorsed by SCS Software.
 

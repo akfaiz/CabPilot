@@ -129,7 +129,7 @@ impl Identity {
             DnType::CommonName,
             format!("CabPilot server {}", &server_id[..8]),
         );
-        name.push(DnType::OrganizationName, "akfaiz CabPilot");
+        name.push(DnType::OrganizationName, "CabPilot");
         params.distinguished_name = name;
         params.is_ca = IsCa::ExplicitNoCa;
         params.key_usages = vec![KeyUsagePurpose::DigitalSignature];
