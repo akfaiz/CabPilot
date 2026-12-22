@@ -92,18 +92,17 @@ object StatusColors {
 
 /**
  * The colors of what floats over the map. Light: neutral ink on white, so the cards do not compete with the route.
- * Dark: the brand's navy, as the rest of the app, so they belong to the navy map under them.
+ * Dark: the brand's navy, as the rest of the app, so they belong to the navy map under them. Actions keep the app's
+ * teal, so a button reads the same on the map as on every other screen.
  */
 @Composable
 fun MapOverlayTheme(content: @Composable () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val overlay = if (LocalDarkTheme.current) {
-        scheme.copy(primary = scheme.onSurface, onPrimary = scheme.surface)
+        scheme
     } else {
         val ink = Color(0xFF1C1C1C)
         scheme.copy(
-            primary = ink,
-            onPrimary = Color.White,
             surface = Color.White,
             onSurface = ink,
             surfaceVariant = Color(0xFFF1F1F1),
