@@ -974,6 +974,7 @@ fn ranked_stops(
         StopKind::Fuel => map_route::StopKind::Fuel,
         StopKind::Rest => map_route::StopKind::Rest,
         StopKind::Repair => map_route::StopKind::Repair,
+        StopKind::Garage => map_route::StopKind::Garage,
     };
     let distance = |p: [f32; 2]| (p[0] - here[0]).hypot(p[1] - here[1]);
     let mut stops: Vec<[f32; 2]> = router

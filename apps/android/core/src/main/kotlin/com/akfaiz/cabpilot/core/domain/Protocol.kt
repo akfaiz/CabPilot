@@ -384,12 +384,13 @@ data class FoundPlace(
 @Serializable
 data class PlaceList(val places: List<FoundPlace>)
 
-/** What a driver can ask to be led to: a gas station, a place to park and sleep, or a repair service. */
+/** What a driver can ask to be led to: a gas station, a place to park and sleep, a repair service, or a garage (whether or not it is the player's: the map does not say). */
 @Serializable
 enum class StopKind {
     @SerialName("fuel") FUEL,
     @SerialName("rest") REST,
     @SerialName("repair") REPAIR,
+    @SerialName("garage") GARAGE,
 }
 
 /** The body of `PUT /api/v1/navigation/destination/nearest`. */

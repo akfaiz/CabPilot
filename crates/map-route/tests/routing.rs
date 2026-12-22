@@ -430,6 +430,13 @@ fn stops_round_trip_and_a_graph_from_before_them_has_none() {
     assert_eq!(read.edge_count(), 1);
     assert_eq!(peek_source_map_id(&old).as_deref(), Some("map"));
 
+    // A garage is the kind that came last, with version 8.
+    let mut garage = bytes.clone();
+    garage[bytes.len() - 12 - 9] = 3;
+    let read = RouteGraph::from_bytes(&garage).unwrap();
+    assert_eq!(read.stops()[1].kind, StopKind::Garage);
+    assert_eq!(read.to_bytes(), garage);
+
     let mut unknown = bytes.clone();
     unknown[bytes.len() - 12 - 9] = 7;
     assert_eq!(

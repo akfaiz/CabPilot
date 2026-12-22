@@ -5,9 +5,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -40,6 +43,7 @@ import com.akfaiz.cabpilot.ui.components.BusyBar
 import com.akfaiz.cabpilot.ui.components.CloseGlyph
 import com.akfaiz.cabpilot.ui.components.Field
 import com.akfaiz.cabpilot.ui.components.FuelGlyph
+import com.akfaiz.cabpilot.ui.components.GarageGlyph
 import com.akfaiz.cabpilot.ui.components.GlyphButton
 import com.akfaiz.cabpilot.ui.components.HudScale
 import com.akfaiz.cabpilot.ui.components.OverlayElevation
@@ -63,7 +67,7 @@ val NavigationPanelWidth: Dp = 380.dp
 
 /**
  * Where to drive, apart from the job, in a panel down the right edge of the map as in a maps app: the nearest fuel,
- * rest area or repair service, and a city or company found by name. It chooses nothing itself: what the driver taps
+ * rest place, repair service or garage, and a city or company found by name. It chooses nothing itself: what the driver taps
  * is shown on the map, with a popup that leads there ([onPick], [onFindStop]). [canAsk] is false while the PC cannot
  * answer; the panel then says so. [busy] is while the PC looks for the nearest stops. The search stays at the top, and
  * what it found takes the place of the nearest stops until it is cleared ([onClear]). It comes back with its words when
@@ -135,9 +139,12 @@ fun NavigationPanel(
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(stringResource(R.string.nav_nearest), style = CabType.label)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                for (kind in StopKind.entries) {
-                                    NearestChip(kind, enabled = canAsk && !busy, modifier = Modifier.weight(1f)) { onFindStop(kind) }
+                            // Two to a row, so each name stands whole beside its picture.
+                            for (pair in StopKind.entries.chunked(2)) {
+                                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    for (kind in pair) {
+                                        NearestChip(kind, enabled = canAsk && !busy, modifier = Modifier.weight(1f).fillMaxHeight()) { onFindStop(kind) }
+                                    }
                                 }
                             }
                         }
@@ -154,30 +161,24 @@ fun NavigationPanel(
     }
 }
 
-/** One kind of nearest stop: its picture over its name. */
+/** One kind of nearest stop: its picture and its name, as the popup over one calls it. */
 @Composable
 private fun NearestChip(kind: StopKind, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val words = stringResource(
-        when (kind) {
-            StopKind.FUEL -> R.string.nav_nearest_fuel
-            StopKind.REST -> R.string.nav_nearest_rest
-            StopKind.REPAIR -> R.string.nav_nearest_repair
-        },
-    )
     val ink = Cab.colors.onAccentSoft
-    Column(
+    Row(
         modifier.alpha(if (enabled) 1f else 0.42f).clip(CabShapes.button).background(Cab.colors.accentSoft)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick).heightIn(min = 76.dp).padding(horizontal = 6.dp, vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick).heightIn(min = 60.dp).padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         when (kind) {
-            StopKind.FUEL -> FuelGlyph(ink)
-            StopKind.REST -> RestGlyph(ink)
-            StopKind.REPAIR -> RepairGlyph(ink)
+            StopKind.FUEL -> FuelGlyph(ink, 24.dp)
+            StopKind.REST -> RestGlyph(ink, 24.dp)
+            StopKind.REPAIR -> RepairGlyph(ink, 24.dp)
+            StopKind.GARAGE -> GarageGlyph(ink, 24.dp)
         }
-        // Three to a row: larger than the cards' words, they would be cut.
-        HudScale { Text(words, maxLines = 1, overflow = TextOverflow.Ellipsis, style = CabType.label, color = ink) }
+        // Larger than the cards' words, they would be cut.
+        HudScale { Text(stringResource(stopName(kind)), maxLines = 2, overflow = TextOverflow.Ellipsis, style = CabType.label, color = ink) }
     }
 }
 

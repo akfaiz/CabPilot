@@ -10,7 +10,7 @@ sealed interface PreviewSubject {
     /** A city, or a company's depot in [city]. */
     data class Named(val name: String, val city: String?) : PreviewSubject
 
-    /** A gas station, rest place or repair service; [timeS] is how long CabPilot's route takes to get there. */
+    /** A gas station, rest place, repair service or garage; [timeS] is how long CabPilot's route takes to get there. */
     data class Stop(val kind: StopKind, val timeS: Float) : PreviewSubject
 
     /** A point the driver pressed on the map. */

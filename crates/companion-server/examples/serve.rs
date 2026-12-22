@@ -183,7 +183,7 @@ fn synthetic_road() -> Vec<[f64; 2]> {
 }
 
 /// Route data for the synthetic map, in memory: the road both ways, three gas
-/// stations, a place to sleep, a repair service, a city and a company along it.
+/// stations, a place to sleep, a repair service, a garage, a city and a company along it.
 #[derive(Debug)]
 struct SyntheticRoutes {
     map_id: String,
@@ -216,6 +216,7 @@ impl SyntheticRoutes {
         }
         b.add_stop(StopKind::Rest, beside(35));
         b.add_stop(StopKind::Repair, beside(55));
+        b.add_stop(StopKind::Garage, beside(62));
         b.add_place(token("lyon"), 0, beside(60));
         b.add_place(token("lyon"), token("tradeaux"), beside(66));
         b.name_city(token("lyon"), "Lyon");

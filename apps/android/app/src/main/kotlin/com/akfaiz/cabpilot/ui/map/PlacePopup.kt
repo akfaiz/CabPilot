@@ -142,4 +142,5 @@ internal fun stopName(kind: StopKind): Int = when (kind) {
     StopKind.FUEL -> R.string.place_stop_fuel
     StopKind.REST -> R.string.place_stop_rest
     StopKind.REPAIR -> R.string.place_stop_repair
+    StopKind.GARAGE -> R.string.place_stop_garage
 }

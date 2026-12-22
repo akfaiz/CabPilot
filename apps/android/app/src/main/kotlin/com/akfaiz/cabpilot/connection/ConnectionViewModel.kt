@@ -264,7 +264,7 @@ class ConnectionViewModel(
     fun clearDestination() = navigate { it.clearDestination() }
 
     /**
-     * The gas stations, rest places or repair services of [kind] that are quickest to reach, to choose among. Leads
+     * The gas stations, rest places, repair services or garages of [kind] that are quickest to reach, to choose among. Leads
      * nowhere: the driver picks one and then it is [setDestination].
      */
     suspend fun nearbyStops(kind: StopKind): StopsAnswer {
@@ -275,7 +275,8 @@ class ConnectionViewModel(
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            val missing = error is LanException.Api && error.code == ErrorCode.NOT_FOUND
+            // A PC that does not know the kind refuses the request as a bad one.
+            val missing = error is LanException.Api && (error.code == ErrorCode.NOT_FOUND || error.code == ErrorCode.BAD_REQUEST)
             StopsAnswer.Problem(if (missing) uiText(R.string.nav_no_stop) else describe(error))
         }
     }

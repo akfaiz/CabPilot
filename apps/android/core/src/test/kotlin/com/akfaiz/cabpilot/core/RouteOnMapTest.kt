@@ -182,6 +182,7 @@ class RouteOnMapTest {
         assertEquals(true, ready.route.isReady)
         assertEquals("{\"kind\":\"fuel\"}", ProtocolJson.encodeToString(SetNearestStop.serializer(), SetNearestStop(StopKind.FUEL)))
         assertEquals("{\"kind\":\"repair\"}", ProtocolJson.encodeToString(SetNearestStop.serializer(), SetNearestStop(StopKind.REPAIR)))
+        assertEquals("{\"kind\":\"garage\"}", ProtocolJson.encodeToString(SetNearestStop.serializer(), SetNearestStop(StopKind.GARAGE)))
         assertEquals(
             """{"x":1.0,"z":2.0,"label":"Lyon"}""",
             ProtocolJson.encodeToString(SetDestination.serializer(), SetDestination(1.0, 2.0, "Lyon")),

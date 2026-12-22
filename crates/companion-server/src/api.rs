@@ -488,14 +488,14 @@ async fn set_destination(
 }
 
 /// `PUT /api/v1/navigation/destination/nearest`: lead to the gas station, rest
-/// place or repair service that is quickest to reach.
+/// place, repair service or garage that is quickest to reach.
 async fn set_nearest_stop(
     State(state): State<AppState>,
     _auth: Authed,
     body: Result<Json<SetNearestStop>, JsonRejection>,
 ) -> Result<StatusCode, Failure> {
     let Json(stop) = body.map_err(|_| {
-        Failure::bad_request("expected {\"kind\": \"fuel\", \"rest\" or \"repair\"}")
+        Failure::bad_request("expected {\"kind\": \"fuel\", \"rest\", \"repair\" or \"garage\"}")
     })?;
     let navigator = Arc::clone(&state.navigator);
     let found = tokio::task::spawn_blocking(move || navigator.lead_to_nearest(stop.kind))
@@ -512,15 +512,15 @@ async fn set_nearest_stop(
     }
 }
 
-/// `POST /api/v1/navigation/stops`: the gas stations, rest places or repair
-/// services quickest to reach, to choose among. Leads nowhere by itself.
+/// `POST /api/v1/navigation/stops`: the gas stations, rest places, repair
+/// services or garages quickest to reach, to choose among. Leads nowhere by itself.
 async fn nearby_stops(
     State(state): State<AppState>,
     _auth: Authed,
     body: Result<Json<NearbyStops>, JsonRejection>,
 ) -> Result<Json<StopList>, Failure> {
     let Json(ask) = body.map_err(|_| {
-        Failure::bad_request("expected {\"kind\": \"fuel\", \"rest\" or \"repair\"}")
+        Failure::bad_request("expected {\"kind\": \"fuel\", \"rest\", \"repair\" or \"garage\"}")
     })?;
     let navigator = Arc::clone(&state.navigator);
     let found = tokio::task::spawn_blocking(move || navigator.nearby_stops(ask.kind))

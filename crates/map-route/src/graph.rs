@@ -103,6 +103,8 @@ pub enum StopKind {
     Rest,
     /// A service that repairs the truck.
     Repair,
+    /// A garage the player can own. The map does not say whether they do.
+    Garage,
 }
 
 impl StopKind {
@@ -111,6 +113,7 @@ impl StopKind {
             Self::Fuel => 0,
             Self::Rest => 1,
             Self::Repair => 2,
+            Self::Garage => 3,
         }
     }
 
@@ -119,6 +122,7 @@ impl StopKind {
             0 => Some(Self::Fuel),
             1 => Some(Self::Rest),
             2 => Some(Self::Repair),
+            3 => Some(Self::Garage),
             _ => None,
         }
     }
@@ -446,7 +450,7 @@ impl GraphBuilder {
         }
     }
 
-    /// A gas station, a place to sleep or a repair service.
+    /// A gas station, a place to sleep, a repair service or a garage.
     pub fn add_stop(&mut self, kind: StopKind, position: [f32; 2]) {
         if position.iter().all(|v| v.is_finite()) {
             self.stops.push(Stop { kind, position });

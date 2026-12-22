@@ -40,6 +40,7 @@ impl OneRoad {
         b.add_place(token("lyon"), 0, [2600.0, 0.0]);
         b.add_stop(map_route::StopKind::Fuel, [900.0, 5.0]);
         b.add_stop(map_route::StopKind::Fuel, [1700.0, 5.0]);
+        b.add_stop(map_route::StopKind::Garage, [2300.0, 5.0]);
         b.name_city(token("lyon"), "Lyon");
         b.name_country_of_city(token("lyon"), "France");
         b.name_company(token("tradeaux"), "Tradeaux");
@@ -568,6 +569,13 @@ async fn nearby_stops_are_offered_quickest_first_without_leading_to_any() {
         .await
         .json();
     assert_eq!(after["status"], "idle", "{after:?}");
+    let garages = client
+        .post(path, Some(&token), r#"{"kind":"garage"}"#)
+        .await
+        .json();
+    let garages = garages["stops"].as_array().unwrap();
+    assert_eq!(garages.len(), 1, "a garage is a kind of its own");
+    assert_eq!(garages[0]["x"].as_f64(), Some(2300.0));
     // There is no place to sleep on this road.
     assert_eq!(
         client

@@ -314,6 +314,10 @@ fun CheckGlyph(color: Color) = MapIcon(R.drawable.ic_check, color, 24.dp)
 @Composable
 fun RepairGlyph(color: Color, size: Dp = IconSize) = MapIcon(R.drawable.ic_build, color, size)
 
+/** A hall with a wide door: a garage. */
+@Composable
+fun GarageGlyph(color: Color, size: Dp = IconSize) = MapIcon(R.drawable.ic_garage, color, size)
+
 /** A diamond sign with an arrow: "lead me here". */
 @Composable
 fun DirectionsGlyph(color: Color, size: Dp = 20.dp) = MapIcon(R.drawable.ic_directions, color, size)

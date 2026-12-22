@@ -456,6 +456,8 @@ pub enum StopKind {
     Rest,
     /// A service that repairs the truck.
     Repair,
+    /// A garage the player can own. The map does not say whether they do.
+    Garage,
 }
 
 /// `PUT /api/v1/navigation/destination/nearest`: lead to the stop of this kind
@@ -813,6 +815,8 @@ mod tests {
     fn a_nearby_stops_answer_lists_stops_with_their_times() {
         let ask: NearbyStops = serde_json::from_str(r#"{"kind":"repair"}"#).unwrap();
         assert_eq!(ask.kind, StopKind::Repair);
+        let ask: NearbyStops = serde_json::from_str(r#"{"kind":"garage"}"#).unwrap();
+        assert_eq!(ask.kind, StopKind::Garage);
         assert!(serde_json::from_str::<NearbyStops>(r#"{"kind":"fuel","n":1}"#).is_err());
         let list: StopList = serde_json::from_str(
             r#"{"stops":[{"x":1700.0,"z":5.0,"distanceM":600.0,"timeS":48.5}]}"#,

@@ -893,6 +893,7 @@ pub fn build(
             FacilityKind::Gas => StopKind::Fuel,
             FacilityKind::Parking => StopKind::Rest,
             FacilityKind::Service => StopKind::Repair,
+            FacilityKind::Garage => StopKind::Garage,
             _ => continue,
         };
         graph.add_stop(kind, facility.position.map(|v| v as f32));

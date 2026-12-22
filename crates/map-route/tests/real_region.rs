@@ -116,4 +116,9 @@ fn the_region_has_stops_of_every_kind() {
         "{} repair",
         count(StopKind::Repair)
     );
+    assert!(
+        count(StopKind::Garage) > 0,
+        "{} garages",
+        count(StopKind::Garage)
+    );
 }
