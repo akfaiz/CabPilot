@@ -26,6 +26,7 @@ import com.akfaiz.cabpilot.core.domain.StreamEvent
 import com.akfaiz.cabpilot.core.domain.StretchKind
 import com.akfaiz.cabpilot.core.domain.TelemetrySnapshot
 import com.akfaiz.cabpilot.core.domain.Vehicle
+import com.akfaiz.cabpilot.core.domain.Way
 import com.akfaiz.cabpilot.core.domain.decodeStreamEvent
 import com.akfaiz.cabpilot.core.presentation.Display
 import com.akfaiz.cabpilot.core.presentation.DistanceText
@@ -37,6 +38,7 @@ import com.akfaiz.cabpilot.core.presentation.WayLength
 import com.akfaiz.cabpilot.core.presentation.destinationAt
 import com.akfaiz.cabpilot.core.presentation.distance
 import com.akfaiz.cabpilot.core.presentation.duration
+import com.akfaiz.cabpilot.core.presentation.length
 import com.akfaiz.cabpilot.core.presentation.routeOnMap
 
 class RouteOnMapTest {
@@ -99,9 +101,10 @@ class RouteOnMapTest {
 
     @Test
     fun the_ferry_is_told_apart_from_the_road_in_whichever_figures_are_shown() {
-        val ferry = route().copy(stretches = listOf(RouteStretch(StretchKind.LINE, 0, 1)), ferryLengthM = 900f)
+        val ferry = route().copy(stretches = listOf(RouteStretch(StretchKind.LINE, 0, 1)), ferryLengthM = 900f, trainLengthM = 0f)
         val sailing = progress.copy(
             crossingDistanceM = 1_050_000f, crossingTimeS = 208_800f, ferryDistanceM = 900f, viaDistanceM = 1000f, viaFerryDistanceM = 900f,
+            trainDistanceM = 0f, viaTrainDistanceM = 0f,
         )
         fun shown(route: RouteUpdate, progress: RouteProgress?, game: Boolean = false): RouteOnMap {
             val figures = if (game) Navigation(remainingDistanceM = 1_054_000f, remainingTimeS = 209_400f) else Navigation()
@@ -111,6 +114,14 @@ class RouteOnMapTest {
         assertEquals(WayLength(300f, 900f), shown(ferry, sailing).wayLeft)
         assertEquals(WayLength(100f, 900f), shown(ferry, sailing).wayToNextStop)
         assertEquals(WayLength(4_000f, 1_050_000f), shown(ferry, sailing, game = true).wayLeft, "both by the game's count")
+        // By train, by both, and where a map from before that does not say which.
+        fun by(train: Float?, game: Boolean = false) = shown(ferry, sailing.copy(trainDistanceM = train), game).wayLeft
+        assertEquals(WayLength(300f, trainM = 900f), by(900f))
+        assertEquals(WayLength(300f, ferryM = 600f, trainM = 300f), by(300f))
+        assertEquals(WayLength(300f, crossingM = 900f), by(null))
+        assertEquals(WayLength(4_000f, trainM = 1_050_000f), by(900f, game = true))
+        assertEquals(WayLength(4_000f, crossingM = 1_050_000f), by(300f, game = true), "how much of the game's is on which")
+        assertEquals(WayLength(100f, trainM = 900f), Way(100f, 900f, 60f, trainM = 899.6f).length)
         // Where the parts are not known it stays the one figure there is.
         assertEquals(WayLength(1_054_000f, 0f), shown(ferry, progress, game = true).wayLeft)
         assertEquals(WayLength(1200f, 0f), shown(route(), progress).wayLeft, "an older PC")

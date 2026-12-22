@@ -27,7 +27,8 @@ use cabpilot_protocol::messages::{
     StretchKind, TelemetrySnapshot, Way, Whereabouts,
 };
 use map_route::{
-    EdgeKind, Guide, Reach, Route, RouteGraph, Router, Side, Snap, SnapOptions, simplify_keeping,
+    EdgeKind, Guide, LineKind, Reach, Route, RouteGraph, Router, Side, Snap, SnapOptions,
+    simplify_keeping,
 };
 use telemetry_ipc::frame::job;
 use tokio::sync::watch;
@@ -778,6 +779,9 @@ impl Navigator {
             if let Some(active) = &state.active {
                 let last = active.later.is_empty();
                 let later_ferry_m: f32 = active.later.iter().map(Route::ferry_m).sum();
+                let train_m = fix.train_m.and_then(|first| {
+                    (active.later.iter()).try_fold(first, |sum, leg| Some(sum + leg.train_m()?))
+                });
                 let crossing = fix.crossing.and_then(|first| {
                     active
                         .later
@@ -789,6 +793,7 @@ impl Navigator {
                     remaining_distance_m: fix.remaining_m
                         + active.later.iter().map(|leg| leg.length_m).sum::<f32>(),
                     ferry_distance_m: Some(fix.ferry_m + later_ferry_m),
+                    train_distance_m: train_m,
                     remaining_time_s: fix.remaining_s
                         + active.later.iter().map(|leg| leg.time_s).sum::<f32>(),
                     off_route_m: fix.off_route_m,
@@ -796,6 +801,7 @@ impl Navigator {
                     crossing_time_s: crossing.map(|c| c.time_s),
                     via_distance_m: (!last).then_some(fix.remaining_m),
                     via_ferry_distance_m: (!last).then_some(fix.ferry_m),
+                    via_train_distance_m: fix.train_m.filter(|_| !last),
                     via_time_s: (!last).then_some(fix.remaining_s),
                     arrived: fix.arrived && last,
                 });
@@ -942,6 +948,7 @@ impl Navigator {
         update.line = line.iter().flatten().copied().collect();
         update.length_m = Some(legs.iter().map(|leg| leg.length_m).sum());
         update.ferry_length_m = Some(legs.iter().map(Route::ferry_m).sum());
+        update.train_length_m = (legs.iter()).try_fold(0.0, |sum, leg| Some(sum + leg.train_m()?));
         update.time_s = Some(legs.iter().map(|leg| leg.time_s).sum());
         update.stretches = Some(stretches);
         self.publish(state, update);
@@ -1033,6 +1040,7 @@ impl Navigator {
                     first_point: mapped[2 * k] as u32,
                     last_point: mapped[2 * k + 1] as u32,
                     exit: s.exit,
+                    train: s.line.map(|line| line == LineKind::Train),
                 })
             })
             .collect();
@@ -1189,6 +1197,7 @@ fn way_of(reach: Reach) -> Way {
     Way {
         road_m: reach.road_m,
         ferry_m: reach.ferry_m,
+        train_m: reach.train_m,
         time_s: reach.time_s,
     }
 }

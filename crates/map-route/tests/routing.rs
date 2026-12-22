@@ -1,8 +1,8 @@
 //! Routing on small graphs built by hand, the file format and following a route.
 
 use map_route::{
-    Crossing, EdgeKind, FormatError, GraphBuilder, Guide, HEAD_BYTES, MAGIC, Reach, Route,
-    RouteGraph, Router, Side, SnapOptions, StopKind, peek_source_map_id, simplify,
+    Crossing, EdgeKind, FormatError, GraphBuilder, Guide, HEAD_BYTES, LineKind, MAGIC, Reach,
+    Route, RouteGraph, Router, Side, SnapOptions, StopKind, peek_source_map_id, simplify,
     simplify_keeping,
 };
 
@@ -335,10 +335,10 @@ fn the_file_round_trips_and_damage_is_refused() {
         FormatError::NotAGraph
     );
     let mut other_version = bytes.clone();
-    other_version[8] = 10;
+    other_version[8] = 11;
     assert!(matches!(
         RouteGraph::from_bytes(&other_version),
-        Err(FormatError::UnsupportedVersion(10))
+        Err(FormatError::UnsupportedVersion(11))
     ));
     // Every cut-off prefix is refused, none panics.
     for len in 0..bytes.len() {
@@ -467,8 +467,8 @@ fn stops_round_trip_and_a_graph_from_before_them_has_none() {
     assert_eq!(RouteGraph::from_bytes(&bytes), Ok(graph.clone()));
 
     // Version 2 ends after the places: the count and two stops of 9 bytes go,
-    // and the counts of names, crossings, lights and yards, of which there are none.
-    let mut old = bytes[..bytes.len() - 4 - 2 * 9 - 16].to_vec();
+    // and the counts of names, crossings, lights, yards and line kinds, of which there are none.
+    let mut old = bytes[..bytes.len() - 4 - 2 * 9 - 20].to_vec();
     old[8] = 2;
     let read = RouteGraph::from_bytes(&old).unwrap();
     assert!(read.stops().is_empty());
@@ -477,13 +477,13 @@ fn stops_round_trip_and_a_graph_from_before_them_has_none() {
 
     // A garage is the kind that came last, with version 8.
     let mut garage = bytes.clone();
-    garage[bytes.len() - 16 - 9] = 3;
+    garage[bytes.len() - 20 - 9] = 3;
     let read = RouteGraph::from_bytes(&garage).unwrap();
     assert_eq!(read.stops()[1].kind, StopKind::Garage);
     assert_eq!(read.to_bytes(), garage);
 
     let mut unknown = bytes.clone();
-    unknown[bytes.len() - 16 - 9] = 7;
+    unknown[bytes.len() - 20 - 9] = 7;
     assert_eq!(
         RouteGraph::from_bytes(&unknown),
         Err(FormatError::Corrupt("a stop has an unknown kind"))
@@ -541,7 +541,9 @@ fn yards_round_trip_and_damage_to_them_is_refused() {
     let bytes = graph.to_bytes();
     assert_eq!(RouteGraph::from_bytes(&bytes), Ok(graph.clone()));
     // One yard: its count, the counts of its 4 corners and 2 gates, and those.
-    let yard = bytes.len() - (4 * 8 + 2 * 4) - 2;
+    // The count of line kinds (none) comes after.
+    let end = bytes.len() - 4;
+    let yard = end - (4 * 8 + 2 * 4) - 2;
     for cut in yard - 4..bytes.len() {
         assert_eq!(
             RouteGraph::from_bytes(&bytes[..cut]),
@@ -557,7 +559,7 @@ fn yards_round_trip_and_damage_to_them_is_refused() {
         RouteGraph::from_bytes(&bytes)
     };
     let refused = Err(FormatError::Corrupt("a yard has no ground or no gate"));
-    assert_eq!(damaged(bytes.len() - 4, [0xff; 4]), refused, "no such gate");
+    assert_eq!(damaged(end - 4, [0xff; 4]), refused, "no such gate");
     assert_eq!(damaged(yard + 2, f32::NAN.to_le_bytes()), refused);
     assert_eq!(damaged(yard - 4, [0xff; 4]), Err(FormatError::Truncated));
 
@@ -1155,6 +1157,69 @@ fn the_road_and_the_lines_of_a_way_are_told_apart() {
 }
 
 #[test]
+fn a_ferry_and_a_train_are_told_apart_and_a_graph_from_before_that_does_not_say() {
+    let mut b = GraphBuilder::new();
+    let xs = [0.0, 100.0, 600.0, 700.0, 900.0, 1000.0];
+    let v: Vec<u32> = xs.iter().map(|&x| b.add_vertex([x, 0.0])).collect();
+    for i in 0..5 {
+        let kind = [EdgeKind::Road, EdgeKind::Line][i % 2];
+        let shape = vec![[xs[i], 0.0], [xs[i + 1], 0.0]];
+        assert!(b.add_edge_of(kind, 0, v[i], v[i + 1], shape, SPEED, 1.0));
+    }
+    b.set_line_kind(v[1], v[2], LineKind::Ferry);
+    b.set_line_kind(v[3], v[4], LineKind::Train);
+    b.set_line_kind(v[0], v[1], LineKind::Train); // a road
+    let graph = b.finish("lines");
+    let bytes = graph.to_bytes();
+    assert_eq!(RouteGraph::from_bytes(&bytes), Ok(graph.clone()));
+    let kinds = |g: &RouteGraph| {
+        let edges = 0..g.edge_count() as u32;
+        edges.map(|e| g.line_kind(e)).collect::<Vec<_>>()
+    };
+    let (ferry, train) = (Some(LineKind::Ferry), Some(LineKind::Train));
+    assert_eq!(kinds(&graph), [None, ferry, None, train, None]);
+    let part = graph.clipped([590.0, -10.0], [1010.0, 10.0]);
+    assert_eq!(kinds(&part), [None, train, None], "with its new number");
+
+    let told = |graph: RouteGraph| {
+        let router = Router::new(graph);
+        let from = at(&router, [10.0, 0.0]);
+        let there = [[990.0, 0.0], [650.0, 0.0], [90.0, 0.0]];
+        let ways = router.reach_near(from, &there, 30.0, 2.0);
+        let route = router.route_near(from, there[0], 30.0, 2.0).expect("a way");
+        assert_eq!(route.train_m(), ways[0].unwrap().train_m);
+        let mut guide = Guide::new(&route);
+        (
+            ways.iter().map(|w| w.unwrap().train_m).collect::<Vec<_>>(),
+            route.stretches.iter().map(|s| s.line).collect::<Vec<_>>(),
+            [50.0, 750.0, 950.0].map(|x| guide.locate([x, 0.0]).train_m.map(f32::round)),
+        )
+    };
+    let (ways, lines, left) = told(graph);
+    assert_eq!(ways, [Some(200.0), Some(0.0), Some(0.0)]);
+    assert_eq!(lines, [ferry, train]);
+    assert_eq!(left, [Some(200.0), Some(150.0), Some(0.0)]);
+
+    // Version 9 ends before the count and two kinds of 5 bytes.
+    let table = bytes.len() - 4 - 2 * 5;
+    let mut old = bytes[..table].to_vec();
+    old[8] = 9;
+    let (ways, lines, left) = told(RouteGraph::from_bytes(&old).expect("a version 9 file"));
+    assert_eq!(ways, [None, None, Some(0.0)], "no line, nothing to ask");
+    assert_eq!(lines, [None, None]);
+    assert_eq!(left, [None, None, Some(0.0)]);
+
+    let refused = |at: usize, with: u8| {
+        let mut bytes = bytes.clone();
+        bytes[at] = with;
+        RouteGraph::from_bytes(&bytes).is_err()
+    };
+    assert!(refused(table + 3, 0xff), "too many");
+    assert!(refused(table + 4, 0), "a road");
+    assert!(refused(table + 8, 2), "neither of the two");
+}
+
+#[test]
 fn a_route_from_the_terminal_begins_with_the_line_and_one_from_the_far_end_does_not() {
     let router = Router::new(with_lines([Some(LONG), Some(SHORT)]));
     let to = router.snap_all([1290.0, 0.0], 30.0, 2.0);
@@ -1259,8 +1324,8 @@ fn the_figures_of_a_line_survive_the_file_and_damaged_ones_are_refused() {
         .collect();
     assert_eq!(kept, [SHORT], "with the edge's new number");
 
-    // The table is a count, then 12 bytes each; the counts of lights and yards (none) come after.
-    let table = bytes.len() - 4 - 2 * 12 - 8;
+    // The table is a count, then 12 bytes each; the counts of lights, yards and line kinds (none) come after.
+    let table = bytes.len() - 4 - 2 * 12 - 12;
     let mut old = bytes[..table].to_vec();
     old[8] = 5;
     let old = RouteGraph::from_bytes(&old).expect("a version 5 file");
@@ -1332,7 +1397,7 @@ fn traffic_lights_survive_the_file_and_damaged_ones_are_refused() {
     assert_eq!(of(&part), [[1]], "with the edge's new number");
 
     // The table is the end of the file: a count, then 8 bytes each.
-    let table = bytes.len() - 5 * 8 - 8;
+    let table = bytes.len() - 5 * 8 - 12;
     let mut old = bytes[..table].to_vec();
     old[8] = 6;
     let old = RouteGraph::from_bytes(&old).expect("a version 6 file");

@@ -24,13 +24,22 @@ enum class Turn {
     /** A roundabout; which exit is in [Maneuver.exit]. */
     ROUNDABOUT,
 
-    /** Board a ferry or a train: the route leaves the road. The PC does not say which of the two. */
+    /** Board a ferry: the route leaves the road. */
     FERRY,
+
+    /** Board a train. */
+    TRAIN,
+
+    /** Board one of the two, where the PC does not know which. */
+    CROSSING,
 
     /** Take the left side where the road parts: an exit, or a split. */
     KEEP_LEFT,
     KEEP_RIGHT,
     ;
+
+    /** Whether something else carries the truck from here. */
+    val boards: Boolean get() = this == FERRY || this == TRAIN || this == CROSSING
 
     companion object {
         /** The turn for a change of direction of [degrees], positive to the right (clockwise). */
@@ -228,7 +237,7 @@ object GuidanceRoute {
         val total = shell.totalM
         val points = shell.pointCount
         // Each stretch as (kind, exit, start meters, end meters); a stretch whose indices do not fit is dropped.
-        class Span(val kind: StretchKind, val exit: Int, val from: Double, var to: Double) {
+        class Span(val kind: StretchKind, val exit: Int, val from: Double, var to: Double, val boards: Turn) {
             /** The last junction or line merged in began here. */
             var lastFrom = from
 
@@ -252,7 +261,9 @@ object GuidanceRoute {
                 last.to = to
                 last.lastFrom = from
             } else {
-                val span = Span(s.kind, s.exit, from, to)
+                // Of lines that are one passage the first is the one to board.
+                val boards = if (s.train == null) Turn.CROSSING else if (s.train) Turn.TRAIN else Turn.FERRY
+                val span = Span(s.kind, s.exit, from, to, boards)
                 if (opposite) {
                     span.floor = last.to
                     last.ceiling = from
@@ -286,7 +297,7 @@ object GuidanceRoute {
                     if (abs(degrees) >= JUNCTION_MIN_DEGREES) turns.add(Maneuver(span.from, Turn.of(degrees)))
                 }
                 // The game puts the truck from one end to the other, so past the middle of the last line it is over.
-                StretchKind.LINE -> turns.add(Maneuver(span.from, Turn.FERRY, doneM = (span.lastFrom + span.to) / 2, endM = span.to))
+                StretchKind.LINE -> turns.add(Maneuver(span.from, span.boards, doneM = (span.lastFrom + span.to) / 2, endM = span.to))
                 StretchKind.UNKNOWN -> Unit
             }
         }

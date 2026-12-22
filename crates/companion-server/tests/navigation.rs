@@ -14,7 +14,7 @@ use companion_server::navigation::{RouteSource, spawn_stage};
 use companion_server::pairing::AutoApprove;
 use companion_server::telemetry::{TelemetryHub, disconnected_snapshot};
 use hyper::StatusCode;
-use map_route::{EdgeKind, GraphBuilder, Router};
+use map_route::{EdgeKind, GraphBuilder, LineKind, Router};
 use support::{Harness, Socket, next_message};
 use telemetry_ipc::frame::job::token;
 
@@ -983,6 +983,8 @@ impl TwoShores {
         assert!(b.add_edge_of(EdgeKind::Line, 0, v[1], v[2], line.clone(), 20.0, 1.0));
         line.reverse();
         assert!(b.add_edge_of(EdgeKind::Line, 0, v[2], v[1], line, 20.0, 1.0));
+        b.set_line_kind(v[1], v[2], LineKind::Train);
+        b.set_line_kind(v[2], v[1], LineKind::Train);
         b.add_place(token("far"), token("depot"), [100.0, 800.0]);
         b.add_place(token("near"), token("depot"), [950.0, 0.0]);
         b.name_city(token("far"), "Far");
@@ -1033,6 +1035,7 @@ async fn the_ferry_is_told_apart_from_the_road() {
         (part("roadM"), part("ferryM"))
     };
     assert_eq!(meters(&way), (1800.0, 2000.0));
+    assert_eq!(way["trainM"], way["ferryM"], "by train all of it");
     let nowhere = client
         .post(path, Some(&token), r#"{"x":0.0,"z":90000.0}"#)
         .await;
@@ -1061,11 +1064,19 @@ async fn the_ferry_is_told_apart_from_the_road() {
     let route = route_by_way_of(&mut socket, &input, 100.0, None, &[900.0]).await;
     assert_eq!(route.length_m.map(f32::round), Some(3800.0));
     assert_eq!(route.ferry_length_m.map(f32::round), Some(2000.0));
+    assert_eq!(route.train_length_m, route.ferry_length_m);
+    let trains: Vec<_> = (route.stretches.iter().flatten())
+        .filter(|s| s.kind == StretchKind::Line)
+        .map(|s| s.train)
+        .collect();
+    assert_eq!(trains, [Some(true)]);
     let progress = progress_at(&mut socket, &input, 600.0, None, route.revision).await;
     assert_eq!(progress.remaining_distance_m.round(), 3300.0);
     assert_eq!(progress.ferry_distance_m.map(f32::round), Some(2000.0));
     assert_eq!(progress.via_distance_m.map(f32::round), Some(2500.0));
     assert_eq!(progress.via_ferry_distance_m.map(f32::round), Some(2000.0));
+    assert_eq!(progress.train_distance_m, progress.ferry_distance_m);
+    assert_eq!(progress.via_train_distance_m, progress.via_ferry_distance_m);
 }
 
 #[tokio::test]

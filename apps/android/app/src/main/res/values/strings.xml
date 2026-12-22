@@ -216,8 +216,11 @@
     <string name="place_stop_repair">Repair shop</string>
     <string name="place_stop_garage">Garage</string>
     <string name="nav_by_road">%1$s by road</string>
-    <string name="nav_road_and_ferry">%1$s road + %2$s ferry/train</string>
-    <string name="nav_road_and_ferry_short">%1$s + %2$s ferry/train</string>
+    <string name="nav_parts">%1$s + %2$s</string>
+    <string name="nav_part_road">%1$s road</string>
+    <string name="nav_part_ferry">%1$s ferry</string>
+    <string name="nav_part_train">%1$s train</string>
+    <string name="nav_part_crossing">%1$s crossing</string>
     <string name="nav_maneuver_left">Turn left</string>
     <string name="nav_maneuver_right">Turn right</string>
     <string name="nav_maneuver_slight_left">Bear left</string>
@@ -225,7 +228,9 @@
     <string name="nav_maneuver_sharp_left">Sharp left</string>
     <string name="nav_maneuver_sharp_right">Sharp right</string>
     <string name="nav_maneuver_uturn">Turn around</string>
-    <string name="nav_maneuver_ferry">Board ferry or train</string>
+    <string name="nav_maneuver_ferry">Board the ferry</string>
+    <string name="nav_maneuver_train">Board the train</string>
+    <string name="nav_maneuver_crossing">Take the crossing</string>
     <string name="nav_maneuver_keep_left">Keep left</string>
     <string name="nav_maneuver_keep_right">Keep right</string>
     <string name="nav_maneuver_roundabout">Roundabout</string>
@@ -241,7 +246,9 @@
     <string name="speak_sharp_left">turn sharp left</string>
     <string name="speak_sharp_right">turn sharp right</string>
     <string name="speak_uturn">turn around</string>
-    <string name="speak_ferry">board the ferry or train</string>
+    <string name="speak_ferry">board the ferry</string>
+    <string name="speak_train">board the train</string>
+    <string name="speak_crossing">take the crossing</string>
     <string name="speak_keep_left">keep left</string>
     <string name="speak_keep_right">keep right</string>
     <string name="speak_roundabout">enter the roundabout</string>

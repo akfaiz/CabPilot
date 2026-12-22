@@ -272,10 +272,12 @@ class GuidanceTest {
         val line = listOf(-900.0 to 0.0, -100.0 to 0.0, -99.9 to 0.0, 100.0 to 0.0, 600.0 to 0.0)
         val turnRound = update(line, stretches = listOf(RouteStretch(StretchKind.U_TURN, 1, 2)))
         assertEquals(listOf(Turn.UTURN, null), maneuvers(turnRound).map { it.turn })
-        val ferry = update(line, stretches = listOf(RouteStretch(StretchKind.LINE, 1, 3)))
-        assertEquals(listOf(Turn.FERRY, null), maneuvers(ferry).map { it.turn })
-        // Two lines end to end are one passage: it is announced once.
-        val twice = update(line, stretches = listOf(RouteStretch(StretchKind.LINE, 1, 2), RouteStretch(StretchKind.LINE, 2, 3)))
+        fun boarding(train: Boolean?) = maneuvers(update(line, stretches = listOf(RouteStretch(StretchKind.LINE, 1, 3, train = train)))).map { it.turn }
+        assertEquals(listOf(Turn.FERRY, null), boarding(train = false))
+        assertEquals(listOf(Turn.TRAIN, null), boarding(train = true))
+        assertEquals(listOf(Turn.CROSSING, null), boarding(train = null), "an older map does not say which")
+        // Two lines end to end are one passage: it is announced once, by the one that is boarded.
+        val twice = update(line, stretches = listOf(RouteStretch(StretchKind.LINE, 1, 2, train = false), RouteStretch(StretchKind.LINE, 2, 3, train = true)))
         assertEquals(listOf(Turn.FERRY, null), maneuvers(twice).map { it.turn })
     }
 
@@ -283,7 +285,7 @@ class GuidanceTest {
     fun boarding_a_ferry_stays_next_until_the_truck_is_over() {
         // 500 m of road, a pier of 100 m and 50 km of sea in one line, then a left turn 200 m after landing.
         val line = listOf(0.0 to 0.0, 500.0 to 0.0, 600.0 to 0.0, 50_600.0 to 0.0, 50_800.0 to 0.0, 50_810.0 to -10.0, 50_810.0 to -900.0)
-        val stretches = listOf(RouteStretch(StretchKind.LINE, 1, 3), RouteStretch(StretchKind.JUNCTION, 4, 5))
+        val stretches = listOf(RouteStretch(StretchKind.LINE, 1, 3, train = false), RouteStretch(StretchKind.JUNCTION, 4, 5))
         val session = GuidanceSession()
         session.setRoute(update(line, stretches = stretches))
         fun at(x: Double): Guidance {
@@ -300,7 +302,7 @@ class GuidanceTest {
     @Test
     fun a_route_from_the_terminal_begins_with_the_ferry() {
         val line = listOf(0.0 to 0.0, 50_000.0 to 0.0, 51_000.0 to 0.0)
-        val route = update(line, stretches = listOf(RouteStretch(StretchKind.LINE, 0, 1)))
+        val route = update(line, stretches = listOf(RouteStretch(StretchKind.LINE, 0, 1, train = false)))
         val session = GuidanceSession()
         session.setRoute(route)
         session.onSnapshot(snapshot(0.0, 0.0, 1))

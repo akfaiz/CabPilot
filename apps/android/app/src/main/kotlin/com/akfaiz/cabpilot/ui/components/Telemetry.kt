@@ -44,6 +44,7 @@ import com.akfaiz.cabpilot.core.domain.guidance.Turn
 import com.akfaiz.cabpilot.core.presentation.Display
 import com.akfaiz.cabpilot.core.presentation.RouteOnMap
 import com.akfaiz.cabpilot.core.presentation.WayLength
+import com.akfaiz.cabpilot.core.presentation.length
 import com.akfaiz.cabpilot.core.presentation.distance
 import com.akfaiz.cabpilot.core.presentation.duration
 import com.akfaiz.cabpilot.ui.theme.Cab
@@ -103,7 +104,7 @@ fun TurnCard(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, f
                 // There, with no turn left to take: a distance would only contradict it.
                 if (route.arrived && turn.turn == null) {
                     Text(stringResource(R.string.nav_arrived), style = if (small) CabType.title else CabType.screen, maxLines = 2)
-                } else if (turn.turn == Turn.FERRY && turn.distanceToManeuverM <= 0.0) {
+                } else if (turn.turn?.boards == true && turn.distanceToManeuverM <= 0.0) {
                     // At the terminal or aboard: there is no distance left to drive to it.
                     Text(maneuverWords(turn.turn, turn.exit), style = CabType.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 } else Column {
@@ -289,12 +290,12 @@ fun ArrivalCard(current: RouteOnMap, fresh: Boolean, onClear: (() -> Unit)?, onS
     val nextFar = nextWay?.let { wayWords(it) }
     // With a ferry on the way there it is too long to stand beside the name: it gets a line of its own, or the name's
     // (in fewer words) where another line would push the buttons above into the turn card.
-    val nextLong = nextWay != null && nextWay.ferryM > 0f
+    val nextLong = nextWay != null && nextWay.crosses
     val nextNamed = !brief && !(nextLong && LocalDensity.current.fontScale > 1.3f)
     val nextBelow = nextFar?.takeIf { nextLong && nextNamed }
     val nextBeside = when {
         nextBelow != null -> null
-        nextLong -> stringResource(R.string.nav_road_and_ferry_short, distanceWords(nextWay.roadM), distanceWords(nextWay.ferryM))
+        nextLong -> wayWords(nextWay, brief = true)
         else -> nextFar
     }
     val nextWords = nextName?.let { name -> stringResource(R.string.nav_next_stop, nextFar?.let { stringResource(R.string.nav_summary, name, it) } ?: name) }
@@ -347,15 +348,26 @@ internal fun distanceWords(meters: Float): String {
     return stringResource(if (text.kilometres) R.string.nav_distance_km else R.string.nav_distance_m, text.value)
 }
 
-/** How far it is, the road and the ferries and trains each with its own figure: never the two as one. */
+/**
+ * How far it is, the road, the ferries and the trains each with its own figure: never two as one. Where there is only
+ * road, and where it is [brief], the road's figure stands without its name.
+ */
 @Composable
-internal fun wayWords(way: WayLength): String =
-    if (way.ferryM > 0f) stringResource(R.string.nav_road_and_ferry, distanceWords(way.roadM), distanceWords(way.ferryM)) else distanceWords(way.roadM)
+internal fun wayWords(way: WayLength, brief: Boolean = false): String {
+    val road = distanceWords(way.roadM)
+    val lines = listOf(
+        way.ferryM to R.string.nav_part_ferry,
+        way.trainM to R.string.nav_part_train,
+        way.crossingM to R.string.nav_part_crossing,
+    ).filter { (meters, _) -> meters > 0f }.map { (meters, words) -> stringResource(words, distanceWords(meters)) }
+    val first = if (lines.isEmpty() || brief) road else stringResource(R.string.nav_part_road, road)
+    return lines.fold(first) { all, next -> stringResource(R.string.nav_parts, all, next) }
+}
 
 /** As [wayWords], for a place the truck is not led to yet: that it is by road is said there too. */
 @Composable
 internal fun farWords(way: Way): String =
-    if (way.ferryM > 0f) wayWords(WayLength(way.roadM, way.ferryM)) else stringResource(R.string.nav_by_road, distanceWords(way.roadM))
+    if (way.length.crosses) wayWords(way.length) else stringResource(R.string.nav_by_road, distanceWords(way.roadM))
 
 @Composable
 internal fun durationWords(seconds: Float): String {
@@ -376,6 +388,8 @@ private fun maneuverWords(turn: Turn?, exit: Int): String {
             Turn.SHARP_RIGHT -> R.string.nav_maneuver_sharp_right
             Turn.UTURN -> R.string.nav_maneuver_uturn
             Turn.FERRY -> R.string.nav_maneuver_ferry
+            Turn.TRAIN -> R.string.nav_maneuver_train
+            Turn.CROSSING -> R.string.nav_maneuver_crossing
             Turn.KEEP_LEFT -> R.string.nav_maneuver_keep_left
             Turn.KEEP_RIGHT -> R.string.nav_maneuver_keep_right
             Turn.ROUNDABOUT -> R.string.nav_maneuver_roundabout

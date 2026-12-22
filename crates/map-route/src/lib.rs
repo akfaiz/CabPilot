@@ -21,7 +21,7 @@ mod search;
 
 pub use format::{FormatError, HEAD_BYTES, MAGIC, peek_source_map_id};
 pub use graph::{
-    Crossing, Edge, EdgeKind, GraphBuilder, Place, RouteGraph, Stop, StopKind, Yard,
+    Crossing, Edge, EdgeKind, GraphBuilder, LineKind, Place, RouteGraph, Stop, StopKind, Yard,
     polyline_length, simplify, simplify_keeping,
 };
 pub use guide::{Fix, Guide};

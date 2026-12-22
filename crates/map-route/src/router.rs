@@ -3,7 +3,7 @@
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap, HashSet};
 
-use crate::graph::{Crossing, EdgeKind, RouteGraph};
+use crate::graph::{Crossing, EdgeKind, LineKind, RouteGraph};
 
 /// Side of a cell of the index in meters.
 /// How many vertices a road must lead to for a vehicle on it to get anywhere.
@@ -77,14 +77,34 @@ impl Route {
             .filter(|s| s.kind == EdgeKind::Line)
             .fold(0.0, |sum, s| sum + s.to_m - s.from_m)
     }
+
+    /// How much of that is on trains; `None` when it is not known of a line which of the two it is.
+    pub fn train_m(&self) -> Option<f32> {
+        self.stretches
+            .iter()
+            .filter(|s| s.kind == EdgeKind::Line)
+            .try_fold(0.0, |sum, s| {
+                Some(sum + on_train(s.line?, s.to_m - s.from_m))
+            })
+    }
+}
+
+/// What `length_m` on a line of `kind` adds to the way by train.
+pub(crate) fn on_train(kind: LineKind, length_m: f32) -> f32 {
+    match kind {
+        LineKind::Ferry => 0.0,
+        LineKind::Train => length_m,
+    }
 }
 
 /// How far a place is by the cheapest way to it, in meters on the map: what is driven, and apart
 /// from it what is on ferry and train lines.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Reach {
     pub road_m: f32,
     pub ferry_m: f32,
+    /// How much of `ferry_m` is on trains; `None` when it is not known of a line which of the two it is.
+    pub train_m: Option<f32>,
     /// As [`Route::time_s`], lines included.
     pub time_s: f32,
 }
@@ -120,6 +140,8 @@ pub struct Stretch {
     pub to_m: f32,
     /// For a ferry or train line, the game's figures of it; `None` when not known.
     pub crossing: Option<Crossing>,
+    /// For a line, which of the two it is; `None` when not known.
+    pub line: Option<LineKind>,
 }
 
 /// A stretch by the points of the line it is on.
@@ -129,6 +151,7 @@ struct Mark {
     first: usize,
     last: usize,
     crossing: Option<Crossing>,
+    line: Option<LineKind>,
 }
 
 /// A graph with a spatial index.
@@ -439,6 +462,7 @@ impl Router {
                 .map(|end| Reach {
                     road_m: end.offset_m - from.offset_m,
                     ferry_m: 0.0,
+                    train_m: Some(0.0),
                     time_s: self.cost_before(end) - self.cost_before(&from),
                 })
                 .min_by(|a, b| a.time_s.total_cmp(&b.time_s));
@@ -459,13 +483,19 @@ impl Router {
             let mut way = Reach {
                 road_m: end.offset_m,
                 ferry_m: 0.0,
+                train_m: Some(0.0),
                 time_s,
+            };
+            let take_line = |way: &mut Reach, e: u32, length_m: f32| {
+                way.ferry_m += length_m;
+                way.train_m = (way.train_m.zip(g.line_kind(e)))
+                    .map(|(sum, kind)| sum + on_train(kind, length_m));
             };
             let mut v = g.edge(end.edge).from;
             while via[v as usize] != NONE {
                 let edge = g.edge(via[v as usize]);
                 if edge.kind == EdgeKind::Line {
-                    way.ferry_m += edge.length_m;
+                    take_line(&mut way, via[v as usize], edge.length_m);
                 } else {
                     way.road_m += edge.length_m;
                 }
@@ -474,7 +504,7 @@ impl Router {
             let start = begins.get(&v)?;
             let ahead_m = (g.edge(start.edge).length_m - start.offset_m).max(0.0);
             if self.boards(start) {
-                way.ferry_m += ahead_m;
+                take_line(&mut way, start.edge, ahead_m);
             } else {
                 way.road_m += ahead_m;
             }
@@ -746,6 +776,7 @@ impl Router {
                     first: ranges[0].0,
                     last: ranges[0].1,
                     crossing: g.crossing(from.edge),
+                    line: g.line_kind(from.edge),
                 },
             );
         }
@@ -822,6 +853,7 @@ impl Router {
                 first: ranges[lead_in].0,
                 last: ranges[lead_out].1,
                 crossing: None,
+                line: None,
             });
             covered = lead_out + 1;
             k = end + 1;
@@ -848,6 +880,7 @@ impl Router {
                     first: ranges[k].0,
                     last: ranges[k].1,
                     crossing: self.graph.crossing(edges[k]),
+                    line: self.graph.line_kind(edges[k]),
                 })
             })
     }
@@ -924,6 +957,7 @@ fn finish(
             from_m: along[mark.first],
             to_m: along[mark.last],
             crossing: mark.crossing,
+            line: mark.line,
         })
         .collect();
     let mut lights_m: Vec<f32> = lights.iter().map(|&(i, m)| along[i] + m).collect();

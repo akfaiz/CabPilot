@@ -70,6 +70,30 @@ pub struct Edge {
     pub exit: u8,
 }
 
+/// What carries the truck over a line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LineKind {
+    Ferry,
+    Train,
+}
+
+impl LineKind {
+    pub(crate) fn to_byte(self) -> u8 {
+        match self {
+            Self::Ferry => 0,
+            Self::Train => 1,
+        }
+    }
+
+    pub(crate) fn from_byte(byte: u8) -> Option<Self> {
+        match byte {
+            0 => Some(Self::Ferry),
+            1 => Some(Self::Train),
+            _ => None,
+        }
+    }
+}
+
 /// What the game says a ferry or train line is: its own figures, which are not
 /// the length and cost of the line's edge.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -205,6 +229,8 @@ pub struct RouteGraph {
     pub(crate) company_names: BTreeMap<u64, String>,
     /// The game's figures of the ferry and train lines, by edge; none for a graph written before they were kept.
     pub(crate) crossings: BTreeMap<u32, Crossing>,
+    /// Which of the two each line is, by edge; none for a graph written before it was kept.
+    pub(crate) line_kinds: BTreeMap<u32, LineKind>,
     /// Where a driver along an edge waits at a traffic light: the edge and the point of its shape, in order.
     pub(crate) lights: BTreeSet<(u32, u32)>,
     /// None for a graph written before they were kept.
@@ -265,6 +291,7 @@ impl RouteGraph {
         }
         let (mut edges, mut shape_start, mut shape_points) = (Vec::new(), vec![0_u32], Vec::new());
         let (mut crossings, mut lights) = (BTreeMap::new(), BTreeSet::new());
+        let mut line_kinds = BTreeMap::new();
         for (i, edge) in self.edges.iter().enumerate() {
             if !ends_in(edge) {
                 continue;
@@ -274,6 +301,9 @@ impl RouteGraph {
             shape_start.push(shape_points.len() as u32);
             if let Some(crossing) = self.crossings.get(&(i as u32)) {
                 crossings.insert(edges.len() as u32, *crossing);
+            }
+            if let Some(kind) = self.line_kind(i as u32) {
+                line_kinds.insert(edges.len() as u32, kind);
             }
             lights.extend(
                 self.lights(i as u32)
@@ -334,6 +364,7 @@ impl RouteGraph {
             city_countries,
             company_names,
             crossings,
+            line_kinds,
             lights,
             yards,
         )
@@ -370,6 +401,11 @@ impl RouteGraph {
         self.crossings.get(&e).copied()
     }
 
+    /// Whether edge `e`, a line, is a ferry or a train; `None` when not known.
+    pub fn line_kind(&self, e: u32) -> Option<LineKind> {
+        self.line_kinds.get(&e).copied()
+    }
+
     /// The points of the shape of edge `e` where its traffic waits at a traffic light, by index, in order.
     pub fn lights(&self, e: u32) -> impl Iterator<Item = u32> + '_ {
         self.lights
@@ -404,6 +440,7 @@ impl RouteGraph {
         city_countries: BTreeMap<u64, String>,
         company_names: BTreeMap<u64, String>,
         crossings: BTreeMap<u32, Crossing>,
+        line_kinds: BTreeMap<u32, LineKind>,
         lights: BTreeSet<(u32, u32)>,
         yards: Vec<Yard>,
     ) -> Self {
@@ -427,6 +464,7 @@ impl RouteGraph {
             city_countries,
             company_names,
             crossings,
+            line_kinds,
             lights,
             yards,
         }
@@ -453,6 +491,7 @@ pub struct GraphBuilder {
     company_names: BTreeMap<u64, String>,
     /// By the vertices a line joins.
     crossings: HashMap<(u32, u32), Crossing>,
+    line_kinds: HashMap<(u32, u32), LineKind>,
     /// By the vertices an edge joins, the points of its shape.
     lights: HashMap<(u32, u32), Vec<u32>>,
     yards: Vec<Yard>,
@@ -549,6 +588,11 @@ impl GraphBuilder {
         }
     }
 
+    /// Whether the line `from -> to` is a ferry or a train.
+    pub fn set_line_kind(&mut self, from: u32, to: u32, kind: LineKind) {
+        self.line_kinds.insert((from, to), kind);
+    }
+
     /// Traffic lights on the way `from -> to`, by the points of its shape where its traffic waits.
     pub fn set_lights(&mut self, from: u32, to: u32, points: Vec<u32>) {
         if !points.is_empty() {
@@ -619,11 +663,16 @@ impl GraphBuilder {
         let mut shape_start = Vec::with_capacity(self.edges.len() + 1);
         let mut shape_points = Vec::new();
         let (mut crossings, mut lights) = (BTreeMap::new(), BTreeSet::new());
+        let mut line_kinds = BTreeMap::new();
         for (edge, shape) in self.edges {
-            if edge.kind == EdgeKind::Line
-                && let Some(crossing) = self.crossings.get(&(edge.from, edge.to))
-            {
-                crossings.insert(edges.len() as u32, *crossing);
+            if edge.kind == EdgeKind::Line {
+                let ends = (edge.from, edge.to);
+                if let Some(crossing) = self.crossings.get(&ends) {
+                    crossings.insert(edges.len() as u32, *crossing);
+                }
+                if let Some(kind) = self.line_kinds.get(&ends) {
+                    line_kinds.insert(edges.len() as u32, *kind);
+                }
             }
             for &point in self.lights.get(&(edge.from, edge.to)).into_iter().flatten() {
                 if (point as usize) < shape.len() {
@@ -647,6 +696,7 @@ impl GraphBuilder {
             self.city_countries,
             self.company_names,
             crossings,
+            line_kinds,
             lights,
             self.yards,
         )

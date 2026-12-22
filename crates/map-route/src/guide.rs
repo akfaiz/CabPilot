@@ -1,8 +1,8 @@
 //! Following a route: where along it a vehicle is, how far is left, and
 //! whether it left the route.
 
-use crate::graph::{Crossing, EdgeKind};
-use crate::router::Route;
+use crate::graph::{Crossing, EdgeKind, LineKind};
+use crate::router::{Route, on_train};
 
 /// How many segments ahead of the last fix are searched first.
 const WINDOW: usize = 150;
@@ -31,6 +31,8 @@ pub struct Fix {
     pub crossing: Option<Crossing>,
     /// How much of `remaining_m` is on those lines, in meters on the map.
     pub ferry_m: f32,
+    /// How much of `ferry_m` is on trains; `None` when it is not known of a line which of the two it is.
+    pub train_m: Option<f32>,
     pub arrived: bool,
 }
 
@@ -42,6 +44,7 @@ struct Line {
     to_m: f32,
     /// The game's figures of it.
     crossing: Option<Crossing>,
+    kind: Option<LineKind>,
 }
 
 /// A route being driven.
@@ -92,6 +95,7 @@ impl Guide {
                     from_m: s.from_m,
                     to_m: s.to_m,
                     crossing: s.crossing,
+                    kind: s.line,
                 })
                 .collect(),
             cursor: 0,
@@ -138,6 +142,7 @@ impl Guide {
                 remaining_s: 0.0,
                 crossing: Some(Crossing::default()),
                 ferry_m: 0.0,
+                train_m: Some(0.0),
                 arrived: true,
             };
         }
@@ -174,6 +179,7 @@ impl Guide {
                 .iter()
                 .filter(|line| (line.from_m + line.to_m) / 2.0 > travelled)
         };
+        let left_of = |line: &Line| line.to_m - line.from_m.max(travelled);
         Fix {
             off_route_m,
             remaining_m,
@@ -182,10 +188,13 @@ impl Guide {
                 line.crossing.map(|crossing| sum.and(crossing))
             }),
             ferry_m: ahead()
-                .fold(0.0, |sum, line| {
-                    sum + line.to_m - line.from_m.max(travelled)
-                })
+                .fold(0.0, |sum, line| sum + left_of(line))
                 .min(remaining_m),
+            train_m: ahead()
+                .try_fold(0.0, |sum, line| {
+                    Some(sum + on_train(line.kind?, left_of(line)))
+                })
+                .map(|train_m: f32| train_m.min(remaining_m)),
             arrived: remaining_m <= ARRIVED_M && off_route_m <= LOST_M,
         }
     }

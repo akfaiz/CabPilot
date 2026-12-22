@@ -10,6 +10,7 @@ import com.akfaiz.cabpilot.core.domain.StopKind
 import com.akfaiz.cabpilot.core.domain.StretchKind
 import com.akfaiz.cabpilot.core.domain.TelemetrySnapshot
 import com.akfaiz.cabpilot.core.domain.VectorManifest
+import com.akfaiz.cabpilot.core.domain.Way
 
 /** A length for people: whole [value] in metres, or kilometres with one decimal below 100 km. */
 data class DistanceText(val value: String, val kilometres: Boolean)
@@ -41,16 +42,37 @@ data class GameFigures(
 /** The driving left: what uses up the fuel and the driver, who rests aboard a ferry or a train. */
 data class RoadFigures(val distanceM: Float, val timeS: Float)
 
-/** A length by its parts, so that the driving is never told as one figure with the ferries and trains. */
-data class WayLength(val roadM: Float, val ferryM: Float) {
+/**
+ * A length by its parts, so that the driving is never told as one figure with the ferries and trains. [crossingM] is
+ * what is on lines of which the PC does not know which of the two they are; [ferryM] and [trainM] are 0 then.
+ */
+data class WayLength(val roadM: Float, val ferryM: Float = 0f, val trainM: Float = 0f, val crossingM: Float = 0f) {
+    /** Whether any of it is not driven. */
+    val crosses: Boolean get() = ferryM > 0f || trainM > 0f || crossingM > 0f
+
     companion object {
-        /** [totalM] of which [ferryM] is on ferry and train lines; all of it is road where the PC does not say. */
-        fun of(totalM: Float, ferryM: Float?): WayLength {
-            val ferry = (ferryM ?: 0f).coerceIn(0f, maxOf(0f, totalM))
-            return WayLength(totalM - ferry, ferry)
+        /**
+         * [totalM] of which [linesM] is on ferry and train lines, and [trainM] of that on trains. All of it is road
+         * where the PC does not say how much is on lines.
+         */
+        fun of(totalM: Float, linesM: Float?, trainM: Float?): WayLength {
+            val lines = (linesM ?: 0f).coerceIn(0f, maxOf(0f, totalM))
+            val road = totalM - lines
+            return when {
+                trainM == null -> WayLength(road, crossingM = lines)
+                // What is left of adding up fractions is no ferry of its own.
+                trainM < LEAST_PART_M -> WayLength(road, ferryM = lines)
+                lines - trainM < LEAST_PART_M -> WayLength(road, trainM = lines)
+                else -> WayLength(road, ferryM = lines - trainM, trainM = trainM)
+            }
         }
+
+        internal const val LEAST_PART_M = 1f
     }
 }
+
+/** The parts of the way to a place. */
+val Way.length: WayLength get() = WayLength.of(roadM + ferryM, ferryM, trainM)
 
 /** A stop to make on the way; [at] is null when it is not on this map. */
 data class StopOnRoute(val id: Long, val label: String?, val kind: StopKind?, val at: LonLat?)
@@ -76,6 +98,8 @@ class RouteOnMap(
     val stops: List<StopOnRoute>? = null,
     /** How much of [lengthM] is on ferry and train lines; null when the PC does not say. */
     val ferryLengthM: Float? = null,
+    /** How much of [ferryLengthM] is on trains; null when the PC does not know. */
+    val trainLengthM: Float? = null,
 ) {
     /** The stop the truck is on its way to; null when it goes straight to the destination. */
     val nextStop: StopOnRoute? get() = stops?.firstOrNull()
@@ -116,14 +140,27 @@ class RouteOnMap(
         get() {
             val game = panelGame
             return when {
-                game != null -> WayLength.of(game.distanceM, game.road?.let { game.distanceM - it.distanceM })
-                progress != null -> WayLength.of(progress.remainingDistanceM, progress.ferryDistanceM)
-                else -> lengthM?.let { WayLength.of(it, ferryLengthM) }
+                game != null -> {
+                    val lines = game.road?.let { game.distanceM - it.distanceM }
+                    WayLength.of(game.distanceM, lines, lines?.let(::gameTrainM))
+                }
+                progress != null -> WayLength.of(progress.remainingDistanceM, progress.ferryDistanceM, progress.trainDistanceM)
+                else -> lengthM?.let { WayLength.of(it, ferryLengthM, trainLengthM) }
             }
         }
 
+    /**
+     * How much of the [linesM] that the game counts is on trains: all or nothing by what is still ahead on the map,
+     * whose meters are not the game's. Null when both a ferry and a train are ahead, or it is not known.
+     */
+    private fun gameTrainM(linesM: Float): Float? {
+        val lines = progress?.ferryDistanceM ?: return null
+        val train = progress.trainDistanceM ?: return null
+        return if (train < WayLength.LEAST_PART_M) 0f else linesM.takeIf { lines - train < WayLength.LEAST_PART_M }
+    }
+
     /** How far it is to [nextStop], in meters on the map; null when there is none or it is not known. */
-    val wayToNextStop: WayLength? get() = progress?.viaDistanceM?.let { WayLength.of(it, progress.viaFerryDistanceM) }
+    val wayToNextStop: WayLength? get() = progress?.viaDistanceM?.let { WayLength.of(it, progress.viaFerryDistanceM, progress.viaTrainDistanceM) }
 
     private companion object {
         const val OFF_ROUTE_M = 40f
@@ -155,7 +192,7 @@ fun VectorManifest.routeOnMap(snapshot: TelemetrySnapshot?, route: RouteUpdate?,
         if (distance != null && time != null && distance > 0f && time > 0f) GameFigures(distance, time, roadOf(distance, time, route, progress)) else null
     }
     val stops = route.vias?.map { StopOnRoute(it.id, it.label, it.stopKind, projection.toLonLat(it.x, it.z)) }
-    return RouteOnMap(points, destination, route.destination?.label, route.destination?.source, progress, route.lengthM, route.timeS, game, stops, route.ferryLengthM)
+    return RouteOnMap(points, destination, route.destination?.label, route.destination?.source, progress, route.lengthM, route.timeS, game, stops, route.ferryLengthM, route.trainLengthM)
 }
 
 /**

@@ -261,6 +261,10 @@ pub struct RouteProgress {
     /// count). Absent from an older PC.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ferry_distance_m: Option<f32>,
+    /// How much of `ferry_distance_m` is on trains, not ferries. Absent when the
+    /// route data does not say which of the two a line is, and from an older PC.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub train_distance_m: Option<f32>,
     /// An estimate from the route's speeds.
     pub remaining_time_s: f32,
     /// How far the vehicle is from the route line; large when it has left it.
@@ -280,6 +284,9 @@ pub struct RouteProgress {
     /// How much of `via_distance_m` is on ferry and train lines; left out with it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub via_ferry_distance_m: Option<f32>,
+    /// How much of `via_ferry_distance_m` is on trains; as `train_distance_m`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub via_train_distance_m: Option<f32>,
     /// An estimate from the route's speeds; as `via_distance_m`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub via_time_s: Option<f32>,
@@ -349,6 +356,10 @@ pub struct RouteStretch {
     /// (left out) when not known.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub exit: u8,
+    /// For a line, whether it is a train and not a ferry; left out when the
+    /// route data does not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub train: Option<bool>,
 }
 
 fn is_zero(n: &u8) -> bool {
@@ -372,6 +383,10 @@ pub struct RouteUpdate {
     /// How much of `length_m` is on ferry and train lines, in game meters.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ferry_length_m: Option<f32>,
+    /// How much of `ferry_length_m` is on trains. Absent when the route data does
+    /// not say which of the two a line is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub train_length_m: Option<f32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub time_s: Option<f32>,
     /// Where the line passes through junctions, roundabouts, lines and turns
@@ -443,6 +458,7 @@ impl RouteUpdate {
             line: Vec::new(),
             length_m: None,
             ferry_length_m: None,
+            train_length_m: None,
             time_s: None,
             stretches: None,
             forks: Vec::new(),
@@ -494,6 +510,10 @@ pub struct Way {
     pub road_m: f32,
     /// 0 when the way takes no ferry or train.
     pub ferry_m: f32,
+    /// How much of `ferry_m` is on trains. Absent when the route data does not
+    /// say which of the two a line is, and from an older PC.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub train_m: Option<f32>,
     /// Seconds the whole of it takes.
     pub time_s: f32,
 }
@@ -798,6 +818,7 @@ mod tests {
                 line: vec![0.0, 0.0, 5.0, 5.0],
                 length_m: Some(7.07),
                 ferry_length_m: Some(0.0),
+                train_length_m: None,
                 time_s: Some(1.0),
                 forks: Vec::new(),
                 lights: Vec::new(),
@@ -808,12 +829,14 @@ mod tests {
                         first_point: 0,
                         last_point: 1,
                         exit: 0,
+                        train: None,
                     },
                     RouteStretch {
                         kind: StretchKind::Roundabout,
                         first_point: 1,
                         last_point: 1,
                         exit: 2,
+                        train: None,
                     },
                 ]),
             })),
@@ -851,12 +874,14 @@ mod tests {
             revision: 2,
             remaining_distance_m: 1200.0,
             ferry_distance_m: Some(300.0),
+            train_distance_m: Some(100.0),
             remaining_time_s: 90.0,
             off_route_m: 1.5,
             crossing_distance_m: Some(0.0),
             crossing_time_s: Some(0.0),
             via_distance_m: Some(400.0),
             via_ferry_distance_m: Some(0.0),
+            via_train_distance_m: None,
             via_time_s: Some(30.0),
             arrived: false,
         });

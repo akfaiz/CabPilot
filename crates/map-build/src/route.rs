@@ -18,7 +18,7 @@
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap, HashMap, HashSet};
 
-use map_route::{Crossing, EdgeKind, GraphBuilder, RouteGraph, StopKind};
+use map_route::{Crossing, EdgeKind, GraphBuilder, LineKind, RouteGraph, StopKind};
 use scs_map::{FerryConnection, Node, NodeLanes, Placement, PrefabDescriptor, road_curve};
 use scs_world::{
     FacilityKind, Library, PlacedPrefab, Sectors, facilities, place, road_polyline, shape_of,
@@ -105,6 +105,7 @@ struct Terminal {
     position: [f32; 2],
     /// The terminal itself, where the game draws its lines from (a pier end, not on a road).
     berth: [f64; 2],
+    kind: LineKind,
 }
 
 /// A berth within this many meters of a pier's line stands on that pier.
@@ -807,6 +808,11 @@ pub fn build(
             departures: Vec::new(),
             position,
             berth,
+            kind: if ferry.train {
+                LineKind::Train
+            } else {
+                LineKind::Ferry
+            },
         });
         for uid in nodes {
             for &item in &at_node[&uid] {
@@ -876,6 +882,7 @@ pub fn build(
                 if let Some(crossing) = crossing {
                     graph.set_crossing(arrive, depart, crossing);
                 }
+                graph.set_line_kind(arrive, depart, a.kind);
             }
         }
         stats.ferry_lines += usize::from(added);

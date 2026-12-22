@@ -22,6 +22,7 @@ fun RouteUpdate.toFirstVia(): RouteUpdate {
         lengthM = lengthM?.times(share),
         timeS = timeS?.times(share),
         ferryLengthM = null,
+        trainLengthM = null,
         stretches = stretches?.filter { it.lastPoint <= end },
         forks = forks.filter { it.point < end },
         lights = lights.filter { it <= end },

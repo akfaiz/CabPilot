@@ -295,6 +295,8 @@
           "viaDistanceM": 1200.5,
           "viaTimeS": 80.25,
           "viaFerryDistanceM": 900.5,
+          "trainDistanceM": 0.0,
+          "viaTrainDistanceM": 0.0,
           "arrived": false
         }
       }
@@ -370,8 +372,16 @@
         ],
         "lengthM": 40.0,
         "ferryLengthM": 10.0,
+        "trainLengthM": 10.0,
         "timeS": 4.0,
-        "stretches": [],
+        "stretches": [
+          {
+            "kind": "line",
+            "firstPoint": 1,
+            "lastPoint": 2,
+            "train": true
+          }
+        ],
         "vias": [
           {
             "id": 4,

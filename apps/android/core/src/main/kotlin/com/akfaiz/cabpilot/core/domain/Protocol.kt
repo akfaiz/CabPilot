@@ -244,6 +244,12 @@ data class RouteProgress(
     /** How much of [viaDistanceM] is on ferry and train lines; null with it. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val viaFerryDistanceM: Float? = null,
+    /** How much of [ferryDistanceM] is on trains; null when the PC does not know which of the two a line is. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val trainDistanceM: Float? = null,
+    /** As [trainDistanceM], of [viaFerryDistanceM]. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val viaTrainDistanceM: Float? = null,
 )
 
 @Serializable(with = DestinationSourceSerializer::class)
@@ -323,7 +329,7 @@ data class RouteFork(val point: Int, val side: ForkSide)
 /**
  * A stretch of [RouteUpdate.line] that is not plain road, by the indices of its first and last point (so it still
  * fits after the line was thinned). [exit] is, for a roundabout, the exit taken (1 is the first after the entry);
- * 0 when not known.
+ * 0 when not known. [train] is, for a line, whether it is a train and not a ferry; null when not known.
  */
 @Serializable
 data class RouteStretch(
@@ -332,6 +338,8 @@ data class RouteStretch(
     val lastPoint: Int,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val exit: Int = 0,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val train: Boolean? = null,
 )
 
 /**
@@ -373,6 +381,9 @@ data class RouteUpdate(
     /** How much of [lengthM] is on ferry and train lines; null from an older PC. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val ferryLengthM: Float? = null,
+    /** How much of [ferryLengthM] is on trains; null when the PC does not know which of the two a line is. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val trainLengthM: Float? = null,
 ) {
     val isReady get() = status == RouteStatus.READY && line.size >= 4 && line.size % 2 == 0
 }
@@ -427,11 +438,11 @@ data class PlaceSearch(val query: String)
 
 /**
  * How far a place is from the truck by the route CabPilot would take there, in meters on the map: what is driven
- * ([roadM]) and, apart from it, what is on ferry and train lines ([ferryM], 0 when there is none). [timeS] is the time
- * of the whole.
+ * ([roadM]) and, apart from it, what is on ferry and train lines ([ferryM], 0 when there is none). [trainM] is how much
+ * of that is on trains, null when the PC does not know which of the two a line is. [timeS] is the time of the whole.
  */
 @Serializable
-data class Way(val roadM: Float, val ferryM: Float, val timeS: Float)
+data class Way(val roadM: Float, val ferryM: Float, val timeS: Float, val trainM: Float? = null)
 
 /** A city, or a company's depot, that a search found (world meters: x east, z south). */
 @Serializable

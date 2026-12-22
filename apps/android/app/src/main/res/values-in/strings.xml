@@ -197,8 +197,11 @@
     <string name="place_stop_repair">Bengkel</string>
     <string name="place_stop_garage">Garasi</string>
     <string name="nav_by_road">%1$s lewat jalan</string>
-    <string name="nav_road_and_ferry">%1$s jalan + %2$s feri/kereta</string>
-    <string name="nav_road_and_ferry_short">%1$s + %2$s feri/kereta</string>
+    <string name="nav_parts">%1$s + %2$s</string>
+    <string name="nav_part_road">%1$s jalan</string>
+    <string name="nav_part_ferry">%1$s feri</string>
+    <string name="nav_part_train">%1$s kereta</string>
+    <string name="nav_part_crossing">%1$s penyeberangan</string>
     <string name="nav_maneuver_left">Belok kiri</string>
     <string name="nav_maneuver_right">Belok kanan</string>
     <string name="nav_maneuver_slight_left">Serong kiri</string>
@@ -206,7 +209,9 @@
     <string name="nav_maneuver_sharp_left">Belok tajam kiri</string>
     <string name="nav_maneuver_sharp_right">Belok tajam kanan</string>
     <string name="nav_maneuver_uturn">Putar balik</string>
-    <string name="nav_maneuver_ferry">Naik feri atau kereta</string>
+    <string name="nav_maneuver_ferry">Naik feri</string>
+    <string name="nav_maneuver_train">Naik kereta</string>
+    <string name="nav_maneuver_crossing">Lewat penyeberangan</string>
     <string name="nav_maneuver_keep_left">Ambil lajur kiri</string>
     <string name="nav_maneuver_keep_right">Ambil lajur kanan</string>
     <string name="nav_maneuver_roundabout">Bundaran</string>
@@ -221,7 +226,9 @@
     <string name="speak_sharp_left">belok tajam ke kiri</string>
     <string name="speak_sharp_right">belok tajam ke kanan</string>
     <string name="speak_uturn">putar balik</string>
-    <string name="speak_ferry">naik feri atau kereta</string>
+    <string name="speak_ferry">naik feri</string>
+    <string name="speak_train">naik kereta</string>
+    <string name="speak_crossing">lewat penyeberangan</string>
     <string name="speak_keep_left">ambil lajur kiri</string>
     <string name="speak_keep_right">ambil lajur kanan</string>
     <string name="speak_roundabout">masuk ke bundaran</string>

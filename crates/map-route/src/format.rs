@@ -1,7 +1,7 @@
 //! The route graph file (`<package>.cabroute`), all numbers little-endian:
 //!
 //! ```text
-//! "CABROUTE"  u32 version (9)  u32 id length, id (UTF-8)
+//! "CABROUTE"  u32 version (10)  u32 id length, id (UTF-8)
 //! u32 vertices  u32 edges  u32 shape points
 //! vertices:      f32 x, f32 z                        each
 //! edges:         u32 from, u32 to, f32 cost, f32 length, u8 kind, u8 exit   each, sorted by from
@@ -19,13 +19,15 @@
 //!                       waits, ascending                                     (version 7)
 //! u32 yards, then each: u8 corners, u8 gates, corners: f32 x, f32 z, gates:
 //!                       u32 vertex                                           (version 9)
+//! u32 line kinds, then each: u32 edge (a ferry or train line, ascending),
+//!                       u8 kind (0 ferry, 1 train)                           (version 10)
 //! ```
 //!
 //! A version 2 file is the same without the stops and names, a version 3 file
 //! without the names, a version 4 file without the countries of the cities, a
 //! version 5 file without the crossings, a version 6 file without the traffic
 //! lights, a version 7 file without the garages, a version 8 file without the
-//! yards; all are still read.
+//! yards, a version 9 file without the kinds of the lines; all are still read.
 //!
 //! The file is the service's own output, but it is read defensively: every
 //! count is checked against the bytes that are left before it is used, and
@@ -35,12 +37,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use crate::graph::{
-    Crossing, Edge, EdgeKind, MAX_NAME_BYTES, Place, RouteGraph, Stop, StopKind, Yard,
+    Crossing, Edge, EdgeKind, LineKind, MAX_NAME_BYTES, Place, RouteGraph, Stop, StopKind, Yard,
 };
 
 /// The first eight bytes of a graph file.
 pub const MAGIC: &[u8; 8] = b"CABROUTE";
-const VERSION: u32 = 9;
+const VERSION: u32 = 10;
 /// The oldest version still read.
 const OLDEST_VERSION: u32 = 2;
 const MAX_ID_BYTES: usize = 512;
@@ -196,6 +198,11 @@ impl RouteGraph {
             for gate in &yard.gates {
                 out.extend_from_slice(&gate.to_le_bytes());
             }
+        }
+        out.extend_from_slice(&(self.line_kinds.len() as u32).to_le_bytes());
+        for (edge, kind) in &self.line_kinds {
+            out.extend_from_slice(&edge.to_le_bytes());
+            out.push(kind.to_byte());
         }
         out
     }
@@ -358,6 +365,20 @@ impl RouteGraph {
             }
             yards.push(yard);
         }
+        let kind_count = if version >= 10 { c.u32()? as usize } else { 0 };
+        if kind_count.checked_mul(5).is_none_or(|n| n > c.left()) {
+            return Err(FormatError::Truncated);
+        }
+        let mut line_kinds = BTreeMap::new();
+        for _ in 0..kind_count {
+            let edge = c.u32()?;
+            if edges.get(edge as usize).map(|e| e.kind) != Some(EdgeKind::Line) {
+                return Err(FormatError::Corrupt("a line kind is of no line"));
+            }
+            let kind = LineKind::from_byte(c.take(1)?[0])
+                .ok_or(FormatError::Corrupt("a line has an unknown kind"))?;
+            line_kinds.insert(edge, kind);
+        }
         Ok(RouteGraph::from_parts(
             source_map_id,
             vertices,
@@ -370,6 +391,7 @@ impl RouteGraph {
             city_countries,
             company_names,
             crossings,
+            line_kinds,
             lights,
             yards,
         ))
