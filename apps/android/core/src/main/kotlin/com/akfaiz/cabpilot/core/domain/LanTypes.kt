@@ -9,6 +9,9 @@ data class ServerEndpoint(val host: String, val port: Int, val pin: String) {
     internal val baseUrl: String get() = "https://$host:$port"
 }
 
+/** The device has no room for a map package. */
+class NotEnoughSpaceException(message: String) : java.io.IOException(message)
+
 /** Everything that can go wrong talking to the PC, in terms the UI can act on. */
 sealed class LanException(message: String, cause: Throwable? = null) : Exception(message, cause) {
     /** The server presented a different key than the one this device was paired with. Never retry silently. */

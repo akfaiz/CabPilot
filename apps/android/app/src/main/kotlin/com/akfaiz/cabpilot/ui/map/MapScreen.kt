@@ -406,12 +406,14 @@ fun MapScreen(
                     }
 
                     HudScale {
-                        TelemetryBar(readings, fresh = fresh, route = route, onClear = onClearDestination, modifier = Modifier.padding(end = clear).onSizeChanged { barHeightPx = it.height })
+                        TelemetryBar(readings, fresh = fresh, route = route, onClear = onClearDestination, canClear = live.link == LinkState.CONNECTED, modifier = Modifier.padding(end = clear).onSizeChanged { barHeightPx = it.height })
                     }
                 }
             }
             val shown = preview
             if (shown != null && focus != null) {
+                // A stop has no name of its own: it is led to by what it is, not as "Chosen point".
+                val stopLabel = (shown.current.subject as? PreviewSubject.Stop)?.let { stringResource(stopName(it.kind)) }
                 PlacePopup(
                     preview = shown,
                     anchor = { pinOnScreen },
@@ -423,7 +425,7 @@ fun MapScreen(
                         preview = null
                         navigating = false
                         following = true
-                        onSetDestination(item.x, item.z, item.label)
+                        onSetDestination(item.x, item.z, item.label ?: stopLabel)
                     },
                     onClose = { preview = null },
                 )

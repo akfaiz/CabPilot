@@ -77,6 +77,8 @@ fun AppRoot(
     var scanning by rememberSaveable { mutableStateOf(false) }
     var destination by rememberSaveable(state.paired?.serverId) { mutableStateOf(Destination.HOME) }
     BackHandler(destination != Destination.HOME) { destination = Destination.HOME }
+    // Without a pairing that works, the maps already saved here can still be looked at.
+    var offline by rememberSaveable(state.paired?.serverId) { mutableStateOf(false) }
     val network = rememberLocalNetworkGate(onDenied = { model.showProblem(uiText(R.string.permission_denied)) })
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         scanning = granted
@@ -109,13 +111,14 @@ fun AppRoot(
         paired == null && scanning -> Screen.SCAN
         paired == null -> Screen.ONBOARDING
         !network.isGranted -> Screen.PERMISSION
-        terminal -> Screen.REPAIR
+        terminal && !offline -> Screen.REPAIR
         destination == Destination.MAPS || maps.opened == null -> Screen.MAPS
         else -> Screen.MAP
     }
     // Back leaves the camera or a pairing question, not the app. While the PC is being asked there is nothing to undo.
     BackHandler(screen == Screen.SCAN) { scanning = false }
     BackHandler(screen == Screen.CONFIRM && !state.busy) { model.cancelOffer() }
+    BackHandler(offline && terminal && screen == Screen.MAPS && maps.opened == null) { offline = false }
     val lastOffer = rememberLast(offer)
     val lastPaired = rememberLast(paired)
     val lastMap = rememberLast(maps.opened)
@@ -176,7 +179,12 @@ fun AppRoot(
                 onBack = toHome,
             )
             Screen.REPAIR -> lastPaired?.let { shownPaired ->
-                RepairScreen(shownPaired.displayName, reason = statusLabel(state.live).first, onPairAgain = forget)
+                RepairScreen(
+                    shownPaired.displayName,
+                    reason = statusLabel(state.live).first,
+                    onPairAgain = forget,
+                    onOpenMaps = if (maps.saved.isEmpty()) null else ({ offline = true }),
+                )
             }
             Screen.MAPS -> lastPaired?.let { shownPaired ->
                 MapsScreen(
@@ -193,7 +201,12 @@ fun AppRoot(
                         destination = Destination.HOME
                     },
                     // With a map open the library was reached from it; without one the library is Home.
-                    onBack = if (maps.opened != null) toHome else null,
+                    onBack = when {
+                        maps.opened != null -> toHome
+                        terminal -> ({ offline = false })
+                        else -> null
+                    },
+                    onPairAgain = if (terminal) forget else null,
                     onSettings = if (maps.opened == null) toSettings else null,
                 )
             }

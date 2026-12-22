@@ -22,7 +22,7 @@ private fun statusWords(live: LiveState): Pair<Int, Color> = when (live.link) {
     LinkState.NEEDS_REPAIR -> R.string.status_removed to StatusColors.problem
     LinkState.IDENTITY_CHANGED -> R.string.status_identity_changed to StatusColors.problem
     LinkState.CONNECTING -> R.string.status_connecting to StatusColors.offline
-    LinkState.WAITING_TO_RETRY -> R.string.status_retrying to StatusColors.stale
+    LinkState.WAITING_TO_RETRY -> (if (live.connection.pcBusy) R.string.status_pc_busy else R.string.status_retrying) to StatusColors.stale
     LinkState.CONNECTED -> when (live.freshness) {
         Freshness.LIVE -> when (live.snapshot?.gameStatus) {
             GameStatus.PAUSED -> R.string.status_paused to StatusColors.stale

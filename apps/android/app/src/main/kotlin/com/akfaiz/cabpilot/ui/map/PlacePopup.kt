@@ -97,7 +97,8 @@ private fun PopupCard(
     val nextWords = stringResource(R.string.place_preview_next)
     val title = titleOf(item)
     val straight = item.distanceM?.let { stringResource(R.string.nav_straight_distance, distanceWords(it)) }
-    val time = (item.subject as? PreviewSubject.Stop)?.let { durationWords(it.timeS) }
+    // The time is by road, so it says so and stands apart from the straight-line distance.
+    val time = (item.subject as? PreviewSubject.Stop)?.let { stringResource(R.string.place_preview_drive, durationWords(it.timeS)) }
     val city = (item.subject as? PreviewSubject.Named)?.city
     val area = item.near?.let { near ->
         val place = near.country?.let { stringResource(R.string.place_area_city_country, near.city, it) } ?: near.city
@@ -105,7 +106,7 @@ private fun PopupCard(
         if (near.distanceM < NearCityM) stringResource(R.string.place_area_near, place)
         else stringResource(R.string.place_area_far, distanceWords(near.distanceM), place)
     }
-    val below = listOfNotNull(city, straight, time).reduceOrNull { all, next -> stringResource(R.string.nav_summary, all, next) }
+    val below = listOfNotNull(city, time, straight).reduceOrNull { all, next -> stringResource(R.string.nav_summary, all, next) }
     Surface(shape = OverlayShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 8.dp, modifier = Modifier.widthIn(max = 320.dp)) {
         Column(Modifier.padding(start = 16.dp, top = 8.dp, end = 4.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.Top) {

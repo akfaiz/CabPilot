@@ -31,6 +31,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -158,7 +161,14 @@ fun TelemetryBar(
     route: RouteOnMap?,
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Whether the PC can be asked to forget a chosen point. */
+    canClear: Boolean = true,
 ) {
+    // Old progress stays, dimmed: without it the arrival would jump back to the whole planned route.
+    var lastLive by remember { mutableStateOf<RouteOnMap?>(null) }
+    if (fresh || route == null) lastLive = route
+    val arrival = if (fresh) route else lastLive ?: route
+    val clear = onClear.takeIf { canClear }
     val visibility by animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "telemetryFresh")
     Surface(shape = OverlayShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 8.dp, modifier = modifier.fillMaxWidth()) {
         BoxWithConstraints(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -176,7 +186,7 @@ fun TelemetryBar(
                     }
                     if (route != null) {
                         Divider()
-                        Arrival(route, onClear, Modifier.width(ArrivalWidth).alignByBaseline())
+                        Arrival(arrival!!, clear, Modifier.width(ArrivalWidth).alignByBaseline().alpha(visibility))
                     }
                 }
             } else if (maxWidth >= maxOf(MidBar, gaugesWidth)) {
@@ -192,7 +202,7 @@ fun TelemetryBar(
                     }
                     if (route != null) {
                         HorizontalDivider()
-                        Arrival(route, onClear, Modifier.fillMaxWidth())
+                        Arrival(arrival!!, clear, Modifier.fillMaxWidth().alpha(visibility))
                     }
                 }
             } else {
@@ -213,7 +223,7 @@ fun TelemetryBar(
                     }
                     if (route != null) {
                         HorizontalDivider()
-                        Arrival(route, onClear, Modifier.fillMaxWidth())
+                        Arrival(arrival!!, clear, Modifier.fillMaxWidth().alpha(visibility))
                     }
                 }
             }
@@ -345,7 +355,7 @@ private fun Gauge(value: String, label: String, modifier: Modifier, alert: Boole
  * stand, said so. There, it says only that and where. A point the player chose can be cleared.
  */
 @Composable
-private fun Arrival(route: RouteOnMap, onClear: () -> Unit, modifier: Modifier) {
+private fun Arrival(route: RouteOnMap, onClear: (() -> Unit)?, modifier: Modifier) {
     val progress = route.progress
     val distance = progress?.remainingDistanceM ?: route.lengthM
     val time = progress?.remainingTimeS ?: route.timeS
@@ -388,7 +398,7 @@ private fun Arrival(route: RouteOnMap, onClear: () -> Unit, modifier: Modifier) 
             }
             Text(summary, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        if (route.source == DestinationSource.USER) {
+        if (route.source == DestinationSource.USER && onClear != null) {
             Box(Modifier.width(8.dp))
             val words = stringResource(R.string.nav_clear_description)
             OverlayButton(words, onClear, elevated = false) { tint -> CloseGlyph(tint) }

@@ -20,6 +20,8 @@ data class LiveConnection(
     val freshness: Freshness = Freshness.OFFLINE,
     /** The CabPilot route the PC works out; null until the stream has sent it. */
     val route: RouteUpdate? = null,
+    /** The last attempt was turned away because the PC already serves as many devices as it takes. */
+    val pcBusy: Boolean = false,
 ) {
     /** Connected to the PC and the latest data is current: the only state in which a truck may be drawn. */
     val isFresh: Boolean get() = link == LinkState.CONNECTED && freshness == Freshness.LIVE
@@ -159,6 +161,7 @@ class ConnectionManager(
         var sawUnauthorized = false
         for (address in selector.candidates()) {
             val client = lan.create(ServerEndpoint(address.host, address.port, paired.pin))
+            _state.update { it.copy(pcBusy = false) }
             try {
                 client.stream(paired.token).collect { event ->
                     when (event) {
@@ -189,6 +192,7 @@ class ConnectionManager(
                 // Another machine answers here. Try the other addresses before giving up.
             } catch (error: LanException.Api) {
                 if (error.isUnauthorized) sawUnauthorized = true else sawUnreachable = true
+                if (error.code == ErrorCode.TOO_MANY_CONNECTIONS) _state.update { it.copy(pcBusy = true) }
             } catch (_: LanException) {
                 sawUnreachable = true
             }

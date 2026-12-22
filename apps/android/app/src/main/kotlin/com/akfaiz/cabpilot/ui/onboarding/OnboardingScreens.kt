@@ -150,12 +150,15 @@ private fun TopRow(onSettings: () -> Unit) {
 
 /** The pairing no longer works: the PC removed this device, or its identity changed. Only pairing again helps. */
 @Composable
-fun RepairScreen(pcName: String, reason: String, onPairAgain: () -> Unit) {
+fun RepairScreen(pcName: String, reason: String, onPairAgain: () -> Unit, onOpenMaps: (() -> Unit)?) {
     Page {
         Column(Modifier.widthIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(pcName, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
             Text(reason, style = MaterialTheme.typography.bodyLarge, color = StatusColors.problem)
             Button(onClick = onPairAgain, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text(stringResource(R.string.repair_pair_again)) }
+            if (onOpenMaps != null) {
+                OutlinedButton(onClick = onOpenMaps, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text(stringResource(R.string.repair_open_maps)) }
+            }
         }
     }
 }

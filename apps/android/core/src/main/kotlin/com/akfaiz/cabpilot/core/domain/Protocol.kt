@@ -92,6 +92,7 @@ object ErrorCode {
     const val PAIRING_UNAVAILABLE = "pairing_unavailable"
     const val BAD_REQUEST = "bad_request"
     const val TOO_MANY_CONNECTIONS = "too_many_connections"
+    const val TOO_MANY_DOWNLOADS = "too_many_downloads"
     const val NOT_FOUND = "not_found"
     const val INTERNAL = "internal_error"
 }

@@ -37,6 +37,7 @@ import com.akfaiz.cabpilot.core.domain.Credential
 import com.akfaiz.cabpilot.core.domain.GameStatusReport
 import com.akfaiz.cabpilot.core.domain.LanApi
 import com.akfaiz.cabpilot.core.domain.LanException
+import com.akfaiz.cabpilot.core.domain.NotEnoughSpaceException
 import com.akfaiz.cabpilot.core.domain.MapList
 import com.akfaiz.cabpilot.core.domain.PairRequest
 import com.akfaiz.cabpilot.core.domain.ProtocolException
@@ -211,7 +212,7 @@ class LanClient(
                         }
                         val remaining = packageSize - start
                         if (it.body.contentLength() != remaining) throw LanException.Protocol("Unexpected map length")
-                        if (directory.usableSpace < remaining) throw IOException("Not enough space for this map")
+                        if (directory.usableSpace < remaining) throw NotEnoughSpaceException("Not enough space for this map")
                         progress(start, packageSize)
                         java.io.FileOutputStream(files.partialFile, start > 0).buffered().use { output ->
                             it.body.byteStream().use { input ->

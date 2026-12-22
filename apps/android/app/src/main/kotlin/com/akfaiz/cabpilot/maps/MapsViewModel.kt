@@ -3,6 +3,8 @@ package com.akfaiz.cabpilot.maps
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.akfaiz.cabpilot.core.domain.AvailableMap
+import com.akfaiz.cabpilot.core.domain.ErrorCode
+import com.akfaiz.cabpilot.core.domain.NotEnoughSpaceException
 import com.akfaiz.cabpilot.core.domain.ConnectionManager
 import com.akfaiz.cabpilot.core.domain.LanApi
 import com.akfaiz.cabpilot.core.domain.LanApiFactory
@@ -59,7 +61,7 @@ private data class FollowInputs(
 
 /**
  * The map library and the map on screen. "Saved" maps are the ones already downloaded; "available" maps are
- * what the PC offers (vector, schema 2, only). Downloads are explicit and leaving cancels a transfer. The
+ * what the PC offers (vector, schema 3, only). Downloads are explicit and leaving cancels a transfer. The
  * library keeps one package per source, at most four maps, and removes damaged or abandoned files when it
  * is first used (`MapLibrary`).
  */
@@ -242,7 +244,11 @@ class MapsViewModel(
         is LanException.Unreachable -> uiText(R.string.error_unreachable)
         is LanException.PinMismatch -> uiText(R.string.error_pin_mismatch)
         is LanException.Protocol -> uiText(R.string.error_protocol)
-        is LanException.Api -> uiText(R.string.error_refused, error.status)
+        is LanException.Api -> when (error.code) {
+            ErrorCode.TOO_MANY_DOWNLOADS, ErrorCode.TOO_MANY_CONNECTIONS -> uiText(R.string.error_too_many_connections)
+            else -> uiText(R.string.error_refused, error.status)
+        }
+        is NotEnoughSpaceException -> uiText(R.string.maps_no_space)
         else -> uiText(fallback)
     }
 }

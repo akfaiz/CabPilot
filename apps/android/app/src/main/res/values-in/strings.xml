@@ -221,4 +221,8 @@
     <string name="settings_forget_confirm">Lupakan</string>
     <string name="settings_about">Tentang</string>
     <string name="settings_version">CabPilot %1$s</string>
+    <string name="repair_open_maps">Buka peta tersimpan</string>
+    <string name="maps_no_space">Ruang di perangkat ini tidak cukup untuk peta.</string>
+    <string name="status_pc_busy">PC sibuk dengan perangkat lain. Mencoba lagi…</string>
+    <string name="place_preview_drive">%1$s berkendara</string>
 </resources>

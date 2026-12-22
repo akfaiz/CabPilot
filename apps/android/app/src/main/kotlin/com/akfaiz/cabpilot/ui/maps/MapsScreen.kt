@@ -69,9 +69,11 @@ fun MapsScreen(
     onCloseMap: () -> Unit,
     onBack: (() -> Unit)?,
     onSettings: (() -> Unit)?,
+    /** Set when the pairing no longer works: the PC is not asked, and this leads to pairing anew. */
+    onPairAgain: (() -> Unit)?,
 ) {
     // Ask the PC when the library is first shown; leaving cancels a transfer that is still running.
-    LaunchedEffect(paired) { onRefresh() }
+    LaunchedEffect(paired) { if (onPairAgain == null) onRefresh() }
     // A PC that could not be reached is asked again once the live link is up.
     val connected = live.link == LinkState.CONNECTED
     LaunchedEffect(connected) { if (connected && state.listFailed) onRefresh() }
@@ -82,7 +84,11 @@ fun MapsScreen(
         Column(Modifier.fillMaxSize().widthIn(max = 640.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ScreenHeader(stringResource(R.string.maps_title), onBack) {
                 if (state.opened != null) TextButton(onClick = onCloseMap) { Text(stringResource(R.string.maps_close_map)) }
-                TextButton(onClick = onRefresh, enabled = state.downloading == null) { Text(stringResource(R.string.maps_refresh)) }
+                if (onPairAgain == null) {
+                    TextButton(onClick = onRefresh, enabled = state.downloading == null) { Text(stringResource(R.string.maps_refresh)) }
+                } else {
+                    TextButton(onClick = onPairAgain) { Text(stringResource(R.string.repair_pair_again)) }
+                }
                 // Leaving the library stops a transfer, so Settings waits until it is done or cancelled.
                 if (onSettings != null) {
                     TextButton(onClick = onSettings, enabled = state.downloading == null) { Text(stringResource(R.string.settings_title)) }
@@ -130,30 +136,32 @@ fun MapsScreen(
                                 }
                             }
                         }
-                        Heading(R.string.maps_available_heading)
-                        val available = state.available
-                        // A map already saved here is not offered again: it is listed above, with Open.
-                        val toDownload = available?.filter { offered -> state.saved.none { it.manifest.sha256 == offered.sha256 } }
-                        when {
-                            available == null && state.listFailed -> Note(stringResource(R.string.maps_pc_unreachable))
-                            available == null && state.problem == null -> Note(stringResource(R.string.maps_loading))
-                            available == null -> Unit
-                            available.isEmpty() -> Note(stringResource(R.string.maps_none_published))
-                            toDownload.isNullOrEmpty() -> Note(stringResource(R.string.maps_all_saved))
-                            else -> toDownload.forEach { item ->
-                                MapCard(
-                                    title = stringResource(
-                                        R.string.map_title_line,
-                                        (item.game ?: stringResource(R.string.map_default_name)).uppercase(),
-                                        item.module ?: stringResource(R.string.map_unknown_region),
-                                    ),
-                                    sizeBytes = item.packageSize,
-                                    profile = item.profile,
-                                    sourceMapId = item.sourceMapId,
-                                    live = live,
-                                ) {
-                                    Button(onClick = { onDownload(item) }, enabled = state.opening == null) {
-                                        Text(stringResource(R.string.maps_download))
+                        if (onPairAgain == null) {
+                            Heading(R.string.maps_available_heading)
+                            val available = state.available
+                            // A map already saved here is not offered again: it is listed above, with Open.
+                            val toDownload = available?.filter { offered -> state.saved.none { it.manifest.sha256 == offered.sha256 } }
+                            when {
+                                available == null && state.listFailed -> Note(stringResource(R.string.maps_pc_unreachable))
+                                available == null && state.problem == null -> Note(stringResource(R.string.maps_loading))
+                                available == null -> Unit
+                                available.isEmpty() -> Note(stringResource(R.string.maps_none_published))
+                                toDownload.isNullOrEmpty() -> Note(stringResource(R.string.maps_all_saved))
+                                else -> toDownload.forEach { item ->
+                                    MapCard(
+                                        title = stringResource(
+                                            R.string.map_title_line,
+                                            (item.game ?: stringResource(R.string.map_default_name)).uppercase(),
+                                            item.module ?: stringResource(R.string.map_unknown_region),
+                                        ),
+                                        sizeBytes = item.packageSize,
+                                        profile = item.profile,
+                                        sourceMapId = item.sourceMapId,
+                                        live = live,
+                                    ) {
+                                        Button(onClick = { onDownload(item) }, enabled = state.opening == null) {
+                                            Text(stringResource(R.string.maps_download))
+                                        }
                                     }
                                 }
                             }

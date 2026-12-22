@@ -19,6 +19,7 @@ import com.akfaiz.cabpilot.core.domain.AvailableMap
 import com.akfaiz.cabpilot.core.domain.ConnectionManager
 import com.akfaiz.cabpilot.core.domain.Credential
 import com.akfaiz.cabpilot.core.domain.DiscoveredServer
+import com.akfaiz.cabpilot.core.domain.ErrorCode
 import com.akfaiz.cabpilot.core.domain.Freshness
 import com.akfaiz.cabpilot.core.domain.GameKind
 import com.akfaiz.cabpilot.core.domain.GameStatus
@@ -103,6 +104,15 @@ class ConnectionManagerTest {
     private fun route(revision: Long) = RouteUpdate(revision, RouteStatus.IDLE)
 
     private val unreachable = LanException.Unreachable(RuntimeException("no route to host"))
+
+    @Test
+    fun a_pc_that_serves_too_many_devices_is_said_to_be_busy() = runTest {
+        val h = harness { flow { throw LanException.Api(503, ErrorCode.TOO_MANY_CONNECTIONS) } }
+        h.start(this)
+        runCurrent()
+        assertEquals(LinkState.WAITING_TO_RETRY, h.manager.state.value.link)
+        assertTrue(h.manager.state.value.pcBusy)
+    }
 
     @Test
     fun a_hello_connects_and_a_snapshot_is_live_until_it_is_a_second_old() = runTest {
