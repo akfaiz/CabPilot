@@ -223,6 +223,54 @@ impl Router {
             .collect()
     }
 
+    /// The route from `from` to a destination point. The roads nearest to it (within `radius_m`, and `slack_m` of the
+    /// nearest) are tried first. The road nearest to a place can be a piece that nothing connects to, or the place
+    /// can be far from any road: then the route goes to the nearest road within `reach_m` that can be driven to.
+    pub fn route_near(
+        &self,
+        from: Snap,
+        target: [f32; 2],
+        radius_m: f32,
+        reach_m: f32,
+        slack_m: f32,
+    ) -> Option<Route> {
+        if let Some(route) = self.route(from, &self.snap_all(target, radius_m, slack_m)) {
+            return Some(route);
+        }
+        let reached = self.reachable(self.graph.edge(from.edge).to);
+        let mut open = self
+            .candidates(target, reach_m)
+            .into_iter()
+            .map(|(snap, _)| snap)
+            .filter(|snap| {
+                reached[self.graph.edge(snap.edge).from as usize]
+                    || (snap.edge == from.edge && snap.offset_m >= from.offset_m)
+            })
+            .peekable();
+        let nearest = open.peek()?.distance_m;
+        let to: Vec<Snap> = open
+            .take_while(|snap| snap.distance_m <= nearest + slack_m)
+            .collect();
+        self.route(from, &to)
+    }
+
+    /// Which vertices can be driven to from `start`.
+    fn reachable(&self, start: u32) -> Vec<bool> {
+        let mut seen = vec![false; self.graph.vertex_count()];
+        seen[start as usize] = true;
+        let mut open = vec![start];
+        while let Some(vertex) = open.pop() {
+            for e in self.graph.edges_from(vertex) {
+                let to = self.graph.edge(e).to;
+                if !seen[to as usize] {
+                    seen[to as usize] = true;
+                    open.push(to);
+                }
+            }
+        }
+        seen
+    }
+
     /// The cheapest route from `from` to any of `to`. `None` when there is no
     /// way (the graph has no connection, or `to` is empty).
     pub fn route(&self, from: Snap, to: &[Snap]) -> Option<Route> {

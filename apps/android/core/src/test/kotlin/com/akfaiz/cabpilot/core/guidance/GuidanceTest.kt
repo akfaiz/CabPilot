@@ -200,6 +200,35 @@ class GuidanceTest {
     }
 
     @Test
+    fun a_left_and_a_right_a_few_meters_apart_stay_two_turns() {
+        // East, left to the north, 15 m on, right to the east again: together the direction does not change.
+        val jog = listOf(
+            -900.0 to 0.0, -10.0 to 0.0, -3.0 to -3.0, 0.0 to -10.0,
+            0.0 to -25.0, 3.0 to -32.0, 10.0 to -35.0, 600.0 to -35.0,
+        )
+        assertEquals(
+            listOf(Turn.LEFT, Turn.RIGHT, null),
+            maneuvers(update(jog, stretches = listOf(junction(1, 3), junction(4, 6)))).map { it.turn },
+        )
+        // The same with no road between the two.
+        val tight = listOf(-900.0 to 0.0, -10.0 to 0.0, -3.0 to -3.0, 0.0 to -10.0, 3.0 to -17.0, 10.0 to -20.0, 600.0 to -20.0)
+        assertEquals(
+            listOf(Turn.LEFT, Turn.RIGHT, null),
+            maneuvers(update(tight, stretches = listOf(junction(1, 3), junction(3, 5)))).map { it.turn },
+        )
+    }
+
+    @Test
+    fun junctions_that_reach_far_together_are_not_one() {
+        // East, right to the south, 28 m on, right again to the west: 80 m from the first junction to the last.
+        val points = listOf(-900.0 to 0.0, -12.0 to 0.0, 0.0 to 12.0, 0.0 to 40.0, 0.0 to 58.0, -12.0 to 70.0, -600.0 to 70.0)
+        assertEquals(
+            listOf(Turn.RIGHT, Turn.RIGHT, null),
+            maneuvers(update(points, stretches = listOf(junction(1, 2), junction(3, 5)))).map { it.turn },
+        )
+    }
+
+    @Test
     fun a_roundabout_is_one_maneuver_with_its_exit_and_the_voice_names_the_exit() {
         val line = listOf(-900.0 to 0.0, -20.0 to 0.0, 20.0 to 0.0, 600.0 to 0.0)
         val route = update(line, stretches = listOf(RouteStretch(StretchKind.ROUNDABOUT, 1, 2, exit = 2)))

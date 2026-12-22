@@ -174,6 +174,32 @@ fn no_route_between_islands() {
 }
 
 #[test]
+fn a_destination_beside_a_road_nothing_connects_to_is_reached_on_the_nearest_road_that_does() {
+    let mut b = GraphBuilder::new();
+    let points = [[0.0, 0.0], [1000.0, 0.0], [1000.0, 400.0], [1000.0, 460.0]];
+    let v: Vec<u32> = points.iter().map(|p| b.add_vertex(*p)).collect();
+    two_way(&mut b, v[0], v[1], points[0], points[1]);
+    // A piece of road on its own, far north of the first one.
+    two_way(&mut b, v[2], v[3], points[2], points[3]);
+    let router = Router::new(b.finish("test-map"));
+    let from = at(&router, [100.0, 0.0]);
+
+    // Right beside the piece, and then far from every road.
+    for target in [[1005.0, 420.0], [700.0, 300.0]] {
+        let route = router.route_near(from, target, 150.0, 1500.0, 3.0).unwrap();
+        let end = *route.points.last().unwrap();
+        assert!(end[1].abs() < 0.1, "{end:?}");
+        assert!((end[0] - target[0].min(1000.0)).abs() < 0.1, "{end:?}");
+    }
+    // No road that can be driven to is near enough.
+    assert!(
+        router
+            .route_near(from, [1005.0, 420.0], 150.0, 200.0, 3.0)
+            .is_none()
+    );
+}
+
+#[test]
 fn a_penalty_steers_the_route_around_a_road_it_would_rather_avoid() {
     // Two ways from 0 to 3: a short one with a penalty and a longer one without.
     let mut b = GraphBuilder::new();
@@ -498,6 +524,12 @@ fn round(r: f32, deg: f32) -> [f32; 2] {
 /// 270 degrees a way off, and 45 degrees on from each a way on. The vertices are the ring's (0 to 7), then per arm
 /// the end of the way off and the start of the way on.
 fn ring_of_pieces(two_way: bool) -> GraphBuilder {
+    ring_scaled(two_way, 1.0)
+}
+
+/// [`ring_of_pieces`] with every distance `scale` times as long.
+fn ring_scaled(two_way: bool, scale: f32) -> GraphBuilder {
+    let round = |r: f32, deg: f32| round(r * scale, deg);
     let mut b = GraphBuilder::new();
     let ring: Vec<u32> = (0..8)
         .map(|i| b.add_vertex(round(20.0, i as f32 * 45.0)))
@@ -589,6 +621,13 @@ fn a_roundabout_built_of_several_pieces_is_one_stretch_with_its_exit() {
             "{stretch:?}"
         );
     }
+}
+
+#[test]
+fn a_large_roundabout_of_pieces_is_found_but_not_a_ring_road() {
+    // 628 m round, then 1.3 km round.
+    assert_eq!(ring_scaled(false, 5.0).mark_rings(), 1);
+    assert_eq!(ring_scaled(false, 10.0).mark_rings(), 0);
 }
 
 #[test]
@@ -817,6 +856,40 @@ fn an_exit_taken_names_its_side_and_one_passed_says_nothing() {
     assert_eq!(split(EdgeKind::Road, &EXIT, false), []);
     let left = EXIT.map(|[x, z]| [-x, z]);
     assert_eq!(split(EdgeKind::Road, &left, true), [Side::Left]);
+}
+
+#[test]
+fn a_ramp_that_keeps_curving_is_still_an_exit() {
+    // 43 degrees off the road 120 m on: more than another road may be.
+    let ramp = [
+        [20.0, -245.0],
+        [65.0, -280.0],
+        [130.0, -295.0],
+        [250.0, -300.0],
+    ];
+    assert_eq!(split(EdgeKind::Road, &ramp, true), [Side::Right]);
+}
+
+#[test]
+fn where_a_road_parts_both_ways_the_side_is_named_even_when_it_bends_less() {
+    let mut b = GraphBuilder::new();
+    let (start, at) = ([0.0, 0.0], [0.0, -200.0]);
+    // 14 degrees to the right, 19 to the left.
+    let (right, left) = ([97.0, -588.0], [-130.0, -578.0]);
+    let v: Vec<u32> = [start, at, right, left]
+        .iter()
+        .map(|&p| b.add_vertex(p))
+        .collect();
+    assert!(b.add_edge(v[0], v[1], vec![start, at], SPEED, 1.0));
+    assert!(b.add_edge(v[1], v[2], vec![at, right], SPEED, 1.0));
+    assert!(b.add_edge(v[1], v[3], vec![at, left], SPEED, 1.0));
+    let router = Router::new(b.finish("test-map"));
+    for (tip, side) in [(right, Side::Right), (left, Side::Left)] {
+        let to = router.snap_all(tip, 3.0, 0.5);
+        let route = router.route(at_start(&router), &to).expect("a route");
+        let sides: Vec<Side> = route.forks.iter().map(|f| f.side).collect();
+        assert_eq!(sides, [side]);
+    }
 }
 
 #[test]

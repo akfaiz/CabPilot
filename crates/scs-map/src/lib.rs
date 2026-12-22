@@ -18,6 +18,7 @@ mod prefab;
 mod prefab_def;
 mod reader;
 mod road_look;
+mod roundabout;
 mod sector;
 mod sii;
 mod speed_limits;

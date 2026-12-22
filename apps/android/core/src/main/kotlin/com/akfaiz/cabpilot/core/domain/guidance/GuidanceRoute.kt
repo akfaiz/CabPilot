@@ -200,12 +200,23 @@ object GuidanceRoute {
     /** The road is looked at over this many meters before a junction and after it. */
     private const val APPROACH_M = 30.0
 
+    /** Junctions merged into one reach no farther than this: a chain of them is not one crossing. */
+    private const val MERGE_SPAN_M = 60.0
+
+    /** A road shorter than this between two junctions that turn opposite ways says nothing of its direction. */
+    private const val MIN_APPROACH_M = 5.0
+
+    /** A junction's own direction is taken over this much of its ends. */
+    private const val TANGENT_M = 3.0
+
     /** No maneuver is announced this close to the start or to the end of a route that says where its junctions are. */
     private const val GRAPH_FROM_ENDS_M = 20.0
 
     /**
      * The turns of a route whose junctions the PC named: the road's direction is compared before and after each
-     * one, so a bend in the open road is never a turn, and a turn is announced where the junction begins. A
+     * one, so a bend in the open road is never a turn, and a turn is announced where the junction begins. Junctions
+     * close together are one, up to [MERGE_SPAN_M] in all and unless they turn opposite ways: a left and then a
+     * right would cancel out. A
      * roundabout is one maneuver with its exit, a turn round at the end of a road another, and so is boarding a
      * ferry or train line.
      */
@@ -213,7 +224,14 @@ object GuidanceRoute {
         val total = shell.totalM
         val points = shell.pointCount
         // Each stretch as (kind, exit, start meters, end meters); a stretch whose indices do not fit is dropped.
-        class Span(val kind: StretchKind, val exit: Int, val from: Double, var to: Double)
+        class Span(val kind: StretchKind, val exit: Int, val from: Double, var to: Double) {
+            /** The last junction merged in began here. */
+            var lastFrom = from
+
+            /** Junctions next to it that turn the opposite way: the road beyond them is not this one's. */
+            var floor = 0.0
+            var ceiling = total
+        }
         val spans = ArrayList<Span>()
         for (s in stretches) {
             if (s.firstPoint !in 0 until points || s.lastPoint !in s.firstPoint until points) continue
@@ -222,10 +240,20 @@ object GuidanceRoute {
             val last = spans.lastOrNull()
             // Junctions this close are one crossing, and lines this close one passage.
             val merges = s.kind == StretchKind.JUNCTION || s.kind == StretchKind.LINE
-            if (merges && last != null && last.kind == s.kind && from - last.to <= MERGE_GAP_M) {
+            val near = merges && last != null && last.kind == s.kind && from - last.to <= MERGE_GAP_M &&
+                (s.kind != StretchKind.JUNCTION || to - last.from <= MERGE_SPAN_M)
+            val opposite = near && s.kind == StretchKind.JUNCTION &&
+                opposed(ownTurn(shell, last.lastFrom, last.to), ownTurn(shell, from, to))
+            if (near && !opposite) {
                 last.to = to
+                last.lastFrom = from
             } else {
-                spans.add(Span(s.kind, s.exit, from, to))
+                val span = Span(s.kind, s.exit, from, to)
+                if (opposite) {
+                    span.floor = last.to
+                    last.ceiling = from
+                }
+                spans.add(span)
             }
         }
         val turns = ArrayList<Maneuver>()
@@ -235,8 +263,19 @@ object GuidanceRoute {
                 StretchKind.ROUNDABOUT -> turns.add(Maneuver(span.from, Turn.ROUNDABOUT, span.exit))
                 StretchKind.U_TURN -> turns.add(Maneuver(span.from, Turn.UTURN))
                 StretchKind.JUNCTION -> {
-                    val before = bearing(shell.pointAt(max(0.0, span.from - APPROACH_M)), shell.pointAt(span.from))
-                    val after = bearing(shell.pointAt(span.to), shell.pointAt(min(total, span.to + APPROACH_M)))
+                    val start = max(span.floor, span.from - APPROACH_M)
+                    val end = min(span.ceiling, span.to + APPROACH_M)
+                    // Right after or before an opposite turn there is no road to look at, only the junction's own end.
+                    val before = if (span.floor > 0.0 && span.from - start < MIN_APPROACH_M) {
+                        entryBearing(shell, span.from, span.to)
+                    } else {
+                        bearing(shell.pointAt(max(0.0, start)), shell.pointAt(span.from))
+                    }
+                    val after = if (span.ceiling < total && end - span.to < MIN_APPROACH_M) {
+                        exitBearing(shell, span.from, span.to)
+                    } else {
+                        bearing(shell.pointAt(span.to), shell.pointAt(min(total, end)))
+                    }
                     val degrees = signedDifference(before, after)
                     if (abs(degrees) >= JUNCTION_MIN_DEGREES) turns.add(Maneuver(span.from, Turn.of(degrees)))
                 }
@@ -246,6 +285,19 @@ object GuidanceRoute {
         }
         return turns
     }
+
+    private fun entryBearing(shell: FollowedRoute, from: Double, to: Double): Double =
+        bearing(shell.pointAt(from), shell.pointAt(min(to, from + TANGENT_M)))
+
+    private fun exitBearing(shell: FollowedRoute, from: Double, to: Double): Double =
+        bearing(shell.pointAt(max(from, to - TANGENT_M)), shell.pointAt(to))
+
+    /** How far the direction changes inside one junction. */
+    private fun ownTurn(shell: FollowedRoute, from: Double, to: Double): Double =
+        signedDifference(entryBearing(shell, from, to), exitBearing(shell, from, to))
+
+    private fun opposed(a: Double, b: Double): Boolean =
+        abs(a) >= JUNCTION_MIN_DEGREES && abs(b) >= JUNCTION_MIN_DEGREES && (a > 0) != (b > 0)
 
     /**
      * [turns] with the splits the PC named added, in order. A split beside a turn says nothing the turn does not.

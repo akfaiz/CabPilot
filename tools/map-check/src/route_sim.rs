@@ -142,9 +142,19 @@ fn bearing(a: [f32; 2], b: [f32; 2]) -> f32 {
     (f32::atan2(b[0] - a[0], -(b[1] - a[1])).to_degrees() + 360.0) % 360.0
 }
 
+/// A stretch with its neighbours merged in, as the app keeps it.
+struct Span {
+    kind: EdgeKind,
+    from: f32,
+    to: f32,
+    last_from: f32,
+    floor: f32,
+    ceiling: f32,
+}
+
 /// How many maneuvers the app would announce on a route: the rule of
 /// `GuidanceRoute.atStretches` in the Android core (junctions within 30 m are
-/// one; one counts when the road turns 30 degrees or more between 30 m before
+/// one, up to 60 m in all and unless they turn opposite ways; one counts when the road turns 30 degrees or more between 30 m before
 /// it and 30 m after it; every roundabout and turn round counts, and every
 /// ferry or train passage, lines within 30 m being one). A check of the rule on
 /// real roads, not the app's code.
@@ -153,6 +163,9 @@ pub fn maneuvers(points: &[[f32; 2]], stretches: &[Stretch]) -> usize {
     const APPROACH_M: f32 = 30.0;
     const MIN_DEGREES: f32 = 30.0;
     const FROM_ENDS_M: f32 = 20.0;
+    const MIN_APPROACH_M: f32 = 5.0;
+    const TANGENT_M: f32 = 3.0;
+    const MERGE_SPAN_M: f32 = 60.0;
     if points.len() < 2 {
         return 0;
     }
@@ -161,22 +174,55 @@ pub fn maneuvers(points: &[[f32; 2]], stretches: &[Stretch]) -> usize {
         along.push(along.last().copied().unwrap_or(0.0) + dist(w[0], w[1]));
     }
     let total = along[along.len() - 1];
-    // (kind, from, to), with neighbouring junctions merged, and neighbouring lines.
-    let mut spans: Vec<(EdgeKind, f32, f32)> = Vec::new();
+    let entry = |from: f32, to: f32| {
+        bearing(
+            point_at(points, &along, from),
+            point_at(points, &along, to.min(from + TANGENT_M)),
+        )
+    };
+    let exit = |from: f32, to: f32| {
+        bearing(
+            point_at(points, &along, from.max(to - TANGENT_M)),
+            point_at(points, &along, to),
+        )
+    };
+    let change = |before: f32, after: f32| (after - before + 540.0) % 360.0 - 180.0;
+    let own = |from: f32, to: f32| change(entry(from, to), exit(from, to));
+    // With neighbouring junctions merged, and neighbouring lines.
+    let mut spans: Vec<Span> = Vec::new();
     for s in stretches {
-        match spans.last_mut() {
-            Some(last)
-                if matches!(s.kind, EdgeKind::Junction | EdgeKind::Line)
-                    && last.0 == s.kind
-                    && s.from_m - last.2 <= MERGE_M =>
-            {
-                last.2 = s.to_m;
+        let mut floor = 0.0;
+        if let Some(last) = spans.last_mut()
+            && matches!(s.kind, EdgeKind::Junction | EdgeKind::Line)
+            && last.kind == s.kind
+            && s.from_m - last.to <= MERGE_M
+            && (s.kind != EdgeKind::Junction || s.to_m - last.from <= MERGE_SPAN_M)
+        {
+            let (a, b) = (own(last.last_from, last.to), own(s.from_m, s.to_m));
+            let opposite = s.kind == EdgeKind::Junction
+                && a.abs() >= MIN_DEGREES
+                && b.abs() >= MIN_DEGREES
+                && (a > 0.0) != (b > 0.0);
+            if !opposite {
+                last.last_from = s.from_m;
+                last.to = s.to_m;
+                continue;
             }
-            _ => spans.push((s.kind, s.from_m, s.to_m)),
+            floor = last.to;
+            last.ceiling = s.from_m;
         }
+        spans.push(Span {
+            kind: s.kind,
+            from: s.from_m,
+            to: s.to_m,
+            last_from: s.from_m,
+            floor,
+            ceiling: total,
+        });
     }
     let mut count = 0;
-    for (kind, from, to) in spans {
+    for span in spans {
+        let Span { kind, from, to, .. } = span;
         if from < FROM_ENDS_M || from > total - FROM_ENDS_M {
             continue;
         }
@@ -185,16 +231,25 @@ pub fn maneuvers(points: &[[f32; 2]], stretches: &[Stretch]) -> usize {
             // A route gives a whole ring as one roundabout.
             EdgeKind::Ring => {}
             EdgeKind::Junction => {
-                let before = bearing(
-                    point_at(points, &along, (from - APPROACH_M).max(0.0)),
-                    point_at(points, &along, from),
-                );
-                let after = bearing(
-                    point_at(points, &along, to),
-                    point_at(points, &along, (to + APPROACH_M).min(total)),
-                );
-                let turn = ((after - before + 540.0) % 360.0 - 180.0).abs();
-                if turn >= MIN_DEGREES {
+                let start = span.floor.max(from - APPROACH_M);
+                let end = span.ceiling.min(to + APPROACH_M);
+                let before = if span.floor > 0.0 && from - start < MIN_APPROACH_M {
+                    entry(from, to)
+                } else {
+                    bearing(
+                        point_at(points, &along, start.max(0.0)),
+                        point_at(points, &along, from),
+                    )
+                };
+                let after = if span.ceiling < total && end - to < MIN_APPROACH_M {
+                    exit(from, to)
+                } else {
+                    bearing(
+                        point_at(points, &along, to),
+                        point_at(points, &along, end.min(total)),
+                    )
+                };
+                if change(before, after).abs() >= MIN_DEGREES {
                     count += 1;
                 }
             }

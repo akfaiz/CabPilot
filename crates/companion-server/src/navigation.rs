@@ -248,6 +248,8 @@ const ORIGIN_RADIUS_M: f32 = 40.0;
 const ORIGIN_RADIUS_ANY_M: f32 = 150.0;
 /// Roads this far from a destination.
 const DESTINATION_RADIUS_M: f32 = 150.0;
+/// How far from a destination a road is looked for when those cannot be driven to.
+const DESTINATION_REACH_M: f32 = 1500.0;
 /// How many stops, the nearest in a straight line, the quickest is looked for among.
 const STOPS_TRIED: usize = 12;
 /// How many places a search answers with.
@@ -966,6 +968,5 @@ fn search(
     target: [f32; 2],
 ) -> Option<Route> {
     let from = start_at(router, here, course)?;
-    let to = router.snap_all(target, DESTINATION_RADIUS_M, 3.0);
-    router.route(from, &to)
+    router.route_near(from, target, DESTINATION_RADIUS_M, DESTINATION_REACH_M, 3.0)
 }

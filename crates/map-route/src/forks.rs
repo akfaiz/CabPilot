@@ -16,9 +16,14 @@ const APART_M: f32 = 12.0;
 const BEHIND_M: f32 = 40.0;
 /// A branch at a greater angle than this is a turning, not a split.
 const SPLIT_MAX_DEG: f32 = 35.0;
+/// The route itself may bend more: a ramp that keeps curving is no turn at
+/// its junction, and would otherwise be said by nobody.
+const ROUTE_MAX_DEG: f32 = 50.0;
 /// The route is "the straight way on" when the other branch bends this much more
 /// than it does, and then there is nothing to say.
 const STRAIGHTER_DEG: f32 = 3.0;
+/// A route bending this much is not straight on where the road parts both ways.
+const STRAIGHT_ON_DEG: f32 = 8.0;
 /// Splits closer than this to the last one named are part of it.
 const AGAIN_M: f32 = 100.0;
 
@@ -26,6 +31,10 @@ type Point = [f32; 2];
 
 fn sub(a: Point, b: Point) -> Point {
     [a[0] - b[0], a[1] - b[1]]
+}
+
+fn dot(a: Point, b: Point) -> f32 {
+    a[0] * b[0] + a[1] * b[1]
 }
 
 fn length(a: Point) -> f32 {
@@ -179,7 +188,7 @@ impl Router {
             let ahead = sub(here, route.at(at - BEHIND_M));
             let on = route.at(at + AHEAD_M);
             let bend = angle(ahead, sub(on, here));
-            if length(ahead) < 1.0 || bend > SPLIT_MAX_DEG {
+            if length(ahead) < 1.0 || bend > ROUTE_MAX_DEG {
                 continue;
             }
             // The route's own way on, for as far as a branch is followed.
@@ -208,15 +217,19 @@ impl Router {
                 }
                 let there = branch.at(AHEAD_M);
                 let other_bend = angle(ahead, sub(there, here));
+                // A road that parts in two, each to its own side: the route
+                // has to be named even when it bends a little less.
+                let parts = bend >= STRAIGHT_ON_DEG
+                    && dot(right, sub(on, here)) * dot(right, sub(there, here)) < 0.0;
                 if other_bend > SPLIT_MAX_DEG
-                    || bend + STRAIGHTER_DEG < other_bend
+                    || (!parts && bend + STRAIGHTER_DEG < other_bend)
                     // Sideways: a branch that is merely longer is not apart.
                     || route.distance(there, at, at + 2.0 * AHEAD_M) < APART_M
                 {
                     continue;
                 }
                 let side = sub(on, there);
-                if side[0] * right[0] + side[1] * right[1] > 0.0 {
+                if dot(right, side) > 0.0 {
                     to_right = true;
                 } else {
                     to_left = true;

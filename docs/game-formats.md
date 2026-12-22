@@ -526,7 +526,7 @@ The game's real lanes are the navigation curves; a curve in a prefab is drawn as
 
 Some meaning lives in the descriptor's path, not in its fields:
 
-- Roundabouts sit among the crossroads folders, so the file name is read: a name part (split on `_`, `.ppd` removed) equal to `round` or `rbt`, or starting with `roundabout`. `underground` or `surround` do not match.
+- Roundabouts sit among the crossroads folders, so the file name is read: a name part (split on `_`, `.ppd` removed) equal to `round` or `rbt`, or starting with `roundabout`. `underground` or `surround` do not match. The name alone is not enough (forks carry `round` too, and some whole roundabouts lack it): the route graph also looks at the lanes (see [navigation.md](navigation.md)).
 - Truck dealers: `.../truck_dealer/truck_dealer_<brand>.ppd` or `.../truck_dealer/<brand>/...`.
 - Road works: a path containing `/roadwork/`. Level crossings: `rail<digit>_x_road` preceded by `_` or `/`.
 

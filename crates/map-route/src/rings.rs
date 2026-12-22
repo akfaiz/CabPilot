@@ -12,7 +12,7 @@ use std::f32::consts::TAU;
 use crate::graph::{EdgeKind, GraphBuilder};
 
 /// Longest and shortest way round, meters.
-const MAX_AROUND_M: f32 = 400.0;
+const MAX_AROUND_M: f32 = 800.0;
 const MIN_AROUND_M: f32 = 30.0;
 /// How much a single step may turn against the way round: lanes swerve a
 /// little where they enter and leave.

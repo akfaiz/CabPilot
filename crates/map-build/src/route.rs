@@ -13,7 +13,7 @@
 //! where a road ends in nothing can traffic turn round, at a cost of 25 s.
 
 use std::cmp::Reverse;
-use std::collections::{BinaryHeap, HashMap};
+use std::collections::{BTreeMap, BinaryHeap, HashMap};
 
 use map_route::{EdgeKind, GraphBuilder, RouteGraph, StopKind};
 use scs_map::{Node, NodeLanes, Placement, PrefabDescriptor, road_curve};
@@ -129,6 +129,24 @@ fn pier_end(
                 })
                 .map(|i| nodes[i])
         })
+}
+
+/// Nodes this much farther than the nearest are as near as it is.
+const SAME_DISTANCE_M: f64 = 0.01;
+
+/// Every node nearest to `at`, within [`TERMINAL_SNAP_M`], in the order given. Items often
+/// end in nodes of their own at one spot, and only some of those lead on: taking one of
+/// them would cut a terminal off, or not, by chance.
+fn nearest_nodes(at: [f64; 2], nodes: impl Iterator<Item = (u64, [f64; 2])>) -> Vec<u64> {
+    let near: Vec<(u64, f64)> = nodes
+        .map(|(uid, p)| (uid, (p[0] - at[0]).hypot(p[1] - at[1])))
+        .filter(|&(_, d)| d <= TERMINAL_SNAP_M)
+        .collect();
+    let nearest = near.iter().map(|&(_, d)| d).fold(f64::INFINITY, f64::min);
+    near.into_iter()
+        .filter(|&(_, d)| d <= nearest + SAME_DISTANCE_M)
+        .map(|(uid, _)| uid)
+        .collect()
 }
 
 /// The line of a ferry or train between two terminals, the way the game draws it: a smooth
@@ -411,13 +429,15 @@ pub fn build(
     let mut stats = RouteStats::default();
     let countries = CountryMap::new(library, sectors);
     let mut pending: Vec<Pending> = Vec::new();
-    let mut at_node: HashMap<u64, Vec<u32>> = HashMap::new();
+    // Ordered: vertices are numbered by it, and the same map must give the same graph.
+    let mut at_node: BTreeMap<u64, Vec<u32>> = BTreeMap::new();
     // Prefabs that are drawn as a road between two nodes but have no lanes: the ends of a
     // ferry's pier. (Their nodes join the network where another item meets them.)
     let mut piers: Vec<[u64; 2]> = Vec::new();
     let mut next_item = 0_u32;
     // For the direction check: the lanes a prefab node has, by world node uid.
     let mut prefab_lanes: HashMap<u64, (bool, bool)> = HashMap::new();
+    let mut roundabouts: HashMap<u64, bool> = HashMap::new();
 
     for prefab in &sectors.prefabs {
         if prefab.secret {
@@ -455,10 +475,13 @@ pub fn build(
                 (!lanes.inputs.is_empty(), !lanes.outputs.is_empty()),
             );
         }
-        let roundabout = library
-            .defs
-            .get(&prefab.token)
-            .is_some_and(|d| scs_map::descriptor_is_roundabout(&d.descriptor));
+        // The same answer for every placement of a prefab; its lanes are searched once.
+        let roundabout = *roundabouts.entry(prefab.token).or_insert_with(|| {
+            library
+                .defs
+                .get(&prefab.token)
+                .is_some_and(|d| descriptor.is_roundabout(&d.descriptor))
+        });
         let turns = prefab_turns(descriptor, &placement, prefab, &uid_of, roundabout);
         stats.roundabouts += usize::from(roundabout && !turns.is_empty());
         stats.roundabout_turns_numbered += turns.iter().filter(|t| t.exit > 0).count();
@@ -704,17 +727,24 @@ pub fn build(
         });
         let on_pier = on_pier.flatten();
         let own = own.or(on_pier);
-        let node = own.or_else(|| {
-            let at = [f64::from(ferry.position[0]), f64::from(ferry.position[2])];
-            at_node
-                .keys()
-                .filter_map(|uid| sectors.nodes.get(uid).map(|n| (*uid, n)))
-                .map(|(uid, n)| (uid, (n.position[0] - at[0]).hypot(n.position[2] - at[1])))
-                .filter(|&(_, d)| d <= TERMINAL_SNAP_M)
-                .min_by(|a, b| a.1.total_cmp(&b.1))
-                .map(|(uid, _)| uid)
-        });
-        let Some(uid) = node else {
+        let nodes = own.map_or_else(
+            || {
+                let at = [f64::from(ferry.position[0]), f64::from(ferry.position[2])];
+                nearest_nodes(
+                    at,
+                    at_node.keys().filter_map(|uid| {
+                        let n = sectors.nodes.get(uid)?;
+                        Some((*uid, [n.position[0], n.position[2]]))
+                    }),
+                )
+            },
+            |uid| vec![uid],
+        );
+        let Some(position) = nodes
+            .first()
+            .and_then(|uid| sectors.nodes.get(uid))
+            .map(|n| point([n.position[0], n.position[2]]))
+        else {
             continue;
         };
         if on_pier.is_some() {
@@ -722,13 +752,6 @@ pub fn build(
         } else if own.is_none() {
             stats.ferry_terminals_snapped += 1;
         }
-        let Some(position) = sectors
-            .nodes
-            .get(&uid)
-            .map(|n| point([n.position[0], n.position[2]]))
-        else {
-            continue;
-        };
         let berth = berth_at;
         let entry = terminals.entry(ferry.port).or_insert_with(|| Terminal {
             arrivals: Vec::new(),
@@ -736,10 +759,12 @@ pub fn build(
             position,
             berth,
         });
-        for &item in &at_node[&uid] {
-            if let Some(&(enter, leave)) = ports.get(&(item, uid)) {
-                entry.arrivals.push(leave);
-                entry.departures.push(enter);
+        for uid in nodes {
+            for &item in &at_node[&uid] {
+                if let Some(&(enter, leave)) = ports.get(&(item, uid)) {
+                    entry.arrivals.push(leave);
+                    entry.departures.push(enter);
+                }
             }
         }
     }
@@ -908,7 +933,7 @@ fn prefab_turns(
 /// where their turns start or end; they are put in order by their angle round
 /// the middle of them, and the way round is the way the turns sweep (so it is
 /// the same in left-hand traffic without being told). A turn that leaves where
-/// it entered (turning round) stays 0.
+/// it entered (turning round) passes every other exit and takes the one after.
 fn number_exits(turns: &mut [Turn]) {
     let mut at: HashMap<u64, [f32; 2]> = HashMap::new();
     for t in turns.iter() {
@@ -946,8 +971,13 @@ fn number_exits(turns: &mut [Turn]) {
     exits.dedup();
     // How far round from `from` to `to`, in the direction of traffic, in (0, tau).
     let ahead = |from: u64, to: u64| (way * (angle(at[&to]) - angle(at[&from]))).rem_euclid(tau);
-    for t in turns.iter_mut().filter(|t| t.enter != t.leave) {
-        let target = ahead(t.enter, t.leave);
+    for t in turns.iter_mut() {
+        // Back where it came in is a whole way round, not none of it.
+        let target = if t.enter == t.leave {
+            std::f32::consts::TAU
+        } else {
+            ahead(t.enter, t.leave)
+        };
         let before = exits
             .iter()
             .filter(|&&e| e != t.enter && ahead(t.enter, e) < target)
@@ -1024,7 +1054,19 @@ fn chain_shape(
 
 #[cfg(test)]
 mod tests {
-    use super::{ferry_curve, pier_end};
+    use super::{TERMINAL_SNAP_M, ferry_curve, nearest_nodes, pier_end};
+
+    #[test]
+    fn a_terminal_joins_every_node_that_is_nearest_to_it() {
+        let nodes = [
+            (1, [20.0, 0.0]),
+            (2, [10.0, 0.0]),
+            (3, [10.0, 0.0]),
+            (4, [TERMINAL_SNAP_M + 1.0, 0.0]),
+        ];
+        assert_eq!(nearest_nodes([0.0, 0.0], nodes.into_iter()), [2, 3]);
+        assert!(nearest_nodes([0.0, 0.0], nodes[3..].iter().copied()).is_empty());
+    }
 
     #[test]
     fn a_ferry_curve_runs_from_berth_to_berth_through_the_points_between() {
@@ -1129,8 +1171,8 @@ mod roundabout_tests {
             assert_eq!(exit(&turns, 0, next(3)), 3, "way {way}");
             // The same from another entry.
             assert_eq!(exit(&turns, 2, (2 + (way as i32)).rem_euclid(4) as u64), 1);
-            // Turning round at the entry is no exit.
-            assert_eq!(exit(&turns, 1, 1), 0);
+            // Turning round passes the other three and leaves by the fourth.
+            assert_eq!(exit(&turns, 1, 1), 4);
         }
     }
 
