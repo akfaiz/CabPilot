@@ -221,6 +221,15 @@ class RustServerTest {
     }
 
     @Test
+    fun how_far_a_point_is_cannot_be_said_without_route_data() = blocking {
+        val client = LanClient(endpoint)
+        val token = client.pair(link.secret, "Distance tablet").token
+        val unknown = assertFailsWith<LanException.Api> { client.wayTo(token, 1.0, 2.0) }
+        assertEquals(404, unknown.status)
+        assertEquals(ErrorCode.NOT_FOUND, unknown.code)
+    }
+
+    @Test
     fun the_stream_delivers_hello_status_and_a_moving_drive() = blocking(60) {
         val client = LanClient(endpoint)
         val credential = client.pair(link.secret, "Kotlin test tablet")

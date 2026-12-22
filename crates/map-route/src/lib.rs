@@ -25,5 +25,5 @@ pub use graph::{
     polyline_length, simplify, simplify_keeping,
 };
 pub use guide::{Fix, Guide};
-pub use router::{FASTEST_MPS, Fork, Route, Router, Side, Snap, SnapOptions, Stretch};
+pub use router::{FASTEST_MPS, Fork, Reach, Route, Router, Side, Snap, SnapOptions, Stretch};
 pub use search::{Found, Located};

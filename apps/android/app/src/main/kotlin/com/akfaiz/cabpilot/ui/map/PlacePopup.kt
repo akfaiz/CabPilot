@@ -38,8 +38,8 @@ import com.akfaiz.cabpilot.ui.components.OverlayElevation
 import com.akfaiz.cabpilot.ui.components.Panel
 import com.akfaiz.cabpilot.ui.components.PreviousGlyph
 import com.akfaiz.cabpilot.ui.components.Text
-import com.akfaiz.cabpilot.ui.components.distanceWords
 import com.akfaiz.cabpilot.ui.components.durationWords
+import com.akfaiz.cabpilot.ui.components.farWords
 import com.akfaiz.cabpilot.ui.theme.Cab
 import com.akfaiz.cabpilot.ui.theme.CabType
 
@@ -49,9 +49,6 @@ private const val SharedRowMaxFontScale = 1.3f
 /** How far the popup stands clear of its pin, and of the edges of the screen. */
 private val PinGap = 20.dp
 private val EdgeGap = 8.dp
-
-/** Within this many meters of a city's center a place is said to be near the city; beyond it the distance is given. */
-private const val NearCityM = 5_000f
 
 /**
  * The popup over the pin of the place being looked at: what it is, how far, a button to lead there, and, when
@@ -113,17 +110,19 @@ private fun PopupCard(
     val previousWords = stringResource(R.string.place_preview_previous)
     val nextWords = stringResource(R.string.place_preview_next)
     val title = titleOf(item)
-    val straight = item.distanceM?.let { stringResource(R.string.nav_straight_distance, distanceWords(it)) }
-    // The time is by road, so it says so and stands apart from the straight-line distance.
-    val time = (item.subject as? PreviewSubject.Stop)?.let { stringResource(R.string.place_preview_drive, durationWords(it.timeS)) }
+    val far = item.way?.let { farWords(it) }
+    // With a ferry on the way not all of the time is spent driving.
+    val time = (item.subject as? PreviewSubject.Stop)?.let {
+        val long = durationWords(it.timeS)
+        if ((item.way?.ferryM ?: 0f) > 0f) long else stringResource(R.string.place_preview_drive, long)
+    }
     val city = (item.subject as? PreviewSubject.Named)?.city
     val area = item.near?.let { near ->
         val place = near.country?.let { stringResource(R.string.place_area_city_country, near.city, it) } ?: near.city
-        // Under a few kilometers the pin is in the city or at its edge; further out, say how far the city is.
-        if (near.distanceM < NearCityM) stringResource(R.string.place_area_near, place)
-        else stringResource(R.string.place_area_far, distanceWords(near.distanceM), place)
+        // How far off the city is could only be told in a straight line, so it is not said.
+        stringResource(R.string.place_area_near, place)
     }
-    val below = listOfNotNull(city, time, straight).reduceOrNull { all, next -> stringResource(R.string.nav_summary, all, next) }
+    val below = listOfNotNull(city, time, far).reduceOrNull { all, next -> stringResource(R.string.nav_summary, all, next) }
     Panel(Modifier.widthIn(max = 364.dp), elevation = OverlayElevation) {
         Column(Modifier.padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.Top) {

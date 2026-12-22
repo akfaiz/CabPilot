@@ -235,6 +235,15 @@ data class RouteProgress(
     val viaDistanceM: Float? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val viaTimeS: Float? = null,
+    /**
+     * How much of [remainingDistanceM] is on ferry and train lines, in meters on the map as that is; null from an older
+     * PC. [crossingDistanceM] is the same lines by the game's own count.
+     */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val ferryDistanceM: Float? = null,
+    /** How much of [viaDistanceM] is on ferry and train lines; null with it. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val viaFerryDistanceM: Float? = null,
 )
 
 @Serializable(with = DestinationSourceSerializer::class)
@@ -361,6 +370,9 @@ data class RouteUpdate(
      */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val vias: List<RouteVia>? = null,
+    /** How much of [lengthM] is on ferry and train lines; null from an older PC. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val ferryLengthM: Float? = null,
 ) {
     val isReady get() = status == RouteStatus.READY && line.size >= 4 && line.size % 2 == 0
 }
@@ -413,6 +425,14 @@ data class SetDestination(
 @Serializable
 data class PlaceSearch(val query: String)
 
+/**
+ * How far a place is from the truck by the route CabPilot would take there, in meters on the map: what is driven
+ * ([roadM]) and, apart from it, what is on ferry and train lines ([ferryM], 0 when there is none). [timeS] is the time
+ * of the whole.
+ */
+@Serializable
+data class Way(val roadM: Float, val ferryM: Float, val timeS: Float)
+
 /** A city, or a company's depot, that a search found (world meters: x east, z south). */
 @Serializable
 data class FoundPlace(
@@ -424,6 +444,8 @@ data class FoundPlace(
     val z: Double,
     /** Straight-line meters from the truck; null when its place is unknown. */
     val distanceM: Float? = null,
+    /** Null when the truck's place is unknown or no road leads there, and from an older PC. */
+    val way: Way? = null,
 )
 
 /** The answer to a [PlaceSearch], best first. */
@@ -456,13 +478,18 @@ data class FoundStop(
     val distanceM: Float,
     /** Seconds CabPilot's route takes to get there. */
     val timeS: Float,
+    /** Null from an older PC. */
+    val way: Way? = null,
 )
 
 /** The answer to [NearbyStops], the quickest to reach first. */
 @Serializable
 data class StopList(val stops: List<FoundStop>)
 
-/** The body of `POST /api/v1/navigation/locate`: a point of the map (world meters: x east, z south). */
+/**
+ * The body of `POST /api/v1/navigation/locate` and `POST /api/v1/navigation/distance`: a point of the map (world meters:
+ * x east, z south).
+ */
 @Serializable
 data class WhereIs(val x: Double, val z: Double)
 

@@ -33,6 +33,7 @@ import com.akfaiz.cabpilot.core.presentation.DurationText
 import com.akfaiz.cabpilot.core.presentation.GameFigures
 import com.akfaiz.cabpilot.core.presentation.RoadFigures
 import com.akfaiz.cabpilot.core.presentation.TripWarning
+import com.akfaiz.cabpilot.core.presentation.WayLength
 import com.akfaiz.cabpilot.core.presentation.destinationAt
 import com.akfaiz.cabpilot.core.presentation.distance
 import com.akfaiz.cabpilot.core.presentation.duration
@@ -94,6 +95,26 @@ class RouteOnMapTest {
         assertEquals(all, road(route(), null, null), "an older PC, and no ferry on the way")
         assertNull(road(ferry, null, null), "a ferry nobody knows the length of")
         assertNull(road(ferry, 1_060_000f, 208_800f), "the game goes another way")
+    }
+
+    @Test
+    fun the_ferry_is_told_apart_from_the_road_in_whichever_figures_are_shown() {
+        val ferry = route().copy(stretches = listOf(RouteStretch(StretchKind.LINE, 0, 1)), ferryLengthM = 900f)
+        val sailing = progress.copy(
+            crossingDistanceM = 1_050_000f, crossingTimeS = 208_800f, ferryDistanceM = 900f, viaDistanceM = 1000f, viaFerryDistanceM = 900f,
+        )
+        fun shown(route: RouteUpdate, progress: RouteProgress?, game: Boolean = false): RouteOnMap {
+            val figures = if (game) Navigation(remainingDistanceM = 1_054_000f, remainingTimeS = 209_400f) else Navigation()
+            return assertNotNull(manifest.routeOnMap(snapshot(progress = progress).copy(navigation = figures), route, fresh = true))
+        }
+        assertEquals(WayLength(1600f, 900f), shown(ferry, null).wayLeft, "the whole of it, before the progress is known")
+        assertEquals(WayLength(300f, 900f), shown(ferry, sailing).wayLeft)
+        assertEquals(WayLength(100f, 900f), shown(ferry, sailing).wayToNextStop)
+        assertEquals(WayLength(4_000f, 1_050_000f), shown(ferry, sailing, game = true).wayLeft, "both by the game's count")
+        // Where the parts are not known it stays the one figure there is.
+        assertEquals(WayLength(1_054_000f, 0f), shown(ferry, progress, game = true).wayLeft)
+        assertEquals(WayLength(1200f, 0f), shown(route(), progress).wayLeft, "an older PC")
+        assertNull(shown(route(), progress).wayToNextStop)
     }
 
     @Test

@@ -1,8 +1,9 @@
 //! Routing on small graphs built by hand, the file format and following a route.
 
 use map_route::{
-    Crossing, EdgeKind, FormatError, GraphBuilder, Guide, HEAD_BYTES, MAGIC, Route, RouteGraph,
-    Router, Side, SnapOptions, StopKind, peek_source_map_id, simplify, simplify_keeping,
+    Crossing, EdgeKind, FormatError, GraphBuilder, Guide, HEAD_BYTES, MAGIC, Reach, Route,
+    RouteGraph, Router, Side, SnapOptions, StopKind, peek_source_map_id, simplify,
+    simplify_keeping,
 };
 
 const SPEED: f32 = 10.0;
@@ -1115,6 +1116,42 @@ fn the_lines_still_ahead_are_told_by_the_games_own_figures() {
     // One that is not known leaves the sum unknown, until it is behind.
     assert_eq!(ahead([None, Some(SHORT)], 20.0), None);
     assert_eq!(ahead([None, Some(SHORT)], 650.0), Some(SHORT));
+}
+
+#[test]
+fn the_road_and_the_lines_of_a_way_are_told_apart() {
+    let router = Router::new(with_lines([Some(LONG), None]));
+    let from = |x: f32| at(&router, [x, 0.0]);
+    let targets = [[1290.0, 0.0], [650.0, 0.0], [60.0, 0.0], [5.0, 0.0]];
+    let ways = router.reach_near(from(10.0), &targets, 30.0, 2.0);
+    let parts = |way: Option<Reach>| way.map(|w| (w.road_m.round(), w.ferry_m.round()));
+    assert_eq!(parts(ways[0]), Some((280.0, 1000.0)));
+    assert_eq!(parts(ways[1]), Some((140.0, 500.0)));
+    assert_eq!(parts(ways[2]), Some((50.0, 0.0)), "on the road it is on");
+    assert_eq!(parts(ways[3]), None, "behind it on a road one way");
+
+    // The route there says the same, and so does the progress along it.
+    let route = router.route_near(from(10.0), targets[0], 30.0, 2.0);
+    let route = route.expect("a way");
+    let way = ways[0].unwrap();
+    assert!((route.length_m - way.length_m()).abs() < 0.5);
+    assert!((route.ferry_m() - way.ferry_m).abs() < 0.5);
+    assert!((route.time_s - way.time_s).abs() < 0.1);
+    let mut guide = Guide::new(&route);
+    let mut left = |x: f32| {
+        let fix = guide.locate([x, 0.0]);
+        (fix.remaining_m.round(), fix.ferry_m.round())
+    };
+    assert_eq!(left(50.0), (1240.0, 1000.0));
+    assert_eq!(left(200.0), (1090.0, 900.0), "aboard");
+    assert_eq!(left(500.0), (790.0, 500.0), "come off it, on the pier");
+    assert_eq!(left(1250.0), (40.0, 0.0));
+
+    // From the terminal the line is ahead; from the pier beyond it, it is not.
+    let end = [targets[0]];
+    let one = |x: f32| parts(router.reach_near(from(x), &end, 30.0, 2.0)[0]);
+    assert_eq!(one(130.0), Some((190.0, 970.0)));
+    assert_eq!(one(580.0), Some((210.0, 500.0)));
 }
 
 #[test]

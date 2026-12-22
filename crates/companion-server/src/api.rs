@@ -28,7 +28,7 @@ use axum::routing::{delete, get, post, put};
 use cabpilot_protocol::messages::{
     AddVia, ApiError, Credential, GameStatusReport, NearbyStops, PairRequest, PlaceList,
     PlaceSearch, RouteUpdate, ServerInfo, SetDestination, SetNearestStop, StopList, StreamMessage,
-    TelemetrySnapshot, WhereIs, Whereabouts, error_code,
+    TelemetrySnapshot, Way, WhereIs, Whereabouts, error_code,
 };
 use cabpilot_protocol::{API_MAJOR, SCHEMA_VERSION};
 use futures_util::StreamExt as _;
@@ -98,6 +98,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/navigation/stops", post(nearby_stops))
         .route("/api/v1/navigation/search", post(search_places))
         .route("/api/v1/navigation/locate", post(locate_point))
+        .route("/api/v1/navigation/distance", post(way_to_point))
         .route("/api/v1/navigation/route", get(current_route))
         .route("/api/v1/maps", get(list_maps))
         .route("/api/v1/maps/{map_id}/manifest", get(map_manifest))
@@ -585,6 +586,27 @@ async fn locate_point(
             "no place names for this map",
         )),
     }
+}
+
+/// `POST /api/v1/navigation/distance`: how far a point is from the truck by road
+/// and by ferry or train. Leads nowhere.
+async fn way_to_point(
+    State(state): State<AppState>,
+    _auth: Authed,
+    body: Result<Json<WhereIs>, JsonRejection>,
+) -> Result<Json<Way>, Failure> {
+    let Json(ask) = body.map_err(|_| Failure::bad_request("expected {\"x\", \"z\"}"))?;
+    let navigator = Arc::clone(&state.navigator);
+    let way = tokio::task::spawn_blocking(move || navigator.way_to(ask.x, ask.z))
+        .await
+        .map_err(|_| Failure::internal())?;
+    way.map(Json).ok_or_else(|| {
+        Failure::new(
+            StatusCode::NOT_FOUND,
+            error_code::NOT_FOUND,
+            "no way there is known",
+        )
+    })
 }
 
 /// `POST /api/v1/navigation/via`: stop here before the destination.

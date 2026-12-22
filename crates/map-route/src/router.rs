@@ -69,6 +69,30 @@ impl Route {
             .filter(|s| s.kind == EdgeKind::Line)
             .try_fold(Crossing::default(), |sum, s| s.crossing.map(|c| sum.and(c)))
     }
+
+    /// How much of `length_m` is on ferry and train lines, in meters on the map.
+    pub fn ferry_m(&self) -> f32 {
+        self.stretches
+            .iter()
+            .filter(|s| s.kind == EdgeKind::Line)
+            .fold(0.0, |sum, s| sum + s.to_m - s.from_m)
+    }
+}
+
+/// How far a place is by the cheapest way to it, in meters on the map: what is driven, and apart
+/// from it what is on ferry and train lines.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Reach {
+    pub road_m: f32,
+    pub ferry_m: f32,
+    /// As [`Route::time_s`], lines included.
+    pub time_s: f32,
+}
+
+impl Reach {
+    pub fn length_m(&self) -> f32 {
+        self.road_m + self.ferry_m
+    }
 }
 
 /// The side of a split a route takes.
@@ -318,9 +342,8 @@ impl Router {
         reach_m: f32,
         slack_m: f32,
     ) -> Option<Route> {
-        self.routes_near(from, &[target], reach_m, slack_m)
-            .pop()
-            .flatten()
+        self.way_near(from, target, reach_m, slack_m)
+            .map(|(route, _)| route)
     }
 
     /// The route from `from` to each of `targets` in turn, one leg for each: a leg begins on the road where the last
@@ -336,11 +359,7 @@ impl Router {
         let mut legs = Vec::with_capacity(targets.len());
         let mut from = from;
         for (i, target) in targets.iter().enumerate() {
-            let near = |from| {
-                self.ways_near(from, std::slice::from_ref(target), reach_m, slack_m)
-                    .pop()
-                    .flatten()
-            };
+            let near = |from| self.way_near(from, *target, reach_m, slack_m);
             let (leg, end) = near(from).or_else(|| {
                 (i > 0)
                     .then(|| self.snap_leading_out(from.point, LEAVE_REACH_M))
@@ -353,49 +372,189 @@ impl Router {
         Some(legs)
     }
 
-    /// [`route_near`](Self::route_near) for each of `targets`, finding out only once what can be driven to.
-    pub fn routes_near(
+    /// How far each of `targets` is by the route [`route_near`](Self::route_near) finds to it; `None` for one that
+    /// cannot be reached. One search answers for all of them.
+    pub fn reach_near(
         &self,
         from: Snap,
         targets: &[[f32; 2]],
         reach_m: f32,
         slack_m: f32,
-    ) -> Vec<Option<Route>> {
-        self.ways_near(from, targets, reach_m, slack_m)
+    ) -> Vec<Option<Reach>> {
+        const NONE: u32 = u32::MAX;
+        let g = &self.graph;
+        let reached = self.reached_from(from);
+        let ends: Vec<Vec<Snap>> = targets
+            .iter()
+            .map(|&target| self.ends_near(&reached, from, target, reach_m, slack_m))
+            .collect();
+        // The vertices still to be reached, all of which can be.
+        let mut wanted: HashSet<u32> = ends
+            .iter()
+            .flatten()
+            .map(|end| g.edge(end.edge).from)
+            .filter(|&v| reached[v as usize])
+            .collect();
+
+        let mut cost = vec![f32::INFINITY; g.vertex_count()];
+        let mut via = vec![NONE; g.vertex_count()];
+        let mut heap = BinaryHeap::new();
+        let mut begins: HashMap<u32, Snap> = HashMap::new();
+        for start in self.starts(from) {
+            let vertex = g.edge(start.edge).to;
+            let f = self.cost_after(&start);
+            if f < cost[vertex as usize] {
+                cost[vertex as usize] = f;
+                begins.insert(vertex, start);
+                heap.push(Open { f, vertex });
+            }
+        }
+        while let Some(Open { f, vertex }) = heap.pop() {
+            if f > cost[vertex as usize] {
+                continue; // an out-of-date entry
+            }
+            wanted.remove(&vertex);
+            if wanted.is_empty() {
+                break;
+            }
+            for e in g.edges_from(vertex) {
+                let edge = g.edge(e);
+                let next = f + edge.cost_s;
+                if next < cost[edge.to as usize] {
+                    cost[edge.to as usize] = next;
+                    via[edge.to as usize] = e;
+                    heap.push(Open {
+                        f: next,
+                        vertex: edge.to,
+                    });
+                }
+            }
+        }
+
+        let reach = |ends: &Vec<Snap>| -> Option<Reach> {
+            // On the vehicle's own edge, ahead of it.
+            let direct = ends
+                .iter()
+                .filter(|end| end.edge == from.edge && end.offset_m >= from.offset_m)
+                .map(|end| Reach {
+                    road_m: end.offset_m - from.offset_m,
+                    ferry_m: 0.0,
+                    time_s: self.cost_before(end) - self.cost_before(&from),
+                })
+                .min_by(|a, b| a.time_s.total_cmp(&b.time_s));
+            let around = ends
+                .iter()
+                .map(|end| {
+                    let total = cost[g.edge(end.edge).from as usize] + self.cost_before(end);
+                    (total, end)
+                })
+                .min_by(|a, b| a.0.total_cmp(&b.0))
+                .filter(|(total, _)| total.is_finite());
+            let Some((time_s, end)) = around else {
+                return direct;
+            };
+            if direct.is_some_and(|d| d.time_s <= time_s) {
+                return direct;
+            }
+            let mut way = Reach {
+                road_m: end.offset_m,
+                ferry_m: 0.0,
+                time_s,
+            };
+            let mut v = g.edge(end.edge).from;
+            while via[v as usize] != NONE {
+                let edge = g.edge(via[v as usize]);
+                if edge.kind == EdgeKind::Line {
+                    way.ferry_m += edge.length_m;
+                } else {
+                    way.road_m += edge.length_m;
+                }
+                v = edge.from;
+            }
+            let start = begins.get(&v)?;
+            let ahead_m = (g.edge(start.edge).length_m - start.offset_m).max(0.0);
+            if self.boards(start) {
+                way.ferry_m += ahead_m;
+            } else {
+                way.road_m += ahead_m;
+            }
+            Some(way)
+        };
+        ends.iter().map(reach).collect()
+    }
+
+    /// The route of [`route_near`](Self::route_near), and where on the road it ends.
+    fn way_near(
+        &self,
+        from: Snap,
+        target: [f32; 2],
+        reach_m: f32,
+        slack_m: f32,
+    ) -> Option<(Route, Snap)> {
+        let reached = self.reached_from(from);
+        self.way(
+            from,
+            &self.ends_near(&reached, from, target, reach_m, slack_m),
+        )
+    }
+
+    /// Which vertices can be driven to by a vehicle at `from`.
+    fn reached_from(&self, from: Snap) -> Vec<bool> {
+        let starts = self.starts(from);
+        self.reachable(starts.iter().map(|s| self.graph.edge(s.edge).to))
+    }
+
+    /// Where a route to `target` may end: on the nearest road that is among the `reached` or ahead on the vehicle's
+    /// own, and every such road within `slack_m` of that one. Empty when there is none within `reach_m`.
+    fn ends_near(
+        &self,
+        reached: &[bool],
+        from: Snap,
+        target: [f32; 2],
+        reach_m: f32,
+        slack_m: f32,
+    ) -> Vec<Snap> {
+        let mut open = self
+            .candidates(target, reach_m)
             .into_iter()
-            .map(|way| way.map(|(route, _)| route))
+            .map(|(snap, _)| snap)
+            .filter(|snap| {
+                reached[self.graph.edge(snap.edge).from as usize]
+                    || (snap.edge == from.edge && snap.offset_m >= from.offset_m)
+            })
+            .peekable();
+        let Some(nearest) = open.peek().map(|snap| snap.distance_m) else {
+            return Vec::new();
+        };
+        open.take_while(|snap| snap.distance_m <= nearest + slack_m)
             .collect()
     }
 
-    /// [`routes_near`](Self::routes_near), and where on the road each of them ends.
-    fn ways_near(
-        &self,
-        from: Snap,
-        targets: &[[f32; 2]],
-        reach_m: f32,
-        slack_m: f32,
-    ) -> Vec<Option<(Route, Snap)>> {
-        let starts = self.starts(from);
-        let reached = self.reachable(starts.iter().map(|s| self.graph.edge(s.edge).to));
-        targets
-            .iter()
-            .map(|&target| {
-                let mut open = self
-                    .candidates(target, reach_m)
-                    .into_iter()
-                    .map(|(snap, _)| snap)
-                    .filter(|snap| {
-                        reached[self.graph.edge(snap.edge).from as usize]
-                            || (snap.edge == from.edge && snap.offset_m >= from.offset_m)
-                    })
-                    .peekable();
-                let nearest = open.peek()?.distance_m;
-                let to: Vec<Snap> = open
-                    .take_while(|snap| snap.distance_m <= nearest + slack_m)
-                    .collect();
-                self.way(from, &to)
-            })
-            .collect()
+    /// What the rest of its edge costs a vehicle at `snap`.
+    fn cost_after(&self, snap: &Snap) -> f32 {
+        let e = self.graph.edge(snap.edge);
+        if e.length_m <= 0.0 {
+            0.0
+        } else {
+            e.cost_s * (e.length_m - snap.offset_m).max(0.0) / e.length_m
+        }
+    }
+
+    /// What its edge costs from the start up to `snap`.
+    fn cost_before(&self, snap: &Snap) -> f32 {
+        let e = self.graph.edge(snap.edge);
+        if e.length_m <= 0.0 {
+            0.0
+        } else {
+            e.cost_s * snap.offset_m.min(e.length_m) / e.length_m
+        }
+    }
+
+    /// Whether a vehicle that starts at `snap` has a ferry or train ahead on its own edge: at the terminal it is on
+    /// the line itself. On the far half it has come off it.
+    fn boards(&self, snap: &Snap) -> bool {
+        let edge = self.graph.edge(snap.edge);
+        edge.kind == EdgeKind::Line && snap.offset_m < edge.length_m / 2.0
     }
 
     /// Which vertices can be driven to from any of `starts`.
@@ -452,22 +611,6 @@ impl Router {
         }
         let g = &self.graph;
         let goal = to[0].point;
-        let from_part = |snap: &Snap| -> f32 {
-            let e = g.edge(snap.edge);
-            if e.length_m <= 0.0 {
-                0.0
-            } else {
-                e.cost_s * (e.length_m - snap.offset_m).max(0.0) / e.length_m
-            }
-        };
-        let to_part = |snap: &Snap| -> f32 {
-            let e = g.edge(snap.edge);
-            if e.length_m <= 0.0 {
-                0.0
-            } else {
-                e.cost_s * snap.offset_m.min(e.length_m) / e.length_m
-            }
-        };
 
         // Targets by the vertex their edge starts at.
         let mut targets: HashMap<u32, Vec<usize>> = HashMap::new();
@@ -486,7 +629,7 @@ impl Router {
         let mut begins: HashMap<u32, Snap> = HashMap::new();
         for start in self.starts(from) {
             let vertex = g.edge(start.edge).to;
-            let start_cost = from_part(&start);
+            let start_cost = self.cost_after(&start);
             if start_cost < cost[vertex as usize] {
                 cost[vertex as usize] = start_cost;
                 via[vertex as usize] = START;
@@ -504,7 +647,7 @@ impl Router {
         let mut direct: Option<(f32, usize)> = None;
         for (i, snap) in to.iter().enumerate() {
             if snap.edge == from.edge && snap.offset_m >= from.offset_m {
-                let c = to_part(snap) - to_part(&from);
+                let c = self.cost_before(snap) - self.cost_before(&from);
                 if direct.is_none_or(|(d, _)| c < d) {
                     direct = Some((c, i));
                 }
@@ -521,7 +664,7 @@ impl Router {
             }
             if let Some(list) = targets.get(&vertex) {
                 for &i in list {
-                    let total = here + to_part(&to[i]);
+                    let total = here + self.cost_before(&to[i]);
                     if best.is_none_or(|(b, _, _)| total < b) {
                         best = Some((total, vertex, i));
                     }
@@ -594,9 +737,7 @@ impl Router {
         let ends: Vec<usize> = ranges.iter().map(|&(_, last)| last).collect();
         let forks = self.forks(&edges, &points, &ends);
         let mut marks = self.marks(&edges, &ranges);
-        // At the terminal the truck is on the line itself, which is still ahead. On the
-        // far half it has come off it.
-        if from_edge.kind == EdgeKind::Line && from.offset_m < from_edge.length_m / 2.0 {
+        if self.boards(&from) {
             marks.insert(
                 0,
                 Mark {

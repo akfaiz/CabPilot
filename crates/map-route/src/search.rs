@@ -16,6 +16,8 @@ pub struct Found<'a> {
     pub position: [f32; 2],
     /// Straight-line meters from the point asked from.
     pub distance_m: Option<f32>,
+    /// How well it matched: 0 a city whose name starts with the query, 1 such a depot, 2 any other.
+    pub rank: u8,
 }
 
 /// `text` in lower case without the accents of Latin letters, so that
@@ -99,7 +101,7 @@ impl RouteGraph {
         let distance = |p: [f32; 2]| from.map(|f| (p[0] - f[0]).hypot(p[1] - f[1]));
         // The map places several center items for one large city.
         let mut cities = BTreeSet::new();
-        let mut found: Vec<(u8, Found<'_>)> = self
+        let mut found: Vec<Found<'_>> = self
             .places
             .iter()
             .filter(|place| place.company != 0 || cities.insert(place.city))
@@ -118,24 +120,25 @@ impl RouteGraph {
                     } else {
                         place.position
                     };
-                    let found = Found {
+                    Found {
                         name,
                         city,
                         position,
                         distance_m: distance(position),
-                    };
-                    (rank, found)
+                        rank,
+                    }
                 })
             })
             .collect();
         found.sort_by(|a, b| {
             let far = |f: &Found<'_>| f.distance_m.unwrap_or(0.0);
-            a.0.cmp(&b.0)
-                .then_with(|| far(&a.1).total_cmp(&far(&b.1)))
-                .then_with(|| (a.1.name, a.1.city).cmp(&(b.1.name, b.1.city)))
+            a.rank
+                .cmp(&b.rank)
+                .then_with(|| far(a).total_cmp(&far(b)))
+                .then_with(|| (a.name, a.city).cmp(&(b.name, b.city)))
         });
         found.truncate(limit);
-        found.into_iter().map(|(_, found)| found).collect()
+        found
     }
 
     /// The depot of `city` nearest to the middle of its center items, else

@@ -248,6 +248,7 @@ fun AppRoot(
                     onRemoveStop = model::removeStop,
                     onFindStops = model::nearbyStops,
                     onWhereIs = model::whereIs,
+                    onWayTo = model::wayTo,
                     onSearch = model::searchPlaces,
                 )
             }

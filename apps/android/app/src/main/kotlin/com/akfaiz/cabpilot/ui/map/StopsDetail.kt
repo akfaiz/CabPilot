@@ -24,9 +24,9 @@ import com.akfaiz.cabpilot.ui.components.GlyphButton
 import com.akfaiz.cabpilot.ui.components.PlaceGlyph
 import com.akfaiz.cabpilot.ui.components.StopGlyph
 import com.akfaiz.cabpilot.ui.components.Text
-import com.akfaiz.cabpilot.ui.components.distanceWords
 import com.akfaiz.cabpilot.ui.components.durationWords
 import com.akfaiz.cabpilot.ui.components.placeWords
+import com.akfaiz.cabpilot.ui.components.wayWords
 import com.akfaiz.cabpilot.ui.theme.Cab
 import com.akfaiz.cabpilot.ui.theme.CabType
 
@@ -56,11 +56,11 @@ fun StopsDetail(
         for (stop in route.stops.orEmpty()) {
             val name = stop.label ?: stringResource(R.string.nav_title_user)
             val progress = route.progress.takeIf { stop == route.nextStop }
-            val far = progress?.viaDistanceM
+            val far = route.wayToNextStop.takeIf { progress != null }
             val long = progress?.viaTimeS
             StopLine(
                 name = name,
-                below = if (far != null && long != null) stringResource(R.string.nav_summary, distanceWords(far), durationWords(long)) else null,
+                below = if (far != null && long != null) stringResource(R.string.nav_summary, wayWords(far), durationWords(long)) else null,
                 kind = stop.kind,
             ) {
                 GlyphButton(
@@ -89,7 +89,7 @@ private fun StopLine(name: String, below: String?, kind: StopKind?, end: @Compos
         StopGlyph(kind, Cab.colors.accent, 20.dp)
         Column(Modifier.weight(1f)) {
             Text(name, style = CabType.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (below != null) Text(below, style = CabType.note, color = Cab.colors.inkQuiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (below != null) Text(below, style = CabType.note, color = Cab.colors.inkQuiet, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         end()
     }

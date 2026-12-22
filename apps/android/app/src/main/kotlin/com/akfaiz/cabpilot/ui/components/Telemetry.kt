@@ -38,10 +38,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.core.domain.DestinationSource
+import com.akfaiz.cabpilot.core.domain.Way
 import com.akfaiz.cabpilot.core.domain.guidance.Guidance
 import com.akfaiz.cabpilot.core.domain.guidance.Turn
 import com.akfaiz.cabpilot.core.presentation.Display
 import com.akfaiz.cabpilot.core.presentation.RouteOnMap
+import com.akfaiz.cabpilot.core.presentation.WayLength
 import com.akfaiz.cabpilot.core.presentation.distance
 import com.akfaiz.cabpilot.core.presentation.duration
 import com.akfaiz.cabpilot.ui.theme.Cab
@@ -250,8 +252,8 @@ internal fun restWords(minutes: Int): String = when {
 /**
  * When the truck gets there, and how far that is. The time of arrival is worked out from the PC's own route. How far
  * and how long are the game's own figures to the job's destination, the time said to be game time; without them (a
- * chosen point, or near the end) they are the PC's route's. Before the truck's progress is known the planned ones
- * stand, said so. There, it says only that and where. A point the player chose can be cleared, while the PC can be
+ * chosen point, or near the end) they are the PC's route's. A ferry or train is told apart from the road. Before the
+ * truck's progress is known the planned ones stand, said so. There, it says only that and where. A point the player chose can be cleared, while the PC can be
  * asked to ([onClear] is null otherwise). While stops are to be made on the way, the next one stands first with how far it
  * is by the PC's route, and a press ([onStops]) tells of them all; [brief] leaves its
  * name to its picture.
@@ -265,12 +267,11 @@ fun ArrivalCard(current: RouteOnMap, fresh: Boolean, onClear: (() -> Unit)?, onS
     val visibility by animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "arrivalFresh")
 
     val progress = route.progress
-    val distance = progress?.remainingDistanceM ?: route.lengthM
     val time = progress?.remainingTimeS ?: route.timeS
     val arrives = time?.let { DateFormat.getTimeFormat(LocalContext.current).format(Date(System.currentTimeMillis() + (it * 1000).toLong())) }
     // How far and how long, as the truck's own dashboard counts them where it can.
     val game = route.panelGame
-    val far = (game?.distanceM ?: distance)?.let { distanceWords(it) }
+    val far = route.wayLeft?.let { wayWords(it) }
     val long = game?.let { stringResource(R.string.nav_game_time, durationWords(it.timeS)) } ?: time?.let { durationWords(it) }
     val line = when {
         route.arrived -> null
@@ -284,7 +285,18 @@ fun ArrivalCard(current: RouteOnMap, fresh: Boolean, onClear: (() -> Unit)?, onS
     val clock = arrives?.takeUnless { route.arrived }?.let { "${stringResource(if (planned) R.string.nav_planned else R.string.nav_eta)} $it" }
     val next = route.nextStop
     val nextName = next?.let { it.label ?: stringResource(R.string.nav_title_user) }
-    val nextFar = progress?.viaDistanceM?.let { distanceWords(it) }
+    val nextWay = route.wayToNextStop
+    val nextFar = nextWay?.let { wayWords(it) }
+    // With a ferry on the way there it is too long to stand beside the name: it gets a line of its own, or the name's
+    // (in fewer words) where another line would push the buttons above into the turn card.
+    val nextLong = nextWay != null && nextWay.ferryM > 0f
+    val nextNamed = !brief && !(nextLong && LocalDensity.current.fontScale > 1.3f)
+    val nextBelow = nextFar?.takeIf { nextLong && nextNamed }
+    val nextBeside = when {
+        nextBelow != null -> null
+        nextLong -> stringResource(R.string.nav_road_and_ferry_short, distanceWords(nextWay.roadM), distanceWords(nextWay.ferryM))
+        else -> nextFar
+    }
     val nextWords = nextName?.let { name -> stringResource(R.string.nav_next_stop, nextFar?.let { stringResource(R.string.nav_summary, name, it) } ?: name) }
     val openStops = onStops.takeIf { next != null }
     val description = listOfNotNull(nextWords, clock ?: stringResource(R.string.nav_arrived).takeIf { route.arrived }, line.takeIf { route.offRoute }, whole).joinToString()
@@ -305,11 +317,12 @@ fun ArrivalCard(current: RouteOnMap, fresh: Boolean, onClear: (() -> Unit)?, onS
                         val ink = Cab.colors.accent
                         StopGlyph(next.kind, ink, if (small) 16.dp else 20.dp)
                         // The name gives way, never how far it is or how many come after it.
-                        if (!brief || nextFar == null) Text(nextName, style = if (small) CabType.caption else CabType.label, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                        if (nextFar != null) Text(nextFar, style = if (small) CabType.caption else CabType.label, color = ink, maxLines = 1, softWrap = false)
+                        if (nextNamed || nextBeside == null) Text(nextName, style = if (small) CabType.caption else CabType.label, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        if (nextBeside != null) Text(nextBeside, style = if (small) CabType.caption else CabType.label, color = ink, maxLines = if (nextLong) 2 else 1, softWrap = nextLong, modifier = if (nextLong) Modifier.weight(1f, fill = false) else Modifier)
                         val more = route.stops.orEmpty().size - 1
                         if (more > 0) Text(stringResource(R.string.nav_more_stops, more), style = CabType.caption, color = Cab.colors.inkQuiet, maxLines = 1, softWrap = false)
                     }
+                    if (nextBelow != null) Text(nextBelow, style = if (small) CabType.caption else CabType.label, color = Cab.colors.accent, maxLines = 2)
                 }
                 if (route.arrived) {
                     Text(stringResource(R.string.nav_arrived), style = CabType.title, maxLines = 2)
@@ -333,6 +346,16 @@ internal fun distanceWords(meters: Float): String {
     val text = Display.distance(meters)
     return stringResource(if (text.kilometres) R.string.nav_distance_km else R.string.nav_distance_m, text.value)
 }
+
+/** How far it is, the road and the ferries and trains each with its own figure: never the two as one. */
+@Composable
+internal fun wayWords(way: WayLength): String =
+    if (way.ferryM > 0f) stringResource(R.string.nav_road_and_ferry, distanceWords(way.roadM), distanceWords(way.ferryM)) else distanceWords(way.roadM)
+
+/** As [wayWords], for a place the truck is not led to yet: that it is by road is said there too. */
+@Composable
+internal fun farWords(way: Way): String =
+    if (way.ferryM > 0f) wayWords(WayLength(way.roadM, way.ferryM)) else stringResource(R.string.nav_by_road, distanceWords(way.roadM))
 
 @Composable
 internal fun durationWords(seconds: Float): String {

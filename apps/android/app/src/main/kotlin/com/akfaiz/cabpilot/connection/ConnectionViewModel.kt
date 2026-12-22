@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.akfaiz.cabpilot.core.domain.ActiveLink
 import com.akfaiz.cabpilot.core.domain.AddVia
 import com.akfaiz.cabpilot.core.domain.ConnectionManager
+import com.akfaiz.cabpilot.core.domain.Way
 import com.akfaiz.cabpilot.core.domain.Whereabouts
 import com.akfaiz.cabpilot.core.domain.ErrorCode
 import com.akfaiz.cabpilot.core.domain.FoundPlace
@@ -292,10 +293,18 @@ class ConnectionViewModel(
      * The city nearest to a point of the map and its country, for the popup over a place. It is extra: a PC that
      * cannot say (older, no names on its map, not reachable) gives null and the popup goes without.
      */
-    suspend fun whereIs(x: Double, z: Double): Whereabouts? {
+    suspend fun whereIs(x: Double, z: Double): Whereabouts? = extra { it.whereIs(x, z) }
+
+    /**
+     * How far a point of the map is from the truck by road and by ferry, for the popup over it. Extra as [whereIs] is:
+     * null when no road leads there too.
+     */
+    suspend fun wayTo(x: Double, z: Double): Way? = extra { it.wayTo(x, z) }
+
+    private suspend fun <T> extra(request: suspend (ActiveLink) -> T): T? {
         val link = connections.activeLink() ?: return null
         return try {
-            link.whereIs(x, z)
+            request(link)
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {

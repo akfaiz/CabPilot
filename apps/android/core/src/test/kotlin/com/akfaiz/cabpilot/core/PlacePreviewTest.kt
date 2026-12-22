@@ -8,13 +8,14 @@ import kotlin.test.assertTrue
 import com.akfaiz.cabpilot.core.domain.FoundPlace
 import com.akfaiz.cabpilot.core.domain.FoundStop
 import com.akfaiz.cabpilot.core.domain.StopKind
+import com.akfaiz.cabpilot.core.domain.Way
 import com.akfaiz.cabpilot.core.domain.Whereabouts
 import com.akfaiz.cabpilot.core.presentation.PlacePreview
 import com.akfaiz.cabpilot.core.presentation.PreviewSubject
 
 class PlacePreviewTest {
     private val stops = listOf(
-        FoundStop(1700.0, 5.0, 600f, 48f),
+        FoundStop(1700.0, 5.0, 600f, 48f, Way(740f, 0f, 48f)),
         FoundStop(900.0, 5.0, 200f, 80f),
         FoundStop(3000.0, 9.0, 1900f, 150f),
     )
@@ -43,20 +44,23 @@ class PlacePreviewTest {
     fun a_stop_keeps_its_kind_and_time_and_a_pressed_point_has_no_name() {
         val stop = PlacePreview.ofStops(StopKind.REPAIR, stops)!!.current
         assertEquals(PreviewSubject.Stop(StopKind.REPAIR, 48f), stop.subject)
-        assertEquals(600f, stop.distanceM)
+        assertEquals(Way(740f, 0f, 48f), stop.way, "by road, not in a straight line")
+        assertNull(PlacePreview.ofStops(StopKind.REPAIR, stops)!!.next().current.way, "an older PC does not say")
         assertNull(stop.label, "a stop is led to without a name of its own")
 
         val point = PlacePreview.ofPoint(12.5, -3.0)
         assertEquals(1, point.items.size)
         assertEquals(PreviewSubject.Point, point.current.subject)
-        assertNull(point.current.distanceM)
+        assertNull(point.current.way)
         assertNull(point.current.label)
     }
 
     @Test
-    fun a_pressed_point_says_how_far_it_is_when_the_truck_is_known() {
-        assertEquals(420f, PlacePreview.ofPoint(1.0, 2.0, 420f).current.distanceM)
-        assertNull(PlacePreview.ofPoint(1.0, 2.0).current.distanceM)
+    fun a_pressed_point_says_how_far_it_is_once_the_pc_has_said() {
+        val way = Way(3260f, 2650f, 306f)
+        val point = PlacePreview.ofPoint(1.0, 2.0)
+        assertEquals(way, point.withWay(1.0, 2.0, way).current.way)
+        assertEquals(point, point.withWay(9.0, 9.0, way), "the answer for a point pressed before this one")
     }
 
     @Test
@@ -72,9 +76,9 @@ class PlacePreviewTest {
 
     @Test
     fun a_found_place_is_led_to_under_the_name_a_search_gives_it() {
-        val depot = PlacePreview.ofPlace(FoundPlace("Stokes", "Lyon", 2500.0, 6.0, 2400f)).current
+        val depot = PlacePreview.ofPlace(FoundPlace("Stokes", "Lyon", 2500.0, 6.0, 2400f, Way(2900f, 0f, 200f))).current
         assertEquals("Stokes, Lyon", depot.label)
-        assertEquals(2400f, depot.distanceM)
+        assertEquals(2900f, depot.way?.roadM)
         assertEquals("Lyon", PlacePreview.ofPlace(FoundPlace("Lyon", null, 2500.0, 6.0)).current.label)
     }
 }

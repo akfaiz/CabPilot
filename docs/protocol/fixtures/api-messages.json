@@ -291,6 +291,10 @@
           "offRouteM": 1.5,
           "crossingDistanceM": 1050000.0,
           "crossingTimeS": 208800.0,
+          "ferryDistanceM": 900.5,
+          "viaDistanceM": 1200.5,
+          "viaTimeS": 80.25,
+          "viaFerryDistanceM": 900.5,
           "arrived": false
         }
       }
@@ -365,6 +369,7 @@
           0.0
         ],
         "lengthM": 40.0,
+        "ferryLengthM": 10.0,
         "timeS": 4.0,
         "stretches": [],
         "vias": [

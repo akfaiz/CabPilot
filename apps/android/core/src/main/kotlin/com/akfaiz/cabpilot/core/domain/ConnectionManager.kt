@@ -52,6 +52,9 @@ class ActiveLink internal constructor(private val api: LanApi, private val token
 
     /** The city nearest to a point of the map and its country. */
     suspend fun whereIs(x: Double, z: Double) = api.whereIs(token, x, z)
+
+    /** How far a point of the map is from the truck by road and by ferry or train. */
+    suspend fun wayTo(x: Double, z: Double) = api.wayTo(token, x, z)
 }
 
 /**

@@ -40,6 +40,9 @@ interface LanApi {
     /** The city nearest to a point of the map and its country. Leads nowhere. */
     suspend fun whereIs(token: String, x: Double, z: Double): Whereabouts
 
+    /** How far a point of the map is from the truck by road and by ferry or train. Leads nowhere. */
+    suspend fun wayTo(token: String, x: Double, z: Double): Way
+
     suspend fun maps(token: String): List<AvailableMap>
 
     suspend fun mapManifest(token: String, id: String): VectorManifest

@@ -211,12 +211,13 @@
     <string name="place_preview_point">Dropped pin</string>
     <string name="place_area_city_country">%1$s, %2$s</string>
     <string name="place_area_near">Near %1$s</string>
-    <string name="place_area_far">%1$s from %2$s</string>
     <string name="place_stop_fuel">Gas station</string>
     <string name="place_stop_rest">Rest stop</string>
     <string name="place_stop_repair">Repair shop</string>
     <string name="place_stop_garage">Garage</string>
-    <string name="nav_straight_distance">%1$s in a straight line</string>
+    <string name="nav_by_road">%1$s by road</string>
+    <string name="nav_road_and_ferry">%1$s road + %2$s ferry/train</string>
+    <string name="nav_road_and_ferry_short">%1$s + %2$s ferry/train</string>
     <string name="nav_maneuver_left">Turn left</string>
     <string name="nav_maneuver_right">Turn right</string>
     <string name="nav_maneuver_slight_left">Bear left</string>

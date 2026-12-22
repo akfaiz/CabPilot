@@ -59,6 +59,7 @@ import com.akfaiz.cabpilot.core.domain.StreamEvent
 import com.akfaiz.cabpilot.core.domain.TelemetrySnapshot
 import com.akfaiz.cabpilot.core.domain.VectorManifest
 import com.akfaiz.cabpilot.core.domain.WhereIs
+import com.akfaiz.cabpilot.core.domain.Way
 import com.akfaiz.cabpilot.core.domain.Whereabouts
 import com.akfaiz.cabpilot.core.domain.decodeStreamEvent
 
@@ -131,6 +132,11 @@ class LanClient(
     override suspend fun whereIs(token: String, x: Double, z: Double): Whereabouts {
         val body = ProtocolJson.encodeToString(WhereIs.serializer(), WhereIs(x, z))
         return post("/api/v1/navigation/locate", token, body, Whereabouts.serializer())
+    }
+
+    override suspend fun wayTo(token: String, x: Double, z: Double): Way {
+        val body = ProtocolJson.encodeToString(WhereIs.serializer(), WhereIs(x, z))
+        return post("/api/v1/navigation/distance", token, body, Way.serializer())
     }
 
     /** Forget the chosen point and the stops on the way; the job's destination leads again. */

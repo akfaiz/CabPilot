@@ -893,6 +893,11 @@ async fn nearby_stops_are_offered_quickest_first_without_leading_to_any() {
     );
     assert_eq!(stops[1]["x"].as_f64(), Some(900.0));
     assert!((stops[0]["distanceM"].as_f64().unwrap() - 600.0).abs() < 5.0);
+    // The one behind is 200 m off, but the truck can only turn round at 2000 m.
+    let road = |i: usize| stops[i]["way"]["roadM"].as_f64().unwrap();
+    assert!((road(0) - 600.0).abs() < 5.0);
+    assert!((road(1) - 2000.0).abs() < 5.0, "{}", road(1));
+    assert_eq!(stops[1]["way"]["timeS"], stops[1]["timeS"]);
     assert!(stops[0]["timeS"].as_f64().unwrap() < stops[1]["timeS"].as_f64().unwrap());
     // Asking leads nowhere.
     input.publish(driving(1100.0, Some(MAP), None));
@@ -956,6 +961,111 @@ async fn a_point_is_placed_at_its_city_and_country_without_leading_anywhere() {
         .await
         .json();
     assert_eq!(after["status"], "idle", "{after:?}");
+}
+
+/// Two shores with a road of 1000 m each, and a line of 2000 m between them that
+/// bends round a cape. On the near shore a depot, and on the far one another of the
+/// same name that is nearer to the truck in a straight line.
+#[derive(Debug)]
+struct TwoShores(Arc<Router>);
+
+impl TwoShores {
+    fn new() -> Arc<Self> {
+        let mut b = GraphBuilder::new();
+        let shores = [[0.0, 0.0], [1000.0, 0.0], [1000.0, 800.0], [0.0, 800.0]];
+        let v = shores.map(|p| b.add_vertex(p));
+        for (from, to) in [(0, 1), (2, 3)] {
+            let (a, c) = (shores[from], shores[to]);
+            assert!(b.add_edge(v[from], v[to], vec![a, c], 20.0, 1.0));
+            assert!(b.add_edge(v[to], v[from], vec![c, a], 20.0, 1.0));
+        }
+        let mut line = vec![shores[1], [1600.0, 0.0], [1600.0, 800.0], shores[2]];
+        assert!(b.add_edge_of(EdgeKind::Line, 0, v[1], v[2], line.clone(), 20.0, 1.0));
+        line.reverse();
+        assert!(b.add_edge_of(EdgeKind::Line, 0, v[2], v[1], line, 20.0, 1.0));
+        b.add_place(token("far"), token("depot"), [100.0, 800.0]);
+        b.add_place(token("near"), token("depot"), [950.0, 0.0]);
+        b.name_city(token("far"), "Far");
+        b.name_city(token("near"), "Near");
+        b.name_company(token("depot"), "Depot");
+        Arc::new(Self(Arc::new(Router::new(b.finish(MAP)))))
+    }
+}
+
+impl RouteSource for TwoShores {
+    fn router(&self, source_map_id: &str) -> Option<Arc<Router>> {
+        (source_map_id == MAP).then(|| Arc::clone(&self.0))
+    }
+}
+
+#[tokio::test]
+async fn the_ferry_is_told_apart_from_the_road() {
+    let (server, input, token) = started_on(TwoShores::new()).await;
+    let client = server.client();
+    let mut socket = client.websocket(Some(&token)).await.unwrap();
+    let path = "/api/v1/navigation/distance";
+    let across = r#"{"x":100.0,"z":800.0}"#;
+    assert_eq!(
+        client.post(path, None, across).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        client.post(path, Some(&token), r#"{"x":1.0}"#).await.status,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        client.post(path, Some(&token), across).await.status,
+        StatusCode::NOT_FOUND,
+        "nobody knows where the truck is yet"
+    );
+    let here = || driving(100.0, Some(MAP), None);
+    route_message(&mut socket, &input, here).await;
+    let way = loop {
+        input.publish(here());
+        let reply = client.post(path, Some(&token), across).await;
+        if reply.status == StatusCode::OK {
+            break reply.json();
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    let meters = |way: &serde_json::Value| {
+        let part = |name: &str| way[name].as_f64().unwrap().round();
+        (part("roadM"), part("ferryM"))
+    };
+    assert_eq!(meters(&way), (1800.0, 2000.0));
+    let nowhere = client
+        .post(path, Some(&token), r#"{"x":0.0,"z":90000.0}"#)
+        .await;
+    assert_eq!(nowhere.status, StatusCode::NOT_FOUND);
+
+    // Of two depots the one over the water is nearer in a straight line, not by the way there.
+    let search = r#"{"query":"depot"}"#;
+    let found = client
+        .post("/api/v1/navigation/search", Some(&token), search)
+        .await
+        .json();
+    let place = |i: usize| (found["places"][i]["city"].clone(), &found["places"][i]);
+    assert_eq!(place(0).0, "Near");
+    assert_eq!(meters(&place(0).1["way"]), (850.0, 0.0));
+    assert_eq!(place(1).0, "Far");
+    assert_eq!(meters(&place(1).1["way"]), (1800.0, 2000.0));
+    assert!(place(1).1["distanceM"].as_f64() < place(0).1["distanceM"].as_f64());
+
+    // The route says the same, and so does the progress along it, to a stop too.
+    client
+        .put("/api/v1/navigation/destination", Some(&token), across)
+        .await;
+    client
+        .post(VIA, Some(&token), r#"{"x":900.0,"z":800.0}"#)
+        .await;
+    let route = route_by_way_of(&mut socket, &input, 100.0, None, &[900.0]).await;
+    assert_eq!(route.length_m.map(f32::round), Some(3800.0));
+    assert_eq!(route.ferry_length_m.map(f32::round), Some(2000.0));
+    let progress = progress_at(&mut socket, &input, 600.0, None, route.revision).await;
+    assert_eq!(progress.remaining_distance_m.round(), 3300.0);
+    assert_eq!(progress.ferry_distance_m.map(f32::round), Some(2000.0));
+    assert_eq!(progress.via_distance_m.map(f32::round), Some(2500.0));
+    assert_eq!(progress.via_ferry_distance_m.map(f32::round), Some(2000.0));
 }
 
 #[tokio::test]
@@ -1334,6 +1444,8 @@ async fn a_place_is_searched_by_name_and_led_to_under_that_name() {
         (Some(2500.0), Some(6.0))
     );
     assert!((city["distanceM"].as_f64().unwrap() - 2400.0).abs() < 5.0);
+    assert!((city["way"]["roadM"].as_f64().unwrap() - 2400.0).abs() < 5.0);
+    assert_eq!(city["way"]["ferryM"], 0.0);
     assert_eq!(found["places"][1]["name"], "Tradeaux");
     assert_eq!(found["places"][1]["city"], "Lyon");
 

@@ -24,10 +24,10 @@ use std::time::{Duration, Instant};
 use cabpilot_protocol::messages::{
     Destination, DestinationSource, ForkSide, FoundPlace, FoundStop, GameStatus, JobPlaces,
     MAX_VIAS, RouteFork, RouteProgress, RouteStatus, RouteStretch, RouteUpdate, RouteVia, StopKind,
-    StretchKind, TelemetrySnapshot, Whereabouts,
+    StretchKind, TelemetrySnapshot, Way, Whereabouts,
 };
 use map_route::{
-    EdgeKind, Guide, Route, RouteGraph, Router, Side, Snap, SnapOptions, simplify_keeping,
+    EdgeKind, Guide, Reach, Route, RouteGraph, Router, Side, Snap, SnapOptions, simplify_keeping,
 };
 use telemetry_ipc::frame::job;
 use tokio::sync::watch;
@@ -250,11 +250,13 @@ const ORIGIN_RADIUS_ANY_M: f32 = 150.0;
 const DESTINATION_REACH_M: f32 = 1500.0;
 /// The same for a stop: farther off, the route would not arrive at it.
 const STOP_REACH_M: f32 = 300.0;
+/// Roads this much farther from a destination than the nearest one are as good to end on.
+const DESTINATION_SLACK_M: f32 = 3.0;
 /// Stops of one kind closer together than this are one place: the game lists a
 /// parking area slot by slot.
 const SAME_STOP_M: f32 = 150.0;
 /// How many stops, the nearest in a straight line, the quickest is looked for among.
-const STOPS_TRIED: usize = 12;
+const STOPS_TRIED: usize = 40;
 /// How many places a search answers with.
 const PLACES_FOUND: usize = 30;
 /// How many stops a device is offered to choose among.
@@ -477,34 +479,61 @@ impl Navigator {
         self.state().vias.retain(|via| via.id != id);
     }
 
-    /// The cities and company depots called `query`, the best first. `None`
-    /// when the map has no route data with names. This walks every place, so
-    /// call it off the async threads.
+    /// The cities and company depots called `query`, the best first and those
+    /// that match as well by how far the way there is. `None` when the map has no
+    /// route data with names. This walks every place and searches for the ways,
+    /// so call it off the async threads.
     pub fn search_places(&self, query: &str) -> Option<Vec<FoundPlace>> {
-        let (router, here) = {
+        let (router, truck) = {
             let state = self.state();
-            (
-                Arc::clone(state.router.as_ref()?),
-                state.truck.map(|(here, _)| here),
-            )
+            (Arc::clone(state.router.as_ref()?), state.truck)
         };
         let graph = router.graph();
         if !graph.has_names() {
             return None;
         }
-        let found = graph.search(query, here, PLACES_FOUND);
+        let found = graph.search(query, truck.map(|(here, _)| here), PLACES_FOUND);
+        let points: Vec<[f32; 2]> = found.iter().map(|p| p.position).collect();
+        let ways = truck
+            .and_then(|(here, course)| ways_to(&router, here, course, &points, DESTINATION_REACH_M))
+            .unwrap_or_else(|| vec![None; found.len()]);
+        let mut found: Vec<_> = found.into_iter().zip(ways).collect();
+        // Those with no way there last, in the order they came.
+        let far = |way: &Option<Reach>| way.map_or(f32::INFINITY, |way| way.length_m());
+        found.sort_by(|(a, to_a), (b, to_b)| {
+            (a.rank.cmp(&b.rank)).then_with(|| far(to_a).total_cmp(&far(to_b)))
+        });
         Some(
             found
                 .into_iter()
-                .map(|p| FoundPlace {
+                .map(|(p, way)| FoundPlace {
                     name: p.name.to_owned(),
                     city: p.city.map(str::to_owned),
                     x: f64::from(p.position[0]),
                     z: f64::from(p.position[1]),
                     distance_m: p.distance_m,
+                    way: way.map(way_of),
                 })
                 .collect(),
         )
+    }
+
+    /// How far a point is from the truck by the route that would lead there.
+    /// `None` when the truck's place is not known, the map has no route data, or
+    /// no road leads there. This searches for the way, so call it off the async
+    /// threads.
+    pub fn way_to(&self, x: f64, z: f64) -> Option<Way> {
+        let (router, (here, course)) = {
+            let state = self.state();
+            (Arc::clone(state.router.as_ref()?), state.truck?)
+        };
+        if !is_position(x, z) {
+            return None;
+        }
+        let point = [x as f32, z as f32];
+        ways_to(&router, here, course, &[point], DESTINATION_REACH_M)?
+            .pop()?
+            .map(way_of)
     }
 
     /// The city nearest to a point and the country it is in. `None` when the
@@ -562,7 +591,8 @@ impl Navigator {
                     x: f64::from(stop.position[0]),
                     z: f64::from(stop.position[1]),
                     distance_m: stop.distance_m,
-                    time_s: stop.time_s,
+                    time_s: stop.way.time_s,
+                    way: Some(way_of(stop.way)),
                 })
                 .collect(),
         )
@@ -747,6 +777,7 @@ impl Navigator {
             }
             if let Some(active) = &state.active {
                 let last = active.later.is_empty();
+                let later_ferry_m: f32 = active.later.iter().map(Route::ferry_m).sum();
                 let crossing = fix.crossing.and_then(|first| {
                     active
                         .later
@@ -757,12 +788,14 @@ impl Navigator {
                     revision,
                     remaining_distance_m: fix.remaining_m
                         + active.later.iter().map(|leg| leg.length_m).sum::<f32>(),
+                    ferry_distance_m: Some(fix.ferry_m + later_ferry_m),
                     remaining_time_s: fix.remaining_s
                         + active.later.iter().map(|leg| leg.time_s).sum::<f32>(),
                     off_route_m: fix.off_route_m,
                     crossing_distance_m: crossing.map(|c| c.distance_m),
                     crossing_time_s: crossing.map(|c| c.time_s),
                     via_distance_m: (!last).then_some(fix.remaining_m),
+                    via_ferry_distance_m: (!last).then_some(fix.ferry_m),
                     via_time_s: (!last).then_some(fix.remaining_s),
                     arrived: fix.arrived && last,
                 });
@@ -908,6 +941,7 @@ impl Navigator {
         }
         update.line = line.iter().flatten().copied().collect();
         update.length_m = Some(legs.iter().map(|leg| leg.length_m).sum());
+        update.ferry_length_m = Some(legs.iter().map(Route::ferry_m).sum());
         update.time_s = Some(legs.iter().map(|leg| leg.time_s).sum());
         update.stretches = Some(stretches);
         self.publish(state, update);
@@ -1132,8 +1166,31 @@ fn quickest_stop(
 /// A stop the route can reach, with what it costs to get there.
 struct RankedStop {
     position: [f32; 2],
+    /// In a straight line.
     distance_m: f32,
-    time_s: f32,
+    way: Reach,
+}
+
+/// How far each of `points` is for a truck at `here` by the route that would
+/// lead there, which ends on a road within `reach_m` of it. `None` when the truck
+/// is not on a road.
+fn ways_to(
+    router: &Router,
+    here: [f32; 2],
+    course: Option<Course>,
+    points: &[[f32; 2]],
+    reach_m: f32,
+) -> Option<Vec<Option<Reach>>> {
+    let from = start_at(router, here, course)?;
+    Some(router.reach_near(from, points, reach_m, DESTINATION_SLACK_M))
+}
+
+fn way_of(reach: Reach) -> Way {
+    Way {
+        road_m: reach.road_m,
+        ferry_m: reach.ferry_m,
+        time_s: reach.time_s,
+    }
 }
 
 /// The stops of `kind` among the nearest in a straight line that a route
@@ -1161,20 +1218,19 @@ fn ranked_stops(
         .collect();
     stops.sort_by(|a, b| distance(*a).total_cmp(&distance(*b)));
     let places = distinct_places(&stops, STOPS_TRIED);
-    let from = start_at(router, here, course)?;
-    let routes = router.routes_near(from, &places, STOP_REACH_M, 3.0);
+    let ways = ways_to(router, here, course, &places, STOP_REACH_M)?;
     let mut ranked: Vec<RankedStop> = places
         .into_iter()
-        .zip(routes)
-        .filter_map(|(stop, route)| {
-            route.map(|route| RankedStop {
+        .zip(ways)
+        .filter_map(|(stop, way)| {
+            way.map(|way| RankedStop {
                 position: stop,
                 distance_m: distance(stop),
-                time_s: route.time_s,
+                way,
             })
         })
         .collect();
-    ranked.sort_by(|a, b| a.time_s.total_cmp(&b.time_s));
+    ranked.sort_by(|a, b| a.way.time_s.total_cmp(&b.way.time_s));
     Some(ranked)
 }
 
@@ -1219,7 +1275,7 @@ fn search(
     targets: &[[f32; 2]],
 ) -> Option<Vec<Route>> {
     let from = start_at(router, here, course)?;
-    router.route_through(from, targets, DESTINATION_REACH_M, 3.0)
+    router.route_through(from, targets, DESTINATION_REACH_M, DESTINATION_SLACK_M)
 }
 
 #[cfg(test)]

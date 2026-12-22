@@ -41,6 +41,17 @@ data class GameFigures(
 /** The driving left: what uses up the fuel and the driver, who rests aboard a ferry or a train. */
 data class RoadFigures(val distanceM: Float, val timeS: Float)
 
+/** A length by its parts, so that the driving is never told as one figure with the ferries and trains. */
+data class WayLength(val roadM: Float, val ferryM: Float) {
+    companion object {
+        /** [totalM] of which [ferryM] is on ferry and train lines; all of it is road where the PC does not say. */
+        fun of(totalM: Float, ferryM: Float?): WayLength {
+            val ferry = (ferryM ?: 0f).coerceIn(0f, maxOf(0f, totalM))
+            return WayLength(totalM - ferry, ferry)
+        }
+    }
+}
+
 /** A stop to make on the way; [at] is null when it is not on this map. */
 data class StopOnRoute(val id: Long, val label: String?, val kind: StopKind?, val at: LonLat?)
 
@@ -63,6 +74,8 @@ class RouteOnMap(
     val game: GameFigures? = null,
     /** The stops still to make before the destination, in order; null from a PC that cannot lead by way of any. */
     val stops: List<StopOnRoute>? = null,
+    /** How much of [lengthM] is on ferry and train lines; null when the PC does not say. */
+    val ferryLengthM: Float? = null,
 ) {
     /** The stop the truck is on its way to; null when it goes straight to the destination. */
     val nextStop: StopOnRoute? get() = stops?.firstOrNull()
@@ -94,6 +107,24 @@ class RouteOnMap(
      */
     val panelGame: GameFigures? get() = game?.takeIf { progress == null || progress.remainingDistanceM >= NEAR_ARRIVAL_M }
 
+    /**
+     * How far it still is to the destination, as the panel counts it: by the game's figures where it shows those, else
+     * in meters on the map, all of the way until the progress is known. The game's figures are in one piece while the
+     * part that is to be driven is not known.
+     */
+    val wayLeft: WayLength?
+        get() {
+            val game = panelGame
+            return when {
+                game != null -> WayLength.of(game.distanceM, game.road?.let { game.distanceM - it.distanceM })
+                progress != null -> WayLength.of(progress.remainingDistanceM, progress.ferryDistanceM)
+                else -> lengthM?.let { WayLength.of(it, ferryLengthM) }
+            }
+        }
+
+    /** How far it is to [nextStop], in meters on the map; null when there is none or it is not known. */
+    val wayToNextStop: WayLength? get() = progress?.viaDistanceM?.let { WayLength.of(it, progress.viaFerryDistanceM) }
+
     private companion object {
         const val OFF_ROUTE_M = 40f
         const val JOB_ARRIVED_M = 60f
@@ -124,7 +155,7 @@ fun VectorManifest.routeOnMap(snapshot: TelemetrySnapshot?, route: RouteUpdate?,
         if (distance != null && time != null && distance > 0f && time > 0f) GameFigures(distance, time, roadOf(distance, time, route, progress)) else null
     }
     val stops = route.vias?.map { StopOnRoute(it.id, it.label, it.stopKind, projection.toLonLat(it.x, it.z)) }
-    return RouteOnMap(points, destination, route.destination?.label, route.destination?.source, progress, route.lengthM, route.timeS, game, stops)
+    return RouteOnMap(points, destination, route.destination?.label, route.destination?.source, progress, route.lengthM, route.timeS, game, stops, route.ferryLengthM)
 }
 
 /**

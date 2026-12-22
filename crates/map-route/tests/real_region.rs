@@ -122,3 +122,29 @@ fn the_region_has_stops_of_every_kind() {
         count(StopKind::Garage)
     );
 }
+
+#[test]
+fn how_far_a_place_is_agrees_with_the_route_there() {
+    if !present() {
+        return;
+    }
+    let g = graph();
+    let truck = g.search("calais", None, 1)[0].position;
+    let targets: Vec<[f32; 2]> = g.stops().iter().step_by(10).map(|s| s.position).collect();
+    let router = Router::new(g);
+    let from = router.snap_leading_out(truck, 1500.0).expect("a road");
+    let ways = router.reach_near(from, &targets, 300.0, 3.0);
+    let mut compared = 0;
+    for (target, way) in targets.iter().zip(ways) {
+        let route = router.route_near(from, *target, 300.0, 3.0);
+        assert_eq!(route.is_some(), way.is_some(), "{target:?}");
+        if let (Some(route), Some(way)) = (route, way) {
+            // Two ways can cost the same to within rounding, so the cost is what has to agree closely.
+            assert!((route.time_s - way.time_s).abs() < 1.0, "{target:?}");
+            let off = (route.length_m - way.length_m()).abs();
+            assert!(off < 5.0 + route.length_m * 0.01, "{target:?}: {off} m");
+            compared += 1;
+        }
+    }
+    assert!(compared > 5, "{compared} compared");
+}

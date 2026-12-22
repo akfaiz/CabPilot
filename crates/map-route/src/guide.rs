@@ -29,7 +29,19 @@ pub struct Fix {
     /// The ferry and train lines still ahead, by the game's figures, all
     /// together: zeros when there is none, `None` when one's are not known.
     pub crossing: Option<Crossing>,
+    /// How much of `remaining_m` is on those lines, in meters on the map.
+    pub ferry_m: f32,
     pub arrived: bool,
+}
+
+/// A ferry or train line on the route.
+#[derive(Clone, Copy, Debug)]
+struct Line {
+    /// Meters along the route to its ends.
+    from_m: f32,
+    to_m: f32,
+    /// The game's figures of it.
+    crossing: Option<Crossing>,
 }
 
 /// A route being driven.
@@ -40,9 +52,7 @@ pub struct Guide {
     cumulative: Vec<f32>,
     length_m: f32,
     time_s: f32,
-    /// The ferry and train lines: meters along the route to the middle of each,
-    /// and the game's figures of it.
-    lines: Vec<(f32, Option<Crossing>)>,
+    lines: Vec<Line>,
     cursor: usize,
 }
 
@@ -78,7 +88,11 @@ impl Guide {
                 .stretches
                 .iter()
                 .filter(|s| s.kind == EdgeKind::Line)
-                .map(|s| ((s.from_m + s.to_m) / 2.0, s.crossing))
+                .map(|s| Line {
+                    from_m: s.from_m,
+                    to_m: s.to_m,
+                    crossing: s.crossing,
+                })
                 .collect(),
             cursor: 0,
         }
@@ -123,6 +137,7 @@ impl Guide {
                 remaining_m: 0.0,
                 remaining_s: 0.0,
                 crossing: Some(Crossing::default()),
+                ferry_m: 0.0,
                 arrived: true,
             };
         }
@@ -153,18 +168,24 @@ impl Guide {
         } else {
             0.0
         };
+        // The game puts the truck from one end to the other: past the middle it is over.
+        let ahead = || {
+            self.lines
+                .iter()
+                .filter(|line| (line.from_m + line.to_m) / 2.0 > travelled)
+        };
         Fix {
             off_route_m,
             remaining_m,
             remaining_s,
-            // The game puts the truck from one end to the other: past the middle it is over.
-            crossing: self
-                .lines
-                .iter()
-                .filter(|(middle_m, _)| *middle_m > travelled)
-                .try_fold(Crossing::default(), |sum, (_, line)| {
-                    line.map(|line| sum.and(line))
-                }),
+            crossing: ahead().try_fold(Crossing::default(), |sum, line| {
+                line.crossing.map(|crossing| sum.and(crossing))
+            }),
+            ferry_m: ahead()
+                .fold(0.0, |sum, line| {
+                    sum + line.to_m - line.from_m.max(travelled)
+                })
+                .min(remaining_m),
             arrived: remaining_m <= ARRIVED_M && off_route_m <= LOST_M,
         }
     }

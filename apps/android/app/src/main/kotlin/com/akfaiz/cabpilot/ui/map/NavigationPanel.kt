@@ -51,7 +51,7 @@ import com.akfaiz.cabpilot.ui.components.StopGlyph
 import com.akfaiz.cabpilot.ui.components.RowLine
 import com.akfaiz.cabpilot.ui.components.SearchGlyph
 import com.akfaiz.cabpilot.ui.components.Text
-import com.akfaiz.cabpilot.ui.components.distanceWords
+import com.akfaiz.cabpilot.ui.components.farWords
 import com.akfaiz.cabpilot.ui.theme.Cab
 import com.akfaiz.cabpilot.ui.theme.CabShapes
 import com.akfaiz.cabpilot.ui.theme.CabType
@@ -174,10 +174,10 @@ private fun NearestChip(kind: StopKind, enabled: Boolean, modifier: Modifier, on
     }
 }
 
-/** One result: what it is called, then its city and how far off it is. */
+/** One result: what it is called, then its city and how far it is by road and by ferry. */
 @Composable
 private fun PlaceRow(place: FoundPlace, enabled: Boolean, onClick: () -> Unit) {
-    val far = place.distanceM?.let { stringResource(R.string.nav_straight_distance, distanceWords(it)) }
+    val far = place.way?.let { farWords(it) }
     val city = place.city
     val below = if (city != null && far != null) stringResource(R.string.nav_summary, city, far) else city ?: far
     Column(
@@ -185,6 +185,6 @@ private fun PlaceRow(place: FoundPlace, enabled: Boolean, onClick: () -> Unit) {
         verticalArrangement = Arrangement.Center,
     ) {
         Text(place.name, style = CabType.heading, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (below != null) Text(below, style = CabType.note, color = Cab.colors.inkQuiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (below != null) Text(below, style = CabType.note, color = Cab.colors.inkQuiet, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }

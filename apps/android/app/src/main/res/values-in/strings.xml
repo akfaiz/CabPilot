@@ -192,12 +192,13 @@
     <string name="place_preview_point">Titik yang ditandai</string>
     <string name="place_area_city_country">%1$s, %2$s</string>
     <string name="place_area_near">Dekat %1$s</string>
-    <string name="place_area_far">%1$s dari %2$s</string>
     <string name="place_stop_fuel">SPBU</string>
     <string name="place_stop_rest">Parkir &amp; tidur</string>
     <string name="place_stop_repair">Bengkel</string>
     <string name="place_stop_garage">Garasi</string>
-    <string name="nav_straight_distance">%1$s garis lurus</string>
+    <string name="nav_by_road">%1$s lewat jalan</string>
+    <string name="nav_road_and_ferry">%1$s jalan + %2$s feri/kereta</string>
+    <string name="nav_road_and_ferry_short">%1$s + %2$s feri/kereta</string>
     <string name="nav_maneuver_left">Belok kiri</string>
     <string name="nav_maneuver_right">Belok kanan</string>
     <string name="nav_maneuver_slight_left">Serong kiri</string>

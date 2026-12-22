@@ -70,6 +70,7 @@ import com.akfaiz.cabpilot.core.domain.MAX_VIAS
 import com.akfaiz.cabpilot.core.domain.RouteStatus
 import com.akfaiz.cabpilot.core.domain.StopKind
 import com.akfaiz.cabpilot.core.domain.TelemetryWidget
+import com.akfaiz.cabpilot.core.domain.Way
 import com.akfaiz.cabpilot.core.domain.Whereabouts
 import com.akfaiz.cabpilot.core.domain.guidance.GuidanceSession
 import com.akfaiz.cabpilot.core.presentation.DamageFigures
@@ -145,6 +146,8 @@ fun MapScreen(
     onFindStops: suspend (StopKind) -> StopsAnswer,
     /** The city nearest to a place and its country, for the popup; null when the PC cannot say. */
     onWhereIs: suspend (Double, Double) -> Whereabouts?,
+    /** How far a place is from the truck by road and by ferry, for the popup; null when the PC cannot say. */
+    onWayTo: suspend (Double, Double) -> Way?,
     onSearch: (query: String) -> Unit,
 ) {
     val manifest = pkg.manifest
@@ -268,6 +271,13 @@ fun MapScreen(
         if (item.near != null || item.subject is PreviewSubject.Named || live.link != LinkState.CONNECTED) return@LaunchedEffect
         val near = onWhereIs(item.x, item.z) ?: return@LaunchedEffect
         preview = preview?.withNear(item.x, item.z, near)
+    }
+    // How far it is, for a place that did not come with it: a pressed point.
+    LaunchedEffect(shownPlace?.x, shownPlace?.z, live.link == LinkState.CONNECTED) {
+        val item = shownPlace ?: return@LaunchedEffect
+        if (item.way != null || live.link != LinkState.CONNECTED) return@LaunchedEffect
+        val way = onWayTo(item.x, item.z) ?: return@LaunchedEffect
+        preview = preview?.withWay(item.x, item.z, way)
     }
     // Back puts the place down first, as the navigate panel (below, so it answers first) does for itself.
     BackHandler(enabled = preview != null) { preview = null }
@@ -396,9 +406,7 @@ fun MapScreen(
                 // Only on the map the game runs, and only while the PC is there to answer.
                 if (live.link == LinkState.CONNECTED) {
                     manifest.destinationAt(live.snapshot, lon, lat)?.let { point ->
-                        val truck = live.snapshot?.position
-                        val away = truck?.let { Math.hypot(point.x - it.x, point.z - it.z).toFloat() }
-                        show(PlacePreview.ofPoint(point.x, point.z, away))
+                        show(PlacePreview.ofPoint(point.x, point.z))
                     }
                 }
             },
