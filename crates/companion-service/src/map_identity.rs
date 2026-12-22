@@ -16,6 +16,8 @@ use companion_server::telemetry::TelemetryHub;
 use tokio::sync::watch;
 
 const POLL: Duration = Duration::from_secs(2);
+/// Busy polls in a row during which the session's last proven identity still stands.
+const MAX_BUSY_POLLS: u32 = 3;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Match {
@@ -73,6 +75,31 @@ fn resolve(log: &Path, session: &str) -> Result<Match, MapIdentityProblem> {
     })
 }
 
+/// The identity to publish after a poll of `session`. The game writes its log while
+/// it runs, so a read that collides with a write says nothing new: the last match of
+/// the same session stands for a few polls. Every other failure drops it at once.
+fn retain(
+    old: Option<&Match>,
+    result: &Result<Match, MapIdentityProblem>,
+    session: &str,
+    busy: &mut u32,
+) -> Option<Match> {
+    match result {
+        Ok(found) => {
+            *busy = 0;
+            Some(found.clone())
+        }
+        Err(MapIdentityProblem::LogBusy) if *busy < MAX_BUSY_POLLS => {
+            *busy += 1;
+            old.filter(|m| m.session == session).map(|m| Match {
+                checked_at: Instant::now(),
+                ..m.clone()
+            })
+        }
+        Err(_) => None,
+    }
+}
+
 fn unreadable_log(log: &Path, error: &std::io::Error) -> MapIdentityProblem {
     use std::io::ErrorKind;
     match error.kind() {
@@ -114,18 +141,26 @@ pub(crate) fn spawn(
 ) {
     let (tx, mut rx) = watch::channel::<Option<Match>>(None);
     let poll_input = Arc::clone(&input);
+    let poll_identity = tx.subscribe();
     runtime.spawn(async move {
         // A problem is shown only once two polls in a row agree on it, so the
         // moments while the game is still writing its log stay quiet.
         let mut previous: Option<MapIdentityProblem> = None;
+        let mut busy = 0;
         loop {
             let snapshot = poll_input.current();
             let (result, found) = if eligible(&snapshot) {
                 let session = snapshot.session_id.clone();
                 let log = log.clone();
-                match tokio::task::spawn_blocking(move || resolve(&log, &session)).await {
-                    Ok(Ok(found)) => (Some(found), None),
-                    Ok(Err(problem)) => (None, Some(problem)),
+                let asked = session.clone();
+                match tokio::task::spawn_blocking(move || resolve(&log, &asked)).await {
+                    Ok(resolved) => {
+                        let old = poll_identity.borrow().clone();
+                        let kept = retain(old.as_ref(), &resolved, &session, &mut busy);
+                        // Nothing to tell the administrator while the identity stands.
+                        let failed = resolved.err().filter(|_| kept.is_none());
+                        (kept, failed)
+                    }
                     Err(_) => (None, None),
                 }
             } else {
@@ -208,6 +243,29 @@ mod tests {
         frame.game_status = GameStatus::Driving;
         frame.game = GameKind::Ats;
         assert_eq!(tag(frame, Some(&m)).source_map_id, None);
+    }
+
+    #[test]
+    fn a_busy_log_keeps_the_session_identity_only_for_a_while() {
+        let old = Match {
+            session: "session".into(),
+            source_id: "source".into(),
+            profile: None,
+            checked_at: Instant::now(),
+        };
+        let busy_log = Err(MapIdentityProblem::LogBusy);
+        let mut busy = 0;
+        for _ in 0..MAX_BUSY_POLLS {
+            let kept = retain(Some(&old), &busy_log, "session", &mut busy);
+            assert_eq!(kept.map(|m| m.source_id).as_deref(), Some("source"));
+        }
+        assert_eq!(retain(Some(&old), &busy_log, "session", &mut busy), None);
+
+        assert!(retain(Some(&old), &Ok(old.clone()), "session", &mut busy).is_some());
+        assert_eq!(busy, 0, "a good read starts the count again");
+        assert_eq!(retain(Some(&old), &busy_log, "other", &mut busy), None);
+        let gone = Err(MapIdentityProblem::FilesChanged);
+        assert_eq!(retain(Some(&old), &gone, "session", &mut busy), None);
     }
 
     #[test]
