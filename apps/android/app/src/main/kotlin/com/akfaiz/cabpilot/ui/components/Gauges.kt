@@ -115,12 +115,18 @@ private const val HEIGHT_SHARE = 0.5f
 
 /**
  * The readings in the corner of the map: the speed with the road's limit as its sign, the engine with the gear, and the
- * fuel, as figures or, in the classic [layout], as dials with needles. They fit themselves to the room: larger with a large text size, smaller beside a panel, and without the
+ * fuel, as figures or, in the classic [layout], as dials with needles (the minimalist one has [ReadingChips]). They fit themselves to the room: larger with a large text size, smaller beside a panel, and without the
  * engine's where three would be too small. [dials] goes on the readings themselves. Old values are dimmed, so a needle
  * that stopped never looks current.
  */
 @Composable
 fun GaugeCluster(readings: Readings, layout: MapLayout, fresh: Boolean, modifier: Modifier = Modifier, dials: Modifier = Modifier) {
+    if (layout == MapLayout.MINIMALIST) {
+        BoxWithConstraints(modifier, contentAlignment = Alignment.BottomStart) {
+            ReadingChips(readings, fresh, tight = maxWidth < ChipsWidth * LocalDensity.current.fontScale, dials)
+        }
+        return
+    }
     BoxWithConstraints(modifier, contentAlignment = Alignment.BottomStart) {
         val classic = layout == MapLayout.CLASSIC
         val sizes = if (classic) DialSizes else FigureSizes
@@ -317,10 +323,10 @@ private fun Needle(scale: DialScale, value: Float) {
 
 /** A road sign: a red ring around the number, black on white in either theme, as on the road. */
 @Composable
-private fun LimitSign(limit: Int, size: Dp, modifier: Modifier, visibility: State<Float>) {
+internal fun LimitSign(limit: Int, size: Dp, modifier: Modifier, visibility: State<Float>, elevation: Dp = OverlayElevation) {
     val description = stringResource(R.string.speed_limit_description, limit.toString())
     Box(
-        modifier.size(size).face(CircleShape, Color.White, elevation = OverlayElevation).border(size * 0.095f, SignRed, CircleShape)
+        modifier.size(size).face(CircleShape, Color.White, elevation = elevation).border(size * 0.095f, SignRed, CircleShape)
             .clearAndSetSemantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {

@@ -1,0 +1,103 @@
+package com.akfaiz.cabpilot.ui.components
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.akfaiz.cabpilot.R
+import com.akfaiz.cabpilot.ui.theme.Cab
+import com.akfaiz.cabpilot.ui.theme.CabShapes
+import com.akfaiz.cabpilot.ui.theme.CabType
+import com.akfaiz.cabpilot.ui.theme.StatusColors
+import com.akfaiz.cabpilot.ui.theme.TabularNumbers
+
+/** What a row of chips takes at the usual text size; with less room, as on a phone held upright, they stand tighter. */
+internal val ChipsWidth = 400.dp
+
+private fun chipFigure(tight: Boolean) = TabularNumbers.copy(fontSize = if (tight) 15.sp else 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
+private fun speedNumber(tight: Boolean) = TabularNumbers.copy(fontSize = if (tight) 24.sp else 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold)
+
+/**
+ * The readings of the minimalist layout, each a figure on a small chip: the speed beside the road's limit, the gear,
+ * the engine and the fuel. They keep the text size setting, and take a second row where one is too short for them.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ReadingChips(readings: Readings, fresh: Boolean, tight: Boolean, modifier: Modifier = Modifier) {
+    val figure = chipFigure(tight)
+    val visibility = animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "chipsFresh")
+    FlowRow(
+        modifier,
+        horizontalArrangement = Arrangement.spacedBy(if (tight) 6.dp else 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        SpeedChip(readings, tight, visibility)
+        // The gear is read out with the engine, as in the other layouts.
+        Chip("", tight, visibility) { Text(readings.gear, style = figure, maxLines = 1, softWrap = false) }
+        val tooFast = (readings.rpm ?: 0) >= RpmTooFast.start
+        Chip(engineDescription(readings), tight, visibility) {
+            Text(rpmWords(readings), style = figure, color = if (tooFast) StatusColors.problem else Cab.colors.ink, maxLines = 1, softWrap = false)
+            Text(stringResource(R.string.unit_rpm), style = CabType.caption, maxLines = 1, softWrap = false)
+        }
+        val fuelInk = if (readings.lowFuel) StatusColors.problem else Cab.colors.ink
+        Chip(fuelDescription(readings), tight, visibility) {
+            FuelGlyph(fuelInk, 18.dp)
+            Text(fuelWords(readings), style = figure, color = fuelInk, maxLines = 1, softWrap = false)
+        }
+    }
+}
+
+@Composable
+private fun SpeedChip(readings: Readings, tight: Boolean, visibility: State<Float>) {
+    val description = speedDescription(readings)
+    val side = if (tight) 8.dp else 12.dp
+    val sign = 30.dp * LocalDensity.current.fontScale
+    Panel(shape = CabShapes.button, elevation = OverlayElevation) {
+        Row(
+            Modifier.heightIn(min = 40.dp).padding(start = if (readings.limitKmh != null) minOf(side, 6.dp) else side, end = side, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (tight) 6.dp else 8.dp),
+        ) {
+            readings.limitKmh?.let { LimitSign(it, sign, Modifier, visibility, elevation = 0.dp) }
+            Row(
+                Modifier.clearAndSetSemantics { contentDescription = description }.graphicsLayer { alpha = visibility.value },
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                val ink = if (readings.overLimit) StatusColors.problem else Cab.colors.ink
+                Text(speedWords(readings), Modifier.alignByBaseline(), style = speedNumber(tight), color = ink, maxLines = 1, softWrap = false)
+                Text(stringResource(R.string.unit_kmh), Modifier.alignByBaseline(), style = CabType.caption, maxLines = 1, softWrap = false)
+            }
+        }
+    }
+}
+
+/** A small face that floats over the map; what is on it is dimmed by [visibility], the face never. An empty [description] says nothing. */
+@Composable
+private fun Chip(description: String, tight: Boolean, visibility: State<Float>, content: @Composable RowScope.() -> Unit) {
+    Panel(Modifier.clearAndSetSemantics { if (description.isNotEmpty()) contentDescription = description }, shape = CabShapes.inner, elevation = OverlayElevation) {
+        Row(
+            Modifier.heightIn(min = 32.dp).padding(horizontal = if (tight) 8.dp else 11.dp, vertical = 4.dp).graphicsLayer { alpha = visibility.value },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            content = content,
+        )
+    }
+}

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -30,6 +31,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -79,6 +81,7 @@ import com.akfaiz.cabpilot.ui.components.CompassGlyph
 import com.akfaiz.cabpilot.ui.components.FuelGlyph
 import com.akfaiz.cabpilot.ui.components.HudMaxFontScale
 import com.akfaiz.cabpilot.ui.components.HudScale
+import com.akfaiz.cabpilot.ui.components.LocalSmallOverlay
 import com.akfaiz.cabpilot.ui.components.MapsGlyph
 import com.akfaiz.cabpilot.ui.components.NoticeBanner
 import com.akfaiz.cabpilot.ui.components.OverlayButton
@@ -88,6 +91,8 @@ import com.akfaiz.cabpilot.ui.components.RecenterGlyph
 import com.akfaiz.cabpilot.ui.components.RestGlyph
 import com.akfaiz.cabpilot.ui.components.SearchGlyph
 import com.akfaiz.cabpilot.ui.components.SettingsGlyph
+import com.akfaiz.cabpilot.ui.components.SmallOverlayButtonBleed
+import com.akfaiz.cabpilot.ui.components.SmallOverlayButtonSize
 import com.akfaiz.cabpilot.ui.components.StatusChip
 import com.akfaiz.cabpilot.ui.components.TurnCard
 import com.akfaiz.cabpilot.ui.components.VoiceGlyph
@@ -233,6 +238,16 @@ fun MapScreen(
         manifest.projection.toLonLat(item.x, item.z)?.let { MapFocus(focusTick, it.lon, it.lat, panelInsetPx, bottomInsetPx) }
     }
 
+    // The minimalist layout draws everything that floats small, further from the edges of a wide screen.
+    val minimal = layout == MapLayout.MINIMALIST
+    val buttonSize = if (minimal) SmallOverlayButtonSize else OverlayButtonSize
+    val buttonGap = if (minimal) 0.dp else ButtonGap
+    // Three buttons in a row or a column, as along the top and down the side.
+    val buttonRun = buttonSize * 3 + buttonGap * 2
+    // A small button's face is set in from its touch area: it is moved out by as much, to line up with the cards.
+    val bleed = if (minimal) SmallOverlayButtonBleed else 0.dp
+    val margin = if (minimal && wideScreen) MinimalEdgeMargin else EdgeMargin
+
     // What the panel standing beside the map leaves clear: the buttons, the dials and the arrival keep out of its way.
     val clear = if (navigating && panelBeside) NavigationPanelWidth + 12.dp else 0.dp
     // The truck drives down the middle of the map: where nothing stands there, it may sit as low as the dials.
@@ -298,13 +313,14 @@ fun MapScreen(
         )
 
         // Nothing here but the cards and buttons takes a touch: the rest of the screen is the map's.
-        MapOverlayTheme {
+        MapOverlay(small = minimal) {
             // The keyboard comes up over the cards at the bottom, it does not push them up the map.
-            BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)).padding(EdgeMargin)) {
+            BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)).padding(margin)) {
                 val wide = maxWidth >= WideWidth
                 // Beside the buttons the card gets what is left of the row. Where that is too little for a distance in
                 // full at this text size (a narrow phone, or large text), the buttons take a row of their own above it.
-                val stackTop = !wide && maxWidth - ButtonRunLength - EdgeMargin < 78.dp + 100.dp * minOf(density.fontScale, HudMaxFontScale)
+                val hudScale = minOf(density.fontScale, HudMaxFontScale)
+                val stackTop = !wide && maxWidth - buttonRun - EdgeMargin < (if (minimal) 72.dp + 80.dp * hudScale else 78.dp + 100.dp * hudScale)
                 val leftColumn: @Composable (Modifier) -> Unit = { leftModifier ->
                     val measured = leftModifier.onGloballyPositioned { topCardsPx = (it.positionInRoot().y + it.size.height).roundToInt() }
                     Column(measured, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -359,10 +375,14 @@ fun MapScreen(
                 }
                 val cluster: @Composable () -> Unit = {
                     val chip: @Composable () -> Unit = {
-                        StatusChip(status, statusColor, pulsing = live.link == LinkState.CONNECTING || live.link == LinkState.WAITING_TO_RETRY)
+                        val pill: @Composable () -> Unit = {
+                            StatusChip(status, statusColor, pulsing = live.link == LinkState.CONNECTING || live.link == LinkState.WAITING_TO_RETRY)
+                        }
+                        // Over small buttons the pill has less width: a word larger than the cards' would break in two.
+                        if (minimal) HudScale(pill) else pill()
                     }
                     val places: @Composable () -> Unit = {
-                        Row(horizontalArrangement = Arrangement.spacedBy(ButtonGap)) {
+                        Row(Modifier.offset(x = bleed), horizontalArrangement = Arrangement.spacedBy(buttonGap)) {
                             OverlayButton(stringResource(R.string.map_action_navigate), { navigating = true }) { tint -> SearchGlyph(tint) }
                             OverlayButton(stringResource(R.string.map_action_maps), onMaps) { tint -> MapsGlyph(tint) }
                             OverlayButton(stringResource(R.string.map_action_settings), onSettings) { tint -> SettingsGlyph(tint) }
@@ -370,13 +390,13 @@ fun MapScreen(
                     }
                     if (wide) {
                         // The chip's words change length, so it goes first: the buttons stay where the thumb finds them.
-                        Row(horizontalArrangement = Arrangement.spacedBy(ButtonGap), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.offset(y = -bleed), horizontalArrangement = Arrangement.spacedBy(ButtonGap), verticalAlignment = Alignment.CenterVertically) {
                             chip()
                             places()
                         }
                     } else {
                         // No wider than its buttons, whatever the chip says: the turn card beside it keeps its room.
-                        Column(Modifier.widthIn(max = ButtonRunLength), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(ButtonGap)) {
+                        Column(Modifier.widthIn(max = buttonRun), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(buttonGap)) {
                             chip()
                             places()
                         }
@@ -409,25 +429,25 @@ fun MapScreen(
                 // Only after the map was moved by hand; a press goes back to the truck.
                 val hasRecenter = marker != null && !following
                 val sideButtons: @Composable (Modifier) -> Unit = { sideModifier ->
-                    BoxWithConstraints(sideModifier) {
-                        val column = maxHeight >= ButtonRunLength
+                    BoxWithConstraints(sideModifier.offset(x = bleed)) {
+                        val column = maxHeight >= buttonRun
                         // The compass never moves: down the side it is between the two that come and go, whose places
                         // are kept; where the buttons share a corner it is the last, and they join it from outside.
                         if (column && wide) {
-                            Column(Modifier.align(Alignment.CenterEnd).padding(end = clear), verticalArrangement = Arrangement.spacedBy(ButtonGap)) {
-                                Box(Modifier.size(OverlayButtonSize)) { Appear(hasVoice, voice) }
+                            Column(Modifier.align(Alignment.CenterEnd).padding(end = clear), verticalArrangement = Arrangement.spacedBy(buttonGap)) {
+                                Box(Modifier.size(buttonSize)) { Appear(hasVoice, voice) }
                                 compass()
-                                Box(Modifier.size(OverlayButtonSize)) { Appear(hasRecenter, recenter) }
+                                Box(Modifier.size(buttonSize)) { Appear(hasRecenter, recenter) }
                             }
                         } else if (column) {
-                            Column(Modifier.align(Alignment.BottomEnd), verticalArrangement = Arrangement.spacedBy(ButtonGap)) {
+                            Column(Modifier.align(Alignment.BottomEnd), verticalArrangement = Arrangement.spacedBy(buttonGap)) {
                                 Appear(hasRecenter, recenter)
                                 Appear(hasVoice, voice)
                                 compass()
                             }
                         } else {
                             // A short screen has no room for a column of buttons above the cards.
-                            Row(Modifier.align(Alignment.BottomEnd).padding(end = clear).overflowUp(), horizontalArrangement = Arrangement.spacedBy(ButtonGap)) {
+                            Row(Modifier.align(Alignment.BottomEnd).padding(end = clear).overflowUp(), horizontalArrangement = Arrangement.spacedBy(buttonGap)) {
                                 Appear(hasRecenter, recenter)
                                 Appear(hasVoice, voice)
                                 compass()
@@ -522,10 +542,16 @@ private val PanelBesideWidth = 840.dp
 
 /** Between everything that floats and the edge of the screen. */
 private val EdgeMargin = 12.dp
+private val MinimalEdgeMargin = 20.dp
 
-/** Three buttons in a row or a column, as along the top and down the side. */
+/** Between two buttons side by side. */
 private val ButtonGap = 8.dp
-private val ButtonRunLength = OverlayButtonSize * 3 + ButtonGap * 2
+
+/** The colors of what floats over the map, and whether it is drawn [small]. */
+@Composable
+private fun MapOverlay(small: Boolean, content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalSmallOverlay provides small) { MapOverlayTheme(content) }
+}
 
 /**
  * Rests the bottom of the content on the bottom of the room it is given, and lets it rise out of the top when the room is

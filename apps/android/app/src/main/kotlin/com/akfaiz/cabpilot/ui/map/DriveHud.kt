@@ -46,18 +46,24 @@ fun DriveHud(
                 Column(cards, horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     LowFuelPill(readings, fresh)
                     RestPill(readings, fresh)
-                    if (route != null) ArrivalCard(route, fresh, onClear, Modifier.widthIn(min = 190.dp, max = 280.dp))
+                    if (route != null) ArrivalCard(route, fresh, onClear, Modifier.widthIn(min = if (layout == MapLayout.MINIMALIST) 150.dp else 190.dp, max = 280.dp))
                 }
             }
         } else {
             Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 LowFuelPill(readings, fresh)
-                // The speed stands higher than the others, so the pill has room over them; the gear over the engine's
-                // figure takes some of it, which is given back.
-                val room = if (layout == MapLayout.DEFAULT) 16.dp * LocalDensity.current.fontScale else 0.dp
-                Box(Modifier.fillMaxWidth()) {
-                    GaugeCluster(readings, layout, fresh, Modifier.fillMaxWidth().padding(top = room), gauges)
-                    Box(Modifier.align(Alignment.TopEnd)) { RestPill(readings, fresh) }
+                if (layout == MapLayout.MINIMALIST) {
+                    // A row of chips has no room over it.
+                    RestPill(readings, fresh)
+                    GaugeCluster(readings, layout, fresh, Modifier.fillMaxWidth(), gauges)
+                } else {
+                    // The speed stands higher than the others, so the pill has room over them; the gear over the engine's
+                    // figure takes some of it, which is given back.
+                    val room = if (layout == MapLayout.DEFAULT) 16.dp * LocalDensity.current.fontScale else 0.dp
+                    Box(Modifier.fillMaxWidth()) {
+                        GaugeCluster(readings, layout, fresh, Modifier.fillMaxWidth().padding(top = room), gauges)
+                        Box(Modifier.align(Alignment.TopEnd)) { RestPill(readings, fresh) }
+                    }
                 }
                 if (route != null) ArrivalCard(route, fresh, onClear, Modifier.fillMaxWidth())
             }

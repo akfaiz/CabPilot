@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.akfaiz.cabpilot.R
@@ -74,31 +75,47 @@ private fun placeWords(route: RouteOnMap): String = route.label ?: stringResourc
 fun TurnCard(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, fresh: Boolean = true) {
     // Its width is its room, up to 440 dp; where that is under 260 dp the card shrinks to fit and draws smaller.
     BoxWithConstraints(modifier.widthIn(max = 440.dp)) {
-        val compact = maxWidth < 260.dp
+        val small = LocalSmallOverlay.current
+        val compact = !small && maxWidth < 260.dp
         // The figures are old once the PC has gone quiet: dimmed as the dials' are, never as if they were current.
         val visibility by animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "turnCardFresh")
-        Panel(Modifier.widthIn(min = minOf(260.dp, maxWidth)).semantics(mergeDescendants = true) {}, elevation = OverlayElevation) {
+        Panel(
+            Modifier.widthIn(min = if (small) 0.dp else minOf(260.dp, maxWidth)).semantics(mergeDescendants = true) {},
+            shape = if (small) CabShapes.button else CabShapes.card,
+            elevation = OverlayElevation,
+        ) {
             Row(
-                Modifier.padding(horizontal = if (compact) 12.dp else 20.dp, vertical = if (compact) 12.dp else 18.dp).alpha(visibility),
+                Modifier.padding(
+                    horizontal = if (small) 14.dp else if (compact) 12.dp else 20.dp,
+                    vertical = if (small) 8.dp else if (compact) 12.dp else 18.dp,
+                ).alpha(visibility),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 22.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (small) 12.dp else if (compact) 10.dp else 22.dp),
             ) {
-                ManeuverGlyph(turn.turn, turn.exit, Cab.colors.ink, if (compact) 44.dp else 56.dp)
+                ManeuverGlyph(turn.turn, turn.exit, Cab.colors.ink, if (small) 32.dp else if (compact) 44.dp else 56.dp)
                 // There, with no turn left to take: a distance would only contradict it.
                 if (route.arrived && turn.turn == null) {
-                    Text(stringResource(R.string.nav_arrived), style = CabType.screen, maxLines = 2)
+                    Text(stringResource(R.string.nav_arrived), style = if (small) CabType.title else CabType.screen, maxLines = 2)
                 } else Column {
                     // Never wrapped or cut: "13" for 130 m would be wrong, and the unit is part of the figure.
                     Text(
                         distanceWords(turn.distanceToManeuverM.toFloat()),
-                        style = TabularNumbers.copy(fontSize = if (compact) 32.sp else 38.sp, lineHeight = if (compact) 36.sp else 42.sp, fontWeight = FontWeight.Bold),
+                        style = TabularNumbers.copy(
+                            fontSize = if (small) 22.sp else if (compact) 32.sp else 38.sp,
+                            lineHeight = if (small) 26.sp else if (compact) 36.sp else 42.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
                         maxLines = 1,
                         softWrap = false,
                     )
                     // Only what to do. Where the route ends is said with the arrival, not as if it were this exit's sign.
                     Text(
                         maneuverWords(turn.turn, turn.exit),
-                        style = CabType.title.copy(fontWeight = FontWeight.Normal, fontSize = if (compact) 17.sp else 22.sp, lineHeight = if (compact) 22.sp else 28.sp),
+                        style = CabType.title.copy(
+                            fontWeight = FontWeight.Normal,
+                            fontSize = if (small) 15.sp else if (compact) 17.sp else 22.sp,
+                            lineHeight = if (small) 20.sp else if (compact) 22.sp else 28.sp,
+                        ),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -110,18 +127,19 @@ fun TurnCard(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, f
 
 /** A small card with one figure: a picture, the figure and, when it needs saying, what it is about. */
 @Composable
-private fun FigurePill(figure: String?, words: String?, description: String, alert: Boolean, fresh: Boolean, glyph: @Composable (Color) -> Unit) {
+private fun FigurePill(figure: String?, words: String?, description: String, alert: Boolean, fresh: Boolean, glyph: @Composable (Color, Dp) -> Unit) {
+    val small = LocalSmallOverlay.current
     val visibility by animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "pillFresh")
     val ink = if (alert) StatusColors.problem else Cab.colors.ink
-    Panel(Modifier.clearAndSetSemantics { contentDescription = description }, shape = CabShapes.button, elevation = OverlayElevation) {
+    Panel(Modifier.clearAndSetSemantics { contentDescription = description }, shape = if (small) CabShapes.inner else CabShapes.button, elevation = OverlayElevation) {
         Row(
-            Modifier.heightIn(min = 42.dp).padding(horizontal = 16.dp, vertical = 7.dp).alpha(visibility),
+            Modifier.heightIn(min = if (small) 32.dp else 42.dp).padding(horizontal = if (small) 12.dp else 16.dp, vertical = if (small) 4.dp else 7.dp).alpha(visibility),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (small) 8.dp else 12.dp),
         ) {
-            glyph(ink)
-            if (figure != null) Text(figure, style = TabularNumbers.copy(fontSize = 19.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold), color = ink, maxLines = 1, softWrap = false)
-            if (words != null) Text(words, style = CabType.label, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            glyph(ink, if (small) 20.dp else 26.dp)
+            if (figure != null) Text(figure, style = TabularNumbers.copy(fontSize = if (small) 16.sp else 19.sp, lineHeight = if (small) 20.sp else 24.sp, fontWeight = FontWeight.Bold), color = ink, maxLines = 1, softWrap = false)
+            if (words != null) Text(words, style = if (small) CabType.caption else CabType.label, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -132,7 +150,7 @@ fun LowFuelPill(readings: Readings, fresh: Boolean) {
     if (!readings.lowFuel) return
     val words = stringResource(R.string.unit_fuel_low)
     val range = readings.fuelRangeKm?.let { stringResource(R.string.nav_distance_km, "%,d".format(it)) }
-    FigurePill(range, words, listOfNotNull(words, range).joinToString(), alert = true, fresh = fresh) { FuelGlyph(it, 24.dp) }
+    FigurePill(range, words, listOfNotNull(words, range).joinToString(), alert = true, fresh = fresh) { ink, size -> FuelGlyph(ink, size) }
 }
 
 /**
@@ -152,8 +170,8 @@ fun RestPill(readings: Readings, fresh: Boolean) {
     }
     val dueWords = stringResource(if (toBreak) R.string.unit_break_due else R.string.unit_sleep_due)
     val label = if (due) dueWords else stringResource(if (toBreak) R.string.unit_break else R.string.unit_sleep)
-    FigurePill(value, dueWords.takeIf { due }, "$label $value", alert = due, fresh = fresh) {
-        if (toBreak) BreakGlyph(it, 26.dp) else RestGlyph(it, 26.dp)
+    FigurePill(value, dueWords.takeIf { due }, "$label $value", alert = due, fresh = fresh) { ink, size ->
+        if (toBreak) BreakGlyph(ink, size) else RestGlyph(ink, size)
     }
 }
 
@@ -191,10 +209,15 @@ fun ArrivalCard(current: RouteOnMap, fresh: Boolean, onClear: (() -> Unit)?, mod
     val whole = if (!route.arrived && far != null && long != null) stringResource(R.string.nav_summary_description, place, far, long) else place
     val clock = arrives?.takeUnless { route.arrived }?.let { "${stringResource(if (planned) R.string.nav_planned else R.string.nav_eta)} $it" }
     val description = listOfNotNull(clock ?: stringResource(R.string.nav_arrived).takeIf { route.arrived }, line.takeIf { route.offRoute }, whole).joinToString()
-    Panel(modifier, elevation = OverlayElevation) {
+    val small = LocalSmallOverlay.current
+    val lines = if (small) CabType.note else CabType.body
+    Panel(modifier, shape = if (small) CabShapes.button else CabShapes.card, elevation = OverlayElevation) {
         Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.SpaceBetween) {
             Column(
-                Modifier.weight(1f, fill = false).padding(start = 20.dp, top = 14.dp, end = 20.dp, bottom = 16.dp).alpha(visibility)
+                Modifier.weight(1f, fill = false)
+                    .padding(horizontal = if (small) 14.dp else 20.dp)
+                    .padding(top = if (small) 9.dp else 14.dp, bottom = if (small) 10.dp else 16.dp)
+                    .alpha(visibility)
                     .clearAndSetSemantics { contentDescription = description },
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
@@ -202,14 +225,14 @@ fun ArrivalCard(current: RouteOnMap, fresh: Boolean, onClear: (() -> Unit)?, mod
                     Text(stringResource(R.string.nav_arrived), style = CabType.title, maxLines = 2)
                 } else {
                     if (planned) Text(stringResource(R.string.nav_planned), style = CabType.caption, color = Cab.colors.accent)
-                    Text(arrives ?: "–", style = TabularNumbers.copy(fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold), maxLines = 1, softWrap = false)
+                    Text(arrives ?: "–", style = TabularNumbers.copy(fontSize = if (small) 22.sp else 28.sp, lineHeight = if (small) 27.sp else 34.sp, fontWeight = FontWeight.Bold), maxLines = 1, softWrap = false)
                 }
-                if (line != null) Text(line, style = CabType.body, color = Cab.colors.inkQuiet, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (line != null) Text(line, style = lines, color = Cab.colors.inkQuiet, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 // On a line of its own, as a long name is what gets cut off.
-                Text(place, style = CabType.body, color = Cab.colors.inkQuiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(place, style = lines, color = Cab.colors.inkQuiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (route.source == DestinationSource.USER && onClear != null) {
-                GlyphButton(stringResource(R.string.nav_clear_description), onClear, Modifier.padding(top = 6.dp, end = 6.dp)) { CloseGlyph(it) }
+                GlyphButton(stringResource(R.string.nav_clear_description), onClear, if (small) Modifier else Modifier.padding(top = 6.dp, end = 6.dp)) { CloseGlyph(it) }
             }
         }
     }

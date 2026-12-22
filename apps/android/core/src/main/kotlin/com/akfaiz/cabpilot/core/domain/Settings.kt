@@ -29,9 +29,13 @@ enum class AppLanguage(val key: String, val tag: String?) {
     }
 }
 
-/** How the readings look on the map: as figures, or as dials with needles. [key] is what is kept on disk. */
+/**
+ * How the readings look on the map: as large figures, as small ones among smaller cards and buttons, or as dials with
+ * needles. [key] is what is kept on disk.
+ */
 enum class MapLayout(val key: String) {
     DEFAULT("default"),
+    MINIMALIST("minimalist"),
     CLASSIC("classic"),
     ;
 

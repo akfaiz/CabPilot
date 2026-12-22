@@ -10,8 +10,11 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -23,9 +26,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -57,6 +63,18 @@ import com.akfaiz.cabpilot.ui.theme.TabularNumbers
 /** The size of a floating button on the map: well above the 48 dp touch minimum, because this is read on a dash. */
 val OverlayButtonSize = 56.dp
 private val IconSize = 28.dp
+
+/** The same in the minimalist layout: a small face in the middle of the least a finger can be asked to hit. */
+val SmallOverlayButtonSize = 48.dp
+private val SmallOverlayButtonFace = 38.dp
+private const val SMALL_GLYPH = 0.72f
+
+/** How far a small button's touch area reaches past its face, on every side. */
+val SmallOverlayButtonBleed = (SmallOverlayButtonSize - SmallOverlayButtonFace) / 2
+
+/** Whether what floats over the map is drawn small, as the minimalist layout does. */
+val LocalSmallOverlay = staticCompositionLocalOf { false }
+
 private val ManeuverSize = 56.dp
 
 /** How high everything floats over the map: one height, so the shadows agree. */
@@ -74,6 +92,25 @@ fun OverlayButton(
 ) {
     val container by animateColorAsState(if (emphasized) Cab.colors.accent else Cab.colors.card, tween(200), label = "overlayButtonContainer")
     val ink by animateColorAsState(if (emphasized) Cab.colors.onAccent else Cab.colors.ink, tween(200), label = "overlayButtonContent")
+    if (LocalSmallOverlay.current) {
+        // The whole touch area takes the press, and the face alone shows it.
+        val presses = remember { MutableInteractionSource() }
+        Box(
+            modifier
+                .requiredSize(SmallOverlayButtonSize)
+                .clickable(presses, indication = null, role = Role.Button, onClick = onClick)
+                .semantics { contentDescription = description },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                Modifier.size(SmallOverlayButtonFace)
+                    .face(CabShapes.inner, container, Cab.colors.edge, if (elevated) OverlayElevation else 0.dp)
+                    .indication(presses, LocalIndication.current),
+                contentAlignment = Alignment.Center,
+            ) { Box(Modifier.scale(SMALL_GLYPH)) { content(ink) } }
+        }
+        return
+    }
     Box(
         modifier
             .requiredSize(OverlayButtonSize)
@@ -87,14 +124,15 @@ fun OverlayButton(
 /** The state pill at the top of the map: a dot in the state's color and its words, never the color alone. The dot breathes while [pulsing] (the app is still trying to connect). */
 @Composable
 fun StatusChip(words: String, color: Color, modifier: Modifier = Modifier, pulsing: Boolean = false) {
-    Panel(modifier.widthIn(max = 320.dp), shape = CabShapes.button, elevation = OverlayElevation) {
+    val small = LocalSmallOverlay.current
+    Panel(modifier.widthIn(max = 320.dp), shape = if (small) CabShapes.inner else CabShapes.button, elevation = OverlayElevation) {
         Row(
-            Modifier.heightIn(min = 34.dp).padding(horizontal = 14.dp, vertical = 6.dp),
+            Modifier.heightIn(min = if (small) 28.dp else 34.dp).padding(horizontal = if (small) 11.dp else 14.dp, vertical = if (small) 4.dp else 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(9.dp),
         ) {
             StatusDot(color, pulsing = pulsing)
-            Text(words, style = CabType.label, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Text(words, style = if (small) CabType.caption else CabType.label, maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
     }
 }

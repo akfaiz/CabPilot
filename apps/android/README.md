@@ -117,20 +117,22 @@ Everything on the map floats: cards, square buttons and round readings, neutral 
 
 The compass is a needle that points north, or an arrow over "N" with north at the top. A press switches between 45° heading-up and flat north-up while following; after the map was moved by hand it only tilts or flattens it, or turns it back to north, without moving or zooming.
 
-The readings have two layouts (`MapLayout`, chosen in Settings); everything else on the map is the same in both:
+The map has three layouts (`MapLayout`, chosen in Settings), which differ in the readings:
 
-| Reading | Default (`Figures.kt`) | Classic (`Gauges.kt`) |
-|---|---|---|
-| Speed | A large figure on a round face | A dial from 0 to 120 km/h with the figure under the needle; past 120 the needle rests on the last mark and the figure goes on |
-| Engine | The figure under an arc that grows from 0 to 3000 rpm and is red from 2500, and the gear on a pill above | A dial from 0 to 3000 rpm with a green band (1000 to 1500) and a red one (from 2500), the gear and the figure |
-| Fuel | A card with the share of the tank over a bar | A small dial with the share of the tank in a ring |
+| Reading | Default (`Figures.kt`) | Minimalist (`Chips.kt`) | Classic (`Gauges.kt`) |
+|---|---|---|---|
+| Speed | A large figure on a round face | A chip with the road's limit beside the figure | A dial from 0 to 120 km/h with the figure under the needle; past 120 the needle rests on the last mark and the figure goes on |
+| Engine | The figure under an arc that grows from 0 to 3000 rpm and is red from 2500, and the gear on a pill above | The gear and the figure on a chip each, the figure red from 2500 | A dial from 0 to 3000 rpm with a green band (1000 to 1500) and a red one (from 2500), the gear and the figure |
+| Fuel | A card with the share of the tank over a bar | A chip with the share of the tank | A small dial with the share of the tank in a ring |
 
-In both:
+Minimalist also draws the turn card, the status pill, the rest and arrival cards and the buttons small (`LocalSmallOverlay`), 20 dp from the edges of a wide screen where the others keep 12 dp. A small button has a 38 dp face in a touch area of 48 dp. Its chips stand tighter in less than 400 dp and take a second row where one is still too short, and on a narrow screen the rest card stands above them.
 
-- The speed is red when faster than the road allows, and said so to a screen reader; the road's limit is its sign over the speed's shoulder.
+In all three:
+
+- The speed is red when faster than the road allows, and said so to a screen reader; the road's limit is its sign (over the speed's shoulder in Default and Classic).
 - The engine's speed is to the nearest 50. The bands are the same for every truck, as the PC does not send the engine's own limit (ASSUMPTION: typical for a heavy diesel).
 - Fuel is in litres, with no bar or ring, from a PC that does not send the tank size. The range is read out by a screen reader. While the game's low fuel warning is lit the fuel is red and a card over the rest says "Low fuel" with the range.
-- They are drawn in shares of their size, so they scale as a whole: up to 1.1 times (Default) or 1.3 times (Classic) with the text size setting, down beside the Navigate panel or on a short screen, and without the engine's where three would be under 78 % of their size.
+- In Default and Classic they are drawn in shares of their size, so they scale as a whole: up to 1.1 times (Default) or 1.3 times (Classic) with the text size setting, down beside the Navigate panel or on a short screen, and without the engine's where three would be under 78 % of their size.
 
 The rest card shows the game time left until the driver has to sleep (a bed) or until the next mandatory break (a cup), whichever comes first; it is red with "Sleep soon" or "Break soon" under one hour and absent when the game does not say. The arrival card, on a route, shows the arrival time on the tablet's clock, distance and time left, and the destination ("Planned route" before progress is known, "You have arrived" or "Off route" in their place), with a button to clear a chosen point.
 
@@ -166,7 +168,7 @@ Stored in a private SharedPreferences file `settings`.
 | Setting | Default | Notes |
 |---|---|---|
 | Theme | System | System, Light, Dark; both from the brand palette (section 8) |
-| Layout | Default | Default, Classic: how the map shows speed, engine and fuel (section 5) |
+| Layout | Default | Default, Minimalist, Classic: how the map shows speed, engine and fuel, and how large what floats over it is (section 5) |
 | Keep screen on | On | applies while paired |
 | Heading-up map | On | the map's starting orientation |
 | Show secret roads | On | the dashed `secret-roads-*` layers; the switch changes their visibility at once, without loading the style again |
@@ -184,9 +186,9 @@ The app draws its own components on Compose's `foundation`; it does not use a Ma
 | `ui/theme/PressShade.kt` | How everything pressed answers: its whole face shades, there is no ripple. It is the default indication, so `clickable` is enough |
 | `ui/components/Kit.kt` | `Text`, `Panel` (a card), `ActionButton` (primary, quiet, danger), `GlyphButton`, `Field`, `SwitchRow`, `Segments`, `ChoiceRow`, `Question` (a dialog), `ProgressBar`, `BusyBar`, `BusyRing` |
 | `ui/components/Page.kt` | The frame of every screen that is not the map: `Page`, `ScreenHeader`, `SectionTitle`, `InfoCard`, `RowsCard`, `PageButton`, `Problem` |
-| `ui/components/MapOverlay.kt`, `Gauges.kt`, `Figures.kt`, `Telemetry.kt` | What floats over the map: buttons, glyphs, pill and banners; the readings as dials and as figures; the turn, rest and arrival cards |
+| `ui/components/MapOverlay.kt`, `Gauges.kt`, `Figures.kt`, `Chips.kt`, `Telemetry.kt` | What floats over the map: buttons, glyphs, pill and banners; the readings as dials, as figures and as chips; the turn, rest and arrival cards |
 
-Teal is for the main action, what is on and the needles. Red is for danger and for what is over a limit, always with words or a sign beside it. A button is at least 48 dp, and 56 dp on the map.
+Teal is for the main action, what is on and the needles. Red is for danger and for what is over a limit, always with words or a sign beside it. A button is at least 48 dp, and 56 dp on the map (48 dp in the minimalist layout, whose faces are smaller than what they answer to).
 
 ## 9. Strings and languages
 

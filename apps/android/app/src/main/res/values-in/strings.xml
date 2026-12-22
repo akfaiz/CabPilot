@@ -205,8 +205,9 @@
     <string name="theme_light">Terang</string>
     <string name="theme_dark">Gelap</string>
     <string name="settings_layout">Tata letak</string>
-    <string name="settings_layout_note">Cara peta menampilkan kecepatan, mesin, dan BBM: sebagai angka besar, atau sebagai dial berjarum.</string>
+    <string name="settings_layout_note">Bawaan menampilkan kecepatan, mesin, dan BBM sebagai angka besar, Klasik sebagai dial berjarum. Minimalis membuat semuanya kecil, agar peta terlihat lebih luas.</string>
     <string name="layout_default">Bawaan</string>
+    <string name="layout_minimalist">Minimalis</string>
     <string name="layout_classic">Klasik</string>
     <string name="settings_language">Bahasa</string>
     <string name="settings_language_note">Sistem mengikuti bahasa perangkat Anda. Jika aplikasi belum punya terjemahannya, bahasa Inggris ditampilkan.</string>

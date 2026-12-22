@@ -116,8 +116,8 @@ second: take a second screenshot before calling something cut off.
 Checklist, for what the change touches (say which you did not check):
 
 1. **Map and truck**: the truck follows on real roads at the set speed, road shields and buildings draw, the truck
-   is not under a card; the readings show the speed, the limit sign, the gear and the fuel, in both layouts
-   (Settings, Layout: Default and Classic).
+   is not under a card; the readings show the speed, the limit sign, the gear and the fuel, in every
+   layout (Settings, Layout: Default, Minimalist and Classic).
 2. **Long press** a road: a popup over the pin says "Dropped pin", the city and country ("Near Lille, France"; "12 km
    from X, Y" beyond 5 km), the straight-line distance, and **Navigate here**. A tap on the map closes it.
 3. **Navigate panel** (search button): "Route to the nearest" Fuel / Rest area / Repair, a busy bar, then the popup
