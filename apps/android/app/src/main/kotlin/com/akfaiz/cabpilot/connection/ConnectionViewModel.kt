@@ -100,6 +100,8 @@ class ConnectionViewModel(
 
     private var searchJob: Job? = null
 
+    private var networkAllowed = false
+
     init {
         _state.value = AppUiState(loaded = true, paired = session.server.value?.info())
         viewModelScope.launch {
@@ -112,6 +114,7 @@ class ConnectionViewModel(
      * permission state, because Android 17 blocks LAN traffic without it.
      */
     fun setLocalNetworkAllowed(allowed: Boolean) {
+        networkAllowed = allowed
         val paired = session.server.value
         if (allowed && paired != null) startConnection(paired) else connections.stop()
     }
@@ -183,8 +186,12 @@ class ConnectionViewModel(
                     token = credential.token,
                 )
                 session.pair(paired)
+                // A connection to the earlier pairing would be left running, and the screen does not ask
+                // again when the same PC is paired anew: end it and start this one here.
+                connections.stop()
                 connections.reset()
                 _state.update { AppUiState(loaded = true, paired = paired.info()) }
+                if (networkAllowed) startConnection(paired)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {

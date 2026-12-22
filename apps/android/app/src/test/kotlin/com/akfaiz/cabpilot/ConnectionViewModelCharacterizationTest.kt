@@ -376,6 +376,19 @@ class ConnectionViewModelCharacterizationTest {
     // ---- the live connection ----
 
     @Test
+    fun pairing_again_while_connected_ends_the_old_connection_and_uses_the_new_token() {
+        streamAnswers({ upgrade { it.send(hello()) } })
+        connect()
+        awaitUntil(message = "connected") { state.live.link == LinkState.CONNECTED }
+        offerFor()
+        routes.on("/api/v1/pair") { routes.json(200, """{"deviceId":"d2","token":"new-token"}""") }
+        vm.confirmPairing()
+        awaitUntil(message = "a second stream") { streamRequests() == 2 }
+        awaitUntil(message = "connected again") { state.live.link == LinkState.CONNECTED }
+        assertEquals("Bearer new-token", routes.requests.last { it.url.encodedPath == "/api/v1/stream" }.headers["Authorization"])
+    }
+
+    @Test
     fun without_a_paired_pc_allowing_the_network_starts_nothing() {
         vm.setLocalNetworkAllowed(true)
         assertEquals(0, routes.requests.size)
