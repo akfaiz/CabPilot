@@ -68,10 +68,6 @@ object Display {
         )
     }
 
-    /** Whether the mandatory break is the rest to show: it comes before the sleep, or the game tells no sleep time. */
-    fun breakComesFirst(sleepMinutes: Int?, breakMinutes: Int?): Boolean =
-        breakMinutes != null && (sleepMinutes == null || breakMinutes < sleepMinutes)
-
     /** How full the tank is, 0 to 100; null when either figure is missing or the tank size cannot be. */
     fun fuelPercent(liters: Float?, capacity: Float?): Int? {
         if (liters == null || capacity == null || !liters.isFinite() || !capacity.isFinite() || capacity <= 0f) return null

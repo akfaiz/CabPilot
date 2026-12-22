@@ -53,8 +53,10 @@ enum class TelemetryWidget(val key: String) {
     GEAR("gear"),
     /** The tank, and the card that says it is low. */
     FUEL("fuel"),
-    /** The time left to sleep or to the next break. */
-    REST("rest"),
+    /** The time left to the next mandatory break. */
+    BREAK("break"),
+    /** The time left until the driver has to sleep. */
+    SLEEP("sleep"),
     ;
 
     companion object {

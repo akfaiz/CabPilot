@@ -34,7 +34,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.core.domain.DestinationSource
-import com.akfaiz.cabpilot.core.domain.TelemetryWidget
 import com.akfaiz.cabpilot.core.domain.guidance.Guidance
 import com.akfaiz.cabpilot.core.domain.guidance.Turn
 import com.akfaiz.cabpilot.core.presentation.Display
@@ -73,12 +72,12 @@ private fun placeWords(route: RouteOnMap): String = route.label ?: stringResourc
 
 /** The next maneuver: its arrow, how far to it, and what to do there. */
 @Composable
-fun TurnCard(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, fresh: Boolean = true) {
-    // Its width is its room, up to 440 dp; where that is under 260 dp the card shrinks to fit and draws smaller.
+fun TurnCard(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, fresh: Boolean = true, tight: Boolean = false) {
+    // Its width is its room, up to 440 dp; where that is under 260 dp, or [tight], the card draws smaller.
     BoxWithConstraints(modifier.widthIn(max = 440.dp)) {
         val small = LocalSmallOverlay.current
         // Nor is it ever cut where a short screen leaves less than its two lines take.
-        val compact = !small && (maxWidth < 260.dp || maxHeight < 36.dp + 70.dp * LocalDensity.current.fontScale)
+        val compact = !small && (tight || maxWidth < 260.dp || maxHeight < 36.dp + 70.dp * LocalDensity.current.fontScale)
         // The figures are old once the PC has gone quiet: dimmed as the dials' are, never as if they were current.
         val visibility by animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "turnCardFresh")
         Panel(
@@ -149,21 +148,29 @@ private fun FigurePill(figure: String?, words: String?, description: String, ale
 /** The game's low fuel warning in words, and how far the fuel still goes; only how far when [brief]. Nothing while it is not lit, or the fuel is hidden. */
 @Composable
 fun LowFuelPill(readings: Readings, fresh: Boolean, brief: Boolean = false) {
-    if (!readings.lowFuel || !readings.shows(TelemetryWidget.FUEL)) return
+    if (!readings.showsLowFuel) return
     val words = stringResource(R.string.unit_fuel_low)
     val range = readings.fuelRangeKm?.let { stringResource(R.string.nav_distance_km, "%,d".format(it)) }
     FigurePill(range, words.takeUnless { brief && range != null }, listOfNotNull(words, range).joinToString(), alert = true, fresh = fresh) { ink, size -> FuelGlyph(ink, size) }
 }
 
-/**
- * The game time left to sleep (a bed) or to the next mandatory break (a cup), whichever comes first of those the game
- * tells. Within the last hour it turns red and its words say so, unless it is [brief].
- */
+/** The game time left to the next mandatory break. Nothing when the game does not say, or it is hidden. */
 @Composable
-fun RestPill(readings: Readings, fresh: Boolean, brief: Boolean = false) {
-    if (!readings.shows(TelemetryWidget.REST)) return
-    val toBreak = Display.breakComesFirst(readings.sleepMinutes, readings.breakMinutes)
-    val minutes = (if (toBreak) readings.breakMinutes else readings.sleepMinutes) ?: return
+fun BreakPill(readings: Readings, fresh: Boolean, brief: Boolean = false) {
+    val minutes = readings.breakMinutes?.takeIf { readings.showsBreak } ?: return
+    RestPill(minutes, R.string.unit_break, R.string.unit_break_due, fresh, brief) { ink, size -> BreakGlyph(ink, size) }
+}
+
+/** The game time left until the driver has to sleep. Nothing when the game does not say, or it is hidden. */
+@Composable
+fun SleepPill(readings: Readings, fresh: Boolean, brief: Boolean = false) {
+    val minutes = readings.sleepMinutes?.takeIf { readings.showsSleep } ?: return
+    RestPill(minutes, R.string.unit_sleep, R.string.unit_sleep_due, fresh, brief) { ink, size -> RestGlyph(ink, size) }
+}
+
+/** The time left to a rest. Within the last hour it turns red and [dueWords] say so, unless it is [brief]. */
+@Composable
+private fun RestPill(minutes: Int, words: Int, dueWords: Int, fresh: Boolean, brief: Boolean, glyph: @Composable (Color, Dp) -> Unit) {
     val due = Display.restIsDue(minutes)
     // The game does not say what it sends once the time is up, so anything at or under zero reads "Now".
     val value = when {
@@ -171,11 +178,8 @@ fun RestPill(readings: Readings, fresh: Boolean, brief: Boolean = false) {
         minutes < 60 -> stringResource(R.string.nav_time_min, minutes)
         else -> stringResource(R.string.rest_time, minutes / 60, minutes % 60)
     }
-    val dueWords = stringResource(if (toBreak) R.string.unit_break_due else R.string.unit_sleep_due)
-    val label = if (due) dueWords else stringResource(if (toBreak) R.string.unit_break else R.string.unit_sleep)
-    FigurePill(value, dueWords.takeIf { due && !brief }, "$label $value", alert = due, fresh = fresh) { ink, size ->
-        if (toBreak) BreakGlyph(ink, size) else RestGlyph(ink, size)
-    }
+    val label = stringResource(if (due) dueWords else words)
+    FigurePill(value, label.takeIf { due && !brief }, "$label $value", alert = due, fresh = fresh, glyph = glyph)
 }
 
 /**

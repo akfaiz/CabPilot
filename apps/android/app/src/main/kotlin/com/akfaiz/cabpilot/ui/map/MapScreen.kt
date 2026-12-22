@@ -337,6 +337,8 @@ fun MapScreen(
                 // Not while already led to a chosen point or looking at one, and only while the PC can be asked.
                 val canAsk = live.link == LinkState.CONNECTED && marker != null && preview == null && route?.source != DestinationSource.USER
                 val stops = if (canAsk) Display.stopsToOffer(readings.lowFuel, readings.sleepMinutes, readings.breakMinutes) else emptyList()
+                // On a small phone with large text the buttons under the turn card would reach its words.
+                val tightTurn = short && !wide && hudScale > 1.1f
                 val turnCard: @Composable () -> Unit = {
                     // The card keeps its last words while it leaves, so it never collapses mid-motion.
                     var lastTurn by remember { mutableStateOf(turn) }
@@ -350,7 +352,7 @@ fun MapScreen(
                     ) {
                         val shownTurn = lastTurn
                         val shownRoute = lastRoute
-                        if (shownTurn != null && shownRoute != null) HudScale { TurnCard(shownTurn, shownRoute, fresh = fresh) }
+                        if (shownTurn != null && shownRoute != null) HudScale { TurnCard(shownTurn, shownRoute, fresh = fresh, tight = tightTurn) }
                     }
                 }
                 val notices: @Composable () -> Unit = {
@@ -522,8 +524,8 @@ fun MapScreen(
                         readings = { HudScale { GaugeCluster(readings, layout, fresh, dials = gauges) } },
                         cards = {
                             HudCards(
-                                readings, layout, fresh, route, onClear, short,
-                                Modifier.onGloballyPositioned {
+                                readings, layout, fresh, route, onClear, short, besidePanel = panelInsetPx > 0,
+                                modifier = Modifier.onGloballyPositioned {
                                     cardsTopPx = it.positionInRoot().y.roundToInt()
                                     cardsLeftPx = it.positionInRoot().x.roundToInt()
                                 },

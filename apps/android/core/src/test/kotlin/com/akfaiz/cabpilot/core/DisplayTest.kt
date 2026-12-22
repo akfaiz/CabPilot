@@ -115,15 +115,6 @@ class DisplayTest {
     }
 
     @Test
-    fun the_rest_shown_is_the_one_that_comes_first() {
-        assertTrue(Display.breakComesFirst(600, 120))
-        assertTrue(Display.breakComesFirst(null, 120))
-        assertEquals(false, Display.breakComesFirst(600, 600))
-        assertEquals(false, Display.breakComesFirst(120, 600))
-        assertEquals(false, Display.breakComesFirst(120, null))
-    }
-
-    @Test
     fun north_is_up_within_a_degree_either_way_round() {
         assertTrue(Display.isNorth(0f))
         assertTrue(Display.isNorth(359.5f))

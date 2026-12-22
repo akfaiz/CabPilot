@@ -219,8 +219,10 @@
     <string name="widget_gear">Gigi</string>
     <string name="widget_fuel">BBM</string>
     <string name="widget_fuel_note">Termasuk peringatan BBM menipis. Rute ke SPBU tetap ditawarkan saat BBM menipis.</string>
-    <string name="widget_rest">Tidur dan istirahat</string>
-    <string name="widget_rest_note">Sisa waktu sampai yang berikutnya. Rute ke tempat istirahat tetap ditawarkan saat waktunya tiba.</string>
+    <string name="widget_break">Istirahat wajib</string>
+    <string name="widget_break_note">Sisa waktu game sampai yang berikutnya. Rute ke tempat istirahat tetap ditawarkan saat waktunya tiba.</string>
+    <string name="widget_sleep">Tidur</string>
+    <string name="widget_sleep_note">Sisa waktu game sampai sopir harus tidur. Rute ke tempat istirahat tetap ditawarkan saat waktunya tiba.</string>
     <string name="settings_language">Bahasa</string>
     <string name="settings_language_note">Sistem mengikuti bahasa perangkat Anda. Jika aplikasi belum punya terjemahannya, bahasa Inggris ditampilkan.</string>
     <string name="language_system">Sistem</string>

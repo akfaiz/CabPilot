@@ -12,6 +12,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -19,12 +20,13 @@ import com.akfaiz.cabpilot.core.domain.MapLayout
 import com.akfaiz.cabpilot.core.domain.TelemetryWidget
 import com.akfaiz.cabpilot.core.presentation.RouteOnMap
 import com.akfaiz.cabpilot.ui.components.ArrivalCard
+import com.akfaiz.cabpilot.ui.components.BreakPill
 import com.akfaiz.cabpilot.ui.components.GaugeCluster
 import com.akfaiz.cabpilot.ui.components.HudScale
 import com.akfaiz.cabpilot.ui.components.LocalSmallOverlay
 import com.akfaiz.cabpilot.ui.components.LowFuelPill
 import com.akfaiz.cabpilot.ui.components.Readings
-import com.akfaiz.cabpilot.ui.components.RestPill
+import com.akfaiz.cabpilot.ui.components.SleepPill
 
 /** Between two things that float above one another. */
 private val CornerGap = 12.dp
@@ -73,24 +75,38 @@ fun MapCorners(
 }
 
 /**
- * The bottom right corner of a wide screen: low fuel and the rest that comes first, over the arrival. On a [short]
- * screen, a phone on its side, they are drawn small and the two warnings share a row where it is wide enough, as red figures without words.
+ * The bottom right corner of a wide screen: low fuel, and the time left to the break and to the sleep, over the arrival.
+ * On a [short] screen, a phone on its side, they are drawn small and the three share a row where it is wide enough, as
+ * figures without words. [besidePanel] they keep narrower, for the readings to keep their size.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun HudCards(readings: Readings, layout: MapLayout, fresh: Boolean, route: RouteOnMap?, onClear: (() -> Unit)?, short: Boolean, modifier: Modifier = Modifier) {
+fun HudCards(
+    readings: Readings,
+    layout: MapLayout,
+    fresh: Boolean,
+    route: RouteOnMap?,
+    onClear: (() -> Unit)?,
+    short: Boolean,
+    besidePanel: Boolean,
+    modifier: Modifier = Modifier,
+) {
     val small = short || layout == MapLayout.MINIMALIST
     CompositionLocalProvider(LocalSmallOverlay provides small) {
         HudScale {
             Column(modifier, horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(if (short) 8.dp else 10.dp)) {
+                val text = LocalDensity.current.fontScale
                 if (short) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Pills(Modifier.widthIn(max = if (besidePanel) 230.dp * text else 340.dp)) {
                         LowFuelPill(readings, fresh, brief = true)
-                        RestPill(readings, fresh, brief = true)
+                        BreakPill(readings, fresh, brief = true)
+                        SleepPill(readings, fresh, brief = true)
                     }
                 } else {
                     LowFuelPill(readings, fresh)
-                    RestPill(readings, fresh)
+                    Pills(Modifier.widthIn(max = 280.dp * text)) {
+                        BreakPill(readings, fresh)
+                        SleepPill(readings, fresh)
+                    }
                 }
                 if (route != null) ArrivalCard(route, fresh, onClear, Modifier.widthIn(min = if (small) 150.dp else 190.dp, max = 280.dp))
             }
@@ -100,9 +116,9 @@ fun HudCards(readings: Readings, layout: MapLayout, fresh: Boolean, route: Route
 
 /**
  * What floats along the bottom of a narrow screen: the warnings, the readings, and the arrival over the whole width.
- * On a [short] screen low fuel and the rest share one place, as small figures without words. [gauges] goes on the readings.
+ * Two times left stand beside each other without words. On a [short] screen low fuel joins them where one of
+ * them is not shown, and they and the arrival are drawn small. [gauges] goes on the readings.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NarrowHud(
     readings: Readings,
@@ -116,32 +132,39 @@ fun NarrowHud(
 ) {
     HudScale {
         Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            val together = short && readings.lowFuel && readings.shows(TelemetryWidget.FUEL) && readings.shows(TelemetryWidget.REST)
-            if (!together) LowFuelPill(readings, fresh)
+            val small = short || LocalSmallOverlay.current
+            if (!short) LowFuelPill(readings, fresh)
             val warnings: @Composable () -> Unit = {
-                if (together) {
-                    CompositionLocalProvider(LocalSmallOverlay provides true) {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            LowFuelPill(readings, fresh, brief = true)
-                            RestPill(readings, fresh, brief = true)
-                        }
+                CompositionLocalProvider(LocalSmallOverlay provides small) {
+                    Pills {
+                        // Three would take a second row, and with it the turn card's room: the fuel reading is red already.
+                        val withFuel = short && readings.showsLowFuel && (layout == MapLayout.MINIMALIST || !readings.showsBreak || !readings.showsSleep)
+                        val brief = listOf(withFuel, readings.showsBreak, readings.showsSleep).count { it } > 1
+                        if (withFuel) LowFuelPill(readings, fresh, brief)
+                        BreakPill(readings, fresh, brief)
+                        SleepPill(readings, fresh, brief)
                     }
-                } else {
-                    RestPill(readings, fresh)
                 }
             }
             // Only the speed under its sign stands high enough for that.
             val roomBeside = layout != MapLayout.MINIMALIST && readings.shows(TelemetryWidget.SPEED) && readings.shows(TelemetryWidget.SPEED_LIMIT)
             val gearAbove = layout == MapLayout.DEFAULT && readings.shows(TelemetryWidget.ENGINE) && readings.shows(TelemetryWidget.GEAR)
             RestOverReadings(roomBeside, gearAbove, warnings, { GaugeCluster(readings, layout, fresh, Modifier.fillMaxWidth(), gauges) })
-            if (route != null) ArrivalCard(route, fresh, onClear, Modifier.fillMaxWidth())
+            if (route != null) CompositionLocalProvider(LocalSmallOverlay provides small) { ArrivalCard(route, fresh, onClear, Modifier.fillMaxWidth()) }
         }
     }
 }
 
+/** Small cards side by side, at the right; those a row has no room for go to the next. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Pills(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+}
+
 /**
- * The rest over the right of the readings. The speed stands higher than the others, so there is room for it beside the
- * limit's sign ([roomBeside]); where its words are too long for that, and where nothing stands higher, it stands above.
+ * The times left over the right of the readings. The speed stands higher than the others, so there is room for them beside the
+ * limit's sign ([roomBeside]); where they need more than one row of that, and where nothing stands higher, they stand above.
  * With the [gearAbove] the engine's figure they reach a little higher.
  */
 @Composable
@@ -150,8 +173,8 @@ private fun RestOverReadings(roomBeside: Boolean, gearAbove: Boolean, rest: @Com
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
         val below = readingsPart.single().measure(loose)
         val pill = restPart.single().measure(loose)
-        val sign = (60.dp * fontScale.coerceAtMost(1.3f)).roundToPx()
-        val beside = roomBeside && pill.width <= constraints.maxWidth - sign
+        val sign = (50.dp * fontScale.coerceAtMost(1.3f) + 8.dp).roundToPx()
+        val beside = roomBeside && pill.width <= constraints.maxWidth - sign && pill.height <= (46.dp * fontScale).roundToPx()
         // The gear over the engine's figure takes some of the room beside the sign, which is given back.
         val gear = if (gearAbove) (16.dp * fontScale).roundToPx() else 0
         val top = when {

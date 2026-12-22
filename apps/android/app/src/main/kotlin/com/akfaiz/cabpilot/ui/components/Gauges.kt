@@ -77,6 +77,11 @@ data class Readings(
 ) {
     fun shows(widget: TelemetryWidget): Boolean = widget !in hidden
 
+    /** Whether each card beside the readings is there: the game tells it, and the driver did not hide it. */
+    val showsLowFuel: Boolean get() = lowFuel && shows(TelemetryWidget.FUEL)
+    val showsBreak: Boolean get() = breakMinutes != null && shows(TelemetryWidget.BREAK)
+    val showsSleep: Boolean get() = sleepMinutes != null && shows(TelemetryWidget.SLEEP)
+
     /** The truck is faster than the road allows. */
     val overLimit: Boolean get() = Display.isOverLimit(speedKmh, limitKmh)
 }

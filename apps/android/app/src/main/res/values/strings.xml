@@ -241,8 +241,10 @@
     <string name="widget_gear">Gear</string>
     <string name="widget_fuel">Fuel</string>
     <string name="widget_fuel_note">With the low fuel warning. Route to fuel is still offered when it runs low.</string>
-    <string name="widget_rest">Sleep and breaks</string>
-    <string name="widget_rest_note">The time left to the next one. Route to a rest place is still offered when it is due.</string>
+    <string name="widget_break">Mandatory break</string>
+    <string name="widget_break_note">The game time left to the next one. Route to a rest place is still offered when it is due.</string>
+    <string name="widget_sleep">Sleep</string>
+    <string name="widget_sleep_note">The game time left until your driver has to sleep. Route to a rest place is still offered when it is due.</string>
     <string name="settings_language">Language</string>
     <string name="settings_language_note">System follows your device’s language. If the app has no translation for it, English is shown.</string>
     <string name="language_system">System</string>
