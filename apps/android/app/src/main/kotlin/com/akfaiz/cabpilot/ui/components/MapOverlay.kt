@@ -9,23 +9,18 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -33,34 +28,39 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
-import com.akfaiz.cabpilot.core.domain.guidance.Turn
-import com.akfaiz.cabpilot.core.presentation.Display
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.text.font.FontWeight
 import com.akfaiz.cabpilot.R
+import com.akfaiz.cabpilot.core.domain.guidance.Turn
+import com.akfaiz.cabpilot.core.presentation.Display
+import com.akfaiz.cabpilot.ui.theme.Cab
+import com.akfaiz.cabpilot.ui.theme.CabShapes
+import com.akfaiz.cabpilot.ui.theme.CabType
+import com.akfaiz.cabpilot.ui.theme.StatusColors
 import com.akfaiz.cabpilot.ui.theme.TabularNumbers
 
 /** The size of a floating button on the map: well above the 48 dp touch minimum, because this is read on a dash. */
-private val ButtonSize = 56.dp
+val OverlayButtonSize = 56.dp
 private val IconSize = 28.dp
 private val ManeuverSize = 56.dp
 
-/** The corners of everything that floats over the map. */
-val OverlayShape = RoundedCornerShape(12.dp)
+/** How high everything floats over the map: one height, so the shadows agree. */
+val OverlayElevation = 6.dp
 
 /** A button floating over the map. [description] is what a screen reader says; [emphasized] fills it, for "on". */
 @Composable
@@ -72,37 +72,29 @@ fun OverlayButton(
     elevated: Boolean = true,
     content: @Composable (Color) -> Unit,
 ) {
-    val container by animateColorAsState(
-        if (emphasized) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-        tween(200),
-        label = "overlayButtonContainer",
-    )
-    val contentColor by animateColorAsState(
-        if (emphasized) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-        tween(200),
-        label = "overlayButtonContent",
-    )
-    // The surface itself takes the press, so the ripple is clipped to its corners.
-    Surface(
-        onClick = onClick,
-        shape = OverlayShape,
-        color = container,
-        contentColor = contentColor,
-        shadowElevation = if (elevated) 6.dp else 0.dp,
-        modifier = modifier.requiredSize(ButtonSize).semantics { contentDescription = description; role = Role.Button },
-    ) {
-        Box(Modifier.size(ButtonSize), contentAlignment = Alignment.Center) { content(contentColor) }
-    }
+    val container by animateColorAsState(if (emphasized) Cab.colors.accent else Cab.colors.card, tween(200), label = "overlayButtonContainer")
+    val ink by animateColorAsState(if (emphasized) Cab.colors.onAccent else Cab.colors.ink, tween(200), label = "overlayButtonContent")
+    Box(
+        modifier
+            .requiredSize(OverlayButtonSize)
+            .face(CabShapes.button, container, Cab.colors.edge, if (elevated) OverlayElevation else 0.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) { content(ink) }
 }
 
-/** The state pill at the top of the map: a dot in the state's color and its words, never the color alone. The dot breathes while [pulsing] (the app is still trying to connect). A [compact] one is small, for a state that asks nothing of the player. */
+/** The state pill at the top of the map: a dot in the state's color and its words, never the color alone. The dot breathes while [pulsing] (the app is still trying to connect). */
 @Composable
-fun StatusChip(words: String, color: Color, modifier: Modifier = Modifier, pulsing: Boolean = false, compact: Boolean = false) {
-    Surface(shape = OverlayShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 6.dp, modifier = modifier.widthIn(max = 320.dp)) {
-        Row(Modifier.heightIn(min = if (compact) 32.dp else ButtonSize).padding(horizontal = if (compact) 12.dp else 16.dp, vertical = if (compact) 4.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
+fun StatusChip(words: String, color: Color, modifier: Modifier = Modifier, pulsing: Boolean = false) {
+    Panel(modifier.widthIn(max = 320.dp), shape = CabShapes.button, elevation = OverlayElevation) {
+        Row(
+            Modifier.heightIn(min = 34.dp).padding(horizontal = 14.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
+        ) {
             StatusDot(color, pulsing = pulsing)
-            Spacer(Modifier.width(10.dp))
-            Text(words, style = if (compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(words, style = CabType.label, maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -121,20 +113,16 @@ fun StatusDot(color: Color, modifier: Modifier = Modifier, pulsing: Boolean = fa
     Box(modifier.size(10.dp).alpha(if (pulsing) pulse else 1f).background(shown, CircleShape))
 }
 
-/** A banner under the status chip that says why the truck is not on the map. */
+/** A banner on the map in words: why the truck is not on it or, as a [problem], what went wrong. */
 @Composable
-fun NoticeBanner(words: String, modifier: Modifier = Modifier) {
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        shadowElevation = 4.dp,
-        modifier = modifier.widthIn(max = 420.dp),
-    ) {
+fun NoticeBanner(words: String, modifier: Modifier = Modifier, problem: Boolean = false) {
+    val description = if (problem) stringResource(R.string.problem_description, words) else words
+    Panel(modifier.widthIn(max = 420.dp), shape = CabShapes.button, elevation = OverlayElevation) {
         Text(
             words,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            style = CabType.note,
+            color = if (problem) StatusColors.problem else Cab.colors.ink,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp).semantics { contentDescription = description },
         )
     }
 }
@@ -142,7 +130,7 @@ fun NoticeBanner(words: String, modifier: Modifier = Modifier) {
 /** One Material icon (Apache 2.0) from the drawables, so every button's picture has the same size and weight. */
 @Composable
 private fun MapIcon(@DrawableRes id: Int, color: Color, size: Dp = IconSize) {
-    Icon(painterResource(id), contentDescription = null, tint = color, modifier = Modifier.size(size))
+    Image(painterResource(id), contentDescription = null, colorFilter = ColorFilter.tint(color), modifier = Modifier.size(size))
 }
 
 /** "Go back to the truck". */
@@ -205,7 +193,7 @@ fun MapsGlyph(color: Color) = MapIcon(R.drawable.ic_map, color)
 
 /** A magnifying glass: "find a place to drive to". */
 @Composable
-fun SearchGlyph(color: Color) = MapIcon(R.drawable.ic_search, color)
+fun SearchGlyph(color: Color, size: Dp = IconSize) = MapIcon(R.drawable.ic_search, color, size)
 
 /** A fuel pump: a gas station. */
 @Composable
@@ -214,6 +202,18 @@ fun FuelGlyph(color: Color, size: Dp = IconSize) = MapIcon(R.drawable.ic_local_g
 /** A bed: a place to park and sleep. */
 @Composable
 fun RestGlyph(color: Color, size: Dp = IconSize) = MapIcon(R.drawable.ic_hotel, color, size)
+
+/** A steaming cup: a break from driving. */
+@Composable
+fun BreakGlyph(color: Color, size: Dp = IconSize) = MapIcon(R.drawable.ic_coffee, color, size)
+
+/** An arrow going round: "ask again". */
+@Composable
+fun RefreshGlyph(color: Color) = MapIcon(R.drawable.ic_refresh, color, 24.dp)
+
+/** A tick: the one that is chosen. */
+@Composable
+fun CheckGlyph(color: Color) = MapIcon(R.drawable.ic_check, color, 24.dp)
 
 /** A wrench: a repair service. */
 @Composable
@@ -233,7 +233,7 @@ fun NextGlyph(color: Color) = MapIcon(R.drawable.ic_chevron_right, color, 24.dp)
 
 /** Three sliders: "settings". */
 @Composable
-fun SettingsGlyph(color: Color) = MapIcon(R.drawable.ic_tune, color)
+fun SettingsGlyph(color: Color, size: Dp = IconSize) = MapIcon(R.drawable.ic_tune, color, size)
 
 /** An arrow turned the way the next maneuver turns: up is straight on, right is a right turn. */
 @Composable
@@ -317,7 +317,12 @@ private fun RoundaboutGlyph(exit: Int, color: Color, size: Dp) {
         if (exit > 0) {
             // As tall as twice the ring's center, so the number sits in the ring. Sized in dp: it is part of the picture.
             Box(Modifier.size(size, size * 0.84f).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
-                Text(exit.toString(), fontSize = with(LocalDensity.current) { (size * (24f / 56f)).toSp() }, fontWeight = FontWeight.Bold, color = color, style = TabularNumbers, maxLines = 1)
+                Text(
+                    exit.toString(),
+                    style = TabularNumbers.copy(fontSize = with(LocalDensity.current) { (size * (24f / 56f)).toSp() }, fontWeight = FontWeight.Bold),
+                    color = color,
+                    maxLines = 1,
+                )
             }
         }
     }

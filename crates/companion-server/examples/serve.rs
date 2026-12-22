@@ -367,6 +367,8 @@ fn start_real_drive(
                     s.source_map_id = Some(drive.source_map_id.clone());
                     s.vehicle.speed_mps = Some(kmh / 3.6);
                     s.vehicle.gear = Some(10);
+                    s.vehicle.engine_rpm = Some(1_500.0);
+                    s.navigation.speed_limit_mps = Some(80.0 / 3.6);
                     s.vehicle.fuel_capacity_liters = Some(700.0);
                     s.vehicle.fuel_liters = Some(if low_fuel { 40.0 } else { 450.0 });
                     s.vehicle.fuel_range_km = Some(if low_fuel { 90.0 } else { 1200.0 });

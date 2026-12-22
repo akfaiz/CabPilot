@@ -4,17 +4,10 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.Button
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -22,8 +15,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.akfaiz.cabpilot.R
@@ -31,13 +22,19 @@ import com.akfaiz.cabpilot.core.domain.StopKind
 import com.akfaiz.cabpilot.core.presentation.PlacePreview
 import com.akfaiz.cabpilot.core.presentation.PreviewItem
 import com.akfaiz.cabpilot.core.presentation.PreviewSubject
+import com.akfaiz.cabpilot.ui.components.ActionButton
 import com.akfaiz.cabpilot.ui.components.CloseGlyph
 import com.akfaiz.cabpilot.ui.components.DirectionsGlyph
+import com.akfaiz.cabpilot.ui.components.GlyphButton
 import com.akfaiz.cabpilot.ui.components.NextGlyph
-import com.akfaiz.cabpilot.ui.components.OverlayShape
+import com.akfaiz.cabpilot.ui.components.OverlayElevation
+import com.akfaiz.cabpilot.ui.components.Panel
 import com.akfaiz.cabpilot.ui.components.PreviousGlyph
+import com.akfaiz.cabpilot.ui.components.Text
 import com.akfaiz.cabpilot.ui.components.distanceWords
 import com.akfaiz.cabpilot.ui.components.durationWords
+import com.akfaiz.cabpilot.ui.theme.Cab
+import com.akfaiz.cabpilot.ui.theme.CabType
 
 /** How far the popup stands clear of its pin, and of the edges of the screen. */
 private val PinGap = 20.dp
@@ -107,45 +104,28 @@ private fun PopupCard(
         else stringResource(R.string.place_area_far, distanceWords(near.distanceM), place)
     }
     val below = listOfNotNull(city, time, straight).reduceOrNull { all, next -> stringResource(R.string.nav_summary, all, next) }
-    Surface(shape = OverlayShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 8.dp, modifier = Modifier.widthIn(max = 320.dp)) {
-        Column(Modifier.padding(start = 16.dp, top = 8.dp, end = 4.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Panel(Modifier.widthIn(max = 364.dp), elevation = OverlayElevation) {
+        Column(Modifier.padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.Top) {
-                Column(Modifier.weight(1f).padding(top = 8.dp).animateContentSize()) {
-                    Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Column(Modifier.weight(1f).padding(start = 18.dp, top = 16.dp).animateContentSize(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(title, style = CabType.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     // Where it is: the city and country, ahead of the distances, as an address comes first.
-                    if (area != null) {
-                        Text(area, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
-                    if (below != null) {
-                        Text(below, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
+                    if (area != null) Text(area, style = CabType.note, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (below != null) Text(below, style = CabType.note, color = Cab.colors.inkQuiet, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                IconButton(onClick = onClose, modifier = Modifier.semantics { contentDescription = closeWords }) { CloseGlyph(MaterialTheme.colorScheme.onSurfaceVariant) }
+                GlyphButton(closeWords, onClose, Modifier.padding(top = 6.dp, end = 6.dp), color = Cab.colors.inkQuiet) { CloseGlyph(it) }
             }
-            Row(Modifier.padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Button(onClick = onNavigate, enabled = canNavigate, shape = OverlayShape, modifier = Modifier.heightIn(min = 48.dp)) {
-                    DirectionsGlyph(MaterialTheme.colorScheme.onPrimary)
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.place_preview_navigate))
-                }
+            Row(Modifier.padding(start = 18.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                ActionButton(stringResource(R.string.place_preview_navigate), onNavigate, Modifier.weight(1f, fill = false), enabled = canNavigate) { DirectionsGlyph(it) }
                 if (preview.items.size > 1) {
-                    Spacer(Modifier.weight(1f))
-                    IconButton(onClick = onPrevious, enabled = preview.hasPrevious, modifier = Modifier.semantics { contentDescription = previousWords }) { PreviousGlyph(stepColor(preview.hasPrevious)) }
-                    Text(
-                        stringResource(R.string.place_preview_position, preview.index + 1, preview.items.size),
-                        style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.padding(horizontal = 2.dp),
-                    )
-                    IconButton(onClick = onNext, enabled = preview.hasNext, modifier = Modifier.semantics { contentDescription = nextWords }) { NextGlyph(stepColor(preview.hasNext)) }
+                    GlyphButton(previousWords, onPrevious, Modifier.padding(start = 6.dp), enabled = preview.hasPrevious) { PreviousGlyph(it) }
+                    Text(stringResource(R.string.place_preview_position, preview.index + 1, preview.items.size), style = CabType.caption, maxLines = 1, softWrap = false)
+                    GlyphButton(nextWords, onNext, enabled = preview.hasNext) { NextGlyph(it) }
                 }
             }
         }
     }
 }
-
-@Composable
-private fun stepColor(enabled: Boolean) =
-    if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
 
 /** What a place is called: its own name, or what kind of stop it is, or that it is a pin the driver dropped. */
 @Composable

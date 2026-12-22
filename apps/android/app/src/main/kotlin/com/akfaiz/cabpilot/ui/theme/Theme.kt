@@ -3,17 +3,22 @@ package com.akfaiz.cabpilot.ui.theme
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import com.akfaiz.cabpilot.core.domain.ThemeMode
 
@@ -29,58 +34,79 @@ object Brand {
     val DarkTeal = Color(0xFF087D73)
 }
 
-private val LightScheme = lightColorScheme(
-    primary = Brand.DarkTeal,
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFD6F4EF),
-    onPrimaryContainer = Color(0xFF055F57),
-    secondary = Color(0xFF4F6573),
-    onSecondary = Color.White,
-    secondaryContainer = Color(0xFFD6F4EF),
-    onSecondaryContainer = Color(0xFF055F57),
-    tertiary = Color(0xFF087D73),
-    surfaceTint = Brand.DarkTeal,
-    surfaceContainer = Color(0xFFEAF4FA),
-    surfaceContainerHigh = Color(0xFFE3EEF5),
-    background = Brand.IceWhite,
-    onBackground = Brand.Ink,
-    surface = Color.White,
-    onSurface = Brand.Ink,
-    surfaceVariant = Color(0xFFE3EEF5),
-    onSurfaceVariant = Color(0xFF4F6573),
-    outline = Color(0xFF6A8191),
-    outlineVariant = Color(0xFFD3E2EC),
-    error = Color(0xFFB42318),
-    onError = Color.White,
+/** Every color the app's own components are drawn with. */
+@Immutable
+data class CabColors(
+    /** Behind everything on a screen that is not the map. */
+    val page: Color,
+    /** Cards, floating buttons and the faces of the dials. */
+    val card: Color,
+    /** The line around a card: only seen where a shadow would not be. */
+    val edge: Color,
+    /** Fields, quiet buttons and tracks: a step away from the card they lie on. */
+    val soft: Color,
+    val ink: Color,
+    val inkQuiet: Color,
+    /** Between rows, and around what is not chosen. */
+    val line: Color,
+    /** The brand's teal: the main action, what is on, the needles. */
+    val accent: Color,
+    val onAccent: Color,
+    val accentSoft: Color,
+    val onAccentSoft: Color,
+    val danger: Color,
+    val dangerSoft: Color,
 )
 
-private val DarkScheme = darkColorScheme(
-    primary = Brand.NavigationTeal,
-    onPrimary = Brand.CabNavy,
-    primaryContainer = Color(0xFF14484C),
-    onPrimaryContainer = Color(0xFF6FF0DC),
-    secondary = Color(0xFFA9BDCA),
-    onSecondary = Brand.CabNavy,
-    secondaryContainer = Color(0xFF14484C),
-    onSecondaryContainer = Color(0xFF6FF0DC),
-    tertiary = Brand.NavigationTeal,
-    surfaceTint = Brand.NavigationTeal,
-    surfaceContainer = Color(0xFF15304A),
-    surfaceContainerHigh = Color(0xFF1B3A55),
-    background = Color(0xFF0D1C2A),
-    onBackground = Brand.IceWhite,
-    surface = Brand.CabNavy,
-    onSurface = Brand.IceWhite,
-    surfaceVariant = Color(0xFF15304A),
-    onSurfaceVariant = Color(0xFFA9BDCA),
-    outline = Color(0xFF6B8799),
-    outlineVariant = Color(0xFF264660),
-    error = Color(0xFFFF9A8F),
-    onError = Color(0xFF561E18),
+private val LightColors = CabColors(
+    page = Brand.IceWhite,
+    card = Color.White,
+    edge = Color(0xFFE1ECF3),
+    soft = Color(0xFFEAF2F8),
+    ink = Brand.Ink,
+    inkQuiet = Color(0xFF4F6573),
+    line = Color(0xFFD3E2EC),
+    accent = Brand.DarkTeal,
+    onAccent = Color.White,
+    accentSoft = Color(0xFFD6F4EF),
+    onAccentSoft = Color(0xFF055F57),
+    danger = Color(0xFFB42318),
+    dangerSoft = Color(0xFFFCE9E7),
+)
+
+private val DarkColors = CabColors(
+    page = Color(0xFF0D1C2A),
+    card = Brand.CabNavy,
+    edge = Color(0xFF234058),
+    soft = Color(0xFF1B3A55),
+    ink = Brand.IceWhite,
+    inkQuiet = Color(0xFFA9BDCA),
+    line = Color(0xFF264660),
+    accent = Brand.NavigationTeal,
+    onAccent = Brand.CabNavy,
+    accentSoft = Color(0xFF14484C),
+    onAccentSoft = Color(0xFF6FF0DC),
+    danger = Color(0xFFFF9A8F),
+    dangerSoft = Color(0xFF45272B),
 )
 
 /** Whether the app is drawn dark: its own choice, or the device's when the choice is System. */
 val LocalDarkTheme = staticCompositionLocalOf { true }
+
+private val LocalCabColors = staticCompositionLocalOf { DarkColors }
+
+/** The app's look, read from any composable. */
+object Cab {
+    val colors: CabColors @Composable @ReadOnlyComposable get() = LocalCabColors.current
+}
+
+/** The corners of the app: one family, from the largest card to what lies inside it. */
+object CabShapes {
+    val card = RoundedCornerShape(18.dp)
+    val button = RoundedCornerShape(14.dp)
+    val inner = RoundedCornerShape(10.dp)
+    val pill = CircleShape
+}
 
 /** Colors used for state, always paired with words or an icon so color is never the only signal. */
 object StatusColors {
@@ -97,20 +123,18 @@ object StatusColors {
  */
 @Composable
 fun MapOverlayTheme(content: @Composable () -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    val overlay = if (LocalDarkTheme.current) {
-        scheme
+    val colors = if (LocalDarkTheme.current) {
+        DarkColors
     } else {
-        val ink = Color(0xFF1C1C1C)
-        scheme.copy(
-            surface = Color.White,
-            onSurface = ink,
-            surfaceVariant = Color(0xFFF1F1F1),
-            onSurfaceVariant = Color(0xFF5E5E5E),
-            outlineVariant = Color(0xFFE4E4E4),
+        LightColors.copy(
+            edge = Color.Transparent,
+            soft = Color(0xFFF1F1F1),
+            ink = Color(0xFF1C1C1C),
+            inkQuiet = Color(0xFF5E5E5E),
+            line = Color(0xFFE4E4E4),
         )
     }
-    MaterialTheme(colorScheme = overlay, typography = MaterialTheme.typography, content = content)
+    WithColors(colors, content)
 }
 
 @Composable
@@ -132,8 +156,21 @@ fun CabPilotTheme(mode: ThemeMode, content: @Composable () -> Unit) {
         }
     }
     CompositionLocalProvider(LocalDarkTheme provides dark) {
-        MaterialTheme(colorScheme = if (dark) DarkScheme else LightScheme, typography = CabPilotTypography, content = content)
+        WithColors(if (dark) DarkColors else LightColors, content)
     }
+}
+
+/** Hands [colors] to everything inside, with the press shade and the text cursor that go with them. */
+@Composable
+private fun WithColors(colors: CabColors, content: @Composable () -> Unit) {
+    val press = remember(colors) { PressShade(colors.ink) }
+    val selection = remember(colors) { TextSelectionColors(handleColor = colors.accent, backgroundColor = colors.accent.copy(alpha = 0.3f)) }
+    CompositionLocalProvider(
+        LocalCabColors provides colors,
+        LocalIndication provides press,
+        LocalTextSelectionColors provides selection,
+        content = content,
+    )
 }
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {

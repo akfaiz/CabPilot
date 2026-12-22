@@ -88,6 +88,23 @@ class DisplayTest {
         assertNull(Display.fuelPercent(Float.NaN, 600f))
     }
 
+    @Test
+    fun the_engine_speed_is_rounded_to_the_nearest_fifty() {
+        assertEquals(1500, Display.engineRpm(1487f))
+        assertEquals(1450, Display.engineRpm(1474f))
+        assertEquals(0, Display.engineRpm(0f))
+        assertNull(Display.engineRpm(null))
+        assertNull(Display.engineRpm(Float.NaN))
+        assertNull(Display.engineRpm(-1f))
+    }
+
+    @Test
+    fun a_needle_stays_on_its_dial() {
+        assertEquals(85f, Display.dialValue(85f, 120))
+        assertEquals(120f, Display.dialValue(140f, 120))
+        assertEquals(8f, Display.dialValue(-8f, 120), "in reverse, by how fast it is")
+        assertEquals(0f, Display.dialValue(Float.NaN, 120))
+    }
 
     @Test
     fun the_truck_is_over_the_limit_only_when_both_are_known_and_it_is_faster() {

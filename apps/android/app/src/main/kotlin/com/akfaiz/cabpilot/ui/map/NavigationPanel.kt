@@ -1,6 +1,7 @@
 package com.akfaiz.cabpilot.ui.map
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,28 +12,21 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -41,12 +35,23 @@ import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.connection.PlaceSearchState
 import com.akfaiz.cabpilot.core.domain.FoundPlace
 import com.akfaiz.cabpilot.core.domain.StopKind
+import com.akfaiz.cabpilot.ui.components.BusyBar
+import com.akfaiz.cabpilot.ui.components.CloseGlyph
+import com.akfaiz.cabpilot.ui.components.Field
 import com.akfaiz.cabpilot.ui.components.FuelGlyph
-import com.akfaiz.cabpilot.ui.components.OverlayShape
+import com.akfaiz.cabpilot.ui.components.GlyphButton
+import com.akfaiz.cabpilot.ui.components.OverlayElevation
+import com.akfaiz.cabpilot.ui.components.Panel
 import com.akfaiz.cabpilot.ui.components.Problem
 import com.akfaiz.cabpilot.ui.components.RepairGlyph
 import com.akfaiz.cabpilot.ui.components.RestGlyph
+import com.akfaiz.cabpilot.ui.components.RowLine
+import com.akfaiz.cabpilot.ui.components.SearchGlyph
+import com.akfaiz.cabpilot.ui.components.Text
 import com.akfaiz.cabpilot.ui.components.distanceWords
+import com.akfaiz.cabpilot.ui.theme.Cab
+import com.akfaiz.cabpilot.ui.theme.CabShapes
+import com.akfaiz.cabpilot.ui.theme.CabType
 
 /** The longest search the PC takes. */
 private const val MAX_QUERY = 64
@@ -72,56 +77,45 @@ fun NavigationPanel(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var query by rememberSaveable { mutableStateOf("") }
+    val query = rememberTextFieldState()
     BackHandler(onBack = onDismiss)
     val focus = LocalFocusManager.current
     val submit = {
         if (canAsk) {
             focus.clearFocus()
-            onSearch(query)
+            onSearch(query.text.toString())
         }
     }
-    Surface(
-        shape = OverlayShape,
-        color = MaterialTheme.colorScheme.surface,
-        shadowElevation = 8.dp,
-        modifier = modifier.imePadding(),
-    ) {
+    Panel(modifier.imePadding(), elevation = OverlayElevation) {
         LazyColumn(
             contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.nav_panel_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                    IconButton(onClick = onDismiss) {
-                        Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.nav_panel_close))
-                    }
+                    Text(stringResource(R.string.nav_panel_title), style = CabType.title, modifier = Modifier.weight(1f).semantics { heading() })
+                    GlyphButton(stringResource(R.string.nav_panel_close), onDismiss) { CloseGlyph(it) }
                 }
             }
             if (!canAsk) {
-                item { Text(stringResource(R.string.nav_panel_unavailable), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                item { Text(stringResource(R.string.nav_panel_unavailable), color = Cab.colors.inkQuiet) }
             }
             item {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it.take(MAX_QUERY) },
+                Field(
+                    state = query,
+                    label = stringResource(R.string.nav_search_field),
                     enabled = canAsk,
-                    singleLine = true,
-                    label = { Text(stringResource(R.string.nav_search_field)) },
-                    trailingIcon = {
-                        IconButton(onClick = submit, enabled = canAsk) {
-                            Icon(painterResource(R.drawable.ic_search), contentDescription = stringResource(R.string.nav_search_action))
-                        }
-                    },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { submit() }),
-                    modifier = Modifier.fillMaxWidth(),
+                    limit = { if (length > MAX_QUERY) replace(MAX_QUERY, length, "") },
+                    onKeyboardAction = { submit() },
+                    trailing = {
+                        GlyphButton(stringResource(R.string.nav_search_action), submit, Modifier.padding(end = 6.dp), enabled = canAsk, color = Cab.colors.accent) { SearchGlyph(it, 24.dp) }
+                    },
                 )
             }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.nav_nearest), style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.nav_nearest), style = CabType.label)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for (kind in StopKind.entries) {
                             NearestChip(kind, enabled = canAsk && !busy, modifier = Modifier.weight(1f)) { onFindStop(kind) }
@@ -130,18 +124,24 @@ fun NavigationPanel(
                 }
             }
             if (search.searching || busy) {
-                item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                item { BusyBar() }
             }
             search.problem?.let { problem -> item { Problem(problem) } }
             if (search.places?.isEmpty() == true) {
-                item { Text(stringResource(R.string.nav_search_nothing), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                item { Text(stringResource(R.string.nav_search_nothing), color = Cab.colors.inkQuiet) }
             }
-            items(search.places.orEmpty()) { place -> PlaceRow(place, enabled = canAsk) { onPick(place) } }
+            val places = search.places.orEmpty()
+            itemsIndexed(places) { index, place ->
+                Column {
+                    if (index > 0) RowLine()
+                    PlaceRow(place, enabled = canAsk) { onPick(place) }
+                }
+            }
         }
     }
 }
 
-/** One kind of nearest stop: its picture over its name, in a button as tall as the old ones. */
+/** One kind of nearest stop: its picture over its name. */
 @Composable
 private fun NearestChip(kind: StopKind, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val words = stringResource(
@@ -151,22 +151,19 @@ private fun NearestChip(kind: StopKind, enabled: Boolean, modifier: Modifier, on
             StopKind.REPAIR -> R.string.nav_nearest_repair
         },
     )
-    FilledTonalButton(
-        onClick = onClick,
-        enabled = enabled,
-        shape = OverlayShape,
-        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
-        modifier = modifier.heightIn(min = 64.dp),
+    val ink = Cab.colors.onAccentSoft
+    Column(
+        modifier.alpha(if (enabled) 1f else 0.42f).clip(CabShapes.button).background(Cab.colors.accentSoft)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick).heightIn(min = 76.dp).padding(horizontal = 6.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            val tint = if (enabled) MaterialTheme.colorScheme.onSecondaryContainer else Color.Unspecified
-            when (kind) {
-                StopKind.FUEL -> FuelGlyph(tint)
-                StopKind.REST -> RestGlyph(tint)
-                StopKind.REPAIR -> RepairGlyph(tint)
-            }
-            Text(words, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
+        when (kind) {
+            StopKind.FUEL -> FuelGlyph(ink)
+            StopKind.REST -> RestGlyph(ink)
+            StopKind.REPAIR -> RepairGlyph(ink)
         }
+        Text(words, maxLines = 1, overflow = TextOverflow.Ellipsis, style = CabType.label, color = ink)
     }
 }
 
@@ -177,12 +174,10 @@ private fun PlaceRow(place: FoundPlace, enabled: Boolean, onClick: () -> Unit) {
     val city = place.city
     val below = if (city != null && far != null) stringResource(R.string.nav_summary, city, far) else city ?: far
     Column(
-        Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick).heightIn(min = 56.dp).padding(vertical = 8.dp),
+        Modifier.fillMaxWidth().clip(CabShapes.inner).clickable(enabled = enabled, role = Role.Button, onClick = onClick).heightIn(min = 60.dp).padding(horizontal = 4.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.Center,
     ) {
-        Text(place.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (below != null) {
-            Text(below, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
+        Text(place.name, style = CabType.heading, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (below != null) Text(below, style = CabType.note, color = Cab.colors.inkQuiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

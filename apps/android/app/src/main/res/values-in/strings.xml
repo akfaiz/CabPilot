@@ -50,14 +50,11 @@
     <string name="status_waiting_game">Menunggu game dimulai</string>
     <string name="repair_pair_again">Pasangkan lagi</string>
     <string name="unit_kmh">km/jam</string>
-    <string name="unit_over_limit">Melebihi batas</string>
-    <string name="unit_gear">Gigi</string>
-    <string name="unit_fuel">BBM</string>
+    <string name="unit_rpm">rpm</string>
+    <string name="rpm_scale">×1000</string>
     <string name="fuel_liters">%1$d L</string>
     <string name="fuel_percent">%1$d%%</string>
     <string name="unit_fuel_low">BBM menipis</string>
-    <string name="fuel_label_range">%1$s · %2$s</string>
-    <string name="fuel_label_range_low">%1$s\n%2$s</string>
     <string name="unit_sleep">Tidur</string>
     <string name="unit_sleep_due">Segera tidur</string>
     <string name="unit_break">Istirahat</string>
@@ -197,6 +194,9 @@
     </plurals>
     <string name="map_speed_description">Kecepatan %1$s kilometer per jam</string>
     <string name="map_speed_over_description">Kecepatan %1$s kilometer per jam, melebihi batas</string>
+    <string name="map_engine_description">Gigi %1$s, %2$s putaran per menit</string>
+    <string name="map_fuel_description">BBM %1$s</string>
+    <string name="map_fuel_range_description">BBM %1$s, cukup untuk %2$s</string>
     <string name="settings_title">Pengaturan</string>
     <string name="settings_appearance">Tampilan</string>
     <string name="settings_theme">Tema</string>

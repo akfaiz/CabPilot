@@ -1,12 +1,12 @@
 package com.akfaiz.cabpilot.ui.theme
 
-import androidx.compose.material3.Typography
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import com.akfaiz.cabpilot.R
 
 /** Inter (SIL OFL 1.1, assets/fonts): one variable file, read at each weight the app uses. */
@@ -17,26 +17,29 @@ private val Inter = FontFamily(
     },
 )
 
-/** Material's type scale, set in Inter. */
-val CabPilotTypography: Typography = Typography().run {
-    fun TextStyle.inter() = copy(fontFamily = Inter)
-    copy(
-        displayLarge = displayLarge.inter(),
-        displayMedium = displayMedium.inter(),
-        displaySmall = displaySmall.inter(),
-        headlineLarge = headlineLarge.inter(),
-        headlineMedium = headlineMedium.inter(),
-        headlineSmall = headlineSmall.inter(),
-        titleLarge = titleLarge.inter(),
-        titleMedium = titleMedium.inter(),
-        titleSmall = titleSmall.inter(),
-        bodyLarge = bodyLarge.inter(),
-        bodyMedium = bodyMedium.inter(),
-        bodySmall = bodySmall.inter(),
-        labelLarge = labelLarge.inter(),
-        labelMedium = labelMedium.inter(),
-        labelSmall = labelSmall.inter(),
-    )
+private fun inter(size: Int, line: Int, weight: FontWeight) =
+    TextStyle(fontFamily = Inter, fontSize = size.sp, lineHeight = line.sp, fontWeight = weight)
+
+/** The app's few text sizes, set in Inter. */
+object CabType {
+    /** What a screen is called, or asks. */
+    val screen = inter(28, 34, FontWeight.Bold)
+
+    /** The head of a card, a panel or a dialog. */
+    val title = inter(20, 26, FontWeight.SemiBold)
+
+    /** The first line of a row. */
+    val heading = inter(16, 22, FontWeight.SemiBold)
+    val body = inter(16, 24, FontWeight.Normal)
+
+    /** What explains the line above it. */
+    val note = inter(14, 20, FontWeight.Normal)
+
+    /** The words on a button. */
+    val label = inter(15, 20, FontWeight.SemiBold)
+
+    /** The smallest: over a field, on a pill. */
+    val caption = inter(13, 18, FontWeight.Medium)
 }
 
 /** Digits of one width, so a speed that changes every moment doesn't make its neighbors shift. */

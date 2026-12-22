@@ -116,18 +116,18 @@ second: take a second screenshot before calling something cut off.
 Checklist, for what the change touches (say which you did not check):
 
 1. **Map and truck**: the truck follows on real roads at the set speed, road shields and buildings draw, the truck
-   stays above the telemetry bar.
+   is not under a card; the dials show the speed, the limit sign, the gear and the fuel.
 2. **Long press** a road: a popup over the pin says "Dropped pin", the city and country ("Near Lille, France"; "12 km
    from X, Y" beyond 5 km), the straight-line distance, and **Navigate here**. A tap on the map closes it.
 3. **Navigate panel** (search button): "Route to the nearest" Fuel / Rest area / Repair, a busy bar, then the popup
-   "1 of N" with Previous/Next, the camera flying between them, the pin kept clear of the panel and the bar; Back closes
+   "1 of N" with Previous/Next, the camera flying between them, the pin kept clear of the panel and the dials; Back closes
    the popup; the close button closes the panel. Search a city or company ("rotterdam", "lille"): the camera jumps and a
    popup with **Navigate here** opens.
 4. **Navigate here**: a route draws in the app's colors, the turn card shows a distance in full (never "13" for 130 m)
-   and a maneuver, the telemetry bar shows ETA, distance, time and the destination, the voice and clear buttons work.
+   and a maneuver, the arrival card shows the time, distance and the destination, the voice and clear buttons work.
    Roundabouts show their exit number.
 5. **Warnings**: with `--low-fuel` the app offers a fuel stop on the map; with `--break-soon` a rest stop.
-6. **Layouts**: wide and narrow; large text (2.0: nothing cut, bar whole, buttons clear of it); dark theme.
+6. **Layouts**: wide and narrow; large text (2.0: nothing cut, dials and arrival whole, buttons clear of them); dark theme.
 7. **Link loss**: stop the server (see below) and look at the status chip ("Connecting..."), the "waiting for your
    truck's position" banner and the dimmed figures; start it again and see it recover.
 8. **Crashes**: `adb logcat -d -s AndroidRuntime:E | tail` after the run; a crash is a failure.

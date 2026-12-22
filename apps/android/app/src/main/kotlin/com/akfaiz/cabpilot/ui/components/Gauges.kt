@@ -1,0 +1,308 @@
+package com.akfaiz.cabpilot.ui.components
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.akfaiz.cabpilot.R
+import com.akfaiz.cabpilot.core.presentation.Display
+import com.akfaiz.cabpilot.ui.theme.Cab
+import com.akfaiz.cabpilot.ui.theme.CabShapes
+import com.akfaiz.cabpilot.ui.theme.StatusColors
+import com.akfaiz.cabpilot.ui.theme.TabularNumbers
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
+
+/** What the dials and the pills show, already in the driver's units; null is what the game does not say. */
+data class Readings(
+    val speedKmh: Int?,
+    val limitKmh: Int?,
+    val rpm: Int?,
+    val gear: String,
+    /** The share of the tank that is full. */
+    val fuelPercent: Int?,
+    /** What is in the tank, for a PC that does not send how much it holds. */
+    val fuelLiters: Int?,
+    /** How far the fuel goes, as the game estimates it. */
+    val fuelRangeKm: Int?,
+    /** The game's low fuel warning is lit. */
+    val lowFuel: Boolean,
+    /** In-game minutes until the driver has to sleep. */
+    val sleepMinutes: Int?,
+    /** In-game minutes until the next mandatory break. */
+    val breakMinutes: Int?,
+) {
+    /** The truck is faster than the road allows. */
+    val overLimit: Boolean get() = Display.isOverLimit(speedKmh, limitKmh)
+}
+
+/** A dial's scale: from 0 at [start] degrees (clockwise from three o'clock) over [sweep] degrees to [max]. */
+private class DialScale(val max: Int, val step: Int, val minorStep: Int, val start: Float, val sweep: Float) {
+    fun degrees(value: Float) = start + sweep * value / max
+}
+
+private val SpeedScale = DialScale(max = 120, step = 20, minorStep = 5, start = 152f, sweep = 236f)
+private val RpmScale = DialScale(max = 3000, step = 1000, minorStep = 250, start = 165f, sweep = 210f)
+private val FuelScale = DialScale(max = 100, step = 100, minorStep = 100, start = 150f, sweep = 240f)
+
+/**
+ * The bands on the engine's dial: where a truck's diesel runs best, and where it runs too fast. The same for every
+ * truck, as the PC does not send the engine's own limit.
+ */
+private val RpmBest = 1000f..1500f
+private val RpmTooFast = 2500f..3000f
+private val BestGreen = Color(0xFF2EA66B)
+private val SignRed = Color(0xFFD5202A)
+
+/** The dials at their usual size, and what stands between them. */
+private val SpeedDial = 144.dp
+private val RpmDial = 126.dp
+private val FuelDial = 70.dp
+private val DialGap = 10.dp
+
+/** The limit's sign, and how far it stands out above the speed dial. */
+private val SignSize = 48.dp
+private val SignRise = 38.dp
+
+/** Below this share of their size three dials are hard to read: the engine's gives its room to the others. */
+private const val SMALLEST_WITH_RPM = 0.78f
+
+/** However short of room, no smaller than this. */
+private const val SMALLEST = 0.6f
+
+/** The dials grow with the text size setting no further than this, and take no more than this share of the height. */
+private const val LARGEST = 1.3f
+private const val HEIGHT_SHARE = 0.5f
+
+/**
+ * The dials in the corner of the map: the speed with the road's limit as its sign, the engine with the gear, and the
+ * fuel. They fit themselves to the room: larger with a large text size, smaller beside a panel, and without the
+ * engine's dial where three would be too small. [dials] goes on the dials themselves. Old values are dimmed, so a needle that stopped never looks current.
+ */
+@Composable
+fun GaugeCluster(readings: Readings, fresh: Boolean, modifier: Modifier = Modifier, dials: Modifier = Modifier) {
+    BoxWithConstraints(modifier, contentAlignment = Alignment.BottomStart) {
+        val three = SpeedDial + RpmDial + FuelDial + DialGap * 2
+        val two = SpeedDial + FuelDial + DialGap
+        val withRpm = maxWidth / three >= SMALLEST_WITH_RPM
+        val scale = minOf(
+            LocalDensity.current.fontScale.coerceIn(1f, LARGEST),
+            maxWidth / (if (withRpm) three else two),
+            maxHeight * HEIGHT_SHARE / (SpeedDial + SignRise),
+        ).coerceAtLeast(SMALLEST)
+        val visibility = animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "gaugesFresh")
+        Row(dials, verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(DialGap * scale)) {
+            Box(Modifier.padding(top = SignRise * scale)) {
+                SpeedDial(readings, SpeedDial * scale, visibility)
+                readings.limitKmh?.let { LimitSign(it, SignSize * scale, Modifier.offset(y = -SignRise * scale), visibility) }
+            }
+            if (withRpm) RpmDial(readings, RpmDial * scale, visibility)
+            FuelDial(readings, FuelDial * scale, visibility)
+        }
+    }
+}
+
+/** A round face that floats over the map; what is on it is dimmed by [visibility], the face never. */
+@Composable
+private fun Dial(size: Dp, description: String, visibility: State<Float>, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+    Panel(modifier.size(size).clearAndSetSemantics { contentDescription = description }, shape = CircleShape, elevation = OverlayElevation) {
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = visibility.value }, content = content)
+    }
+}
+
+/** Words that are part of a dial's picture: sized with the dial, not with the text size setting. */
+@Composable
+private fun dialText(size: Dp, weight: FontWeight = FontWeight.Medium): TextStyle {
+    val sp = with(LocalDensity.current) { size.toSp() }
+    return TabularNumbers.copy(
+        fontSize = sp,
+        lineHeight = sp * 1.1f,
+        fontWeight = weight,
+        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
+    )
+}
+
+/** Puts words on a dial with their middle at [x] and [y], shares of the dial's size. */
+@Composable
+private fun BoxScope.At(y: Float, dial: Dp, x: Float = 0.5f, content: @Composable () -> Unit) {
+    Box(Modifier.align(Alignment.Center).offset(dial * (x - 0.5f), dial * (y - 0.5f))) { content() }
+}
+
+@Composable
+private fun SpeedDial(readings: Readings, size: Dp, visibility: State<Float>) {
+    val speed = readings.speedKmh
+    val shown = speed?.toString() ?: "–"
+    val description = stringResource(if (readings.overLimit) R.string.map_speed_over_description else R.string.map_speed_description, shown)
+    Dial(size, description, visibility) {
+        Scale(SpeedScale, size * 0.092f) { it.toString() }
+        if (speed != null) Needle(SpeedScale, speed.toFloat())
+        val ink = if (readings.overLimit) StatusColors.problem else Cab.colors.ink
+        At(0.735f, size) { Text(shown, style = dialText(size * 0.205f, FontWeight.Bold), color = ink, maxLines = 1, softWrap = false) }
+        At(0.88f, size) { Text(stringResource(R.string.unit_kmh), style = dialText(size * 0.088f), color = Cab.colors.ink, maxLines = 1, softWrap = false) }
+    }
+}
+
+@Composable
+private fun RpmDial(readings: Readings, size: Dp, visibility: State<Float>) {
+    val rpm = readings.rpm
+    val shown = rpm?.let { "%,d".format(it) } ?: "–"
+    val unit = stringResource(R.string.unit_rpm)
+    Dial(size, stringResource(R.string.map_engine_description, readings.gear, shown), visibility) {
+        Scale(RpmScale, size * 0.1f, listOf(RpmBest to BestGreen, RpmTooFast to SignRed)) { (it / 1000).toString() }
+        // To the side, where no needle stands at the speeds an engine is driven at.
+        At(0.44f, size, x = 0.72f) { Text(stringResource(R.string.rpm_scale), style = dialText(size * 0.072f), color = Cab.colors.inkQuiet, maxLines = 1, softWrap = false) }
+        if (rpm != null) Needle(RpmScale, rpm.toFloat())
+        At(0.635f, size) {
+            Box(Modifier.background(Cab.colors.ink, CabShapes.pill).padding(horizontal = size * 0.06f, vertical = size * 0.012f)) {
+                Text(readings.gear, style = dialText(size * 0.098f, FontWeight.Bold), color = Cab.colors.card, maxLines = 1, softWrap = false)
+            }
+        }
+        At(0.775f, size) { Text(shown, style = dialText(size * 0.13f, FontWeight.Bold), color = Cab.colors.ink, maxLines = 1, softWrap = false) }
+        At(0.89f, size) { Text(unit, style = dialText(size * 0.085f), color = Cab.colors.ink, maxLines = 1, softWrap = false) }
+    }
+}
+
+@Composable
+private fun FuelDial(readings: Readings, size: Dp, visibility: State<Float>) {
+    val percent = readings.fuelPercent
+    val shown = percent?.let { stringResource(R.string.fuel_percent, it) } ?: readings.fuelLiters?.let { stringResource(R.string.fuel_liters, it) } ?: "–"
+    val range = readings.fuelRangeKm?.let { stringResource(R.string.nav_distance_km, "%,d".format(it)) }
+    val description = if (range == null) stringResource(R.string.map_fuel_description, shown) else stringResource(R.string.map_fuel_range_description, shown, range)
+    val track = Cab.colors.line
+    val fill = if (readings.lowFuel) StatusColors.problem else Cab.colors.accent
+    val ink = if (readings.lowFuel) StatusColors.problem else Cab.colors.ink
+    Dial(size, description, visibility) {
+        Canvas(Modifier.fillMaxSize()) {
+            band(track, FuelScale, 0f..100f, inset = 0.09f, width = 0.07f)
+            if (percent != null && percent > 0) band(fill, FuelScale, 0f..percent.toFloat(), inset = 0.09f, width = 0.07f)
+        }
+        At(0.42f, size) { FuelGlyph(ink, size * 0.29f) }
+        At(0.725f, size) { Text(shown, style = dialText(size * 0.2f, FontWeight.Bold), color = ink, maxLines = 1, softWrap = false) }
+    }
+}
+
+/** A stretch of the ring, [inset] and [width] being shares of the dial's width. */
+private fun DrawScope.band(color: Color, scale: DialScale, range: ClosedFloatingPointRange<Float>, inset: Float, width: Float) {
+    val line = size.width * width
+    val edge = size.width * inset + line / 2
+    val from = scale.degrees(range.start)
+    drawArc(
+        color,
+        from,
+        scale.degrees(range.endInclusive) - from,
+        useCenter = false,
+        topLeft = Offset(edge, edge),
+        size = Size(size.width - edge * 2, size.height - edge * 2),
+        style = Stroke(line),
+    )
+}
+
+/** The ticks and numbers of a dial, and its colored bands. Laid out once per size, not with each new reading. */
+@Composable
+private fun Scale(scale: DialScale, numbers: Dp, bands: List<Pair<ClosedFloatingPointRange<Float>, Color>> = emptyList(), words: (Int) -> String) {
+    val measurer = rememberTextMeasurer(cacheSize = 16)
+    val style = dialText(numbers, FontWeight.SemiBold)
+    val ink = Cab.colors.ink
+    // A layer of its own, so the needle over it moves without drawing the scale again.
+    Box(
+        Modifier.fillMaxSize().graphicsLayer().drawWithCache {
+            val center = Offset(size.width / 2, size.height / 2)
+            fun at(degrees: Float, share: Float): Offset {
+                val angle = Math.toRadians(degrees.toDouble())
+                return center + Offset(cos(angle).toFloat(), sin(angle).toFloat()) * (size.width * share)
+            }
+            val labels = (0..scale.max step scale.step).map { value ->
+                val text = measurer.measure(words(value), style, maxLines = 1)
+                // A wide number stands further in than a narrow one, so all of them keep the same distance to their ticks.
+                val angle = Math.toRadians(scale.degrees(value.toFloat()).toDouble())
+                val half = Offset(text.size.width / 2f, text.size.height / 2f)
+                val reach = (abs(cos(angle)) * half.x + abs(sin(angle)) * half.y * 0.7).toFloat()
+                text to at(scale.degrees(value.toFloat()), 0.395f - reach / size.width) - half
+            }
+            onDrawBehind {
+                for ((range, color) in bands) band(color, scale, range, inset = 0.035f, width = 0.026f)
+                for (value in 0..scale.max step scale.minorStep) {
+                    val degrees = scale.degrees(value.toFloat())
+                    val major = value % scale.step == 0
+                    drawLine(ink, at(degrees, 0.465f), at(degrees, if (major) 0.415f else 0.44f), strokeWidth = size.width * (if (major) 0.015f else 0.008f))
+                }
+                for ((text, topLeft) in labels) drawText(text, color = ink, topLeft = topLeft)
+            }
+        },
+    )
+}
+
+/** The needle: it glides to each new reading, and rests on the last mark when the reading is past it. */
+@Composable
+private fun Needle(scale: DialScale, value: Float) {
+    val shown = animateFloatAsState(Display.dialValue(value, scale.max), tween(220), label = "needle")
+    val color = Cab.colors.accent
+    val hub = Cab.colors.ink
+    val path = remember { Path() }
+    Canvas(Modifier.fillMaxSize()) {
+        val w = size.width
+        rotate(scale.degrees(shown.value)) {
+            path.reset()
+            path.moveTo(w * 0.5f, w * 0.483f)
+            path.lineTo(w * 0.885f, w * 0.493f)
+            path.lineTo(w * 0.885f, w * 0.507f)
+            path.lineTo(w * 0.5f, w * 0.517f)
+            path.close()
+            drawPath(path, color)
+            drawPath(path, color, style = Stroke(w * 0.006f, cap = StrokeCap.Round))
+        }
+        drawCircle(hub, radius = w * 0.052f)
+    }
+}
+
+/** A road sign: a red ring around the number, black on white in either theme, as on the road. */
+@Composable
+private fun LimitSign(limit: Int, size: Dp, modifier: Modifier, visibility: State<Float>) {
+    val description = stringResource(R.string.speed_limit_description, limit.toString())
+    Box(
+        modifier.size(size).face(CircleShape, Color.White, elevation = OverlayElevation).border(size * 0.095f, SignRed, CircleShape)
+            .clearAndSetSemantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(limit.toString(), style = dialText(size * 0.4f, FontWeight.Bold), color = Color(0xFF141414), maxLines = 1, softWrap = false, modifier = Modifier.alpha(visibility.value))
+    }
+}

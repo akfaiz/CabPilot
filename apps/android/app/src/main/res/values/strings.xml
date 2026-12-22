@@ -64,14 +64,11 @@
     <!-- Pairing lost, and the units of the map's speed card -->
     <string name="repair_pair_again">Pair again</string>
     <string name="unit_kmh">km/h</string>
-    <string name="unit_over_limit">Over limit</string>
-    <string name="unit_gear">Gear</string>
-    <string name="unit_fuel">Fuel</string>
+    <string name="unit_rpm">rpm</string>
+    <string name="rpm_scale">×1000</string>
     <string name="fuel_liters">%1$d L</string>
     <string name="fuel_percent">%1$d%%</string>
     <string name="unit_fuel_low">Low fuel</string>
-    <string name="fuel_label_range">%1$s · %2$s</string>
-    <string name="fuel_label_range_low">%1$s\n%2$s</string>
     <string name="unit_sleep">Sleep in</string>
     <string name="unit_sleep_due">Sleep soon</string>
     <string name="unit_break">Break in</string>
@@ -217,6 +214,9 @@
     </plurals>
     <string name="map_speed_description">Speed %1$s kilometres per hour</string>
     <string name="map_speed_over_description">Speed %1$s kilometres per hour, over the limit</string>
+    <string name="map_engine_description">Gear %1$s, %2$s revolutions per minute</string>
+    <string name="map_fuel_description">Fuel %1$s</string>
+    <string name="map_fuel_range_description">Fuel %1$s, enough for %2$s</string>
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>

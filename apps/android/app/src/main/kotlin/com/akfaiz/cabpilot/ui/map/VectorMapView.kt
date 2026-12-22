@@ -6,12 +6,12 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.view.View
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
 import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.ui.UiText
 import com.akfaiz.cabpilot.core.domain.LiveMarker
 import com.akfaiz.cabpilot.core.presentation.Display
 import com.akfaiz.cabpilot.core.presentation.RouteOnMap
+import com.akfaiz.cabpilot.ui.theme.Cab
 import com.akfaiz.cabpilot.ui.theme.LocalDarkTheme
 import com.akfaiz.cabpilot.ui.uiText
 import androidx.compose.runtime.Composable
@@ -79,10 +79,10 @@ private const val PREVIEW_ZOOM = 12.5
 /** The camera flies to a place looked at over this long, so a jump across the map reads as a movement. */
 private const val PREVIEW_FLIGHT_MS = 900
 
-/** Of the map left clear of the bar at the bottom, how much is kept above a place looked at, for the popup over its pin. */
+/** Of the map left clear of the dials at the bottom, how much is kept above a place looked at, for the popup over its pin. */
 private const val PREVIEW_HEADROOM = 0.4
 /**
- * How far the camera tilts while the map turns with the truck, and how much of the map left clear of the bar below it
+ * How far the camera tilts while the map turns with the truck, and how much of the map left clear of the dials below it
  * is kept above the truck: the truck sits in the lower part of what shows, for the road ahead.
  */
 private const val FOLLOW_TILT = 45.0
@@ -91,7 +91,7 @@ private const val LOOK_AHEAD = 0.4
 /** The camera glides to each new position of the truck instead of jumping, so the road ahead moves smoothly. */
 private const val FOLLOW_GLIDE_MS = 280
 
-/** How much of the screen is left clear around the whole package: more below, where the telemetry bar is. */
+/** How much of the screen is left clear around the whole package: more below, where the dials are. */
 private const val OVERVIEW_SIDE = 0.02
 private const val OVERVIEW_TOP = 0.05
 private const val OVERVIEW_BOTTOM = 0.18
@@ -170,17 +170,19 @@ fun VectorMapView(
     followZoom: Double = Display.STREET_ZOOM,
     /** Whether the dashed secret roads are drawn; changing it takes effect at once, without loading the style again. */
     showSecretRoads: Boolean = true,
-    /** How much of the bottom of the view is covered by a bar; the truck is kept above it. */
+    /** How much of the bottom of the view is covered under the truck; it is kept above that. */
     bottomInsetPx: Int = 0,
     /** How much of the top of the view is covered by cards over its middle; the truck is kept below them. */
     topInsetPx: Int = 0,
+    /** How much of the right of the view a panel covers; the truck is kept in the middle of the rest. */
+    rightInsetPx: Int = 0,
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val manifest = pkg.manifest
     // The map follows the app's own theme (its setting, not the device's), so it never clashes with the screen around it.
     val dark = LocalDarkTheme.current
-    val truckColor = MaterialTheme.colorScheme.primary.toArgb()
+    val truckColor = Cab.colors.accent.toArgb()
     val density = LocalDensity.current.density
     val currentFollowingChange by rememberUpdatedState(onFollowingChange)
     val currentProblem by rememberUpdatedState(onProblem)
@@ -189,15 +191,16 @@ fun VectorMapView(
     val currentFocus by rememberUpdatedState(focus)
     val currentFocusScreen by rememberUpdatedState(onFocusScreen)
     val currentBearingChange by rememberUpdatedState(onBearingChange)
-    val routeColor = MaterialTheme.colorScheme.tertiary.toArgb()
-    val pinColor = MaterialTheme.colorScheme.error.toArgb()
-    val previewColor = MaterialTheme.colorScheme.primary.toArgb()
+    val routeColor = Cab.colors.accent.toArgb()
+    val pinColor = Cab.colors.danger.toArgb()
+    val previewColor = Cab.colors.accent.toArgb()
     // The edge of the route is the page's own surface: white on the light map, deep navy on the dark one, never a glare.
-    val routeEdge = MaterialTheme.colorScheme.surface.toArgb()
+    val routeEdge = Cab.colors.card.toArgb()
 
     val mapView = remember(pkg) {
         MapLibre.getInstance(context.applicationContext)
-        MapView(context)
+        // The focus goes to the map when a text field gives it up: Android would shade the whole map for that.
+        MapView(context).apply { defaultFocusHighlightEnabled = false }
     }
     DisposableEffect(mapView, lifecycle) {
         val driver = MapViewDriver(mapView)
@@ -466,7 +469,7 @@ fun VectorMapView(
     }
 
     // The marker, and the camera while following.
-    LaunchedEffect(map, truckSource, marker, following, headingUp, followZoom, bottomInsetPx, topInsetPx) {
+    LaunchedEffect(map, truckSource, marker, following, headingUp, followZoom, bottomInsetPx, topInsetPx, rightInsetPx) {
         val ready = map ?: return@LaunchedEffect
         val source = truckSource ?: return@LaunchedEffect
         if (marker == null) {
@@ -476,15 +479,15 @@ fun VectorMapView(
         source.setGeoJson(Feature.fromGeometry(Point.fromLngLat(marker.lon, marker.lat)).also { it.addNumberProperty("bearing", marker.bearingDegrees) })
         if (following) {
             val zoom = followZoom.coerceIn(manifest.tiles.minZoom.toDouble(), manifest.tiles.maxZoom + 4.0)
-            // Never more than what the bar leaves, however tall the cards grow.
+            // Never more than what the dials leave, however tall the cards grow.
             val top = topInsetPx.coerceIn(0, maxOf(0, mapView.height - bottomInsetPx))
             val ahead = if (headingUp) (mapView.height - bottomInsetPx - top) * LOOK_AHEAD else 0.0
             val update = CameraUpdateFactory.newCameraPosition(
                 CameraPosition.Builder().target(LatLng(marker.lat, marker.lon)).zoom(zoom)
                     .tilt(if (headingUp) FOLLOW_TILT else 0.0)
                     .bearing(if (headingUp) marker.bearingDegrees else 0.0)
-                    // Turning with the truck, it sits in the lower part of what the bar leaves, so the road ahead shows.
-                    .padding(0.0, top + ahead, 0.0, bottomInsetPx.toDouble())
+                    // Turning with the truck, it sits in the lower part of what is left, so the road ahead shows.
+                    .padding(0.0, top + ahead, rightInsetPx.toDouble(), bottomInsetPx.toDouble())
                     .build(),
             )
             // The first placement is a cut; after it, the camera glides.

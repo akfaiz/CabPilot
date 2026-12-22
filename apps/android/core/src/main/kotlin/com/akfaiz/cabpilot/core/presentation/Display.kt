@@ -78,6 +78,12 @@ object Display {
         return (liters / capacity * 100f).roundToInt().coerceIn(0, 100)
     }
 
+    /** The engine speed to the nearest 50, so its last digits can be read; null for a figure that cannot be. */
+    fun engineRpm(rpm: Float?): Int? = rpm?.takeIf { it.isFinite() && it >= 0f }?.let { (it / 50f).roundToInt() * 50 }
+
+    /** Where a needle stands for [value] on a dial from 0 to [max]: on the end mark past it, and in reverse by how fast it is. */
+    fun dialValue(value: Float, max: Int): Float = if (value.isFinite()) abs(value).coerceAtMost(max.toFloat()) else 0f
+
     /** Whether the rest is close enough to say so: under one hour of game time. */
     fun restIsDue(minutes: Int): Boolean = minutes < 60
 

@@ -85,7 +85,7 @@ Added by the app on top of the style:
 
 | Layer | Detail |
 |---|---|
-| Route | white casing (width 10) and a line (width 6) in the theme's tertiary colour |
+| Route | white casing (width 10) and a line (width 6) in the theme's teal |
 | Destination | circle pin, radius 9, error colour |
 | Truck | arrow symbol rotated by the game's heading, map-aligned |
 | Map artwork | Facility icons, company logos and road shields are read from the package's image index and added to the style as `logo-<name>` images |
@@ -94,7 +94,7 @@ Camera:
 
 - Minimum zoom is the package's minimum; maximum is the package's maximum plus 4 (over-zoom).
 - Tilt gestures are disabled; compass, attribution and logo are hidden.
-- Follow mode zooms by speed and by the next maneuver, within the package's camera limits: zoom 17 (street level) up to 30 km/h, out to 15.8 at 90 km/h, and back to 17 as a maneuver comes (from 600 m, fully at 250 m). A gesture that changes the zoom ends following, and resuming returns to the automatic zoom. Heading-up uses 45 degrees of tilt and a look-ahead padding of 0.28 so the truck sits low on the screen. North-up is flat. The default is heading-up (setting `headingUp`, default on); the compass button toggles per session.
+- Follow mode zooms by speed and by the next maneuver, within the package's camera limits: zoom 17 (street level) up to 30 km/h, out to 15.8 at 90 km/h, and back to 17 as a maneuver comes (from 600 m, fully at 250 m). A gesture that changes the zoom ends following, and resuming returns to the automatic zoom. Heading-up uses 45 degrees of tilt and a look-ahead padding of 0.4 of the free height so the truck sits low on the screen. North-up is flat. The default is heading-up (setting `headingUp`, default on); the compass button toggles per session.
 - Touching the map ends following ("map moved by hand"); the Recenter button resumes.
 - With no marker the first camera shows the whole package.
 - Long-press drops a pin with a popup over it and a **Navigate here** button; it leads nowhere until that button is pressed. Only when the link is connected and the map matches the game.
@@ -105,11 +105,32 @@ Identity gate (the truck is drawn only when it is safe to):
 - Banners: unknown map ("The game's map isn't known yet, so your truck is hidden." with a variant while driving that points to the PC), mismatch ("This map doesn't match your game, so your truck is hidden. Choose another map in Maps."), waiting for position, and "Your truck is outside this map."
 - Routes are drawn only when ready and the map matches; progress counts only when the route revision equals the data's and the data is fresh. Notices: "No road found to this place from here", "This map has no route data on the PC. Build the map again on the PC."
 
-Overlays are neutral black on white (the brand navy in the dark theme) and set in Inter; the map keeps its own colours. Top: the turn card (maneuver glyph, distance and words; a roundabout shows its exit number in a ring), Navigate, Maps and Settings buttons and the status pill ("GAME · state"). Right: Recenter (only after the map was moved by hand), the compass (a needle that points north, or an arrow over "N" with north at the top; a press switches between 45° heading-up and flat north-up while following; after the map was moved by hand it only tilts or flattens it, or turns it back to north, without moving or zooming), and voice (only when a route is shown). The light or dark theme is chosen in Settings. Bottom: the telemetry bar with speed (red with "Over limit" when faster than the road allows), the road's speed limit, gear, fuel (a share of the tank with the range in km, red with "Low fuel" while the game's warning is lit; litres from a PC that does not send the tank size), the game time left until the driver has to sleep or until the next mandatory break, whichever comes first (red with "Sleep soon" or "Break soon" under one hour; absent when the game does not say) and, on a route, the arrival time on the tablet's clock, distance, time left and destination ("Planned route" before progress is known, "You have arrived" or "Off route" in their place), and a button to clear a chosen point. The bar is one row from 600 dp of width (and enough for what it shows), speed and gauges over the arrival from 440 dp, and a stack of rows below that; beside the Navigate panel it is narrower and takes the second layout. The bar and the turn card follow the system text size up to 1.5 times (`HudMaxFontScale`), so at the largest setting they leave room for the map; on a phone too narrow for the turn card beside the top buttons, the buttons take a row above it. The status pill comes first in the top row, so its changing width never moves the buttons.
+Everything on the map floats: cards, square buttons and round dials, neutral black on white (the brand navy in the dark theme), so the middle of the screen stays the map's. The map keeps its own colours.
 
-Under the banners, **Route to fuel** appears while the game's low fuel warning is lit and **Route to a rest place** within the last hour before sleep or a break; both are hidden while the truck is already led to a chosen point.
+| Where | What |
+|---|---|
+| Top left | The turn card (maneuver glyph, distance and words; a roundabout shows its exit number in a ring), and the banners under it |
+| Top right | The status pill, then Navigate, Maps and Settings. The pill comes first, so its changing width never moves the buttons |
+| Right side | Voice (only when a route is shown), the compass, and Recenter (only after the map was moved by hand). The compass never moves: down the side of a wide screen it is between the other two, whose places are kept; on a narrow or short screen it is the last, and they join it |
+| Bottom left | The dials (`GaugeCluster`): speed, engine, fuel |
+| Bottom right | The rest that comes first, over the arrival card |
 
-**Navigate** opens a panel down the right edge of the map (380 dp wide, under the buttons along the top, with the telemetry bar and the map buttons moved aside, on a screen 600 dp wide or more; the whole width, and gone once something is picked, on a narrower one) that works with or without a job: three buttons for the nearest fuel, rest area or repair service, and a search for a city or company (at most 30 results, with the straight-line distance). Nothing it offers is led to at once. A search result, a nearest-stop button or a long press puts a pin on the map, flies the camera to it (`animateCamera`, 900 ms, to at least zoom 12.5) and opens a popup above the pin with its name, distance and a **Navigate here** button (a pressed point and each nearest stop also say where they are, from `POST /api/v1/navigation/locate`: "Near Lyon, France" within 5 km of the city, "12 km from Lyon, France" beyond it, only the city for a map built before countries were kept, nothing for a PC that cannot say); that button makes it the chosen point, named in the telemetry bar, closes the panel and centers the map on the truck again. The camera keeps the pin above the telemetry bar and left of the panel. The nearest stops (the 5 quickest to reach, `POST /api/v1/navigation/stops`) show one at a time, with previous and next buttons that stop at the ends and fly to each. A tap on the map closes the popup of a single place (a pressed point, a search result); the popup of the nearest stops stays until its close button or Back, so a stray tap does not lose the place in the list. The panel says so when the PC cannot be asked (not connected, or another map than the game runs).
+The compass is a needle that points north, or an arrow over "N" with north at the top. A press switches between 45° heading-up and flat north-up while following; after the map was moved by hand it only tilts or flattens it, or turns it back to north, without moving or zooming.
+
+The dials:
+
+- Speed: 0 to 120 km/h, with the figure under the needle (red when faster than the road allows, and said so to a screen reader) and the road's limit as its sign over the dial's shoulder. Past 120 the needle rests on the last mark and the figure goes on.
+- Engine: 0 to 3000 rpm, the gear, and the figure to the nearest 50. The green band (1000 to 1500) and the red one (from 2500) are the same for every truck, as the PC does not send the engine's own limit (ASSUMPTION: typical for a heavy diesel).
+- Fuel: a share of the tank; litres and no ring from a PC that does not send the tank size. The range is read out by a screen reader. While the game's low fuel warning is lit the dial is red and a card over the rest says "Low fuel" with the range.
+- They are drawn in shares of their size, so they scale as a whole: up to 1.3 times with the text size setting, down beside the Navigate panel or on a short screen, and without the engine's dial where three would be under 78 % of their size.
+
+The rest card shows the game time left until the driver has to sleep (a bed) or until the next mandatory break (a cup), whichever comes first; it is red with "Sleep soon" or "Break soon" under one hour and absent when the game does not say. The arrival card, on a route, shows the arrival time on the tablet's clock, distance and time left, and the destination ("Planned route" before progress is known, "You have arrived" or "Off route" in their place), with a button to clear a chosen point.
+
+Below 600 dp of width the arrival card takes the whole width under the dials. When data stops coming, what the cards and dials show is dimmed and their faces stay solid. The cards follow the system text size up to 1.5 times (`HudMaxFontScale`), so at the largest setting they leave room for the map; on a phone too narrow for the turn card beside the top buttons, the buttons take a row above it. The truck sits low on the screen where nothing stands under it, and above the dials where they or the arrival reach the middle; it is centered in the part the Navigate panel leaves.
+
+Under the banners, **Route to fuel** appears while the game's low fuel warning is lit and **Route to a rest place** within the last hour before sleep or a break; both are hidden while the truck is already led to a chosen point or a place is being looked at.
+
+**Navigate** opens a panel down the right edge of the map (380 dp wide, under the buttons along the top, with the arrival and the map buttons moved aside, on a screen 840 dp wide or more; the whole width, and gone once something is picked, on a narrower one) that works with or without a job: three buttons for the nearest fuel, rest area or repair service, and a search for a city or company (at most 30 results, with the straight-line distance). Nothing it offers is led to at once. A search result, a nearest-stop button or a long press puts a pin on the map, flies the camera to it (`animateCamera`, 900 ms, to at least zoom 12.5) and opens a popup above the pin with its name, distance and a **Navigate here** button (a pressed point and each nearest stop also say where they are, from `POST /api/v1/navigation/locate`: "Near Lyon, France" within 5 km of the city, "12 km from Lyon, France" beyond it, only the city for a map built before countries were kept, nothing for a PC that cannot say); that button makes it the chosen point, named in the arrival card, closes the panel and centers the map on the truck again. The camera keeps the pin above the dials and left of the panel. The nearest stops (the 5 quickest to reach, `POST /api/v1/navigation/stops`) show one at a time, with previous and next buttons that stop at the ends and fly to each. A tap on the map closes the popup of a single place (a pressed point, a search result); the popup of the nearest stops stays until its close button or Back, so a stray tap does not lose the place in the list. The panel says so when the PC cannot be asked (not connected, or another map than the game runs).
 
 The [guidance logic](../../docs/navigation.md#turn-by-turn) turns the PC's route stretches into maneuvers and spoken cues.
 
@@ -126,7 +147,7 @@ Storage: `<app files>/maps`. Per package: `<sha256>.pmtiles`, `<sha256>.manifest
 | Downloads | one at a time (global lock), only on the user's tap, resumable; leaving the Maps screen cancels the transfer and keeps the partial |
 | Open | re-check size and SHA-256 (failure deletes and says "This saved map is damaged and was removed. Download it again."), then read PMTiles metadata and match it to the manifest, then hand to MapLibre |
 
-Maps screen: header with Close map and Refresh (Settings instead of Close map when it is Home); "On this device" (Open, Delete with a confirm dialog) and "On your PC" (already saved ones are hidden). Each entry shows how it fits the game: unknown ("Start the game to check that this map fits it"), matches, or differs ("Built for different mods or game files"). When the game's profile is known, the profile in play is labelled. If the PC is unreachable the saved maps still open.
+Maps screen: header with Close map and a Refresh button (a Settings button instead of Close map when it is Home); "On this device" (Open, Delete with a confirm dialog) and "On your PC" (already saved ones are hidden). Each entry shows how it fits the game: unknown ("Start the game to check that this map fits it"), matches, or differs ("Built for different mods or game files"). When the game's profile is known, the profile in play is labelled. If the PC is unreachable the saved maps still open.
 
 Choosing what to open: the app opens a saved map by itself only once per profile and inputs, in this order: same profile and source map, same source map from another profile name, same profile with changed inputs (opened with a mismatch notice). It never overrides a map the user closed or switched by hand, never acts during a download, and never downloads on its own.
 
@@ -136,14 +157,29 @@ Stored in a private SharedPreferences file `settings`.
 
 | Setting | Default | Notes |
 |---|---|---|
-| Theme | System | System, Light, Dark; Material 3 schemes from the brand palette (Cab Navy, Navigation Teal, Ice White, Ink, Muted Slate, Dark Teal) |
+| Theme | System | System, Light, Dark; both from the brand palette (section 8) |
 | Keep screen on | On | applies while paired |
 | Heading-up map | On | the map's starting orientation |
 | Show secret roads | On | the dashed `secret-roads-*` layers; the switch changes their visibility at once, without loading the style again |
 
 The screen also has a "Forget this PC" action (confirm dialog; clears the credential and resets the maps view model, saved maps stay) and the app version.
 
-## 8. Strings and languages
+## 8. Look and components
+
+The app draws its own components on Compose's `foundation`; it does not use a Material library. A new screen is made of these, not of new ones.
+
+| File | What |
+|---|---|
+| `ui/theme/Theme.kt` | `Cab.colors` (page, card, soft, ink, accent, danger and so on, light and dark, from the brand palette: Cab Navy, Navigation Teal, Ice White, Ink, Dark Teal), `CabShapes` (18 dp cards, 14 dp buttons, 10 dp inside them), `StatusColors`, and `MapOverlayTheme`, which makes the light ink and greys neutral over the map |
+| `ui/theme/Type.kt` | `CabType`: seven text sizes in Inter, and `TabularNumbers` for figures that change |
+| `ui/theme/PressShade.kt` | How everything pressed answers: its whole face shades, there is no ripple. It is the default indication, so `clickable` is enough |
+| `ui/components/Kit.kt` | `Text`, `Panel` (a card), `ActionButton` (primary, quiet, danger), `GlyphButton`, `Field`, `SwitchRow`, `Segments`, `ChoiceRow`, `Question` (a dialog), `ProgressBar`, `BusyBar`, `BusyRing` |
+| `ui/components/Page.kt` | The frame of every screen that is not the map: `Page`, `ScreenHeader`, `SectionTitle`, `InfoCard`, `RowsCard`, `PageButton`, `Problem` |
+| `ui/components/MapOverlay.kt`, `Gauges.kt`, `Telemetry.kt` | What floats over the map: buttons, glyphs, pill and banners; the dials; the turn, rest and arrival cards |
+
+Teal is for the main action, what is on and the needles. Red is for danger and for what is over a limit, always with words or a sign beside it. A button is at least 48 dp, and 56 dp on the map.
+
+## 9. Strings and languages
 
 - The UI strings are in `res/values/strings.xml` (English) and `res/values-in/strings.xml` (Indonesian), including the plural used for spoken distances.
 - ViewModels hold `UiText` (resource id or raw text) so the language follows the device without recreating state.
@@ -152,7 +188,7 @@ The screen also has a "Forget this PC" action (confirm dialog; clears the creden
 - The Indonesian text has not been read through by a native speaker (ASSUMPTION: wording needs review).
 - The same strings drive spoken guidance, so a missing translation would also be heard.
 
-## 9. Build and verification
+## 10. Build and verification
 
 See [Development](../../docs/development.md#build) for Gradle, APK builds and license checks. The unit, integration and architecture tests are described in [TESTING.md](TESTING.md). MapLibre's native libraries make up much of the APK; see [Release artifacts](../../docs/development.md#release-artifacts) for how to compare ABI sizes.
 

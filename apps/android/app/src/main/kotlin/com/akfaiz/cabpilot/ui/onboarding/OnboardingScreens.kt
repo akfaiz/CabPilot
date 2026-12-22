@@ -5,33 +5,22 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,18 +29,31 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.connection.AppUiState
 import com.akfaiz.cabpilot.connection.PairingOffer
-import com.akfaiz.cabpilot.R
+import com.akfaiz.cabpilot.ui.components.ActionButton
+import com.akfaiz.cabpilot.ui.components.ActionKind
+import com.akfaiz.cabpilot.ui.components.BusyRing
+import com.akfaiz.cabpilot.ui.components.Field
 import com.akfaiz.cabpilot.ui.components.InfoCard
 import com.akfaiz.cabpilot.ui.components.Page
+import com.akfaiz.cabpilot.ui.components.PageButton
+import com.akfaiz.cabpilot.ui.components.Panel
 import com.akfaiz.cabpilot.ui.components.Problem
 import com.akfaiz.cabpilot.ui.components.SettingsGlyph
+import com.akfaiz.cabpilot.ui.components.Text
 import com.akfaiz.cabpilot.ui.theme.Brand
+import com.akfaiz.cabpilot.ui.theme.Cab
+import com.akfaiz.cabpilot.ui.theme.CabShapes
+import com.akfaiz.cabpilot.ui.theme.CabType
 import com.akfaiz.cabpilot.ui.theme.StatusColors
 
 @Composable
@@ -61,8 +63,8 @@ fun OnboardingScreen(
     onPaste: (link: String, host: String?) -> Unit,
     onSettings: () -> Unit,
 ) {
-    var link by rememberSaveable { mutableStateOf("") }
-    var host by rememberSaveable { mutableStateOf("") }
+    val link = rememberTextFieldState()
+    val host = rememberTextFieldState()
     // Scanning is the way in; typing the link is for a device with no camera, so it stays out of sight until asked for.
     var typing by rememberSaveable { mutableStateOf(false) }
     Page {
@@ -72,11 +74,10 @@ fun OnboardingScreen(
         ) {
             TopRow(onSettings)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.onboarding_title), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.onboarding_title), style = CabType.screen)
                 Text(
                     stringResource(R.string.onboarding_body),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = Cab.colors.inkQuiet,
                 )
             }
             InfoCard {
@@ -85,44 +86,32 @@ fun OnboardingScreen(
                 Step(3, R.string.onboarding_step_3)
                 Text(
                     stringResource(R.string.onboarding_same_wifi),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = CabType.note,
+                    color = Cab.colors.inkQuiet,
                     modifier = Modifier.padding(top = 6.dp),
                 )
             }
-            Button(onClick = onScan, enabled = !state.busy, modifier = Modifier.fillMaxWidth().height(56.dp)) {
-                Text(stringResource(R.string.onboarding_scan))
-            }
+            ActionButton(stringResource(R.string.onboarding_scan), onScan, Modifier.fillMaxWidth(), enabled = !state.busy)
             // One block, so the animated parts that are empty at rest do not each add a gap between the spaced children.
             Column {
                 Problem(state.problem)
                 Busy(state.busy, R.string.onboarding_reaching)
-                TextButton(onClick = { typing = !typing }, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(stringResource(R.string.onboarding_paste_heading))
-                }
+                ActionButton(stringResource(R.string.onboarding_paste_heading), { typing = !typing }, Modifier.fillMaxWidth(), kind = ActionKind.QUIET)
                 AnimatedVisibility(visible = typing, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
-                    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        OutlinedTextField(
-                            value = link,
-                            onValueChange = { link = it },
-                            label = { Text(stringResource(R.string.onboarding_link_label)) },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        OutlinedTextField(
-                            value = host,
-                            onValueChange = { host = it },
-                            label = { Text(stringResource(R.string.onboarding_address_label)) },
-                            supportingText = { Text(stringResource(R.string.onboarding_address_hint)) },
-                            singleLine = true,
+                    Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Field(link, label = stringResource(R.string.onboarding_link_label))
+                        Field(
+                            host,
+                            label = stringResource(R.string.onboarding_address_label),
+                            hint = stringResource(R.string.onboarding_address_hint),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                        )
+                        ActionButton(
+                            stringResource(R.string.action_continue),
+                            onClick = { onPaste(link.text.toString(), host.text.toString().ifBlank { null }) },
+                            enabled = link.text.isNotBlank() && !state.busy,
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        Button(
-                            onClick = { onPaste(link, host.ifBlank { null }) },
-                            enabled = link.isNotBlank() && !state.busy,
-                            modifier = Modifier.fillMaxWidth().height(48.dp),
-                        ) { Text(stringResource(R.string.action_continue)) }
                     }
                 }
             }
@@ -134,17 +123,8 @@ fun OnboardingScreen(
 @Composable
 private fun TopRow(onSettings: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            stringResource(R.string.app_name),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.weight(1f),
-        )
-        TextButton(onClick = onSettings, modifier = Modifier.heightIn(min = 48.dp)) {
-            SettingsGlyph(MaterialTheme.colorScheme.primary)
-            Text(stringResource(R.string.settings_title), modifier = Modifier.padding(start = 8.dp))
-        }
+        Text(stringResource(R.string.app_name), style = CabType.title, color = Cab.colors.accent, modifier = Modifier.weight(1f))
+        PageButton(stringResource(R.string.settings_title), onSettings) { SettingsGlyph(it, 24.dp) }
     }
 }
 
@@ -153,11 +133,11 @@ private fun TopRow(onSettings: () -> Unit) {
 fun RepairScreen(pcName: String, reason: String, onPairAgain: () -> Unit, onOpenMaps: (() -> Unit)?) {
     Page {
         Column(Modifier.widthIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(pcName, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
-            Text(reason, style = MaterialTheme.typography.bodyLarge, color = StatusColors.problem)
-            Button(onClick = onPairAgain, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text(stringResource(R.string.repair_pair_again)) }
+            Text(pcName, style = CabType.screen)
+            Text(reason, color = StatusColors.problem)
+            ActionButton(stringResource(R.string.repair_pair_again), onPairAgain, Modifier.fillMaxWidth())
             if (onOpenMaps != null) {
-                OutlinedButton(onClick = onOpenMaps, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text(stringResource(R.string.repair_open_maps)) }
+                ActionButton(stringResource(R.string.repair_open_maps), onOpenMaps, Modifier.fillMaxWidth(), kind = ActionKind.QUIET)
             }
         }
     }
@@ -167,8 +147,8 @@ fun RepairScreen(pcName: String, reason: String, onPairAgain: () -> Unit, onOpen
 @Composable
 private fun Busy(busy: Boolean, words: Int) {
     AnimatedVisibility(visible = busy, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            CircularProgressIndicator(Modifier.padding(4.dp))
+        Row(Modifier.padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            BusyRing()
             Text(stringResource(words))
         }
     }
@@ -178,17 +158,10 @@ private fun Busy(busy: Boolean, words: Int) {
 @Composable
 private fun Step(number: Int, text: Int) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-        Box(
-            Modifier.size(24.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                number.toString(),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-            )
+        Box(Modifier.size(28.dp).background(Cab.colors.accentSoft, CabShapes.inner), contentAlignment = Alignment.Center) {
+            Text(number.toString(), style = CabType.label, color = Cab.colors.onAccentSoft)
         }
-        Text(stringResource(text), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Text(stringResource(text), modifier = Modifier.weight(1f).padding(top = 2.dp))
     }
 }
 
@@ -198,16 +171,36 @@ fun ScanScreen(onCode: (String) -> Unit, onCancel: () -> Unit) {
     val panel = Brand.CabNavy.copy(alpha = 0.8f)
     Box(Modifier.fillMaxSize()) {
         QrScanner(onCode = onCode, modifier = Modifier.fillMaxSize())
+        ScanFrame(Modifier.align(Alignment.Center))
         Column(
             Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),
             verticalArrangement = Arrangement.SpaceBetween,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Surface(color = panel, shape = MaterialTheme.shapes.medium) {
-                Text(stringResource(R.string.scan_hint), modifier = Modifier.padding(16.dp), color = Color.White)
+            Panel(color = panel, shape = CabShapes.button) {
+                Text(stringResource(R.string.scan_hint), style = CabType.heading, modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp), color = Color.White)
             }
-            OutlinedButton(onClick = onCancel, colors = ButtonDefaults.outlinedButtonColors(containerColor = panel, contentColor = Color.White)) {
-                Text(stringResource(R.string.action_cancel))
+            ActionButton(stringResource(R.string.action_cancel), onCancel, kind = ActionKind.QUIET)
+        }
+    }
+}
+
+/** Four teal corners: where to hold the code. */
+@Composable
+private fun ScanFrame(modifier: Modifier) {
+    Canvas(modifier.size(220.dp)) {
+        val line = 5.dp.toPx()
+        val arm = size.width * 0.16f
+        val round = 18.dp.toPx()
+        for (quarter in 0..3) {
+            rotate(quarter * 90f) {
+                val corner = Path().apply {
+                    moveTo(line / 2, round + arm)
+                    lineTo(line / 2, round)
+                    quadraticTo(line / 2, line / 2, round, line / 2)
+                    lineTo(round + arm, line / 2)
+                }
+                drawPath(corner, Brand.NavigationTeal, style = Stroke(line, cap = StrokeCap.Round))
             }
         }
     }
@@ -217,23 +210,22 @@ fun ScanScreen(onCode: (String) -> Unit, onCancel: () -> Unit) {
 fun ConfirmScreen(offer: PairingOffer, state: AppUiState, onConfirm: () -> Unit, onCancel: () -> Unit) {
     Page {
         Column(Modifier.widthIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(stringResource(R.string.confirm_title, offer.serverName), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.confirm_title, offer.serverName), style = CabType.screen)
             Text(
                 stringResource(R.string.confirm_body),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = Cab.colors.inkQuiet,
             )
             Text(
                 stringResource(R.string.confirm_address, offer.link.host, offer.link.port),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = CabType.note,
+                color = Cab.colors.inkQuiet,
             )
             Column {
                 Problem(state.problem)
                 Busy(state.busy, R.string.confirm_waiting)
             }
-            Button(onClick = onConfirm, enabled = !state.busy, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text(stringResource(R.string.confirm_pair)) }
-            OutlinedButton(onClick = onCancel, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_cancel)) }
+            ActionButton(stringResource(R.string.confirm_pair), onConfirm, Modifier.fillMaxWidth(), enabled = !state.busy)
+            ActionButton(stringResource(R.string.action_cancel), onCancel, Modifier.fillMaxWidth(), kind = ActionKind.QUIET, enabled = !state.busy)
         }
     }
 }
@@ -243,14 +235,13 @@ fun PermissionScreen(state: AppUiState, onRequest: () -> Unit, onSettings: () ->
     Page {
         Column(Modifier.widthIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             TopRow(onSettings)
-            Text(stringResource(R.string.permission_title), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.permission_title), style = CabType.screen)
             Text(
                 stringResource(R.string.permission_body),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = Cab.colors.inkQuiet,
             )
             Problem(state.problem)
-            Button(onClick = onRequest, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text(stringResource(R.string.action_continue)) }
+            ActionButton(stringResource(R.string.action_continue), onRequest, Modifier.fillMaxWidth())
         }
     }
 }

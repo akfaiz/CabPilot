@@ -8,20 +8,14 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -32,22 +26,32 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.akfaiz.cabpilot.connection.LiveState
-import com.akfaiz.cabpilot.maps.MapsUiState
-import com.akfaiz.cabpilot.core.domain.PairedInfo
 import com.akfaiz.cabpilot.R
+import com.akfaiz.cabpilot.connection.LiveState
 import com.akfaiz.cabpilot.core.domain.AvailableMap
 import com.akfaiz.cabpilot.core.domain.LinkState
 import com.akfaiz.cabpilot.core.domain.LocalMap
+import com.akfaiz.cabpilot.core.domain.PairedInfo
 import com.akfaiz.cabpilot.core.domain.ProfileRef
+import com.akfaiz.cabpilot.maps.MapsUiState
+import com.akfaiz.cabpilot.ui.components.ActionButton
+import com.akfaiz.cabpilot.ui.components.ActionKind
 import com.akfaiz.cabpilot.ui.components.InfoCard
 import com.akfaiz.cabpilot.ui.components.Page
+import com.akfaiz.cabpilot.ui.components.PageButton
 import com.akfaiz.cabpilot.ui.components.Problem
-import com.akfaiz.cabpilot.ui.components.StatusDot
+import com.akfaiz.cabpilot.ui.components.ProgressBar
+import com.akfaiz.cabpilot.ui.components.Question
+import com.akfaiz.cabpilot.ui.components.RefreshGlyph
 import com.akfaiz.cabpilot.ui.components.ScreenHeader
+import com.akfaiz.cabpilot.ui.components.SectionTitle
+import com.akfaiz.cabpilot.ui.components.SettingsGlyph
+import com.akfaiz.cabpilot.ui.components.StatusDot
+import com.akfaiz.cabpilot.ui.components.Text
 import com.akfaiz.cabpilot.ui.statusLabel
+import com.akfaiz.cabpilot.ui.theme.Cab
+import com.akfaiz.cabpilot.ui.theme.CabType
 import com.akfaiz.cabpilot.ui.theme.StatusColors
 
 /**
@@ -83,21 +87,21 @@ fun MapsScreen(
     Page {
         Column(Modifier.widthIn(max = 640.dp).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ScreenHeader(stringResource(R.string.maps_title), onBack) {
-                if (state.opened != null) TextButton(onClick = onCloseMap) { Text(stringResource(R.string.maps_close_map)) }
+                if (state.opened != null) ActionButton(stringResource(R.string.maps_close_map), onCloseMap, kind = ActionKind.QUIET)
                 if (onPairAgain == null) {
-                    TextButton(onClick = onRefresh, enabled = state.downloading == null) { Text(stringResource(R.string.maps_refresh)) }
+                    PageButton(stringResource(R.string.maps_refresh), onRefresh, enabled = state.downloading == null) { RefreshGlyph(it) }
                 } else {
-                    TextButton(onClick = onPairAgain) { Text(stringResource(R.string.repair_pair_again)) }
+                    ActionButton(stringResource(R.string.repair_pair_again), onPairAgain)
                 }
                 // Leaving the library stops a transfer, so Settings waits until it is done or cancelled.
                 if (onSettings != null) {
-                    TextButton(onClick = onSettings, enabled = state.downloading == null) { Text(stringResource(R.string.settings_title)) }
+                    PageButton(stringResource(R.string.settings_title), onSettings, enabled = state.downloading == null) { SettingsGlyph(it, 24.dp) }
                 }
             }
             val (status, statusColor) = statusLabel(live)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 StatusDot(statusColor, pulsing = live.link == LinkState.CONNECTING || live.link == LinkState.WAITING_TO_RETRY)
-                Text(stringResource(R.string.maps_link_line, paired.displayName, status), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.maps_link_line, paired.displayName, status), style = CabType.note)
             }
             Problem(state.problem)
             val downloading = state.downloading
@@ -110,14 +114,16 @@ fun MapsScreen(
                 label = "mapsPanel",
             ) { isDownloading ->
                 if (isDownloading) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(stringResource(R.string.maps_downloading, (state.progress * 100).toInt()), style = MaterialTheme.typography.titleMedium)
-                        LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-                        OutlinedButton(onClick = onCancelDownload) { Text(stringResource(R.string.maps_cancel_download)) }
+                    Column {
+                        InfoCard {
+                            Text(stringResource(R.string.maps_downloading, (state.progress * 100).toInt()), style = CabType.title)
+                            ProgressBar({ progress }, Modifier.padding(vertical = 10.dp))
+                            ActionButton(stringResource(R.string.maps_cancel_download), onCancelDownload, kind = ActionKind.QUIET)
+                        }
                     }
                 } else {
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Heading(R.string.maps_saved_heading)
+                        SectionTitle(stringResource(R.string.maps_saved_heading))
                         if (state.saved.isEmpty()) Note(stringResource(R.string.maps_saved_empty))
                         state.saved.forEach { item ->
                             val manifest = item.manifest
@@ -130,19 +136,19 @@ fun MapsScreen(
                             ) {
                                 // The map already shown is returned to, not opened again.
                                 if (onBack != null && state.opened?.manifest?.sha256 == manifest.sha256) {
-                                    Button(onClick = onBack) { Text(stringResource(R.string.maps_back_to_map)) }
+                                    ActionButton(stringResource(R.string.maps_back_to_map), onBack)
                                 } else {
-                                    Button(onClick = { onOpen(item) }, enabled = state.opening == null) {
-                                        Text(stringResource(if (state.opening == item) R.string.maps_opening else R.string.maps_open))
-                                    }
+                                    ActionButton(
+                                        stringResource(if (state.opening == item) R.string.maps_opening else R.string.maps_open),
+                                        onClick = { onOpen(item) },
+                                        enabled = state.opening == null,
+                                    )
                                 }
-                                TextButton(onClick = { deleting = item }, enabled = state.opening == null) {
-                                    Text(stringResource(R.string.maps_delete))
-                                }
+                                ActionButton(stringResource(R.string.maps_delete), { deleting = item }, kind = ActionKind.QUIET, enabled = state.opening == null)
                             }
                         }
                         if (onPairAgain == null) {
-                            Heading(R.string.maps_available_heading)
+                            SectionTitle(stringResource(R.string.maps_available_heading))
                             val available = state.available
                             // A map already saved here is not offered again: it is listed above, with Open.
                             val toDownload = available?.filter { offered -> state.saved.none { it.manifest.sha256 == offered.sha256 } }
@@ -164,9 +170,7 @@ fun MapsScreen(
                                         sourceMapId = item.sourceMapId,
                                         live = live,
                                     ) {
-                                        Button(onClick = { onDownload(item) }, enabled = state.opening == null) {
-                                            Text(stringResource(R.string.maps_download))
-                                        }
+                                        ActionButton(stringResource(R.string.maps_download), { onDownload(item) }, enabled = state.opening == null)
                                     }
                                 }
                             }
@@ -178,35 +182,23 @@ fun MapsScreen(
     }
 
     deleting?.let { map ->
-        AlertDialog(
-            onDismissRequest = { deleting = null },
-            title = { Text(stringResource(R.string.maps_delete_title)) },
-            text = { Text(stringResource(R.string.maps_delete_body)) },
-            confirmButton = {
-                TextButton(onClick = { deleting = null; onDelete(map) }) { Text(stringResource(R.string.maps_delete)) }
-            },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.action_cancel)) } },
+        Question(
+            title = stringResource(R.string.maps_delete_title),
+            body = stringResource(R.string.maps_delete_body),
+            confirm = stringResource(R.string.maps_delete),
+            onConfirm = { deleting = null; onDelete(map) },
+            onDismiss = { deleting = null },
         )
     }
 }
 
 @Composable
-private fun Heading(id: Int) {
-    Text(
-        stringResource(id),
-        style = MaterialTheme.typography.titleSmall,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(top = 8.dp),
-    )
-}
-
-@Composable
 private fun Note(text: String) {
-    Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(text, color = Cab.colors.inkQuiet)
 }
 
 /** One map: what it is, whose profile it is for, whether it fits the game that is running, and what to do with it. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MapCard(
     title: String,
@@ -218,18 +210,18 @@ private fun MapCard(
 ) {
     val fit = sourceFit(sourceMapId, live)
     InfoCard {
-        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Text(profileLine(profile, live), style = MaterialTheme.typography.bodyMedium)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, style = CabType.title)
+        Text(profileLine(profile, live), style = CabType.note)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             StatusDot(fit.color())
-            Text(stringResource(fit.words), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(fit.words), style = CabType.note, color = Cab.colors.inkQuiet)
         }
-        Text(
-            stringResource(R.string.map_size_line, "%.1f".format(sizeBytes / 1_000_000.0)),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { actions() }
+        Text(stringResource(R.string.map_size_line, "%.1f".format(sizeBytes / 1_000_000.0)), style = CabType.note, color = Cab.colors.inkQuiet)
+        FlowRow(
+            Modifier.padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) { actions() }
     }
 }
 
