@@ -65,19 +65,22 @@ fun SettingsScreen(
                     Note(R.string.settings_theme_note)
                     Segments(ThemeMode.entries, settings.theme, onTheme, Modifier.padding(top = 6.dp)) { stringResource(themeName(it)) }
                 }
-                InfoCard {
-                    Text(stringResource(R.string.settings_layout), style = CabType.heading)
-                    Note(R.string.settings_layout_note)
-                    Segments(MapLayout.entries, settings.layout, onLayout, Modifier.padding(top = 6.dp)) { stringResource(layoutName(it)) }
-                }
-                SectionTitle(stringResource(R.string.settings_widgets))
-                RowsCard {
-                    for ((index, widget) in TelemetryWidget.entries.withIndex()) {
-                        if (index > 0) RowLine()
-                        SwitchRow(stringResource(widgetName(widget)), widgetNote(widget)?.let { stringResource(it) }, widget !in settings.hiddenWidgets, { onWidgetShown(widget, it) })
+                // Before a PC is paired there is no map, so what only changes the map is left out.
+                if (paired != null) {
+                    InfoCard {
+                        Text(stringResource(R.string.settings_layout), style = CabType.heading)
+                        Note(R.string.settings_layout_note)
+                        Segments(MapLayout.entries, settings.layout, onLayout, Modifier.padding(top = 6.dp)) { stringResource(layoutName(it)) }
                     }
+                    SectionTitle(stringResource(R.string.settings_widgets))
+                    RowsCard {
+                        for ((index, widget) in TelemetryWidget.entries.withIndex()) {
+                            if (index > 0) RowLine()
+                            SwitchRow(stringResource(widgetName(widget)), widgetNote(widget)?.let { stringResource(it) }, widget !in settings.hiddenWidgets, { onWidgetShown(widget, it) })
+                        }
+                    }
+                    Note(R.string.settings_widgets_note)
                 }
-                Note(R.string.settings_widgets_note)
                 SectionTitle(stringResource(R.string.settings_language))
                 // Each language is written in itself, so it can be found in any language.
                 RowsCard {
@@ -89,15 +92,15 @@ fun SettingsScreen(
                     }
                 }
                 Note(R.string.settings_language_note)
-                SectionTitle(stringResource(R.string.settings_display))
-                RowsCard {
-                    SwitchRow(stringResource(R.string.settings_keep_awake), stringResource(R.string.settings_keep_awake_note), settings.keepScreenOn, onKeepScreenOn)
-                    RowLine()
-                    SwitchRow(stringResource(R.string.settings_heading_up), stringResource(R.string.settings_heading_up_note), settings.headingUp, onHeadingUp)
-                    RowLine()
-                    SwitchRow(stringResource(R.string.settings_secret_roads), stringResource(R.string.settings_secret_roads_note), settings.showSecretRoads, onShowSecretRoads)
-                }
                 if (paired != null) {
+                    SectionTitle(stringResource(R.string.settings_display))
+                    RowsCard {
+                        SwitchRow(stringResource(R.string.settings_keep_awake), stringResource(R.string.settings_keep_awake_note), settings.keepScreenOn, onKeepScreenOn)
+                        RowLine()
+                        SwitchRow(stringResource(R.string.settings_heading_up), stringResource(R.string.settings_heading_up_note), settings.headingUp, onHeadingUp)
+                        RowLine()
+                        SwitchRow(stringResource(R.string.settings_secret_roads), stringResource(R.string.settings_secret_roads_note), settings.showSecretRoads, onShowSecretRoads)
+                    }
                     SectionTitle(stringResource(R.string.settings_pc_heading))
                     InfoCard {
                         Text(paired.displayName, style = CabType.heading)

@@ -168,7 +168,8 @@ fun AppRoot(
             Screen.PERMISSION -> PermissionScreen(state, onRequest = { network.withPermission { } }, onSettings = toSettings)
             Screen.SETTINGS -> SettingsScreen(
                 settings = settings,
-                paired = lastPaired,
+                // Only while it fades out: opened again after the PC was forgotten, there is none.
+                paired = if (screen == Screen.SETTINGS) paired else lastPaired,
                 version = version,
                 onTheme = settingsModel::setTheme,
                 onLayout = settingsModel::setLayout,

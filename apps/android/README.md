@@ -167,7 +167,7 @@ Choosing what to open: the app opens a saved map by itself only once per profile
 
 ## 7. Settings
 
-Stored in a private SharedPreferences file `settings`.
+Stored in a private SharedPreferences file `settings`. While no PC is paired, the screen offers only Theme and Language: the rest changes the map.
 
 | Setting | Default | Notes |
 |---|---|---|
