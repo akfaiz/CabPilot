@@ -29,8 +29,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.progressSemantics
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
@@ -41,15 +43,19 @@ import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -70,9 +76,16 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.ui.theme.Cab
 import com.akfaiz.cabpilot.ui.theme.CabShapes
@@ -80,7 +93,7 @@ import com.akfaiz.cabpilot.ui.theme.CabType
 
 /*
  * The app's own components, drawn on Compose's foundation alone: a card, words, buttons, a field, a switch, a choice, a
- * question and the signs of waiting. Every screen is made of these, so a button on the map and one in Settings are the
+ * dropdown, a question and the signs of waiting. Every screen is made of these, so a button on the map and one in Settings are the
  * same button. Everything that is pressed is at least 48 dp, and more on the map.
  */
 
@@ -320,6 +333,71 @@ fun ChoiceRow(words: String, selected: Boolean, onSelect: () -> Unit, modifier: 
     ) {
         Text(words, style = CabType.heading, color = if (selected) Cab.colors.accent else Cab.colors.ink, modifier = Modifier.weight(1f))
         if (selected) CheckGlyph(Cab.colors.accent) else Box(Modifier.size(24.dp))
+    }
+}
+
+/** How tall an open list gets before it scrolls: five rows and a half, so that it shows there is more. */
+private val MenuHeight = 300.dp
+
+/**
+ * One choice out of a list that may grow long: a row that says which, and opens the list over the page. For a few short
+ * choices that are all worth seeing there is [Segments].
+ */
+@Composable
+fun <T> DropdownRow(options: List<T>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier, words: @Composable (T) -> String) {
+    var open by remember { mutableStateOf(false) }
+    val turn by animateFloatAsState(if (open) 180f else 0f, tween(160), label = "dropdownTurn")
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val width = maxWidth
+        Row(
+            Modifier.fillMaxWidth().clickable(role = Role.DropdownList) { open = true }.heightIn(min = 54.dp).padding(horizontal = 18.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text(words(selected), style = CabType.heading, modifier = Modifier.weight(1f))
+            ChevronGlyph(Cab.colors.inkQuiet, Modifier.rotate(turn))
+        }
+        if (open) {
+            Popup(popupPositionProvider = UnderOrOver, onDismissRequest = { open = false }, properties = PopupProperties(focusable = true)) {
+                // The room around the card is where its shadow falls, and keeps it off the row it came from.
+                Panel(Modifier.padding(8.dp).width(width), elevation = 8.dp) {
+                    Column(Modifier.heightIn(max = MenuHeight).verticalScroll(rememberScrollState()).selectableGroup()) {
+                        for ((index, option) in options.withIndex()) {
+                            if (index > 0) RowLine()
+                            ChoiceRow(words(option), option == selected, {
+                                open = false
+                                if (option != selected) onSelect(option)
+                            })
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Under what opened it; over it where there is no room under; and inside the window where there is room for neither. */
+private object UnderOrOver : PopupPositionProvider {
+    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
+        val x = anchorBounds.left - (popupContentSize.width - anchorBounds.width) / 2
+        val y = when {
+            anchorBounds.bottom + popupContentSize.height <= windowSize.height -> anchorBounds.bottom
+            anchorBounds.top >= popupContentSize.height -> anchorBounds.top - popupContentSize.height
+            else -> (windowSize.height - popupContentSize.height).coerceAtLeast(0)
+        }
+        return IntOffset(x, y)
+    }
+}
+
+/** A point downwards: there is more to choose from here. */
+@Composable
+private fun ChevronGlyph(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(24.dp)) {
+        val w = size.width
+        val h = size.height
+        val line = 2.5.dp.toPx()
+        drawLine(color, Offset(w * 0.24f, h * 0.38f), Offset(w * 0.5f, h * 0.64f), strokeWidth = line, cap = StrokeCap.Round)
+        drawLine(color, Offset(w * 0.5f, h * 0.64f), Offset(w * 0.76f, h * 0.38f), strokeWidth = line, cap = StrokeCap.Round)
     }
 }
 

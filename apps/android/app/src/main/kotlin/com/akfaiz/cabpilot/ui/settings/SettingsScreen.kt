@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,7 +24,7 @@ import com.akfaiz.cabpilot.core.domain.TelemetryWidget
 import com.akfaiz.cabpilot.core.domain.ThemeMode
 import com.akfaiz.cabpilot.ui.components.ActionButton
 import com.akfaiz.cabpilot.ui.components.ActionKind
-import com.akfaiz.cabpilot.ui.components.ChoiceRow
+import com.akfaiz.cabpilot.ui.components.DropdownRow
 import com.akfaiz.cabpilot.ui.components.InfoCard
 import com.akfaiz.cabpilot.ui.components.Page
 import com.akfaiz.cabpilot.ui.components.Question
@@ -84,12 +83,7 @@ fun SettingsScreen(
                 SectionTitle(stringResource(R.string.settings_language))
                 // Each language is written in itself, so it can be found in any language.
                 RowsCard {
-                    Column(Modifier.selectableGroup()) {
-                        for ((index, language) in AppLanguage.entries.withIndex()) {
-                            if (index > 0) RowLine()
-                            ChoiceRow(stringResource(languageName(language)), language == settings.language, { if (language != settings.language) onLanguage(language) })
-                        }
-                    }
+                    DropdownRow(AppLanguage.entries, settings.language, onLanguage) { stringResource(languageName(it)) }
                 }
                 Note(R.string.settings_language_note)
                 if (paired != null) {
