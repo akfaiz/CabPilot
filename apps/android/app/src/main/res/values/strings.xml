@@ -226,6 +226,10 @@
     <string name="theme_system">System</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
+    <string name="settings_layout">Layout</string>
+    <string name="settings_layout_note">How the map shows speed, engine and fuel: as large figures, or as dials with needles.</string>
+    <string name="layout_default">Default</string>
+    <string name="layout_classic">Classic</string>
     <string name="settings_language">Language</string>
     <string name="settings_language_note">System follows your device’s language. If the app has no translation for it, English is shown.</string>
     <string name="language_system">System</string>

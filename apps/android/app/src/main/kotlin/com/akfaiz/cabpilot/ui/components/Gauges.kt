@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.akfaiz.cabpilot.R
+import com.akfaiz.cabpilot.core.domain.MapLayout
 import com.akfaiz.cabpilot.core.presentation.Display
 import com.akfaiz.cabpilot.ui.theme.Cab
 import com.akfaiz.cabpilot.ui.theme.CabShapes
@@ -76,7 +77,7 @@ data class Readings(
 }
 
 /** A dial's scale: from 0 at [start] degrees (clockwise from three o'clock) over [sweep] degrees to [max]. */
-private class DialScale(val max: Int, val step: Int, val minorStep: Int, val start: Float, val sweep: Float) {
+internal class DialScale(val max: Int, val step: Int, val minorStep: Int, val start: Float, val sweep: Float) {
     fun degrees(value: Float) = start + sweep * value / max
 }
 
@@ -89,61 +90,65 @@ private val FuelScale = DialScale(max = 100, step = 100, minorStep = 100, start 
  * truck, as the PC does not send the engine's own limit.
  */
 private val RpmBest = 1000f..1500f
-private val RpmTooFast = 2500f..3000f
+internal val RpmTooFast = 2500f..3000f
 private val BestGreen = Color(0xFF2EA66B)
-private val SignRed = Color(0xFFD5202A)
+internal val SignRed = Color(0xFFD5202A)
 
-/** The dials at their usual size, and what stands between them. */
-private val SpeedDial = 144.dp
-private val RpmDial = 126.dp
-private val FuelDial = 70.dp
+/**
+ * How wide each reading is at its usual size, the limit's [sign], and how far that stands out above the speed ([rise]).
+ * They grow with the text size setting no further than [largest]: the figures are large to begin with.
+ */
+private class ClusterSizes(val speed: Dp, val engine: Dp, val fuel: Dp, val sign: Dp, val rise: Dp, val largest: Float)
+
+private val DialSizes = ClusterSizes(speed = 144.dp, engine = 126.dp, fuel = 70.dp, sign = 48.dp, rise = 38.dp, largest = 1.3f)
+private val FigureSizes = ClusterSizes(speed = 121.dp, engine = 93.dp, fuel = 77.dp, sign = 45.dp, rise = 42.dp, largest = 1.1f)
 private val DialGap = 10.dp
 
-/** The limit's sign, and how far it stands out above the speed dial. */
-private val SignSize = 48.dp
-private val SignRise = 38.dp
-
-/** Below this share of their size three dials are hard to read: the engine's gives its room to the others. */
+/** Below this share of their size three readings are hard to read: the engine's gives its room to the others. */
 private const val SMALLEST_WITH_RPM = 0.78f
 
 /** However short of room, no smaller than this. */
 private const val SMALLEST = 0.6f
 
-/** The dials grow with the text size setting no further than this, and take no more than this share of the height. */
-private const val LARGEST = 1.3f
+/** The readings take no more than this share of the height. */
 private const val HEIGHT_SHARE = 0.5f
 
 /**
- * The dials in the corner of the map: the speed with the road's limit as its sign, the engine with the gear, and the
- * fuel. They fit themselves to the room: larger with a large text size, smaller beside a panel, and without the
- * engine's dial where three would be too small. [dials] goes on the dials themselves. Old values are dimmed, so a needle that stopped never looks current.
+ * The readings in the corner of the map: the speed with the road's limit as its sign, the engine with the gear, and the
+ * fuel, as figures or, in the classic [layout], as dials with needles. They fit themselves to the room: larger with a large text size, smaller beside a panel, and without the
+ * engine's where three would be too small. [dials] goes on the readings themselves. Old values are dimmed, so a needle
+ * that stopped never looks current.
  */
 @Composable
-fun GaugeCluster(readings: Readings, fresh: Boolean, modifier: Modifier = Modifier, dials: Modifier = Modifier) {
+fun GaugeCluster(readings: Readings, layout: MapLayout, fresh: Boolean, modifier: Modifier = Modifier, dials: Modifier = Modifier) {
     BoxWithConstraints(modifier, contentAlignment = Alignment.BottomStart) {
-        val three = SpeedDial + RpmDial + FuelDial + DialGap * 2
-        val two = SpeedDial + FuelDial + DialGap
+        val classic = layout == MapLayout.CLASSIC
+        val sizes = if (classic) DialSizes else FigureSizes
+        val three = sizes.speed + sizes.engine + sizes.fuel + DialGap * 2
+        val two = sizes.speed + sizes.fuel + DialGap
         val withRpm = maxWidth / three >= SMALLEST_WITH_RPM
         val scale = minOf(
-            LocalDensity.current.fontScale.coerceIn(1f, LARGEST),
+            LocalDensity.current.fontScale.coerceIn(1f, sizes.largest),
             maxWidth / (if (withRpm) three else two),
-            maxHeight * HEIGHT_SHARE / (SpeedDial + SignRise),
+            maxHeight * HEIGHT_SHARE / (sizes.speed + sizes.rise),
         ).coerceAtLeast(SMALLEST)
         val visibility = animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "gaugesFresh")
         Row(dials, verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(DialGap * scale)) {
-            Box(Modifier.padding(top = SignRise * scale)) {
-                SpeedDial(readings, SpeedDial * scale, visibility)
-                readings.limitKmh?.let { LimitSign(it, SignSize * scale, Modifier.offset(y = -SignRise * scale), visibility) }
+            Box(Modifier.padding(top = sizes.rise * scale)) {
+                if (classic) SpeedDial(readings, sizes.speed * scale, visibility) else SpeedFigure(readings, sizes.speed * scale, visibility)
+                readings.limitKmh?.let { LimitSign(it, sizes.sign * scale, Modifier.offset(y = -sizes.rise * scale), visibility) }
             }
-            if (withRpm) RpmDial(readings, RpmDial * scale, visibility)
-            FuelDial(readings, FuelDial * scale, visibility)
+            if (withRpm) {
+                if (classic) RpmDial(readings, sizes.engine * scale, visibility) else EngineFigure(readings, sizes.engine * scale, visibility)
+            }
+            if (classic) FuelDial(readings, sizes.fuel * scale, visibility) else FuelFigure(readings, sizes.fuel * scale, visibility)
         }
     }
 }
 
 /** A round face that floats over the map; what is on it is dimmed by [visibility], the face never. */
 @Composable
-private fun Dial(size: Dp, description: String, visibility: State<Float>, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+internal fun Dial(size: Dp, description: String, visibility: State<Float>, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     Panel(modifier.size(size).clearAndSetSemantics { contentDescription = description }, shape = CircleShape, elevation = OverlayElevation) {
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = visibility.value }, content = content)
     }
@@ -151,7 +156,7 @@ private fun Dial(size: Dp, description: String, visibility: State<Float>, modifi
 
 /** Words that are part of a dial's picture: sized with the dial, not with the text size setting. */
 @Composable
-private fun dialText(size: Dp, weight: FontWeight = FontWeight.Medium): TextStyle {
+internal fun dialText(size: Dp, weight: FontWeight = FontWeight.Medium): TextStyle {
     val sp = with(LocalDensity.current) { size.toSp() }
     return TabularNumbers.copy(
         fontSize = sp,
@@ -161,22 +166,42 @@ private fun dialText(size: Dp, weight: FontWeight = FontWeight.Medium): TextStyl
     )
 }
 
+/** The figure of each reading, and what a screen reader says of it: the same in either layout. */
+internal fun speedWords(readings: Readings): String = readings.speedKmh?.toString() ?: "–"
+
+internal fun rpmWords(readings: Readings): String = readings.rpm?.let { "%,d".format(it) } ?: "–"
+
+@Composable
+internal fun fuelWords(readings: Readings): String =
+    readings.fuelPercent?.let { stringResource(R.string.fuel_percent, it) } ?: readings.fuelLiters?.let { stringResource(R.string.fuel_liters, it) } ?: "–"
+
+@Composable
+internal fun speedDescription(readings: Readings): String =
+    stringResource(if (readings.overLimit) R.string.map_speed_over_description else R.string.map_speed_description, speedWords(readings))
+
+@Composable
+internal fun engineDescription(readings: Readings): String = stringResource(R.string.map_engine_description, readings.gear, rpmWords(readings))
+
+@Composable
+internal fun fuelDescription(readings: Readings): String {
+    val range = readings.fuelRangeKm?.let { stringResource(R.string.nav_distance_km, "%,d".format(it)) }
+    return if (range == null) stringResource(R.string.map_fuel_description, fuelWords(readings)) else stringResource(R.string.map_fuel_range_description, fuelWords(readings), range)
+}
+
 /** Puts words on a dial with their middle at [x] and [y], shares of the dial's size. */
 @Composable
-private fun BoxScope.At(y: Float, dial: Dp, x: Float = 0.5f, content: @Composable () -> Unit) {
+internal fun BoxScope.At(y: Float, dial: Dp, x: Float = 0.5f, content: @Composable () -> Unit) {
     Box(Modifier.align(Alignment.Center).offset(dial * (x - 0.5f), dial * (y - 0.5f))) { content() }
 }
 
 @Composable
 private fun SpeedDial(readings: Readings, size: Dp, visibility: State<Float>) {
     val speed = readings.speedKmh
-    val shown = speed?.toString() ?: "–"
-    val description = stringResource(if (readings.overLimit) R.string.map_speed_over_description else R.string.map_speed_description, shown)
-    Dial(size, description, visibility) {
+    Dial(size, speedDescription(readings), visibility) {
         Scale(SpeedScale, size * 0.092f) { it.toString() }
         if (speed != null) Needle(SpeedScale, speed.toFloat())
         val ink = if (readings.overLimit) StatusColors.problem else Cab.colors.ink
-        At(0.735f, size) { Text(shown, style = dialText(size * 0.205f, FontWeight.Bold), color = ink, maxLines = 1, softWrap = false) }
+        At(0.735f, size) { Text(speedWords(readings), style = dialText(size * 0.205f, FontWeight.Bold), color = ink, maxLines = 1, softWrap = false) }
         At(0.88f, size) { Text(stringResource(R.string.unit_kmh), style = dialText(size * 0.088f), color = Cab.colors.ink, maxLines = 1, softWrap = false) }
     }
 }
@@ -184,9 +209,8 @@ private fun SpeedDial(readings: Readings, size: Dp, visibility: State<Float>) {
 @Composable
 private fun RpmDial(readings: Readings, size: Dp, visibility: State<Float>) {
     val rpm = readings.rpm
-    val shown = rpm?.let { "%,d".format(it) } ?: "–"
     val unit = stringResource(R.string.unit_rpm)
-    Dial(size, stringResource(R.string.map_engine_description, readings.gear, shown), visibility) {
+    Dial(size, engineDescription(readings), visibility) {
         Scale(RpmScale, size * 0.1f, listOf(RpmBest to BestGreen, RpmTooFast to SignRed)) { (it / 1000).toString() }
         // To the side, where no needle stands at the speeds an engine is driven at.
         At(0.44f, size, x = 0.72f) { Text(stringResource(R.string.rpm_scale), style = dialText(size * 0.072f), color = Cab.colors.inkQuiet, maxLines = 1, softWrap = false) }
@@ -196,7 +220,7 @@ private fun RpmDial(readings: Readings, size: Dp, visibility: State<Float>) {
                 Text(readings.gear, style = dialText(size * 0.098f, FontWeight.Bold), color = Cab.colors.card, maxLines = 1, softWrap = false)
             }
         }
-        At(0.775f, size) { Text(shown, style = dialText(size * 0.13f, FontWeight.Bold), color = Cab.colors.ink, maxLines = 1, softWrap = false) }
+        At(0.775f, size) { Text(rpmWords(readings), style = dialText(size * 0.13f, FontWeight.Bold), color = Cab.colors.ink, maxLines = 1, softWrap = false) }
         At(0.89f, size) { Text(unit, style = dialText(size * 0.085f), color = Cab.colors.ink, maxLines = 1, softWrap = false) }
     }
 }
@@ -204,24 +228,21 @@ private fun RpmDial(readings: Readings, size: Dp, visibility: State<Float>) {
 @Composable
 private fun FuelDial(readings: Readings, size: Dp, visibility: State<Float>) {
     val percent = readings.fuelPercent
-    val shown = percent?.let { stringResource(R.string.fuel_percent, it) } ?: readings.fuelLiters?.let { stringResource(R.string.fuel_liters, it) } ?: "–"
-    val range = readings.fuelRangeKm?.let { stringResource(R.string.nav_distance_km, "%,d".format(it)) }
-    val description = if (range == null) stringResource(R.string.map_fuel_description, shown) else stringResource(R.string.map_fuel_range_description, shown, range)
     val track = Cab.colors.line
     val fill = if (readings.lowFuel) StatusColors.problem else Cab.colors.accent
     val ink = if (readings.lowFuel) StatusColors.problem else Cab.colors.ink
-    Dial(size, description, visibility) {
+    Dial(size, fuelDescription(readings), visibility) {
         Canvas(Modifier.fillMaxSize()) {
             band(track, FuelScale, 0f..100f, inset = 0.09f, width = 0.07f)
             if (percent != null && percent > 0) band(fill, FuelScale, 0f..percent.toFloat(), inset = 0.09f, width = 0.07f)
         }
         At(0.42f, size) { FuelGlyph(ink, size * 0.29f) }
-        At(0.725f, size) { Text(shown, style = dialText(size * 0.2f, FontWeight.Bold), color = ink, maxLines = 1, softWrap = false) }
+        At(0.725f, size) { Text(fuelWords(readings), style = dialText(size * 0.2f, FontWeight.Bold), color = ink, maxLines = 1, softWrap = false) }
     }
 }
 
 /** A stretch of the ring, [inset] and [width] being shares of the dial's width. */
-private fun DrawScope.band(color: Color, scale: DialScale, range: ClosedFloatingPointRange<Float>, inset: Float, width: Float) {
+internal fun DrawScope.band(color: Color, scale: DialScale, range: ClosedFloatingPointRange<Float>, inset: Float, width: Float) {
     val line = size.width * width
     val edge = size.width * inset + line / 2
     val from = scale.degrees(range.start)

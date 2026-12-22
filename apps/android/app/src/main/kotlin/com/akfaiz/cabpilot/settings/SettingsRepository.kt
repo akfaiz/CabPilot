@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.core.content.edit
 import com.akfaiz.cabpilot.core.domain.AppLanguage
 import com.akfaiz.cabpilot.core.domain.AppSettings
+import com.akfaiz.cabpilot.core.domain.MapLayout
 import com.akfaiz.cabpilot.core.domain.ThemeMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,6 +24,7 @@ class SettingsRepository(context: Context) {
             headingUp = prefs.getBoolean(HEADING_UP, defaults.headingUp),
             language = AppLanguage.fromKey(prefs.getString(LANGUAGE, null)),
             showSecretRoads = prefs.getBoolean(SHOW_SECRET_ROADS, defaults.showSecretRoads),
+            layout = MapLayout.fromKey(prefs.getString(LAYOUT, null)),
         )
     }
 
@@ -35,6 +37,7 @@ class SettingsRepository(context: Context) {
             putBoolean(HEADING_UP, next.headingUp)
             putString(LANGUAGE, next.language.key)
             putBoolean(SHOW_SECRET_ROADS, next.showSecretRoads)
+            putString(LAYOUT, next.layout.key)
         }
     }
 
@@ -45,6 +48,7 @@ class SettingsRepository(context: Context) {
         private const val HEADING_UP = "heading_up"
         private const val LANGUAGE = "language"
         private const val SHOW_SECRET_ROADS = "show_secret_roads"
+        private const val LAYOUT = "layout"
 
         /** The chosen language, read straight from the file: the window needs it before any view model exists. */
         fun storedLanguage(context: Context): AppLanguage =

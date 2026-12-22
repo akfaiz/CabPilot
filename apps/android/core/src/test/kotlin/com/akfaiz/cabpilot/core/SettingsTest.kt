@@ -5,6 +5,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import com.akfaiz.cabpilot.core.domain.AppLanguage
 import com.akfaiz.cabpilot.core.domain.AppSettings
+import com.akfaiz.cabpilot.core.domain.MapLayout
 import com.akfaiz.cabpilot.core.domain.ThemeMode
 
 class SettingsTest {
@@ -24,6 +25,15 @@ class SettingsTest {
         assertEquals(AppLanguage.entries.size, AppLanguage.entries.map { it.key }.toSet().size)
         assertEquals(null, AppLanguage.SYSTEM.tag)
         assertTrue(AppLanguage.entries.filter { it != AppLanguage.SYSTEM }.all { it.tag != null })
+    }
+
+    @Test
+    fun a_layout_is_found_by_its_key_and_anything_else_means_the_default() {
+        for (layout in MapLayout.entries) assertEquals(layout, MapLayout.fromKey(layout.key))
+        assertEquals(MapLayout.DEFAULT, MapLayout.fromKey(null))
+        assertEquals(MapLayout.DEFAULT, MapLayout.fromKey("neon"))
+        assertEquals(MapLayout.entries.size, MapLayout.entries.map { it.key }.toSet().size)
+        assertEquals(MapLayout.DEFAULT, AppSettings().layout)
     }
 
     @Test

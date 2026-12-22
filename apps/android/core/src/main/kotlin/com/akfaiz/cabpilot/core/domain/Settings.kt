@@ -29,6 +29,18 @@ enum class AppLanguage(val key: String, val tag: String?) {
     }
 }
 
+/** How the readings look on the map: as figures, or as dials with needles. [key] is what is kept on disk. */
+enum class MapLayout(val key: String) {
+    DEFAULT("default"),
+    CLASSIC("classic"),
+    ;
+
+    companion object {
+        /** An unknown or missing key means the default, so a damaged preference never breaks the app. */
+        fun fromKey(key: String?): MapLayout = entries.firstOrNull { it.key == key } ?: DEFAULT
+    }
+}
+
 /** What the driver chose on this device. */
 data class AppSettings(
     val theme: ThemeMode = ThemeMode.SYSTEM,
@@ -39,4 +51,5 @@ data class AppSettings(
     val language: AppLanguage = AppLanguage.SYSTEM,
     /** The dashed secret roads (roads the game keeps off its normal map view) are drawn on the map. */
     val showSecretRoads: Boolean = true,
+    val layout: MapLayout = MapLayout.DEFAULT,
 )

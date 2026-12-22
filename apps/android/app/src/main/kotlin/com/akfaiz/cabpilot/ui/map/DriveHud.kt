@@ -5,11 +5,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import com.akfaiz.cabpilot.core.domain.MapLayout
 import com.akfaiz.cabpilot.core.presentation.RouteOnMap
 import com.akfaiz.cabpilot.ui.components.ArrivalCard
 import com.akfaiz.cabpilot.ui.components.GaugeCluster
@@ -27,6 +30,7 @@ import com.akfaiz.cabpilot.ui.components.RestPill
 @Composable
 fun DriveHud(
     readings: Readings,
+    layout: MapLayout,
     fresh: Boolean,
     route: RouteOnMap?,
     onClear: (() -> Unit)?,
@@ -38,7 +42,7 @@ fun DriveHud(
     HudScale {
         if (wide) {
             Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                GaugeCluster(readings, fresh, Modifier.weight(1f), gauges)
+                GaugeCluster(readings, layout, fresh, Modifier.weight(1f), gauges)
                 Column(cards, horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     LowFuelPill(readings, fresh)
                     RestPill(readings, fresh)
@@ -48,9 +52,11 @@ fun DriveHud(
         } else {
             Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 LowFuelPill(readings, fresh)
-                // The speed dial stands higher than the others, so the pill has room over them.
+                // The speed stands higher than the others, so the pill has room over them; the gear over the engine's
+                // figure takes some of it, which is given back.
+                val room = if (layout == MapLayout.DEFAULT) 16.dp * LocalDensity.current.fontScale else 0.dp
                 Box(Modifier.fillMaxWidth()) {
-                    GaugeCluster(readings, fresh, Modifier.fillMaxWidth(), gauges)
+                    GaugeCluster(readings, layout, fresh, Modifier.fillMaxWidth().padding(top = room), gauges)
                     Box(Modifier.align(Alignment.TopEnd)) { RestPill(readings, fresh) }
                 }
                 if (route != null) ArrivalCard(route, fresh, onClear, Modifier.fillMaxWidth())

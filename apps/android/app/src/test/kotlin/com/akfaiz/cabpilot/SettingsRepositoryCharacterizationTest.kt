@@ -2,6 +2,7 @@ package com.akfaiz.cabpilot
 
 import com.akfaiz.cabpilot.core.domain.AppLanguage
 import com.akfaiz.cabpilot.core.domain.AppSettings
+import com.akfaiz.cabpilot.core.domain.MapLayout
 import com.akfaiz.cabpilot.core.domain.ThemeMode
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -25,10 +26,10 @@ class SettingsRepositoryCharacterizationTest {
     }
 
     @Test
-    fun it_reads_the_five_keys_from_the_preferences_file_named_settings() {
-        app.prefs("settings").edit().putString("theme", "dark").putBoolean("keep_screen_on", false).putBoolean("heading_up", false).putString("language", "id").putBoolean("show_secret_roads", false).apply()
+    fun it_reads_the_six_keys_from_the_preferences_file_named_settings() {
+        app.prefs("settings").edit().putString("theme", "dark").putBoolean("keep_screen_on", false).putBoolean("heading_up", false).putString("language", "id").putBoolean("show_secret_roads", false).putString("layout", "classic").apply()
         assertEquals(
-            AppSettings(ThemeMode.DARK, keepScreenOn = false, headingUp = false, language = AppLanguage.INDONESIAN, showSecretRoads = false),
+            AppSettings(ThemeMode.DARK, keepScreenOn = false, headingUp = false, language = AppLanguage.INDONESIAN, showSecretRoads = false, layout = MapLayout.CLASSIC),
             SettingsRepository(app).settings.value,
         )
     }
@@ -58,13 +59,13 @@ class SettingsRepositoryCharacterizationTest {
     }
 
     @Test
-    fun an_update_changes_the_flow_at_once_and_writes_all_five_keys_with_apply_not_commit() {
+    fun an_update_changes_the_flow_at_once_and_writes_all_six_keys_with_apply_not_commit() {
         val prefs = app.prefs("settings")
         val repository = SettingsRepository(app)
         repository.update { it.copy(theme = ThemeMode.LIGHT) }
         assertEquals(ThemeMode.LIGHT, repository.settings.value.theme)
         assertEquals(
-            mapOf("theme" to "light", "keep_screen_on" to true, "heading_up" to true, "language" to "system", "show_secret_roads" to true),
+            mapOf("theme" to "light", "keep_screen_on" to true, "heading_up" to true, "language" to "system", "show_secret_roads" to true, "layout" to "default"),
             prefs.values,
         )
         assertEquals(1, prefs.applies)
@@ -75,12 +76,12 @@ class SettingsRepositoryCharacterizationTest {
     fun every_setting_is_written_under_its_own_key() {
         val prefs = app.prefs("settings")
         val repository = SettingsRepository(app)
-        repository.update { AppSettings(ThemeMode.DARK, keepScreenOn = false, headingUp = false, language = AppLanguage.ENGLISH, showSecretRoads = false) }
+        repository.update { AppSettings(ThemeMode.DARK, keepScreenOn = false, headingUp = false, language = AppLanguage.ENGLISH, showSecretRoads = false, layout = MapLayout.CLASSIC) }
         assertEquals(
-            mapOf("theme" to "dark", "keep_screen_on" to false, "heading_up" to false, "language" to "en", "show_secret_roads" to false),
+            mapOf("theme" to "dark", "keep_screen_on" to false, "heading_up" to false, "language" to "en", "show_secret_roads" to false, "layout" to "classic"),
             prefs.values,
         )
-        assertEquals(AppSettings(ThemeMode.DARK, false, false, AppLanguage.ENGLISH, false), SettingsRepository(app).settings.value)
+        assertEquals(AppSettings(ThemeMode.DARK, false, false, AppLanguage.ENGLISH, false, MapLayout.CLASSIC), SettingsRepository(app).settings.value)
     }
 
     @Test
@@ -116,15 +117,16 @@ class SettingsRepositoryCharacterizationTest {
         viewModel.setHeadingUp(false)
         viewModel.setLanguage(AppLanguage.INDONESIAN)
         viewModel.setShowSecretRoads(false)
+        viewModel.setLayout(MapLayout.CLASSIC)
         assertEquals(
-            AppSettings(ThemeMode.DARK, keepScreenOn = false, headingUp = false, language = AppLanguage.INDONESIAN, showSecretRoads = false),
+            AppSettings(ThemeMode.DARK, keepScreenOn = false, headingUp = false, language = AppLanguage.INDONESIAN, showSecretRoads = false, layout = MapLayout.CLASSIC),
             viewModel.settings.value,
         )
         viewModel.setKeepScreenOn(true)
         assertTrue(viewModel.settings.value.keepScreenOn)
         assertFalse(viewModel.settings.value.headingUp)
         assertEquals(
-            mapOf("theme" to "dark", "keep_screen_on" to true, "heading_up" to false, "language" to "id", "show_secret_roads" to false),
+            mapOf("theme" to "dark", "keep_screen_on" to true, "heading_up" to false, "language" to "id", "show_secret_roads" to false, "layout" to "classic"),
             app.prefs("settings").values,
         )
     }

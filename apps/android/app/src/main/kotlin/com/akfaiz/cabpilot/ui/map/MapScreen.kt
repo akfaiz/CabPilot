@@ -59,6 +59,7 @@ import com.akfaiz.cabpilot.core.data.VectorPackage
 import com.akfaiz.cabpilot.core.domain.DestinationSource
 import com.akfaiz.cabpilot.core.domain.GameKind
 import com.akfaiz.cabpilot.core.domain.LinkState
+import com.akfaiz.cabpilot.core.domain.MapLayout
 import com.akfaiz.cabpilot.core.domain.RouteStatus
 import com.akfaiz.cabpilot.core.domain.StopKind
 import com.akfaiz.cabpilot.core.domain.Whereabouts
@@ -107,6 +108,7 @@ fun MapScreen(
     live: LiveState,
     headingUpByDefault: Boolean,
     showSecretRoads: Boolean,
+    layout: MapLayout,
     onMaps: () -> Unit,
     onSettings: () -> Unit,
     onSetDestination: (x: Double, z: Double, label: String?) -> Unit,
@@ -453,6 +455,7 @@ fun MapScreen(
                     }
                     DriveHud(
                         readings,
+                        layout = layout,
                         fresh = fresh,
                         route = route,
                         onClear = onClearDestination.takeIf { live.link == LinkState.CONNECTED },

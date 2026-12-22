@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.core.domain.AppLanguage
 import com.akfaiz.cabpilot.core.domain.AppSettings
+import com.akfaiz.cabpilot.core.domain.MapLayout
 import com.akfaiz.cabpilot.core.domain.PairedInfo
 import com.akfaiz.cabpilot.core.domain.ThemeMode
 import com.akfaiz.cabpilot.ui.components.ActionButton
@@ -43,6 +44,7 @@ fun SettingsScreen(
     paired: PairedInfo?,
     version: String,
     onTheme: (ThemeMode) -> Unit,
+    onLayout: (MapLayout) -> Unit,
     onKeepScreenOn: (Boolean) -> Unit,
     onHeadingUp: (Boolean) -> Unit,
     onShowSecretRoads: (Boolean) -> Unit,
@@ -60,6 +62,11 @@ fun SettingsScreen(
                     Text(stringResource(R.string.settings_theme), style = CabType.heading)
                     Note(R.string.settings_theme_note)
                     Segments(ThemeMode.entries, settings.theme, onTheme, Modifier.padding(top = 6.dp)) { stringResource(themeName(it)) }
+                }
+                InfoCard {
+                    Text(stringResource(R.string.settings_layout), style = CabType.heading)
+                    Note(R.string.settings_layout_note)
+                    Segments(MapLayout.entries, settings.layout, onLayout, Modifier.padding(top = 6.dp)) { stringResource(layoutName(it)) }
                 }
                 SectionTitle(stringResource(R.string.settings_language))
                 // Each language is written in itself, so it can be found in any language.
@@ -113,6 +120,11 @@ private fun languageName(language: AppLanguage): Int = when (language) {
     AppLanguage.SYSTEM -> R.string.language_system
     AppLanguage.ENGLISH -> R.string.language_english
     AppLanguage.INDONESIAN -> R.string.language_indonesian
+}
+
+private fun layoutName(layout: MapLayout): Int = when (layout) {
+    MapLayout.DEFAULT -> R.string.layout_default
+    MapLayout.CLASSIC -> R.string.layout_classic
 }
 
 private fun themeName(mode: ThemeMode): Int = when (mode) {

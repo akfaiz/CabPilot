@@ -204,6 +204,10 @@
     <string name="theme_system">Sistem</string>
     <string name="theme_light">Terang</string>
     <string name="theme_dark">Gelap</string>
+    <string name="settings_layout">Tata letak</string>
+    <string name="settings_layout_note">Cara peta menampilkan kecepatan, mesin, dan BBM: sebagai angka besar, atau sebagai dial berjarum.</string>
+    <string name="layout_default">Bawaan</string>
+    <string name="layout_classic">Klasik</string>
     <string name="settings_language">Bahasa</string>
     <string name="settings_language_note">Sistem mengikuti bahasa perangkat Anda. Jika aplikasi belum punya terjemahannya, bahasa Inggris ditampilkan.</string>
     <string name="language_system">Sistem</string>

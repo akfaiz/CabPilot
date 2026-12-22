@@ -3,6 +3,7 @@ package com.akfaiz.cabpilot.settings
 import androidx.lifecycle.ViewModel
 import com.akfaiz.cabpilot.core.domain.AppLanguage
 import com.akfaiz.cabpilot.core.domain.AppSettings
+import com.akfaiz.cabpilot.core.domain.MapLayout
 import com.akfaiz.cabpilot.core.domain.ThemeMode
 import kotlinx.coroutines.flow.StateFlow
 
@@ -14,4 +15,5 @@ class SettingsViewModel(private val repository: SettingsRepository) : ViewModel(
     fun setHeadingUp(on: Boolean) = repository.update { it.copy(headingUp = on) }
     fun setLanguage(language: AppLanguage) = repository.update { it.copy(language = language) }
     fun setShowSecretRoads(on: Boolean) = repository.update { it.copy(showSecretRoads = on) }
+    fun setLayout(layout: MapLayout) = repository.update { it.copy(layout = layout) }
 }
