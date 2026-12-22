@@ -262,9 +262,6 @@ class ConnectionViewModel(
     /** Forget the chosen point; the job's destination leads again. */
     fun clearDestination() = navigate { it.clearDestination() }
 
-    /** Lead to the gas station, rest place or repair service that is quickest to reach. */
-    fun findStop(kind: StopKind) = navigate(notFound = uiText(R.string.nav_no_stop)) { it.setNearestStop(kind) }
-
     /**
      * The gas stations, rest places or repair services of [kind] that are quickest to reach, to choose among. Leads
      * nowhere: the driver picks one and then it is [setDestination].

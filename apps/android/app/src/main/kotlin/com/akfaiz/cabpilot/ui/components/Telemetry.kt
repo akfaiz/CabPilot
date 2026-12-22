@@ -296,7 +296,8 @@ private fun TruckGauges(readings: Readings, slot: (Float) -> Modifier) {
     val range = readings.fuelRangeKm?.let { stringResource(R.string.nav_distance_km, "%,d".format(it)).replace(' ', '\u00A0') }
     Gauge(
         readings.fuel,
-        if (range == null) fuel else stringResource(R.string.fuel_label_range, fuel, range),
+        // The warning is long enough to wrap, so its range gets a line of its own rather than breaking mid-phrase.
+        if (range == null) fuel else stringResource(if (readings.lowFuel) R.string.fuel_label_range_low else R.string.fuel_label_range, fuel, range),
         // Said in words as well ("Low fuel"), so the color is never the only signal.
         alert = readings.lowFuel,
         modifier = slot(1f),

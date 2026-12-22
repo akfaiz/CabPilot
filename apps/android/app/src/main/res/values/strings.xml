@@ -71,6 +71,7 @@
     <string name="fuel_percent">%1$d%%</string>
     <string name="unit_fuel_low">Low fuel</string>
     <string name="fuel_label_range">%1$s · %2$s</string>
+    <string name="fuel_label_range_low">%1$s\n%2$s</string>
     <string name="unit_sleep">Sleep in</string>
     <string name="unit_sleep_due">Sleep soon</string>
     <string name="unit_break">Break in</string>
@@ -95,6 +96,7 @@
     <string name="maps_all_saved">Every map on your PC is already on this device.</string>
     <string name="maps_open">Open</string>
     <string name="maps_opening">Opening…</string>
+    <string name="maps_back_to_map">Back to map</string>
     <string name="maps_delete">Delete</string>
     <string name="maps_delete_title">Delete this map?</string>
     <string name="maps_delete_body">It is removed from this device. You can download it again from your PC.</string>

@@ -62,7 +62,7 @@ fun SettingsScreen(
 ) {
     var confirmingForget by rememberSaveable { mutableStateOf(false) }
     Page {
-        Column(Modifier.fillMaxSize().widthIn(max = 640.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.widthIn(max = 640.dp).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             ScreenHeader(stringResource(R.string.settings_title), onBack)
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Heading(R.string.settings_appearance)

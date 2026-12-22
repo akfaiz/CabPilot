@@ -24,7 +24,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import com.akfaiz.cabpilot.core.domain.DestinationSource
 import com.akfaiz.cabpilot.core.domain.StopKind
@@ -331,7 +331,7 @@ fun MapScreen(
                             val stops = if (canAsk) Display.stopsToOffer(readings.lowFuel, readings.sleepMinutes, readings.breakMinutes) else emptyList()
                             for (kind in stops) {
                                 val words = stringResource(if (kind == StopKind.FUEL) R.string.nav_find_fuel else R.string.nav_find_rest)
-                                FilledTonalButton(onClick = { lookUp(kind) }, enabled = !lookingUp, shape = OverlayShape) { Text(words) }
+                                Button(onClick = { lookUp(kind) }, enabled = !lookingUp, shape = OverlayShape) { Text(words) }
                             }
                         }
                     }

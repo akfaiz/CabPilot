@@ -81,7 +81,7 @@ fun MapsScreen(
     var deleting by remember { mutableStateOf<LocalMap?>(null) }
 
     Page {
-        Column(Modifier.fillMaxSize().widthIn(max = 640.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.widthIn(max = 640.dp).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ScreenHeader(stringResource(R.string.maps_title), onBack) {
                 if (state.opened != null) TextButton(onClick = onCloseMap) { Text(stringResource(R.string.maps_close_map)) }
                 if (onPairAgain == null) {
@@ -128,8 +128,13 @@ fun MapsScreen(
                                 sourceMapId = manifest.sourceMapId,
                                 live = live,
                             ) {
-                                Button(onClick = { onOpen(item) }, enabled = state.opening == null) {
-                                    Text(stringResource(if (state.opening == item) R.string.maps_opening else R.string.maps_open))
+                                // The map already shown is returned to, not opened again.
+                                if (onBack != null && state.opened?.manifest?.sha256 == manifest.sha256) {
+                                    Button(onClick = onBack) { Text(stringResource(R.string.maps_back_to_map)) }
+                                } else {
+                                    Button(onClick = { onOpen(item) }, enabled = state.opening == null) {
+                                        Text(stringResource(if (state.opening == item) R.string.maps_opening else R.string.maps_open))
+                                    }
                                 }
                                 TextButton(onClick = { deleting = item }, enabled = state.opening == null) {
                                     Text(stringResource(R.string.maps_delete))
