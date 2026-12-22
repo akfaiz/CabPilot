@@ -400,6 +400,7 @@ mod tests {
             name: name.to_owned(),
             name_key: None,
             population,
+            country: None,
         };
         let big = def("Berlin", Some(3_500_000));
         let mid = def("Kiel", Some(250_000));
@@ -440,6 +441,7 @@ mod tests {
             name: name.to_owned(),
             name_key: key.map(str::to_owned),
             population: Some(600_000),
+            country: None,
         };
         let copenhagen = def("copenhagen", "København", Some("copenhagen"));
         let unlisted = def("dorf", "Dorf", Some("dorf"));

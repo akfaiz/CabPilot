@@ -129,6 +129,8 @@ pub struct RouteGraph {
     pub(crate) places: Vec<Place>,
     pub(crate) stops: Vec<Stop>,
     pub(crate) city_names: BTreeMap<u64, String>,
+    /// The name of the country each city is in, by the city's token; empty for a graph written before they were kept.
+    pub(crate) city_countries: BTreeMap<u64, String>,
     pub(crate) company_names: BTreeMap<u64, String>,
 }
 
@@ -159,6 +161,80 @@ impl RouteGraph {
 
     pub fn places(&self) -> &[Place] {
         &self.places
+    }
+
+    /// The part of the graph inside the box `min..=max` (`[x, z]` corners, game meters): the vertices in it, the
+    /// edges whose two ends are both in it (with their whole shape), and the places and stops in it with the names
+    /// of their cities and companies. It keeps the graph's `source_map_id`, so it serves the same map. Used to keep
+    /// a small piece of a map's graph, where the whole is tens of megabytes.
+    pub fn clipped(&self, min: [f32; 2], max: [f32; 2]) -> RouteGraph {
+        let inside =
+            |p: [f32; 2]| (min[0]..=max[0]).contains(&p[0]) && (min[1]..=max[1]).contains(&p[1]);
+        let ends_in = |edge: &Edge| {
+            inside(self.vertices[edge.from as usize]) && inside(self.vertices[edge.to as usize])
+        };
+        // Only the vertices an edge still uses are kept; the renumbering keeps the edges sorted by origin.
+        let mut renumber = vec![u32::MAX; self.vertices.len()];
+        for edge in self.edges.iter().filter(|e| ends_in(e)) {
+            renumber[edge.from as usize] = 0;
+            renumber[edge.to as usize] = 0;
+        }
+        let mut vertices = Vec::new();
+        for (old, new) in renumber.iter_mut().enumerate() {
+            if *new != u32::MAX {
+                *new = vertices.len() as u32;
+                vertices.push(self.vertices[old]);
+            }
+        }
+        let (mut edges, mut shape_start, mut shape_points) = (Vec::new(), vec![0_u32], Vec::new());
+        for (i, edge) in self.edges.iter().enumerate() {
+            if !ends_in(edge) {
+                continue;
+            }
+            let shape = self.shape_start[i] as usize..self.shape_start[i + 1] as usize;
+            shape_points.extend_from_slice(&self.shape_points[shape]);
+            shape_start.push(shape_points.len() as u32);
+            edges.push(Edge {
+                from: renumber[edge.from as usize],
+                to: renumber[edge.to as usize],
+                ..*edge
+            });
+        }
+        let places: Vec<Place> = self
+            .places
+            .iter()
+            .copied()
+            .filter(|p| inside(p.position))
+            .collect();
+        let stops = self
+            .stops
+            .iter()
+            .copied()
+            .filter(|s| inside(s.position))
+            .collect();
+        let kept =
+            |names: &BTreeMap<u64, String>, token: fn(&Place) -> u64| -> BTreeMap<u64, String> {
+                names
+                    .iter()
+                    .filter(|(t, _)| places.iter().any(|p| token(p) == **t))
+                    .map(|(t, n)| (*t, n.clone()))
+                    .collect()
+            };
+        let city_names = kept(&self.city_names, |p| p.city);
+        let city_countries = kept(&self.city_countries, |p| p.city);
+        let company_names = kept(&self.company_names, |p| p.company);
+        RouteGraph::from_parts(
+            self.source_map_id.clone(),
+            vertices,
+            edges,
+            shape_start,
+            shape_points,
+            places,
+            stops,
+            city_names,
+            city_countries,
+            company_names,
+        )
     }
 
     /// Empty for a graph file written before stops were kept.
@@ -206,6 +282,7 @@ impl RouteGraph {
         places: Vec<Place>,
         stops: Vec<Stop>,
         city_names: BTreeMap<u64, String>,
+        city_countries: BTreeMap<u64, String>,
         company_names: BTreeMap<u64, String>,
     ) -> Self {
         let mut first_edge = vec![0_u32; vertices.len() + 1];
@@ -225,6 +302,7 @@ impl RouteGraph {
             places,
             stops,
             city_names,
+            city_countries,
             company_names,
         }
     }
@@ -246,6 +324,7 @@ pub struct GraphBuilder {
     places: Vec<Place>,
     stops: Vec<Stop>,
     city_names: BTreeMap<u64, String>,
+    city_countries: BTreeMap<u64, String>,
     company_names: BTreeMap<u64, String>,
 }
 
@@ -298,6 +377,13 @@ impl GraphBuilder {
     pub fn name_city(&mut self, city: u64, name: &str) {
         if let Some(name) = kept_name(name) {
             self.city_names.insert(city, name);
+        }
+    }
+
+    /// The name of the country the city with this token is in.
+    pub fn name_country_of_city(&mut self, city: u64, country: &str) {
+        if let Some(country) = kept_name(country) {
+            self.city_countries.insert(city, country);
         }
     }
 
@@ -392,6 +478,7 @@ impl GraphBuilder {
             self.places,
             self.stops,
             self.city_names,
+            self.city_countries,
             self.company_names,
         )
     }

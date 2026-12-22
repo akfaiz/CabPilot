@@ -390,6 +390,104 @@ fn stops_round_trip_and_a_graph_from_before_them_has_none() {
     );
 }
 
+#[test]
+fn a_clipped_graph_keeps_what_is_inside_and_still_routes() {
+    // A road along x from 0 to 4000 m in 1000 m pieces, a station and two cities, one outside.
+    let mut b = GraphBuilder::new();
+    let at: Vec<u32> = (0..5)
+        .map(|i| b.add_vertex([i as f32 * 1000.0, 0.0]))
+        .collect();
+    for pair in at.windows(2) {
+        let (a, c) = (b.vertex_position(pair[0]), b.vertex_position(pair[1]));
+        assert!(b.add_edge(pair[0], pair[1], vec![a, c], 20.0, 1.0));
+        assert!(b.add_edge(pair[1], pair[0], vec![c, a], 20.0, 1.0));
+    }
+    b.add_place(1, 0, [500.0, 5.0]);
+    b.add_place(2, 0, [3900.0, 5.0]);
+    b.add_stop(StopKind::Fuel, [1500.0, 5.0]);
+    b.add_stop(StopKind::Fuel, [3800.0, 5.0]);
+    b.name_city(1, "Lyon");
+    b.name_city(2, "Torino");
+    b.name_country_of_city(1, "France");
+    b.name_country_of_city(2, "Italy");
+    let whole = b.finish("map");
+
+    let part = whole.clipped([-10.0, -10.0], [2100.0, 10.0]);
+    assert_eq!(part.source_map_id, "map", "it serves the same map");
+    assert_eq!(part.vertex_count(), 3, "the vertices at 0, 1000 and 2000 m");
+    assert_eq!(part.edge_count(), 4, "two pieces, both ways");
+    assert_eq!(part.places().len(), 1);
+    assert_eq!(part.stops().len(), 1);
+    let near = part.locate([0.0, 0.0]).unwrap();
+    assert_eq!((near.city, near.country), ("Lyon", Some("France")));
+    assert!(
+        part.locate([4000.0, 0.0]).unwrap().city == "Lyon",
+        "Torino is outside and gone"
+    );
+    assert_eq!(RouteGraph::from_bytes(&part.to_bytes()), Ok(part.clone()));
+
+    let router = Router::new(part);
+    let (from, to) = (
+        router
+            .snap([0.0, 0.0], SnapOptions::anywhere(50.0))
+            .unwrap(),
+        router
+            .snap([2000.0, 0.0], SnapOptions::anywhere(50.0))
+            .unwrap(),
+    );
+    let route = router
+        .route(from, &[to])
+        .expect("a route along what is left");
+    assert!((route.length_m - 2000.0).abs() < 50.0, "{}", route.length_m);
+    assert_eq!(
+        whole
+            .clipped([5000.0, 5000.0], [6000.0, 6000.0])
+            .edge_count(),
+        0
+    );
+}
+
+#[test]
+fn a_point_is_placed_at_the_nearest_city_with_its_country() {
+    let mut b = GraphBuilder::new();
+    b.add_place(1, 0, [1000.0, 0.0]);
+    // A second center item of the same city, and a city with no name: neither is answered.
+    b.add_place(1, 0, [9000.0, 0.0]);
+    b.add_place(2, 0, [50.0, 0.0]);
+    b.add_place(3, 0, [5000.0, 0.0]);
+    b.add_place(3, 10, [5100.0, 0.0]);
+    b.name_city(1, "Lyon");
+    b.name_city(3, "Torino");
+    b.name_country_of_city(1, "France");
+    b.name_country_of_city(3, "  ");
+    let graph = b.finish("map");
+    assert_eq!(RouteGraph::from_bytes(&graph.to_bytes()), Ok(graph.clone()));
+
+    let near_lyon = graph.locate([1300.0, 400.0]).unwrap();
+    assert_eq!(
+        (near_lyon.city, near_lyon.country),
+        ("Lyon", Some("France"))
+    );
+    assert_eq!(near_lyon.distance_m, 500.0);
+    let near_torino = graph.locate([4000.0, 0.0]).unwrap();
+    assert_eq!((near_torino.city, near_torino.country), ("Torino", None));
+    assert!(graph.locate([f32::NAN, 0.0]).is_none());
+    assert!(
+        GraphBuilder::new()
+            .finish("map")
+            .locate([0.0, 0.0])
+            .is_none()
+    );
+
+    // A version 4 file did not have the countries, so one in it is damage, not a name.
+    let mut old = graph.to_bytes();
+    old[8] = 4;
+    assert_eq!(
+        RouteGraph::from_bytes(&old),
+        Err(FormatError::Corrupt("a name is of an unknown thing"))
+    );
+}
+
 /// A point of a ring of radius `r`, `deg` degrees round it anticlockwise as the map draws it.
 fn round(r: f32, deg: f32) -> [f32; 2] {
     let a = deg.to_radians();

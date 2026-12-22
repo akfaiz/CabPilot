@@ -424,6 +424,42 @@ pub fn components(graph_path: &str) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 
+/// `map-check clip-graph <graph> <out> <minx,minz,maxx,maxz>`: the part of a route graph inside a box of game meters,
+/// written as a graph of its own for the same map. A small graph to keep as a test fixture.
+pub fn clip(graph_path: &str, out_path: &str, bounds: &str) -> Result<ExitCode, String> {
+    let numbers: Vec<f32> = bounds
+        .split(',')
+        .map(|n| {
+            n.trim()
+                .parse::<f32>()
+                .map_err(|_| format!("{bounds}: not four numbers"))
+        })
+        .collect::<Result<_, _>>()?;
+    let [min_x, min_z, max_x, max_z] = numbers[..] else {
+        return Err(format!("{bounds}: expected minx,minz,maxx,maxz"));
+    };
+    if min_x >= max_x || min_z >= max_z {
+        return Err("the box must have its minimum before its maximum".into());
+    }
+    let bytes = std::fs::read(graph_path).map_err(|e| format!("{graph_path}: {e}"))?;
+    let graph = RouteGraph::from_bytes(&bytes).map_err(|e| format!("{graph_path}: {e}"))?;
+    let part = graph.clipped([min_x, min_z], [max_x, max_z]);
+    let written = part.to_bytes();
+    std::fs::write(out_path, &written).map_err(|e| format!("{out_path}: {e}"))?;
+    println!(
+        "{} of {} vertices, {} of {} edges, {} places, {} stops; {} bytes (from {})",
+        part.vertex_count(),
+        graph.vertex_count(),
+        part.edge_count(),
+        graph.edge_count(),
+        part.places().len(),
+        part.stops().len(),
+        written.len(),
+        bytes.len()
+    );
+    Ok(ExitCode::SUCCESS)
+}
+
 /// `map-check route-cities <graph> <from> <to>`: the route between two cities by their game ids
 /// (`barcelona napoli`), with its length and time and how much of it is a ferry or train line.
 pub fn between(graph_path: &str, from: &str, to: &str) -> Result<ExitCode, String> {

@@ -76,7 +76,8 @@ const USAGE: &str = "usage:
   map-check prefabs <game folder> [--mod <archive>]... [--dir map/europe]
   map-check looks   <game folder> [--mod <archive>]... [--dir map/europe]
   map-check cities  <game folder> [--mod <archive>]... [--dir map/europe]
-  map-check near    <game folder> <x> <z> [radius, default 50]";
+  map-check near    <game folder> <x> <z> [radius, default 50]
+  map-check clip-graph <graph.cabroute> <out.cabroute> <minx,minz,maxx,maxz>";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -137,6 +138,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         }
         ("route", [graph, recording]) => route::run(graph, recording),
         ("route-cities", [graph, from, to]) => route::between(graph, from, to),
+        ("clip-graph", [graph, out, bounds]) => route::clip(graph, out, bounds),
         ("route-components", [graph]) => route::components(graph),
         ("route-sim", _) => route_sim::run(&options.rest),
         ("route-random", [graph, count]) => {

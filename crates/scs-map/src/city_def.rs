@@ -33,6 +33,9 @@ pub struct CityDef {
     pub name_key: Option<String>,
     /// Inhabitants (`population`), if the definition gives a number.
     pub population: Option<u32>,
+    /// The key of the country the city is in (`country`, lower case: `germany`), as in
+    /// [`crate::CountryDef::key`]; `None` when the definition names none.
+    pub country: Option<String>,
 }
 
 impl CityDef {
@@ -57,7 +60,14 @@ impl CityDef {
 pub fn parse_city_defs(text: &str) -> Vec<CityDef> {
     let mut cities = Vec::new();
     // (id, token, name and population so far) of the open `city_data` block.
-    type Open = (String, u64, Option<String>, Option<u32>, Option<String>);
+    type Open = (
+        String,
+        u64,
+        Option<String>,
+        Option<u32>,
+        Option<String>,
+        Option<String>,
+    );
     let mut current: Option<Open> = None;
     for raw in text.lines() {
         let line = strip_comment(raw).trim();
@@ -66,12 +76,12 @@ pub fn parse_city_defs(text: &str) -> Vec<CityDef> {
         }
         if let Some(id) = unit_name(line, "city_data") {
             // A header while another block is open means that one never closed: drop it.
-            current =
-                string_to_token(id).map(|token| (id.to_ascii_lowercase(), token, None, None, None));
+            current = string_to_token(id)
+                .map(|token| (id.to_ascii_lowercase(), token, None, None, None, None));
             continue;
         }
         if let Some((key, value)) = key_value(line)
-            && let Some((_, _, name, population, name_key)) = current.as_mut()
+            && let Some((_, _, name, population, name_key, country)) = current.as_mut()
         {
             match key {
                 "city_name" => *name = quoted(&format!(":{value}")).map(str::to_owned),
@@ -82,11 +92,15 @@ pub fn parse_city_defs(text: &str) -> Vec<CityDef> {
                         .map(str::to_owned);
                 }
                 "population" => *population = value.parse().ok(),
+                "country" => {
+                    *country = Some(value.trim().trim_matches('"').to_ascii_lowercase())
+                        .filter(|k| !k.is_empty());
+                }
                 _ => {}
             }
         }
         if line.contains('}')
-            && let Some((id, token, name, population, name_key)) = current.take()
+            && let Some((id, token, name, population, name_key, country)) = current.take()
             && let Some(name) = name.filter(|n| !n.trim().is_empty())
         {
             cities.push(CityDef {
@@ -95,6 +109,7 @@ pub fn parse_city_defs(text: &str) -> Vec<CityDef> {
                 name,
                 name_key,
                 population,
+                country,
             });
         }
     }
@@ -113,6 +128,8 @@ mod tests {
         assert_eq!(cities[0].name, "København");
         assert_eq!(cities[0].name_key.as_deref(), Some("copenhagen"));
         assert_eq!(cities[0].population, Some(600_000));
+        assert_eq!(cities[0].country.as_deref(), Some("denmark"));
+        assert_eq!(cities[1].country, None, "no country");
         assert_eq!(cities[1].name_key, None, "no localized name");
         let l10n = [("copenhagen".to_owned(), "Copenhagen".to_owned())].into();
         assert_eq!(cities[0].display_name(&l10n), "Copenhagen");

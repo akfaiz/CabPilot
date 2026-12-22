@@ -50,7 +50,37 @@ fn fold(text: &str) -> String {
     out
 }
 
+/// Where a point is, as far as the map can say: the nearest city and the country it is in.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Located<'a> {
+    pub city: &'a str,
+    /// `None` for a graph written before countries were kept.
+    pub country: Option<&'a str>,
+    /// Straight-line meters from the point to the city's nearest center item.
+    pub distance_m: f32,
+}
+
 impl RouteGraph {
+    /// The city nearest to `point` by its center items, with its country. `None` when the graph has no city names.
+    pub fn locate(&self, point: [f32; 2]) -> Option<Located<'_>> {
+        self.places
+            .iter()
+            .filter(|p| p.company == 0 && self.city_names.contains_key(&p.city))
+            .map(|p| {
+                (
+                    p,
+                    (p.position[0] - point[0]).hypot(p.position[1] - point[1]),
+                )
+            })
+            .filter(|(_, away)| away.is_finite())
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(place, distance_m)| Located {
+                city: self.city_names[&place.city].as_str(),
+                country: self.city_countries.get(&place.city).map(String::as_str),
+                distance_m,
+            })
+    }
+
     /// Whether the graph knows what places are called; a graph file written
     /// before names were kept cannot be searched.
     pub fn has_names(&self) -> bool {

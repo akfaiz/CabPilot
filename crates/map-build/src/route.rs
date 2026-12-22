@@ -818,6 +818,14 @@ pub fn build(
     for city in cities.chain(sectors.cities.iter().map(|c| c.token)) {
         if let Some(def) = library.cities.get(&city) {
             graph.name_city(city, def.display_name(&library.l10n));
+            // The country in English, as the city is.
+            if let Some(country) = def
+                .country
+                .as_deref()
+                .and_then(|key| library.countries.iter().find(|c| c.key == key))
+            {
+                graph.name_country_of_city(city, country.display_name(&library.l10n));
+            }
         }
     }
     for facility in facilities(library, sectors) {

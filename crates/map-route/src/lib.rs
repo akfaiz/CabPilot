@@ -26,4 +26,4 @@ pub use graph::{
 };
 pub use guide::{Fix, Guide};
 pub use router::{FASTEST_MPS, Fork, Route, Router, Side, Snap, SnapOptions, Stretch};
-pub use search::Found;
+pub use search::{Found, Located};
