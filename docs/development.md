@@ -74,76 +74,12 @@ To work on the tablet app against a PC without the game, run the example server 
 
 All tools are read-only on game files. Build once, then run from `target/debug` or `target/release`, or use `cargo run -p <tool> -- <args>`.
 
-### `map-build`
-
-The standalone CLI at `tools/map-build` and the desktop's `--map-build` flag both call the library in `crates/map-build`.
-
-```text
-map-build build <game folder> --out <package.pmtiles> --user-dir <ETS2 user folder> --profile <ID> --profile-file <profile.sii>
-          [--dir map/europe] [--module europe] [--bounds minx,minz,maxx,maxz]
-          [--min-zoom N] [--max-zoom N] [--coast auto|background|roads]
-map-build profiles --user-dir <ETS2 user folder> --root <profiles folder> [--root ...] [--game-dir <game folder>] [--only <ID>]
-map-build identity <game.log.txt>
-map-build profile <profile.sii>
-```
-
-- `build` needs `--user-dir`, `--profile` and `--profile-file` together; there is no `--mod` option (a profile's mods come from its own `profile.sii`). `<ID>` is the profile's folder name (the hex of its UTF-8 name). Defaults: `--dir map/europe`, `--module europe`, zoom 6 to 14 (maximum allowed 24), whole map when `--bounds` is absent (game meters, x east, z south), `--coast auto`.
-- Output: `<out>` (PMTiles v3), its manifest `<out>.manifest.json`, and the route graph `<out>.cabroute`. Details in [map-pipeline.md](map-pipeline.md) and [navigation.md](navigation.md). The build fails if the profile's mods or game files change while it runs.
-- `profiles` is what the service runs to list profiles: it looks only in the `--root` folders and prints one `@cabpilot` message per profile, with profile names and paths in it.
-- `identity` prints the module, archive counts and the `sourceMapId` the game log implies; `profile` lists a profile file's map module and active mods.
-- Exit code 2 and a message on stderr on any error.
-
-The service runs the same code as `cabpilot --map-build build ...` and publishes the result into `maps/` (see [desktop-app.md](desktop-app.md)). `cargo run -p companion-service --example build_map -- [--data-dir DIR] [--user-dir DIR] [--game-dir DIR] [--tool PATH] [--profile NAME] [--list-profiles]` runs that job with its states printed; use a scratch `--data-dir`.
-
-### `map-check`
-
-Read-only checks of the parsers, the graph and recorded drives against real files. Options anywhere on the line: `--dir X` (default `map/europe`) and `--mod FILE` (repeatable, mounted after the game's archives; this mount proves no map identity).
-
-| Subcommand | Arguments | What it checks |
-|---|---|---|
-| `sectors` | `<archive>` | Parses every `.base` sector; each walk must end exactly at the end of its file. Exit 1 if any fails. |
-| `drive` | `<game folder> <recording.cabrec>` | Distance of recorded positions to road curves, then to prefab shapes; prints median, 90 %, 99 % and shares within 3, 5, 10 and 20 m. This is the marker-alignment check (see [testing.md](testing.md)). |
-| `prefabs` | `<game folder>` | Prefab descriptors and where prefabs are placed against the nodes they hang on. |
-| `looks` | `<game folder>` | Road look definitions; every road item's look is found. |
-| `cities` | `<game folder>` | City items and their names. |
-| `companies` | `<game folder>` | The nodes a company item lists. |
-| `countries` | `<game folder>` | Groups map nodes by the country id in their flags against the country labels. |
-| `curves` | `<game folder>` | Prefab navigation curves against the nodes and each other. |
-| `spawns`, `items`, `near` | `<game folder>`; `items <Kind>...`; `near <x> <z> [radius, default 50]` | Layout and placement diagnostics. |
-| `route` | `<graph.cabroute> <recording.cabrec>` | Snaps a recording to the graph; compares graph road speed with the game's reported limit; for a recording that has a job and the game's own navigation values, compares them with the CabPilot route. |
-| `route-sim` | `<graph.cabroute> [--count N] [--seed S] [--save FILE] [--compare FILE]` | Repeatable route quality measurement; exit 1 when a previously found route is lost. See [navigation.md](navigation.md). |
-| `clip-graph` | `<graph.cabroute> <out.cabroute> <minx,minz,maxx,maxz>` | Writes the part of a route graph inside a box of game meters as a graph of its own for the same map (vertices, edges with both ends inside, places and stops inside, their names, yards with a gate inside). For a small graph to keep as a fixture. |
-| `route-cities`, `route-components`, `route-random` | `<graph> <from> <to>`; `<graph>`; `<graph> <count>` | Route between two cities by game id; strongly connected components; routes between random vertices. |
-
-The usage message printed on a bad command lists only part of these; the dispatcher in `tools/map-check/src/main.rs` is complete.
-
-### `scs-inspect`
-
-```text
-scs-inspect info    <archive>
-scs-inspect ls      <archive> [path]
-scs-inspect cat     <archive> <path>        raw bytes to stdout
-scs-inspect texture <archive> <path>        "<w> <h>" on stderr, RGBA bytes on stdout
-scs-inspect hash    <archive> <path>        the path's hash and whether the archive has that entry
-scs-inspect verify  <archive> [--no-read]   every listed file is found and, unless --no-read, inflates
-```
-
-`texture-large` and `texinfo` also exist and are not in the usage text. It never writes a file.
-
-### `telemetry-replay`
-
-```text
-telemetry-replay record <file.cabrec> [--seconds N] [--name MAPPING]
-telemetry-replay synth  <file.cabrec> [--seconds N]
-telemetry-replay info   <file.cabrec>
-telemetry-replay replay <file.cabrec> [--speed X] [--loop] [--name MAPPING]
-```
-
-- `record` samples the latest frame in the plugin's shared memory (`Local\CabPilot.Telemetry.v1` unless `--name` is given). It counts gaps in the sequence; without `--seconds` it stops on Enter. Windows only; the game must be running with the plugin.
-- `synth` writes a deterministic synthetic drive (`--seconds` 10 to 3600, default 60). Works without the game and on any OS.
-- `info` prints frames, duration, rate, gaps, driving and paused counts, top speed and channel coverage; it warns about a file cut off mid-record.
-- `replay` publishes a recording into the mapping as if the game were running (`--speed` default 1.0, `--loop`). It refuses to start when a publisher already exists for that name (use `--name` for a separate mapping). Windows only.
-- The file format is in [protocol/recording-format.md](protocol/recording-format.md). Recordings contain driving positions, so `*.cabrec` is git-ignored.
+| Tool | Does |
+|---|---|
+| [`map-build`](../tools/map-build/README.md) | Builds a map package and route graph; lists profiles; shows a map identity |
+| [`map-check`](../tools/map-check/README.md) | Checks the parsers, the graph and recorded drives against real files; measures route quality; clips a graph |
+| [`scs-inspect`](../tools/scs-inspect/README.md) | Looks inside a game archive |
+| [`telemetry-replay`](../tools/telemetry-replay/README.md) | Records a drive, describes it, replays it without the game |
 
 ## Working without the game
 
@@ -183,7 +119,7 @@ It needs the game installed, the ETS2 user folder and the two release tools. The
    ```
 
 2. **Tools.** `cargo build --release -p map-build -p map-check`.
-3. **Build the package and the full graph** into a work folder (`local/fixtures/build`). `--bounds` cuts only the tiles; the route graph always covers the whole map, about 46 MB. The build takes several minutes. The box below is game meters (x east, z south), from Calais through Lille, Brussels and Antwerp to Rotterdam:
+3. **Build the package and the full graph** into a work folder (`local/fixtures/build`). `--bounds` cuts only the tiles; the route graph always covers the whole map, about 46 MB. The build took 22 s on one PC. The box below is game meters (x east, z south), from Calais through Lille, Brussels and Antwerp to Rotterdam:
 
    ```sh
    target/release/map-build build "<game folder>" --out local/fixtures/build/region.pmtiles \
@@ -216,7 +152,7 @@ Useful points: Calais `-31140,-5505`, Lille `-26839,-2930`, Brussels `-23504,-35
 - **Pinned UI crate.** The desktop UI crate is pinned to an exact version in `apps/desktop/Cargo.toml` (`gpui-kit = "=1.0.0"`); no git dependencies.
 - **Data.** Never commit game archives, mod files, extracted maps, textures, recordings made from them, or secrets. `*.scs`, `*.cabrec`, `*.apk`, keystores, `/local/`, `/tests/private/` and `/dist/` are git-ignored. Fixtures are synthetic (see [testing.md](testing.md)). No personal data (profile names, account ids, user names in paths) in code, tests, docs or logs.
 
-Before a pull request:
+### Before a pull request
 
 ```text
 cargo fmt --all --check

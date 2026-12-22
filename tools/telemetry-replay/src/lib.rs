@@ -3,7 +3,7 @@
 //! A recording (`.cabrec`) stores every frame the plugin published, with its
 //! time offset, so a drive captured once can feed the service and tests
 //! without the game running. The format is documented in
-//! `docs/protocol/recording-format.md`.
+//! this crate's `README.md`.
 
 #[cfg(target_endian = "big")]
 compile_error!("the recording format is little-endian and only little-endian hosts are supported");

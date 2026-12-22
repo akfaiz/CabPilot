@@ -1,0 +1,33 @@
+# map-tiles
+
+The projection, the vector tile generator and the PMTiles package with its manifest. Nothing here knows the game's files or a screen: the caller gives road lines and outlines in game coordinates.
+
+| Module | What |
+|---|---|
+| `mercator`, `tile` | The synthetic projection `cabpilot-mercator-v1`, and tile addressing |
+| `vtiler` | Lines and outlines to compressed vector tiles; holds `LAYER_SCHEMA_REVISION` |
+| `mvt`, `mvt_read` | The Mapbox Vector Tile encoder and its reader |
+| `pmtiles`, `package`, `png` | The package, its manifest and fingerprint, and the small pictures in it |
+| `backdrop`, `land`, `contour` | The picture under the game's map, the land and its coast, and the elevation bands |
+| `road` | Road classes |
+
+The file format is the [map package specification](../../docs/protocol/map-package.md); land and elevation are in [Map pipeline](../../docs/map-pipeline.md#land-coast-and-elevation).
+
+```sh
+cargo test -p map-tiles
+```
+
+## Tiles
+
+`map-tiles::vtiler` writes, for each zoom, every tile that has something in it. Settings (`VectorSettings::default`, part of `mapId`): extent 4096, buffer 64 units, simplification tolerance 0.75 units at the zoom being built. Roads below zoom 12 are an overview and are simplified by 2 units (a quarter of a pixel at the 512 px the style draws a tile), and pieces of road shorter than 6 units there are left out. In the base game this took the package from 26.4 to 21.7 MB and the roads of a zoom 8 view from 204,000 lines to 13,000; against the old package, at most 1.6 percent of the road pixels of the busiest tile of a zoom (at zoom 8) moved by more than a pixel and none were added.
+
+- **Default zooms 6 to 14.** At zoom 14 a tile unit is about 0.6 m. Overzooming avoids storing a deeper level for data that rarely provides measured road widths and lanes. Zoom 6 is low enough to show the full map.
+- **Default region.** Build the whole map as one package per profile, with no country or DLC split.
+- **Per shape:** simplify (Douglas-Peucker; lines and closed area rings; routes and coast the same; elevation bands are already cut for the zoom and are not simplified), project to fractional tile coordinates, find the tiles it reaches with the buffer, clip to tile plus buffer (lines by polyline clipping, polygons by Sutherland-Hodgman), quantize to integer units (rounded; repeated points dropped; points on a far edge clamped inside the tile), encode as MVT, gzip.
+- **Quantization and simplification error:** at most half a unit from quantization (about 0.3 m at zoom 14; computed), and 0.75 units from simplification (about 0.45 m at zoom 14, larger at lower zooms by design). The [marker alignment check](../../docs/testing.md#marker-alignment-tolerance) was run on zoom 14 data.
+- **Points** (places, pois, logos) are written once, in the tile that holds them, with no buffer copy; the renderer places labels across tile edges.
+- **Features:** roads are grouped per class, secret state and level (one feature per group per tile); prefabs per color; buildings one feature per building (no holes); contours per elevation; routes one per route per tile; coast one multi-line feature.
+- **Layer order in a tile:** `contours`, `coast`, `prefabs`, `buildings`, `routes`, `roads`, `pois`, `logos`, `places`. Empty layers are omitted; an empty tile is absent.
+- **MVT encoder:** the project's own (no crate), pinned by the byte sequences of the MVT specification's own examples for line strings, polygons and points; the project's reader decodes them back (used by the desktop preview and by tests). Polygon rings are written closed with a consistent winding.
+- An attribute with no data is omitted, never invented. Stable game identifiers are kept apart from display labels.
+- A new layer, attribute or changed meaning bumps `LAYER_SCHEMA_REVISION`, which is part of `mapId`, so installed packages are replaced by a rebuild.

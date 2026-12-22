@@ -9,16 +9,16 @@ Summary: no account, no cloud, no analytics. The PC listens only on private-netw
 | Threat | Risk area | What bounds it |
 |---|---|---|
 | Another device on the LAN calls the API | Access control | Only `server/info` and `pair` are unauthenticated. Everything else needs a per-device bearer token (section 4). |
-| Another device guesses the pairing secret | Authentication | 256-bit secret, 120 s lifetime, single use, 5 wrong attempts withdraw the offer, desktop approval needed (section 3). |
+| Another device guesses the pairing secret | Authentication | A random secret that is short-lived, single-use and limited in attempts, plus approval on the PC (section 3). |
 | A fake server impersonates the PC | Transport security | The tablet accepts one public key only (pinned SPKI hash from the QR). A different key is a hard stop, not a retry (section 5). |
-| Stolen pairing secret (photo of the QR) | Authentication | Expires in 2 minutes, dies on first correct use, and the PC still asks the user to allow the device. |
+| Stolen pairing secret (photo of the QR) | Authentication | The same limits; the PC still asks the user to allow the device (section 3). |
 | Stolen device token | Access control | Revoke on the PC closes the device's streams at once and its token stops working. Only a SHA-256 verifier is stored on the PC. |
-| Traffic from outside the private network | Network exposure | Bind addresses are private IPv4 only; peers outside private/loopback/link-local ranges are refused (section 4). No port forwarding, relay or WAN path exists. |
+| Traffic from outside the private network | Network exposure | The server listens on and accepts private-network addresses only (section 4). No port forwarding, relay or WAN path exists. |
 | Malformed or oversized request, WebSocket frame, manifest | Input validation | Hard size, count and time limits (section 6). |
 | Malformed or hostile game archive, `profile.sii`, log | Input validation | Reader limits, read-only, no entry name is used as a path (section 6). |
 | Malicious or corrupt map package on the PC or in transit | Integrity | Manifest, size and SHA-256 are checked on the tablet before use; metadata is cross-checked against the manifest (section 7). |
 | Path disclosure through the API | Information disclosure | A map id only selects among catalog entries; it is never joined to a path. Internal errors never expose their cause. |
-| Credential leaking from the tablet (backup, logs) | Secrets management | Keystore-sealed storage, backup and device transfer excluded, token redacted from `toString`, never put in a URL (section 5). |
+| Credential leaking from the tablet (backup, logs) | Secrets management | Sealed storage, no backup, no token in logs or URLs (section 5). |
 
 Out of scope (ASSUMPTION: accepted for a single-user home setup): malware running as the same Windows user (it can read the PC data folder and call DPAPI as that user), a rooted tablet, and an attacker who is already on the PC.
 
@@ -34,13 +34,13 @@ Out of scope (ASSUMPTION: accepted for a single-user home setup): malware runnin
 | Secrets never appear in logs or URLs. Tokens travel in the `Authorization` header only; the pairing link is never logged and is held in memory only. | Secrets management. |
 | No admin endpoint exists on the LAN server. Pairing approval, revoke and plugin install are in-process calls from the desktop UI. | A tablet can never change what the PC trusts. |
 
-The server logs only a few `tracing` events (a connection refused from outside the private networks, a failed device-store write, a failed token rotation, a map package that could not be opened). The pairing link and tokens are not among the logged values. No log subscriber is installed in the code read, so these events are not written anywhere by default (unverified for the release binary).
+The server emits only a few `tracing` events (a refused connection, a failed device-store write or token rotation, a map package that could not be opened), with no pairing link or token in them. No log subscriber is installed, so they are not written anywhere.
 
 ## 3. Pairing flow (as implemented)
 
 1. On the PC the user opens Devices, then Add device. The PC picks a private IPv4 address (the user's choice when several exist) and creates an offer: 32 random bytes as a 43-character base64url secret. Only the SHA-256 verifier is kept in memory. A new offer invalidates any earlier one; only one offer exists at a time.
-2. The QR holds `cabpilot://pair?v=1&id=<server id>&host=<address>&port=<port>&fp=<key pin>&s=<secret>`. The dialog shows a countdown. The offer lives 120 s (`OFFER_LIFETIME`). The link is not logged; its secret is redacted in debug output on both sides.
-3. The tablet parses the link with the same rules as the PC (shared fixtures in `docs/protocol/fixtures/pairing-links.json`): version must be 1, id 32 lowercase hex, pin 43 base64url characters, secret base64url up to 128 characters, port 1 to 65535, host charset restricted.
+2. The QR holds `cabpilot://pair?v=1&id=<server id>&host=<address>&port=<port>&fp=<key pin>&s=<secret>`. The offer lives 120 s (`OFFER_LIFETIME`). The secret is redacted in debug output on both sides.
+3. The tablet parses the link with the same strict rules as the PC ([the link](protocol/lan-api-v1.md#2-pairing), with shared fixtures).
 4. The tablet shows the PC name and address and waits for the user to press Pair. A link opened from outside the app is kept in memory and acted on only after the local-network permission and this confirmation.
 5. The tablet connects with the pin from the QR as the only trusted key and POSTs `pair` with the secret and its device name. Rate limiting: a correct secret is consumed immediately; 5 wrong secrets (`MAX_WRONG_ATTEMPTS`) withdraw the offer. The secret is compared in constant time against the verifier.
 6. The PC asks the user: "Allow <device name> to pair?" with Deny and Allow. One prompt at a time; a second device is denied. No answer for 60 s (`approval_timeout`) means denied. Closing the dialog denies the waiting device. Because the secret is consumed at step 5, a denied or timed-out device must start over with a new QR.
@@ -113,7 +113,7 @@ Credential exposure rule: if a token, pairing link or private key is ever pasted
 
 ## 7. Map package integrity and download
 
-- The [build job](map-pipeline.md#desktop-build-job) publishes the manifest last, so a half-published map is never listed. The [LAN API](protocol/lan-api-v1.md#4-endpoints) specifies download and resume responses.
+- The [build job](../crates/companion-service/README.md#map-build-job) publishes the manifest last, so a half-published map is never listed. The [LAN API](protocol/lan-api-v1.md#4-endpoints) specifies download and resume responses.
 - The tablet checks free space first, checks the `ETag`, the status (200 or 206), the exact `Content-Range` and `Content-Length`, refuses bytes beyond the declared size, writes `<sha256>.pmtiles.partial`, verifies size and SHA-256, and only then renames to `<sha256>.pmtiles`. The manifest is written through a temporary file and rename.
 - Opening a saved map re-checks size and SHA-256 again; a mismatch deletes the file and reports it as damaged. The PMTiles metadata must also agree with the manifest (schema version, format, map id, source map id, profile id and name).
 - See the [offline library](../apps/android/README.md#6-offline-map-library) for storage and cleanup.
@@ -122,11 +122,12 @@ Credential exposure rule: if a token, pairing link or private key is ever pasted
 
 The installer copies the bundled `cabpilot_telemetry.dll` into the game's plugin folder when the user clicks Install or Update. It is the only write outside CabPilot's data folder.
 
-- Game folder discovery uses the chosen installation or Steam libraries. A folder counts only if `bin/win_x64/eurotrucks2.exe` and `base.scs` exist. The registry is not used. Euro Truck Simulator 2 only.
-- The source is the DLL beside the running executable; its size is capped (16 MiB) and it must be a regular file.
-- Refused while the game runs.
-- Sequence: copy to `.new`, verify SHA-256, move the old file to `.bak`, rename the new file into place, verify again, delete `.bak`. On any failure the old file is restored and staging removed. A permission or sharing violation produces a message naming the folder.
-- State "current" means the installed file's SHA-256 equals the bundled one. There is no uninstall button; the user deletes the file to remove the plugin.
+- The source is the DLL beside the running executable; it must be a regular file of at most 16 MiB. Nothing is downloaded.
+- It is refused while the game runs.
+- The new file's SHA-256 is checked before and after it is moved into place, and a failure puts the old file back.
+- There is no uninstall button; the user deletes the file to remove the plugin.
+
+How the game is found, the states and the steps are in [Plugin installer](../crates/companion-service/README.md#plugin-installer).
 
 ## 9. Game content and licensing
 

@@ -1,0 +1,84 @@
+# companion-service
+
+What the desktop app does, without its UI. `CompanionService` owns the LAN server, pairing, the paired-device list, the mDNS announcement, the telemetry source, the map build job and the plugin installer, on its own Tokio runtime. It must never depend on GPUI.
+
+| Module | What |
+|---|---|
+| `api`, `status`, `problem` | `AdminApi`, the typed commands of the desktop UI; `AdminStatus`, the snapshot it reads; and what can go wrong, as data that the UI puts into words |
+| `service` | Starting, the commands, and the supervisor that keeps the server on the PC's private addresses |
+| `approval` | The administrator's yes or no for a device |
+| `map_build`, `map_progress` | The [map build job](#map-build-job) and its progress |
+| `map_identity` | Attaches the identity of the running game's map to the telemetry |
+| `profiles` | The game profiles, their mods and their maps |
+| `plugin_install` | The [plugin installer](#plugin-installer) |
+| `paths` | Where the service keeps its data |
+
+`AdminApi` calls are synchronous and quick, so they are safe on the UI thread. Pairing approval, plugin install, map build and revocation exist only there, not on the LAN API. The runtime model is in [Architecture](../../docs/architecture.md#6-desktop-runtime-model).
+
+```sh
+cargo test -p companion-service
+cargo run -p companion-service --example build_map -- --list-profiles     # the real build job, states printed
+```
+
+Use a scratch `--data-dir` with `build_map`.
+
+## Plugin installer
+
+The desktop app ships `cabpilot_telemetry.dll` beside its own executable (`scripts/build-desktop.ps1` puts it there; the name must not change). The app never downloads a plugin. The Overview page shows the state and a button; nothing is written until the administrator presses it.
+
+**State** (read only; a look at the disk is reused for 3 seconds):
+
+| State | Meaning |
+|---|---|
+| Unknown | Not looked at yet |
+| Bundle missing | The DLL beside the app is missing (reinstall CabPilot) |
+| Game not found | No ETS2 folder found |
+| Not installed | The game's `plugins` folder has no CabPilot plugin |
+| Outdated | A file with the plugin's name exists but its SHA-256 differs from the shipped one (an older build or a damaged file) |
+| Current | Same SHA-256 as the shipped plugin |
+
+**Finding the game** (no registry access): the folder chosen in Settings, or the Steam folders under `%ProgramFiles(x86)%` and `%ProgramFiles%` and every library listed in `libraryfolders.vdf`. A folder counts only if it contains `bin/win_x64/eurotrucks2.exe` and `base.scs`. Target: `<game>/bin/win_x64/plugins/cabpilot_telemetry.dll`. ETS2 only.
+
+**Install or update** (the same action repairs an outdated or damaged file):
+
+1. Refuse if the game connection is not `disconnected` (see [Link states: stale, paused, disconnected](../../docs/telemetry.md#link-states-stale-paused-disconnected)). Windows also refuses if the game holds the file open (sharing violation).
+2. Copy the bundled file to `cabpilot_telemetry.dll.new` and compare SHA-256; on mismatch delete the copy and stop.
+3. Rename an existing plugin to `cabpilot_telemetry.dll.bak`, rename the `.new` file into place, and compare SHA-256 again.
+4. Only after that check passes delete the `.bak`. A failed step puts the old plugin back and removes the staged file. A successful install leaves nothing but the plugin in the folder.
+
+Plugin files are capped at 16 MiB when hashed and must be regular files (symlinks are not followed). Errors name the folder and what to do (close the game, or copy the file by hand when the folder needs administrator rights).
+
+**What it never touches**: any other file in the `plugins` folder (other vendors' telemetry plugins coexist, since the game calls all plugins), the game archives, saves, the mod load order, the registry. There is no uninstall button; removing the plugin means deleting the file by hand. ASSUMPTION: the game may ask the user to confirm a plugin the first time it loads; this has not been observed or documented here.
+
+Tests: the states, an install that is re-checked and leaves no backup, refusal while the game runs or the bundle is missing, rollback after a failed swap, a file held open with no sharing, discovery through Steam libraries without a game log, and the Overview card in a headless window. The install button itself has not been tried on a real game folder.
+
+## Map build job
+
+The desktop service starts its own executable with `--map-build`. `profiles --user-dir <dir> --root <profiles folder> [--game-dir <dir>] [--only <ID>]` reads each profile and the mods it names and answers, per profile, with what a build of it needs (module, mods, `sourceMapId`, profile file) or why it cannot be built. Before a build the service asks again for that one profile, then runs `build` to mount archives, read map data and build the package. On Windows the child has no console window and runs at below-normal priority so a build during a drive does not make the game stutter.
+
+**States** (`MapBuildState`): `Idle`, `Running(phase)`, `Succeeded(tiles, size, mods, warnings, replaced, profile)`, `Failed(problem)`, `Canceled`. Phases `Starting`, `Reading`, `Tiling`, `Publishing` come from the tool's messages and only move forward. One job at a time; starting while one runs is refused. A failure is a value that the desktop puts into words with what to do about it.
+
+**Progress** is an estimate from announced steps, not a measurement of work (`map_progress.rs`). It never goes back. Each step is a `BuilderEvent` on a line of its own.
+
+| Message | Percent |
+|---|---|
+| `mounted` | 8 |
+| `libraryLoaded` | 16 |
+| `sectorsRead` | 50 |
+| `linesCollected` | 58 |
+| `tilingStarted` (first and last zoom) | 60 |
+| each `zoomBuilt` | 60 to 94, split over the zoom levels with weight 1, 2, 3, ... (higher zooms hold more tiles) |
+| `packageWritten` | 96 |
+| publishing | 99 |
+
+The weights come from timing builds on one machine and one profile. ASSUMPTION: other setups may show stalls; the land and coast estimate runs between 58 and 60 percent and the route graph between 50 and 58, so those steps appear as pauses. If stalls matter, the tool should print real counts.
+
+**Publishing rules** (`publish` in `map_build.rs`):
+
+1. The tool writes into a staging folder (`maps-build` beside `maps` in the service data folder), which the job empties before and removes after.
+2. The staging folder must have exactly one package visible to the server's catalog reader. Its source identity, profile id, game (`ets2`) and module must match the build plan; its `mapId` must have a `blake3:` prefix and at least 12 lowercase hexadecimal characters. Otherwise nothing is published.
+3. File name: `ets2-<module>-<first 12 hex of the map id>.pmtiles`. Moves happen in this order: route graph, package, manifest. The server lists a map only when its manifest exists, so a half-published map is never offered.
+4. Replacement: packages with the `ets2-` prefix that share game, module, `sourceMapId` and profile but have a different `mapId` are removed (manifest first, then package and graph). Another profile's package of the same mods, packages of other mod sets, and any file the player put in the folder are never touched.
+5. Cancel stops the child process and publishes nothing; a known-good package is never replaced by a canceled, failed or checked-and-rejected build.
+6. Deleting a map from the desktop removes its manifest first, then the package and graph; refused while a build runs.
+7. The package and manifest are each written as `.partial` and renamed when complete, so a cut-off build leaves nothing at the final name.

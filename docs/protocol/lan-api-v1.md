@@ -15,7 +15,7 @@ Instead the client **pins the server's public key**:
 * Check the pin inside the TLS handshake, in a `TrustManager` created **for this one server**. Reject the connection if it differs; do not fall back to anything else.
 * OkHttp also wants a `HostnameVerifier`. Do not return `true` unconditionally: compare the pin again on the session's peer certificate (the Kotlin `PinnedTrust` does).
 * The host name and the certificate dates are **not** meaningful (the certificate is valid 2020 to 2100 and names `cabpilot.local`). Pinning replaces both checks.
-* Servers speak TLS 1.2 and 1.3 with an ECDSA P-256 certificate, HTTP/1.1 only. Android 8 and 9 negotiate TLS 1.2 (not yet run; only emulators and loopback have been tried).
+* Servers speak TLS 1.2 and 1.3 with an ECDSA P-256 certificate, HTTP/1.1 only. Android 8 and 9 have no TLS 1.3 and negotiate 1.2 (not yet tried on a device with those versions).
 * Never send the pairing secret or a token before the pin check has passed. The server test `a_client_pinned_to_a_different_key_is_refused_and_sends_nothing` shows that a failed pin check leaves no application data at all.
 
 The pin changes only when the administrator resets the server identity. A changed pin must never be accepted silently; show "this PC's identity changed" and require pairing again.
@@ -63,7 +63,7 @@ Unauthenticated or wrong credentials give `401` with `WWW-Authenticate: Bearer`.
 | GET | `/api/v1/stream` | token | WebSocket, see section 5 |
 | GET | `/api/v1/navigation/route` | token | The current `RouteUpdate` (section 5.1) |
 | PUT | `/api/v1/navigation/destination` | token | Body `{"x": 1200.5, "z": -300.25}` in world meters (x east, z south; both finite), with an optional `"label"`: what to call the place (control characters are dropped and it is cut to 100 characters). Answers 204. The route arrives on the stream. The stops on the way are dropped. A PC without `search` refuses a body with `label`. |
-| PUT | `/api/v1/navigation/destination/nearest` | token | Body `{"kind": "fuel"}`, `{"kind": "rest"}`, `{"kind": "repair"}` or `{"kind": "garage"}`. The gas station, place to sleep, repair service or garage that is quickest to reach becomes the chosen point (204). 404 `not_found` when the truck's place is not known, the route graph has no stops of that kind, or none can be reached; a PC without this endpoint answers 404 too. A PC that does not know `repair` or `garage` answers 400. |
+| PUT | `/api/v1/navigation/destination/nearest` | token | Body `{"kind": "fuel"}`, `{"kind": "rest"}`, `{"kind": "repair"}` or `{"kind": "garage"}`. The gas station, place to sleep, repair service or garage that is quickest to reach becomes the chosen point (204). Kept for older tablets; the app uses `stops` below. 404 `not_found` when the truck's place is not known, the route graph has no stops of that kind, or none can be reached; a PC without this endpoint answers 404 too. A PC that does not know `repair` or `garage` answers 400. |
 | POST | `/api/v1/navigation/locate` | token | Body `{"x", "z"}` (world meters). Answers `{"city", "country", "distanceM"}`: the city whose center is nearest to the point (by its names in the route graph) and the country it is in, `distanceM` the straight line to that center. `country` is absent for a map built before the countries of cities were kept. It chooses nothing. 400 `bad_request` for a body that is not two numbers; 404 `not_found` when the map has no route data with city names; a PC without this endpoint answers 404 too. |
 | POST | `/api/v1/navigation/distance` | token | Body `{"x", "z"}` (world meters). Answers `{"roadM", "ferryM", "trainM"?, "timeS"}`: how far the point is from the truck by the route CabPilot would take there, in meters on the map. `roadM` is what is driven, `ferryM` what is on ferry and train lines (0 when there is none); neither holds the other. `trainM` is how much of `ferryM` is on trains; absent when the route data does not say of a line on the way whether it is a ferry or a train, and from an older PC. `timeS` is the time of the whole. It chooses nothing. 400 `bad_request` for a body that is not two numbers; 404 `not_found` when the truck's place is not known, the map has no route data, or no road leads there; a PC without this endpoint answers 404 too. |
 | POST | `/api/v1/navigation/stops` | token | Body `{"kind": "fuel"}`, `{"kind": "rest"}`, `{"kind": "repair"}` or `{"kind": "garage"}`. Answers `{"stops": [{"x", "z", "distanceM", "timeS", "way"?}]}`, at most 5, the quickest to reach first: `way` is how far it is (as for `distance`; an older PC leaves it out), `timeS` the time of CabPilot's route, `distanceM` the straight line from the truck, kept for older tablets. It chooses nothing; the device sends the one the driver picks to `PUT /api/v1/navigation/destination`. 404 `not_found` when the truck's place is not known, the route graph has no stops of that kind, or none can be reached (a route graph from before version 8 has no garages); a PC without this endpoint answers 404 too, and one that does not know `garage` answers 400. |
@@ -94,6 +94,9 @@ Errors are JSON `{"code": "...", "message": "..."}`. Clients switch on `code` an
 | `too_many_connections` | 503 | Too many open streams (limit 8) |
 | `not_found` | 404 | No such endpoint |
 | `too_many_vias` | 409 | The route has as many stops as it can (3) |
+| `range_not_satisfiable` | 416 | The `Range` of a package download lies outside the file |
+| `too_many_downloads` | 503 | Too many package downloads at once (limit 4) |
+| `map_changed` | 409 | The package was replaced after it was listed; list the maps again |
 | `internal_error` | 500 | Server failure; try again later |
 
 ## 5. Stream
@@ -138,7 +141,31 @@ The game's own GPS route and the waypoint a player puts on the in-game map are *
 | `lights` | Optional, left out when there are none. Where the route comes to a traffic light: indices of points of `line` (kept by the thinning), in order. Only that there is a light: its color and timing are not known |
 | `vias` | The stops still to make before `destination`, in order: `[{id, x, z, label?, kind?, point?}]`. `line`, `lengthM` and `timeS` go by way of all of them; `point` is the index of the point of `line` where a stop is reached (kept by the thinning), absent unless `ready`. An unknown `kind` is a stop of no known kind. Empty when there is none; **absent** with no destination, or from an older PC, which cannot lead by way of a stop. A client that guides should do so along the line up to the first stop only: the line can come back over the same road, and a new `navigation.route` without the stop follows when it is reached |
 
-Progress rides in every snapshot as `route` = `{revision, remainingDistanceM, remainingTimeS, offRouteM, crossingDistanceM, crossingTimeS, ferryDistanceM?, trainDistanceM?, viaDistanceM?, viaFerryDistanceM?, viaTrainDistanceM?, viaTimeS?, arrived}`; use it only when `revision` equals the route's. The two `remaining` figures are to the destination, by way of the stops; the two `via` ones are to the first stop, left out when there is none ahead, and `arrived` is only for the destination. `ferryDistanceM` and `viaFerryDistanceM` are how much of `remainingDistanceM` and `viaDistanceM` is on ferry and train lines still ahead, in the same meters on the map, so what is left to drive is the difference; `trainDistanceM` and `viaTrainDistanceM` are how much of those is on trains, absent when the route data does not say; an older PC leaves them out. The two `crossing` figures are the ferry and train lines still ahead on the route, together, as the game counts them (the scale of `navigation`, not meters on the map): `0` when there is none, `null` when the route data does not have them; an older PC leaves them out. The snapshot also carries `job` = `{destinationCity?, destinationCompany?, sourceCity?, sourceCompany?, deliveryTimeMinutes?, cargoLoaded?, cargo?, cargoMassKg?, income?, plannedDistanceKm?, destinationCityName?, destinationCompanyName?, sourceCityName?, sourceCompanyName?}` (the four places are the game's own ids, such as `lyon`; the names are in the game's language), absent when the PC cannot read a job. The other fields of a snapshot, among them `damage` and `events`, are in [the data model](../telemetry.md#6-normalized-data-model). A snapshot may also carry `gameTimeMinutes`, the game's clock that `deliveryTimeMinutes` is read against. `route.remainingDistanceM` is meters on the map; the game's `navigation.remainingDistanceM` is what its dashboard shows, many times more. The PC reroutes by itself when the truck has been more than 45 m from the line for 2 s, and clears a chosen point on arrival. A client draws the line only while the snapshot's `sourceMapId` is the one of its package, and may offer `PUT` for a press and hold on the map.
+### 5.2 Progress and the job in a snapshot
+
+Progress rides in every snapshot as `route`; use it only when its `revision` equals the route's. Fields marked `?` are left out by an older PC.
+
+| Field | Meaning |
+|---|---|
+| `revision` | The `RouteUpdate` this is measured on |
+| `remainingDistanceM`, `remainingTimeS` | To the destination, by way of the stops. Meters on the map: the game's `navigation.remainingDistanceM` is what its dashboard shows, many times more |
+| `ferryDistanceM?` | How much of `remainingDistanceM` is on ferry and train lines still ahead, in the same meters, so what is left to drive is the difference |
+| `trainDistanceM?` | How much of `ferryDistanceM` is on trains; absent when the route data does not say |
+| `viaDistanceM?`, `viaTimeS?` | To the first stop; left out when there is none ahead |
+| `viaFerryDistanceM?`, `viaTrainDistanceM?` | As `ferryDistanceM` and `trainDistanceM`, of `viaDistanceM` |
+| `crossingDistanceM`, `crossingTimeS` | The ferry and train lines still ahead, together, as the game counts them (the scale of `navigation`, not meters on the map): `0` when there is none, `null` when the route data does not have them; an older PC leaves them out |
+| `offRouteM` | How far the truck is from the line |
+| `arrived` | The truck is at the destination (not at a stop) |
+
+The snapshot also carries `job`, absent when the PC cannot read one:
+
+- `destinationCity?`, `destinationCompany?`, `sourceCity?`, `sourceCompany?`: the game's own ids, such as `lyon`;
+- `destinationCityName?`, `destinationCompanyName?`, `sourceCityName?`, `sourceCompanyName?`: their names in the game's language;
+- `deliveryTimeMinutes?` (read against the snapshot's `gameTimeMinutes`, the game's clock), `cargoLoaded?`, `cargo?`, `cargoMassKg?`, `income?`, `plannedDistanceKm?`.
+
+The other fields of a snapshot, among them `damage` and `events`, are in [the data model](../telemetry.md#normalized-data-model).
+
+The PC reroutes by itself when the truck has been more than 45 m from the line for 2 s, and clears a chosen point on arrival. A client draws the line only while the snapshot's `sourceMapId` is the one of its package, and may offer `PUT` for a press and hold on the map.
 
 ## 6. Data conventions
 

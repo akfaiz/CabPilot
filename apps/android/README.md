@@ -79,80 +79,82 @@ Rendering uses MapLibre Native inside an `AndroidView`, with the MapLibre lifecy
 
 The APK bundles Noto Sans Bold glyphs for ranges 0–1279, 7680–7935 and 8192–8447. The style has no sprite; map artwork comes from the package.
 
-Layers in the style, bottom to top: background (the sea), contours (fill, up to zoom 11), land (flat fill from zoom 10, over the same layer's flat pieces), coast, prefab areas (light, dark, green, other), building footprints, routes (ferry and train lines), hidden roads (from zoom 12; only in a package built before layer schema revision 17), road casings (local, junction, main, motorway, from zoom 11), roads in the same four classes, secret roads (the same four classes, dashed), roads over other roads (`elevated-*`: per level 1 then 2, a soft shadow, then casing and fill of the four classes, the shadow from zoom 12), 3D buildings (fill-extrusion, from zoom 13), points of interest, traffic lights, company logos and the other pictures of the `logos` layer, place names for POIs (from zoom 12), route names (from zoom 8), country names (up to zoom 9), city names.
+The styles define the layers and their order. What is not obvious from them:
 
-Added by the app on top of the style:
+- `contours` and `land` draw the same package layer: height bands when zoomed out, flat land closer in. The sea is the background.
+- Roads over other roads have layers of their own (`elevated-*`), above everything on the ground, with a soft shadow.
+- Secret roads are dashed and have layers of their own, so that a setting can hide them. Hidden roads show only in a package built before layer schema revision 17.
 
-| Layer | Detail |
-|---|---|
-| Route | white casing (width 10) and a line (width 6) in the theme's teal, over the roads and buildings and under the map's icons and names (`VectorStyle.FIRST_ICON_LAYER`) |
-| Destination | circle pin, radius 9, error colour |
-| Truck | arrow symbol rotated by the game's heading, map-aligned |
-| Map artwork | Facility icons, company logos and road shields are read from the package's image index and added to the style as `logo-<name>` images |
+The app adds the route and its stops, the destination pin and the truck. The route lies over the roads and buildings and under the map's icons and names (`VectorStyle.FIRST_ICON_LAYER`). Facility icons, company logos and road shields come from the package's image index as `logo-<name>` images.
 
-Camera:
+### Camera
 
-- Minimum zoom is the package's minimum; maximum is the package's maximum plus 4 (over-zoom).
-- Tilt gestures are disabled; compass, attribution and logo are hidden.
-- Follow mode zooms by speed and by the next maneuver, within the package's camera limits: zoom 17 (street level) up to 30 km/h, out to 15.8 at 90 km/h, and back to 17 as a maneuver comes (from 600 m, fully at 250 m). A gesture that changes the zoom ends following, and resuming returns to the automatic zoom. Heading-up uses 45 degrees of tilt and a look-ahead padding of 0.4 of the free height so the truck sits low on the screen. North-up is flat. The default is heading-up (setting `headingUp`, default on); the compass button toggles per session.
-- Touching the map ends following ("map moved by hand"); the Recenter button resumes.
+- Minimum zoom is the package's minimum; maximum is a few levels past the package's, by over-zoom. Tilt gestures are disabled.
+- Follow mode zooms by speed and by the next maneuver: out as the truck goes faster, back to street level as a maneuver comes. A gesture that changes the zoom ends following, and resuming returns to the automatic zoom.
+- Heading-up is tilted, with the truck low on the screen to show the road ahead; north-up is flat. A setting picks the one to start with. The compass button switches between them while following; after the map was moved by hand it only tilts or flattens it, or turns it back to north.
+- Touching the map ends following; the Recenter button resumes.
 - With no marker the first camera shows the whole package.
-- Long-press drops a pin with a popup over it and a **Navigate here** button; it leads nowhere until that button is pressed. Only when the link is connected and the map matches the game.
+- A long press drops a pin ([Finding a place](#finding-a-place)), only while connected and on the map the game runs.
 
-Identity gate (the truck is drawn only when it is safe to):
+### When the truck and route are drawn
 
-- A position becomes a marker only if the data is fresh, the game matches, the game's `sourceMapId` equals the package's, the heading is finite and the position is inside the package extent. Otherwise no marker is drawn and a banner explains why.
-- Banners: unknown map ("The game's map isn't known yet, so your truck is hidden." with a variant while driving that points to the PC), mismatch ("This map doesn't match your game, so your truck is hidden. Choose another map in Maps."), waiting for position, and "Your truck is outside this map."
-- Routes are drawn only when ready and the map matches; progress counts only when the route revision equals the data's and the data is fresh. Notices: "No road found to this place from here", "This map has no route data on the PC. Build the map again on the PC."
+- A position becomes a marker only if the data is fresh, the game matches, the game's `sourceMapId` equals the package's, the heading is finite and the position is inside the package extent. Otherwise no marker is drawn and a banner explains why: the game's map is unknown, it does not match, the position is still awaited, or the truck is outside this map.
+- Routes are drawn only when ready and the map matches; progress counts only when the route revision equals the data's and the data is fresh. A notice says when no road leads to the place, or when the map has no route data and must be built again on the PC.
 
-Everything on the map floats: cards, square buttons and round readings, neutral black on white (the brand navy in the dark theme), so the middle of the screen stays the map's. The map keeps its own colours.
+### What floats over the map
+
+Cards, square buttons and round readings float over the map in neutral black on white (the brand navy in the dark theme), so the middle of the screen stays the map's. The map keeps its own colours.
 
 | Where | What |
 |---|---|
-| Top left | The turn card (maneuver glyph, distance and words; a roundabout shows its exit number in a ring), under it the distance to the next traffic light on the route from 500 m before it (beside it on a short screen), and the banners |
+| Top left | The turn card, under it the distance to the next traffic light on the route, the banners, and the offers of a stop |
 | Top right | The game clock and the status pill, then Navigate, Maps and Settings. The pills come first, so their changing widths never move the buttons |
-| Right side | Voice (only when a route is shown), the compass, and Recenter (only after the map was moved by hand). The compass never moves: down the side of a wide screen it is between the other two, whose places are kept; on a narrow or short screen it is the last, and they join it |
-| Bottom left | The readings (`GaugeCluster`): speed, engine, fuel |
-| Bottom right | Low fuel while the game warns of it, and the time left to the break and to the sleep (one card with both pictures where the two are the same), over the arrival card |
+| Right side | Voice (only when a route is shown), the compass, and Recenter (only after the map was moved by hand). The compass never moves when the other two come and go |
+| Bottom left | The readings: speed, engine, fuel |
+| Bottom right | The cards for low fuel, the break and the sleep, over the arrival card |
 
-The compass is a needle that points north, or an arrow over "N" with north at the top. A press switches between 45° heading-up and flat north-up while following; after the map was moved by hand it only tilts or flattens it, or turns it back to north, without moving or zooming.
+**Readings.** The map has three layouts (`MapLayout`, chosen in Settings), which differ in the readings: Digital (`Digital.kt`) shows large figures, Minimalist (`Chips.kt`) small chips, and Classic (`Gauges.kt`) dials with needles. Minimalist also draws the cards and buttons small (`LocalSmallOverlay`). In all three:
 
-The map has three layouts (`MapLayout`, chosen in Settings), which differ in the readings:
+- The speed is red when faster than the road allows, and said so to a screen reader; the road's limit is its sign. While the cruise control is on, its set speed stands beside the sign.
+- The engine's speed is to the nearest 50. Its bands are the same for every truck, as the PC does not send the engine's own limit (ASSUMPTION: typical for a heavy diesel).
+- Fuel is in litres, with no bar or ring, from a PC that does not send the tank size. It is red while the game's low fuel warning is lit.
+- Each `TelemetryWidget` can be hidden in Settings; the others take its room. Hiding fuel also hides the low fuel card, but the offers of a stop and the trip warnings under the turn card stay.
 
-| Reading | Digital (`Digital.kt`) | Minimalist (`Chips.kt`) | Classic (`Gauges.kt`) |
-|---|---|---|---|
-| Speed | A large figure on a round face | A chip with the road's limit beside the figure | A dial from 0 to 120 km/h with the figure under the needle; past 120 the needle rests on the last mark and the figure goes on |
-| Engine | The figure under an arc that grows from 0 to 3000 rpm and is red from 2500, and the gear on a pill above | The gear and the figure on a chip each, the figure red from 2500 | A dial from 0 to 3000 rpm with a green band (1000 to 1500) and a red one (from 2500), the gear and the figure |
-| Fuel | A card with the share of the tank over a bar | A chip with the share of the tank | A small dial from E to F with a needle, and the share of the tank under it; the needle, the pump and the figure are red while the low fuel warning is lit |
+**Cards.** Each is there only while there is something to say:
 
-Minimalist also draws the turn card, the status pill, the break, sleep and arrival cards and the buttons small (`LocalSmallOverlay`), 20 dp from the edges of a wide screen where the others keep 12 dp. A small button has a 38 dp face in a touch area of 48 dp. Its chips stand tighter in less than 400 dp and take a second row where one is still too short, and on a narrow screen the break and sleep cards stand above them.
+- the game time left until the next mandatory break and until the driver has to sleep, red under one hour, one card where the two are the same;
+- low fuel, with the range;
+- the warning lamps that are lit;
+- the worst damage, once a part is damaged by a whole percent (red from 20 %);
+- the job;
+- on a route, the arrival: the time on the tablet's clock, the distance and time left, and the destination, with a button to clear a chosen point;
+- for eight seconds, a fine, a toll or a delivery that happens while the app is connected.
 
-In all three:
+Pressing one of the first five, or the fuel reading, opens its details in a small card at the bottom right without dimming the map; the close button, Back, a tap on the map or the same card again closes it. Those of the break, the sleep and the fuel say whether what is left reaches the job's destination, and offer a way to a rest place (not while already led to a chosen point) or a gas station; those of the damage offer a way to a repair service.
 
-- The speed is red when faster than the road allows, and said so to a screen reader; the road's limit is its sign (over the speed's shoulder in Digital and Classic).
-- The engine's speed is to the nearest 50. The bands are the same for every truck, as the PC does not send the engine's own limit (ASSUMPTION: typical for a heavy diesel).
-- Fuel is in litres, with no bar or ring, from a PC that does not send the tank size. The range is read out by a screen reader. While the game's low fuel warning is lit the fuel is red and a card over the break and sleep says "Low fuel" with the range.
-- In Digital and Classic they are drawn in shares of their size, so they scale as a whole: up to 1.1 times (Digital) or 1.3 times (Classic) with the text size setting, down beside the Navigate panel or on a short screen, and without the engine's where three would be under 78 % of their size.
+**Offers.** **Find gas station** appears while the low fuel warning is lit and **Find rest stop** within the last hour before sleep or a break. Both are hidden while the truck is already led to a chosen point or a place is being looked at, and each while a stop of its kind is on the way.
 
-Pressing a break or sleep card opens its details in a small card at the bottom right, over the cards, without dimming the map; the close button, Back, a tap on the map or the same card again closes it. It shows the time left, when that is on the game clock, how it compares with the game's time to the job's destination, and a way to a rest place (not while already led to a chosen point). The merged card opens both.
+**Fitting the screen.** `MapCorners` measures each corner on its own: the bottom ones first, then each top one in the height its own side leaves. Below 600 dp of width the arrival card takes the whole width under the readings. On a short or narrow screen, or with large text, cards share a row, lose their words or give way, so that the turn card stays whole and no card covers another. Text follows the system size up to a cap (`HudMaxFontScale`), so the largest setting still leaves room for the map. The truck is centered in the part of the map that is left free. When data stops coming, what the cards and readings show is dimmed and their faces stay solid.
 
-Pressing the fuel reading of any layout, or the low fuel card, opens the same small card about the fuel: the litres in the tank and what it holds over a bar, the level, the game's estimate of the range, a mark on the bar at the level below which the game warns, the average consumption, whether the fuel reaches the job's destination, the AdBlue of a truck that has it, and a way to fuel.
+**Stops on the way.** While the truck is led somewhere, the popup over a place also has **Add stop**: the route then goes by way of it, at most three stops in the order they were added (on a PC that can do it). **Navigate here** leads straight to the place and drops the stops. On the way to a job's destination **Add stop** is the highlighted one; **Navigate here** then leaves the job's route only until the place is reached or cleared, and the job's route itself has no clear button. The stops are rings on the route, the next one stands first on the arrival card, and pressing that card lists them with a button to remove each. When no road leads to one, the banner that says so has a button that removes the stop added last.
 
-Each of `TelemetryWidget` (speed, speed limit, engine speed, gear, fuel, mandatory break, sleep, game time, cruise control, warning lamps, damage, job, event notices) can be hidden in Settings, in every layout; the others take its room. Hiding fuel also hides the low fuel card, but the offers of a stop and the trip warnings under the turn card stay. The gear without the engine stands on a pill of its own.
+### Finding a place
 
-Two cards show the game time left until the next mandatory break (a cup) and until the driver has to sleep (a bed), side by side where they fit. Each is red under one hour, with "Break soon" or "Sleep soon" (not on a short screen, nor on a narrow one while both are shown), and absent when the game does not say. The arrival card, on a route, shows the arrival time on the tablet's clock, distance and time left, and the destination ("Planned route" before progress is known, "You have arrived" or "Off route" in their place), with a button to clear a chosen point.
+**Navigate** opens a panel that works with or without a job. On a wide screen it stands down the right edge, beside the map; on a narrower one it takes the whole width and is gone once something is picked. It says so when the PC cannot be asked (not connected, or another map than the game runs). It holds:
 
-While the cruise control is on, its set speed stands beside the speed limit's sign. Three more small cards join those of the times left, each only while there is something to say: the lamps that are lit (parking brake, air pressure, emergency brakes, oil pressure, coolant temperature, battery, AdBlue), the worst damage once a part is damaged by a whole percent (red from 20%), and the job. Pressing one opens its details; the damage's offers a route to a repair service. On a small phone with large text they shrink to one picture each beside the speed's signs, and the game clock is left out, to keep the turn card whole. A fine, a toll or a delivery that happens while the app is connected is said for eight seconds under the turn card.
+- a search for a city or company: at most 30 results, with the distance by road and, apart from it, by ferry or train. The results take the place of the buttons below. The words and their results stay when the panel is closed and opened again, until the clear button in the field empties both, and the pin of a result with them, or a place is chosen with **Navigate here**;
+- under "Find nearby", a button each for gas stations, rest stops, repair shops and garages.
 
-On a wide screen each corner is measured on its own (`MapCorners`): the bottom ones first, then each top one in the height its own side leaves, and the cards never take the last 135 dp of width from the readings. A screen is short with less than 360 dp of height between its edges when wide (a phone on its side), or less than 450 dp plus 210 dp times the text size when narrow. There low fuel, the break and the sleep share a row where they fit, as small figures without words, and the arrival is small too; on a narrow one the low fuel card gives way while both the break and the sleep are shown (not in Minimalist), as the fuel reading is red already; a wide one also puts the banners and the offers of a stop beside the turn card.
+Nothing it offers is led to at once. A search result, a nearest-stop button or a long press puts a pin on the map, flies the camera to it and opens a popup above the pin with:
 
-Below 600 dp of width the arrival card takes the whole width under the dials, and the break and sleep cards stand over the right of them, or above them where they would reach the limit's sign or where the speed or its sign is hidden. When data stops coming, what the cards and dials show is dimmed and their faces stay solid. The cards follow the system text size up to 1.5 times (`HudMaxFontScale`), so at the largest setting they leave room for the map; on a phone too narrow for the turn card beside the top buttons, the buttons take a row above it. The truck sits low on the screen where nothing stands under it, and above the dials where they or the arrival reach the middle; it is centered in the part the Navigate panel leaves.
+- its name;
+- its distance by road and by ferry or train (for a pressed point from `POST /api/v1/navigation/distance`; nothing for a PC that cannot say);
+- for a pressed point and each nearest stop, where it is, from `POST /api/v1/navigation/locate`: "Near Lyon, France", however far off the city is; only the city for a map built before countries were kept, nothing for a PC that cannot say;
+- a **Navigate here** button, which makes it the chosen point, named in the arrival card, closes the panel and centers the map on the truck again.
 
-Under the banners, **Find gas station** appears while the game's low fuel warning is lit and **Find rest stop** within the last hour before sleep or a break; both are hidden while the truck is already led to a chosen point or a place is being looked at, and each while a stop of its kind is on the way.
+The nearest stops (the 5 quickest to reach, `POST /api/v1/navigation/stops`) show one at a time, with previous and next buttons that stop at the ends and fly to each. A tap on the map closes the popup of a single place (a pressed point, a search result); the popup of the nearest stops stays until its close button or Back, so a stray tap does not lose the place in the list.
 
-While the truck is led somewhere, the popup over a place also has **Add stop**: the route then goes by way of it, at most three stops in the order they were added (on a PC that can do it). **Navigate here** leads straight to the place and drops the stops. On the way to a job's destination **Add stop** is the first and highlighted of the two; **Navigate here** then leaves the job's route only until the place is reached or cleared, and the job's route itself has no clear button. The stops are rings on the route, the next one stands first on the arrival card with how far it is by CabPilot's route, and pressing that card lists them with a button to remove each. When no road leads to one, the banner that says so has a button that removes the stop added last.
-
-**Navigate** opens a panel down the right edge of the map (380 dp wide, in place of the buttons along the top, with the status, the arrival and the map buttons moved aside, on a screen 840 dp wide or more; the whole width, and gone once something is picked, on a narrower one) that works with or without a job: a search for a city or company (at most 30 results, with the distance by road and, apart from it, by ferry or train), and, under "Find nearby", a button each for gas stations, rest stops, repair shops and garages. The results take the place of those buttons. The words and their results stay when the panel is closed and opened again, until the clear button in the field empties both, and the pin of a result with them, or a place is chosen with **Navigate here**. Nothing it offers is led to at once. A search result, a nearest-stop button or a long press puts a pin on the map, flies the camera to it (`animateCamera`, 900 ms, to at least zoom 12.5) and opens a popup above the pin with its name, its distance by road and by ferry or train (for a pressed point from `POST /api/v1/navigation/distance`; nothing for a PC that cannot say) and a **Navigate here** button (a pressed point and each nearest stop also say where they are, from `POST /api/v1/navigation/locate`: "Near Lyon, France" within 5 km of the city, "12 km from Lyon, France" beyond it, only the city for a map built before countries were kept, nothing for a PC that cannot say); that button makes it the chosen point, named in the arrival card, closes the panel and centers the map on the truck again. The camera keeps the pin above the dials and left of the panel; where that leaves too little height for the popup and nothing stands in the middle, the pin comes down between the dials and the arrival; elsewhere it comes down as far as the readings allow, for the popup to stand under the turn card. On a narrow screen the popup also leaves the buttons down the side their column, unless less than 336 dp would be left for it. The nearest stops (the 5 quickest to reach, `POST /api/v1/navigation/stops`) show one at a time, with previous and next buttons that stop at the ends and fly to each. A tap on the map closes the popup of a single place (a pressed point, a search result); the popup of the nearest stops stays until its close button or Back, so a stray tap does not lose the place in the list. The panel says so when the PC cannot be asked (not connected, or another map than the game runs).
+The camera places the pin so that the popup stands clear of the panel, the turn card and the readings.
 
 The [guidance logic](../../docs/navigation.md#turn-by-turn) turns the PC's route stretches into maneuvers and spoken cues.
 

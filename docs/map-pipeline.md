@@ -2,7 +2,7 @@
 
 How CabPilot turns the game's own files into one map package for a game profile, and how the tablet draws it. Everything here is checked against the code (`map-tiles`, `scs-world`, `crates/map-build`, `companion-service`, `scs-vfs`, the Android styles). Statements not grounded in code are marked ASSUMPTION; numbers that were measured once are marked with what they were measured on.
 
-Related documents: the file format is [protocol/map-package.md](protocol/map-package.md); byte-level formats of the game files are in [game-formats.md](game-formats.md); the route graph written beside the package is in [navigation.md](navigation.md); live telemetry and the heading rule are in [telemetry.md](telemetry.md); the app sides are [desktop-app.md](desktop-app.md) and [apps/android/README.md](../apps/android/README.md); trust boundaries are in [security.md](security.md); checks and tests are in [development.md](development.md) and [testing.md](testing.md).
+Related documents: the file format is [protocol/map-package.md](protocol/map-package.md); byte-level formats of the game files are in [game-formats.md](game-formats.md); the route graph written beside the package is in [navigation.md](navigation.md); live telemetry and the heading rule are in [telemetry.md](telemetry.md); the app sides are [apps/desktop/README.md](../apps/desktop/README.md) and [apps/android/README.md](../apps/android/README.md); trust boundaries are in [security.md](security.md); checks and tests are in [development.md](development.md) and [testing.md](testing.md).
 
 ## Summary
 
@@ -14,7 +14,7 @@ Related documents: the file format is [protocol/map-package.md](protocol/map-pac
 | Projection | `cabpilot-mercator-v1`, synthetic, 1 game meter = 1 Mercator meter, centered on longitude 0, latitude 0 |
 | Zoom range | 6 to 14, whole map, no region split |
 | One package per | game profile (its mods and map module) |
-| Layers | `contours`, `coast`, `prefabs`, `buildings`, `routes`, `roads`, `pois`, `logos`, `places` |
+| [Layers](protocol/map-package.md#layers) | `contours`, `coast`, `prefabs`, `buildings`, `routes`, `roads`, `pois`, `logos`, `places` |
 | Drawn by | MapLibre Native 13.8.0 on Android, from styles bundled in the APK; no network |
 | Builder | `map-build-core` library, run by the desktop program as a child process of itself |
 
@@ -39,15 +39,17 @@ flowchart TD
     M --> N[Desktop: check identity, publish atomically, replace older package]
 ```
 
+The desktop runs the build as a [job of the companion service](../crates/companion-service/README.md#map-build-job).
+
 Stages in code order (`crates/map-build/src/build/`, `run` in `mod.rs`):
 
-1. **Resolve inputs.** `map-build build <game folder> --out <package.pmtiles> --user-dir <ETS2 user folder> --profile <ID> --profile-file <profile.sii> --dir map/<module> --module <module>`. The `--user-dir`, `--profile` and `--profile-file` options are all required; a build without a profile does not exist. `--bounds`, `--min-zoom`, `--max-zoom` and `--coast auto|background|roads` are optional and used for diagnostics; the desktop passes none of them.
+1. **Resolve inputs.** `map-build build <game folder> --out <package.pmtiles> --user-dir <ETS2 user folder> --profile <ID> --profile-file <profile.sii> --dir map/<module> --module <module>`. The `--user-dir`, `--profile` and `--profile-file` options are all required; a build without a profile does not exist. `--bounds`, `--min-zoom`, `--max-zoom` and `--coast auto|background|roads` are optional and used for diagnostics; the desktop passes none of them. A build with `--bounds` warns that the map is partial.
 2. **Mount.** Archives are mounted read-only in the order the profile plan gives (base archives in the parser's deterministic order, then the profile's mods in the profile's order; a mod mounted by subfolder is mounted once per folder). Later mounts win, as in the game. The module the profile plays must equal `--module`, otherwise the build stops.
 3. **Parse.** `Library::load` reads definitions (prefabs and descriptors, road looks, cities, countries, ferry ports and connections, building model sizes, localization). `Sectors::load` reads every `.base` and `.aux` sector of `map/<module>`. Sectors that cannot be read are counted and listed as a warning; the build does not guess. Byte layouts are in [game-formats.md](game-formats.md).
 4. **Route graph.** Built from the same library and sectors and written beside the package as `<package>.cabroute` ([navigation.md](navigation.md)). It is written before tiling starts.
 5. **Geometry.** Lines, areas, points and pictures are collected (next sections).
 6. **Land, coast, extent.** The land is estimated first because the picture's land can extend beyond the roads and the extent must hold it.
-7. **Tiles.** For each zoom, shapes are simplified, clipped to tile plus buffer, quantized and encoded (tiles section).
+7. **Tiles.** For each zoom, shapes are simplified, clipped to tile plus buffer, quantized and encoded ([map-tiles](../crates/map-tiles/README.md#tiles)).
 8. **Package.** The writer produces the PMTiles file and the manifest, then the tool re-opens the package as a client would (size and SHA-256 first) and checks the stored tile count.
 9. **Identity re-check.** Before the manifest is written, the source identity is computed again from the profile and files; if it differs from the one taken at the start, the build fails ("the profile's mods or the game files changed during the build"). Reason: a build takes seconds to minutes and must not certify inputs that moved under it.
 
@@ -93,48 +95,22 @@ The marker may be drawn only if the tablet's package matches what the running ga
 
 The identity of a build comes from the profile and installation; the live identity comes from the log. A profile file cannot prove what a running game mounted (it is saved during play, and it lists mods the game may have skipped). When the two agree the packages match; when they do not, the marker stays hidden.
 
-## Desktop build job
-
-The desktop service starts its own executable with `--map-build`. `profiles --user-dir <dir> --root <profiles folder> [--game-dir <dir>] [--only <ID>]` reads each profile and the mods it names and answers, per profile, with what a build of it needs (module, mods, `sourceMapId`, profile file) or why it cannot be built. Before a build the service asks again for that one profile, then runs `build` to mount archives, read map data and build the package. On Windows the child has no console window and runs at below-normal priority so a build during a drive does not make the game stutter.
-
-**States** (`MapBuildState`): `Idle`, `Running(phase)`, `Succeeded(tiles, size, mods, warnings, replaced, profile)`, `Failed(problem)`, `Canceled`. Phases `Starting`, `Reading`, `Tiling`, `Publishing` come from the tool's messages and only move forward. One job at a time; starting while one runs is refused. A failure is a value that the desktop puts into words with what to do about it.
-
-**Progress** is an estimate from announced steps, not a measurement of work (`map_progress.rs`). It never goes back. Each step is a `BuilderEvent` on a line of its own.
-
-| Message | Percent |
-|---|---|
-| `mounted` | 8 |
-| `libraryLoaded` | 16 |
-| `sectorsRead` | 50 |
-| `linesCollected` | 58 |
-| `tilingStarted` (first and last zoom) | 60 |
-| each `zoomBuilt` | 60 to 94, split over the zoom levels with weight 1, 2, 3, ... (higher zooms hold more tiles) |
-| `packageWritten` | 96 |
-| publishing | 99 |
-
-The weights come from timing builds on one machine and one profile. ASSUMPTION: other setups may show stalls; the land and coast estimate runs between 58 and 60 percent and the route graph between 50 and 58, so those steps appear as pauses. If stalls matter, the tool should print real counts.
-
-**Publishing rules** (`publish` in `map_build.rs`):
-
-1. The tool writes into a staging folder (`maps-build` beside `maps` in the service data folder), which the job empties before and removes after.
-2. The staging folder must have exactly one package visible to the server's catalog reader. Its source identity, profile id, game (`ets2`) and module must match the build plan; its `mapId` must have a `blake3:` prefix and at least 12 lowercase hexadecimal characters. Otherwise nothing is published.
-3. File name: `ets2-<module>-<first 12 hex of the map id>.pmtiles`. Moves happen in this order: route graph, package, manifest. The server lists a map only when its manifest exists, so a half-published map is never offered.
-4. Replacement: packages with the `ets2-` prefix that share game, module, `sourceMapId` and profile but have a different `mapId` are removed (manifest first, then package and graph). Another profile's package of the same mods, packages of other mod sets, and any file the player put in the folder are never touched.
-5. Cancel stops the child process and publishes nothing; a known-good package is never replaced by a canceled, failed or checked-and-rejected build.
-6. Deleting a map from the desktop removes its manifest first, then the package and graph; refused while a build runs.
-7. The package and manifest are each written as `.partial` and renamed when complete, so a cut-off build leaves nothing at the final name.
-
 ## Geometry collected
 
 ### Roads and prefabs (`roads`, `prefabs`)
 
 - **Road class.** A road's class comes from the lane type names of its look: any `motorway` lane gives `motorway`; else any `expressway` lane gives `main`; else `local`. A road with no lanes (or no known look, or a missing node) is not drawn and is counted in the manifest warnings.
-- **Prefab roads** (junctions, exits, roundabouts) become lines from the placed prefab's shape. Each piece takes the class of the road hanging on the prefab's node nearest to it (the widest, where several hang on one node), so that a prefab is as wide as the roads it joins; in the base game 59% of the nodes where exactly two visible items meet joined a prefab to a road of another class, which showed as a step in width. Class `junction` is left for a prefab with no road at any of its nodes. Placement of a prefab from its descriptor and nodes is in [game-formats.md](game-formats.md).
+- **Prefab roads** (junctions, exits, roundabouts) become lines from the placed prefab's shape. Each piece takes the class of the road hanging on the prefab's node nearest to it (the widest, where several hang on one node), so that a prefab is as wide as the roads it joins; in the base game 59% of the nodes where exactly two visible items meet joined a prefab to a road of another class, which showed as a step in width. Class `junction` is left for a prefab with no road at any of its nodes. Placement of a prefab from its descriptor and nodes is in [Placement](../crates/scs-world/README.md#placement).
 - **Hidden.** Roads and prefab road shapes the game flags as hidden (not shown on its map) get class `hidden`, whatever their look, and no tile carries them: `chain` and the tiler leave the class out. They still count for the land the roads imply (coast, contours, extent) and for the route graph ([navigation.md](navigation.md)). Hidden prefabs add no filled areas. A hidden road or prefab that is also secret is not `hidden`: it is a secret road, classed by its lanes (`junction` for a prefab).
 - **Secret.** A road or prefab road with the game's secret flag carries `secret` = `1` and is never chained to a non-secret line. It is always written. The style draws it dashed in its own `secret-roads-*` layers and keeps it out of the solid layers and the casing; the Android setting *Show secret roads* (default on) shows or hides those layers.
 - **Prefab areas.** Each visible prefab's filled outline becomes a `prefabs` polygon whose `color` (`light`, `dark`, `green`, `other`) is read from the prefab's color flags (bit 1 `light`, bit 2 `dark`, bit 3 `green`, else `other`; bit 0 "drawn over roads" is not kept). ASSUMPTION: the mapping follows TsMap's reading of those flags, not game documentation; `light` is taken to mean paved.
 - **Map areas.** The game's map-area items (rest-area ground, car parks, green spaces) are added to the same `prefabs` layer with index 0 `other`, 1 `light`, 2 `dark`, 3 `green`. Hidden areas, areas whose flags match the mask `0x1000_0010` (the secret flag; ASSUMPTION: the mask follows another project's reading of the flags), navigation colors 4 to 8 and areas with a missing node are left out.
-- **Levels.** A road that passes over another carries `level` = `1` (over a road on the ground) or `2` (over a road of level 1); roads on the ground carry none. Each drawn road piece and each prefab road piece is tested against the others in a 64 m grid: where two pieces of items that share no node cross on the map and their heights at the crossing differ by at least 4 m, the higher one is over the lower one. Heights are the nodes' height, linear between a road's two nodes; a prefab has one height, the mean of its nodes. Pieces beside a piece that is over another road, on the same road, are over it too. Hidden roads take no part. Levels above 2 are written as 2. A road with a level is cut where it turns back on itself by more than 120 degrees (a prefab's fork, walked out one branch and back along the other: 12 such places in the base game), so each branch ends flat instead of in a round tip; on the ground it stays whole. ASSUMPTION: the 4 m threshold; in the base game 4,318 of 4,321 crossings of unconnected visible roads (prefabs left out) differ by 4 m or more, mostly 6 to 12 m. The style draws a road with a level again over everything on the ground, with a soft shadow, level 1 before level 2.
+- **Levels.** A road that passes over another carries `level` = `1` (over a road on the ground) or `2` (over a road of level 1); roads on the ground carry none, and levels above 2 are written as 2.
+  - *Test.* Each drawn road piece and each prefab road piece is tested against the others in a 64 m grid: where two pieces of items that share no node cross on the map and their heights at the crossing differ by at least 4 m, the higher one is over the lower one. Pieces beside a piece that is over another road, on the same road, are over it too. Hidden roads take no part.
+  - *Heights* are the nodes' height, linear between a road's two nodes; a prefab has one height, the mean of its nodes.
+  - *Forks.* A road with a level is cut where it turns back on itself by more than 120 degrees (a prefab's fork, walked out one branch and back along the other: 12 such places in the base game), so each branch ends flat instead of in a round tip; on the ground it stays whole.
+  - *Drawing.* The style draws a road with a level again over everything on the ground, with a soft shadow, level 1 before level 2.
+  - ASSUMPTION: the 4 m threshold; in the base game 4,318 of 4,321 crossings of unconnected visible roads (prefabs left out) differ by 4 m or more, mostly 6 to 12 m.
 - **Chaining.** Straight pieces of one class, secret state and level that meet end to start exactly are joined into polylines before tiling: first the ones that follow each other, then runs that meet anywhere, where exactly two runs of that kind end (a junction of three or more stays as it is; a road over another is still cut where it folds back). A road is thus whole polylines, which simplification can thin; as pieces of two points it could not (in the base game 99 percent of the 204,000 road lines in a zoom 8 view were under one pixel long, and after joining 13,000 remained).
 
 ### Buildings
@@ -143,7 +119,7 @@ A building footprint is the bounding box of its model (from the `.pmg` header), 
 
 ### Ferry and train lines (`routes`)
 
-One line per pair of terminals (the connection with intermediate points is preferred, else the one starting at the smaller token). Ports come from the ferry definitions; positions from the ferry items (the node position when the node exists). A connection with intermediate points is a smooth curve through them using the direction given at each. Attributes: `kind` (`ferry` or `train`), `name` (the two terminal names sorted and joined with ` - `; may be empty).
+One line per pair of terminals (the connection with intermediate points is preferred, else the one starting at the smaller token). Ports come from the ferry definitions; positions from the ferry items (the node position when the node exists). A connection with intermediate points is a smooth curve through them using the direction given at each. Attributes: `kind` (`ferry` or `train`), `name` (the two terminal names sorted and joined with ` – `; may be empty).
 
 ### Facilities and icons (`pois`)
 
@@ -162,7 +138,7 @@ One point per company site, road overlay item or terminal, from zoom 12 (traffic
 |---|---|
 | `<company unit name>` | The company's small logo: the texture its material names (`material/ui/company/small/<name>.mat`), with `<name>.tobj` as fallback. A company whose logo cannot be read is counted and listed (a few names) in the warnings. |
 | `road-<token>` | Road shield, toll, border or weigh overlay picture (`material/ui/map/road/road_<token>.mat`); also the ferry terminal (`road-port_overlay`) and train terminal (`road-train_ico`) pictures, placed at the terminal node. A hyphen never occurs in a company name, so names cannot collide. |
-| `traffic-roadwork`, `traffic-railcrossing`, `traffic-light` | Drawn by `map-build` itself (the game has no map icon for them); road works are prefabs whose path holds `/roadwork/`, level crossings are `rail<N>_x_road` prefabs; hidden prefabs excluded. A traffic light is one point per crossing, at the middle of the places where its traffic waits; prefabs with lights within 40 m are one crossing (see [game-formats.md](game-formats.md#117-traffic-lights)). The picture shows all three lamps because the state is not known. |
+| `traffic-roadwork`, `traffic-railcrossing`, `traffic-light` | Drawn by `map-build` itself (the game has no map icon for them); road works are prefabs whose path holds `/roadwork/`, level crossings are `rail<N>_x_road` prefabs; hidden prefabs excluded. A traffic light is one point per crossing, at the middle of the places where its traffic waits; prefabs with lights within 40 m are one crossing (see [Traffic lights](../crates/scs-map/README.md#traffic-lights)). The picture shows all three lamps because the state is not known. |
 
 All pictures are PNG, stored in the package after the tile data (index in the metadata key `cabpilot_images`, offsets counted from the end of the tile data). The Android app loads at most 2,000 pictures of at most 256 KiB each. A logo path that leaves the logo folder or holds characters outside `a-z A-Z 0-9 _ - . /` is rejected. Texture formats the reader does not support (multiple mip levels, block-compressed logos) give no logo and are counted.
 
@@ -195,7 +171,13 @@ The game has neither a coast line nor a height map. It has roads, a world pictur
 - Acceptance: at least 90 percent of the road points must lie on the picture's land after alignment and landmass fitting; otherwise the picture is rejected ("only N percent of the road points are on its land") and the roads are used. This also refuses a picture whose placement units are not what the code assumes.
 - Land of the build: all of the picture's land, including areas far beyond the roads. Geographic pictures get land in the cells (250 m) of the roads that lie at the picture's coast (within 250 m of its land), to account for alignment errors; a road farther out is a bridge and leaves the sea under it (in the base game with the Scandinavia map the Great Belt and the Øresund stay open; the Little Belt is narrower than a cell and closes); editor-scale pictures keep water under bridges. The land grid is 62.5 m where it fits within 40 million cells. The package extent grows to hold the land (about 276 km a side for the base game with 11 DLC maps, compared with 212 km for roads only).
 - Cost: reading the picture takes about a second and up to a few hundred megabytes for a mod's 128 MB DDS (held while read).
-- Landmasses that the game draws at another scale (Britain): the picture has one scale (about 1:19) but the game draws Britain's roads at about 1:15, so one placement cannot fit both. After the global alignment, road networks (roads that run into each other; ferries and trains do not join; networks under 400 lines are fragments; the largest is the mainland) that are not the largest, have at least 200 road points, have fewer than 97 percent of them on land, and are mostly on a piece of land no larger network is mostly on, get a placement of their own: scale (0.95 to 1.45), turn (within 3 degrees) and move (within 15 km) about the middle of their roads. The cost is the mean distance of road points from land (capped at 20 km) plus 300 m per unit of log scale, so no more scale than the roads need is taken. A placement is kept only if it puts at least 5 more of every 100 road points on land and at least 90 percent in all. The piece of land the network is on, and the pieces nearest to it that no other network owns (Ireland, Hebrides, Orkneys), move with it. A piece of land with at least 8 road points of the mainland's network on it (a network keeps a sample of about 4000 points, so that is some thousands of roads) belongs to the mainland and never moves, whichever small network is nearest: in the base game with the Scandinavia map, a 426-road fragment at the Great Belt bridge had taken Zealand 4.5 km to the west and left Copenhagen in the sea. Pictures over 80 million pixels are not fitted. The build prints each landmass moved with its scale and before/after land share.
+- Landmasses that the game draws at another scale (Britain): the picture has one scale (about 1:19) but the game draws Britain's roads at about 1:15, so one placement cannot fit both. After the global alignment, some road networks get a placement of their own.
+  - *Networks* are roads that run into each other; ferries and trains do not join them. Networks under 400 lines are fragments; the largest is the mainland.
+  - *Which are fitted:* those that are not the largest, have at least 200 road points, have fewer than 97 percent of them on land, and are mostly on a piece of land no larger network is mostly on. Pictures over 80 million pixels are not fitted.
+  - *The placement* is a scale (0.95 to 1.45), a turn (within 3 degrees) and a move (within 15 km) about the middle of their roads. The cost is the mean distance of road points from land (capped at 20 km) plus 300 m per unit of log scale, so no more scale than the roads need is taken. It is kept only if it puts at least 5 more of every 100 road points on land and at least 90 percent in all.
+  - *What moves:* the piece of land the network is on, and the pieces nearest to it that no other network owns (Ireland, Hebrides, Orkneys).
+  - *What never moves:* a piece of land with at least 8 road points of the mainland's network on it (a network keeps a sample of about 4000 points, so that is some thousands of roads), whichever small network is nearest. Without this rule, in the base game with the Scandinavia map, a 426-road fragment at the Great Belt bridge took Zealand 4.5 km to the west and left Copenhagen in the sea.
+  - The build prints each landmass moved with its scale and before/after land share.
 
 **2. Road-derived land (fallback).** Used when there is no readable picture or the roads do not sit on it.
 
@@ -230,41 +212,6 @@ The `coast` layer holds closed rings as line features with no attributes, simpli
 
 The builder fits the road lines, prefab areas and land into a square with a 64 m margin and rounds its span up to a multiple of 1024 m. The span need not be a power of two because the tiles use the global Web Mercator grid. The synthetic placement works for both real and fictional maps and leaves telemetry and routing in game units. See [the projection specification](protocol/map-package.md#projection-cabpilot-mercator-v1) for the formulas and bounds rules.
 
-## Tiles
-
-`map-tiles::vtiler` writes, for each zoom, every tile that has something in it. Settings (`VectorSettings::default`, part of `mapId`): extent 4096, buffer 64 units, simplification tolerance 0.75 units at the zoom being built. Roads below zoom 12 are an overview and are simplified by 2 units (a quarter of a pixel at the 512 px the style draws a tile), and pieces of road shorter than 6 units there are left out. In the base game this took the package from 26.4 to 21.7 MB and the roads of a zoom 8 view from 204,000 lines to 13,000; against the old package, at most 1.6 percent of the road pixels of the busiest tile of a zoom (at zoom 8) moved by more than a pixel and none were added.
-
-- **Default zooms 6 to 14.** At zoom 14 a tile unit is about 0.6 m. Overzooming avoids storing a deeper level for data that rarely provides measured road widths and lanes. Zoom 6 is low enough to show the full map.
-- **Default region.** Build the whole map as one package per profile, with no country or DLC split.
-- **Per shape:** simplify (Douglas-Peucker; lines and closed area rings; routes and coast the same; elevation bands are already cut for the zoom and are not simplified), project to fractional tile coordinates, find the tiles it reaches with the buffer, clip to tile plus buffer (lines by polyline clipping, polygons by Sutherland-Hodgman), quantize to integer units (rounded; repeated points dropped; points on a far edge clamped inside the tile), encode as MVT, gzip.
-- **Quantization and simplification error:** at most half a unit from quantization (about 0.3 m at zoom 14; computed), and 0.75 units from simplification (about 0.45 m at zoom 14, larger at lower zooms by design). The accuracy check below was run at zoom 14 data.
-- **Points** (places, pois, logos) are written once, in the tile that holds them, with no buffer copy; the renderer places labels across tile edges.
-- **Features:** roads are grouped per class, secret state and level (one feature per group per tile); prefabs per color; buildings one feature per building (no holes); contours per elevation; routes one per route per tile; coast one multi-line feature.
-- **Layer order in a tile:** `contours`, `coast`, `prefabs`, `buildings`, `routes`, `roads`, `pois`, `logos`, `places`. Empty layers are omitted; an empty tile is absent.
-- **MVT encoder:** the project's own (no crate), pinned by the byte sequences of the MVT specification's own examples for line strings, polygons and points; the project's reader decodes them back (used by the desktop preview and by tests). Polygon rings are written closed with a consistent winding.
-- An attribute with no data is omitted, never invented. Stable game identifiers are kept apart from display labels.
-- A new layer, attribute or changed meaning bumps `LAYER_SCHEMA_REVISION`, which is part of `mapId`, so installed packages are replaced by a rebuild.
-
-## Layers
-
-For layer names, attributes and zoom ranges, see the [map package layer schema](protocol/map-package.md#layers).
-
-## Package and manifest
-
-The [package specification](protocol/map-package.md#package-archive) defines the archive layout, metadata, separate manifest and client checks. Build warnings describe what was skipped, such as unreadable sectors, missing geometry, labels or pictures. A build with `--bounds` also warns that the map is partial.
-
-## Rendering on Android
-
-The [Android map screen](../apps/android/README.md#5-map-screen) describes styles, overlays and camera behavior. The [desktop preview](desktop-app.md#8-map-preview) renders a built package without live tracking.
-
-## Accuracy evidence
-
-See [Testing: marker alignment](testing.md#marker-alignment-tolerance) for the acceptance threshold, commands and recorded results. This check measures alignment with CabPilot's own geometry; it does not verify that the prefab outlines match the game's map.
-
-## `map-check`
-
-[`map-check`](development.md#map-check) mounts the game folder and any explicitly supplied mod archives for diagnostics. Those mounts do not prove live map identity.
-
 ## Constraints that are rules
 
 - Treat archives as untrusted input: read only the entries needed, cap sizes, refuse unreadable or unexpected files instead of guessing, parse in a killable child process.
@@ -283,7 +230,7 @@ See [Testing: marker alignment](testing.md#marker-alignment-tolerance) for the a
 | City labels | Six city items of three cities have no definition in the mounted archives (cause not found), so they get no label. Names are the English localization where the game has one (393 of 400 cities in the base game with its map DLCs), else the default `city_name`; other languages are not read. The mean of a city's items as label spot is an ASSUMPTION; items of one city can be kilometers apart. |
 | Facilities | Whether the game shows every parking point is unverified; two close points are merged within 25 m, which may join two real ones. Truck-stop and hotel spawn points and bus-stop items are not drawn. |
 | Hidden roads | Not in the tiles, so they cannot be shown; they are still in the route graph, where they cost more. A package built before revision 17 carries them, and the styles keep a `roads-hidden` layer for those until the map is built again. |
-| Coast | Road-derived coast is rough to a kilometer or two. A picture in a block format other than BC1/BC3 falls back to it. Land stops at the picture's edge and the coast runs along that edge. No land fill under the bands from zoom 11 up (the coast line shows, the ground color does not). |
+| Coast | Road-derived coast is rough to a kilometer or two. A picture in a block format other than BC1, BC3 or BC7 falls back to it. Land stops at the picture's edge and the coast runs along that edge. |
 | Elevation | Estimated; broad bands where roads are few. |
 | Packages | Only `.pmtiles` with `schemaVersion` 3 are listed or read; a package built before a layer schema bump is rebuilt, not migrated. |
 | Unpacked mods | An unpacked mod folder that carries map data is refused, not read. |

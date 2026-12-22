@@ -51,8 +51,8 @@ No `e2e/` tests: nothing here needs a device or an emulator.
 | `NsdServerFinder` | needs `NsdManager` | instrumented test |
 | `MainActivity`, every Compose screen, `QrScanner`, `Voice`, `VectorMapView` | need Android, Compose and MapLibre | Compose UI tests on a device or emulator (`androidTest` does not exist yet) |
 | `UiText.Res.resolve` | `Context.getString` is final and reads real resources | instrumented test |
-| `RustServerTest` | skipped on this machine: it looks for `target/debug/examples/serve.exe` (Windows name) | build the Rust `serve` example; `core/build.gradle.kts` hardcodes the `.exe` name, so on macOS or Linux the test would skip even when built (ASSUMPTION: cargo writes `serve` without an extension there) |
-| Mid-flight download cancel, stream backpressure, 15 s idle timeouts | timing-dependent, would be flaky | controlled-clock tests after the refactor |
+| `RustServerTest` | skipped when `target/debug/examples/serve.exe` (the Windows name) has not been built | build the Rust `serve` example; `core/build.gradle.kts` hardcodes the `.exe` name, so on macOS or Linux the test would skip even when built (ASSUMPTION: cargo writes `serve` without an extension there) |
+| Mid-flight download cancel, stream backpressure, connection timeouts | timing-dependent, would be flaky | controlled-clock tests after the refactor |
 
 Test setup caveats: `testOptions.unitTests.isReturnDefaultValues = true` was added to the app module so the real view
 models can be constructed on the JVM (their constructors ask Android for services; the calls return null). The

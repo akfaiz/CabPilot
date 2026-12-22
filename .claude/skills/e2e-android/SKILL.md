@@ -67,7 +67,7 @@ Layouts to cover (the app switches at 600 dp of width):
 
 | Layout | Command |
 |---|---|
-| Wide (tablet, landscape) | `adb shell wm size 1920x1080` (the usual AVD is this already) |
+| Wide (tablet, landscape) | `adb shell wm size 1920x1080` (`Small_Tablet` is 1920x1200, also wide) |
 | Narrow (phone, portrait) | `adb shell wm size 1080x1920; adb shell wm density 420` |
 | Phone on its side | `adb shell wm size 1920x887; adb shell wm density 361` |
 | Small phone | `adb shell wm size 1080x1920; adb shell wm density 480` |
@@ -170,7 +170,7 @@ Keep names of players, profile names, pairing links and tokens out of the report
 - The card of a popup grows when the city line arrives (about half a second): take a second screenshot before judging
   it cut off, and wait for it to settle before tapping its button.
 - A debug `serve` holds `serve.exe` open: stop it before `cargo build` replaces it ("Access is denied").
-- `Small_Tablet`-style AVDs are 1920x1080 at about 960 dp wide: that is the wide layout. For the narrow one change the
+- `Small_Tablet`-style AVDs are 1920x1200 at about 960 dp wide: that is the wide layout. For the narrow one change the
   size and density as above.
 - `rememberSaveable` keeps the Navigate panel open or closed across restarts of the app: if a tap on the search button
   seems to do nothing, the panel may already be open.

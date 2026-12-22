@@ -18,11 +18,11 @@ The desktop app installs the plugin and builds maps. The Android app has no acce
 
 ### Map
 
-The map is built from the game's own files: base game, installed DLC maps and the active map mods of the chosen profile (ProMods builds). It is a vector map in a single PMTiles file, drawn on the tablet from APK-bundled styles, offline. It holds roads (with the game's hidden and secret roads), prefab and map areas, city and country names, facilities with the game's own icons, company logos, 3D buildings, ferry and train lines, elevation bands and a coast line.
+The map is built from the game's own files: base game, installed DLC maps and the active map mods of the chosen profile (ProMods builds). It is a vector map in a single PMTiles file, drawn on the tablet from APK-bundled styles, offline. It holds roads (the game's secret roads apart), prefab and map areas, city and country names, facilities with the game's own icons, company logos, 3D buildings, ferry and train lines, traffic lights, elevation bands and a coast line.
 
 ### Navigation
 
-CabPilot works out its own route on the PC from a road graph built next to the map. It can differ from the game's GPS, which the SDK does not expose. See [docs/navigation.md](docs/navigation.md).
+CabPilot works out its own route on the PC from a road graph built next to the map: to the job's destination or a chosen place, by way of up to three stops. The app finds nearby gas stations, rest stops, repair shops and garages, and searches cities and companies. The route can differ from the game's GPS, which the SDK does not expose. See [docs/navigation.md](docs/navigation.md).
 
 ### Principles
 
@@ -45,13 +45,14 @@ Open the desktop executable from `dist/cabpilot-desktop/` with `cabpilot_telemet
 ## Documentation
 
 - [Documentation index](docs/README.md) — architecture, app behavior, formats and protocols.
+- [Crates](crates/README.md) — what each Rust crate does and how they depend on one another.
 - [Development guide](docs/development.md) — setup, builds, release artifacts and developer tools.
 - [Testing](docs/testing.md) — automated tests, fixtures and recorded checks.
 
 ## Roadmap
 
-- **Expand mod and route support:** editable mod order, a map-module override, unpacked mods with map data, better depot destinations, speed limits, turn restrictions and POI search. See [navigation limitations](docs/navigation.md#known-limitations).
-- **Polish the apps:** dashboard presets, plugin uninstall, in-app identity reset, a hidden-roads toggle, and a decision on keeping the desktop map preview. Fix [plugin installation after a game exits](docs/telemetry.md#8-link-states-stale-paused-disconnected).
+- **Expand mod and route support:** editable mod order, a map-module override, unpacked mods with map data, better depot destinations, built-up-area speed limits in route times, turn restrictions beyond the lanes a junction offers, and search for landmarks and dealers. See [navigation limitations](docs/navigation.md#known-limitations).
+- **Polish the apps:** dashboard presets beyond the three layouts and the switch for each reading, plugin uninstall, in-app identity reset, and a decision on keeping the desktop map preview. Check with the real game that [the plugin can be installed after the game exits](docs/telemetry.md#link-states-stale-paused-disconnected).
 - **Prepare releases:** Windows installer, signing and verified updates; Android packaging and compatibility; accessibility and security reviews; performance checks, license notices and user documentation.
 - **Later:** layout editor, trip history, American Truck Simulator, Linux and Steam Deck, macOS, differential map updates and more map layers.
 

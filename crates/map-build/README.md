@@ -1,0 +1,56 @@
+# map-build (`map-build-core`)
+
+Builds a map package, its manifest and the route graph from the game's files, without changing them. The library's package name is `map-build-core`; the command line `map-build` is in [tools/map-build](../../tools/map-build/README.md), and the desktop app carries the same library behind `--map-build`.
+
+| Module | What |
+|---|---|
+| `build` | `map-build build`: collects shapes (`collect`), pictures (`pictures`), which road passes over which (`levels`) and the coast (`coast`), writes the package (`package`) and says what was left out (`report`) |
+| `route` | The route graph: which way traffic can drive |
+| `profiles` | `map-build profiles`: the game profiles, what each plays with and the map each would make |
+| `icons` | The game's map icons |
+
+It always runs in a process of its own, because archives and profiles are untrusted. The stages, the inputs and what is drawn are in [Map pipeline](../../docs/map-pipeline.md); adding a layer is in [Extending the map](../../docs/development.md#extending-the-map).
+
+```sh
+cargo test -p map-build-core
+```
+
+## The picture under the game map
+
+The game draws a picture of the world under its map. It is read from `material/ui/map/`:
+
+- `map0.tobj` to `map3.tobj`: four textures of the same size, laid out two by two, first column first: tiles 0 and 1 are above each other, with tiles 2 and 3 beside them. Otherwise, the single `map.tobj`.
+- Each `.tobj` is a game archive texture or a file naming a DDS in the mounted archives. DDS formats: BC1, BC3 and BC7. Game archive and BC7 textures are limited to 64 MiB decoded per texture.
+- Placement uses `ui_map_center: (a, b)` and `ui_map_size: (a, b)` from `def/map_data.sii` or `def/map_data/ui_map.sui`. The size is handled as kilometers in editor coordinates when `ui_map_camera_min` and `ui_map_camera_max` agree with the implied image edges. Otherwise it is converted from world kilometers using `map_factor: (a, b)` (degrees per meter) in `def/climate.sii`.
+
+How the picture is used (land and coast, placement fitting) is in [map-pipeline.md](../../docs/map-pipeline.md).
+
+## What becomes an edge
+
+| `EdgeKind` | Source | Notes |
+|---|---|---|
+| Road | A road item between its two nodes, and zero-length joints between items | Both ways, one way when the road's look has lanes on one side only |
+| Junction | Lane path through a prefab that is not a roundabout | From the prefab's navigation curves (below) |
+| Roundabout | Lane path through a roundabout prefab | Carries `exit`: the exit number it takes (1 is the first after the entry, 0 unknown) |
+| Ring | A piece of a roundabout built out of several junctions and road pieces (below) | Found by shape; a route names the exit |
+| Line | A ferry or train line | Both directions |
+| UTurn | The turn round where a road ends in nothing | 25 s |
+
+Rules the builder applies:
+
+- **Direction.** Where two items meet at a node there is one vertex per direction, so a route cannot turn round on the spot. Where three or more meet, each pair is joined by a zero-length edge, never an item with itself. Only a dead end has a U-turn edge (a yard with one gate would otherwise be a trap).
+- **Prefabs.** A prefab is reduced to turn edges: from each node traffic can enter, the cheapest path over the prefab's navigation curves (Dijkstra) to every node it can leave through becomes one edge. Turns the game forbids are therefore absent. This is the only source of turn restrictions.
+- **Excluded.** Secret roads and secret prefabs. Roads whose lanes are all railway or tramway lanes (a lane with no known speed class counts as road unless its name contains `.rail.`).
+- **Cost** is length divided by speed, times a penalty (at least 1, so a cost is never below free-flow time; the A* heuristic depends on it): hidden roads and hidden prefabs 2.5; prefabs with spawn points (depots, stations, parkings: a destination, not a way through) 4; a way through a prefab whose lanes are for small vehicles only 10. Such a lane is used only when no lane for trucks leads there, and the way is kept: the flag governs the game's traffic, not where the player can drive.
+- **Speed of a road** is the game's truck limit: the fastest speed class among the lanes of the road's look, then that country's truck limit for the class (`limit`, else `max_limit`), clamped to 2 m/s to 33.4 m/s. The country comes from bits 8 to 15 of the flags of the road's nodes; a road whose nodes carry none takes the country of the nearest 1 km square that has one (up to four squares away). `slow_road` is treated as `local_road`. If the tables give nothing, class constants apply: motorway 25 m/s, expressway 19, local 13. Junction lanes use 15 m/s. The built-in-area limit (`urban_limit`) is not used because nothing in the map says where built-up areas are.
+- **Ferry and train lines.** Each line of `def/ferry/connection` is an edge from where traffic arrives at one terminal to where it leaves the other, both directions, along the same curve the map draws (`route::ferry_curve`), at 20 m/s. A terminal reaches the road by the end of the pier it stands on when its berth is within 30 m of a pier prefab's line (`pier_end`); otherwise it joins every road node nearest to it (to within 1 cm: items often end in nodes of their own at one spot) within 250 m. The same map always gives the same graph file. Waiting time and fare are not in the cost. Beside the edge the graph keeps the `distance` (km) and `time` (game minutes) of the line's definition as its crossing, those of the way back where a line is listed one way only; a line without both has none. They do not affect the search.
+- **Places.** Each company depot and each city center is a named place (city token, company token) used to find a job's destination.
+- **Yards.** Most depots, and all garages, dealers and repair shops, are prefabs with no navigation curves, so they have no edges and the road ends at their gate. One with spawn points is kept as a yard: its ground, the largest of its map areas (the others are the buildings and lawns on it), and its gates, the vertices from which the roads that meet at its nodes lead away. In one base-game build 2,367 yards were kept.
+- **Roundabouts** (`PrefabDescriptor::is_roundabout`): decided from the lanes, the file name being a hint. A prefab whose file name says `round`, `rbt` or `roundabout...` is one when a lane loop in it is 30 to 400 m round with `4π·area/length²` of 0.8 or more, or, with no closed lane (turbo, tram), when at least three ways in and three ways out are joined with at most one way out missing per way in. Any other prefab is one when such a loop has 0.85 or more and no point nearer its middle than 0.6 of the farthest, it joins at least three arms and it has no spawn points. So a fork named `round` is a junction, and a roundabout named only by its folder is still one.
+- **Roundabout exits** (`number_exits`): the nodes of a roundabout are ordered by angle around their middle; the direction round is the direction its turns sweep, so left-hand traffic needs no special case (left-hand traffic itself is unverified). The first exit is the first node after the entry reached going round; a node nobody leaves by is not an exit; a turn that leaves where it entered (turning round) passes every other exit and takes the one after.
+- **Roundabouts of several items** (`GraphBuilder::mark_rings`): much of the map builds a roundabout from ordinary junctions and road pieces. A loop of one-way pieces through junctions (a road that is also driven the other way never counts) is one when it is 30 to 800 m round, turns the same way all along (a step may swerve 30 degrees back), has `4π·area/length²` of 0.85 or more (a square block is 0.79), no point nearer its middle than 0.6 of the farthest, and at least three arms.
+- **Edge shapes** are simplified to within 0.3 m (`SHAPE_TOLERANCE_M`).
+
+The build prints what it read and left out: counts of roads, one-way roads, prefabs with turns and without lanes, roads with a limit versus class speed, rail roads left out, roundabouts, ferry terminals and how they were joined, and an agreement count between inferred one-way roads and the prefab lanes at their ends.
+
+To inspect a graph build, run `map-check route-components <graph.cabroute>`. The strongly connected components help explain destinations outside the main road network.

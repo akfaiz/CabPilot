@@ -23,7 +23,7 @@
 //!      profile token at 0x38
 //! map point (0x30 bytes): road look byte at 1, color flags at 2, nav flags at 5,
 //!      f32 x at 0x08, z at 0x10; neighbour indices at 0x14 (up to 6), their count at 0x2c
-//! spawn point (0x20 bytes): u32 type at 0x1c (what the point is for; see `docs/game-formats.md`)
+//! spawn point (0x20 bytes): u32 type at 0x1c (what the point is for; see this crate's `README.md`)
 //! ```
 //!
 //! Descriptors are untrusted input: every table is checked against the file's

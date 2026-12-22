@@ -18,10 +18,10 @@ The desktop has no driving UI: no instruments and no live map. Its Maps page can
 |---|---|
 | Local-first, no cloud | No account, no cloud service, no Internet requirement. The server binds private IPv4 addresses only and never opens a router port (no UPnP). Style, glyphs and tiles of the map ship in the APK or the package; nothing is fetched from the network. |
 | Official SDK only | The plugin uses the SCS Telemetry SDK entry points and nothing else. No memory scanning, no injection, no game-state writes. |
-| Never modify game files | The only thing CabPilot writes into the installation is its own plugin file, when the administrator presses the install button ([telemetry.md](telemetry.md)). Map building reads the installation and profile files; live map verification reads the game log. Saves and mod load order are never touched. |
-| Untrusted input | Game and mod archives and map sectors are parsed with hard limits and bounds checks, in a child process (section 4), never in the server. |
+| Never modify game files | The only thing CabPilot writes into the installation is its own plugin file, when the administrator presses the install button ([Plugin installer](../crates/companion-service/README.md#plugin-installer)). Map building reads the installation and profile files; live map verification reads the game log. Saves and mod load order are never touched. |
+| Untrusted input | Game and mod archives and map sectors are parsed in a child process (section 4), never in the server. Every size, count and offset is checked against the real length and explicit limits before it drives an allocation or loop; a file that does not add up is rejected, not half-trusted. |
 | Own data stays local | Map packages are built on the user's PC from the user's own game files. Game archives, mod content, extracted maps, textures and recordings are never committed (`.gitignore`: `*.scs`, `*.mbd`, `*.cabrec`, `/local/`). |
-| Telemetry never blocks the game | The plugin does no I/O, takes no cross-process lock and allocates nothing in the per-frame path ([telemetry.md](telemetry.md)). |
+| Telemetry never blocks the game | The plugin does no I/O, takes no cross-process lock and allocates nothing in the per-frame path ([telemetry-plugin](../crates/telemetry-plugin/README.md)). |
 | Contracts independent of UI | The wire contract (`docs/protocol`) and the service API do not depend on GPUI or on Compose. |
 
 ### License
@@ -95,6 +95,8 @@ The desktop process opens no profile and no archive. To identify the running map
 | `tools/map-check`, `tools/scs-inspect`, `tools/telemetry-replay` | [Developer tools](development.md#developer-tools) for map checks, archive inspection and recording or replaying drives. |
 | `scripts`, `docs` | Distribution builds and documentation, including protocol specifications and shared fixtures. |
 
+Each crate and tool has a README with its modules and the reference that belongs to it alone. [crates/README.md](../crates/README.md) has the dependency diagram.
+
 Direction rule: `map-route`, `map-tiles`, `scs-*`, `telemetry-ipc` and `cabpilot-protocol` never depend on the server, the service or the UI. `companion-service` never depends on GPUI. `telemetry-plugin` depends only on `scs-sdk-sys` and `telemetry-ipc`, so the game process loads no network, TLS or parser code.
 
 ## 6. Desktop runtime model
@@ -120,7 +122,7 @@ flowchart TD
 
 ## 7. LAN API at a glance
 
-Android pairs with the PC over a pinned connection and uses its device credential for telemetry, navigation and map downloads. Approval, revocation and plugin installation are desktop-only actions through `AdminApi`. See the [LAN API contract](protocol/lan-api-v1.md) for endpoints, limits and message formats, and [Security](security.md) for the trust boundaries.
+Android pairs with the PC over a pinned connection and uses its device credential for telemetry, navigation and map downloads. See the [LAN API contract](protocol/lan-api-v1.md) for endpoints, limits and message formats, and [Security](security.md) for the trust boundaries.
 
 ## 8. Map package at a glance
 
@@ -132,14 +134,11 @@ The desktop builds a PMTiles package and manifest per profile. The route graph s
 |---|---|
 | SI units on the wire | Meters, meters per second, liters, kilometers, radians. The UI converts to km/h or mph. Absent values are JSON `null`, never `0`. |
 | Game plane is the truth | Positions, distances, routing, heading and the "is the truck inside the map" test use game meters (x east, y up, z south). The extent is half-open: a position outside has no marker and is never clamped. Only drawing uses the synthetic Mercator transform; Rust and Kotlin share `fixtures/mercator.json`. |
-| One heading rule | Fixed by a recorded drive and a shared fixture; see [telemetry.md](telemetry.md), section 7. |
+| One heading rule | Fixed by a recorded drive and a shared fixture; see [Heading and axis convention](telemetry.md#heading-and-axis-convention). |
 | Staleness is decided by the receiver | On the receiver's own monotonic clock, from the arrival of new frames, never from timestamps the sender wrote. Threshold 1 second. The PC decides for the plugin link, the tablet for the network link. |
 | Latest value, no telemetry backlog | The plugin publishes the newest frame only, and `TelemetryHub` holds one snapshot. A slow WebSocket client can skip snapshots. See [Security](security.md#4-network-exposure-and-access-control) for limits and timeouts. |
-| Untrusted input | Every size, count and offset read from an archive, sector or recording is checked against the real length and explicit limits before it drives an allocation or loop. A file that does not add up is rejected, not half-trusted. |
 | Fail visible, not silent | An unsupported record or game version produces a named error or a labelled degraded result, not a misleading map. A missing channel is `null`, not zero. A failed install puts the old plugin back and says what to do. |
-| Secrets stay out of logs | Pairing links and tokens never appear in `Debug` output or logs (`PairingCode` redacts its link). Details: [security.md](security.md). |
 | No cross-language re-derivation | Conventions that two languages must agree on (heading, projection, pairing link grammar, discovery records, message shapes) live in a fixture that both test suites read. |
-| Staged publication | Map builds are checked before publication, with the manifest moved last so incomplete builds are not listed. The [plugin installer](telemetry.md#9-plugin-installer-cratescompanion-servicesrcplugin_installrs) stages its update and restores the old plugin if the swap fails. |
 
 ## 10. Known limits
 

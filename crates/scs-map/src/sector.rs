@@ -29,7 +29,7 @@ pub const SUPPORTED_VERSION: i32 = 907;
 /// The oldest sector version read. Versions from here to [`SUPPORTED_VERSION`]
 /// are parsed with the layout each item kind had in that version; a sector
 /// outside the range is reported, not guessed. Which versions have been checked
-/// against real files is listed in `docs/game-formats.md`.
+/// against real files is listed in this crate's `README.md`.
 pub const OLDEST_SUPPORTED_VERSION: i32 = 880;
 
 const ITEM_HEADER: usize = 0x34;

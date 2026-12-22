@@ -1,5 +1,5 @@
 //! CabPilot wire contract shared by the desktop service and (via
-//! language-independent fixtures in `tests/fixtures`) the Android client.
+//! language-independent fixtures in `docs/protocol/fixtures`) the Android client.
 //!
 //! It holds the protocol identity, the JSON message types of the LAN API and
 //! the pairing link carried in the QR code. [`builder`] is apart from that: the

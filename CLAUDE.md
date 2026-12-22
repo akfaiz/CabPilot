@@ -69,10 +69,10 @@ Adding or changing a map layer touches `map-build`, `map-tiles/src/vtiler.rs` (b
 - Official SCS Telemetry SDK only: no memory scanning or injection, and never modify game files, saves or mod order (installing CabPilot's own plugin is the one exception).
 - Never commit game archives, mod files, extracted maps, textures, recordings or secrets; fixtures are synthetic. No personal data (profile names, account ids, user names in paths) or pairing links and tokens in code, tests, docs or logs.
 - New dependencies must be GPLv3-compatible and, if shipped, listed with exact version and license in [docs/licenses/README.md](docs/licenses/README.md). `gpui-kit` stays pinned exactly; no git dependencies.
-- User-visible text goes in the catalogs: `apps/desktop/src/i18n` (English) and Android `strings.xml` (English and Indonesian; `StringsTest` rejects literals and drift).
+- User-visible text goes in the catalogs: `apps/desktop/locales` (`en.json`, `id.json`) and Android `strings.xml`, both in English and Indonesian (on Android `StringsTest` rejects literals and drift).
 - Android `*CharacterizationTest` files record current behaviour, quirks included ([TESTING.md](apps/android/TESTING.md)). A refactor must not change them; change behaviour and test together on purpose.
 - Lint warnings are errors on Android, as are Kotlin warnings in `:core`.
 
 ## Documentation
 
-A change that crosses crate boundaries or alters a protocol or file format updates the matching document in [docs/](docs/README.md) in the same change. Docs describe the present state only (no history), and mark ungrounded claims with `ASSUMPTION`. Commit subjects follow `type(scope): summary`.
+A change that crosses crate boundaries or alters a protocol or file format updates the matching document in the same change: the crate's or app's `README.md` for what it alone owns, [docs/](docs/README.md) for what spans several. Docs describe the present state only (no history), and mark ungrounded claims with `ASSUMPTION`. Commit subjects follow `type(scope): summary`.
