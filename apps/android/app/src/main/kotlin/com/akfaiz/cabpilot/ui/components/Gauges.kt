@@ -82,6 +82,12 @@ data class Readings(
     val showsBreak: Boolean get() = breakMinutes != null && shows(TelemetryWidget.BREAK)
     val showsSleep: Boolean get() = sleepMinutes != null && shows(TelemetryWidget.SLEEP)
 
+    /** Both times are there and read the same, so one card says both. Anything at or under zero reads alike. */
+    val restsMerged: Boolean get() = showsBreak && showsSleep && breakMinutes?.coerceAtLeast(0) == sleepMinutes?.coerceAtLeast(0)
+
+    /** How many cards the times left take. */
+    val restCards: Int get() = if (restsMerged) 1 else listOf(showsBreak, showsSleep).count { it }
+
     /** The truck is faster than the road allows. */
     val overLimit: Boolean get() = Display.isOverLimit(speedKmh, limitKmh)
 }

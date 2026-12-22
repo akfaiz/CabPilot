@@ -68,6 +68,24 @@ object Display {
         )
     }
 
+    /**
+     * How long before a rest is due the truck reaches the job's destination, by the game's own figures to it;
+     * below zero when it is due on the way. Null while either is not known.
+     */
+    fun restSpareMinutes(game: GameFigures?, minutes: Int?): Int? {
+        if (game == null || minutes == null) return null
+        return floor(minutes - game.timeS / 60.0).toInt()
+    }
+
+    /**
+     * The minute of the day, on the game's clock, [inMinutes] from now; a time already up is now. Null while the game
+     * does not tell its clock. ASSUMPTION: the clock's minute zero is a midnight.
+     */
+    fun gameMinuteOfDay(gameTimeMinutes: Long?, inMinutes: Int): Int? =
+        gameTimeMinutes?.let { (it + inMinutes.coerceAtLeast(0)).mod(MINUTES_PER_DAY) }
+
+    private const val MINUTES_PER_DAY = 24 * 60
+
     /** How full the tank is, 0 to 100; null when either figure is missing or the tank size cannot be. */
     fun fuelPercent(liters: Float?, capacity: Float?): Int? {
         if (liters == null || capacity == null || !liters.isFinite() || !capacity.isFinite() || capacity <= 0f) return null

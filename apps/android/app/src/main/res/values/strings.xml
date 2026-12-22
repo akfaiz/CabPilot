@@ -73,6 +73,17 @@
     <string name="unit_sleep_due">Sleep soon</string>
     <string name="unit_break">Break in</string>
     <string name="unit_break_due">Break soon</string>
+    <string name="unit_break_sleep">Break and sleep in</string>
+    <string name="unit_break_sleep_due">Break and sleep soon</string>
+    <string name="rest_detail_show">Show details</string>
+    <string name="rest_detail_break">Mandatory break</string>
+    <string name="rest_detail_sleep">Sleep</string>
+    <string name="rest_detail_both">Break and sleep</string>
+    <string name="rest_detail_left">Time left</string>
+    <string name="rest_detail_due">Due at, game time</string>
+    <string name="rest_detail_clock">%1$02d:%2$02d</string>
+    <string name="rest_detail_spare">You get there %1$s before it is due</string>
+    <string name="rest_detail_late">Due %1$s before you get there</string>
     <string name="rest_time">%1$dh %2$02dm</string>
     <string name="rest_now">Now</string>
     <string name="speed_limit_description">Speed limit %1$s</string>

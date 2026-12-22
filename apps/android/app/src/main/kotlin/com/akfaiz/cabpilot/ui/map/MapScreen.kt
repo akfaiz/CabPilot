@@ -91,6 +91,7 @@ import com.akfaiz.cabpilot.ui.components.OverlayButtonSize
 import com.akfaiz.cabpilot.ui.components.Readings
 import com.akfaiz.cabpilot.ui.components.RecenterGlyph
 import com.akfaiz.cabpilot.ui.components.RestGlyph
+import com.akfaiz.cabpilot.ui.components.RestTimes
 import com.akfaiz.cabpilot.ui.components.SearchGlyph
 import com.akfaiz.cabpilot.ui.components.SettingsGlyph
 import com.akfaiz.cabpilot.ui.components.SmallOverlayButtonBleed
@@ -144,11 +145,14 @@ fun MapScreen(
     var focusTick by remember { mutableIntStateOf(0) }
     var pinOnScreen by remember { mutableStateOf<Offset?>(null) }
     var lookingUp by remember { mutableStateOf(false) }
+    // The time left that was pressed, while its details are open.
+    var restDetail by rememberSaveable { mutableStateOf<RestTimes?>(null) }
     // Where the dials and the arrival are: how far up the map they reach, and how much of its middle they leave.
     var gaugesTopPx by remember { mutableIntStateOf(Int.MAX_VALUE) }
     var cardsTopPx by remember { mutableIntStateOf(Int.MAX_VALUE) }
     var gaugesRightPx by remember { mutableIntStateOf(0) }
     var cardsLeftPx by remember { mutableIntStateOf(Int.MAX_VALUE) }
+    var cardsRightPx by remember { mutableIntStateOf(0) }
     // Where the middle is not free, the cards along the top may reach over the truck too: how far down they go.
     var topCardsPx by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
@@ -208,6 +212,7 @@ fun MapScreen(
         if (onMap) {
             preview = next
             if (next != null) {
+                restDetail = null
                 stopProblem = null
                 focusTick++
                 following = false
@@ -224,6 +229,9 @@ fun MapScreen(
     }
     // Back puts the place down first, as the navigate panel (below, so it answers first) does for itself.
     BackHandler(enabled = preview != null) { preview = null }
+    BackHandler(enabled = restDetail != null) { restDetail = null }
+    // A second press on the same card closes what the first opened.
+    val openRest: (RestTimes) -> Unit = { restDetail = it.takeIf { times -> times != restDetail } }
     // The nearest stops of a kind, one at a time; a second press waits for the first answer.
     val lookUp: (StopKind) -> Unit = { kind ->
         if (!lookingUp) {
@@ -316,7 +324,10 @@ fun MapScreen(
                 }
             },
             // A single place goes with a tap elsewhere; a list of places stays, so Previous and Next are not lost to a stray tap.
-            onMapClick = { if ((preview?.items?.size ?: 0) <= 1) preview = null },
+            onMapClick = {
+                restDetail = null
+                if ((preview?.items?.size ?: 0) <= 1) preview = null
+            },
             focus = focus,
             onFocusScreen = { pinOnScreen = it },
         )
@@ -524,10 +535,11 @@ fun MapScreen(
                         readings = { HudScale { GaugeCluster(readings, layout, fresh, dials = gauges) } },
                         cards = {
                             HudCards(
-                                readings, layout, fresh, route, onClear, short, besidePanel = panelInsetPx > 0,
+                                readings, layout, fresh, route, onClear, openRest, short, besidePanel = panelInsetPx > 0,
                                 modifier = Modifier.onGloballyPositioned {
                                     cardsTopPx = it.positionInRoot().y.roundToInt()
                                     cardsLeftPx = it.positionInRoot().x.roundToInt()
+                                    cardsRightPx = (it.positionInRoot().x + it.size.width).roundToInt()
                                 },
                             )
                         },
@@ -552,7 +564,14 @@ fun MapScreen(
                                 }
                             }
                         }
-                        NarrowHud(readings, layout, fresh, route, onClear, short, Modifier.onGloballyPositioned { cardsTopPx = it.positionInRoot().y.roundToInt() }, gauges)
+                        NarrowHud(
+                            readings, layout, fresh, route, onClear, openRest, short,
+                            Modifier.onGloballyPositioned {
+                                cardsTopPx = it.positionInRoot().y.roundToInt()
+                                cardsRightPx = (it.positionInRoot().x + it.size.width).roundToInt()
+                            },
+                            gauges,
+                        )
                     }
                 }
             }
@@ -574,6 +593,24 @@ fun MapScreen(
                         onSetDestination(item.x, item.z, item.label ?: stopLabel)
                     },
                     onClose = { preview = null },
+                )
+            }
+            restDetail?.let { times ->
+                RestDetail(
+                    times = times,
+                    readings = readings,
+                    fresh = fresh,
+                    gameTimeMinutes = live.snapshot?.gameTimeMinutes,
+                    // Nothing to compare with once there.
+                    game = route?.takeUnless { it.arrived }?.game,
+                    // As for the offer under the turn: not while already led to a chosen point.
+                    onFindRest = {
+                        restDetail = null
+                        lookUp(StopKind.REST)
+                    }.takeIf { live.link == LinkState.CONNECTED && marker != null && route?.source != DestinationSource.USER && !lookingUp },
+                    onDismiss = { restDetail = null },
+                    right = { cardsRightPx },
+                    bottom = { cardsTopPx },
                 )
             }
             // A wide screen has room beside the map, under the buttons along the top; a narrow one has none, and the

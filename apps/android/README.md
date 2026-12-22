@@ -113,7 +113,7 @@ Everything on the map floats: cards, square buttons and round readings, neutral 
 | Top right | The status pill, then Navigate, Maps and Settings. The pill comes first, so its changing width never moves the buttons |
 | Right side | Voice (only when a route is shown), the compass, and Recenter (only after the map was moved by hand). The compass never moves: down the side of a wide screen it is between the other two, whose places are kept; on a narrow or short screen it is the last, and they join it |
 | Bottom left | The readings (`GaugeCluster`): speed, engine, fuel |
-| Bottom right | Low fuel while the game warns of it, and the time left to the break and to the sleep, over the arrival card |
+| Bottom right | Low fuel while the game warns of it, and the time left to the break and to the sleep (one card with both pictures where the two are the same), over the arrival card |
 
 The compass is a needle that points north, or an arrow over "N" with north at the top. A press switches between 45° heading-up and flat north-up while following; after the map was moved by hand it only tilts or flattens it, or turns it back to north, without moving or zooming.
 
@@ -133,6 +133,8 @@ In all three:
 - The engine's speed is to the nearest 50. The bands are the same for every truck, as the PC does not send the engine's own limit (ASSUMPTION: typical for a heavy diesel).
 - Fuel is in litres, with no bar or ring, from a PC that does not send the tank size. The range is read out by a screen reader. While the game's low fuel warning is lit the fuel is red and a card over the break and sleep says "Low fuel" with the range.
 - In Digital and Classic they are drawn in shares of their size, so they scale as a whole: up to 1.1 times (Digital) or 1.3 times (Classic) with the text size setting, down beside the Navigate panel or on a short screen, and without the engine's where three would be under 78 % of their size.
+
+Pressing a break or sleep card opens its details in a small card at the bottom right, over the cards, without dimming the map; the close button, Back, a tap on the map or the same card again closes it. It shows the time left, when that is on the game clock, how it compares with the game's time to the job's destination, and a way to a rest place (not while already led to a chosen point). The merged card opens both.
 
 Each of `TelemetryWidget` (speed, speed limit, engine speed, gear, fuel, mandatory break, sleep) can be hidden in Settings, in every layout; the others take its room. Hiding fuel also hides the low fuel card, but the offers of a stop and the trip warnings under the turn card stay. The gear without the engine stands on a pill of its own.
 

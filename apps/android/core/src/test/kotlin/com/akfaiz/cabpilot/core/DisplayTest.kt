@@ -132,6 +132,25 @@ class DisplayTest {
     }
 
     @Test
+    fun a_rest_is_compared_with_the_way_to_the_destination() {
+        val game = GameFigures(distanceM = 90_000f, timeS = 90 * 60f + 30f)
+        assertEquals(29, Display.restSpareMinutes(game, 120))
+        assertEquals(-31, Display.restSpareMinutes(game, 60))
+        // Half a minute short is short, as for the trip warning.
+        assertEquals(-1, Display.restSpareMinutes(game, 90))
+        assertEquals(null, Display.restSpareMinutes(null, 120))
+        assertEquals(null, Display.restSpareMinutes(game, null))
+    }
+
+    @Test
+    fun the_time_a_rest_is_due_is_a_minute_of_the_game_day() {
+        assertEquals(9 * 60 + 30, Display.gameMinuteOfDay(3 * 1440L + 8 * 60, 90))
+        assertEquals(30, Display.gameMinuteOfDay(1440L - 30, 60))
+        assertEquals(600, Display.gameMinuteOfDay(600L, -15))
+        assertEquals(null, Display.gameMinuteOfDay(null, 90))
+    }
+
+    @Test
     fun following_zooms_out_with_speed_and_back_in_before_a_maneuver() {
         fun zoom(speed: Int?, toManeuver: Double? = null) = Display.followZoom(speed, toManeuver)
         assertEquals(Display.STREET_ZOOM, zoom(null), 1e-9)

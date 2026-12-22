@@ -59,6 +59,17 @@
     <string name="unit_sleep_due">Segera tidur</string>
     <string name="unit_break">Istirahat</string>
     <string name="unit_break_due">Segera istirahat</string>
+    <string name="unit_break_sleep">Istirahat dan tidur</string>
+    <string name="unit_break_sleep_due">Segera istirahat dan tidur</string>
+    <string name="rest_detail_show">Lihat detail</string>
+    <string name="rest_detail_break">Istirahat wajib</string>
+    <string name="rest_detail_sleep">Tidur</string>
+    <string name="rest_detail_both">Istirahat dan tidur</string>
+    <string name="rest_detail_left">Sisa waktu</string>
+    <string name="rest_detail_due">Batas, jam game</string>
+    <string name="rest_detail_clock">%1$02d:%2$02d</string>
+    <string name="rest_detail_spare">Anda tiba %1$s sebelum batas waktu</string>
+    <string name="rest_detail_late">Batas waktunya %1$s sebelum Anda tiba</string>
     <string name="rest_time">%1$dj %2$02dm</string>
     <string name="rest_now">Kini</string>
     <string name="speed_limit_description">Batas kecepatan %1$s</string>

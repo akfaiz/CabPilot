@@ -3,6 +3,7 @@ package com.akfaiz.cabpilot.ui.components
 import android.text.format.DateFormat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -22,6 +23,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -128,13 +132,25 @@ fun TurnCard(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, f
 
 /** A small card with one figure: a picture, the figure and, when it needs saying, what it is about. */
 @Composable
-private fun FigurePill(figure: String?, words: String?, description: String, alert: Boolean, fresh: Boolean, glyph: @Composable (Color, Dp) -> Unit) {
+private fun FigurePill(figure: String?, words: String?, description: String, alert: Boolean, fresh: Boolean, onClick: (() -> Unit)? = null, glyph: @Composable (Color, Dp) -> Unit) {
     val small = LocalSmallOverlay.current
     val visibility by animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "pillFresh")
     val ink = if (alert) StatusColors.problem else Cab.colors.ink
-    Panel(Modifier.clearAndSetSemantics { contentDescription = description }, shape = if (small) CabShapes.inner else CabShapes.button, elevation = OverlayElevation) {
+    val clickLabel = onClick?.let { stringResource(R.string.rest_detail_show) }
+    // Cleared semantics take the press with them, so it is said again here.
+    val spoken = Modifier.clearAndSetSemantics {
+        contentDescription = description
+        if (onClick != null) {
+            role = Role.Button
+            onClick(clickLabel) {
+                onClick()
+                true
+            }
+        }
+    }
+    Panel(spoken, shape = if (small) CabShapes.inner else CabShapes.button, elevation = OverlayElevation) {
         Row(
-            Modifier.heightIn(min = if (small) 32.dp else 42.dp).padding(horizontal = if (small) 12.dp else 16.dp, vertical = if (small) 4.dp else 7.dp).alpha(visibility),
+            (if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).heightIn(min = if (small) 32.dp else 42.dp).padding(horizontal = if (small) 12.dp else 16.dp, vertical = if (small) 4.dp else 7.dp).alpha(visibility),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(if (small) 8.dp else 12.dp),
         ) {
@@ -154,32 +170,62 @@ fun LowFuelPill(readings: Readings, fresh: Boolean, brief: Boolean = false) {
     FigurePill(range, words.takeUnless { brief && range != null }, listOfNotNull(words, range).joinToString(), alert = true, fresh = fresh) { ink, size -> FuelGlyph(ink, size) }
 }
 
+/** Which time left a card is about. */
+enum class RestTimes { BREAK, SLEEP, BOTH }
+
+/**
+ * The times left to the break and to the sleep: a card each, or one with both pictures where they are the same.
+ * [onOpen] is told which one was pressed.
+ */
+@Composable
+fun RestPills(readings: Readings, fresh: Boolean, onOpen: (RestTimes) -> Unit, brief: Boolean = false) {
+    val both = readings.breakMinutes?.takeIf { readings.restsMerged }
+    if (both == null) {
+        BreakPill(readings, fresh, brief) { onOpen(RestTimes.BREAK) }
+        SleepPill(readings, fresh, brief) { onOpen(RestTimes.SLEEP) }
+        return
+    }
+    RestPill(both, R.string.unit_break_sleep, R.string.unit_break_sleep_due, fresh, brief, { onOpen(RestTimes.BOTH) }) { ink, size -> RestTimesGlyph(RestTimes.BOTH, ink, size) }
+}
+
+/** A cup for the break, a bed for the sleep, or the two side by side. */
+@Composable
+fun RestTimesGlyph(times: RestTimes, color: Color, size: Dp) {
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (times != RestTimes.SLEEP) BreakGlyph(color, size)
+        if (times != RestTimes.BREAK) RestGlyph(color, size)
+    }
+}
+
 /** The game time left to the next mandatory break. Nothing when the game does not say, or it is hidden. */
 @Composable
-fun BreakPill(readings: Readings, fresh: Boolean, brief: Boolean = false) {
+private fun BreakPill(readings: Readings, fresh: Boolean, brief: Boolean, onClick: () -> Unit) {
     val minutes = readings.breakMinutes?.takeIf { readings.showsBreak } ?: return
-    RestPill(minutes, R.string.unit_break, R.string.unit_break_due, fresh, brief) { ink, size -> BreakGlyph(ink, size) }
+    RestPill(minutes, R.string.unit_break, R.string.unit_break_due, fresh, brief, onClick) { ink, size -> RestTimesGlyph(RestTimes.BREAK, ink, size) }
 }
 
 /** The game time left until the driver has to sleep. Nothing when the game does not say, or it is hidden. */
 @Composable
-fun SleepPill(readings: Readings, fresh: Boolean, brief: Boolean = false) {
+private fun SleepPill(readings: Readings, fresh: Boolean, brief: Boolean, onClick: () -> Unit) {
     val minutes = readings.sleepMinutes?.takeIf { readings.showsSleep } ?: return
-    RestPill(minutes, R.string.unit_sleep, R.string.unit_sleep_due, fresh, brief) { ink, size -> RestGlyph(ink, size) }
+    RestPill(minutes, R.string.unit_sleep, R.string.unit_sleep_due, fresh, brief, onClick) { ink, size -> RestTimesGlyph(RestTimes.SLEEP, ink, size) }
 }
 
 /** The time left to a rest. Within the last hour it turns red and [dueWords] say so, unless it is [brief]. */
 @Composable
-private fun RestPill(minutes: Int, words: Int, dueWords: Int, fresh: Boolean, brief: Boolean, glyph: @Composable (Color, Dp) -> Unit) {
+private fun RestPill(minutes: Int, words: Int, dueWords: Int, fresh: Boolean, brief: Boolean, onClick: () -> Unit, glyph: @Composable (Color, Dp) -> Unit) {
     val due = Display.restIsDue(minutes)
-    // The game does not say what it sends once the time is up, so anything at or under zero reads "Now".
-    val value = when {
-        minutes <= 0 -> stringResource(R.string.rest_now)
-        minutes < 60 -> stringResource(R.string.nav_time_min, minutes)
-        else -> stringResource(R.string.rest_time, minutes / 60, minutes % 60)
-    }
+    val value = restWords(minutes)
     val label = stringResource(if (due) dueWords else words)
-    FigurePill(value, label.takeIf { due && !brief }, "$label $value", alert = due, fresh = fresh, glyph = glyph)
+    FigurePill(value, label.takeIf { due && !brief }, "$label $value", alert = due, fresh = fresh, onClick = onClick, glyph = glyph)
+}
+
+/** A time left to a rest. The game does not say what it sends once the time is up, so anything at or under zero reads "Now". */
+@Composable
+internal fun restWords(minutes: Int): String = when {
+    minutes <= 0 -> stringResource(R.string.rest_now)
+    minutes < 60 -> stringResource(R.string.nav_time_min, minutes)
+    else -> stringResource(R.string.rest_time, minutes / 60, minutes % 60)
 }
 
 /**

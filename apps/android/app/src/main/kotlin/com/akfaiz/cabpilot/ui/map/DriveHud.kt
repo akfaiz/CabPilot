@@ -20,13 +20,13 @@ import com.akfaiz.cabpilot.core.domain.MapLayout
 import com.akfaiz.cabpilot.core.domain.TelemetryWidget
 import com.akfaiz.cabpilot.core.presentation.RouteOnMap
 import com.akfaiz.cabpilot.ui.components.ArrivalCard
-import com.akfaiz.cabpilot.ui.components.BreakPill
 import com.akfaiz.cabpilot.ui.components.GaugeCluster
 import com.akfaiz.cabpilot.ui.components.HudScale
 import com.akfaiz.cabpilot.ui.components.LocalSmallOverlay
 import com.akfaiz.cabpilot.ui.components.LowFuelPill
 import com.akfaiz.cabpilot.ui.components.Readings
-import com.akfaiz.cabpilot.ui.components.SleepPill
+import com.akfaiz.cabpilot.ui.components.RestPills
+import com.akfaiz.cabpilot.ui.components.RestTimes
 
 /** Between two things that float above one another. */
 private val CornerGap = 12.dp
@@ -86,6 +86,7 @@ fun HudCards(
     fresh: Boolean,
     route: RouteOnMap?,
     onClear: (() -> Unit)?,
+    onRest: (RestTimes) -> Unit,
     short: Boolean,
     besidePanel: Boolean,
     modifier: Modifier = Modifier,
@@ -98,15 +99,11 @@ fun HudCards(
                 if (short) {
                     Pills(Modifier.widthIn(max = if (besidePanel) 230.dp * text else 340.dp)) {
                         LowFuelPill(readings, fresh, brief = true)
-                        BreakPill(readings, fresh, brief = true)
-                        SleepPill(readings, fresh, brief = true)
+                        RestPills(readings, fresh, onRest, brief = true)
                     }
                 } else {
                     LowFuelPill(readings, fresh)
-                    Pills(Modifier.widthIn(max = 280.dp * text)) {
-                        BreakPill(readings, fresh)
-                        SleepPill(readings, fresh)
-                    }
+                    Pills(Modifier.widthIn(max = 280.dp * text)) { RestPills(readings, fresh, onRest) }
                 }
                 if (route != null) ArrivalCard(route, fresh, onClear, Modifier.widthIn(min = if (small) 150.dp else 190.dp, max = 280.dp))
             }
@@ -116,8 +113,8 @@ fun HudCards(
 
 /**
  * What floats along the bottom of a narrow screen: the warnings, the readings, and the arrival over the whole width.
- * Two times left stand beside each other without words. On a [short] screen low fuel joins them where one of
- * them is not shown, and they and the arrival are drawn small. [gauges] goes on the readings.
+ * Two cards of time left stand beside each other without words. On a [short] screen low fuel joins them where they
+ * take one card at most, and they and the arrival are drawn small. [gauges] goes on the readings.
  */
 @Composable
 fun NarrowHud(
@@ -126,6 +123,7 @@ fun NarrowHud(
     fresh: Boolean,
     route: RouteOnMap?,
     onClear: (() -> Unit)?,
+    onRest: (RestTimes) -> Unit,
     short: Boolean,
     modifier: Modifier = Modifier,
     gauges: Modifier = Modifier,
@@ -138,11 +136,10 @@ fun NarrowHud(
                 CompositionLocalProvider(LocalSmallOverlay provides small) {
                     Pills {
                         // Three would take a second row, and with it the turn card's room: the fuel reading is red already.
-                        val withFuel = short && readings.showsLowFuel && (layout == MapLayout.MINIMALIST || !readings.showsBreak || !readings.showsSleep)
-                        val brief = listOf(withFuel, readings.showsBreak, readings.showsSleep).count { it } > 1
+                        val withFuel = short && readings.showsLowFuel && (layout == MapLayout.MINIMALIST || readings.restCards < 2)
+                        val brief = readings.restCards + (if (withFuel) 1 else 0) > 1
                         if (withFuel) LowFuelPill(readings, fresh, brief)
-                        BreakPill(readings, fresh, brief)
-                        SleepPill(readings, fresh, brief)
+                        RestPills(readings, fresh, onRest, brief)
                     }
                 }
             }
