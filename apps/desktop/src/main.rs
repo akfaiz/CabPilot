@@ -12,14 +12,15 @@
 //! device asks to pair, the window opens by itself, because the request can
 //! only be answered there.
 
+use std::process::Command;
 use std::sync::Arc;
 use std::time::Duration;
 
 use cabpilot_desktop::i18n;
 use cabpilot_desktop::platform::single_instance::{self, Acquired};
-use cabpilot_desktop::platform::take_quit_request;
 use cabpilot_desktop::platform::tray::{Tray, TrayCommand};
-use cabpilot_desktop::settings::{self, Settings, SettingsDir};
+use cabpilot_desktop::platform::{restart_requested, take_quit_request};
+use cabpilot_desktop::settings::{self, RunningFolders, Settings, SettingsDir};
 use cabpilot_desktop::shell::Shell;
 use cabpilot_desktop::ui::{theme, title_bar};
 use companion_service::{
@@ -71,6 +72,10 @@ fn run_app() {
             // The choices of the last run: language, then colours (the window follows them once it opens).
             i18n::set_language(settings.language, cx);
             cx.set_global(settings.clone());
+            cx.set_global(RunningFolders {
+                game_dir: settings.game_dir.clone(),
+                game_user_dir: settings.game_user_dir.clone(),
+            });
             if let Some(dir) = data_dir {
                 cx.set_global(SettingsDir(dir));
             }
@@ -129,6 +134,12 @@ fn run_app() {
                         drop(instance.take());
                         // Withdraw the network announcement so devices see the PC leave at once.
                         api.shutdown();
+                        if restart_requested()
+                            && let Err(error) =
+                                std::env::current_exe().and_then(|exe| Command::new(exe).spawn())
+                        {
+                            eprintln!("cabpilot: could not start again ({error})");
+                        }
                         cx.update(|cx| cx.quit());
                         break;
                     }

@@ -9,11 +9,12 @@
 //! the first time. If the device crashes after the server rotated but before it
 //! saved the new token, it can still reconnect with the old one.
 
+use std::collections::HashMap;
 use std::fmt;
 use std::fs;
 use std::io;
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 use subtle::ConstantTimeEq as _;
@@ -53,6 +54,21 @@ pub struct DeviceInfo {
     pub name: String,
     pub created_ms: u64,
     pub last_seen_ms: u64,
+    /// A live stream of this device is open now.
+    pub connected: bool,
+}
+
+/// Held for as long as one of a device's live streams is open.
+#[derive(Debug)]
+pub struct StreamPresence {
+    registry: Arc<DeviceRegistry>,
+    id: String,
+}
+
+impl Drop for StreamPresence {
+    fn drop(&mut self) {
+        self.registry.stream_closed(&self.id);
+    }
 }
 
 #[derive(Debug)]
@@ -89,6 +105,8 @@ pub struct DeviceRegistry {
     path: Option<PathBuf>,
     devices: Mutex<Vec<StoredDevice>>,
     revoked: broadcast::Sender<String>,
+    /// Open live streams of each device.
+    streams: Mutex<HashMap<String, usize>>,
 }
 
 impl fmt::Debug for DeviceRegistry {
@@ -151,6 +169,7 @@ impl DeviceRegistry {
             path,
             devices: Mutex::new(devices),
             revoked: broadcast::channel(16).0,
+            streams: Mutex::default(),
         }
     }
 
@@ -265,11 +284,46 @@ impl DeviceRegistry {
         Ok(())
     }
 
+    /// Count a live stream of `id` as open until the returned value is dropped.
+    pub fn streaming(self: &Arc<Self>, id: &str) -> StreamPresence {
+        *self.open_streams().entry(id.to_owned()).or_default() += 1;
+        StreamPresence {
+            registry: Arc::clone(self),
+            id: id.to_owned(),
+        }
+    }
+
+    /// The device was there until now, which "last seen" keeps across restarts.
+    fn stream_closed(&self, id: &str) {
+        {
+            let mut streams = self.open_streams();
+            if let Some(open) = streams.get_mut(id) {
+                *open -= 1;
+                if *open == 0 {
+                    streams.remove(id);
+                }
+            }
+        }
+        let mut devices = self.lock();
+        if let Some(device) = devices.iter_mut().find(|d| d.id == id) {
+            device.last_seen_ms = now_ms();
+            let snapshot = devices.clone();
+            let _ = self.save(&snapshot);
+        }
+    }
+
+    fn open_streams(&self) -> std::sync::MutexGuard<'_, HashMap<String, usize>> {
+        self.streams
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
     pub fn contains(&self, id: &str) -> bool {
         self.lock().iter().any(|d| d.id == id)
     }
 
     pub fn list(&self) -> Vec<DeviceInfo> {
+        let connected: Vec<String> = self.open_streams().keys().cloned().collect();
         self.lock()
             .iter()
             .map(|d| DeviceInfo {
@@ -277,6 +331,7 @@ impl DeviceRegistry {
                 name: d.name.clone(),
                 created_ms: d.created_ms,
                 last_seen_ms: d.last_seen_ms,
+                connected: connected.contains(&d.id),
             })
             .collect()
     }
@@ -290,6 +345,22 @@ impl DeviceRegistry {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_device_is_connected_while_any_of_its_streams_is_open() {
+        let registry = Arc::new(DeviceRegistry::in_memory());
+        let (id, _) = registry.add("Tablet").unwrap();
+        assert!(!registry.list()[0].connected);
+        let (first, second) = (registry.streaming(&id), registry.streaming(&id));
+        assert!(registry.list()[0].connected);
+        drop(first);
+        assert!(registry.list()[0].connected);
+        let before = now_ms();
+        drop(second);
+        let device = registry.list().remove(0);
+        assert!(!device.connected);
+        assert!(device.last_seen_ms >= before);
+    }
 
     fn temp_file(name: &str) -> PathBuf {
         let dir =

@@ -6,17 +6,19 @@
 //! touches the network or the disk itself: every command is a quick call on
 //! [`AdminApi`].
 
+use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use companion_service::{AdminApi, DeviceEntry};
 use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
+use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::dialog::{DialogClose, DialogFooter};
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{ActiveTheme as _, WindowExt as _, h_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{Entity, FocusHandle, Subscription, Task, Window, div, px};
+use gpui_kit::{App, Entity, FocusHandle, Subscription, Task, Window, div, px};
 
 use crate::features::add_device::AddDevice;
 use crate::features::devices::{DevicesActions, devices_page};
@@ -25,6 +27,7 @@ use crate::features::overview::{Overview, OverviewEvent};
 use crate::features::settings::SettingsPage;
 use crate::i18n::{self, tr};
 use crate::model::ServiceModel;
+use crate::settings::{self, CloseAction};
 use crate::ui::sidebar::sidebar;
 
 /// How often the shell reads the service's status. Administrative state is
@@ -84,8 +87,8 @@ impl Shell {
         let shell = cx.entity().downgrade();
         window.on_window_should_close(cx, move |window, cx| {
             shell
-                .update(cx, |shell, cx| shell.confirm_exit(window, cx))
-                .is_err()
+                .update(cx, |shell, cx| shell.window_close_requested(window, cx))
+                .unwrap_or(true)
         });
 
         let subscriptions = [
@@ -156,6 +159,21 @@ impl Shell {
         self.add_device.is_some()
     }
 
+    /// The window's close button: do what was remembered, or ask. True lets the window close.
+    fn window_close_requested(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        match settings::current(cx).close {
+            CloseAction::Tray if self.tray_available => true,
+            CloseAction::Quit => {
+                crate::platform::request_quit();
+                false
+            }
+            _ => {
+                self.confirm_exit(window, cx);
+                false
+            }
+        }
+    }
+
     pub(crate) fn confirm_exit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.exit_confirmation_open {
             return;
@@ -163,6 +181,7 @@ impl Shell {
         self.exit_confirmation_open = true;
         let shell = cx.entity().downgrade();
         let tray_available = self.tray_available;
+        let remember = Rc::new(Cell::new(false));
         window.open_alert_dialog(cx, move |dialog, _, cx| {
             let t = i18n::current(cx);
             let shell = shell.clone();
@@ -172,11 +191,24 @@ impl Shell {
                 tr!(t, "exit_description_no_tray")
             };
             let cancel = tr!(t, "cancel");
+            let (on_tick, on_tray, on_quit) =
+                (remember.clone(), remember.clone(), remember.clone());
             dialog
                 .centered()
                 .width(px(480.))
                 .title(tr!(t, "exit_title"))
                 .description(description)
+                .when(tray_available, |dialog| {
+                    dialog.child(
+                        Checkbox::new("exit-remember")
+                            .label(tr!(t, "exit_remember"))
+                            .checked(remember.get())
+                            .on_click(move |checked, window, _| {
+                                on_tick.set(*checked);
+                                window.refresh();
+                            }),
+                    )
+                })
                 .footer(
                     DialogFooter::new()
                         .child(
@@ -189,14 +221,24 @@ impl Shell {
                                 Button::new("exit-keep-in-tray")
                                     .primary()
                                     .label(tr!(t, "exit_keep_in_tray"))
-                                    .on_click(|_, window, _| window.remove_window()),
+                                    .on_click(move |_, window, cx| {
+                                        if on_tray.get() {
+                                            remember_close(CloseAction::Tray, cx);
+                                        }
+                                        window.remove_window();
+                                    }),
                             )
                         })
                         .child(
                             Button::new("exit-quit")
                                 .danger()
                                 .label(tr!(t, "exit_quit"))
-                                .on_click(|_, _, _| crate::platform::request_quit()),
+                                .on_click(move |_, _, cx| {
+                                    if on_quit.get() {
+                                        remember_close(CloseAction::Quit, cx);
+                                    }
+                                    crate::platform::request_quit();
+                                }),
                         ),
                 )
                 .on_close(move |_, _, cx| {
@@ -297,6 +339,15 @@ impl Shell {
                     true
                 })
         });
+    }
+}
+
+/// Keep the choice made in the exit dialog. A failed write means being asked again next run.
+fn remember_close(close: CloseAction, cx: &mut App) {
+    let mut settings = settings::current(cx);
+    settings.close = close;
+    if let Err(error) = settings::change(settings, cx) {
+        eprintln!("cabpilot: could not save the close setting ({error})");
     }
 }
 

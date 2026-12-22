@@ -57,6 +57,8 @@ pub struct DeviceEntry {
     pub paired_at_ms: u64,
     /// Unix milliseconds; 0 means never seen since pairing.
     pub last_seen_ms: u64,
+    /// The device has a live connection now.
+    pub connected: bool,
 }
 
 /// The pairing link behind a QR code. It carries the one-use secret, so it

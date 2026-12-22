@@ -49,10 +49,14 @@ pub fn server_line(status: &AdminStatus, t: Language) -> Option<SharedString> {
 /// How one device row reads: pairing age and last use.
 pub fn device_detail(device: &DeviceEntry, now_ms: u64, t: Language) -> SharedString {
     let paired = ago(now_ms, device.paired_at_ms, t).map(|when| tr!(t, "paired_ago", when = &when));
-    let seen = ago(now_ms, device.last_seen_ms, t).map_or_else(
-        || tr!(t, "not_seen_yet"),
-        |when| tr!(t, "last_seen_ago", when = &when),
-    );
+    let seen = if device.connected {
+        tr!(t, "connected_now")
+    } else {
+        ago(now_ms, device.last_seen_ms, t).map_or_else(
+            || tr!(t, "not_seen_yet"),
+            |when| tr!(t, "last_seen_ago", when = &when),
+        )
+    };
     if let Some(paired) = paired {
         format!("{paired} · {seen}").into()
     } else {
@@ -206,6 +210,7 @@ mod tests {
             name: "Tablet".into(),
             paired_at_ms: paired,
             last_seen_ms: seen,
+            connected: false,
         }
     }
 
@@ -243,6 +248,12 @@ mod tests {
         assert_eq!(
             device_detail(&device(now - 3_600_000, 0), now, t),
             "Paired 1 hour ago · Not seen yet"
+        );
+        let mut streaming = device(now - 3_600_000, now - 120_000);
+        streaming.connected = true;
+        assert_eq!(
+            device_detail(&streaming, now, t),
+            "Paired 1 hour ago · Connected now"
         );
     }
 }

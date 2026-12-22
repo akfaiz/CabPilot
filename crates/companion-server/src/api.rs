@@ -660,6 +660,7 @@ async fn run_stream(
     device_id: String,
     _permit: OwnedSemaphorePermit,
 ) {
+    let _present = state.registry.streaming(&device_id);
     let mut snapshots = state.hub.subscribe();
     let mut routes = state.navigator.subscribe();
     let mut revocations = state.registry.subscribe_revocations();

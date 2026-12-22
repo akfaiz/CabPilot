@@ -38,12 +38,49 @@ impl ThemePreference {
     }
 }
 
+/// What closing the main window does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CloseAction {
+    #[default]
+    Ask,
+    /// Close the window and keep the service running in the tray.
+    Tray,
+    Quit,
+}
+
+impl CloseAction {
+    pub const ALL: [Self; 3] = [Self::Ask, Self::Tray, Self::Quit];
+
+    /// The word kept in the settings file.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Ask => "ask",
+            Self::Tray => "tray",
+            Self::Quit => "quit",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|choice| choice.key() == key)
+    }
+}
+
+/// The game folders the running service was started with. Set by the composition root.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunningFolders {
+    pub game_dir: Option<PathBuf>,
+    pub game_user_dir: Option<PathBuf>,
+}
+
+impl gpui_kit::Global for RunningFolders {}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Settings {
     pub theme: ThemePreference,
     pub language: Language,
     pub game_dir: Option<PathBuf>,
     pub game_user_dir: Option<PathBuf>,
+    pub close: CloseAction,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -84,6 +121,11 @@ impl Settings {
                         settings.theme = theme;
                     }
                 }
+                "close" => {
+                    if let Some(close) = CloseAction::from_key(value.trim()) {
+                        settings.close = close;
+                    }
+                }
                 "language" => settings.language = Language::from_key(value.trim()),
                 "game_dir" => settings.game_dir = absolute_path(value),
                 "game_user_dir" => settings.game_user_dir = absolute_path(value),
@@ -106,6 +148,9 @@ impl Settings {
             self.theme.key(),
             self.language.key()
         );
+        if self.close != CloseAction::Ask {
+            text.push_str(&format!("close={}\n", self.close.key()));
+        }
         for (key, path) in [
             ("game_dir", &self.game_dir),
             ("game_user_dir", &self.game_user_dir),
@@ -208,6 +253,7 @@ mod tests {
             language: Language::English,
             game_dir: Some(dir.join("Custom ETS2")),
             game_user_dir: Some(dir.join("Game data")),
+            close: CloseAction::Tray,
         };
         settings.save(&dir).unwrap();
         assert_eq!(Settings::load(&dir), settings);

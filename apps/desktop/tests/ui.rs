@@ -726,6 +726,7 @@ async fn the_setup_steps_show_what_is_done_and_their_buttons_go_where_they_say(
             name: "Tablet".into(),
             paired_at_ms: 0,
             last_seen_ms: 0,
+            connected: false,
         }],
         ..AdminStatus::default()
     };

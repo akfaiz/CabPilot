@@ -54,6 +54,19 @@ pub fn default_game_user_dir() -> Option<PathBuf> {
 
 static QUIT_REQUESTED: AtomicBool = AtomicBool::new(false);
 
+static RESTART_REQUESTED: AtomicBool = AtomicBool::new(false);
+
+/// As [`request_quit`], and start the app again once it has stopped.
+pub fn request_restart() {
+    RESTART_REQUESTED.store(true, Ordering::Release);
+    request_quit();
+}
+
+/// Whether the quit under way is to be followed by a start.
+pub fn restart_requested() -> bool {
+    RESTART_REQUESTED.load(Ordering::Acquire)
+}
+
 /// Ask the composition root to stop the service and remove the tray icon before quitting.
 pub fn request_quit() {
     QUIT_REQUESTED.store(true, Ordering::Release);

@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use cabpilot_desktop::i18n::Language;
 use cabpilot_desktop::platform::take_quit_request;
-use cabpilot_desktop::settings::{self, ThemePreference};
+use cabpilot_desktop::settings::{self, CloseAction, ThemePreference};
 use cabpilot_desktop::shell::{Page, Shell};
 use companion_service::{
     AdminApi, AdminStatus, ApprovalPrompt, CommandError, DeviceEntry, DiscoveryState, PairingCode,
@@ -124,6 +124,7 @@ fn tablet() -> DeviceEntry {
         name: "Pixel Tablet".to_owned(),
         paired_at_ms: 1,
         last_seen_ms: 0,
+        connected: false,
     }
 }
 
@@ -676,6 +677,21 @@ async fn the_sidebar_and_window_close_share_the_exit_confirmation(cx: &mut TestA
     })
     .unwrap();
     cx.run_until_parked();
+    assert!(cx.update(|cx| cx.windows().is_empty()));
+}
+
+#[gpui_kit::test]
+async fn a_remembered_choice_closes_the_window_without_asking(cx: &mut TestAppContext) {
+    let (handle, _) = open_shell(cx, Fake::new(running())).await;
+    let mut window = VisualTestContext::from_window(handle, cx);
+    assert!(!window.simulate_close());
+    click(cx, handle, "exit-remember");
+    click(cx, handle, "exit-keep-in-tray");
+    cx.run_until_parked();
+    assert_eq!(
+        cx.update(|cx| settings::current(cx).close),
+        CloseAction::Tray
+    );
     assert!(cx.update(|cx| cx.windows().is_empty()));
 }
 

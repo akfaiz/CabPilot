@@ -68,6 +68,7 @@ impl AdminApi for CompanionService {
                     name: device.name,
                     paired_at_ms: device.created_ms,
                     last_seen_ms: device.last_seen_ms,
+                    connected: device.connected,
                 })
                 .collect(),
             connected_devices: u32::try_from(shared.streams.load(Ordering::Relaxed))

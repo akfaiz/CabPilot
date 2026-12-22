@@ -1,7 +1,7 @@
 //! What the Overview says for each state of the plugin. Pure functions of the state and the catalog, so the wording
 //! and its rules (which state has a button) are tested without a window.
 
-use companion_service::{AdminStatus, PluginState};
+use companion_service::{AdminStatus, PluginState, ProfileStatus};
 use gpui_kit::SharedString;
 
 use crate::i18n::{Language, tr};
@@ -47,13 +47,23 @@ pub fn plugin_text(
 
 /// A map is ready for the profile in the game log, or for the only known profile.
 pub fn map_step_text(status: &AdminStatus, t: Language) -> (SharedString, SharedString, bool) {
+    let is_ready = |profile: &&ProfileStatus| {
+        profile.map.as_ref().is_some_and(|map| {
+            map.up_to_date
+                && status
+                    .map_packages
+                    .iter()
+                    .any(|package| package.id == map.id && package.profile.id == profile.id)
+        })
+    };
+    // With several profiles and no game to say which one is driven, a current map still counts.
     let profile = status
         .map_profiles
         .iter()
         .find(|profile| profile.active)
         .or(match status.map_profiles.as_slice() {
             [profile] => Some(profile),
-            _ => None,
+            profiles => profiles.iter().find(is_ready),
         });
     let Some(profile) = profile else {
         return if status.map_profiles.is_empty() && status.map_packages.is_empty() {
@@ -70,13 +80,7 @@ pub fn map_step_text(status: &AdminStatus, t: Language) -> (SharedString, Shared
             )
         };
     };
-    let ready = profile.map.as_ref().is_some_and(|map| {
-        map.up_to_date
-            && status
-                .map_packages
-                .iter()
-                .any(|package| package.id == map.id && package.profile.id == profile.id)
-    });
+    let ready = is_ready(&profile);
     if ready {
         return (
             tr!(t, "map_ready_for", name = &profile.name),
@@ -113,6 +117,42 @@ mod tests {
 
     fn english() -> Language {
         Language::English
+    }
+
+    #[test]
+    fn with_several_profiles_and_no_game_a_current_map_still_counts() {
+        let t = english();
+        let profile = |id: &str, map: Option<&str>| ProfileStatus {
+            id: id.into(),
+            name: id.into(),
+            active: false,
+            mods: None,
+            blocked: None,
+            source_map_id: None,
+            map: map.map(|map| companion_service::ProfileMap {
+                id: map.into(),
+                built_ms: 0,
+                up_to_date: true,
+            }),
+        };
+        let mut status = AdminStatus {
+            map_profiles: vec![profile("A", None), profile("B", Some("m1"))],
+            ..AdminStatus::default()
+        };
+        assert!(!map_step_text(&status, t).2, "the package is not published");
+        status.map_packages = vec![companion_service::PublishedMap {
+            id: "m1".into(),
+            game: None,
+            module: None,
+            size_bytes: 1,
+            built_ms: 0,
+            profile: companion_service::ProfileRef {
+                id: "B".into(),
+                name: "B".into(),
+            },
+            source_map_id: "s".into(),
+        }];
+        assert!(map_step_text(&status, t).2);
     }
 
     #[test]

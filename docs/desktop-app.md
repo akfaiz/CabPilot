@@ -23,7 +23,7 @@ Windows is the only supported platform. The non-Windows single-instance stub alw
 7. The window is 780 x 560, centred, minimum 640 x 480, titled from the catalogue (`app_name`).
 8. A 100 ms shell loop handles second-launch activations, tray commands (Open, Quit), confirmed quit requests, and pending pairing approvals (which open the window).
 
-**Quit** in the sidebar and the Windows close button open the same confirmation. **Keep in tray** closes the window and frees its GPU surface while the service keeps running. **Quit CabPilot** removes the tray icon, releases the instance guard, calls `shutdown()` on the service (closing streams and withdrawing the mDNS announcement), and quits GPUI. **Cancel** or Escape keeps the window open. If the tray icon could not be created, only Cancel and Quit CabPilot are offered.
+**Quit** in the sidebar and the Windows close button open the same confirmation. Its checkbox remembers the choice for the close button, which then keeps CabPilot in the tray or quits without asking; the Settings page changes it back. The sidebar always asks. **Keep in tray** closes the window and frees its GPU surface while the service keeps running. **Quit CabPilot** removes the tray icon, releases the instance guard, calls `shutdown()` on the service (closing streams and withdrawing the mDNS announcement), and quits GPUI. **Cancel** or Escape keeps the window open. If the tray icon could not be created, only Cancel and Quit CabPilot are offered.
 
 Data folder contents: `identity/`, `devices.json`, `maps/`, `maps-build/` (staging), `desktop-settings.txt`.
 
@@ -56,14 +56,14 @@ There is no Logs page and no Games page. The shell has the service status re-rea
 Game connection, connected device count, server status and map identity appear above the “Get ready to drive” checklist:
 
 1. Plugin. The state is one of unknown, game not found, bundled plugin missing, not installed, outdated, current. The button reads Install (not installed) or Update (outdated) and is shown only for those two states. When finished the step is one line.
-2. Map. Finished when a current package is available for the profile in the game log (or the only known profile). The step says which profile is ready and reminds the player to download its map on the tablet. Otherwise the button opens the Maps page.
+2. Map. Finished when a current package is available for the profile in the game log (or the only known profile; with several profiles and none in the game log, any of them). The step says which profile is ready and reminds the player to download its map on the tablet. Otherwise the button opens the Maps page.
 3. Device. Finished when at least one device is paired; the button opens the Add device dialog.
 
 If the companion service fails to start, Overview, Maps and Devices show the reason and recovery guidance in place of data the app couldn’t load.
 
 ### Devices
 
-Lists each device with "paired N ago" and "last seen N ago", and a Remove button. Remove asks for confirmation (danger-styled) and says the device stops getting data and must pair again to return. A one-line note under the title appears only when the server is starting or stopped; a failed server shows an alert with its recovery.
+Lists each device with "paired N ago" and "connected now" or "last seen N ago", and a Remove button. A device is connected while one of its live streams is open, and last seen is updated when the stream closes. Remove asks for confirmation (danger-styled) and says the device stops getting data and must pair again to return. A one-line note under the title appears only when the server is starting or stopped; a failed server shows an alert with its recovery.
 
 Add device dialog (600 px wide, cannot be dismissed by clicking outside):
 
@@ -88,7 +88,7 @@ From top to bottom: the build's status (only once a build has been started), one
 
 ### Settings
 
-Under Appearance, choose a theme (System, Light, or Dark; default System) and a language (English or Bahasa Indonesia; default English). The language dropdown updates the desktop interface and tray without restarting, and the choice is saved for the next launch. The installation folder defaults to Steam library discovery; the user folder containing profiles and mods defaults to Windows Documents. Choose either folder directly for a custom location. Quit and reopen CabPilot to apply a folder change. The About card shows the version from `CARGO_PKG_VERSION`.
+Under Appearance, choose a theme (System, Light, or Dark; default System) and a language (English or Bahasa Indonesia; default English). The language dropdown updates the desktop interface and tray without restarting, and the choice is saved for the next launch. The installation folder defaults to Steam library discovery; the user folder containing profiles and mods defaults to Windows Documents. Choose either folder directly for a custom location. Folder changes apply at the next start; while one is waiting, a Restart CabPilot button stops the service and starts the app again. Closing the window chooses what the close button does (Ask me, Keep in tray, or Quit CabPilot; default Ask me). The About card shows the version from `CARGO_PKG_VERSION`.
 
 ## 5. Plugin card
 

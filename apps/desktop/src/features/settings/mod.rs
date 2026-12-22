@@ -21,7 +21,7 @@ use gpui_kit::{
 };
 
 use crate::i18n::{self, Language, tr};
-use crate::settings::{self, GameFolder, Settings, ThemePreference};
+use crate::settings::{self, CloseAction, GameFolder, RunningFolders, Settings, ThemePreference};
 use crate::ui::card::card;
 use crate::ui::page::{page_title, scrollable_page};
 use crate::ui::theme::{self, CONTENT_WIDTH, colour, palette};
@@ -105,6 +105,17 @@ impl SettingsPage {
         let mut settings = settings::current(cx);
         settings.theme = preference;
         theme::set(preference, Some(window), cx);
+        Self::keep(settings, window, cx);
+    }
+
+    fn set_close_action(
+        &mut self,
+        close: CloseAction,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mut settings = settings::current(cx);
+        settings.close = close;
         Self::keep(settings, window, cx);
     }
 
@@ -266,6 +277,11 @@ impl Render for SettingsPage {
                     ),
             );
 
+        // The service reads the folders at start only, so a change waits for one.
+        let restart_due = cx.try_global::<RunningFolders>().is_some_and(|running| {
+            running.game_dir != settings.game_dir || running.game_user_dir != settings.game_user_dir
+        });
+
         let game_folders = card(cx)
             .max_w(px(CONTENT_WIDTH))
             .child(
@@ -335,7 +351,56 @@ impl Render for SettingsPage {
                 div()
                     .text_color(colour(colors.quiet))
                     .child(tr!(t, "game_dir_restart")),
-            );
+            )
+            .when(restart_due, |card| {
+                card.child(
+                    h_flex().child(
+                        Button::new("restart-app")
+                            .primary()
+                            .label(tr!(t, "restart_button"))
+                            .on_click(|_, _, _| crate::platform::request_restart()),
+                    ),
+                )
+            });
+
+        let close_choices = h_flex()
+            .id("close-choices")
+            .role(Role::RadioGroup)
+            .test_support()
+            .aria_label(tr!(t, "close_heading"))
+            .gap_2()
+            .flex_wrap()
+            .children(CloseAction::ALL.map(|choice| {
+                let label = match choice {
+                    CloseAction::Ask => tr!(t, "close_ask"),
+                    CloseAction::Tray => tr!(t, "close_tray"),
+                    CloseAction::Quit => tr!(t, "close_quit"),
+                };
+                let button = Button::new(format!("close-{}", choice.key()))
+                    .label(label)
+                    .on_click(cx.listener(move |page, _, window, cx| {
+                        page.set_close_action(choice, window, cx);
+                    }));
+                if settings.close == choice {
+                    button.primary()
+                } else {
+                    button.outline()
+                }
+            }));
+
+        let closing = card(cx)
+            .max_w(px(CONTENT_WIDTH))
+            .child(
+                div()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(tr!(t, "close_heading")),
+            )
+            .child(
+                div()
+                    .text_color(colour(colors.quiet))
+                    .child(tr!(t, "close_note")),
+            )
+            .child(close_choices);
 
         let about = card(cx)
             .max_w(px(CONTENT_WIDTH))
@@ -366,6 +431,7 @@ impl Render for SettingsPage {
             )
             .child(appearance)
             .child(game_folders)
+            .child(closing)
             .child(about)
     }
 }
