@@ -17,6 +17,7 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -60,11 +61,13 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -281,18 +284,28 @@ private fun SwitchFace(on: Boolean) {
 @Composable
 fun <T> Segments(options: List<T>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier, words: @Composable (T) -> String) {
     val colors = Cab.colors
-    Row(
-        modifier.fillMaxWidth().clip(CabShapes.button).background(colors.soft).padding(4.dp).height(IntrinsicSize.Min).selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        for (option in options) {
-            val on = option == selected
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val labels = options.map { words(it) }
+    BoxWithConstraints(modifier.fillMaxWidth().clip(CabShapes.button).background(colors.soft).padding(4.dp).selectableGroup()) {
+        // Side by side while every word fits in its share; where one would break in two, under each other.
+        val share = (maxWidth - 4.dp * (options.size - 1)) / options.size - 16.dp
+        val fits = labels.all { label -> label.split(' ').all { with(density) { measurer.measure(it, CabType.label, softWrap = false).size.width.toDp() } <= share } }
+        val segment: @Composable (Int, Modifier) -> Unit = { index, segmentModifier ->
+            val on = options[index] == selected
             val container by animateColorAsState(if (on) colors.accent else Color.Transparent, tween(160), label = "segment")
             Box(
-                Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp).clip(CabShapes.inner).background(container)
-                    .selectable(selected = on, role = Role.RadioButton, onClick = { onSelect(option) }).padding(horizontal = 8.dp, vertical = 6.dp),
+                segmentModifier.heightIn(min = 48.dp).clip(CabShapes.inner).background(container)
+                    .selectable(selected = on, role = Role.RadioButton, onClick = { onSelect(options[index]) }).padding(horizontal = 8.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
-            ) { Text(words(option), style = CabType.label, color = if (on) colors.onAccent else colors.ink, textAlign = TextAlign.Center) }
+            ) { Text(labels[index], style = CabType.label, color = if (on) colors.onAccent else colors.ink, textAlign = TextAlign.Center) }
+        }
+        if (fits) {
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                for (index in options.indices) segment(index, Modifier.weight(1f).fillMaxHeight())
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { for (index in options.indices) segment(index, Modifier.fillMaxWidth()) }
         }
     }
 }

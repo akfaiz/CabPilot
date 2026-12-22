@@ -99,9 +99,9 @@ private const val OVERVIEW_BOTTOM = 0.18
 /**
  * A place to fly to and mark with a pin. A new [tick] flies again, also to a place the camera was already sent to.
  * [rightInsetPx] and [bottomInsetPx] are how much of the right and bottom edges of the map is covered, so the pin
- * lands in what is left.
+ * lands in what is left. It lands at least [highestPx] down the map, where its popup needs that much over it.
  */
-data class MapFocus(val tick: Int, val lon: Double, val lat: Double, val rightInsetPx: Int = 0, val bottomInsetPx: Int = 0)
+data class MapFocus(val tick: Int, val lon: Double, val lat: Double, val rightInsetPx: Int = 0, val bottomInsetPx: Int = 0, val highestPx: Int = 0)
 
 private fun packageBounds(pkg: VectorPackage): LatLngBounds {
     val b = pkg.manifest.projection.lonLatBounds()
@@ -424,10 +424,12 @@ fun VectorMapView(
         val target = focus ?: return@LaunchedEffect
         val now = ready.cameraPosition
         val zoom = maxOf(now.zoom, PREVIEW_ZOOM).coerceIn(manifest.tiles.minZoom.toDouble(), manifest.tiles.maxZoom + 4.0)
+        // Down the middle of what is left under the headroom. The camera's target is the middle of what its padding leaves.
+        val pinY = maxOf((mapView.height - target.bottomInsetPx) * (1 + PREVIEW_HEADROOM) / 2, target.highestPx.toDouble()).coerceAtMost(mapView.height.toDouble())
         val view = CameraPosition.Builder(now)
             .target(LatLng(target.lat, target.lon))
             .zoom(zoom)
-            .padding(0.0, (mapView.height - target.bottomInsetPx) * PREVIEW_HEADROOM, target.rightInsetPx.toDouble(), target.bottomInsetPx.toDouble())
+            .padding(0.0, maxOf(0.0, pinY * 2 - mapView.height), target.rightInsetPx.toDouble(), maxOf(0.0, mapView.height - pinY * 2))
             .build()
         ready.animateCamera(CameraUpdateFactory.newCameraPosition(view), PREVIEW_FLIGHT_MS)
     }

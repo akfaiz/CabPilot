@@ -76,7 +76,8 @@ fun TurnCard(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, f
     // Its width is its room, up to 440 dp; where that is under 260 dp the card shrinks to fit and draws smaller.
     BoxWithConstraints(modifier.widthIn(max = 440.dp)) {
         val small = LocalSmallOverlay.current
-        val compact = !small && maxWidth < 260.dp
+        // Nor is it ever cut where a short screen leaves less than its two lines take.
+        val compact = !small && (maxWidth < 260.dp || maxHeight < 36.dp + 70.dp * LocalDensity.current.fontScale)
         // The figures are old once the PC has gone quiet: dimmed as the dials' are, never as if they were current.
         val visibility by animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "turnCardFresh")
         Panel(
@@ -144,21 +145,21 @@ private fun FigurePill(figure: String?, words: String?, description: String, ale
     }
 }
 
-/** The game's low fuel warning in words, and how far the fuel still goes. Nothing while it is not lit. */
+/** The game's low fuel warning in words, and how far the fuel still goes; only how far when [brief]. Nothing while it is not lit. */
 @Composable
-fun LowFuelPill(readings: Readings, fresh: Boolean) {
+fun LowFuelPill(readings: Readings, fresh: Boolean, brief: Boolean = false) {
     if (!readings.lowFuel) return
     val words = stringResource(R.string.unit_fuel_low)
     val range = readings.fuelRangeKm?.let { stringResource(R.string.nav_distance_km, "%,d".format(it)) }
-    FigurePill(range, words, listOfNotNull(words, range).joinToString(), alert = true, fresh = fresh) { ink, size -> FuelGlyph(ink, size) }
+    FigurePill(range, words.takeUnless { brief && range != null }, listOfNotNull(words, range).joinToString(), alert = true, fresh = fresh) { ink, size -> FuelGlyph(ink, size) }
 }
 
 /**
  * The game time left to sleep (a bed) or to the next mandatory break (a cup), whichever comes first of those the game
- * tells. Within the last hour it turns red and its words say so.
+ * tells. Within the last hour it turns red and its words say so, unless it is [brief].
  */
 @Composable
-fun RestPill(readings: Readings, fresh: Boolean) {
+fun RestPill(readings: Readings, fresh: Boolean, brief: Boolean = false) {
     val toBreak = Display.breakComesFirst(readings.sleepMinutes, readings.breakMinutes)
     val minutes = (if (toBreak) readings.breakMinutes else readings.sleepMinutes) ?: return
     val due = Display.restIsDue(minutes)
@@ -170,7 +171,7 @@ fun RestPill(readings: Readings, fresh: Boolean) {
     }
     val dueWords = stringResource(if (toBreak) R.string.unit_break_due else R.string.unit_sleep_due)
     val label = if (due) dueWords else stringResource(if (toBreak) R.string.unit_break else R.string.unit_sleep)
-    FigurePill(value, dueWords.takeIf { due }, "$label $value", alert = due, fresh = fresh) { ink, size ->
+    FigurePill(value, dueWords.takeIf { due && !brief }, "$label $value", alert = due, fresh = fresh) { ink, size ->
         if (toBreak) BreakGlyph(ink, size) else RestGlyph(ink, size)
     }
 }

@@ -79,6 +79,7 @@ import com.akfaiz.cabpilot.ui.asString
 import com.akfaiz.cabpilot.ui.components.ActionButton
 import com.akfaiz.cabpilot.ui.components.CompassGlyph
 import com.akfaiz.cabpilot.ui.components.FuelGlyph
+import com.akfaiz.cabpilot.ui.components.GaugeCluster
 import com.akfaiz.cabpilot.ui.components.HudMaxFontScale
 import com.akfaiz.cabpilot.ui.components.HudScale
 import com.akfaiz.cabpilot.ui.components.LocalSmallOverlay
@@ -142,10 +143,11 @@ fun MapScreen(
     var pinOnScreen by remember { mutableStateOf<Offset?>(null) }
     var lookingUp by remember { mutableStateOf(false) }
     // Where the dials and the arrival are: how far up the map they reach, and how much of its middle they leave.
-    var hudTopPx by remember { mutableIntStateOf(0) }
+    var gaugesTopPx by remember { mutableIntStateOf(Int.MAX_VALUE) }
+    var cardsTopPx by remember { mutableIntStateOf(Int.MAX_VALUE) }
     var gaugesRightPx by remember { mutableIntStateOf(0) }
     var cardsLeftPx by remember { mutableIntStateOf(Int.MAX_VALUE) }
-    // On a narrow screen the cards along the top reach over the middle of the map: how far down they go.
+    // Where the middle is not free, the cards along the top may reach over the truck too: how far down they go.
     var topCardsPx by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -154,7 +156,8 @@ fun MapScreen(
     // The panel stands beside the map only where the dials and the arrival still fit next to it.
     val panelBeside = with(density) { screen.width.toDp() } >= PanelBesideWidth
     // What a place looked at is kept clear of: the dials and the arrival, whole.
-    val bottomInsetPx = if (hudTopPx == 0) 0 else screen.height - hudTopPx + with(density) { EdgeMargin.roundToPx() }
+    val hudTopPx = minOf(gaugesTopPx, cardsTopPx)
+    val bottomInsetPx = if (hudTopPx == Int.MAX_VALUE) 0 else screen.height - hudTopPx + with(density) { EdgeMargin.roundToPx() }
 
     val fresh = live.isFresh
     val marker = manifest.liveMarker(live.snapshot, fresh)
@@ -234,9 +237,6 @@ fun MapScreen(
     }
     // While the panel stands over the right of the map, a place is flown to in the part still showing.
     val panelInsetPx = if (navigating && panelBeside) with(density) { (NavigationPanelWidth + 12.dp).roundToPx() } else 0
-    val focus = preview?.current?.let { item ->
-        manifest.projection.toLonLat(item.x, item.z)?.let { MapFocus(focusTick, it.lon, it.lat, panelInsetPx, bottomInsetPx) }
-    }
 
     // The minimalist layout draws everything that floats small, further from the edges of a wide screen.
     val minimal = layout == MapLayout.MINIMALIST
@@ -254,6 +254,12 @@ fun MapScreen(
     val truckHalf = with(density) { 40.dp.roundToPx() }
     val middle = (screen.width - panelInsetPx) / 2
     val middleIsFree = wideScreen && gaugesRightPx + truckHalf < middle && cardsLeftPx - truckHalf > middle
+    // A place looked at stands above the dials and the arrival. Where that leaves too little for the popup over it, and
+    // nothing stands in the middle, it comes down between them.
+    val popupRoomPx = if (middleIsFree) with(density) { (PopupTopRoom + PopupTextRoom * density.fontScale).roundToPx() } else 0
+    val focus = preview?.current?.let { item ->
+        manifest.projection.toLonLat(item.x, item.z)?.let { MapFocus(focusTick, it.lon, it.lat, panelInsetPx, bottomInsetPx, popupRoomPx) }
+    }
     val panel: @Composable (Modifier) -> Unit = { panelModifier ->
         NavigationPanel(
             search = live.search,
@@ -294,7 +300,7 @@ fun MapScreen(
             showSecretRoads = showSecretRoads,
             followZoom = Display.followZoom(speedKmh, turn?.distanceToManeuverM),
             bottomInsetPx = if (middleIsFree) 0 else bottomInsetPx,
-            topInsetPx = if (wideScreen) 0 else topCardsPx,
+            topInsetPx = if (middleIsFree) 0 else topCardsPx,
             rightInsetPx = panelInsetPx,
             onLongPress = { lon, lat ->
                 // Only on the map the game runs, and only while the PC is there to answer.
@@ -321,56 +327,66 @@ fun MapScreen(
                 // full at this text size (a narrow phone, or large text), the buttons take a row of their own above it.
                 val hudScale = minOf(density.fontScale, HudMaxFontScale)
                 val stackTop = !wide && maxWidth - buttonRun - EdgeMargin < (if (minimal) 72.dp + 80.dp * hudScale else 78.dp + 100.dp * hudScale)
+                // Little height, a phone on its side or a small one upright: the cards at the bottom say less.
+                val short = maxHeight < if (wide) ShortHeight else ShortNarrowHeight + ShortNarrowText * hudScale
+                // Too little height, at this text size, for the offers of a stop under the turn: they stand beside it.
+                val offersBeside = maxHeight < ShortHeight * hudScale
+                // Not while already led to a chosen point or looking at one, and only while the PC can be asked.
+                val canAsk = live.link == LinkState.CONNECTED && marker != null && preview == null && route?.source != DestinationSource.USER
+                val stops = if (canAsk) Display.stopsToOffer(readings.lowFuel, readings.sleepMinutes, readings.breakMinutes) else emptyList()
+                val turnCard: @Composable () -> Unit = {
+                    // The card keeps its last words while it leaves, so it never collapses mid-motion.
+                    var lastTurn by remember { mutableStateOf(turn) }
+                    var lastRoute by remember { mutableStateOf(route) }
+                    if (turn != null) lastTurn = turn
+                    if (route != null) lastRoute = route
+                    AnimatedVisibility(
+                        visible = turn != null && route != null,
+                        enter = fadeIn(tween(220)) + expandVertically(tween(240), clip = false),
+                        exit = fadeOut(tween(140)) + shrinkVertically(tween(180), clip = false),
+                    ) {
+                        val shownTurn = lastTurn
+                        val shownRoute = lastRoute
+                        if (shownTurn != null && shownRoute != null) HudScale { TurnCard(shownTurn, shownRoute, fresh = fresh) }
+                    }
+                }
+                val notices: @Composable () -> Unit = {
+                    Banner(noticeWords(notice))
+                    Banner(
+                        when (routeNotice) {
+                            RouteStatus.NO_ROUTE -> stringResource(R.string.nav_no_route)
+                            RouteStatus.NO_ROUTE_DATA -> stringResource(R.string.nav_no_route_data)
+                            else -> null
+                        },
+                    )
+                    Banner(problem?.asString(), problem = true)
+                    Banner(stopProblem?.asString(), problem = true)
+                    Banner(live.routeProblem?.asString(), problem = true)
+                    val warnings = Display.tripWarnings(
+                        // Nothing to warn of once there.
+                        route?.takeUnless { it.arrived }?.game,
+                        live.snapshot?.gameTimeMinutes,
+                        live.snapshot?.job?.deliveryTimeMinutes,
+                        readings.sleepMinutes,
+                        vehicle?.fuelRangeKm,
+                    )
+                    for (warning in TripWarning.entries) {
+                        Banner(if (warning in warnings) tripWarningWords(warning) else null)
+                    }
+                    for (kind in stops) {
+                        ActionButton(
+                            stringResource(if (kind == StopKind.FUEL) R.string.nav_find_fuel else R.string.nav_find_rest),
+                            onClick = { lookUp(kind) },
+                            enabled = !lookingUp,
+                            elevated = true,
+                        ) { tint -> if (kind == StopKind.FUEL) FuelGlyph(tint, 22.dp) else RestGlyph(tint, 22.dp) }
+                    }
+                }
+                val topCards = Modifier.onGloballyPositioned { topCardsPx = (it.positionInRoot().y + it.size.height).roundToInt() }
                 val leftColumn: @Composable (Modifier) -> Unit = { leftModifier ->
-                    val measured = leftModifier.onGloballyPositioned { topCardsPx = (it.positionInRoot().y + it.size.height).roundToInt() }
-                    Column(measured, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        // The card keeps its last words while it leaves, so it never collapses mid-motion.
-                        var lastTurn by remember { mutableStateOf(turn) }
-                        var lastRoute by remember { mutableStateOf(route) }
-                        if (turn != null) lastTurn = turn
-                        if (route != null) lastRoute = route
-                        AnimatedVisibility(
-                            visible = turn != null && route != null,
-                            enter = fadeIn(tween(220)) + expandVertically(tween(240), clip = false),
-                            exit = fadeOut(tween(140)) + shrinkVertically(tween(180), clip = false),
-                        ) {
-                            val shownTurn = lastTurn
-                            val shownRoute = lastRoute
-                            if (shownTurn != null && shownRoute != null) HudScale { TurnCard(shownTurn, shownRoute, fresh = fresh) }
-                        }
-                        Banner(noticeWords(notice))
-                        Banner(
-                            when (routeNotice) {
-                                RouteStatus.NO_ROUTE -> stringResource(R.string.nav_no_route)
-                                RouteStatus.NO_ROUTE_DATA -> stringResource(R.string.nav_no_route_data)
-                                else -> null
-                            },
-                        )
-                        Banner(problem?.asString(), problem = true)
-                        Banner(stopProblem?.asString(), problem = true)
-                        Banner(live.routeProblem?.asString(), problem = true)
-                        val warnings = Display.tripWarnings(
-                            // Nothing to warn of once there.
-                            route?.takeUnless { it.arrived }?.game,
-                            live.snapshot?.gameTimeMinutes,
-                            live.snapshot?.job?.deliveryTimeMinutes,
-                            readings.sleepMinutes,
-                            vehicle?.fuelRangeKm,
-                        )
-                        for (warning in TripWarning.entries) {
-                            Banner(if (warning in warnings) tripWarningWords(warning) else null)
-                        }
-                        // Not while already led to a chosen point or looking at one, and only while the PC can be asked.
-                        val canAsk = live.link == LinkState.CONNECTED && marker != null && preview == null && route?.source != DestinationSource.USER
-                        val stops = if (canAsk) Display.stopsToOffer(readings.lowFuel, readings.sleepMinutes, readings.breakMinutes) else emptyList()
-                        for (kind in stops) {
-                            ActionButton(
-                                stringResource(if (kind == StopKind.FUEL) R.string.nav_find_fuel else R.string.nav_find_rest),
-                                onClick = { lookUp(kind) },
-                                enabled = !lookingUp,
-                                elevated = true,
-                            ) { tint -> if (kind == StopKind.FUEL) FuelGlyph(tint, 22.dp) else RestGlyph(tint, 22.dp) }
-                        }
+                    Column(leftModifier.then(topCards), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        turnCard()
+                        notices()
                     }
                 }
                 val cluster: @Composable () -> Unit = {
@@ -428,6 +444,14 @@ fun MapScreen(
                 val hasVoice = route != null
                 // Only after the map was moved by hand; a press goes back to the truck.
                 val hasRecenter = marker != null && !following
+                // The compass is the last, and the two that come and go join it from outside.
+                val sideRow: @Composable () -> Unit = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(buttonGap)) {
+                        Appear(hasRecenter, recenter)
+                        Appear(hasVoice, voice)
+                        compass()
+                    }
+                }
                 val sideButtons: @Composable (Modifier) -> Unit = { sideModifier ->
                     BoxWithConstraints(sideModifier.offset(x = bleed)) {
                         val column = maxHeight >= buttonRun
@@ -447,43 +471,84 @@ fun MapScreen(
                             }
                         } else {
                             // A short screen has no room for a column of buttons above the cards.
-                            Row(Modifier.align(Alignment.BottomEnd).padding(end = clear).overflowUp(), horizontalArrangement = Arrangement.spacedBy(buttonGap)) {
-                                Appear(hasRecenter, recenter)
-                                Appear(hasVoice, voice)
-                                compass()
-                            }
+                            Box(Modifier.align(Alignment.BottomEnd).padding(end = clear).overflowUp()) { sideRow() }
                         }
                     }
                 }
-                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    // The dials and the arrival are measured first, so a large text size or a short screen takes room
-                    // from the map and the cards above them, never from their own lines.
-                    if (stackTop) {
-                        Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopEnd) { cluster() }
-                            leftColumn(Modifier.fillMaxWidth())
-                            sideButtons(Modifier.weight(1f).fillMaxWidth())
-                        }
-                    } else {
-                        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            leftColumn(Modifier.weight(1f))
-                            Column(Modifier.fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.End) {
-                                cluster()
-                                sideButtons(Modifier.weight(1f))
+                val onClear = onClearDestination.takeIf { live.link == LinkState.CONNECTED }
+                val gauges = Modifier.onGloballyPositioned {
+                    gaugesTopPx = it.positionInRoot().y.roundToInt()
+                    gaugesRightPx = (it.positionInRoot().x + it.size.width).roundToInt()
+                }
+                if (wide) {
+                    MapCorners(
+                        clear = clear,
+                        topLeft = {
+                            BoxWithConstraints {
+                                if (offersBeside) {
+                                    val crowded = (stops.isNotEmpty() || notice != MapNotice.NONE) && maxWidth < TurnAndOffersWidth
+                                    Row(topCards, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        CompositionLocalProvider(LocalSmallOverlay provides (minimal || crowded), turnCard)
+                                        Column(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(8.dp)) { notices() }
+                                    }
+                                } else {
+                                    leftColumn(Modifier)
+                                }
+                            }
+                        },
+                        topRight = {
+                            BoxWithConstraints(contentAlignment = Alignment.TopEnd) {
+                                if (maxHeight < buttonSize * 2 + ShortGap) {
+                                    // Not even two rows of buttons: all of them share the one along the top.
+                                    Row(horizontalArrangement = Arrangement.spacedBy(ButtonGap)) {
+                                        Box(Modifier.offset(y = -bleed)) { sideRow() }
+                                        cluster()
+                                    }
+                                } else {
+                                    Column(
+                                        Modifier.fillMaxHeight(),
+                                        verticalArrangement = Arrangement.spacedBy(if (short) ShortGap else 12.dp),
+                                        horizontalAlignment = Alignment.End,
+                                    ) {
+                                        cluster()
+                                        sideButtons(Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        },
+                        readings = { HudScale { GaugeCluster(readings, layout, fresh, dials = gauges) } },
+                        cards = {
+                            HudCards(
+                                readings, layout, fresh, route, onClear, short,
+                                Modifier.onGloballyPositioned {
+                                    cardsTopPx = it.positionInRoot().y.roundToInt()
+                                    cardsLeftPx = it.positionInRoot().x.roundToInt()
+                                },
+                            )
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        // The dials and the arrival are measured first, so a large text size takes room from the map and
+                        // the cards above them, never from their own lines.
+                        if (stackTop) {
+                            Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopEnd) { cluster() }
+                                leftColumn(Modifier.fillMaxWidth())
+                                sideButtons(Modifier.weight(1f).fillMaxWidth())
+                            }
+                        } else {
+                            Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                leftColumn(Modifier.weight(1f))
+                                Column(Modifier.fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.End) {
+                                    cluster()
+                                    sideButtons(Modifier.weight(1f))
+                                }
                             }
                         }
+                        NarrowHud(readings, layout, fresh, route, onClear, short, Modifier.onGloballyPositioned { cardsTopPx = it.positionInRoot().y.roundToInt() }, gauges)
                     }
-                    DriveHud(
-                        readings,
-                        layout = layout,
-                        fresh = fresh,
-                        route = route,
-                        onClear = onClearDestination.takeIf { live.link == LinkState.CONNECTED },
-                        wide = wide,
-                        modifier = Modifier.padding(end = clear).onGloballyPositioned { hudTopPx = it.positionInRoot().y.roundToInt() },
-                        gauges = Modifier.onGloballyPositioned { gaugesRightPx = (it.positionInRoot().x + it.size.width).roundToInt() },
-                        cards = Modifier.onGloballyPositioned { cardsLeftPx = it.positionInRoot().x.roundToInt() },
-                    )
                 }
             }
             val shown = preview
@@ -540,12 +605,27 @@ private val WideWidth = 600.dp
 /** From this width the Navigate panel stands beside the map; below it, over it. */
 private val PanelBesideWidth = 840.dp
 
+/** With less height than this between the edges, a wide screen is a phone on its side. */
+private val ShortHeight = 360.dp
+
+/** A narrow screen is short with less height than what floats on it takes: this, and this much at the normal text size. */
+private val ShortNarrowHeight = 450.dp
+private val ShortNarrowText = 210.dp
+
+/** From this width a turn card in its usual size and the offers of a stop fit beside each other. */
+private val TurnAndOffersWidth = 508.dp
+
+/** What the popup over a pin takes, with the pin's gap and the status bar: its buttons and edges, and its lines of text. */
+private val PopupTopRoom = 146.dp
+private val PopupTextRoom = 66.dp
+
 /** Between everything that floats and the edge of the screen. */
 private val EdgeMargin = 12.dp
 private val MinimalEdgeMargin = 20.dp
 
-/** Between two buttons side by side. */
+/** Between two buttons side by side, and between two rows of them on a short screen. */
 private val ButtonGap = 8.dp
+private val ShortGap = 4.dp
 
 /** The colors of what floats over the map, and whether it is drawn [small]. */
 @Composable

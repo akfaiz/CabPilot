@@ -87,7 +87,6 @@ fun MapsScreen(
     Page {
         Column(Modifier.widthIn(max = 640.dp).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ScreenHeader(stringResource(R.string.maps_title), onBack) {
-                if (state.opened != null) ActionButton(stringResource(R.string.maps_close_map), onCloseMap, kind = ActionKind.QUIET)
                 if (onPairAgain == null) {
                     PageButton(stringResource(R.string.maps_refresh), onRefresh, enabled = state.downloading == null) { RefreshGlyph(it) }
                 } else {
@@ -137,6 +136,7 @@ fun MapsScreen(
                                 // The map already shown is returned to, not opened again.
                                 if (onBack != null && state.opened?.manifest?.sha256 == manifest.sha256) {
                                     ActionButton(stringResource(R.string.maps_back_to_map), onBack)
+                                    ActionButton(stringResource(R.string.maps_close_map), onCloseMap, kind = ActionKind.QUIET)
                                 } else {
                                     ActionButton(
                                         stringResource(if (state.opening == item) R.string.maps_opening else R.string.maps_open),

@@ -69,6 +69,8 @@ Layouts to cover (the app switches at 600 dp of width):
 |---|---|
 | Wide (tablet, landscape) | `adb shell wm size 1920x1080` (the usual AVD is this already) |
 | Narrow (phone, portrait) | `adb shell wm size 1080x1920; adb shell wm density 420` |
+| Phone on its side | `adb shell wm size 1920x887; adb shell wm density 361` |
+| Small phone | `adb shell wm size 1080x1920; adb shell wm density 480` |
 | Large text | `adb shell settings put system font_scale 2.0` (restore `1.0`) |
 | Dark | `adb shell cmd uimode night yes` (restore `no`) |
 
@@ -128,7 +130,8 @@ Checklist, for what the change touches (say which you did not check):
    and a maneuver, the arrival card shows the time, distance and the destination, the voice and clear buttons work.
    Roundabouts show their exit number.
 5. **Warnings**: with `--low-fuel` the app offers a fuel stop on the map; with `--break-soon` a rest stop.
-6. **Layouts**: wide and narrow; large text (2.0: nothing cut, dials and arrival whole, buttons clear of them); dark theme.
+6. **Layouts**: wide and narrow; a phone on its side and a small one with a route, `--low-fuel` and `--break-soon` at once
+   (turn card whole, no button over another, popup clear of the readings); large text (2.0: nothing cut, dials and arrival whole, buttons clear of them); dark theme.
 7. **Link loss**: stop the server (see below) and look at the status chip ("Connecting..."), the "waiting for your
    truck's position" banner and the dimmed figures; start it again and see it recover.
 8. **Crashes**: `adb logcat -d -s AndroidRuntime:E | tail` after the run; a crash is a failure.

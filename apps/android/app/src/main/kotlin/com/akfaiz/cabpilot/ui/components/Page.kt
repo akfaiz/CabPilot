@@ -31,6 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.ui.UiText
@@ -73,7 +74,7 @@ fun Problem(text: UiText?) {
 fun ScreenHeader(title: String, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit = {}) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (onBack != null) PageButton(stringResource(R.string.action_back), onBack) { BackGlyph(it) }
-        Text(title, style = CabType.screen, modifier = Modifier.weight(1f).padding(start = if (onBack == null) 0.dp else 6.dp).semantics { heading() })
+        Text(title, style = CabType.screen, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = if (onBack == null) 0.dp else 6.dp).semantics { heading() })
         actions()
     }
 }
