@@ -16,11 +16,13 @@ import com.akfaiz.cabpilot.core.domain.Navigation
 import com.akfaiz.cabpilot.core.domain.ProtocolJson
 import com.akfaiz.cabpilot.core.domain.RouteProgress
 import com.akfaiz.cabpilot.core.domain.RouteStatus
+import com.akfaiz.cabpilot.core.domain.RouteStretch
 import com.akfaiz.cabpilot.core.domain.RouteUpdate
 import com.akfaiz.cabpilot.core.domain.SetDestination
 import com.akfaiz.cabpilot.core.domain.SetNearestStop
 import com.akfaiz.cabpilot.core.domain.StopKind
 import com.akfaiz.cabpilot.core.domain.StreamEvent
+import com.akfaiz.cabpilot.core.domain.StretchKind
 import com.akfaiz.cabpilot.core.domain.TelemetrySnapshot
 import com.akfaiz.cabpilot.core.domain.Vehicle
 import com.akfaiz.cabpilot.core.domain.decodeStreamEvent
@@ -28,6 +30,7 @@ import com.akfaiz.cabpilot.core.presentation.Display
 import com.akfaiz.cabpilot.core.presentation.DistanceText
 import com.akfaiz.cabpilot.core.presentation.DurationText
 import com.akfaiz.cabpilot.core.presentation.GameFigures
+import com.akfaiz.cabpilot.core.presentation.RoadFigures
 import com.akfaiz.cabpilot.core.presentation.destinationAt
 import com.akfaiz.cabpilot.core.presentation.distance
 import com.akfaiz.cabpilot.core.presentation.duration
@@ -73,6 +76,22 @@ class RouteOnMapTest {
         assertNotNull(manifest.routeOnMap(told.copy(job = JobPlaces(cargoLoaded = true)), route(), fresh = true)?.game)
         val chosen = route().copy(destination = Destination(200.0, 50.0, DestinationSource.USER))
         assertNull(manifest.routeOnMap(told, chosen, fresh = true)?.game, "the game does not lead to a chosen point")
+    }
+
+    @Test
+    fun the_way_by_road_is_the_game_figures_less_the_ferries_ahead() {
+        val ferry = route().copy(stretches = listOf(RouteStretch(StretchKind.LINE, 0, 1)))
+        fun road(route: RouteUpdate, meters: Float?, seconds: Float?): RoadFigures? {
+            val told = snapshot(progress = progress.copy(crossingDistanceM = meters, crossingTimeS = seconds))
+                .copy(navigation = Navigation(remainingDistanceM = 1_054_000f, remainingTimeS = 209_400f))
+            return assertNotNull(manifest.routeOnMap(told, route, fresh = true)?.game).road
+        }
+        val all = RoadFigures(1_054_000f, 209_400f)
+        assertEquals(RoadFigures(4_000f, 600f), road(ferry, 1_050_000f, 208_800f))
+        assertEquals(all, road(ferry, 0f, 0f), "the ferry is behind")
+        assertEquals(all, road(route(), null, null), "an older PC, and no ferry on the way")
+        assertNull(road(ferry, null, null), "a ferry nobody knows the length of")
+        assertNull(road(ferry, 1_060_000f, 208_800f), "the game goes another way")
     }
 
     @Test

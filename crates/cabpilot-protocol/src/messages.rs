@@ -121,6 +121,11 @@ pub struct GameStatusReport {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Vehicle {
+    /// The truck is one of the game's electric ones: the `fuel` figures are then
+    /// of its battery, in kWh where they say liters. `None` when the game does
+    /// not name the truck.
+    #[serde(default)]
+    pub electric: Option<bool>,
     pub speed_mps: Option<f32>,
     pub engine_rpm: Option<f32>,
     /// Negative is reverse, 0 is neutral.
@@ -254,6 +259,14 @@ pub struct RouteProgress {
     pub remaining_time_s: f32,
     /// How far the vehicle is from the route line; large when it has left it.
     pub off_route_m: f32,
+    /// The ferry and train lines still ahead, together, in meters as the game's
+    /// GPS counts them (as in [`Navigation`], not in meters on the map): 0 when
+    /// there is none, `None` when the route data does not say.
+    #[serde(default)]
+    pub crossing_distance_m: Option<f32>,
+    /// How long they take, on the game's clock; as `crossing_distance_m`.
+    #[serde(default)]
+    pub crossing_time_s: Option<f32>,
     /// The vehicle is at the destination.
     pub arrived: bool,
 }
@@ -746,6 +759,8 @@ mod tests {
             remaining_distance_m: 1200.0,
             remaining_time_s: 90.0,
             off_route_m: 1.5,
+            crossing_distance_m: Some(0.0),
+            crossing_time_s: Some(0.0),
             arrived: false,
         });
         let json = serde_json::to_value(&with).unwrap();

@@ -6,6 +6,7 @@ import com.akfaiz.cabpilot.core.domain.GamePoint
 import com.akfaiz.cabpilot.core.domain.LonLat
 import com.akfaiz.cabpilot.core.domain.RouteProgress
 import com.akfaiz.cabpilot.core.domain.RouteUpdate
+import com.akfaiz.cabpilot.core.domain.StretchKind
 import com.akfaiz.cabpilot.core.domain.TelemetrySnapshot
 import com.akfaiz.cabpilot.core.domain.VectorManifest
 
@@ -29,7 +30,15 @@ fun Display.duration(seconds: Float): DurationText {
 }
 
 /** What the game's own GPS says is left: meters of its road, and seconds on the game's clock. */
-data class GameFigures(val distanceM: Float, val timeS: Float)
+data class GameFigures(
+    val distanceM: Float,
+    val timeS: Float,
+    /** The part of both that is to be driven, without the ferries and trains; null while that is not known. */
+    val road: RoadFigures? = RoadFigures(distanceM, timeS),
+)
+
+/** The driving left: what uses up the fuel and the driver, who rests aboard a ferry or a train. */
+data class RoadFigures(val distanceM: Float, val timeS: Float)
 
 /** The route as the map draws it: synthetic longitude and latitude, and what the card says. */
 class RouteOnMap(
@@ -93,9 +102,22 @@ fun VectorManifest.routeOnMap(snapshot: TelemetrySnapshot?, route: RouteUpdate?,
     val game = snapshot?.navigation?.takeIf { toJob }?.let {
         val distance = it.remainingDistanceM
         val time = it.remainingTimeS
-        if (distance != null && time != null && distance > 0f && time > 0f) GameFigures(distance, time) else null
+        if (distance != null && time != null && distance > 0f && time > 0f) GameFigures(distance, time, roadOf(distance, time, route, progress)) else null
     }
     return RouteOnMap(points, destination, route.destination?.label, route.destination?.source, progress, route.lengthM, route.timeS, game)
+}
+
+/**
+ * The game's figures less the ferries and trains on the PC's route. Not known when the PC does not say what those take
+ * and its route has one, or when they are more than all that is left: the game then goes another way.
+ */
+private fun roadOf(distanceM: Float, timeS: Float, route: RouteUpdate, progress: RouteProgress?): RoadFigures? {
+    val crossingM = progress?.crossingDistanceM
+    val crossingS = progress?.crossingTimeS
+    if (crossingM == null || crossingS == null) {
+        return RoadFigures(distanceM, timeS).takeUnless { route.stretches.orEmpty().any { it.kind == StretchKind.LINE } }
+    }
+    return RoadFigures(distanceM - crossingM, timeS - crossingS).takeIf { it.distanceM >= 0f && it.timeS >= 0f }
 }
 
 /** A long press at [lon], [lat] asks for a route there: only on a map the game runs, inside the package. */

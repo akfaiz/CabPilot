@@ -1,6 +1,7 @@
 //! Following a route: where along it a vehicle is, how far is left, and
 //! whether it left the route.
 
+use crate::graph::{Crossing, EdgeKind};
 use crate::router::Route;
 
 /// How many segments ahead of the last fix are searched first.
@@ -25,6 +26,9 @@ pub struct Fix {
     pub remaining_m: f32,
     /// Estimated time left: the route's time scaled by the distance left.
     pub remaining_s: f32,
+    /// The ferry and train lines still ahead, by the game's figures, all
+    /// together: zeros when there is none, `None` when one's are not known.
+    pub crossing: Option<Crossing>,
     pub arrived: bool,
 }
 
@@ -36,6 +40,9 @@ pub struct Guide {
     cumulative: Vec<f32>,
     length_m: f32,
     time_s: f32,
+    /// The ferry and train lines: meters along the route to the middle of each,
+    /// and the game's figures of it.
+    lines: Vec<(f32, Option<Crossing>)>,
     cursor: usize,
 }
 
@@ -67,6 +74,12 @@ impl Guide {
             length_m: at,
             time_s: route.time_s,
             cumulative,
+            lines: route
+                .stretches
+                .iter()
+                .filter(|s| s.kind == EdgeKind::Line)
+                .map(|s| ((s.from_m + s.to_m) / 2.0, s.crossing))
+                .collect(),
             cursor: 0,
         }
     }
@@ -109,6 +122,7 @@ impl Guide {
                 off_route_m: 0.0,
                 remaining_m: 0.0,
                 remaining_s: 0.0,
+                crossing: Some(Crossing::default()),
                 arrived: true,
             };
         }
@@ -143,6 +157,17 @@ impl Guide {
             off_route_m,
             remaining_m,
             remaining_s,
+            // The game puts the truck from one end to the other: past the middle it is over.
+            crossing: self
+                .lines
+                .iter()
+                .filter(|(middle_m, _)| *middle_m > travelled)
+                .try_fold(Crossing::default(), |sum, (_, line)| {
+                    line.map(|line| Crossing {
+                        distance_m: sum.distance_m + line.distance_m,
+                        time_s: sum.time_s + line.time_s,
+                    })
+                }),
             arrived: remaining_m <= ARRIVED_M && off_route_m <= LOST_M,
         }
     }

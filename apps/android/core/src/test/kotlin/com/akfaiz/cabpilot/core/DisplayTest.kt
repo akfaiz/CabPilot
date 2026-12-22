@@ -8,6 +8,7 @@ import kotlin.test.assertTrue
 import com.akfaiz.cabpilot.core.domain.StopKind
 import com.akfaiz.cabpilot.core.presentation.Display
 import com.akfaiz.cabpilot.core.presentation.GameFigures
+import com.akfaiz.cabpilot.core.presentation.RoadFigures
 import com.akfaiz.cabpilot.core.presentation.TripWarning
 
 class DisplayTest {
@@ -20,6 +21,22 @@ class DisplayTest {
         assertEquals(emptyList(), Display.tripWarnings(game, null, 1, null, null), "what the game does not say is not guessed")
         assertEquals(emptyList(), Display.tripWarnings(game, 1_000, null, null, 0f))
         assertEquals(emptyList(), Display.tripWarnings(null, 1_000, 1, 0, 1f), "no figures, no warnings")
+    }
+
+    @Test
+    fun a_ferry_counts_for_the_deadline_but_not_for_sleep_or_fuel() {
+        // 1,050 km and 58 h aboard, 4 km and 11 minutes on the road.
+        val game = GameFigures(1_054_419f, 209_486f, RoadFigures(4_419f, 686f))
+        assertEquals(emptyList(), Display.tripWarnings(game, 325_530, 332_009, 655, 448f))
+        assertEquals(listOf(TripWarning.DEADLINE), Display.tripWarnings(game, 325_530, 329_000, 655, 448f))
+        assertEquals(listOf(TripWarning.SLEEP, TripWarning.FUEL), Display.tripWarnings(game, null, null, 11, 4f))
+        assertEquals(643, Display.restSpareMinutes(game, 655))
+        assertEquals(443, Display.fuelSpareKm(game, 448f))
+
+        val unknown = game.copy(road = null)
+        assertEquals(listOf(TripWarning.DEADLINE), Display.tripWarnings(unknown, 325_530, 329_000, 1, 1f), "not guessed")
+        assertNull(Display.restSpareMinutes(unknown, 655))
+        assertNull(Display.fuelSpareKm(unknown, 448f))
     }
 
     private fun bearing(headingRad: Double) = Display.compassBearingDegrees(headingRad)

@@ -259,6 +259,11 @@ async fn a_chosen_point_gets_a_route_with_progress_and_ends_when_reached() {
         "{progress:?}"
     );
     assert!(progress.off_route_m < 3.0 && !progress.arrived);
+    assert_eq!(
+        (progress.crossing_distance_m, progress.crossing_time_s),
+        (Some(0.0), Some(0.0)),
+        "no ferry ahead is told as none, not as unknown"
+    );
 
     // Reaching it clears a chosen point: the route goes away.
     let idle = route_message(&mut socket, &input, || driving(2399.0, Some(MAP), None)).await;

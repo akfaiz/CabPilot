@@ -56,34 +56,38 @@ object Display {
 
     /**
      * What stands between the truck and the job's destination, by the game's own figures to it ([game]). Silent
-     * wherever the game does not say, and about everything while there are no figures.
+     * wherever the game does not say, and about everything while there are no figures. A ferry or train counts for the
+     * deadline only: it takes no fuel, and the driver rests aboard.
      */
     fun tripWarnings(game: GameFigures?, gameTimeMinutes: Long?, deliveryTimeMinutes: Long?, sleepMinutes: Int?, fuelRangeKm: Float?): List<TripWarning> {
         if (game == null) return emptyList()
         val minutes = game.timeS / 60.0
+        val road = game.road
         return listOfNotNull(
             TripWarning.DEADLINE.takeIf { gameTimeMinutes != null && deliveryTimeMinutes != null && gameTimeMinutes + minutes > deliveryTimeMinutes },
-            TripWarning.SLEEP.takeIf { sleepMinutes != null && minutes > sleepMinutes },
-            TripWarning.FUEL.takeIf { fuelRangeKm != null && fuelRangeKm > 0f && game.distanceM / 1000f > fuelRangeKm },
+            TripWarning.SLEEP.takeIf { sleepMinutes != null && road != null && road.timeS / 60.0 > sleepMinutes },
+            TripWarning.FUEL.takeIf { fuelRangeKm != null && fuelRangeKm > 0f && road != null && road.distanceM / 1000f > fuelRangeKm },
         )
     }
 
     /**
-     * How long before a rest is due the truck reaches the job's destination, by the game's own figures to it;
-     * below zero when it is due on the way. Null while either is not known.
+     * How long before a rest is due the truck reaches the job's destination, by the game's own figures to it without
+     * ferries and trains; below zero when it is due on the way. Null while either is not known.
      */
     fun restSpareMinutes(game: GameFigures?, minutes: Int?): Int? {
-        if (game == null || minutes == null) return null
-        return floor(minutes - game.timeS / 60.0).toInt()
+        val road = game?.road
+        if (road == null || minutes == null) return null
+        return floor(minutes - road.timeS / 60.0).toInt()
     }
 
     /**
-     * How far past the job's destination the fuel still goes, by the game's own figures; below zero when it runs out on
-     * the way, as the trip warning says. Null while either is not known.
+     * How far past the job's destination the fuel still goes, by the game's own figures without ferries and trains;
+     * below zero when it runs out on the way, as the trip warning says. Null while either is not known.
      */
     fun fuelSpareKm(game: GameFigures?, rangeKm: Float?): Int? {
-        if (game == null || rangeKm == null || !rangeKm.isFinite() || rangeKm <= 0f) return null
-        return floor(rangeKm - game.distanceM / 1000f).toInt()
+        val road = game?.road
+        if (road == null || rangeKm == null || !rangeKm.isFinite() || rangeKm <= 0f) return null
+        return floor(rangeKm - road.distanceM / 1000f).toInt()
     }
 
     /**

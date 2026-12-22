@@ -23,6 +23,7 @@ use cabpilot_protocol::messages::{
 use telemetry_ipc::channels::{Bool, Float, Int, trailer};
 use telemetry_ipc::details::{
     EventKind, EventNumber, EventText, JobKind, JobNumber, JobText, TelemetryDetails, TruckNumber,
+    TruckText,
 };
 use telemetry_ipc::frame::{flag, game_kind, game_state, job, valid};
 use telemetry_ipc::region::RegionBacking;
@@ -130,6 +131,8 @@ pub fn snapshot_from_frame(
         source_map_id: None,
         profile: None,
         vehicle: Vehicle {
+            // From the truck's configuration, as the tanks' terms below: the source adds it.
+            electric: None,
             speed_mps: channel(frame, valid::SPEED, frame.speed_mps),
             engine_rpm: channel(frame, valid::ENGINE_RPM, frame.engine_rpm),
             gear: frame.has(valid::ENGINE_GEAR).then_some(frame.engine_gear),
@@ -324,9 +327,19 @@ impl JobTerms {
     }
 }
 
+/// The game's trucks whose engine is electric (`type: electric` in its definition),
+/// by the id the game gives a truck. The SDK does not say what a truck runs on, and
+/// a truck of a mod is not known here.
+const ELECTRIC_TRUCKS: [&str; 3] = [
+    "vehicle.daf.xf_electric",
+    "vehicle.renault.etech_t",
+    "vehicle.scania.s_2024e",
+];
+
 /// What the truck's configuration says of its tanks, which no frame carries.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct TankTerms {
+    electric: Option<bool>,
     fuel_warning_factor: Option<f32>,
     adblue_capacity_liters: Option<f32>,
 }
@@ -341,6 +354,10 @@ impl TankTerms {
                 .filter(|value| value.is_finite() && *value > 0.0)
         };
         Self {
+            electric: details
+                .truck
+                .text(TruckText::Id as usize)
+                .map(|id| ELECTRIC_TRUCKS.contains(&id)),
             fuel_warning_factor: number(TruckNumber::FuelWarningFactor)
                 .filter(|factor| *factor < 1.0),
             adblue_capacity_liters: number(TruckNumber::AdblueCapacityLiters),
@@ -350,6 +367,7 @@ impl TankTerms {
     fn add_to(&self, snapshot: &mut TelemetrySnapshot) {
         // With no game there is no truck to say it of.
         if snapshot.game_status != GameStatus::Disconnected {
+            snapshot.vehicle.electric = self.electric;
             snapshot.vehicle.fuel_warning_factor = self.fuel_warning_factor;
             snapshot.vehicle.adblue_capacity_liters = self.adblue_capacity_liters;
         }
@@ -832,6 +850,22 @@ mod tests {
         truck.set_number(TruckNumber::FuelWarningFactor as usize, 1.0);
         truck.set_number(TruckNumber::AdblueCapacityLiters as usize, 0.0);
         assert_eq!(TankTerms::from_details(&details), TankTerms::default());
+    }
+
+    #[test]
+    fn an_electric_truck_is_known_by_its_id() {
+        let electric = |id: Option<&str>| {
+            let mut details = TelemetryDetails::default();
+            if let Some(id) = id {
+                details.truck.set_text(TruckText::Id as usize, id);
+            }
+            let mut snapshot = snapshot_from_frame(&driving_frame(), "s", 1, 0, Link::Fresh);
+            TankTerms::from_details(&details).add_to(&mut snapshot);
+            snapshot.vehicle.electric
+        };
+        assert_eq!(electric(Some("vehicle.scania.s_2024e")), Some(true));
+        assert_eq!(electric(Some("vehicle.scania.s_2016")), Some(false));
+        assert_eq!(electric(None), None, "the game does not name the truck");
     }
 
     #[test]

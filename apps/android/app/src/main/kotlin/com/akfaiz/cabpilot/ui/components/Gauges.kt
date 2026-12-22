@@ -73,6 +73,8 @@ data class Readings(
     val fuelRangeKm: Int?,
     /** The game's low fuel warning is lit. */
     val lowFuel: Boolean,
+    /** The truck is electric: the fuel is its battery, and its liters are kWh. */
+    val electric: Boolean,
     /** In-game minutes until the driver has to sleep. */
     val sleepMinutes: Int?,
     /** In-game minutes until the next mandatory break. */
@@ -253,7 +255,7 @@ internal fun rpmWords(readings: Readings): String = readings.rpm?.let { "%,d".fo
 
 @Composable
 internal fun fuelWords(readings: Readings): String =
-    readings.fuelPercent?.let { stringResource(R.string.fuel_percent, it) } ?: readings.fuelLiters?.let { stringResource(R.string.fuel_liters, it) } ?: "–"
+    readings.fuelPercent?.let { stringResource(R.string.fuel_percent, it) } ?: readings.fuelLiters?.let { stringResource(if (readings.electric) R.string.battery_kwh else R.string.fuel_liters, it) } ?: "–"
 
 @Composable
 internal fun speedDescription(readings: Readings): String =
@@ -267,7 +269,8 @@ internal fun engineDescription(readings: Readings): String =
 @Composable
 internal fun fuelDescription(readings: Readings): String {
     val range = readings.fuelRangeKm?.let { stringResource(R.string.nav_distance_km, "%,d".format(it)) }
-    return if (range == null) stringResource(R.string.map_fuel_description, fuelWords(readings)) else stringResource(R.string.map_fuel_range_description, fuelWords(readings), range)
+    return if (range == null) stringResource(if (readings.electric) R.string.map_battery_description else R.string.map_fuel_description, fuelWords(readings))
+    else stringResource(if (readings.electric) R.string.map_battery_range_description else R.string.map_fuel_range_description, fuelWords(readings), range)
 }
 
 /** Puts words on a dial with their middle at [x] and [y], shares of the dial's size. */
@@ -325,7 +328,7 @@ private fun FuelDial(readings: Readings, size: Dp, visibility: State<Float>, onC
             }
         }
         // Under the hub, where the needle never goes.
-        At(0.665f, size) { FuelGlyph(ink, size * 0.17f) }
+        At(0.665f, size) { EnergyGlyph(readings.electric, ink, size * 0.17f) }
         if (percent != null) Needle(FuelScale, percent.toFloat(), if (readings.lowFuel) StatusColors.problem else Cab.colors.accent)
         At(0.835f, size) { Text(fuelWords(readings), style = dialText(size * 0.165f, FontWeight.Bold), color = ink, maxLines = 1, softWrap = false) }
     }

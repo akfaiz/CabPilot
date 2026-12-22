@@ -102,6 +102,11 @@ data class GameStatusReport(val status: GameStatus, val game: GameKind, val sess
 
 @Serializable
 data class Vehicle(
+    /**
+     * One of the game's electric trucks: the fuel figures are then of its battery, in kWh where they say liters.
+     * Absent from an older PC, and while the game does not name the truck.
+     */
+    val electric: Boolean? = null,
     val speedMps: Float? = null,
     val engineRpm: Float? = null,
     /** Negative is reverse, 0 is neutral. */
@@ -217,6 +222,13 @@ data class RouteProgress(
     /** How far from the route line; large when the truck has left it. */
     val offRouteM: Float,
     val arrived: Boolean,
+    /**
+     * The ferry and train lines still ahead, together, in meters as the game's GPS counts them: 0 when there is none,
+     * null when the PC does not know (an older one, or a map built before they were kept).
+     */
+    val crossingDistanceM: Float? = null,
+    /** How long they take, on the game's clock. */
+    val crossingTimeS: Float? = null,
 )
 
 @Serializable(with = DestinationSourceSerializer::class)

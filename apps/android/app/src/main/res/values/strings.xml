@@ -88,6 +88,13 @@
     <string name="fuel_detail_short">Runs out %1$s before you get there</string>
     <string name="fuel_detail_consumption">Average use</string>
     <string name="fuel_detail_per_100km">%1$s L/100 km</string>
+    <!-- An electric truck, in place of the fuel -->
+    <string name="unit_battery_low">Low battery</string>
+    <string name="battery_kwh">%1$d kWh</string>
+    <string name="battery_detail_title">Battery</string>
+    <string name="battery_detail_charge">Charge</string>
+    <string name="battery_detail_of">%1$d / %2$d kWh</string>
+    <string name="battery_detail_per_km">%1$s kWh/km</string>
     <string name="adblue_detail_title">AdBlue</string>
     <string name="adblue_detail_low">Low AdBlue</string>
     <string name="rest_detail_break">Mandatory break</string>
@@ -166,6 +173,7 @@
     <string name="nav_warn_deadline">You will miss the delivery deadline</string>
     <string name="nav_warn_sleep">You need to sleep before you arrive</string>
     <string name="nav_warn_fuel">Not enough fuel to get there</string>
+    <string name="nav_warn_battery">Not enough charge to get there</string>
     <string name="nav_summary">%1$s · %2$s</string>
     <string name="nav_summary_description">%1$s: %2$s, %3$s left</string>
     <string name="nav_planned">Planned route</string>
@@ -245,6 +253,8 @@
     <string name="map_gear_description">Gear %1$s</string>
     <string name="map_fuel_description">Fuel %1$s</string>
     <string name="map_fuel_range_description">Fuel %1$s, enough for %2$s</string>
+    <string name="map_battery_description">Battery %1$s</string>
+    <string name="map_battery_range_description">Battery %1$s, enough for %2$s</string>
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>

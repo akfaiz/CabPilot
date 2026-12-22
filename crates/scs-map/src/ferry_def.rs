@@ -7,6 +7,8 @@
 //! }
 //!
 //! ferry_connection : conn.ancona.trieste {   # def/ferry/connection/*.sii
+//!     time: 1980                                   # game minutes
+//!     distance: 850                                # km
 //!     connection_positions[0]: (2818304, 0, 9998336)   # 1/256 m
 //!     connection_directions[0]: (-0.24, 0, -0.97)
 //! }
@@ -35,6 +37,10 @@ pub struct FerryConnection {
     /// Points between the ports, in world meters `[x east, z south]`, each with
     /// the direction the line passes it in (a vector, not normalized).
     pub via: Vec<([f64; 2], [f64; 2])>,
+    /// How long the crossing takes on the game's clock, in minutes.
+    pub time_min: Option<f32>,
+    /// How far the game says the crossing is, in kilometers of its roads.
+    pub distance_km: Option<f32>,
 }
 
 /// Reads the `ferry_data` block of a definition file: the port's token and name.
@@ -67,10 +73,17 @@ fn triple(value: &str) -> Option<[f64; 3]> {
     parts.next().is_none().then_some(out)
 }
 
+/// A figure of a crossing; one that cannot be is as good as none.
+fn figure(value: &str) -> Option<f32> {
+    let figure = value.trim().parse::<f32>().ok()?;
+    (figure.is_finite() && figure >= 0.0).then_some(figure)
+}
+
 /// Reads the `ferry_connection` block of a definition file. A connection whose
 /// points or directions do not pair up, or that has no readable names, gives `None`.
 pub fn parse_ferry_connection(text: &str) -> Option<FerryConnection> {
     let mut ports = None;
+    let (mut time_min, mut distance_km) = (None, None);
     let mut positions: Vec<(usize, [f64; 3])> = Vec::new();
     let mut directions: Vec<(usize, [f64; 3])> = Vec::new();
     for raw in text.lines() {
@@ -86,6 +99,11 @@ pub fn parse_ferry_connection(text: &str) -> Option<FerryConnection> {
             continue;
         };
         let key = key.trim();
+        match key {
+            "time" => time_min = figure(value),
+            "distance" => distance_km = figure(value),
+            _ => {}
+        }
         for (prefix, list) in [
             ("connection_positions[", &mut positions),
             ("connection_directions[", &mut directions),
@@ -112,7 +130,13 @@ pub fn parse_ferry_connection(text: &str) -> Option<FerryConnection> {
         .zip(&directions)
         .map(|((_, p), (_, d))| ([p[0] / 256.0, p[2] / 256.0], [d[0], d[2]]))
         .collect();
-    Some(FerryConnection { from, to, via })
+    Some(FerryConnection {
+        from,
+        to,
+        via,
+        time_min,
+        distance_km,
+    })
 }
 
 #[cfg(test)]
@@ -130,7 +154,7 @@ mod tests {
 
     #[test]
     fn a_connection_gives_its_ports_and_its_points_in_meters() {
-        let text = "SiiNunit\n{\nferry_connection : conn.ancona.trieste {\n price: 335\n\
+        let text = "SiiNunit\n{\nferry_connection : conn.ancona.trieste {\n price: 335\n time: 1980\n distance: 850\n\
             connection_positions[0]: (2818304, 0, 9998336)\n\
             connection_positions[1]: (2348544, 0, 8771584)\n\
             connection_directions[0]: (-0.24, 0 , -0.97)\n\
@@ -138,6 +162,7 @@ mod tests {
         let c = parse_ferry_connection(text).unwrap();
         assert_eq!(c.from, string_to_token("ancona").unwrap());
         assert_eq!(c.to, string_to_token("trieste").unwrap());
+        assert_eq!((c.time_min, c.distance_km), (Some(1980.0), Some(850.0)));
         assert_eq!(c.via.len(), 2);
         assert_eq!(c.via[0].0, [11009.0, 39056.0]);
         assert_eq!(c.via[0].1, [-0.24, -0.97]);
@@ -146,7 +171,12 @@ mod tests {
     #[test]
     fn a_connection_with_no_points_is_a_straight_line_and_a_mismatch_is_dropped() {
         let plain = "ferry_connection : conn.calais.dover {\n price: 384\n}\n";
-        assert!(parse_ferry_connection(plain).unwrap().via.is_empty());
+        let c = parse_ferry_connection(plain).unwrap();
+        assert!(c.via.is_empty());
+        assert_eq!((c.time_min, c.distance_km), (None, None));
+        let odd = "ferry_connection : conn.calais.dover {\n time: -5\n distance: far\n}\n";
+        let c = parse_ferry_connection(odd).unwrap();
+        assert_eq!((c.time_min, c.distance_km), (None, None));
         let odd = "ferry_connection : conn.a.b {\n connection_positions[0]: (1, 0, 2)\n}\n";
         assert!(parse_ferry_connection(odd).is_none());
     }

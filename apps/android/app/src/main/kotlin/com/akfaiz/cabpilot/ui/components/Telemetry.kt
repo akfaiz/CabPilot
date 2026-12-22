@@ -174,9 +174,9 @@ internal fun FigurePill(figure: String?, words: String?, description: String, al
 @Composable
 fun LowFuelPill(readings: Readings, fresh: Boolean, onOpen: () -> Unit, brief: Boolean = false) {
     if (!readings.showsLowFuel) return
-    val words = stringResource(R.string.unit_fuel_low)
+    val words = stringResource(if (readings.electric) R.string.unit_battery_low else R.string.unit_fuel_low)
     val range = readings.fuelRangeKm?.let { stringResource(R.string.nav_distance_km, "%,d".format(it)) }
-    FigurePill(range, words.takeUnless { brief && range != null }, listOfNotNull(words, range).joinToString(), alert = true, fresh = fresh, onClick = onOpen) { ink, size -> FuelGlyph(ink, size) }
+    FigurePill(range, words.takeUnless { brief && range != null }, listOfNotNull(words, range).joinToString(), alert = true, fresh = fresh, onClick = onOpen) { ink, size -> EnergyGlyph(readings.electric, ink, size) }
 }
 
 /** Which time left a card is about. */

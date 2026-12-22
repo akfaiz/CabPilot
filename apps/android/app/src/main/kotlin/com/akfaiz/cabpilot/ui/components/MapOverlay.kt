@@ -282,6 +282,10 @@ fun SearchGlyph(color: Color, size: Dp = IconSize) = MapIcon(R.drawable.ic_searc
 @Composable
 fun FuelGlyph(color: Color, size: Dp = IconSize) = MapIcon(R.drawable.ic_local_gas_station, color, size)
 
+/** What the truck runs on: a bolt for an electric one, else a fuel pump. */
+@Composable
+fun EnergyGlyph(electric: Boolean, color: Color, size: Dp = IconSize) = if (electric) MapIcon(R.drawable.ic_bolt, color, size) else FuelGlyph(color, size)
+
 /** A bed: a place to park and sleep. */
 @Composable
 fun RestGlyph(color: Color, size: Dp = IconSize) = MapIcon(R.drawable.ic_hotel, color, size)

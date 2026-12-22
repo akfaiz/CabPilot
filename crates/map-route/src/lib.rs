@@ -21,8 +21,8 @@ mod search;
 
 pub use format::{FormatError, HEAD_BYTES, MAGIC, peek_source_map_id};
 pub use graph::{
-    Edge, EdgeKind, GraphBuilder, Place, RouteGraph, Stop, StopKind, polyline_length, simplify,
-    simplify_keeping,
+    Crossing, Edge, EdgeKind, GraphBuilder, Place, RouteGraph, Stop, StopKind, polyline_length,
+    simplify, simplify_keeping,
 };
 pub use guide::{Fix, Guide};
 pub use router::{FASTEST_MPS, Fork, Route, Router, Side, Snap, SnapOptions, Stretch};

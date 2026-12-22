@@ -3,7 +3,7 @@
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap, HashSet};
 
-use crate::graph::{EdgeKind, RouteGraph};
+use crate::graph::{Crossing, EdgeKind, RouteGraph};
 
 /// Side of a cell of the index in meters.
 /// How many vertices a road must lead to for a vehicle on it to get anywhere.
@@ -81,6 +81,17 @@ pub struct Stretch {
     pub exit: u8,
     pub from_m: f32,
     pub to_m: f32,
+    /// For a ferry or train line, the game's figures of it; `None` when not known.
+    pub crossing: Option<Crossing>,
+}
+
+/// A stretch by the points of the line it is on.
+struct Mark {
+    kind: EdgeKind,
+    exit: u8,
+    first: usize,
+    last: usize,
+    crossing: Option<Crossing>,
 }
 
 /// A graph with a spatial index.
@@ -461,7 +472,7 @@ impl Router {
     /// The point range of each part of the route that is not plain road. The
     /// edges on the way into a roundabout of several items, round it and out
     /// of it are one part.
-    fn marks(&self, edges: &[u32], ranges: &[(usize, usize)]) -> Vec<(EdgeKind, u8, usize, usize)> {
+    fn marks(&self, edges: &[u32], ranges: &[(usize, usize)]) -> Vec<Mark> {
         let g = &self.graph;
         let ring = |k: usize| g.edge(edges[k]).kind == EdgeKind::Ring;
         // The turn that leads onto or off a ring, past any joint of no length.
@@ -498,12 +509,13 @@ impl Router {
                 0
             };
             marks.extend(self.plain_marks(edges, ranges, covered..lead_in));
-            marks.push((
-                EdgeKind::Roundabout,
+            marks.push(Mark {
+                kind: EdgeKind::Roundabout,
                 exit,
-                ranges[lead_in].0,
-                ranges[lead_out].1,
-            ));
+                first: ranges[lead_in].0,
+                last: ranges[lead_out].1,
+                crossing: None,
+            });
             covered = lead_out + 1;
             k = end + 1;
         }
@@ -518,17 +530,18 @@ impl Router {
         edges: &'a [u32],
         ranges: &'a [(usize, usize)],
         which: std::ops::Range<usize>,
-    ) -> impl Iterator<Item = (EdgeKind, u8, usize, usize)> + 'a {
+    ) -> impl Iterator<Item = Mark> + 'a {
         which
             .filter(|&k| k > 0 && k + 1 < edges.len())
             .filter_map(|k| {
                 let edge = self.graph.edge(edges[k]);
-                (edge.kind != EdgeKind::Road).then_some((
-                    edge.kind,
-                    edge.exit,
-                    ranges[k].0,
-                    ranges[k].1,
-                ))
+                (edge.kind != EdgeKind::Road).then_some(Mark {
+                    kind: edge.kind,
+                    exit: edge.exit,
+                    first: ranges[k].0,
+                    last: ranges[k].1,
+                    crossing: self.graph.crossing(edges[k]),
+                })
             })
     }
 
@@ -569,7 +582,7 @@ fn slice_between(shape: &[[f32; 2]], a: f32, b: f32) -> Vec<[f32; 2]> {
     out
 }
 
-fn finish(mut points: Vec<[f32; 2]>, time_s: f32, marks: &[(EdgeKind, u8, usize, usize)]) -> Route {
+fn finish(mut points: Vec<[f32; 2]>, time_s: f32, marks: &[Mark]) -> Route {
     // Meters along the route at each point, before the duplicates go: they
     // are less than a centimeter apart, so the distances stay the same.
     let mut along = Vec::with_capacity(points.len());
@@ -582,11 +595,12 @@ fn finish(mut points: Vec<[f32; 2]>, time_s: f32, marks: &[(EdgeKind, u8, usize,
     }
     let stretches = marks
         .iter()
-        .map(|&(kind, exit, first, last)| Stretch {
-            kind,
-            exit,
-            from_m: along[first],
-            to_m: along[last],
+        .map(|mark| Stretch {
+            kind: mark.kind,
+            exit: mark.exit,
+            from_m: along[mark.first],
+            to_m: along[mark.last],
+            crossing: mark.crossing,
         })
         .collect();
     points.dedup_by(|a, b| dist(*a, *b) < 0.01);

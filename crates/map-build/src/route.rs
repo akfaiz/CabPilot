@@ -15,8 +15,8 @@
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap, HashMap};
 
-use map_route::{EdgeKind, GraphBuilder, RouteGraph, StopKind};
-use scs_map::{Node, NodeLanes, Placement, PrefabDescriptor, road_curve};
+use map_route::{Crossing, EdgeKind, GraphBuilder, RouteGraph, StopKind};
+use scs_map::{FerryConnection, Node, NodeLanes, Placement, PrefabDescriptor, road_curve};
 use scs_world::{FacilityKind, Library, PlacedPrefab, Sectors, facilities, place, road_polyline};
 
 use map_tiles::{RoadClass, simplify};
@@ -153,6 +153,14 @@ fn nearest_nodes(at: [f64; 2], nodes: impl Iterator<Item = (u64, [f64; 2])>) -> 
         .filter(|&(_, d)| d <= nearest + SAME_DISTANCE_M)
         .map(|(uid, _)| uid)
         .collect()
+}
+
+/// The game's figures of a line, in meters and seconds; `None` unless it gives both.
+fn crossing_of(line: &FerryConnection) -> Option<Crossing> {
+    Some(Crossing {
+        distance_m: line.distance_km? * 1000.0,
+        time_s: line.time_min? * 60.0,
+    })
 }
 
 /// The line of a ferry or train between two terminals, the way the game draws it: a smooth
@@ -809,6 +817,15 @@ pub fn build(
         let mut shape = vec![a.position];
         shape.extend(curve.into_iter().map(point));
         shape.push(b.position);
+        // A line that is listed one way only is as long and as far the other way.
+        let crossing = own
+            .or_else(|| {
+                library
+                    .ferry_connections
+                    .iter()
+                    .find(|c| (c.from, c.to) == (to, from))
+            })
+            .and_then(crossing_of);
         let mut added = false;
         for &arrive in &a.arrivals {
             for &depart in &b.departures {
@@ -821,6 +838,9 @@ pub fn build(
                     FERRY_MPS,
                     1.0,
                 );
+                if let Some(crossing) = crossing {
+                    graph.set_crossing(arrive, depart, crossing);
+                }
             }
         }
         stats.ferry_lines += usize::from(added);

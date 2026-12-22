@@ -696,6 +696,8 @@ impl Navigator {
                     remaining_distance_m: fix.remaining_m,
                     remaining_time_s: fix.remaining_s,
                     off_route_m: fix.off_route_m,
+                    crossing_distance_m: fix.crossing.map(|c| c.distance_m),
+                    crossing_time_s: fix.crossing.map(|c| c.time_s),
                     arrived: fix.arrived,
                 });
                 if fix.arrived && want.source == DestinationSource::User {

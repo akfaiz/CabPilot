@@ -47,6 +47,7 @@
         "gameStatus": "driving",
         "game": "ets2",
         "vehicle": {
+          "electric": false,
           "speedMps": 22.5,
           "engineRpm": 1450.0,
           "gear": -1,
@@ -101,6 +102,7 @@
         "gameStatus": "disconnected",
         "game": "unknown",
         "vehicle": {
+          "electric": null,
           "speedMps": null,
           "engineRpm": null,
           "gear": null,
@@ -169,6 +171,7 @@
         "gameStatus": "driving",
         "game": "ets2",
         "vehicle": {
+          "electric": true,
           "speedMps": 22.5,
           "engineRpm": 1450.0,
           "gear": -1,
@@ -231,6 +234,7 @@
         "gameStatus": "driving",
         "game": "ets2",
         "vehicle": {
+          "electric": false,
           "speedMps": 22.5,
           "engineRpm": 1450.0,
           "gear": -1,
@@ -285,6 +289,8 @@
           "remainingDistanceM": 2500.5,
           "remainingTimeS": 150.25,
           "offRouteM": 1.5,
+          "crossingDistanceM": 1050000.0,
+          "crossingTimeS": 208800.0,
           "arrived": false
         }
       }
@@ -369,6 +375,7 @@
         "gameStatus": "driving",
         "game": "ets2",
         "vehicle": {
+          "electric": false,
           "speedMps": 22.5,
           "engineRpm": 1450.0,
           "gear": -1,
@@ -431,6 +438,8 @@
           "remainingDistanceM": 2500.5,
           "remainingTimeS": 150.25,
           "offRouteM": 1.5,
+          "crossingDistanceM": null,
+          "crossingTimeS": null,
           "arrived": false
         },
         "damage": {
@@ -471,6 +480,7 @@
         "gameStatus": "driving",
         "game": "ets2",
         "vehicle": {
+          "electric": false,
           "speedMps": 22.5,
           "engineRpm": 1450.0,
           "gear": -1,

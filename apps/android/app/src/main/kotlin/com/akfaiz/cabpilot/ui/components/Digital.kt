@@ -100,8 +100,8 @@ internal fun DigitalFuel(readings: Readings, size: Dp, visibility: State<Float>,
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceEvenly,
         ) {
-            FuelGlyph(ink, size * 0.31f)
-            // Litres are a longer word than a share.
+            EnergyGlyph(readings.electric, ink, size * 0.31f)
+            // Litres and kWh are a longer word than a share.
             Text(fuelWords(readings), style = dialText(size * (if (percent == null) 0.2f else 0.25f), FontWeight.Bold), color = ink, maxLines = 1, softWrap = false)
             if (percent != null) {
                 Canvas(Modifier.fillMaxWidth().height(size * 0.1f)) {

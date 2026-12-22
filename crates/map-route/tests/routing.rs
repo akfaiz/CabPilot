@@ -1,8 +1,8 @@
 //! Routing on small graphs built by hand, the file format and following a route.
 
 use map_route::{
-    EdgeKind, FormatError, GraphBuilder, Guide, HEAD_BYTES, MAGIC, Route, RouteGraph, Router, Side,
-    SnapOptions, StopKind, peek_source_map_id, simplify, simplify_keeping,
+    Crossing, EdgeKind, FormatError, GraphBuilder, Guide, HEAD_BYTES, MAGIC, Route, RouteGraph,
+    Router, Side, SnapOptions, StopKind, peek_source_map_id, simplify, simplify_keeping,
 };
 
 const SPEED: f32 = 10.0;
@@ -420,8 +420,8 @@ fn stops_round_trip_and_a_graph_from_before_them_has_none() {
     assert_eq!(RouteGraph::from_bytes(&bytes), Ok(graph.clone()));
 
     // Version 2 ends after the places: the count and two stops of 9 bytes go,
-    // and the count of names, of which there are none.
-    let mut old = bytes[..bytes.len() - 4 - 2 * 9 - 4].to_vec();
+    // and the counts of names and crossings, of which there are none.
+    let mut old = bytes[..bytes.len() - 4 - 2 * 9 - 8].to_vec();
     old[8] = 2;
     let read = RouteGraph::from_bytes(&old).unwrap();
     assert!(read.stops().is_empty());
@@ -429,7 +429,7 @@ fn stops_round_trip_and_a_graph_from_before_them_has_none() {
     assert_eq!(peek_source_map_id(&old).as_deref(), Some("map"));
 
     let mut unknown = bytes.clone();
-    unknown[bytes.len() - 4 - 9] = 7;
+    unknown[bytes.len() - 8 - 9] = 7;
     assert_eq!(
         RouteGraph::from_bytes(&unknown),
         Err(FormatError::Corrupt("a stop has an unknown kind"))
@@ -932,4 +932,82 @@ fn a_turning_a_rejoining_lane_and_a_roundabout_are_not_splits() {
         "lanes of one road"
     );
     assert_eq!(split(EdgeKind::Roundabout, &EXIT, true), []);
+}
+
+/// Road, a line of 500 m on the map, road, another line, road: one way, east.
+fn with_lines(figures: [Option<Crossing>; 2]) -> RouteGraph {
+    let mut b = GraphBuilder::new();
+    let xs = [0.0, 100.0, 600.0, 700.0, 1200.0, 1300.0];
+    let v: Vec<u32> = xs.iter().map(|&x| b.add_vertex([x, 0.0])).collect();
+    for i in 0..5 {
+        let line = i % 2 == 1;
+        let kind = if line { EdgeKind::Line } else { EdgeKind::Road };
+        let shape = vec![[xs[i], 0.0], [xs[i + 1], 0.0]];
+        assert!(b.add_edge_of(kind, 0, v[i], v[i + 1], shape, SPEED, 1.0));
+        if line && let Some(crossing) = figures[i / 2] {
+            b.set_crossing(v[i], v[i + 1], crossing);
+        }
+    }
+    b.finish("lines")
+}
+
+const LONG: Crossing = Crossing {
+    distance_m: 1_050_000.0,
+    time_s: 208_800.0,
+};
+const SHORT: Crossing = Crossing {
+    distance_m: 40_000.0,
+    time_s: 5_400.0,
+};
+
+#[test]
+fn the_lines_still_ahead_are_told_by_the_games_own_figures() {
+    let ahead = |figures, x: f32| {
+        let router = Router::new(with_lines(figures));
+        let to = router.snap_all([1290.0, 0.0], 30.0, 2.0);
+        let route = router.route(at(&router, [10.0, 0.0]), &to).expect("a way");
+        Guide::new(&route).locate([x, 0.0]).crossing
+    };
+    let both = [Some(LONG), Some(SHORT)];
+    let sum = Crossing {
+        distance_m: 1_090_000.0,
+        time_s: 214_200.0,
+    };
+    assert_eq!(ahead(both, 20.0), Some(sum));
+    assert_eq!(ahead(both, 100.0), Some(sum), "at the first terminal");
+    assert_eq!(ahead(both, 600.0), Some(SHORT), "over the first");
+    assert_eq!(ahead(both, 1250.0), Some(Crossing::default()), "over both");
+    // One that is not known leaves the sum unknown, until it is behind.
+    assert_eq!(ahead([None, Some(SHORT)], 20.0), None);
+    assert_eq!(ahead([None, Some(SHORT)], 650.0), Some(SHORT));
+}
+
+#[test]
+fn the_figures_of_a_line_survive_the_file_and_damaged_ones_are_refused() {
+    let graph = with_lines([Some(LONG), Some(SHORT)]);
+    let bytes = graph.to_bytes();
+    assert_eq!(RouteGraph::from_bytes(&bytes), Ok(graph.clone()));
+    let part = graph.clipped([590.0, -10.0], [1310.0, 10.0]);
+    let kept: Vec<_> = (0..part.edge_count() as u32)
+        .filter_map(|e| part.crossing(e))
+        .collect();
+    assert_eq!(kept, [SHORT], "with the edge's new number");
+
+    // The table is the end of the file: a count, then 12 bytes each.
+    let table = bytes.len() - 2 * 12 - 4;
+    let mut old = bytes[..table].to_vec();
+    old[8] = 5;
+    let old = RouteGraph::from_bytes(&old).expect("a version 5 file");
+    assert_eq!((old.edge_count(), old.crossing(1)), (5, None));
+
+    let damaged = |at: usize, with: [u8; 4]| {
+        let mut bytes = bytes.clone();
+        bytes[at..at + 4].copy_from_slice(&with);
+        RouteGraph::from_bytes(&bytes).is_err()
+    };
+    assert!(damaged(table, u32::MAX.to_le_bytes()), "too many");
+    assert!(damaged(table + 4, 0_u32.to_le_bytes()), "a road");
+    assert!(damaged(table + 4, 99_u32.to_le_bytes()), "no edge");
+    assert!(damaged(table + 8, f32::NAN.to_le_bytes()));
+    assert!(damaged(table + 12, (-1.0_f32).to_le_bytes()));
 }

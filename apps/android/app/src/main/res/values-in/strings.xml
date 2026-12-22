@@ -74,6 +74,12 @@
     <string name="fuel_detail_short">Habis %1$s sebelum sampai tujuan</string>
     <string name="fuel_detail_consumption">Konsumsi</string>
     <string name="fuel_detail_per_100km">%1$s L/100 km</string>
+    <string name="unit_battery_low">Baterai menipis</string>
+    <string name="battery_kwh">%1$d kWh</string>
+    <string name="battery_detail_title">Baterai</string>
+    <string name="battery_detail_charge">Isi baterai</string>
+    <string name="battery_detail_of">%1$d / %2$d kWh</string>
+    <string name="battery_detail_per_km">%1$s kWh/km</string>
     <string name="adblue_detail_title">AdBlue</string>
     <string name="adblue_detail_low">AdBlue menipis</string>
     <string name="rest_detail_break">Istirahat wajib</string>
@@ -148,6 +154,7 @@
     <string name="nav_warn_deadline">Tidak akan sempat sebelum deadline pengiriman</string>
     <string name="nav_warn_sleep">Harus tidur sebelum sampai</string>
     <string name="nav_warn_fuel">BBM tidak cukup sampai tujuan</string>
+    <string name="nav_warn_battery">Baterai tidak cukup sampai tujuan</string>
     <string name="nav_summary">%1$s · %2$s</string>
     <string name="nav_summary_description">%1$s: %2$s, sisa %3$s</string>
     <string name="nav_planned">Rute yang direncanakan</string>
@@ -225,6 +232,8 @@
     <string name="map_gear_description">Gigi %1$s</string>
     <string name="map_fuel_description">BBM %1$s</string>
     <string name="map_fuel_range_description">BBM %1$s, cukup untuk %2$s</string>
+    <string name="map_battery_description">Baterai %1$s</string>
+    <string name="map_battery_range_description">Baterai %1$s, cukup untuk %2$s</string>
     <string name="settings_title">Pengaturan</string>
     <string name="settings_appearance">Tampilan</string>
     <string name="settings_theme">Tema</string>

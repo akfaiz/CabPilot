@@ -211,6 +211,7 @@ fun MapScreen(
         fuelCapacityLiters = vehicle?.fuelCapacityLiters?.takeIf { it > 0f }?.roundToInt(),
         fuelRangeKm = vehicle?.fuelRangeKm?.takeIf { it > 0f }?.roundToInt(),
         lowFuel = vehicle?.fuelWarning == true,
+        electric = vehicle?.electric == true,
         sleepMinutes = vehicle?.restStopMinutes,
         breakMinutes = vehicle?.mandatoryBreakMinutes,
         cruiseKmh = vehicle?.cruiseControlMps?.let { Display.speedKmh(it) }?.takeIf { it > 0 },
@@ -443,7 +444,7 @@ fun MapScreen(
                         Banner(news.lastOrNull { it.kind == kind }?.takeIf { readings.shows(TelemetryWidget.EVENTS) }?.let { eventWords(it, gameKind) })
                     }
                     for (warning in TripWarning.entries) {
-                        Banner(if (warning in warnings) tripWarningWords(warning) else null)
+                        Banner(if (warning in warnings) tripWarningWords(warning, readings.electric) else null)
                     }
                     for (kind in stops) {
                         ActionButton(
@@ -806,11 +807,11 @@ private fun Appear(visible: Boolean, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun tripWarningWords(warning: TripWarning): String = stringResource(
+private fun tripWarningWords(warning: TripWarning, electric: Boolean): String = stringResource(
     when (warning) {
         TripWarning.DEADLINE -> R.string.nav_warn_deadline
         TripWarning.SLEEP -> R.string.nav_warn_sleep
-        TripWarning.FUEL -> R.string.nav_warn_fuel
+        TripWarning.FUEL -> if (electric) R.string.nav_warn_battery else R.string.nav_warn_fuel
     },
 )
 

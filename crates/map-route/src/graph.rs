@@ -67,6 +67,24 @@ pub struct Edge {
     pub exit: u8,
 }
 
+/// What the game says a ferry or train line is: its own figures, which are not
+/// the length and cost of the line's edge.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Crossing {
+    /// Meters as the game's GPS counts them.
+    pub distance_m: f32,
+    /// Seconds on the game's clock.
+    pub time_s: f32,
+}
+
+impl Crossing {
+    pub(crate) fn is_possible(self) -> bool {
+        [self.distance_m, self.time_s]
+            .iter()
+            .all(|v| v.is_finite() && *v >= 0.0)
+    }
+}
+
 /// A named place a destination can be looked up by: a company's depot, or a
 /// city's center (`company` is 0 for a city). The names are the game's tokens.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -132,6 +150,8 @@ pub struct RouteGraph {
     /// The name of the country each city is in, by the city's token; empty for a graph written before they were kept.
     pub(crate) city_countries: BTreeMap<u64, String>,
     pub(crate) company_names: BTreeMap<u64, String>,
+    /// The game's figures of the ferry and train lines, by edge; none for a graph written before they were kept.
+    pub(crate) crossings: BTreeMap<u32, Crossing>,
 }
 
 impl RouteGraph {
@@ -187,6 +207,7 @@ impl RouteGraph {
             }
         }
         let (mut edges, mut shape_start, mut shape_points) = (Vec::new(), vec![0_u32], Vec::new());
+        let mut crossings = BTreeMap::new();
         for (i, edge) in self.edges.iter().enumerate() {
             if !ends_in(edge) {
                 continue;
@@ -194,6 +215,9 @@ impl RouteGraph {
             let shape = self.shape_start[i] as usize..self.shape_start[i + 1] as usize;
             shape_points.extend_from_slice(&self.shape_points[shape]);
             shape_start.push(shape_points.len() as u32);
+            if let Some(crossing) = self.crossings.get(&(i as u32)) {
+                crossings.insert(edges.len() as u32, *crossing);
+            }
             edges.push(Edge {
                 from: renumber[edge.from as usize],
                 to: renumber[edge.to as usize],
@@ -234,6 +258,7 @@ impl RouteGraph {
             city_names,
             city_countries,
             company_names,
+            crossings,
         )
     }
 
@@ -256,6 +281,11 @@ impl RouteGraph {
 
     pub fn edge(&self, e: u32) -> &Edge {
         &self.edges[e as usize]
+    }
+
+    /// The game's figures of edge `e`, a ferry or train line; `None` when not known.
+    pub fn crossing(&self, e: u32) -> Option<Crossing> {
+        self.crossings.get(&e).copied()
     }
 
     /// The points of edge `e`, from its `from` vertex to its `to` vertex.
@@ -284,6 +314,7 @@ impl RouteGraph {
         city_names: BTreeMap<u64, String>,
         city_countries: BTreeMap<u64, String>,
         company_names: BTreeMap<u64, String>,
+        crossings: BTreeMap<u32, Crossing>,
     ) -> Self {
         let mut first_edge = vec![0_u32; vertices.len() + 1];
         for edge in &edges {
@@ -304,6 +335,7 @@ impl RouteGraph {
             city_names,
             city_countries,
             company_names,
+            crossings,
         }
     }
 }
@@ -326,6 +358,8 @@ pub struct GraphBuilder {
     city_names: BTreeMap<u64, String>,
     city_countries: BTreeMap<u64, String>,
     company_names: BTreeMap<u64, String>,
+    /// By the vertices a line joins.
+    crossings: HashMap<(u32, u32), Crossing>,
 }
 
 /// `name` trimmed and cut to what is kept; `None` when nothing is left.
@@ -401,6 +435,13 @@ impl GraphBuilder {
         }
     }
 
+    /// The game's figures of the ferry or train line `from -> to`. Figures that cannot be are not kept.
+    pub fn set_crossing(&mut self, from: u32, to: u32, crossing: Crossing) {
+        if crossing.is_possible() {
+            self.crossings.insert((from, to), crossing);
+        }
+    }
+
     /// Adds the directed edge `from -> to` along `shape` (which should start
     /// near `from` and end near `to`; the endpoints are set to the vertices'
     /// positions). Its cost is the length at `speed_mps`, times `penalty`
@@ -463,7 +504,13 @@ impl GraphBuilder {
         let mut edges = Vec::with_capacity(self.edges.len());
         let mut shape_start = Vec::with_capacity(self.edges.len() + 1);
         let mut shape_points = Vec::new();
+        let mut crossings = BTreeMap::new();
         for (edge, shape) in self.edges {
+            if edge.kind == EdgeKind::Line
+                && let Some(crossing) = self.crossings.get(&(edge.from, edge.to))
+            {
+                crossings.insert(edges.len() as u32, *crossing);
+            }
             shape_start.push(shape_points.len() as u32);
             shape_points.extend(shape);
             edges.push(edge);
@@ -480,6 +527,7 @@ impl GraphBuilder {
             self.city_names,
             self.city_countries,
             self.company_names,
+            crossings,
         )
     }
 }
