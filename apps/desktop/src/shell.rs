@@ -2,9 +2,9 @@
 //! what spans pages (adding a device, answering a pairing request, revoking).
 //!
 //! The shell has the [`ServiceModel`] read the service's status a few times a
-//! second; the views observe the model and redraw only when it changed. It never
-//! touches the network or the disk itself: every command is a quick call on
-//! [`AdminApi`].
+//! second; the views observe the model and redraw only when it changed. It does no
+//! network or disk work itself: every command is a quick call on [`AdminApi`],
+//! whose status may read a few small local files, cached for some seconds.
 
 use std::cell::Cell;
 use std::rc::Rc;

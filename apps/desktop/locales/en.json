@@ -285,7 +285,7 @@
   "command.no_maps": "There are no maps to delete.",
   "command.no_user_folder": "The ETS2 user folder is unknown. Choose it in Settings before building a map.",
   "command.network_not_running": "The network service isn’t running, so a device can’t pair yet. Check the server status.",
-  "command.too_many_devices": "%{max} devices are already paired. Revoke one to add another.",
+  "command.too_many_devices": "%{max} devices are already paired. Remove one to add another.",
   "command.no_pairing_address": "No PC address is available to pair with.",
   "command.pairing_code_failed": "CabPilot couldn’t create a pairing code. Restart CabPilot and try again.",
   "command.device_already_removed": "That device was already removed.",
