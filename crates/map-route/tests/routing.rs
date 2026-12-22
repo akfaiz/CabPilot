@@ -983,6 +983,65 @@ fn the_lines_still_ahead_are_told_by_the_games_own_figures() {
 }
 
 #[test]
+fn a_route_from_the_terminal_begins_with_the_line_and_one_from_the_far_end_does_not() {
+    let router = Router::new(with_lines([Some(LONG), Some(SHORT)]));
+    let to = router.snap_all([1290.0, 0.0], 30.0, 2.0);
+    let lines = |x: f32| {
+        let route = router.route(at(&router, [x, 0.0]), &to).expect("a way");
+        let first = route.stretches.first().map(|s| s.from_m);
+        let ahead = Guide::new(&route).locate([x, 0.0]).crossing;
+        (route.stretches.len(), first, ahead)
+    };
+    let sum = Crossing {
+        distance_m: 1_090_000.0,
+        time_s: 214_200.0,
+    };
+    assert_eq!(lines(130.0), (2, Some(0.0), Some(sum)), "on the pier");
+    assert_eq!(lines(580.0), (1, Some(120.0), Some(SHORT)), "come off it");
+}
+
+#[test]
+fn at_a_terminal_the_line_that_leads_there_is_taken_whichever_is_nearest() {
+    // A road from the town to a pier of 100 m, where lines to two islands leave and come in.
+    let mut b = GraphBuilder::new();
+    let (town, port) = ([0.0, 0.0], [500.0, 0.0]);
+    let islands = [[20_600.0, -9_000.0], [20_600.0, 9_000.0]];
+    let (t, p) = (b.add_vertex(town), b.add_vertex(port));
+    two_way(&mut b, t, p, town, port);
+    let mut villages = Vec::new();
+    for [x, z] in islands {
+        let landing = b.add_vertex([x, z]);
+        let mut way = vec![port, [600.0, 0.0], [x, z]];
+        assert!(b.add_edge_of(EdgeKind::Line, 0, p, landing, way.clone(), 20.0, 1.0));
+        way.reverse();
+        assert!(b.add_edge_of(EdgeKind::Line, 0, landing, p, way, 20.0, 1.0));
+        let village = b.add_vertex([x + 500.0, z]);
+        two_way(&mut b, landing, village, [x, z], [x + 500.0, z]);
+        villages.push([x + 400.0, z]);
+    }
+    let router = Router::new(b.finish("port"));
+    let on_pier = router.snap_all([580.0, 0.0], 30.0, 2.0);
+    assert_eq!(on_pier.len(), 4, "two lines, both ways");
+    for from in on_pier {
+        for village in &villages {
+            let to = router.snap_all(*village, 30.0, 2.0);
+            let route = router.route(from, &to).expect("a way over");
+            let lines: Vec<_> = route
+                .stretches
+                .iter()
+                .filter(|s| s.kind == EdgeKind::Line)
+                .collect();
+            assert_eq!(lines.len(), 1, "straight over, not by the other island");
+            assert_eq!(lines[0].from_m, 0.0, "from the pier, not back to the road");
+        }
+        let home = router.snap_all([100.0, 0.0], 30.0, 2.0);
+        let route = router.route(from, &home).expect("a way back");
+        assert!((route.length_m - 480.0).abs() < 1.0, "{}", route.length_m);
+        assert!(route.stretches.is_empty(), "off the pier, over no water");
+    }
+}
+
+#[test]
 fn the_figures_of_a_line_survive_the_file_and_damaged_ones_are_refused() {
     let graph = with_lines([Some(LONG), Some(SHORT)]);
     let bytes = graph.to_bytes();

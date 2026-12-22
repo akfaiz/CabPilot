@@ -262,6 +262,34 @@ class GuidanceTest {
     }
 
     @Test
+    fun boarding_a_ferry_stays_next_until_the_truck_is_over() {
+        // 500 m of road, a pier of 100 m and 50 km of sea in one line, then a left turn 200 m after landing.
+        val line = listOf(0.0 to 0.0, 500.0 to 0.0, 600.0 to 0.0, 50_600.0 to 0.0, 50_800.0 to 0.0, 50_810.0 to -10.0, 50_810.0 to -900.0)
+        val stretches = listOf(RouteStretch(StretchKind.LINE, 1, 3), RouteStretch(StretchKind.JUNCTION, 4, 5))
+        val session = GuidanceSession()
+        session.setRoute(update(line, stretches = stretches))
+        fun at(x: Double): Guidance {
+            session.onSnapshot(snapshot(x, 0.0, 1))
+            return assertNotNull(session.state.value)
+        }
+        assertEquals(Turn.FERRY to 100.0, at(400.0).let { it.turn to it.distanceToManeuverM })
+        for (x in listOf(505.0, 550.0, 600.0)) assertEquals(Turn.FERRY to 0.0, at(x).let { it.turn to it.distanceToManeuverM }, "at $x on the pier")
+        val landed = at(50_600.0)
+        assertEquals(Turn.LEFT to 200.0, landed.let { it.turn to it.distanceToManeuverM })
+        assertNull(landed.spoken?.inMeters, "the turn is 200 m from the ship: a cue of 300 m would not be true")
+    }
+
+    @Test
+    fun a_route_from_the_terminal_begins_with_the_ferry() {
+        val line = listOf(0.0 to 0.0, 50_000.0 to 0.0, 51_000.0 to 0.0)
+        val route = update(line, stretches = listOf(RouteStretch(StretchKind.LINE, 0, 1)))
+        val session = GuidanceSession()
+        session.setRoute(route)
+        session.onSnapshot(snapshot(0.0, 0.0, 1))
+        assertEquals(Turn.FERRY, assertNotNull(session.state.value).turn)
+    }
+
+    @Test
     fun a_stretch_whose_points_are_not_on_the_line_is_ignored_not_a_crash() {
         val bad = listOf(
             RouteStretch(StretchKind.JUNCTION, 2, 1),

@@ -16,7 +16,7 @@ data class Guidance(
     /** Which maneuver of the route that is (0 first), and how many there are, the arrival included. */
     val maneuverIndex: Int,
     val maneuvers: Int,
-    /** Meters along the route to it. */
+    /** Meters along the route to it; 0 from a ferry's or train's terminal until the truck is over. */
     val distanceToManeuverM: Double,
     val remainingM: Double,
     val remainingS: Double,
@@ -98,10 +98,10 @@ class GuidanceSession {
 
     private fun guidanceOf(route: FollowedRoute, at: Double): Guidance {
         val list = route.maneuvers
-        val index = list.indexOfFirst { it.atM >= at - PASSED_M }.let { if (it < 0) list.lastIndex else it }
+        val index = list.indexOfFirst { it.doneM >= at - PASSED_M }.let { if (it < 0) list.lastIndex else it }
         val next = list[index]
         val toGo = max(0.0, next.atM - at)
-        val gap = next.atM - (list.getOrNull(index - 1)?.atM ?: 0.0)
+        val gap = next.atM - (list.getOrNull(index - 1)?.endM ?: 0.0)
         val remaining = max(0.0, route.totalM - at)
 
         // What is said: at each distance that fits in the stretch, once; a short stretch gets one cue at its end.

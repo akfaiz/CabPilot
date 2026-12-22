@@ -326,6 +326,24 @@ impl Router {
         seen
     }
 
+    /// The edges a route from `from` may begin on: its own, and at a terminal every ferry and train line there. They
+    /// lie on one another along the pier, those that come in too, so which one is nearest says nothing of where the
+    /// truck is going: on one that leaves it takes the ship, on one that comes in it drives off the pier.
+    fn starts(&self, from: Snap) -> Vec<Snap> {
+        let mut starts = vec![from];
+        if self.graph.edge(from.edge).kind == EdgeKind::Line {
+            starts.extend(
+                self.candidates(from.point, SAME_PIER_M)
+                    .into_iter()
+                    .map(|(snap, _)| snap)
+                    .filter(|snap| {
+                        snap.edge != from.edge && self.graph.edge(snap.edge).kind == EdgeKind::Line
+                    }),
+            );
+        }
+        starts
+    }
+
     /// The cheapest route from `from` to any of `to`. `None` when there is no
     /// way (the graph has no connection, or `to` is empty).
     pub fn route(&self, from: Snap, to: &[Snap]) -> Option<Route> {
@@ -334,7 +352,6 @@ impl Router {
         }
         let g = &self.graph;
         let goal = to[0].point;
-        let from_edge = *g.edge(from.edge);
         let from_part = |snap: &Snap| -> f32 {
             let e = g.edge(snap.edge);
             if e.length_m <= 0.0 {
@@ -365,13 +382,21 @@ impl Router {
         let mut via = vec![NONE; n];
         let mut heap = BinaryHeap::new();
         let heuristic = |v: u32| dist(g.vertex(v), goal) / FASTEST_MPS;
-        let start_cost = from_part(&from);
-        cost[from_edge.to as usize] = start_cost;
-        via[from_edge.to as usize] = START;
-        heap.push(Open {
-            f: start_cost + heuristic(from_edge.to),
-            vertex: from_edge.to,
-        });
+        // Where the search begins at each vertex it begins at.
+        let mut begins: HashMap<u32, Snap> = HashMap::new();
+        for start in self.starts(from) {
+            let vertex = g.edge(start.edge).to;
+            let start_cost = from_part(&start);
+            if start_cost < cost[vertex as usize] {
+                cost[vertex as usize] = start_cost;
+                via[vertex as usize] = START;
+                begins.insert(vertex, start);
+                heap.push(Open {
+                    f: start_cost + heuristic(vertex),
+                    vertex,
+                });
+            }
+        }
 
         // Best answer so far: (total cost, target vertex, which target).
         let mut best: Option<(f32, u32, usize)> = None;
@@ -439,6 +464,8 @@ impl Router {
             v = g.edge(e).from;
         }
         chain.reverse();
+        let from = begins[&v];
+        let from_edge = *g.edge(from.edge);
         let mut points = vec![from.point];
         points.extend(slice_between(
             g.shape(from.edge),
@@ -464,7 +491,22 @@ impl Router {
         ranges.push((first, points.len() - 1));
         let ends: Vec<usize> = ranges.iter().map(|&(_, last)| last).collect();
         let forks = self.forks(&edges, &points, &ends);
-        let mut route = finish(points, total, &self.marks(&edges, &ranges));
+        let mut marks = self.marks(&edges, &ranges);
+        // At the terminal the truck is on the line itself, which is still ahead. On the
+        // far half it has come off it.
+        if from_edge.kind == EdgeKind::Line && from.offset_m < from_edge.length_m / 2.0 {
+            marks.insert(
+                0,
+                Mark {
+                    kind: from_edge.kind,
+                    exit: from_edge.exit,
+                    first: ranges[0].0,
+                    last: ranges[0].1,
+                    crossing: g.crossing(from.edge),
+                },
+            );
+        }
+        let mut route = finish(points, total, &marks);
         route.forks = forks;
         Some(route)
     }
@@ -524,7 +566,7 @@ impl Router {
     }
 
     /// The marks of single edges. The truck's own edge and the destination's
-    /// are not marked.
+    /// are not marked here.
     fn plain_marks<'a>(
         &'a self,
         edges: &'a [u32],
@@ -564,6 +606,8 @@ impl Router {
     }
 }
 
+/// Ferry and train lines this close to one another are at one pier.
+const SAME_PIER_M: f32 = 10.0;
 /// A turn onto or off a ring is at most this long.
 const RING_TURN_MAX_M: f32 = 60.0;
 /// Ways off a ring closer than this are one exit.

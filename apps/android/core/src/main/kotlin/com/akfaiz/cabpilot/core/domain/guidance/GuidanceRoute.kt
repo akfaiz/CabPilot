@@ -53,9 +53,10 @@ enum class Turn {
 
 /**
  * Something to do [atM] meters along the route: a turn, or (`turn` null) the arrival at its end. For a roundabout,
- * [exit] is the exit to take (1 is the first after the entry), 0 when the PC does not know it.
+ * [exit] is the exit to take (1 is the first after the entry), 0 when the PC does not know it. It is done at [doneM]:
+ * for a ferry or train that is over the water, as the way to the ship is part of its line. The road goes on at [endM].
  */
-class Maneuver(val atM: Double, val turn: Turn?, val exit: Int = 0)
+class Maneuver(val atM: Double, val turn: Turn?, val exit: Int = 0, val doneM: Double = atM, val endM: Double = atM)
 
 /**
  * The route the PC sent, with its turns. The line is in game meters (x east, z south). Where the
@@ -225,7 +226,7 @@ object GuidanceRoute {
         val points = shell.pointCount
         // Each stretch as (kind, exit, start meters, end meters); a stretch whose indices do not fit is dropped.
         class Span(val kind: StretchKind, val exit: Int, val from: Double, var to: Double) {
-            /** The last junction merged in began here. */
+            /** The last junction or line merged in began here. */
             var lastFrom = from
 
             /** Junctions next to it that turn the opposite way: the road beyond them is not this one's. */
@@ -258,7 +259,9 @@ object GuidanceRoute {
         }
         val turns = ArrayList<Maneuver>()
         for (span in spans) {
-            if (span.from < GRAPH_FROM_ENDS_M || span.from > total - GRAPH_FROM_ENDS_M) continue
+            // A route worked out at the terminal begins with the ferry.
+            val tooSoon = span.from < GRAPH_FROM_ENDS_M && span.kind != StretchKind.LINE
+            if (tooSoon || span.from > total - GRAPH_FROM_ENDS_M) continue
             when (span.kind) {
                 StretchKind.ROUNDABOUT -> turns.add(Maneuver(span.from, Turn.ROUNDABOUT, span.exit))
                 StretchKind.U_TURN -> turns.add(Maneuver(span.from, Turn.UTURN))
@@ -279,7 +282,8 @@ object GuidanceRoute {
                     val degrees = signedDifference(before, after)
                     if (abs(degrees) >= JUNCTION_MIN_DEGREES) turns.add(Maneuver(span.from, Turn.of(degrees)))
                 }
-                StretchKind.LINE -> turns.add(Maneuver(span.from, Turn.FERRY))
+                // The game puts the truck from one end to the other, so past the middle of the last line it is over.
+                StretchKind.LINE -> turns.add(Maneuver(span.from, Turn.FERRY, doneM = (span.lastFrom + span.to) / 2, endM = span.to))
                 StretchKind.UNKNOWN -> Unit
             }
         }

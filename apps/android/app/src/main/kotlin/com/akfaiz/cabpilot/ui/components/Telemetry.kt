@@ -101,6 +101,9 @@ fun TurnCard(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, f
                 // There, with no turn left to take: a distance would only contradict it.
                 if (route.arrived && turn.turn == null) {
                     Text(stringResource(R.string.nav_arrived), style = if (small) CabType.title else CabType.screen, maxLines = 2)
+                } else if (turn.turn == Turn.FERRY && turn.distanceToManeuverM <= 0.0) {
+                    // At the terminal or aboard: there is no distance left to drive to it.
+                    Text(maneuverWords(turn.turn, turn.exit), style = CabType.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 } else Column {
                     // Never wrapped or cut: "13" for 130 m would be wrong, and the unit is part of the figure.
                     Text(
