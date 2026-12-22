@@ -13,6 +13,7 @@ import com.akfaiz.cabpilot.core.domain.GameKind
 import com.akfaiz.cabpilot.core.domain.GameStatus
 import com.akfaiz.cabpilot.core.domain.JobPlaces
 import com.akfaiz.cabpilot.core.domain.Navigation
+import com.akfaiz.cabpilot.core.domain.NearbyStops
 import com.akfaiz.cabpilot.core.domain.ProtocolJson
 import com.akfaiz.cabpilot.core.domain.RouteProgress
 import com.akfaiz.cabpilot.core.domain.RouteStatus
@@ -20,7 +21,6 @@ import com.akfaiz.cabpilot.core.domain.RouteStretch
 import com.akfaiz.cabpilot.core.domain.RouteUpdate
 import com.akfaiz.cabpilot.core.domain.RouteVia
 import com.akfaiz.cabpilot.core.domain.SetDestination
-import com.akfaiz.cabpilot.core.domain.SetNearestStop
 import com.akfaiz.cabpilot.core.domain.StopKind
 import com.akfaiz.cabpilot.core.domain.StreamEvent
 import com.akfaiz.cabpilot.core.domain.StretchKind
@@ -232,9 +232,9 @@ class RouteOnMapTest {
         ) as StreamEvent.Route
         assertEquals(RouteStatus.READY, ready.route.status)
         assertEquals(true, ready.route.isReady)
-        assertEquals("{\"kind\":\"fuel\"}", ProtocolJson.encodeToString(SetNearestStop.serializer(), SetNearestStop(StopKind.FUEL)))
-        assertEquals("{\"kind\":\"repair\"}", ProtocolJson.encodeToString(SetNearestStop.serializer(), SetNearestStop(StopKind.REPAIR)))
-        assertEquals("{\"kind\":\"garage\"}", ProtocolJson.encodeToString(SetNearestStop.serializer(), SetNearestStop(StopKind.GARAGE)))
+        assertEquals("{\"kind\":\"fuel\"}", ProtocolJson.encodeToString(NearbyStops.serializer(), NearbyStops(StopKind.FUEL)))
+        assertEquals("{\"kind\":\"repair\"}", ProtocolJson.encodeToString(NearbyStops.serializer(), NearbyStops(StopKind.REPAIR)))
+        assertEquals("{\"kind\":\"garage\"}", ProtocolJson.encodeToString(NearbyStops.serializer(), NearbyStops(StopKind.GARAGE)))
         assertEquals(
             """{"x":1.0,"z":2.0,"label":"Lyon"}""",
             ProtocolJson.encodeToString(SetDestination.serializer(), SetDestination(1.0, 2.0, "Lyon")),

@@ -472,10 +472,6 @@ enum class StopKind {
     @SerialName("garage") GARAGE,
 }
 
-/** The body of `PUT /api/v1/navigation/destination/nearest`. */
-@Serializable
-data class SetNearestStop(val kind: StopKind)
-
 /** The body of `POST /api/v1/navigation/stops`. */
 @Serializable
 data class NearbyStops(val kind: StopKind)

@@ -27,7 +27,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post, put};
 use cabpilot_protocol::messages::{
     AddVia, ApiError, Credential, GameStatusReport, NearbyStops, PairRequest, PlaceList,
-    PlaceSearch, RouteUpdate, ServerInfo, SetDestination, SetNearestStop, StopList, StreamMessage,
+    PlaceSearch, RouteUpdate, ServerInfo, SetDestination, StopList, StreamMessage,
     TelemetrySnapshot, Way, WhereIs, Whereabouts, error_code,
 };
 use cabpilot_protocol::{API_MAJOR, SCHEMA_VERSION};
@@ -88,10 +88,6 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/api/v1/navigation/destination",
             put(set_destination).delete(clear_destination),
-        )
-        .route(
-            "/api/v1/navigation/destination/nearest",
-            put(set_nearest_stop),
         )
         .route("/api/v1/navigation/via", post(add_via))
         .route("/api/v1/navigation/via/{id}", delete(remove_via))
@@ -487,31 +483,6 @@ async fn set_destination(
         Ok(StatusCode::NO_CONTENT)
     } else {
         Err(Failure::bad_request("the point is not a position"))
-    }
-}
-
-/// `PUT /api/v1/navigation/destination/nearest`: lead to the gas station, rest
-/// place, repair service or garage that is quickest to reach.
-async fn set_nearest_stop(
-    State(state): State<AppState>,
-    _auth: Authed,
-    body: Result<Json<SetNearestStop>, JsonRejection>,
-) -> Result<StatusCode, Failure> {
-    let Json(stop) = body.map_err(|_| {
-        Failure::bad_request("expected {\"kind\": \"fuel\", \"rest\", \"repair\" or \"garage\"}")
-    })?;
-    let navigator = Arc::clone(&state.navigator);
-    let found = tokio::task::spawn_blocking(move || navigator.lead_to_nearest(stop.kind))
-        .await
-        .map_err(|_| Failure::internal())?;
-    if found {
-        Ok(StatusCode::NO_CONTENT)
-    } else {
-        Err(Failure::new(
-            StatusCode::NOT_FOUND,
-            error_code::NOT_FOUND,
-            "no stop of this kind can be reached",
-        ))
     }
 }
 

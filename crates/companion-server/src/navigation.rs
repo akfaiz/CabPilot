@@ -256,7 +256,7 @@ const DESTINATION_SLACK_M: f32 = 3.0;
 /// Stops of one kind closer together than this are one place: the game lists a
 /// parking area slot by slot.
 const SAME_STOP_M: f32 = 150.0;
-/// How many stops, the nearest in a straight line, the quickest is looked for among.
+/// How many stops, the nearest in a straight line, the quickest are looked for among.
 const STOPS_TRIED: usize = 40;
 /// How many places a search answers with.
 const PLACES_FOUND: usize = 30;
@@ -551,24 +551,6 @@ impl Navigator {
             country: near.country.map(str::to_owned),
             distance_m: near.distance_m,
         })
-    }
-
-    /// Lead to the stop of `kind` that is quickest to reach from the truck, as
-    /// a chosen point. False when the truck's place is not known, the map has
-    /// no route data with stops, or none can be reached. This searches for a
-    /// route, so call it off the async threads.
-    pub fn lead_to_nearest(&self, kind: StopKind) -> bool {
-        let (router, here, course) = {
-            let state = self.state();
-            match (&state.router, state.truck) {
-                (Some(router), Some((here, course))) => (Arc::clone(router), here, course),
-                _ => return false,
-            }
-        };
-        let Some(stop) = quickest_stop(&router, here, course, kind) else {
-            return false;
-        };
-        self.set_destination(f64::from(stop[0]), f64::from(stop[1]), None)
     }
 
     /// The stops of `kind` that are quickest to reach from the truck, the
@@ -1156,19 +1138,6 @@ fn road_at(router: &Router, here: [f32; 2], course: Option<Course>) -> Option<Sn
         }
         None => nearest(),
     }
-}
-
-/// Of the stops of `kind` near the truck, the one the route reaches first.
-fn quickest_stop(
-    router: &Router,
-    here: [f32; 2],
-    course: Option<Course>,
-    kind: StopKind,
-) -> Option<[f32; 2]> {
-    ranked_stops(router, here, course, kind)?
-        .into_iter()
-        .next()
-        .map(|stop| stop.position)
 }
 
 /// A stop the route can reach, with what it costs to get there.

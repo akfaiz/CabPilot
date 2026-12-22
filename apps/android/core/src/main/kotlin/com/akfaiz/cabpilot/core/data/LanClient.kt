@@ -53,7 +53,6 @@ import com.akfaiz.cabpilot.core.domain.RouteUpdate
 import com.akfaiz.cabpilot.core.domain.ServerEndpoint
 import com.akfaiz.cabpilot.core.domain.ServerInfo
 import com.akfaiz.cabpilot.core.domain.SetDestination
-import com.akfaiz.cabpilot.core.domain.SetNearestStop
 import com.akfaiz.cabpilot.core.domain.StopKind
 import com.akfaiz.cabpilot.core.domain.StreamEvent
 import com.akfaiz.cabpilot.core.domain.TelemetrySnapshot
@@ -117,11 +116,6 @@ class LanClient(
     override suspend fun searchPlaces(token: String, query: String): List<FoundPlace> {
         val body = ProtocolJson.encodeToString(PlaceSearch.serializer(), PlaceSearch(query))
         return post("/api/v1/navigation/search", token, body, PlaceList.serializer()).places
-    }
-
-    override suspend fun setNearestStop(token: String, kind: StopKind) {
-        val body = ProtocolJson.encodeToString(SetNearestStop.serializer(), SetNearestStop(kind))
-        send(Request.Builder().url("${endpoint.baseUrl}$DESTINATION_PATH/nearest").put(body.toRequestBody(JSON)), token)
     }
 
     override suspend fun nearbyStops(token: String, kind: StopKind): List<FoundStop> {

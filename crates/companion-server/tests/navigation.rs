@@ -797,61 +797,6 @@ async fn driving_the_wrong_way_gets_a_new_route_and_reversing_does_not() {
 }
 
 #[tokio::test]
-async fn the_quickest_gas_station_is_led_to_not_the_closest_in_a_straight_line() {
-    let (server, input, token) = started().await;
-    let client = server.client();
-    let mut socket = client.websocket(Some(&token)).await.unwrap();
-    let path = "/api/v1/navigation/destination/nearest";
-    let fuel = r#"{"kind":"fuel"}"#;
-    assert_eq!(
-        client.put(path, None, fuel).await.status,
-        StatusCode::UNAUTHORIZED
-    );
-    assert_eq!(
-        client
-            .put(path, Some(&token), r#"{"kind":"food"}"#)
-            .await
-            .status,
-        StatusCode::BAD_REQUEST
-    );
-    assert_eq!(
-        client.put(path, Some(&token), fuel).await.status,
-        StatusCode::NOT_FOUND,
-        "nobody knows where the truck is yet"
-    );
-    // Heading east at x = 1100: one station is 200 m behind, one 600 m ahead.
-    let opening = route_message(&mut socket, &input, || driving(1100.0, Some(MAP), None)).await;
-    assert_eq!(opening.status, RouteStatus::Idle);
-    let mut status = StatusCode::NOT_FOUND;
-    for _ in 0..40 {
-        input.publish(driving(1100.0, Some(MAP), None));
-        tokio::time::sleep(Duration::from_millis(100)).await;
-        status = client.put(path, Some(&token), fuel).await.status;
-        if status != StatusCode::NOT_FOUND {
-            break;
-        }
-    }
-    assert_eq!(status, StatusCode::NO_CONTENT);
-    let route = loop {
-        let route = route_message(&mut socket, &input, || driving(1100.0, Some(MAP), None)).await;
-        if route.status == RouteStatus::Ready {
-            break route;
-        }
-    };
-    let destination = route.destination.unwrap();
-    assert_eq!(destination.source, DestinationSource::User);
-    assert_eq!((destination.x, destination.z), (1700.0, 5.0));
-    // There is no place to sleep on this road.
-    assert_eq!(
-        client
-            .put(path, Some(&token), r#"{"kind":"rest"}"#)
-            .await
-            .status,
-        StatusCode::NOT_FOUND
-    );
-}
-
-#[tokio::test]
 async fn nearby_stops_are_offered_quickest_first_without_leading_to_any() {
     let (server, input, token) = started().await;
     let client = server.client();
@@ -886,7 +831,7 @@ async fn nearby_stops_are_offered_quickest_first_without_leading_to_any() {
     };
     let stops = found["stops"].as_array().unwrap();
     assert_eq!(stops.len(), 2);
-    // The one ahead is quicker than the one behind, as for the nearest stop.
+    // The one ahead is quicker than the one behind, though farther in a straight line.
     assert_eq!(
         (stops[0]["x"].as_f64(), stops[0]["z"].as_f64()),
         (Some(1700.0), Some(5.0))

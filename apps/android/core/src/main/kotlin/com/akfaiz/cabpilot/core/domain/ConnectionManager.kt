@@ -44,9 +44,6 @@ class ActiveLink internal constructor(private val api: LanApi, private val token
     /** Leave out the stop [id]. */
     suspend fun removeVia(id: Long) = api.removeVia(token, id)
 
-    /** Lead to the stop of [kind] that is quickest to reach. */
-    suspend fun setNearestStop(kind: StopKind) = api.setNearestStop(token, kind)
-
     /** The stops of [kind] that are quickest to reach, the quickest first, to choose among. */
     suspend fun nearbyStops(kind: StopKind) = api.nearbyStops(token, kind)
 

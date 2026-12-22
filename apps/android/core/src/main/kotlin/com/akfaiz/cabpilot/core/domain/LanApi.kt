@@ -31,9 +31,6 @@ interface LanApi {
     /** Leave out the stop [id]; no error when it is already gone. */
     suspend fun removeVia(token: String, id: Long)
 
-    /** Lead to the stop of [kind] that is quickest to reach. */
-    suspend fun setNearestStop(token: String, kind: StopKind)
-
     /** The stops of [kind] that are quickest to reach, the quickest first. Leads nowhere. */
     suspend fun nearbyStops(token: String, kind: StopKind): List<FoundStop>
 
