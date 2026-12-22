@@ -334,10 +334,10 @@ fn the_file_round_trips_and_damage_is_refused() {
         FormatError::NotAGraph
     );
     let mut other_version = bytes.clone();
-    other_version[8] = 9;
+    other_version[8] = 10;
     assert!(matches!(
         RouteGraph::from_bytes(&other_version),
-        Err(FormatError::UnsupportedVersion(9))
+        Err(FormatError::UnsupportedVersion(10))
     ));
     // Every cut-off prefix is refused, none panics.
     for len in 0..bytes.len() {
@@ -466,8 +466,8 @@ fn stops_round_trip_and_a_graph_from_before_them_has_none() {
     assert_eq!(RouteGraph::from_bytes(&bytes), Ok(graph.clone()));
 
     // Version 2 ends after the places: the count and two stops of 9 bytes go,
-    // and the counts of names, crossings and lights, of which there are none.
-    let mut old = bytes[..bytes.len() - 4 - 2 * 9 - 12].to_vec();
+    // and the counts of names, crossings, lights and yards, of which there are none.
+    let mut old = bytes[..bytes.len() - 4 - 2 * 9 - 16].to_vec();
     old[8] = 2;
     let read = RouteGraph::from_bytes(&old).unwrap();
     assert!(read.stops().is_empty());
@@ -476,13 +476,13 @@ fn stops_round_trip_and_a_graph_from_before_them_has_none() {
 
     // A garage is the kind that came last, with version 8.
     let mut garage = bytes.clone();
-    garage[bytes.len() - 12 - 9] = 3;
+    garage[bytes.len() - 16 - 9] = 3;
     let read = RouteGraph::from_bytes(&garage).unwrap();
     assert_eq!(read.stops()[1].kind, StopKind::Garage);
     assert_eq!(read.to_bytes(), garage);
 
     let mut unknown = bytes.clone();
-    unknown[bytes.len() - 12 - 9] = 7;
+    unknown[bytes.len() - 16 - 9] = 7;
     assert_eq!(
         RouteGraph::from_bytes(&unknown),
         Err(FormatError::Corrupt("a stop has an unknown kind"))
@@ -490,6 +490,88 @@ fn stops_round_trip_and_a_graph_from_before_them_has_none() {
     assert_eq!(
         RouteGraph::from_bytes(&bytes[..bytes.len() - 1]),
         Err(FormatError::Truncated)
+    );
+}
+
+/// A long road, and beside it a yard whose gate is on the far side: a road leads from it back to the long one. Another
+/// road runs over the yard's east end.
+fn road_and_yard() -> RouteGraph {
+    let mut b = GraphBuilder::new();
+    let at = |i: u16| [f32::from(i) * 10.0, 0.0];
+    let v: Vec<u32> = (0..1100).map(|i| b.add_vertex(at(i))).collect();
+    for (i, pair) in (0..).zip(v.windows(2)) {
+        two_way(&mut b, pair[0], pair[1], at(i), at(i + 1));
+    }
+    let gate = b.add_vertex([100.0, 150.0]);
+    two_way(&mut b, gate, v[0], [100.0, 150.0], [0.0, 0.0]);
+    let over = b.add_vertex([290.0, 400.0]);
+    two_way(&mut b, v[29], over, [290.0, 0.0], [290.0, 400.0]);
+    // A second gate, that nothing leads away from.
+    let shut = b.add_vertex([300.0, 100.0]);
+    let ground = vec![[100.0, 30.0], [300.0, 30.0], [300.0, 200.0], [100.0, 200.0]];
+    assert!(b.add_yard(ground.clone(), vec![shut, gate]));
+    assert!(!b.add_yard(ground.clone(), vec![]), "no gate");
+    assert!(!b.add_yard(ground, vec![9999]), "a gate that is not there");
+    assert!(!b.add_yard(vec![[0.0, 0.0], [1.0, 0.0]], vec![gate]));
+    b.finish("map")
+}
+
+#[test]
+fn a_yard_is_left_by_its_gate_and_not_by_the_nearer_road_beyond_the_fence() {
+    let router = Router::new(road_and_yard());
+    let gate = router.snap_yard_gate([200.0, 60.0]).expect("in the yard");
+    assert_eq!((gate.point, gate.offset_m), ([100.0, 150.0], 0.0));
+    let road = router
+        .snap([200.0, 60.0], SnapOptions::anywhere(150.0))
+        .unwrap();
+    assert!(road.distance_m < gate.distance_m, "the road is nearer");
+    assert_eq!(router.snap_yard_gate([200.0, 20.0]), None, "outside");
+    assert_eq!(
+        router.snap_yard_gate([285.0, 60.0]),
+        None,
+        "on the road over it"
+    );
+}
+
+#[test]
+fn yards_round_trip_and_damage_to_them_is_refused() {
+    let graph = road_and_yard();
+    assert_eq!(graph.yards().len(), 1);
+    let bytes = graph.to_bytes();
+    assert_eq!(RouteGraph::from_bytes(&bytes), Ok(graph.clone()));
+    // One yard: its count, the counts of its 4 corners and 2 gates, and those.
+    let yard = bytes.len() - (4 * 8 + 2 * 4) - 2;
+    for cut in yard - 4..bytes.len() {
+        assert_eq!(
+            RouteGraph::from_bytes(&bytes[..cut]),
+            Err(FormatError::Truncated)
+        );
+    }
+    let mut old = bytes[..yard - 4].to_vec();
+    old[8] = 8;
+    assert!(RouteGraph::from_bytes(&old).unwrap().yards().is_empty());
+    let damaged = |at: usize, with: [u8; 4]| {
+        let mut bytes = bytes.clone();
+        bytes[at..at + 4].copy_from_slice(&with);
+        RouteGraph::from_bytes(&bytes)
+    };
+    let refused = Err(FormatError::Corrupt("a yard has no ground or no gate"));
+    assert_eq!(damaged(bytes.len() - 4, [0xff; 4]), refused, "no such gate");
+    assert_eq!(damaged(yard + 2, f32::NAN.to_le_bytes()), refused);
+    assert_eq!(damaged(yard - 4, [0xff; 4]), Err(FormatError::Truncated));
+
+    // A clipped graph keeps the yards it has a gate of, by its own numbers.
+    let part = graph.clipped([-10.0, -10.0], [150.0, 160.0]);
+    let [yard] = part.yards() else {
+        panic!("{:?}", part.yards());
+    };
+    let gates: Vec<_> = yard.gates.iter().map(|&v| part.vertex(v)).collect();
+    assert_eq!(gates, [[100.0, 150.0]]);
+    assert!(
+        graph
+            .clipped([5000.0, -1.0], [6000.0, 1.0])
+            .yards()
+            .is_empty()
     );
 }
 
@@ -1140,8 +1222,8 @@ fn the_figures_of_a_line_survive_the_file_and_damaged_ones_are_refused() {
         .collect();
     assert_eq!(kept, [SHORT], "with the edge's new number");
 
-    // The table is a count, then 12 bytes each; the count of lights (none) comes after.
-    let table = bytes.len() - 4 - 2 * 12 - 4;
+    // The table is a count, then 12 bytes each; the counts of lights and yards (none) come after.
+    let table = bytes.len() - 4 - 2 * 12 - 8;
     let mut old = bytes[..table].to_vec();
     old[8] = 5;
     let old = RouteGraph::from_bytes(&old).expect("a version 5 file");
@@ -1213,7 +1295,7 @@ fn traffic_lights_survive_the_file_and_damaged_ones_are_refused() {
     assert_eq!(of(&part), [[1]], "with the edge's new number");
 
     // The table is the end of the file: a count, then 8 bytes each.
-    let table = bytes.len() - 5 * 8 - 4;
+    let table = bytes.len() - 5 * 8 - 8;
     let mut old = bytes[..table].to_vec();
     old[8] = 6;
     let old = RouteGraph::from_bytes(&old).expect("a version 6 file");

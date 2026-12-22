@@ -277,6 +277,37 @@ impl Router {
             .find(|snap| self.leads_out(*snap))
     }
 
+    /// Where a vehicle standing in a yard without lanes gets onto the road: the nearest gate that
+    /// [leads out](Router::leads_out). A road beyond the fence can be nearer than the gate. `None` when `p` is in
+    /// no such yard, when it has no such gate, and on a road that itself runs over the yard.
+    pub fn snap_yard_gate(&self, p: [f32; 2]) -> Option<Snap> {
+        let yards = self.graph.yards().iter().filter(|yard| yard.contains(p));
+        let gates = yards.clone().flat_map(|yard| &yard.gates);
+        let mut ways: Vec<Snap> = gates
+            .flat_map(|&gate| self.graph.edges_from(gate))
+            .map(|edge| {
+                let point = self.graph.shape(edge)[0];
+                Snap {
+                    edge,
+                    offset_m: 0.0,
+                    point,
+                    distance_m: dist(p, point),
+                }
+            })
+            .collect();
+        ways.sort_by(|a, b| {
+            a.distance_m
+                .total_cmp(&b.distance_m)
+                .then(a.edge.cmp(&b.edge))
+        });
+        let way = ways.into_iter().find(|way| self.leads_out(*way))?;
+        let on_a_road = self
+            .candidates(p, ON_ROAD_M)
+            .iter()
+            .any(|(road, _)| yards.clone().any(|yard| yard.contains(road.point)));
+        (!on_a_road).then_some(way)
+    }
+
     /// The route from `from` to a destination point: to the nearest road within `reach_m` of it that can be driven
     /// to, and every such road within `slack_m` of that one. The road nearest to a place can be a piece that nothing
     /// connects to, or the place can be far from any road.
@@ -701,6 +732,8 @@ impl Router {
 
 /// A truck no farther into a junction than this has not chosen its way through.
 const MOUTH_M: f32 = 5.0;
+/// A vehicle this near a road that runs over a yard is on that road.
+const ON_ROAD_M: f32 = 8.0;
 /// A leg that cannot begin where the last one ended begins on a road this near.
 const LEAVE_REACH_M: f32 = 150.0;
 /// Ferry and train lines this close to one another are at one pier.

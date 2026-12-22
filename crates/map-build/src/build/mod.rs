@@ -235,6 +235,10 @@ fn write_route_graph(
     );
     println!("  roundabouts of several items: {}", stats.rings);
     println!(
+        "  yards without lanes: {} with a way out by a gate",
+        stats.yards
+    );
+    println!(
         "  one-way roads checked against the prefab lanes at their ends: {} of {} agree",
         stats.direction_agreed, stats.direction_checked
     );

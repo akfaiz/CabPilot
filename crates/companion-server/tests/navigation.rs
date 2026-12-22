@@ -186,6 +186,116 @@ async fn a_truck_in_a_cut_off_yard_keeps_the_route_from_the_road_beside_it() {
     }
 }
 
+/// A long road along the x axis, and a depot beside it whose gate, on the far side
+/// from the road, leads there by a road of its own. With `yard` the map knows the depot's ground.
+#[derive(Debug)]
+struct RoadAndDepot(Arc<Router>);
+
+const GATE: [f32; 2] = [100.0, 150.0];
+
+impl RoadAndDepot {
+    fn new(yard: bool) -> Arc<Self> {
+        let mut b = GraphBuilder::new();
+        let two_way = |b: &mut GraphBuilder, u: u32, v: u32| {
+            let (a, c) = (b.vertex_position(u), b.vertex_position(v));
+            assert!(b.add_edge(u, v, vec![a, c], 20.0, 1.0));
+            assert!(b.add_edge(v, u, vec![c, a], 20.0, 1.0));
+        };
+        let road: Vec<u32> = (0..=1100_u16)
+            .map(|i| b.add_vertex([f32::from(i) * 10.0, 0.0]))
+            .collect();
+        for pair in road.windows(2) {
+            two_way(&mut b, pair[0], pair[1]);
+        }
+        let gate = b.add_vertex(GATE);
+        let corner = b.add_vertex([0.0, 150.0]);
+        two_way(&mut b, gate, corner);
+        two_way(&mut b, corner, road[0]);
+        if yard {
+            let ground = vec![[100.0, 30.0], [300.0, 30.0], [300.0, 200.0], [100.0, 200.0]];
+            assert!(b.add_yard(ground, vec![gate]));
+        }
+        Arc::new(Self(Arc::new(Router::new(b.finish(MAP)))))
+    }
+}
+
+impl RouteSource for RoadAndDepot {
+    fn router(&self, source_map_id: &str) -> Option<Arc<Router>> {
+        (source_map_id == MAP).then(|| Arc::clone(&self.0))
+    }
+}
+
+/// A truck standing at `x`, `z`, facing east.
+fn standing(x: f64, z: f64) -> TelemetrySnapshot {
+    let mut s = driving(x, Some(MAP), None);
+    s.vehicle.speed_mps = Some(0.0);
+    s.position.as_mut().unwrap().z = z;
+    s
+}
+
+/// The start of the route a truck at `x`, `z` gets on `source` to a point far east on the road.
+async fn start_of_route(
+    source: Arc<RoadAndDepot>,
+    (x, z): (f64, f64),
+) -> ([f64; 2], Socket, Arc<TelemetryHub>, Harness) {
+    let (server, input, token) = started_on(source).await;
+    let client = server.client();
+    let mut socket = client.websocket(Some(&token)).await.unwrap();
+    let status = client
+        .put(
+            "/api/v1/navigation/destination",
+            Some(&token),
+            r#"{"x":2400.0,"z":0.0}"#,
+        )
+        .await
+        .status;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let line = loop {
+        let route = route_message(&mut socket, &input, || standing(x, z)).await;
+        if route.status == RouteStatus::Ready {
+            break route.line;
+        }
+    };
+    let start = [f64::from(line[0]), f64::from(line[1])];
+    (start, socket, input, server)
+}
+
+fn is_near(a: [f64; 2], b: [f64; 2]) -> bool {
+    (a[0] - b[0]).hypot(a[1] - b[1]) < 2.0
+}
+
+#[tokio::test]
+async fn a_truck_in_a_depot_is_led_out_by_the_gate_not_through_the_fence() {
+    // 60 m from the road beyond the fence, 175 m from the gate.
+    let (start, mut socket, input, _server) =
+        start_of_route(RoadAndDepot::new(true), (250.0, 60.0)).await;
+    assert!(is_near(start, GATE.map(f64::from)), "{start:?}");
+
+    // Parked there, it keeps that route, though the road is nearer than its start.
+    let until = std::time::Instant::now() + Duration::from_secs(5);
+    while std::time::Instant::now() < until {
+        input.publish(standing(250.0, 60.0));
+        if let Some(StreamMessage::Route(update)) =
+            next_message(&mut socket, Duration::from_millis(150)).await
+        {
+            panic!("the route was looked for again: {update:?}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_route_not_reached_yet_begins_again_on_a_road_the_truck_comes_nearer_to() {
+    // The map does not know the depot's ground: the nearest road is taken.
+    let (start, mut socket, input, _server) =
+        start_of_route(RoadAndDepot::new(false), (250.0, 60.0)).await;
+    assert!(is_near(start, [250.0, 0.0]), "{start:?}");
+    // At 100 m from that route it is not lost yet (60 + 45 m), but the gate is 51 m away.
+    let again = route_message(&mut socket, &input, || standing(110.0, 100.0)).await;
+    assert_eq!(again.status, RouteStatus::Ready, "{again:?}");
+    let start = [f64::from(again.line[0]), f64::from(again.line[1])];
+    assert!(is_near(start, GATE.map(f64::from)), "{start:?}");
+}
+
 #[tokio::test]
 async fn a_chosen_point_gets_a_route_with_progress_and_ends_when_reached() {
     let (server, input, token) = started().await;

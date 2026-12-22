@@ -1,7 +1,7 @@
 //! The route graph file (`<package>.cabroute`), all numbers little-endian:
 //!
 //! ```text
-//! "CABROUTE"  u32 version (8)  u32 id length, id (UTF-8)
+//! "CABROUTE"  u32 version (9)  u32 id length, id (UTF-8)
 //! u32 vertices  u32 edges  u32 shape points
 //! vertices:      f32 x, f32 z                        each
 //! edges:         u32 from, u32 to, f32 cost, f32 length, u8 kind, u8 exit   each, sorted by from
@@ -17,12 +17,15 @@
 //!                       f32 meters, f32 seconds, as the game counts them     (version 6)
 //! u32 traffic lights, then each: u32 edge, u32 point of its shape where traffic
 //!                       waits, ascending                                     (version 7)
+//! u32 yards, then each: u8 corners, u8 gates, corners: f32 x, f32 z, gates:
+//!                       u32 vertex                                           (version 9)
 //! ```
 //!
 //! A version 2 file is the same without the stops and names, a version 3 file
 //! without the names, a version 4 file without the countries of the cities, a
 //! version 5 file without the crossings, a version 6 file without the traffic
-//! lights, a version 7 file without the garages; all are still read.
+//! lights, a version 7 file without the garages, a version 8 file without the
+//! yards; all are still read.
 //!
 //! The file is the service's own output, but it is read defensively: every
 //! count is checked against the bytes that are left before it is used, and
@@ -31,11 +34,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use crate::graph::{Crossing, Edge, EdgeKind, MAX_NAME_BYTES, Place, RouteGraph, Stop, StopKind};
+use crate::graph::{
+    Crossing, Edge, EdgeKind, MAX_NAME_BYTES, Place, RouteGraph, Stop, StopKind, Yard,
+};
 
 /// The first eight bytes of a graph file.
 pub const MAGIC: &[u8; 8] = b"CABROUTE";
-const VERSION: u32 = 8;
+const VERSION: u32 = 9;
 /// The oldest version still read.
 const OLDEST_VERSION: u32 = 2;
 const MAX_ID_BYTES: usize = 512;
@@ -180,6 +185,18 @@ impl RouteGraph {
             out.extend_from_slice(&edge.to_le_bytes());
             out.extend_from_slice(&point.to_le_bytes());
         }
+        out.extend_from_slice(&(self.yards.len() as u32).to_le_bytes());
+        for yard in &self.yards {
+            out.push(yard.outline.len() as u8);
+            out.push(yard.gates.len() as u8);
+            for p in &yard.outline {
+                out.extend_from_slice(&p[0].to_le_bytes());
+                out.extend_from_slice(&p[1].to_le_bytes());
+            }
+            for gate in &yard.gates {
+                out.extend_from_slice(&gate.to_le_bytes());
+            }
+        }
         out
     }
 
@@ -322,6 +339,25 @@ impl RouteGraph {
             }
             lights.insert((edge, point));
         }
+        let yard_count = if version >= 9 { c.u32()? as usize } else { 0 };
+        // The smallest yard: two counts, three corners and one gate.
+        if yard_count.checked_mul(30).is_none_or(|n| n > c.left()) {
+            return Err(FormatError::Truncated);
+        }
+        let mut yards = Vec::with_capacity(yard_count);
+        for _ in 0..yard_count {
+            let (corners, gates) = (c.take(1)?[0], c.take(1)?[0]);
+            let yard = Yard {
+                outline: (0..corners)
+                    .map(|_| Ok([c.f32()?, c.f32()?]))
+                    .collect::<Result<_, FormatError>>()?,
+                gates: (0..gates).map(|_| c.u32()).collect::<Result<_, _>>()?,
+            };
+            if !yard.is_possible(vertex_count) {
+                return Err(FormatError::Corrupt("a yard has no ground or no gate"));
+            }
+            yards.push(yard);
+        }
         Ok(RouteGraph::from_parts(
             source_map_id,
             vertices,
@@ -335,6 +371,7 @@ impl RouteGraph {
             company_names,
             crossings,
             lights,
+            yards,
         ))
     }
 }

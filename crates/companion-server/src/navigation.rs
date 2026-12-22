@@ -266,6 +266,9 @@ const HEADING_TRUSTED_MPS: f32 = 2.0;
 /// Roads this much farther than the nearest (meters) are still the road a truck
 /// that is standing is on: both ways of it, and its lanes.
 const SAME_ROAD_M: f32 = 5.0;
+/// While the truck has yet to reach its route, a road this much nearer (meters) than
+/// the route is the one it should begin on.
+const NEARER_START_M: f32 = 10.0;
 /// The line sent to devices stays within this many meters of the route, and has
 /// at most this many points.
 const LINE_TOLERANCE_M: f32 = 2.0;
@@ -320,6 +323,8 @@ struct Active {
     /// How far off the line the truck may be. More than [`OFF_ROUTE_M`] while
     /// it has yet to reach a route that begins away from it.
     allowed_off_m: f32,
+    /// When the road it begins on was last compared with where the truck is now.
+    start_checked_at: Option<Instant>,
 }
 
 struct State {
@@ -727,6 +732,15 @@ impl Navigator {
                 let since = *active.wrong_way_since.get_or_insert(now);
                 lost |= now.duration_since(since) >= WRONG_WAY_FOR;
             }
+            // Not on it yet, and by now nearer another road to begin on.
+            if active.allowed_off_m > OFF_ROUTE_M {
+                let checked = *active.start_checked_at.get_or_insert(now);
+                if now.duration_since(checked) >= SEARCH_EVERY {
+                    active.start_checked_at = Some(now);
+                    let start = start_at(&router, here, course_of(truck.heading_rad, speed));
+                    lost |= start.is_some_and(|s| s.distance_m + NEARER_START_M < fix.off_route_m);
+                }
+            }
             if lost {
                 state.active = None;
                 state.lost_since = None;
@@ -913,6 +927,7 @@ impl Navigator {
             } else {
                 OFF_ROUTE_M
             },
+            start_checked_at: None,
         });
         state.lost_since = None;
     }
@@ -1062,11 +1077,14 @@ fn course_of(heading_rad: f64, speed_mps: f32) -> Option<Course> {
     })
 }
 
-/// The road the truck is on. Moving, the one its direction fits. Standing, the
+/// The road the truck is on. In a yard without lanes, the one its gate leads to. Moving, the one its direction fits. Standing, the
 /// nearest, and of the two ways of that road the one it faces: parked across it,
 /// neither, and the nearest stands. A road that leads nowhere (a yard nothing
 /// connects to) gives way to the nearest one that leads out.
 fn start_at(router: &Router, here: [f32; 2], course: Option<Course>) -> Option<Snap> {
+    if let Some(gate) = router.snap_yard_gate(here) {
+        return Some(gate);
+    }
     let road = road_at(router, here, course)?;
     if router.leads_out(road) {
         return Some(road);

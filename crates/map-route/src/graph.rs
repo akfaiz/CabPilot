@@ -5,6 +5,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// The longest name kept for a place, in bytes.
 pub(crate) const MAX_NAME_BYTES: usize = 128;
+/// The most corners and gates of a yard; each count is a byte in the file.
+pub(crate) const MAX_YARD_POINTS: usize = 255;
+pub(crate) const MAX_YARD_GATES: usize = 255;
 
 /// What an edge is, for telling the driver what to do.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -144,6 +147,43 @@ pub struct Stop {
     pub position: [f32; 2],
 }
 
+/// A yard without lanes of its own (a depot, garage, dealer or repair shop): the only way out is by a gate.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Yard {
+    /// The corners of its ground, in order.
+    pub outline: Vec<[f32; 2]>,
+    /// The vertices traffic leaves its gates from.
+    pub gates: Vec<u32>,
+}
+
+impl Yard {
+    /// Whether `p` is on its ground.
+    pub fn contains(&self, p: [f32; 2]) -> bool {
+        let mut inside = false;
+        let mut b = match self.outline.last() {
+            Some(last) => *last,
+            None => return false,
+        };
+        for &a in &self.outline {
+            if (a[1] > p[1]) != (b[1] > p[1])
+                && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]
+            {
+                inside = !inside;
+            }
+            b = a;
+        }
+        inside
+    }
+
+    /// Whether it can be kept: a bounded outline with an area, and a bounded number of gates, at least one.
+    pub(crate) fn is_possible(&self, vertices: usize) -> bool {
+        (3..=MAX_YARD_POINTS).contains(&self.outline.len())
+            && (1..=MAX_YARD_GATES).contains(&self.gates.len())
+            && self.outline.iter().flatten().all(|v| v.is_finite())
+            && self.gates.iter().all(|&v| (v as usize) < vertices)
+    }
+}
+
 /// The graph. Edges are sorted by their `from` vertex.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RouteGraph {
@@ -167,6 +207,8 @@ pub struct RouteGraph {
     pub(crate) crossings: BTreeMap<u32, Crossing>,
     /// Where a driver along an edge waits at a traffic light: the edge and the point of its shape, in order.
     pub(crate) lights: BTreeSet<(u32, u32)>,
+    /// None for a graph written before they were kept.
+    pub(crate) yards: Vec<Yard>,
 }
 
 impl RouteGraph {
@@ -266,6 +308,20 @@ impl RouteGraph {
         let city_names = kept(&self.city_names, |p| p.city);
         let city_countries = kept(&self.city_countries, |p| p.city);
         let company_names = kept(&self.company_names, |p| p.company);
+        let yards = self
+            .yards
+            .iter()
+            .map(|yard| Yard {
+                outline: yard.outline.clone(),
+                gates: yard
+                    .gates
+                    .iter()
+                    .map(|&gate| renumber[gate as usize])
+                    .filter(|&gate| gate != u32::MAX)
+                    .collect(),
+            })
+            .filter(|yard| !yard.gates.is_empty())
+            .collect();
         RouteGraph::from_parts(
             self.source_map_id.clone(),
             vertices,
@@ -279,7 +335,13 @@ impl RouteGraph {
             company_names,
             crossings,
             lights,
+            yards,
         )
+    }
+
+    /// Empty for a graph file written before yards were kept.
+    pub fn yards(&self) -> &[Yard] {
+        &self.yards
     }
 
     /// Empty for a graph file written before stops were kept.
@@ -343,6 +405,7 @@ impl RouteGraph {
         company_names: BTreeMap<u64, String>,
         crossings: BTreeMap<u32, Crossing>,
         lights: BTreeSet<(u32, u32)>,
+        yards: Vec<Yard>,
     ) -> Self {
         let mut first_edge = vec![0_u32; vertices.len() + 1];
         for edge in &edges {
@@ -365,6 +428,7 @@ impl RouteGraph {
             company_names,
             crossings,
             lights,
+            yards,
         }
     }
 }
@@ -391,6 +455,7 @@ pub struct GraphBuilder {
     crossings: HashMap<(u32, u32), Crossing>,
     /// By the vertices an edge joins, the points of its shape.
     lights: HashMap<(u32, u32), Vec<u32>>,
+    yards: Vec<Yard>,
 }
 
 /// `name` trimmed and cut to what is kept; `None` when nothing is left.
@@ -464,6 +529,17 @@ impl GraphBuilder {
         if position.iter().all(|v| v.is_finite()) {
             self.stops.push(Stop { kind, position });
         }
+    }
+
+    /// A yard without lanes: the corners of its ground and the vertices traffic leaves its gates from. One that
+    /// cannot be is not kept; returns whether it was.
+    pub fn add_yard(&mut self, outline: Vec<[f32; 2]>, gates: Vec<u32>) -> bool {
+        let yard = Yard { outline, gates };
+        let possible = yard.is_possible(self.vertices.len());
+        if possible {
+            self.yards.push(yard);
+        }
+        possible
     }
 
     /// The game's figures of the ferry or train line `from -> to`. Figures that cannot be are not kept.
@@ -572,6 +648,7 @@ impl GraphBuilder {
             self.company_names,
             crossings,
             lights,
+            self.yards,
         )
     }
 }

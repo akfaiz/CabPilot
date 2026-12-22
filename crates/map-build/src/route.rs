@@ -11,6 +11,9 @@
 //! traffic cannot turn round on the spot; where three or more meet, each pair
 //! is joined by an edge of no length, again never an item with itself. Only
 //! where a road ends in nothing can traffic turn round, at a cost of 25 s.
+//!
+//! Most depots, garages, dealers and repair shops have no lanes, so no edges:
+//! they are kept as yards, their ground and the vertices their gates lead to.
 
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap, HashMap, HashSet};
@@ -18,7 +21,8 @@ use std::collections::{BTreeMap, BinaryHeap, HashMap, HashSet};
 use map_route::{Crossing, EdgeKind, GraphBuilder, RouteGraph, StopKind};
 use scs_map::{FerryConnection, Node, NodeLanes, Placement, PrefabDescriptor, road_curve};
 use scs_world::{
-    FacilityKind, Library, PlacedPrefab, Sectors, facilities, place, road_polyline, traffic_lights,
+    FacilityKind, Library, PlacedPrefab, Sectors, facilities, place, road_polyline, shape_of,
+    traffic_lights,
 };
 
 use map_tiles::{RoadClass, simplify};
@@ -87,6 +91,8 @@ pub struct RouteStats {
     pub ferry_terminals_snapped: usize,
     /// Terminals joined to the road by the pier they stand on.
     pub ferry_terminals_on_pier: usize,
+    /// Yards without lanes that a road leads to.
+    pub yards: usize,
 }
 
 /// Where a ferry or train line starts or ends on the road network.
@@ -454,6 +460,8 @@ pub fn build(
     // Prefabs that are drawn as a road between two nodes but have no lanes: the ends of a
     // ferry's pier. (Their nodes join the network where another item meets them.)
     let mut piers: Vec<[u64; 2]> = Vec::new();
+    // Yards without lanes: their ground, and their nodes, some of which are gates.
+    let mut yards: Vec<(Vec<[f32; 2]>, &[u64])> = Vec::new();
     let mut next_item = 0_u32;
     // For the direction check: the lanes a prefab node has, by world node uid.
     let mut prefab_lanes: HashMap<u64, (bool, bool)> = HashMap::new();
@@ -471,6 +479,9 @@ pub fn build(
             // A pier: drawn as a road between two nodes, with no lanes to drive.
             if let [a, b] = prefab.nodes[..] {
                 piers.push([a, b]);
+            }
+            if let Some(ground) = yard_ground(sectors, prefab, descriptor) {
+                yards.push((ground, &prefab.nodes));
             }
             if descriptor.nodes.len() >= 2 && !prefab.hidden {
                 stats.prefabs_without_lanes += 1;
@@ -508,6 +519,9 @@ pub fn build(
         stats.roundabouts += usize::from(roundabout && !turns.is_empty());
         stats.roundabout_turns_numbered += turns.iter().filter(|t| t.exit > 0).count();
         if turns.is_empty() {
+            if let Some(ground) = yard_ground(sectors, prefab, descriptor) {
+                yards.push((ground, &prefab.nodes));
+            }
             stats.prefabs_without_lanes += 1;
             continue;
         }
@@ -721,6 +735,18 @@ pub fn build(
             }
         }
     }
+    for (ground, nodes) in yards {
+        // A yard is no item of the graph, so whatever else meets at one of its nodes is a way out.
+        let mut gates: Vec<u32> = Vec::new();
+        for uid in nodes {
+            for &item in at_node.get(uid).into_iter().flatten() {
+                if let Some(&(enter, _)) = ports.get(&(item, *uid)) {
+                    gates.push(enter);
+                }
+            }
+        }
+        stats.yards += usize::from(graph.add_yard(ground, gates));
+    }
     // Ferry and train lines: from where traffic arrives at one terminal to where
     // it leaves from the other. A line is listed for each way, or once for both.
     let mut terminals: HashMap<u64, Terminal> = HashMap::new();
@@ -901,6 +927,34 @@ pub fn build(
     stats.vertices = graph.vertex_count();
     stats.edges = graph.edge_count();
     (graph.finish(source_map_id), stats)
+}
+
+/// The ground of a prefab where trucks stop (it has spawn points): the largest of its areas, the others being the
+/// buildings and lawns on it. `None` for any other prefab.
+fn yard_ground(
+    sectors: &Sectors,
+    prefab: &PlacedPrefab,
+    descriptor: &PrefabDescriptor,
+) -> Option<Vec<[f32; 2]>> {
+    if descriptor.spawn_points.is_empty() {
+        return None;
+    }
+    let world = sectors.nodes_of(prefab, descriptor)?;
+    let placement = place(descriptor, &world, prefab.origin)?;
+    let areas = shape_of(descriptor, &placement).areas.into_iter();
+    let (ground, _) = areas.max_by(|(a, _), (b, _)| ring_area(a).total_cmp(&ring_area(b)))?;
+    Some(ground.into_iter().map(point).collect())
+}
+
+/// The area inside a closed outline.
+fn ring_area(ring: &[[f64; 2]]) -> f64 {
+    let next = ring.iter().cycle().skip(1);
+    let twice: f64 = ring
+        .iter()
+        .zip(next)
+        .map(|(a, b)| a[0] * b[1] - b[0] * a[1])
+        .sum();
+    twice.abs() / 2.0
 }
 
 /// One edge per ordered pair of the prefab's nodes that traffic can drive
@@ -1214,6 +1268,99 @@ mod tests {
         // No road at either end, or a berth that is not on the pier: not a pier berth.
         assert_eq!(pier_end([4.0, 110.0], &piers, |_| false), None);
         assert_eq!(pier_end([100.0, 110.0], &piers, |n| n == 1), None);
+    }
+}
+
+#[cfg(test)]
+mod yard_tests {
+    use super::*;
+
+    /// A depot 100 m square with a building on it and no lanes, its gate where a road from the west ends.
+    fn depot(spawns: bool) -> RouteGraph {
+        let mut bytes = vec![0_u8; 0x60];
+        bytes[0] = 25;
+        let mut descriptor = PrefabDescriptor::parse(&bytes).expect("an empty descriptor");
+        descriptor.nodes.push(scs_map::PrefabNode {
+            position: [0.0, 0.0],
+            direction: [0.0, -1.0],
+            lanes: 0,
+        });
+        descriptor.node_lanes.push(NodeLanes::default());
+        let building = [[40.0, -10.0], [60.0, -10.0], [60.0, 10.0], [40.0, 10.0]];
+        let ground = [[0.0, -50.0], [100.0, -50.0], [100.0, 50.0], [0.0, 50.0]];
+        for ring in [building, ground] {
+            let first = descriptor.map_points.len() as u32;
+            for (i, position) in (0..4).zip(ring) {
+                descriptor.map_points.push(scs_map::MapPoint {
+                    position,
+                    neighbours: vec![first + (i + 1) % 4, first + (i + 3) % 4],
+                    hidden: false,
+                    lane_type: scs_map::LANE_TYPE_AREA,
+                    color_flags: 2,
+                });
+            }
+        }
+        if spawns {
+            descriptor.spawn_points.push(scs_map::SpawnPoint {
+                position: [50.0, 20.0],
+                kind: scs_map::SPAWN_COMPANY,
+            });
+        }
+        let mut library = Library::default();
+        library.descriptors.insert(1, descriptor);
+        let mut sectors = Sectors::default();
+        for (uid, x) in [(10, -200.0), (11, 0.0)] {
+            let node = Node {
+                uid,
+                position: [x, 0.0, 0.0],
+                rotation: [1.0, 0.0, 0.0, 0.0],
+                flags: 0,
+            };
+            sectors.nodes.insert(uid, node);
+        }
+        sectors.prefabs.push(PlacedPrefab {
+            token: 1,
+            nodes: vec![11],
+            origin: 0,
+            hidden: false,
+            secret: false,
+            semaphores: false,
+            semaphore_profile: 0,
+            position: [0.0; 3],
+        });
+        let road = scs_map::RoadItem {
+            look: 0,
+            start_node: 10,
+            end_node: 11,
+            secret: false,
+        };
+        // Hidden, so that it needs no look.
+        sectors.roads.push((road, true, [0.0; 3]));
+        build(&library, &sectors, "map").0
+    }
+
+    #[test]
+    fn a_depot_without_lanes_is_a_yard_with_a_gate_to_the_road() {
+        let graph = depot(true);
+        let [yard] = graph.yards() else {
+            panic!("{:?}", graph.yards());
+        };
+        assert!(yard.contains([90.0, 40.0]) && yard.contains([50.0, 0.0]));
+        assert!(!yard.contains([-10.0, 0.0]) && !yard.contains([110.0, 0.0]));
+        let [gate] = yard.gates[..] else {
+            panic!("{:?}", yard.gates);
+        };
+        assert_eq!(graph.vertex(gate), [0.0, 0.0]);
+        let ways: Vec<u32> = graph.edges_from(gate).collect();
+        let [way] = ways[..] else {
+            panic!("{ways:?}");
+        };
+        assert_eq!(graph.shape(way).last(), Some(&[-200.0, 0.0]));
+    }
+
+    #[test]
+    fn ground_where_no_truck_stops_is_no_yard() {
+        assert!(depot(false).yards().is_empty());
     }
 }
 
