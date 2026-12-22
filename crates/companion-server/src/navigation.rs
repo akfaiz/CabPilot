@@ -22,9 +22,9 @@ use std::time::SystemTime;
 use std::time::{Duration, Instant};
 
 use cabpilot_protocol::messages::{
-    Destination, DestinationSource, ForkSide, FoundPlace, GameStatus, JobPlaces, RouteFork,
-    RouteProgress, RouteStatus, RouteStretch, RouteUpdate, StopKind, StretchKind,
-    TelemetrySnapshot,
+    Destination, DestinationSource, ForkSide, FoundPlace, FoundStop, GameStatus, JobPlaces,
+    RouteFork, RouteProgress, RouteStatus, RouteStretch, RouteUpdate, StopKind, StretchKind,
+    TelemetrySnapshot, Whereabouts,
 };
 use map_route::{
     EdgeKind, Guide, Route, RouteGraph, Router, Side, Snap, SnapOptions, simplify_keeping,
@@ -252,6 +252,8 @@ const DESTINATION_RADIUS_M: f32 = 150.0;
 const STOPS_TRIED: usize = 12;
 /// How many places a search answers with.
 const PLACES_FOUND: usize = 30;
+/// How many stops a device is offered to choose among.
+const STOPS_OFFERED: usize = 5;
 /// The longest name a device may give its destination, in characters.
 const LABEL_CHARS: usize = 100;
 /// The speed (m/s) from which the direction of travel says which road the truck is on.
@@ -428,6 +430,22 @@ impl Navigator {
         )
     }
 
+    /// The city nearest to a point and the country it is in. `None` when the
+    /// map has no route data with city names, or the point is no place.
+    pub fn locate(&self, x: f64, z: f64) -> Option<Whereabouts> {
+        let router = Arc::clone(self.state().router.as_ref()?);
+        let point = [x as f32, z as f32];
+        if !point.iter().all(|v| v.is_finite()) {
+            return None;
+        }
+        let near = router.graph().locate(point)?;
+        Some(Whereabouts {
+            city: near.city.to_owned(),
+            country: near.country.map(str::to_owned),
+            distance_m: near.distance_m,
+        })
+    }
+
     /// Lead to the stop of `kind` that is quickest to reach from the truck, as
     /// a chosen point. False when the truck's place is not known, the map has
     /// no route data with stops, or none can be reached. This searches for a
@@ -444,6 +462,33 @@ impl Navigator {
             return false;
         };
         self.set_destination(f64::from(stop[0]), f64::from(stop[1]), None)
+    }
+
+    /// The stops of `kind` that are quickest to reach from the truck, the
+    /// quickest first, to choose among. `None` when the truck's place is not
+    /// known or the map has no route data; empty when none can be reached.
+    /// This searches for routes, so call it off the async threads.
+    pub fn nearby_stops(&self, kind: StopKind) -> Option<Vec<FoundStop>> {
+        let (router, here, course) = {
+            let state = self.state();
+            match (&state.router, state.truck) {
+                (Some(router), Some((here, course))) => (Arc::clone(router), here, course),
+                _ => return None,
+            }
+        };
+        let ranked = ranked_stops(&router, here, course, kind)?;
+        Some(
+            ranked
+                .into_iter()
+                .take(STOPS_OFFERED)
+                .map(|stop| FoundStop {
+                    x: f64::from(stop.position[0]),
+                    z: f64::from(stop.position[1]),
+                    distance_m: stop.distance_m,
+                    time_s: stop.time_s,
+                })
+                .collect(),
+        )
     }
 
     /// The game's own names for the places of the job, for the destination's
@@ -860,6 +905,28 @@ fn quickest_stop(
     course: Option<Course>,
     kind: StopKind,
 ) -> Option<[f32; 2]> {
+    ranked_stops(router, here, course, kind)?
+        .into_iter()
+        .next()
+        .map(|stop| stop.position)
+}
+
+/// A stop the route can reach, with what it costs to get there.
+struct RankedStop {
+    position: [f32; 2],
+    distance_m: f32,
+    time_s: f32,
+}
+
+/// The stops of `kind` among the nearest in a straight line that a route
+/// reaches, the quickest first. `None` when the truck is not on a road;
+/// empty when no stop can be reached.
+fn ranked_stops(
+    router: &Router,
+    here: [f32; 2],
+    course: Option<Course>,
+    kind: StopKind,
+) -> Option<Vec<RankedStop>> {
     let wanted = match kind {
         StopKind::Fuel => map_route::StopKind::Fuel,
         StopKind::Rest => map_route::StopKind::Rest,
@@ -876,14 +943,19 @@ fn quickest_stop(
     stops.sort_by(|a, b| distance(*a).total_cmp(&distance(*b)));
     stops.truncate(STOPS_TRIED);
     let from = start_at(router, here, course)?;
-    stops
+    let mut ranked: Vec<RankedStop> = stops
         .into_iter()
         .filter_map(|stop| {
             let to = router.snap_all(stop, DESTINATION_RADIUS_M, 3.0);
-            router.route(from, &to).map(|route| (route.time_s, stop))
+            router.route(from, &to).map(|route| RankedStop {
+                position: stop,
+                distance_m: distance(stop),
+                time_s: route.time_s,
+            })
         })
-        .min_by(|a, b| a.0.total_cmp(&b.0))
-        .map(|(_, stop)| stop)
+        .collect();
+    ranked.sort_by(|a, b| a.time_s.total_cmp(&b.time_s));
+    Some(ranked)
 }
 
 /// Where the truck is on the map, and the cheapest way to the destination.

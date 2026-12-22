@@ -5,6 +5,13 @@
 //! cargo run -p companion-server --example serve -- [--data-dir DIR] [--port N]
 //!                                                  [--loopback] [--auto-approve-for-testing] [--print-link]
 //!                                                  [--synthetic-drive] [--synthetic-map]
+//!                                                  [--real-map DIR --drive-from X,Z --drive-to X,Z
+//!                                                   [--drive-kmh N] [--low-fuel] [--break-soon]]
+//!
+//! `--real-map DIR` serves the package and route graph found in `DIR` (a map
+//! built by `map-build`, kept in an ignored folder such as `local/`: game data
+//! is never committed) and drives the truck along CabPilot's own route between
+//! two points of the map, in game meters, again and again. It needs `--loopback`.
 //!
 //! `--synthetic-map` requires `--synthetic-drive` and builds a tiny matching
 //! package from the made-up drive, for testing the Android map and marker.
@@ -33,6 +40,7 @@ use companion_server::tls::{
 };
 use qrcode::QrCode;
 use qrcode::render::unicode;
+use telemetry_ipc::frame::job::token;
 
 /// Asks on the terminal. Blocking reads run on a blocking thread.
 struct AskInTerminal;
@@ -111,24 +119,115 @@ impl Drop for SyntheticDrive {
 /// end to end with a live marker.
 fn synthetic_map(dir: &std::path::Path) -> Result<String, Box<dyn std::error::Error>> {
     use map_tiles::{Line, RoadClass};
-    let (_, records) = telemetry_replay::synthetic_drive(10);
-    let lines: Vec<Line> = records
+    let lines: Vec<Line> = synthetic_road()
         .windows(2)
-        .map(|pair| {
-            let point = |r: &telemetry_replay::Record| [r.frame.position_x, r.frame.position_z];
-            Line {
-                a: point(&pair[0]),
-                b: point(&pair[1]),
-                class: RoadClass::Main,
-                secret: false,
-                level: 0,
-            }
+        .map(|pair| Line {
+            a: pair[0],
+            b: pair[1],
+            class: RoadClass::Main,
+            secret: false,
+            level: 0,
         })
         .collect();
     let id = "synthetic-drive-v2".to_owned();
     std::fs::create_dir_all(dir)?;
     synthetic_vector_map(dir, &lines, &id)?;
     Ok(id)
+}
+
+/// The synthetic drive's path as a road, a point about every 10 m, carried on
+/// straight in both directions (not as far back as forward: the map's edge is
+/// near the start) so that stops and places can lie along it. The map and the
+/// route graph both use it.
+fn synthetic_road() -> Vec<[f64; 2]> {
+    const STEP_M: f64 = 10.0;
+    const BEFORE_M: f64 = 100.0;
+    const AFTER_M: f64 = 600.0;
+    let (_, records) = telemetry_replay::synthetic_drive(10);
+    let mut path: Vec<[f64; 2]> = Vec::new();
+    for r in &records {
+        let p = [r.frame.position_x, r.frame.position_z];
+        if path
+            .last()
+            .is_none_or(|q| (p[0] - q[0]).hypot(p[1] - q[1]) >= STEP_M)
+        {
+            path.push(p);
+        }
+    }
+    let unit = |from: [f64; 2], to: [f64; 2]| {
+        let (dx, dz) = (to[0] - from[0], to[1] - from[1]);
+        let length = dx.hypot(dz);
+        [dx / length, dz / length]
+    };
+    let first = unit(path[1], path[0]);
+    let n = path.len();
+    let last = unit(path[n - 2], path[n - 1]);
+    let (head, tail) = (path[0], path[n - 1]);
+    let mut road: Vec<[f64; 2]> = (1..=(BEFORE_M / STEP_M) as u32)
+        .rev()
+        .map(|i| {
+            let d = f64::from(i) * STEP_M;
+            [head[0] + first[0] * d, head[1] + first[1] * d]
+        })
+        .collect();
+    road.extend(path);
+    road.extend((1..=(AFTER_M / STEP_M) as u32).map(|i| {
+        let d = f64::from(i) * STEP_M;
+        [tail[0] + last[0] * d, tail[1] + last[1] * d]
+    }));
+    road
+}
+
+/// Route data for the synthetic map, in memory: the road both ways, three gas
+/// stations, a place to sleep, a repair service, a city and a company along it.
+#[derive(Debug)]
+struct SyntheticRoutes {
+    map_id: String,
+    router: Arc<map_route::Router>,
+}
+
+impl SyntheticRoutes {
+    fn new(map_id: &str) -> Arc<Self> {
+        use map_route::{GraphBuilder, StopKind};
+        let road = synthetic_road();
+        let point = |p: [f64; 2]| [p[0] as f32, p[1] as f32];
+        let mut b = GraphBuilder::new();
+        let at: Vec<u32> = road.iter().map(|&p| b.add_vertex(point(p))).collect();
+        for pair in at.windows(2) {
+            let (a, c) = (b.vertex_position(pair[0]), b.vertex_position(pair[1]));
+            b.add_edge(pair[0], pair[1], vec![a, c], 20.0, 1.0);
+            b.add_edge(pair[1], pair[0], vec![c, a], 20.0, 1.0);
+        }
+        // A point `index` vertices along the road, 6 m to one side.
+        let beside = |index: usize| {
+            let (a, c) = (road[index], road[index + 1]);
+            let length = (c[0] - a[0]).hypot(c[1] - a[1]);
+            point([
+                a[0] - (c[1] - a[1]) / length * 6.0,
+                a[1] + (c[0] - a[0]) / length * 6.0,
+            ])
+        };
+        for index in [20, 45, 68] {
+            b.add_stop(StopKind::Fuel, beside(index));
+        }
+        b.add_stop(StopKind::Rest, beside(35));
+        b.add_stop(StopKind::Repair, beside(55));
+        b.add_place(token("lyon"), 0, beside(60));
+        b.add_place(token("lyon"), token("tradeaux"), beside(66));
+        b.name_city(token("lyon"), "Lyon");
+        b.name_country_of_city(token("lyon"), "France");
+        b.name_company(token("tradeaux"), "Tradeaux");
+        Arc::new(Self {
+            map_id: map_id.to_owned(),
+            router: Arc::new(map_route::Router::new(b.finish(map_id))),
+        })
+    }
+}
+
+impl companion_server::navigation::RouteSource for SyntheticRoutes {
+    fn router(&self, source_map_id: &str) -> Option<Arc<map_route::Router>> {
+        (source_map_id == self.map_id).then(|| Arc::clone(&self.router))
+    }
 }
 
 fn synthetic_vector_map(
@@ -171,6 +270,127 @@ fn synthetic_vector_map(
     Ok(())
 }
 
+/// A point `x,z` of the command line, in game meters.
+fn point(text: &str) -> Result<[f32; 2], Box<dyn std::error::Error>> {
+    let (x, z) = text
+        .split_once(',')
+        .ok_or("a point is written x,z in game meters")?;
+    Ok([x.trim().parse()?, z.trim().parse()?])
+}
+
+/// What `--real-map` drives: where the truck is told it is, on which map.
+struct RealDrive {
+    source_map_id: String,
+    route: map_route::Route,
+}
+
+/// Reads the map in `dir` and finds the route between two points of it.
+fn real_drive(
+    dir: &std::path::Path,
+    from: [f32; 2],
+    to: [f32; 2],
+) -> Result<RealDrive, Box<dyn std::error::Error>> {
+    let manifest = std::fs::read_dir(dir)?
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .find(|p| p.to_string_lossy().ends_with(".pmtiles.manifest.json"))
+        .ok_or("no package manifest in the folder")?;
+    let name = manifest.to_string_lossy().into_owned();
+    let json: serde_json::Value = serde_json::from_slice(&std::fs::read(&manifest)?)?;
+    let source_map_id = json["sourceMapId"]
+        .as_str()
+        .ok_or("the manifest has no sourceMapId")?
+        .to_owned();
+    let graph_path = name.replace(".manifest.json", ".cabroute");
+    let graph = map_route::RouteGraph::from_bytes(&std::fs::read(&graph_path)?)
+        .map_err(|e| format!("{graph_path}: {e}"))?;
+    let router = map_route::Router::new(graph);
+    // A point named by the player may be off a road, or on a piece that leads nowhere: try every road near it.
+    let starts = router.snap_all(from, 1500.0, 1500.0);
+    let ends = router.snap_all(to, 1500.0, 1500.0);
+    if starts.is_empty() || ends.is_empty() {
+        return Err("no road near --drive-from or --drive-to".into());
+    }
+    // The quickest of the routes from the first roads near the start (as `map-check route-cities` does).
+    let route = starts
+        .iter()
+        .take(60)
+        .filter_map(|start| router.route(*start, &ends))
+        .min_by(|a, b| a.time_s.total_cmp(&b.time_s))
+        .ok_or("no route between the two points")?;
+    println!(
+        "real drive: {:.1} km, {} points, {:.0} min at the speed limits",
+        route.length_m / 1000.0,
+        route.points.len(),
+        route.time_s / 60.0
+    );
+    Ok(RealDrive {
+        source_map_id,
+        route,
+    })
+}
+
+/// Publishes the truck going along `route` at `kmh`, 20 times a second, and again from the start at its end.
+fn start_real_drive(
+    drive: RealDrive,
+    kmh: f32,
+    low_fuel: bool,
+    break_soon: bool,
+    output: Arc<TelemetryHub>,
+) {
+    use cabpilot_protocol::messages::{GameKind, GameStatus, Position};
+    use companion_server::telemetry::disconnected_snapshot;
+    std::thread::spawn(move || {
+        let points = &drive.route.points;
+        let step = kmh / 3.6 * 0.05;
+        let mut sequence = 0_u64;
+        loop {
+            // Walks the polyline, carrying the rest of a step over each corner.
+            let mut carry = 0.0_f32;
+            for pair in points.windows(2) {
+                let [a, b] = [pair[0], pair[1]];
+                let (dx, dz) = (b[0] - a[0], b[1] - a[1]);
+                let length = dx.hypot(dz);
+                if length < 0.01 {
+                    continue;
+                }
+                let heading = f64::from((-dx).atan2(-dz)).rem_euclid(std::f64::consts::TAU);
+                let mut at = carry;
+                while at < length {
+                    let t = at / length;
+                    sequence += 1;
+                    let mut s = disconnected_snapshot(sequence * 50);
+                    s.session_id = "real-drive".into();
+                    s.sequence = sequence;
+                    s.game = GameKind::Ets2;
+                    s.game_status = GameStatus::Driving;
+                    s.source_map_id = Some(drive.source_map_id.clone());
+                    s.vehicle.speed_mps = Some(kmh / 3.6);
+                    s.vehicle.gear = Some(10);
+                    s.vehicle.fuel_capacity_liters = Some(700.0);
+                    s.vehicle.fuel_liters = Some(if low_fuel { 40.0 } else { 450.0 });
+                    s.vehicle.fuel_range_km = Some(if low_fuel { 90.0 } else { 1200.0 });
+                    s.vehicle.fuel_warning = Some(low_fuel);
+                    s.vehicle.rest_stop_minutes = Some(600);
+                    s.vehicle.mandatory_break_minutes = Some(if break_soon { 25 } else { 200 });
+                    s.position = Some(Position {
+                        x: f64::from(a[0] + dx * t),
+                        y: 0.0,
+                        z: f64::from(a[1] + dz * t),
+                        heading_rad: heading,
+                        pitch_rad: 0.0,
+                        roll_rad: 0.0,
+                    });
+                    output.publish(s);
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                    at += step;
+                }
+                carry = at - length;
+            }
+        }
+    });
+}
+
 fn option(args: &[String], name: &str) -> Option<String> {
     args.iter()
         .position(|a| a == name)
@@ -188,6 +408,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let loopback = args.iter().any(|a| a == "--loopback");
     let auto = args.iter().any(|a| a == "--auto-approve-for-testing");
     let print_link = args.iter().any(|a| a == "--print-link");
+    let synthetic_route = args.iter().any(|a| a == "--synthetic-route");
     let synthetic = args.iter().any(|a| a == "--synthetic-drive");
     let synthetic_id = if args.iter().any(|a| a == "--synthetic-map") {
         if !synthetic || !loopback {
@@ -197,6 +418,28 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     } else {
         None
     };
+    if synthetic_route && synthetic_id.is_none() {
+        return Err("--synthetic-route requires --synthetic-map".into());
+    }
+    let real_map = option(&args, "--real-map").map(PathBuf::from);
+    let real = match &real_map {
+        Some(dir) => {
+            if synthetic || synthetic_route || !loopback {
+                return Err("--real-map needs --loopback and none of the synthetic options".into());
+            }
+            let from =
+                point(&option(&args, "--drive-from").ok_or("--real-map needs --drive-from")?)?;
+            let to = point(&option(&args, "--drive-to").ok_or("--real-map needs --drive-to")?)?;
+            Some(real_drive(dir, from, to)?)
+        }
+        None => None,
+    };
+    let navigator =
+        companion_server::navigation::Navigator::new(match (&synthetic_id, &real_map) {
+            (_, Some(dir)) => Arc::new(companion_server::navigation::FolderRoutes::new(dir)),
+            (Some(id), None) if synthetic_route => SyntheticRoutes::new(id),
+            _ => Arc::new(companion_server::navigation::NoRoutes),
+        });
 
     #[cfg(windows)]
     let identity = Identity::load_or_create(
@@ -236,23 +479,48 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             hub: Arc::clone(&hub),
             approver,
             maps: Arc::new(companion_server::maps::FolderMaps::new(
-                data_dir.join("maps"),
+                real_map.clone().unwrap_or_else(|| data_dir.join("maps")),
             )),
-            navigator: companion_server::navigation::Navigator::new(Arc::new(
-                companion_server::navigation::NoRoutes,
-            )),
+            navigator: Arc::clone(&navigator),
         },
     )
     .await?;
 
-    let source_hub = if synthetic_id.is_some() {
+    if let Some(drive) = real {
+        // The drive goes through the navigator, as the game's telemetry does.
+        let staged = TelemetryHub::new();
+        companion_server::navigation::spawn_stage(
+            &tokio::runtime::Handle::current(),
+            Arc::clone(&staged),
+            Arc::clone(&hub),
+            Arc::clone(&navigator),
+        );
+        let kmh = option(&args, "--drive-kmh").map_or(Ok(80.0), |v| v.parse())?;
+        let low_fuel = args.iter().any(|a| a == "--low-fuel");
+        let break_soon = args.iter().any(|a| a == "--break-soon");
+        start_real_drive(drive, kmh, low_fuel, break_soon, staged);
+    }
+    let source_hub = if synthetic_id.is_some() || real_map.is_some() {
         TelemetryHub::new()
+    } else {
+        Arc::clone(&hub)
+    };
+    // With route data the snapshots go through the navigator on their way to the clients.
+    let tagged_output = if synthetic_route {
+        let staged = TelemetryHub::new();
+        companion_server::navigation::spawn_stage(
+            &tokio::runtime::Handle::current(),
+            Arc::clone(&staged),
+            Arc::clone(&hub),
+            Arc::clone(&navigator),
+        );
+        staged
     } else {
         Arc::clone(&hub)
     };
     let _tagged = synthetic_id.map(|id| {
         let mut source = source_hub.subscribe();
-        let output = Arc::clone(&hub);
+        let output = tagged_output;
         tokio::spawn(async move {
             while source.changed().await.is_ok() {
                 let mut snapshot = (**source.borrow_and_update()).clone();
@@ -265,7 +533,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
     let _feeder = synthetic.then(|| SyntheticDrive::start(source_hub));
     #[cfg(windows)]
-    let _source = (!synthetic)
+    let _source = (!synthetic && real_map.is_none())
         .then(|| spawn_source(open_game_mapping, Arc::clone(&hub), SourceConfig::default()));
 
     println!("server id   : {}", identity.server_id());

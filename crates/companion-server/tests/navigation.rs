@@ -41,6 +41,7 @@ impl OneRoad {
         b.add_stop(map_route::StopKind::Fuel, [900.0, 5.0]);
         b.add_stop(map_route::StopKind::Fuel, [1700.0, 5.0]);
         b.name_city(token("lyon"), "Lyon");
+        b.name_country_of_city(token("lyon"), "France");
         b.name_company(token("tradeaux"), "Tradeaux");
         Arc::new(Self(Arc::new(Router::new(b.finish(MAP)))))
     }
@@ -438,6 +439,106 @@ async fn the_quickest_gas_station_is_led_to_not_the_closest_in_a_straight_line()
             .status,
         StatusCode::NOT_FOUND
     );
+}
+
+#[tokio::test]
+async fn nearby_stops_are_offered_quickest_first_without_leading_to_any() {
+    let (server, input, token) = started().await;
+    let client = server.client();
+    let mut socket = client.websocket(Some(&token)).await.unwrap();
+    let path = "/api/v1/navigation/stops";
+    let fuel = r#"{"kind":"fuel"}"#;
+    assert_eq!(
+        client.post(path, None, fuel).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        client
+            .post(path, Some(&token), r#"{"kind":"food"}"#)
+            .await
+            .status,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        client.post(path, Some(&token), fuel).await.status,
+        StatusCode::NOT_FOUND,
+        "nobody knows where the truck is yet"
+    );
+    // Heading east at x = 1100: one station is 200 m behind, one 600 m ahead.
+    route_message(&mut socket, &input, || driving(1100.0, Some(MAP), None)).await;
+    let found = loop {
+        input.publish(driving(1100.0, Some(MAP), None));
+        let reply = client.post(path, Some(&token), fuel).await;
+        if reply.status == StatusCode::OK {
+            break reply.json();
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    let stops = found["stops"].as_array().unwrap();
+    assert_eq!(stops.len(), 2);
+    // The one ahead is quicker than the one behind, as for the nearest stop.
+    assert_eq!(
+        (stops[0]["x"].as_f64(), stops[0]["z"].as_f64()),
+        (Some(1700.0), Some(5.0))
+    );
+    assert_eq!(stops[1]["x"].as_f64(), Some(900.0));
+    assert!((stops[0]["distanceM"].as_f64().unwrap() - 600.0).abs() < 5.0);
+    assert!(stops[0]["timeS"].as_f64().unwrap() < stops[1]["timeS"].as_f64().unwrap());
+    // Asking leads nowhere.
+    input.publish(driving(1100.0, Some(MAP), None));
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let after = client
+        .get("/api/v1/navigation/route", Some(&token))
+        .await
+        .json();
+    assert_eq!(after["status"], "idle", "{after:?}");
+    // There is no place to sleep on this road.
+    assert_eq!(
+        client
+            .post(path, Some(&token), r#"{"kind":"rest"}"#)
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test]
+async fn a_point_is_placed_at_its_city_and_country_without_leading_anywhere() {
+    let (server, input, token) = started().await;
+    let client = server.client();
+    let mut socket = client.websocket(Some(&token)).await.unwrap();
+    let path = "/api/v1/navigation/locate";
+    let at = r#"{"x":2000.0,"z":0.0}"#;
+    assert_eq!(
+        client.post(path, None, at).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        client.post(path, Some(&token), r#"{"x":1.0}"#).await.status,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        client.post(path, Some(&token), at).await.status,
+        StatusCode::NOT_FOUND,
+        "no map yet"
+    );
+    route_message(&mut socket, &input, || driving(100.0, Some(MAP), None)).await;
+    let found = loop {
+        input.publish(driving(100.0, Some(MAP), None));
+        let reply = client.post(path, Some(&token), at).await;
+        if reply.status == StatusCode::OK {
+            break reply.json();
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    assert_eq!(found["city"], "Lyon");
+    assert_eq!(found["country"], "France");
+    assert!((found["distanceM"].as_f64().unwrap() - 600.0).abs() < 1.0);
+    let after = client
+        .get("/api/v1/navigation/route", Some(&token))
+        .await
+        .json();
+    assert_eq!(after["status"], "idle", "{after:?}");
 }
 
 #[tokio::test]

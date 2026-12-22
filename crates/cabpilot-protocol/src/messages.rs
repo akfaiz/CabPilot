@@ -408,6 +408,53 @@ pub struct SetNearestStop {
     pub kind: StopKind,
 }
 
+/// `POST /api/v1/navigation/stops`: the stops of this kind the truck reaches
+/// soonest, to choose among.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NearbyStops {
+    pub kind: StopKind,
+}
+
+/// A stop of one kind, in world meters (x east, z south).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FoundStop {
+    pub x: f64,
+    pub z: f64,
+    /// Straight-line meters from the truck.
+    pub distance_m: f32,
+    /// Seconds CabPilot's route takes to get there.
+    pub time_s: f32,
+}
+
+/// The answer to [`NearbyStops`], the quickest to reach first.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StopList {
+    pub stops: Vec<FoundStop>,
+}
+
+/// `POST /api/v1/navigation/locate`: where a point of the map is, in world meters (x east, z south).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WhereIs {
+    pub x: f64,
+    pub z: f64,
+}
+
+/// The answer to [`WhereIs`]: the city nearest to the point and the country it is in.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Whereabouts {
+    pub city: String,
+    /// Absent for a map built before the countries of cities were kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub country: Option<String>,
+    /// Straight-line meters from the point to the city's nearest center item.
+    pub distance_m: f32,
+}
+
 /// A game profile: its folder name (the name as upper-case hex) and the name the
 /// player gave it. Tells a tablet which player profile is running, so it can
 /// open the map that was built for it.
@@ -648,6 +695,54 @@ mod tests {
         );
         assert!(serde_json::from_str::<SetNearestStop>(r#"{"kind":"food"}"#).is_err());
         assert!(serde_json::from_str::<SetNearestStop>(r#"{"kind":"fuel","x":1}"#).is_err());
+    }
+
+    #[test]
+    fn a_nearby_stops_answer_lists_stops_with_their_times() {
+        let ask: NearbyStops = serde_json::from_str(r#"{"kind":"repair"}"#).unwrap();
+        assert_eq!(ask.kind, StopKind::Repair);
+        assert!(serde_json::from_str::<NearbyStops>(r#"{"kind":"fuel","n":1}"#).is_err());
+        let list: StopList = serde_json::from_str(
+            r#"{"stops":[{"x":1700.0,"z":5.0,"distanceM":600.0,"timeS":48.5}]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            list.stops,
+            vec![FoundStop {
+                x: 1700.0,
+                z: 5.0,
+                distance_m: 600.0,
+                time_s: 48.5
+            }]
+        );
+        assert_eq!(
+            serde_json::to_value(&list).unwrap()["stops"][0]["timeS"],
+            48.5
+        );
+    }
+
+    #[test]
+    fn a_whereabouts_names_the_city_and_leaves_out_an_unknown_country() {
+        let ask: WhereIs = serde_json::from_str(r#"{"x":10.5,"z":-3.0}"#).unwrap();
+        assert_eq!((ask.x, ask.z), (10.5, -3.0));
+        assert!(serde_json::from_str::<WhereIs>(r#"{"x":1,"z":2,"y":3}"#).is_err());
+        let known = Whereabouts {
+            city: "Lyon".into(),
+            country: Some("France".into()),
+            distance_m: 1200.0,
+        };
+        assert_eq!(
+            serde_json::to_value(&known).unwrap(),
+            serde_json::json!({"city":"Lyon","country":"France","distanceM":1200.0})
+        );
+        let bare: Whereabouts = serde_json::from_str(r#"{"city":"Lyon","distanceM":5.0}"#).unwrap();
+        assert_eq!(bare.country, None);
+        assert!(
+            serde_json::to_value(&bare)
+                .unwrap()
+                .get("country")
+                .is_none()
+        );
     }
 
     #[test]

@@ -26,8 +26,9 @@ use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use cabpilot_protocol::messages::{
-    ApiError, Credential, GameStatusReport, PairRequest, PlaceList, PlaceSearch, RouteUpdate,
-    ServerInfo, SetDestination, SetNearestStop, StreamMessage, TelemetrySnapshot, error_code,
+    ApiError, Credential, GameStatusReport, NearbyStops, PairRequest, PlaceList, PlaceSearch,
+    RouteUpdate, ServerInfo, SetDestination, SetNearestStop, StopList, StreamMessage,
+    TelemetrySnapshot, WhereIs, Whereabouts, error_code,
 };
 use cabpilot_protocol::{API_MAJOR, SCHEMA_VERSION};
 use futures_util::StreamExt as _;
@@ -92,7 +93,9 @@ pub fn router(state: AppState) -> Router {
             "/api/v1/navigation/destination/nearest",
             put(set_nearest_stop),
         )
+        .route("/api/v1/navigation/stops", post(nearby_stops))
         .route("/api/v1/navigation/search", post(search_places))
+        .route("/api/v1/navigation/locate", post(locate_point))
         .route("/api/v1/navigation/route", get(current_route))
         .route("/api/v1/maps", get(list_maps))
         .route("/api/v1/maps/{map_id}/manifest", get(map_manifest))
@@ -509,6 +512,30 @@ async fn set_nearest_stop(
     }
 }
 
+/// `POST /api/v1/navigation/stops`: the gas stations, rest places or repair
+/// services quickest to reach, to choose among. Leads nowhere by itself.
+async fn nearby_stops(
+    State(state): State<AppState>,
+    _auth: Authed,
+    body: Result<Json<NearbyStops>, JsonRejection>,
+) -> Result<Json<StopList>, Failure> {
+    let Json(ask) = body.map_err(|_| {
+        Failure::bad_request("expected {\"kind\": \"fuel\", \"rest\" or \"repair\"}")
+    })?;
+    let navigator = Arc::clone(&state.navigator);
+    let found = tokio::task::spawn_blocking(move || navigator.nearby_stops(ask.kind))
+        .await
+        .map_err(|_| Failure::internal())?;
+    match found {
+        Some(stops) if !stops.is_empty() => Ok(Json(StopList { stops })),
+        _ => Err(Failure::new(
+            StatusCode::NOT_FOUND,
+            error_code::NOT_FOUND,
+            "no stop of this kind can be reached",
+        )),
+    }
+}
+
 /// The longest search, in characters.
 const MAX_QUERY_CHARS: usize = 64;
 
@@ -529,6 +556,27 @@ async fn search_places(
         .map_err(|_| Failure::internal())?;
     match found {
         Some(places) => Ok(Json(PlaceList { places })),
+        None => Err(Failure::new(
+            StatusCode::NOT_FOUND,
+            error_code::NOT_FOUND,
+            "no place names for this map",
+        )),
+    }
+}
+
+/// `POST /api/v1/navigation/locate`: the city nearest to a point and the
+/// country it is in. Leads nowhere.
+async fn locate_point(
+    State(state): State<AppState>,
+    _auth: Authed,
+    body: Result<Json<WhereIs>, JsonRejection>,
+) -> Result<Json<Whereabouts>, Failure> {
+    let Json(ask) = body.map_err(|_| Failure::bad_request("expected {\"x\", \"z\"}"))?;
+    if !ask.x.is_finite() || !ask.z.is_finite() {
+        return Err(Failure::bad_request("x and z must be numbers"));
+    }
+    match state.navigator.locate(ask.x, ask.z) {
+        Some(found) => Ok(Json(found)),
         None => Err(Failure::new(
             StatusCode::NOT_FOUND,
             error_code::NOT_FOUND,
