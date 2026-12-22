@@ -112,6 +112,7 @@ Read-only checks of the parsers, the graph and recorded drives against real file
 | `spawns`, `items`, `near` | `<game folder>`; `items <Kind>...`; `near <x> <z> [radius, default 50]` | Layout and placement diagnostics. |
 | `route` | `<graph.cabroute> <recording.cabrec>` | Snaps a recording to the graph; compares graph road speed with the game's reported limit; for a recording that has a job and the game's own navigation values, compares them with the CabPilot route. |
 | `route-sim` | `<graph.cabroute> [--count N] [--seed S] [--save FILE] [--compare FILE]` | Repeatable route quality measurement; exit 1 when a previously found route is lost. See [navigation.md](navigation.md). |
+| `clip-graph` | `<graph.cabroute> <out.cabroute> <minx,minz,maxx,maxz>` | Writes the part of a route graph inside a box of game meters as a graph of its own for the same map (vertices, edges with both ends inside, places and stops inside, their names). For a small graph to keep as a fixture. |
 | `route-cities`, `route-components`, `route-random` | `<graph> <from> <to>`; `<graph>`; `<graph> <count>` | Route between two cities by game id; strongly connected components; routes between random vertices. |
 
 The usage message printed on a bad command lists only part of these; the dispatcher in `tools/map-check/src/main.rs` is complete.
@@ -146,12 +147,64 @@ telemetry-replay replay <file.cabrec> [--speed X] [--loop] [--name MAPPING]
 
 ## Working without the game
 
-- **Synthetic drive through the real pipeline.** `cargo run -p companion-server --example serve -- --loopback --synthetic-drive --synthetic-map --print-link --auto-approve-for-testing` runs the LAN server with a repeating made-up drive and a tiny matching map package, and prints a pairing link. Add `--data-dir DIR` and `--port N` as needed; on an emulator replace the host in the link with `10.0.2.2`. `--auto-approve-for-testing` skips the approval prompt: never use it on a network you do not control. `--synthetic-map` requires `--synthetic-drive`.
+- **Synthetic drive through the real pipeline.** `cargo run -p companion-server --example serve -- --loopback --synthetic-drive --synthetic-map --print-link --auto-approve-for-testing` runs the LAN server with a repeating made-up drive and a tiny matching map package, and prints a pairing link. Add `--data-dir DIR` and `--port N` as needed; on an emulator replace the host in the link with `10.0.2.2`. `--auto-approve-for-testing` skips the approval prompt: never use it on a network you do not control. `--synthetic-map` requires `--synthetic-drive`. Add `--synthetic-route` (needs `--synthetic-map`) to give the map route data in memory: the drive's road carried 100 m back and 600 m on, three gas stations, a rest place, a repair service, a city (Lyon, in France) and a company (Tradeaux), with the navigator running, so the Navigate panel's nearest stops and search, and routes, can be tried.
+- **A real map region, driven.** A part of the game's real map (Calais, Lille, Brussels, Antwerp, Rotterdam: three countries, 163 stops, a 17 km route), with its route graph clipped to the same box, for tests and manual runs that need a long real road. It is game data, so it is built on your machine into the ignored `local/fixtures/real-region` and never committed; [Building the real map region](#building-the-real-map-region) says how. `--real-map DIR --drive-from X,Z --drive-to X,Z` serves the package and graph in `DIR` and drives the truck along CabPilot's own route between the two points (game meters), again and again, through the navigator as the game's telemetry would go:
+
+  ```sh
+  cargo run -p companion-server --example serve -- --loopback --auto-approve-for-testing --print-link \
+    --real-map local/fixtures/real-region --drive-from -31140,-5505 --drive-to -20545,-9305
+  ```
+
+  `--drive-kmh N` (default 80) sets the speed; `--low-fuel` and `--break-soon` set the game's warnings so the buttons that offer a stop appear. It needs `--loopback` and is not combined with the synthetic options. Points are found on the nearest roads within 1.5 km, so a city center from `map-check cities <game folder>` works. The drive reports the package's own `sourceMapId`, so the tablet's Maps screen lists the package as matching the game. The `e2e-android` skill (`.claude/skills/e2e-android/SKILL.md`) drives the whole app against this server on an emulator.
 - **Replay a recording.** `telemetry-replay replay <file.cabrec>` feeds the desktop app (Windows). A replay carries no map identity from the game log (the log has no session marker for it), so the live marker stays hidden behind the identity gate (ASSUMPTION: derived from how the identity is established; see [telemetry.md](telemetry.md) and [map-pipeline.md](map-pipeline.md)). The example server with `--synthetic-map` is the path that shows a marker.
 - **Offline map build.** `map-build build` needs the installation, the ETS2 user folder, and the target profile's `profile.sii`. The profile supplies the module and mod order. The installation supplies the pack-set version and installed DLCs. A complete session-matched game log is required for [live map identity](map-pipeline.md#session-bound-identity-and-the-freshness-gate-live-match).
 - **Fake host for the plugin.** The plugin's tests drive its SDK entry points with a fake host; no game is needed.
 - **Cross-language check.** `./gradlew :core:test` includes a test that starts the Rust example server (`cargo build -p companion-server --example serve` first; the test is skipped, with a message, when `target/debug/examples/serve.exe` is missing).
 - `cargo run -p companion-server --example announce` and `cargo run -p telemetry-ipc --example watch` are small helpers for mDNS announcement and for watching the shared memory (not documented further here; read the files for their arguments).
+
+### Building the real map region
+
+`local/fixtures/real-region` is not in the repository: it is derived from SCS Software's game data, and game data is never committed (see [CONTRIBUTING.md](../CONTRIBUTING.md)). `local/` is ignored by git, so build the region once per machine. Skip this if the folder already holds `region.pmtiles`, `region.pmtiles.manifest.json` and `region.pmtiles.cabroute`. `cargo test -p map-route --test real_region` skips itself when they are missing and checks them when they are there.
+
+It needs the game installed, the ETS2 user folder and the two release tools. The build reads the game's archives only; the game's own profiles, saves and mod order are not read or changed, because it uses a scratch profile of its own with no mods.
+
+1. **The scratch profile.** A file of this content, anywhere in `local/`, for example `local/fixtures/scratch-profile/profile.sii`. The profile ID is the hex of the name (`73637261746368` is `scratch`); the manifest then names the profile `scratch` and nothing of yours.
+
+   ```
+   SiiNunit
+   {
+   user_profile : _nameless.scratch
+   {
+    profile_name: "scratch"
+    map_path: "/map/europe.mbd"
+    active_mods: 0
+   }
+   }
+   ```
+
+2. **Tools.** `cargo build --release -p map-build -p map-check`.
+3. **Build the package and the full graph** into a work folder (`local/fixtures/build`). `--bounds` cuts only the tiles; the route graph always covers the whole map, about 46 MB. The build takes several minutes. The box below is game meters (x east, z south), from Calais through Lille, Brussels and Antwerp to Rotterdam:
+
+   ```sh
+   target/release/map-build build "<game folder>" --out local/fixtures/build/region.pmtiles \
+     --user-dir "<ETS2 user folder>" --profile 73637261746368 \
+     --profile-file local/fixtures/scratch-profile/profile.sii --bounds -33000,-13000,-17000,0
+   ```
+
+   (Space-separated options: `--bounds=...` is rejected.) It writes `region.pmtiles`, `region.pmtiles.manifest.json` and `region.pmtiles.cabroute` beside `--out`.
+4. **Clip the graph** to the same box, and put the three files together:
+
+   ```sh
+   mkdir -p local/fixtures/real-region
+   target/release/map-check clip-graph local/fixtures/build/region.pmtiles.cabroute \
+     local/fixtures/real-region/region.pmtiles.cabroute -33000,-13000,-17000,0
+   cp local/fixtures/build/region.pmtiles local/fixtures/build/region.pmtiles.manifest.json local/fixtures/real-region/
+   ```
+
+   The clipped graph is under 1 MB and routes the same as the full one inside the box. It keeps the manifest's `sourceMapId`, which the package and graph must share.
+5. **Check it.** `cargo test -p map-route --test real_region` (the manifest and graph belong together, cities and countries are named in English, a Calais to Rotterdam route of 10 to 25 km exists, and there are fuel, rest and repair stops), then run the server as above.
+
+Useful points: Calais `-31140,-5505`, Lille `-26839,-2930`, Brussels `-23504,-3583`, Antwerp `-22265,-6197`, Rotterdam `-20545,-9305`. To use another region, change the box in steps 3 and 4 and the points; the tests expect this one. Rebuild after a change of `LAYER_SCHEMA_REVISION` or of the route graph format, or when the tablet no longer accepts the package.
 
 ## Conventions
 

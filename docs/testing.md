@@ -53,6 +53,10 @@ Both suites read [`docs/protocol/fixtures/`](protocol/fixtures/). The Kotlin tes
 
 See [Extending the map](development.md#extending-the-map) for the fixture regeneration commands.
 
+### Real map region
+
+The one fixture that is not committed: [`local/fixtures/real-region`](development.md#building-the-real-map-region) is a part of the game's real map (a package for the tablet, its manifest, and a route graph clipped to the same box), about 17 km of real road from Calais to Rotterdam across three countries, with 163 stops, cities and junctions. It is game data, so each machine builds its own (the section says how) and `local/` is ignored by git. `crates/map-route/tests/real_region.rs` keeps it whole and skips itself when it is absent. `serve --real-map` drives a truck through it for the Android app, and the `e2e-android` skill (`.claude/skills/e2e-android/SKILL.md`) runs that end to end on an emulator.
+
 ### Other fixtures
 
 | Location | What it is | Origin |
