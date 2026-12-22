@@ -133,7 +133,7 @@ private fun languageName(language: AppLanguage): Int = when (language) {
 }
 
 private fun layoutName(layout: MapLayout): Int = when (layout) {
-    MapLayout.DEFAULT -> R.string.layout_default
+    MapLayout.DIGITAL -> R.string.layout_digital
     MapLayout.MINIMALIST -> R.string.layout_minimalist
     MapLayout.CLASSIC -> R.string.layout_classic
 }

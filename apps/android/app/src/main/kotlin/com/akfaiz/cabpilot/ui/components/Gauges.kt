@@ -111,7 +111,7 @@ internal val SignRed = Color(0xFFD5202A)
 private class ClusterSizes(val speed: Dp, val engine: Dp, val fuel: Dp, val sign: Dp, val rise: Dp, val largest: Float)
 
 private val DialSizes = ClusterSizes(speed = 144.dp, engine = 126.dp, fuel = 70.dp, sign = 48.dp, rise = 38.dp, largest = 1.3f)
-private val FigureSizes = ClusterSizes(speed = 121.dp, engine = 93.dp, fuel = 77.dp, sign = 45.dp, rise = 42.dp, largest = 1.1f)
+private val DigitalSizes = ClusterSizes(speed = 121.dp, engine = 93.dp, fuel = 77.dp, sign = 45.dp, rise = 42.dp, largest = 1.1f)
 private val DialGap = 10.dp
 
 /** The gear on its own is this share of the engine's width, and the engine with the gear above it this much of its height. */
@@ -144,7 +144,7 @@ fun GaugeCluster(readings: Readings, layout: MapLayout, fresh: Boolean, modifier
     }
     BoxWithConstraints(modifier, contentAlignment = Alignment.BottomStart) {
         val classic = layout == MapLayout.CLASSIC
-        val sizes = if (classic) DialSizes else FigureSizes
+        val sizes = if (classic) DialSizes else DigitalSizes
         val speed = readings.shows(TelemetryWidget.SPEED)
         val limit = readings.limitKmh.takeIf { readings.shows(TelemetryWidget.SPEED_LIMIT) }
         val engine = readings.shows(TelemetryWidget.ENGINE)
@@ -167,18 +167,18 @@ fun GaugeCluster(readings: Readings, layout: MapLayout, fresh: Boolean, modifier
             if (speed || limit != null) {
                 Box(Modifier.padding(top = rise * scale)) {
                     if (speed) {
-                        if (classic) SpeedDial(readings, sizes.speed * scale, visibility) else SpeedFigure(readings, sizes.speed * scale, visibility)
+                        if (classic) SpeedDial(readings, sizes.speed * scale, visibility) else DigitalSpeed(readings, sizes.speed * scale, visibility)
                     }
                     limit?.let { LimitSign(it, sizes.sign * scale, Modifier.offset(y = -rise * scale), visibility) }
                 }
             }
             if (withEngine && engine) {
-                if (classic) RpmDial(readings, sizes.engine * scale, visibility) else EngineFigure(readings, sizes.engine * scale, visibility)
+                if (classic) RpmDial(readings, sizes.engine * scale, visibility) else DigitalEngine(readings, sizes.engine * scale, visibility)
             } else if (withEngine && gear) {
-                GearPill(readings, FigureSizes.engine * scale, visibility)
+                GearPill(readings, DigitalSizes.engine * scale, visibility)
             }
             if (fuel) {
-                if (classic) FuelDial(readings, sizes.fuel * scale, visibility) else FuelFigure(readings, sizes.fuel * scale, visibility)
+                if (classic) FuelDial(readings, sizes.fuel * scale, visibility) else DigitalFuel(readings, sizes.fuel * scale, visibility)
             }
         }
     }

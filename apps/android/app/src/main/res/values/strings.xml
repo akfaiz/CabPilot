@@ -229,8 +229,8 @@
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
     <string name="settings_layout">Layout</string>
-    <string name="settings_layout_note">Default shows speed, engine and fuel as large figures, Classic as dials with needles. Minimalist keeps everything small, to leave more of the map.</string>
-    <string name="layout_default">Default</string>
+    <string name="settings_layout_note">Digital shows speed, engine and fuel as large figures, Classic as dials with needles. Minimalist keeps everything small, to leave more of the map.</string>
+    <string name="layout_digital">Digital</string>
     <string name="layout_minimalist">Minimalist</string>
     <string name="layout_classic">Classic</string>
     <string name="settings_widgets">Shown on the map</string>

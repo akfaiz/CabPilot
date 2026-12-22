@@ -119,7 +119,7 @@ The compass is a needle that points north, or an arrow over "N" with north at th
 
 The map has three layouts (`MapLayout`, chosen in Settings), which differ in the readings:
 
-| Reading | Default (`Figures.kt`) | Minimalist (`Chips.kt`) | Classic (`Gauges.kt`) |
+| Reading | Digital (`Digital.kt`) | Minimalist (`Chips.kt`) | Classic (`Gauges.kt`) |
 |---|---|---|---|
 | Speed | A large figure on a round face | A chip with the road's limit beside the figure | A dial from 0 to 120 km/h with the figure under the needle; past 120 the needle rests on the last mark and the figure goes on |
 | Engine | The figure under an arc that grows from 0 to 3000 rpm and is red from 2500, and the gear on a pill above | The gear and the figure on a chip each, the figure red from 2500 | A dial from 0 to 3000 rpm with a green band (1000 to 1500) and a red one (from 2500), the gear and the figure |
@@ -129,10 +129,10 @@ Minimalist also draws the turn card, the status pill, the break, sleep and arriv
 
 In all three:
 
-- The speed is red when faster than the road allows, and said so to a screen reader; the road's limit is its sign (over the speed's shoulder in Default and Classic).
+- The speed is red when faster than the road allows, and said so to a screen reader; the road's limit is its sign (over the speed's shoulder in Digital and Classic).
 - The engine's speed is to the nearest 50. The bands are the same for every truck, as the PC does not send the engine's own limit (ASSUMPTION: typical for a heavy diesel).
 - Fuel is in litres, with no bar or ring, from a PC that does not send the tank size. The range is read out by a screen reader. While the game's low fuel warning is lit the fuel is red and a card over the break and sleep says "Low fuel" with the range.
-- In Default and Classic they are drawn in shares of their size, so they scale as a whole: up to 1.1 times (Default) or 1.3 times (Classic) with the text size setting, down beside the Navigate panel or on a short screen, and without the engine's where three would be under 78 % of their size.
+- In Digital and Classic they are drawn in shares of their size, so they scale as a whole: up to 1.1 times (Digital) or 1.3 times (Classic) with the text size setting, down beside the Navigate panel or on a short screen, and without the engine's where three would be under 78 % of their size.
 
 Each of `TelemetryWidget` (speed, speed limit, engine speed, gear, fuel, mandatory break, sleep) can be hidden in Settings, in every layout; the others take its room. Hiding fuel also hides the low fuel card, but the offers of a stop and the trip warnings under the turn card stay. The gear without the engine stands on a pill of its own.
 
@@ -172,7 +172,7 @@ Stored in a private SharedPreferences file `settings`.
 | Setting | Default | Notes |
 |---|---|---|
 | Theme | System | System, Light, Dark; both from the brand palette (section 8) |
-| Layout | Default | Default, Minimalist, Classic: how the map shows speed, engine and fuel, and how large what floats over it is (section 5) |
+| Layout | Digital | Digital, Minimalist, Classic: how the map shows speed, engine and fuel, and how large what floats over it is (section 5) |
 | Shown on the map | All on | a switch for each reading (section 5); kept as the hidden ones, `hidden_widgets`, so a new one shows |
 | Keep screen on | On | applies while paired |
 | Heading-up map | On | the map's starting orientation |
@@ -191,7 +191,7 @@ The app draws its own components on Compose's `foundation`; it does not use a Ma
 | `ui/theme/PressShade.kt` | How everything pressed answers: its whole face shades, there is no ripple. It is the default indication, so `clickable` is enough |
 | `ui/components/Kit.kt` | `Text`, `Panel` (a card), `ActionButton` (primary, quiet, danger), `GlyphButton`, `Field`, `SwitchRow`, `Segments`, `ChoiceRow`, `Question` (a dialog), `ProgressBar`, `BusyBar`, `BusyRing` |
 | `ui/components/Page.kt` | The frame of every screen that is not the map: `Page`, `ScreenHeader`, `SectionTitle`, `InfoCard`, `RowsCard`, `PageButton`, `Problem` |
-| `ui/components/MapOverlay.kt`, `Gauges.kt`, `Figures.kt`, `Chips.kt`, `Telemetry.kt` | What floats over the map: buttons, glyphs, pill and banners; the readings as dials, as figures and as chips; the turn, rest and arrival cards |
+| `ui/components/MapOverlay.kt`, `Gauges.kt`, `Digital.kt`, `Chips.kt`, `Telemetry.kt` | What floats over the map: buttons, glyphs, pill and banners; the readings as dials, as figures and as chips; the turn, rest and arrival cards |
 
 Teal is for the main action, what is on and the needles. Red is for danger and for what is over a limit, always with words or a sign beside it. A button is at least 48 dp, and 56 dp on the map (48 dp in the minimalist layout, whose faces are smaller than what they answer to).
 

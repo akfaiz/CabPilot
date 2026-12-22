@@ -31,10 +31,10 @@ class SettingsTest {
     @Test
     fun a_layout_is_found_by_its_key_and_anything_else_means_the_default() {
         for (layout in MapLayout.entries) assertEquals(layout, MapLayout.fromKey(layout.key))
-        assertEquals(MapLayout.DEFAULT, MapLayout.fromKey(null))
-        assertEquals(MapLayout.DEFAULT, MapLayout.fromKey("neon"))
+        assertEquals(MapLayout.DIGITAL, MapLayout.fromKey(null))
+        assertEquals(MapLayout.DIGITAL, MapLayout.fromKey("neon"))
         assertEquals(MapLayout.entries.size, MapLayout.entries.map { it.key }.toSet().size)
-        assertEquals(MapLayout.DEFAULT, AppSettings().layout)
+        assertEquals(MapLayout.DIGITAL, AppSettings().layout)
     }
 
     @Test

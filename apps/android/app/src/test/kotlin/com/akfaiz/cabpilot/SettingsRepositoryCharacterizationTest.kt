@@ -66,7 +66,7 @@ class SettingsRepositoryCharacterizationTest {
         repository.update { it.copy(theme = ThemeMode.LIGHT) }
         assertEquals(ThemeMode.LIGHT, repository.settings.value.theme)
         assertEquals(
-            mapOf("theme" to "light", "keep_screen_on" to true, "heading_up" to true, "language" to "system", "show_secret_roads" to true, "layout" to "default", "hidden_widgets" to ""),
+            mapOf("theme" to "light", "keep_screen_on" to true, "heading_up" to true, "language" to "system", "show_secret_roads" to true, "layout" to "digital", "hidden_widgets" to ""),
             prefs.values,
         )
         assertEquals(1, prefs.applies)

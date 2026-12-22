@@ -148,7 +148,7 @@ fun NarrowHud(
             }
             // Only the speed under its sign stands high enough for that.
             val roomBeside = layout != MapLayout.MINIMALIST && readings.shows(TelemetryWidget.SPEED) && readings.shows(TelemetryWidget.SPEED_LIMIT)
-            val gearAbove = layout == MapLayout.DEFAULT && readings.shows(TelemetryWidget.ENGINE) && readings.shows(TelemetryWidget.GEAR)
+            val gearAbove = layout == MapLayout.DIGITAL && readings.shows(TelemetryWidget.ENGINE) && readings.shows(TelemetryWidget.GEAR)
             RestOverReadings(roomBeside, gearAbove, warnings, { GaugeCluster(readings, layout, fresh, Modifier.fillMaxWidth(), gauges) })
             if (route != null) CompositionLocalProvider(LocalSmallOverlay provides small) { ArrivalCard(route, fresh, onClear, Modifier.fillMaxWidth()) }
         }

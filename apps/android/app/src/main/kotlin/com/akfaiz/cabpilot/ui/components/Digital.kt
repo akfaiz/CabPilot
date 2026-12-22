@@ -30,7 +30,7 @@ import com.akfaiz.cabpilot.ui.theme.CabShapes
 import com.akfaiz.cabpilot.ui.theme.StatusColors
 
 /*
- * The readings as figures, for the default layout: large enough to read at a glance, with no scale or needle. Like the
+ * The readings as figures, for the digital layout, which is the default: large enough to read at a glance, with no scale or needle. Like the
  * dials of the classic one (Gauges.kt) everything is a share of the reading's size.
  */
 
@@ -38,7 +38,7 @@ import com.akfaiz.cabpilot.ui.theme.StatusColors
 private val EngineArc = DialScale(max = 3000, step = 1000, minorStep = 1000, start = 180f, sweep = 180f)
 
 @Composable
-internal fun SpeedFigure(readings: Readings, size: Dp, visibility: State<Float>) {
+internal fun DigitalSpeed(readings: Readings, size: Dp, visibility: State<Float>) {
     val shown = speedWords(readings)
     val ink = if (readings.overLimit) StatusColors.problem else Cab.colors.ink
     Dial(size, speedDescription(readings), visibility) {
@@ -50,7 +50,7 @@ internal fun SpeedFigure(readings: Readings, size: Dp, visibility: State<Float>)
 
 /** The engine's speed with an arc that grows with it, red where it runs too fast, and the gear on a pill of its own above. */
 @Composable
-internal fun EngineFigure(readings: Readings, size: Dp, visibility: State<Float>) {
+internal fun DigitalEngine(readings: Readings, size: Dp, visibility: State<Float>) {
     val rpm = readings.rpm
     val description = engineDescription(readings)
     val arc = if (rpm != null && rpm >= RpmTooFast.start) SignRed else Cab.colors.accent
@@ -88,7 +88,7 @@ internal fun GearPill(readings: Readings, engine: Dp, visibility: State<Float>) 
 
 /** What is in the tank, over a bar of how full it is; no bar from a PC that does not send how much the tank holds. */
 @Composable
-internal fun FuelFigure(readings: Readings, size: Dp, visibility: State<Float>) {
+internal fun DigitalFuel(readings: Readings, size: Dp, visibility: State<Float>) {
     val percent = readings.fuelPercent
     val description = fuelDescription(readings)
     val ink = if (readings.lowFuel) StatusColors.problem else Cab.colors.ink

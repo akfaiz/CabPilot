@@ -207,8 +207,8 @@
     <string name="theme_light">Terang</string>
     <string name="theme_dark">Gelap</string>
     <string name="settings_layout">Tata letak</string>
-    <string name="settings_layout_note">Bawaan menampilkan kecepatan, mesin, dan BBM sebagai angka besar, Klasik sebagai dial berjarum. Minimalis membuat semuanya kecil, agar peta terlihat lebih luas.</string>
-    <string name="layout_default">Bawaan</string>
+    <string name="settings_layout_note">Digital menampilkan kecepatan, mesin, dan BBM sebagai angka besar, Klasik sebagai dial berjarum. Minimalis membuat semuanya kecil, agar peta terlihat lebih luas.</string>
+    <string name="layout_digital">Digital</string>
     <string name="layout_minimalist">Minimalis</string>
     <string name="layout_classic">Klasik</string>
     <string name="settings_widgets">Ditampilkan di peta</string>
