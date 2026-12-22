@@ -186,7 +186,7 @@ fn a_destination_beside_a_road_nothing_connects_to_is_reached_on_the_nearest_roa
 
     // Right beside the piece, and then far from every road.
     for target in [[1005.0, 420.0], [700.0, 300.0]] {
-        let route = router.route_near(from, target, 150.0, 1500.0, 3.0).unwrap();
+        let route = router.route_near(from, target, 1500.0, 3.0).unwrap();
         let end = *route.points.last().unwrap();
         assert!(end[1].abs() < 0.1, "{end:?}");
         assert!((end[0] - target[0].min(1000.0)).abs() < 0.1, "{end:?}");
@@ -194,7 +194,7 @@ fn a_destination_beside_a_road_nothing_connects_to_is_reached_on_the_nearest_roa
     // No road that can be driven to is near enough.
     assert!(
         router
-            .route_near(from, [1005.0, 420.0], 150.0, 200.0, 3.0)
+            .route_near(from, [1005.0, 420.0], 200.0, 3.0)
             .is_none()
     );
 }

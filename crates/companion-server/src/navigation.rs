@@ -246,10 +246,13 @@ const REFRESH_SOURCE_EVERY: Duration = Duration::from_secs(5);
 /// Roads this far from the truck, with its heading (meters), then without it.
 const ORIGIN_RADIUS_M: f32 = 40.0;
 const ORIGIN_RADIUS_ANY_M: f32 = 150.0;
-/// Roads this far from a destination.
-const DESTINATION_RADIUS_M: f32 = 150.0;
-/// How far from a destination a road is looked for when those cannot be driven to.
+/// How far from a destination a road that can be driven to is looked for.
 const DESTINATION_REACH_M: f32 = 1500.0;
+/// The same for a stop: farther off, the route would not arrive at it.
+const STOP_REACH_M: f32 = 300.0;
+/// Stops of one kind closer together than this are one place: the game lists a
+/// parking area slot by slot.
+const SAME_STOP_M: f32 = 150.0;
 /// How many stops, the nearest in a straight line, the quickest is looked for among.
 const STOPS_TRIED: usize = 12;
 /// How many places a search answers with.
@@ -975,13 +978,14 @@ fn ranked_stops(
         .map(|s| s.position)
         .collect();
     stops.sort_by(|a, b| distance(*a).total_cmp(&distance(*b)));
-    stops.truncate(STOPS_TRIED);
+    let places = distinct_places(&stops, STOPS_TRIED);
     let from = start_at(router, here, course)?;
-    let mut ranked: Vec<RankedStop> = stops
+    let routes = router.routes_near(from, &places, STOP_REACH_M, 3.0);
+    let mut ranked: Vec<RankedStop> = places
         .into_iter()
-        .filter_map(|stop| {
-            let to = router.snap_all(stop, DESTINATION_RADIUS_M, 3.0);
-            router.route(from, &to).map(|route| RankedStop {
+        .zip(routes)
+        .filter_map(|(stop, route)| {
+            route.map(|route| RankedStop {
                 position: stop,
                 distance_m: distance(stop),
                 time_s: route.time_s,
@@ -992,6 +996,23 @@ fn ranked_stops(
     Some(ranked)
 }
 
+/// The first `count` of `stops` that are places of their own, keeping their order.
+fn distinct_places(stops: &[[f32; 2]], count: usize) -> Vec<[f32; 2]> {
+    let mut places: Vec<[f32; 2]> = Vec::with_capacity(count);
+    for &stop in stops {
+        if places.len() == count {
+            break;
+        }
+        let taken = places
+            .iter()
+            .any(|p| (p[0] - stop[0]).hypot(p[1] - stop[1]) < SAME_STOP_M);
+        if !taken {
+            places.push(stop);
+        }
+    }
+    places
+}
+
 /// Where the truck is on the map, and the cheapest way to the destination.
 fn search(
     router: &Router,
@@ -1000,5 +1021,27 @@ fn search(
     target: [f32; 2],
 ) -> Option<Route> {
     let from = start_at(router, here, course)?;
-    router.route_near(from, target, DESTINATION_RADIUS_M, DESTINATION_REACH_M, 3.0)
+    router.route_near(from, target, DESTINATION_REACH_M, 3.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::distinct_places;
+
+    #[test]
+    fn the_slots_of_one_parking_area_are_one_place() {
+        let slots = [
+            [0.0, 0.0],
+            [20.0, 0.0],
+            [40.0, 0.0],
+            [900.0, 0.0],
+            [910.0, 0.0],
+            [2000.0, 0.0],
+        ];
+        assert_eq!(
+            distinct_places(&slots, 5),
+            [[0.0, 0.0], [900.0, 0.0], [2000.0, 0.0]]
+        );
+        assert_eq!(distinct_places(&slots, 2), [[0.0, 0.0], [900.0, 0.0]]);
+    }
 }

@@ -253,35 +253,49 @@ impl Router {
             .find(|snap| self.leads_out(*snap))
     }
 
-    /// The route from `from` to a destination point. The roads nearest to it (within `radius_m`, and `slack_m` of the
-    /// nearest) are tried first. The road nearest to a place can be a piece that nothing connects to, or the place
-    /// can be far from any road: then the route goes to the nearest road within `reach_m` that can be driven to.
+    /// The route from `from` to a destination point: to the nearest road within `reach_m` of it that can be driven
+    /// to, and every such road within `slack_m` of that one. The road nearest to a place can be a piece that nothing
+    /// connects to, or the place can be far from any road.
     pub fn route_near(
         &self,
         from: Snap,
         target: [f32; 2],
-        radius_m: f32,
         reach_m: f32,
         slack_m: f32,
     ) -> Option<Route> {
-        if let Some(route) = self.route(from, &self.snap_all(target, radius_m, slack_m)) {
-            return Some(route);
-        }
+        self.routes_near(from, &[target], reach_m, slack_m)
+            .pop()
+            .flatten()
+    }
+
+    /// [`route_near`](Self::route_near) for each of `targets`, finding out only once what can be driven to.
+    pub fn routes_near(
+        &self,
+        from: Snap,
+        targets: &[[f32; 2]],
+        reach_m: f32,
+        slack_m: f32,
+    ) -> Vec<Option<Route>> {
         let reached = self.reachable(self.graph.edge(from.edge).to);
-        let mut open = self
-            .candidates(target, reach_m)
-            .into_iter()
-            .map(|(snap, _)| snap)
-            .filter(|snap| {
-                reached[self.graph.edge(snap.edge).from as usize]
-                    || (snap.edge == from.edge && snap.offset_m >= from.offset_m)
+        targets
+            .iter()
+            .map(|&target| {
+                let mut open = self
+                    .candidates(target, reach_m)
+                    .into_iter()
+                    .map(|(snap, _)| snap)
+                    .filter(|snap| {
+                        reached[self.graph.edge(snap.edge).from as usize]
+                            || (snap.edge == from.edge && snap.offset_m >= from.offset_m)
+                    })
+                    .peekable();
+                let nearest = open.peek()?.distance_m;
+                let to: Vec<Snap> = open
+                    .take_while(|snap| snap.distance_m <= nearest + slack_m)
+                    .collect();
+                self.route(from, &to)
             })
-            .peekable();
-        let nearest = open.peek()?.distance_m;
-        let to: Vec<Snap> = open
-            .take_while(|snap| snap.distance_m <= nearest + slack_m)
-            .collect();
-        self.route(from, &to)
+            .collect()
     }
 
     /// Which vertices can be driven to from `start`.
