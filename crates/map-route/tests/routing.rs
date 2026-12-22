@@ -200,6 +200,30 @@ fn a_destination_beside_a_road_nothing_connects_to_is_reached_on_the_nearest_roa
 }
 
 #[test]
+fn a_road_that_leads_nowhere_is_passed_over_for_one_that_leads_out() {
+    let mut b = GraphBuilder::new();
+    // A long road, and beside its start a piece on its own.
+    let v: Vec<u32> = (0..1100)
+        .map(|i| b.add_vertex([i as f32 * 10.0, 0.0]))
+        .collect();
+    for (i, pair) in v.windows(2).enumerate() {
+        let (a, c) = ([i as f32 * 10.0, 0.0], [(i + 1) as f32 * 10.0, 0.0]);
+        two_way(&mut b, pair[0], pair[1], a, c);
+    }
+    let (a, c) = ([80.0, 100.0], [120.0, 100.0]);
+    let (x, y) = (b.add_vertex(a), b.add_vertex(c));
+    two_way(&mut b, x, y, a, c);
+    let router = Router::new(b.finish("test-map"));
+
+    let yard = at(&router, [100.0, 100.0]);
+    assert!(!router.leads_out(yard));
+    let road = router.snap_leading_out([100.0, 100.0], 150.0).unwrap();
+    assert!(router.leads_out(road));
+    assert!(road.point[1].abs() < 0.1, "{road:?}");
+    assert!(router.snap_leading_out([100.0, 100.0], 50.0).is_none());
+}
+
+#[test]
 fn a_penalty_steers_the_route_around_a_road_it_would_rather_avoid() {
     // Two ways from 0 to 3: a short one with a penalty and a longer one without.
     let mut b = GraphBuilder::new();

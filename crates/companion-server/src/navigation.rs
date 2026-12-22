@@ -278,6 +278,8 @@ struct Want {
 
 struct Pending {
     for_want: Want,
+    /// Where the truck was when the search began.
+    from: [f32; 2],
     result: Receiver<Option<Route>>,
 }
 
@@ -285,6 +287,9 @@ struct Active {
     guide: Guide,
     revision: u64,
     wrong_way_since: Option<Instant>,
+    /// How far off the line the truck may be. More than [`OFF_ROUTE_M`] while
+    /// it has yet to reach a route that begins away from it.
+    allowed_off_m: f32,
 }
 
 struct State {
@@ -600,9 +605,14 @@ impl Navigator {
         if let Some(pending) = &state.pending {
             match pending.result.try_recv() {
                 Ok(found) if pending.for_want == want => {
+                    let from = pending.from;
                     state.pending = None;
                     match found {
                         Some(route) => {
+                            let gap_m = route
+                                .points
+                                .first()
+                                .map_or(0.0, |p| (p[0] - from[0]).hypot(p[1] - from[1]));
                             let guide = Guide::new(&route);
                             let (line, stretches, forks) = Self::sent_line(&route);
                             let update = RouteUpdate {
@@ -620,6 +630,11 @@ impl Navigator {
                                 guide,
                                 revision: state.revision,
                                 wrong_way_since: None,
+                                allowed_off_m: if gap_m > OFF_ROUTE_M {
+                                    gap_m + OFF_ROUTE_M
+                                } else {
+                                    OFF_ROUTE_M
+                                },
                             });
                             state.lost_since = None;
                         }
@@ -643,7 +658,10 @@ impl Navigator {
             let fix = active.guide.locate(here);
             let revision = active.revision;
             let mut lost = false;
-            if fix.off_route_m > OFF_ROUTE_M {
+            if fix.off_route_m <= OFF_ROUTE_M {
+                active.allowed_off_m = OFF_ROUTE_M;
+            }
+            if fix.off_route_m > active.allowed_off_m {
                 let since = *state.lost_since.get_or_insert(now);
                 lost = now.duration_since(since) >= LOST_FOR;
             } else {
@@ -654,6 +672,7 @@ impl Navigator {
             let speed = snapshot.vehicle.speed_mps.unwrap_or(0.0);
             let wrong_way = snapshot.game_status == GameStatus::Driving
                 && speed >= WRONG_WAY_MPS
+                && active.allowed_off_m <= OFF_ROUTE_M
                 && truck.heading_rad.is_finite()
                 && active
                     .guide
@@ -697,6 +716,7 @@ impl Navigator {
             let target = want.point;
             state.pending = Some(Pending {
                 for_want: want,
+                from: here,
                 result: rx,
             });
             let spawned = std::thread::Builder::new()
@@ -878,8 +898,20 @@ fn course_of(heading_rad: f64, speed_mps: f32) -> Option<Course> {
 
 /// The road the truck is on. Moving, the one its direction fits. Standing, the
 /// nearest, and of the two ways of that road the one it faces: parked across it,
-/// neither, and the nearest stands.
+/// neither, and the nearest stands. A road that leads nowhere (a yard nothing
+/// connects to) gives way to the nearest one that leads out.
 fn start_at(router: &Router, here: [f32; 2], course: Option<Course>) -> Option<Snap> {
+    let road = road_at(router, here, course)?;
+    if router.leads_out(road) {
+        return Some(road);
+    }
+    router
+        .snap_leading_out(here, ORIGIN_RADIUS_ANY_M)
+        .or(Some(road))
+}
+
+/// The road of [`start_at`], whether it leads out or not.
+fn road_at(router: &Router, here: [f32; 2], course: Option<Course>) -> Option<Snap> {
     let nearest = || router.snap(here, SnapOptions::anywhere(ORIGIN_RADIUS_ANY_M));
     let along = |radius_m, ahead| {
         router.snap(

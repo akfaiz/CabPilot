@@ -1,11 +1,13 @@
 //! Snapping a position to a road, and A* over the graph.
 
 use std::cmp::Ordering;
-use std::collections::{BinaryHeap, HashMap};
+use std::collections::{BinaryHeap, HashMap, HashSet};
 
 use crate::graph::{EdgeKind, RouteGraph};
 
 /// Side of a cell of the index in meters.
+/// How many vertices a road must lead to for a vehicle on it to get anywhere.
+const OPEN_VERTICES: usize = 1000;
 const CELL_M: f32 = 128.0;
 /// The fastest the cost model allows (meters per second): the A* heuristic
 /// divides straight-line distance by it, so no edge may be cheaper per meter.
@@ -221,6 +223,34 @@ impl Router {
             .map(|(s, _)| s)
             .take_while(|s| s.distance_m <= nearest + slack_m)
             .collect()
+    }
+
+    /// Whether a vehicle on this road gets anywhere: it can drive to at least `OPEN_VERTICES` vertices. A piece of
+    /// road that nothing connects to is far smaller.
+    pub fn leads_out(&self, from: Snap) -> bool {
+        let start = self.graph.edge(from.edge).to;
+        let mut seen = HashSet::from([start]);
+        let mut open = vec![start];
+        while let Some(vertex) = open.pop() {
+            for e in self.graph.edges_from(vertex) {
+                let to = self.graph.edge(e).to;
+                if seen.insert(to) {
+                    open.push(to);
+                }
+            }
+            if seen.len() >= OPEN_VERTICES {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// The nearest road within `radius_m` of `p` that [leads out](Router::leads_out).
+    pub fn snap_leading_out(&self, p: [f32; 2], radius_m: f32) -> Option<Snap> {
+        self.candidates(p, radius_m)
+            .into_iter()
+            .map(|(snap, _)| snap)
+            .find(|snap| self.leads_out(*snap))
     }
 
     /// The route from `from` to a destination point. The roads nearest to it (within `radius_m`, and `slack_m` of the

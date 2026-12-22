@@ -113,6 +113,78 @@ async fn started_on(source: Arc<dyn RouteSource>) -> (Harness, Arc<TelemetryHub>
     (server, input, token)
 }
 
+/// A long road along the x axis, and 100 m beside it a yard nothing connects to.
+#[derive(Debug)]
+struct RoadAndYard(Arc<Router>);
+
+impl RoadAndYard {
+    fn new() -> Arc<Self> {
+        let mut b = GraphBuilder::new();
+        let mut road = |from: [f32; 2], to: [f32; 2], count: u16| {
+            let step = |i: u16| {
+                [
+                    from[0] + (to[0] - from[0]) * f32::from(i) / f32::from(count),
+                    from[1],
+                ]
+            };
+            let at: Vec<u32> = (0..=count).map(|i| b.add_vertex(step(i))).collect();
+            for i in 0..count {
+                let (a, c) = (step(i), step(i + 1));
+                let (u, v) = (at[usize::from(i)], at[usize::from(i) + 1]);
+                assert!(b.add_edge(u, v, vec![a, c], 20.0, 1.0));
+                assert!(b.add_edge(v, u, vec![c, a], 20.0, 1.0));
+            }
+        };
+        road([0.0, 0.0], [11_000.0, 0.0], 1100);
+        road([60.0, 100.0], [140.0, 100.0], 2);
+        Arc::new(Self(Arc::new(Router::new(b.finish(MAP)))))
+    }
+}
+
+impl RouteSource for RoadAndYard {
+    fn router(&self, source_map_id: &str) -> Option<Arc<Router>> {
+        (source_map_id == MAP).then(|| Arc::clone(&self.0))
+    }
+}
+
+#[tokio::test]
+async fn a_truck_in_a_cut_off_yard_keeps_the_route_from_the_road_beside_it() {
+    let (server, input, token) = started_on(RoadAndYard::new()).await;
+    let client = server.client();
+    let mut socket = client.websocket(Some(&token)).await.unwrap();
+    let in_yard = || {
+        let mut s = driving(100.0, Some(MAP), None);
+        if let Some(p) = &mut s.position {
+            p.z = 100.0;
+        }
+        s
+    };
+    route_message(&mut socket, &input, in_yard).await;
+    let status = client
+        .put(
+            "/api/v1/navigation/destination",
+            Some(&token),
+            r#"{"x":2400.0,"z":0.0}"#,
+        )
+        .await
+        .status;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let ready = route_message(&mut socket, &input, in_yard).await;
+    assert_eq!(ready.status, RouteStatus::Ready, "{ready:?}");
+    assert!(ready.line[1].abs() < 2.0, "{:?}", &ready.line[..2]);
+
+    // Standing off the line for longer than a truck may be lost.
+    let until = std::time::Instant::now() + Duration::from_secs(4);
+    while std::time::Instant::now() < until {
+        input.publish(in_yard());
+        if let Some(StreamMessage::Route(update)) =
+            next_message(&mut socket, Duration::from_millis(150)).await
+        {
+            panic!("the route was looked for again: {update:?}");
+        }
+    }
+}
+
 #[tokio::test]
 async fn a_chosen_point_gets_a_route_with_progress_and_ends_when_reached() {
     let (server, input, token) = started().await;
