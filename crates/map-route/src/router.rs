@@ -287,7 +287,8 @@ impl Router {
         reach_m: f32,
         slack_m: f32,
     ) -> Vec<Option<Route>> {
-        let reached = self.reachable(self.graph.edge(from.edge).to);
+        let starts = self.starts(from);
+        let reached = self.reachable(starts.iter().map(|s| self.graph.edge(s.edge).to));
         targets
             .iter()
             .map(|&target| {
@@ -309,11 +310,13 @@ impl Router {
             .collect()
     }
 
-    /// Which vertices can be driven to from `start`.
-    fn reachable(&self, start: u32) -> Vec<bool> {
+    /// Which vertices can be driven to from any of `starts`.
+    fn reachable(&self, starts: impl Iterator<Item = u32>) -> Vec<bool> {
         let mut seen = vec![false; self.graph.vertex_count()];
-        seen[start as usize] = true;
-        let mut open = vec![start];
+        let mut open: Vec<u32> = starts.collect();
+        for &start in &open {
+            seen[start as usize] = true;
+        }
         while let Some(vertex) = open.pop() {
             for e in self.graph.edges_from(vertex) {
                 let to = self.graph.edge(e).to;
@@ -328,20 +331,24 @@ impl Router {
 
     /// The edges a route from `from` may begin on: its own, and at a terminal every ferry and train line there. They
     /// lie on one another along the pier, those that come in too, so which one is nearest says nothing of where the
-    /// truck is going: on one that leaves it takes the ship, on one that comes in it drives off the pier.
+    /// truck is going: on one that leaves it takes the ship, on one that comes in it drives off the pier. At the
+    /// mouth of a junction, such as the gate of a company, it is every way through: the truck has taken none yet, and
+    /// how it stands there says nothing of where it should turn.
     fn starts(&self, from: Snap) -> Vec<Snap> {
-        let mut starts = vec![from];
-        if self.graph.edge(from.edge).kind == EdgeKind::Line {
-            starts.extend(
-                self.candidates(from.point, SAME_PIER_M)
-                    .into_iter()
-                    .map(|(snap, _)| snap)
-                    .filter(|snap| {
-                        snap.edge != from.edge && self.graph.edge(snap.edge).kind == EdgeKind::Line
-                    }),
-            );
-        }
-        starts
+        let own = *self.graph.edge(from.edge);
+        let radius_m = match own.kind {
+            EdgeKind::Line => SAME_PIER_M,
+            EdgeKind::Junction if from.offset_m <= MOUTH_M => MOUTH_M,
+            _ => return vec![from],
+        };
+        let others = self.candidates(from.point, radius_m).into_iter();
+        let others = others.map(|(snap, _)| snap).filter(|snap| {
+            let edge = self.graph.edge(snap.edge);
+            snap.edge != from.edge
+                && edge.kind == own.kind
+                && (own.kind == EdgeKind::Line || edge.from == own.from)
+        });
+        std::iter::once(from).chain(others).collect()
     }
 
     /// The cheapest route from `from` to any of `to`. `None` when there is no
@@ -606,6 +613,8 @@ impl Router {
     }
 }
 
+/// A truck no farther into a junction than this has not chosen its way through.
+const MOUTH_M: f32 = 5.0;
 /// Ferry and train lines this close to one another are at one pier.
 const SAME_PIER_M: f32 = 10.0;
 /// A turn onto or off a ring is at most this long.

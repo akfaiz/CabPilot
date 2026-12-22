@@ -1042,6 +1042,41 @@ fn at_a_terminal_the_line_that_leads_there_is_taken_whichever_is_nearest() {
 }
 
 #[test]
+fn a_truck_at_a_gate_takes_the_shorter_way_out_however_it_stands() {
+    // A gate on a road: left the long way round to the same place, right straight there.
+    let mut b = GraphBuilder::new();
+    let (gate, west, east) = ([0.0, 0.0], [-15.0, -10.0], [15.0, -10.0]);
+    let (far, there) = ([-15.0, -900.0], [15.0, -400.0]);
+    let [g, w, e, f, t] = [gate, west, east, far, there].map(|p| b.add_vertex(p));
+    assert!(b.add_edge_of(EdgeKind::Junction, 0, g, w, vec![gate, west], SPEED, 1.0));
+    assert!(b.add_edge_of(EdgeKind::Junction, 0, g, e, vec![gate, east], SPEED, 1.0));
+    two_way(&mut b, w, f, west, far);
+    two_way(&mut b, f, t, far, there);
+    two_way(&mut b, e, t, east, there);
+    let router = Router::new(b.finish("gate"));
+    let length = |p: [f32; 2], heading: [f32; 2]| {
+        let from = router
+            .snap(
+                p,
+                SnapOptions {
+                    radius_m: 10.0,
+                    heading: Some(heading),
+                },
+            )
+            .expect("on a way out");
+        let route = router.route_near(from, [15.0, -300.0], 30.0, 2.0);
+        route.expect("a way").length_m
+    };
+    let (left, right) = ([-0.83, -0.55], [0.83, -0.55]);
+    // Still in the yard, 2 m behind the gate.
+    for heading in [left, right] {
+        assert!((length([0.0, 2.0], heading) - 308.0).abs() < 1.0);
+    }
+    // Well into the left turn it is on that way, and goes on.
+    assert!(length([-10.0, -6.67], left) > 1000.0);
+}
+
+#[test]
 fn the_figures_of_a_line_survive_the_file_and_damaged_ones_are_refused() {
     let graph = with_lines([Some(LONG), Some(SHORT)]);
     let bytes = graph.to_bytes();
