@@ -16,6 +16,7 @@ class SettingsViewModel(private val repository: SettingsRepository) : ViewModel(
     fun setHeadingUp(on: Boolean) = repository.update { it.copy(headingUp = on) }
     fun setLanguage(language: AppLanguage) = repository.update { it.copy(language = language) }
     fun setShowSecretRoads(on: Boolean) = repository.update { it.copy(showSecretRoads = on) }
+    fun setShowTrafficLights(on: Boolean) = repository.update { it.copy(showTrafficLights = on) }
     fun setLayout(layout: MapLayout) = repository.update { it.copy(layout = layout) }
     fun setWidgetShown(widget: TelemetryWidget, shown: Boolean) =
         repository.update { it.copy(hiddenWidgets = if (shown) it.hiddenWidgets - widget else it.hiddenWidgets + widget) }

@@ -7,8 +7,8 @@
 //!
 //! ```text
 //! 0x00 i32 version        0x04 i32 node count      0x08 i32 nav curve count
-//! 0x14 i32 spawn points   0x20 i32 map point count 0x24 i32 trigger points
-//! offsets (version > 21):  node table 0x30, spawn 0x40, map points 0x50, triggers 0x54
+//! 0x10 i32 semaphores     0x14 i32 spawn points   0x20 i32 map point count 0x24 i32 trigger points
+//! offsets (version > 21):  node table 0x30, semaphores 0x3c, spawn 0x40, map points 0x50, triggers 0x54
 //! offsets (version = 21):  node table 0x2c, spawn 0x3c, map points 0x4c, triggers 0x50
 //! node (0x68 bytes): f32 x at 0x10, z at 0x18; direction x at 0x1c, z at 0x24;
 //!      16 lane slots at 0x28 (-1 = unused): the first 8 name the navigation
@@ -17,7 +17,10 @@
 //! nav curve table (offset at 0x34 for version > 21, 0x30 for 21):
 //!      entry 0x84 bytes: u32 flags at 0x08 (bits 5 and 6: who the lane is for); f32 start x at 0x10, z at 0x18; end x at 0x1c, z at 0x24;
 //!      start rotation w, x, y, z at 0x28; end rotation at 0x38; length at 0x48;
-//!      4 next-curve indices at 0x4c (-1 = none), their count at 0x6c
+//!      4 next-curve indices at 0x4c (-1 = none), their count at 0x6c;
+//!      i32 id of the semaphore the lane obeys at 0x74 (-1 = none)
+//! semaphore (0x54 bytes, version 25): f32 x at 0x00, z at 0x08; u32 type at 0x1c, i32 id at 0x20;
+//!      profile token at 0x38
 //! map point (0x30 bytes): road look byte at 1, color flags at 2, nav flags at 5,
 //!      f32 x at 0x08, z at 0x10; neighbour indices at 0x14 (up to 6), their count at 0x2c
 //! spawn point (0x20 bytes): u32 type at 0x1c (what the point is for; see `docs/game-formats.md`)
@@ -25,6 +28,8 @@
 //!
 //! Descriptors are untrusted input: every table is checked against the file's
 //! length before it is read.
+
+use std::collections::HashSet;
 
 use crate::error::MapError;
 use crate::reader::Reader;
@@ -58,6 +63,8 @@ pub struct NavCurve {
     pub next: Vec<u32>,
     /// The curve's flags, as the game stores them.
     pub flags: u32,
+    /// The id of the semaphore (a traffic light or a barrier) its traffic obeys.
+    pub semaphore: Option<u32>,
 }
 
 /// The flag bits that say which vehicles a lane is for: both set for all of them.
@@ -123,6 +130,31 @@ pub struct TriggerPoint {
     pub action: u64,
 }
 
+/// A semaphore: one traffic light or barrier of the prefab. Several can share an
+/// id; they show the same signal.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Semaphore {
+    /// In the prefab's own coordinates.
+    pub position: [f32; 2],
+    /// `SEMAPHORE_*`, or another type the map has no use for.
+    pub kind: u32,
+    pub id: Option<u32>,
+    /// Token of the profile the prefab comes with.
+    pub profile: u64,
+}
+
+/// Semaphore types of the game (from SCS's Blender tools), the ones the map
+/// tells apart. For the first the profile says what it is.
+const SEMAPHORE_BY_PROFILE: u32 = 0;
+const SEMAPHORE_LIGHT: u32 = 2;
+const SEMAPHORE_LIGHT_MINOR: u32 = 3;
+const SEMAPHORE_LIGHT_MAJOR: u32 = 4;
+const SEMAPHORE_LIGHT_BLOCKABLE: u32 = 7;
+
+/// The only version whose semaphore table was seen in the game's files.
+const SEMAPHORE_VERSION: i32 = 25;
+const SEMAPHORE_LEN: usize = 0x54;
+
 /// Spawn point types of the game (from SCS's Blender tools), the ones the map
 /// draws.
 pub const SPAWN_GAS: u32 = 3;
@@ -158,9 +190,31 @@ pub struct PrefabDescriptor {
     /// not worth refusing a descriptor for.
     pub spawn_points: Vec<SpawnPoint>,
     pub trigger_points: Vec<TriggerPoint>,
+    pub semaphores: Vec<Semaphore>,
+}
+
+impl Semaphore {
+    /// Whether it is a traffic light, by its own type or, where that leaves it open, by the profile.
+    fn is_light(&self, by_profile: impl Fn(u32) -> bool) -> bool {
+        match self.kind {
+            SEMAPHORE_BY_PROFILE => self.id.is_some_and(by_profile),
+            SEMAPHORE_LIGHT
+            | SEMAPHORE_LIGHT_MINOR
+            | SEMAPHORE_LIGHT_MAJOR
+            | SEMAPHORE_LIGHT_BLOCKABLE => true,
+            _ => false,
+        }
+    }
 }
 
 impl PrefabDescriptor {
+    /// The ids of the semaphores that are traffic lights; `by_profile` answers
+    /// for an id whose type is left to the profile.
+    pub fn light_ids(&self, by_profile: impl Fn(u32) -> bool) -> HashSet<u32> {
+        let lights = self.semaphores.iter().filter(|s| s.is_light(&by_profile));
+        lights.filter_map(|s| s.id).collect()
+    }
+
     pub fn parse(data: &[u8]) -> Result<Self, MapError> {
         let r = Reader::new(data);
         let version = r.i32(0)?;
@@ -263,6 +317,18 @@ impl PrefabDescriptor {
                 action: r.u64(at + 4).ok()?,
             })
         });
+        let semaphores = if version == SEMAPHORE_VERSION {
+            read_table(&r, 0x10, 0x3c, SEMAPHORE_LEN, |at| {
+                Some(Semaphore {
+                    position: [r.f32(at).ok()?, r.f32(at + 8).ok()?],
+                    kind: r.u32(at + 0x1c).ok()?,
+                    id: u32::try_from(r.i32(at + 0x20).ok()?).ok(),
+                    profile: r.u64(at + 0x38).ok()?,
+                })
+            })
+        } else {
+            Vec::new()
+        };
         Ok(Self {
             version,
             nodes,
@@ -272,6 +338,7 @@ impl PrefabDescriptor {
             node_lanes,
             spawn_points,
             trigger_points,
+            semaphores,
         })
     }
 
@@ -418,6 +485,7 @@ fn read_curves(r: &Reader<'_>, count: usize, pointer_at: usize) -> Vec<NavCurve>
             length: r.f32(at + 0x48).ok()?,
             next,
             flags: r.u32(at + 0x08).ok()?,
+            semaphore: u32::try_from(r.i32(at + 0x74).ok()?).ok(),
         };
         let finite = curve
             .start

@@ -617,7 +617,7 @@ impl Navigator {
                                 .first()
                                 .map_or(0.0, |p| (p[0] - from[0]).hypot(p[1] - from[1]));
                             let guide = Guide::new(&route);
-                            let (line, stretches, forks) = Self::sent_line(&route);
+                            let (line, stretches, forks, lights) = Self::sent_line(&route);
                             let update = RouteUpdate {
                                 status: RouteStatus::Ready,
                                 destination: Some(Self::destination(&want)),
@@ -626,6 +626,7 @@ impl Navigator {
                                 time_s: Some(route.time_s),
                                 stretches: Some(stretches),
                                 forks,
+                                lights,
                                 ..RouteUpdate::idle(0)
                             };
                             self.publish(state, update);
@@ -773,10 +774,10 @@ impl Navigator {
 
     /// The line to send: the route's points thinned to within
     /// [`LINE_TOLERANCE_M`] (further when it is still too long), with the ends
-    /// of every junction, roundabout, line and turn round kept and every split,
-    /// and those stretches and splits by the indices of their points in the
+    /// of every junction, roundabout, line and turn round kept and every split
+    /// and traffic light, and those by the indices of their points in the
     /// thinned line.
-    fn sent_line(route: &Route) -> (Vec<[f32; 2]>, Vec<RouteStretch>, Vec<RouteFork>) {
+    fn sent_line(route: &Route) -> (Vec<[f32; 2]>, Vec<RouteStretch>, Vec<RouteFork>, Vec<u32>) {
         // Meters along the route at each point; a stretch end is the point nearest to it.
         let mut along = Vec::with_capacity(route.points.len());
         let mut at = 0.0_f32;
@@ -801,6 +802,7 @@ impl Navigator {
             .iter()
             .flat_map(|s| [nearest(s.from_m), nearest(s.to_m)])
             .chain(route.forks.iter().map(|f| nearest(f.at_m)))
+            .chain(route.lights_m.iter().map(|&m| nearest(m)))
             .collect();
         let mut tolerance = LINE_TOLERANCE_M;
         let (mut line, mut mapped) = simplify_keeping(&route.points, tolerance, &keep);
@@ -840,7 +842,9 @@ impl Navigator {
                 },
             })
             .collect();
-        (line, stretches, forks)
+        let before = 2 * route.stretches.len() + route.forks.len();
+        let lights = mapped[before..].iter().map(|&p| p as u32).collect();
+        (line, stretches, forks, lights)
     }
 }
 

@@ -70,6 +70,8 @@ class FollowedRoute internal constructor(
     /** In order along the route; the last is the arrival. */
     val maneuvers: List<Maneuver>,
     val timeS: Double,
+    /** Where the traffic lights are, in meters along the route, in order. */
+    val lightsM: List<Double> = emptyList(),
 ) {
     val totalM: Double get() = along.last()
 
@@ -174,7 +176,8 @@ object GuidanceRoute {
         val shell = FollowedRoute(xs.toDoubleArray(), zs.toDoubleArray(), along, emptyList(), 0.0)
         val turns = route.stretches?.let { withForks(shell, atStretches(shell, it), route.forks) } ?: atBends(shell)
         val seconds = route.timeS?.toDouble()?.takeIf { it.isFinite() && it > 0 } ?: (total / DEFAULT_MPS)
-        return FollowedRoute(xs.toDoubleArray(), zs.toDoubleArray(), along, turns + Maneuver(total, null), seconds)
+        val lights = route.lights.filter { it in along.indices }.map { along[it] }.sorted()
+        return FollowedRoute(xs.toDoubleArray(), zs.toDoubleArray(), along, turns + Maneuver(total, null), seconds, lights)
     }
 
     private const val DEFAULT_MPS = 13.0

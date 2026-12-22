@@ -336,6 +336,9 @@
             "point": 1,
             "side": "left"
           }
+        ],
+        "lights": [
+          1
         ]
       }
     },

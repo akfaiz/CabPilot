@@ -107,6 +107,7 @@ import com.akfaiz.cabpilot.ui.components.SettingsGlyph
 import com.akfaiz.cabpilot.ui.components.SmallOverlayButtonBleed
 import com.akfaiz.cabpilot.ui.components.SmallOverlayButtonSize
 import com.akfaiz.cabpilot.ui.components.StatusChip
+import com.akfaiz.cabpilot.ui.components.TrafficLightPill
 import com.akfaiz.cabpilot.ui.components.TruckCard
 import com.akfaiz.cabpilot.ui.components.TurnCard
 import com.akfaiz.cabpilot.ui.components.VoiceGlyph
@@ -129,6 +130,7 @@ fun MapScreen(
     live: LiveState,
     headingUpByDefault: Boolean,
     showSecretRoads: Boolean,
+    showTrafficLights: Boolean,
     layout: MapLayout,
     hiddenWidgets: Set<TelemetryWidget>,
     onMaps: () -> Unit,
@@ -363,6 +365,7 @@ fun MapScreen(
             route = route,
             onBearingChange = { bearing = it },
             showSecretRoads = showSecretRoads,
+            showTrafficLights = showTrafficLights,
             followZoom = Display.followZoom(speedKmh, turn?.distanceToManeuverM),
             bottomInsetPx = if (middleIsFree) 0 else bottomInsetPx,
             topInsetPx = if (middleIsFree) 0 else topCardsPx,
@@ -421,6 +424,11 @@ fun MapScreen(
                     }
                 }
                 val notices: @Composable () -> Unit = {
+                    // Under the turn, or beside it on a short screen. It keeps its last distance while it leaves.
+                    val lightM = turn?.distanceToLightM.takeIf { showTrafficLights && route != null }
+                    var lastLightM by remember { mutableStateOf(lightM) }
+                    if (lightM != null) lastLightM = lightM
+                    Appear(lightM != null) { lastLightM?.let { HudScale { TrafficLightPill(it, fresh) } } }
                     Banner(noticeWords(notice))
                     Banner(
                         when (routeNotice) {

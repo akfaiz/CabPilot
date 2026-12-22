@@ -900,6 +900,8 @@ impl RoadWithJunctions {
             assert!(b.add_edge_of(kind, exit, pair[0], pair[1], vec![a, c], 20.0, 1.0));
             assert!(b.add_edge(pair[1], pair[0], vec![c, a], 20.0, 1.0));
         }
+        // Traffic waits at a light before the junction.
+        b.set_lights(at[1], at[2], vec![0]);
         Arc::new(Self(Arc::new(Router::new(b.finish(MAP)))))
     }
 }
@@ -948,6 +950,8 @@ async fn a_route_names_its_junctions_by_the_points_of_the_line_it_sends() {
         (x(stretches[1].first_point), x(stretches[1].last_point)),
         (1100.0, 1150.0)
     );
+    let lights: Vec<f32> = ready.lights.iter().map(|&i| x(i)).collect();
+    assert_eq!(lights, [1000.0]);
 }
 
 #[tokio::test]

@@ -25,6 +25,7 @@ class SettingsRepository(context: Context) {
             headingUp = prefs.getBoolean(HEADING_UP, defaults.headingUp),
             language = AppLanguage.fromKey(prefs.getString(LANGUAGE, null)),
             showSecretRoads = prefs.getBoolean(SHOW_SECRET_ROADS, defaults.showSecretRoads),
+            showTrafficLights = prefs.getBoolean(SHOW_TRAFFIC_LIGHTS, defaults.showTrafficLights),
             layout = MapLayout.fromKey(prefs.getString(LAYOUT, null)),
             hiddenWidgets = TelemetryWidget.fromKeys(prefs.getString(HIDDEN_WIDGETS, null)),
         )
@@ -39,6 +40,7 @@ class SettingsRepository(context: Context) {
             putBoolean(HEADING_UP, next.headingUp)
             putString(LANGUAGE, next.language.key)
             putBoolean(SHOW_SECRET_ROADS, next.showSecretRoads)
+            putBoolean(SHOW_TRAFFIC_LIGHTS, next.showTrafficLights)
             putString(LAYOUT, next.layout.key)
             putString(HIDDEN_WIDGETS, TelemetryWidget.toKeys(next.hiddenWidgets))
         }
@@ -51,6 +53,7 @@ class SettingsRepository(context: Context) {
         private const val HEADING_UP = "heading_up"
         private const val LANGUAGE = "language"
         private const val SHOW_SECRET_ROADS = "show_secret_roads"
+        private const val SHOW_TRAFFIC_LIGHTS = "show_traffic_lights"
         private const val LAYOUT = "layout"
         private const val HIDDEN_WIDGETS = "hidden_widgets"
 

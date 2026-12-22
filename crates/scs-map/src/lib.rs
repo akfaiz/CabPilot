@@ -20,6 +20,7 @@ mod reader;
 mod road_look;
 mod roundabout;
 mod sector;
+mod semaphore_def;
 mod sii;
 mod speed_limits;
 mod token;
@@ -35,7 +36,7 @@ pub use model_def::{ModelBounds, ModelDef, parse_model_defs};
 pub use prefab::{
     LANE_TYPE_AREA, MapPoint, NavCurve, NodeLanes, Placement, PrefabDescriptor, PrefabNode,
     SPAWN_BUS_STATION, SPAWN_BUY_GARAGE, SPAWN_COMPANY, SPAWN_GAS, SPAWN_RECRUITMENT,
-    SPAWN_SERVICE, SPAWN_TRUCK_DEALER, SPAWN_WEIGH_STATION, SpawnPoint, TriggerPoint,
+    SPAWN_SERVICE, SPAWN_TRUCK_DEALER, SPAWN_WEIGH_STATION, Semaphore, SpawnPoint, TriggerPoint,
 };
 pub use prefab_def::{PrefabDef, descriptor_is_roundabout, parse_prefab_defs};
 pub use road_look::{RoadLook, parse_road_looks};
@@ -44,5 +45,6 @@ pub use sector::{
     Node, OLDEST_SUPPORTED_VERSION, OVERLAY_LANDMARK, OVERLAY_PARKING, OVERLAY_ROAD, OverlayItem,
     PrefabItem, RoadItem, SUPPORTED_VERSION, Sector, ServiceItem, TriggerItem,
 };
+pub use semaphore_def::{SemaphoreProfile, parse_semaphore_profiles};
 pub use speed_limits::{ClassLimit, parse_speed_limits, parse_traffic_lane_classes};
 pub use token::{MAX_LEN as TOKEN_MAX_LEN, string_to_token, token_to_string};

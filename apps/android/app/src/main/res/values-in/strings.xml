@@ -161,6 +161,7 @@
     <string name="nav_off_route">Keluar dari rute. Mencari rute baru…</string>
     <string name="nav_arrived">Anda telah tiba</string>
     <string name="nav_clear_description">Hapus tujuan</string>
+    <string name="nav_light_ahead">Lampu lalu lintas %1$s lagi</string>
     <string name="nav_no_route">Tidak ada jalan ke tempat itu dari sini</string>
     <string name="nav_no_route_data">Peta ini tidak punya data rute di PC. Buat ulang peta di PC.</string>
     <string name="nav_find_fuel">Rute ke SPBU</string>
@@ -272,6 +273,8 @@
     <string name="settings_heading_up_note">Saat mengikuti truk. Jika mati, utara tetap di atas.</string>
     <string name="settings_secret_roads">Tampilkan jalan rahasia</string>
     <string name="settings_secret_roads_note">Jalan yang tidak ditampilkan game di peta biasanya, digambar putus-putus. Jika mati, jalan itu disembunyikan.</string>
+    <string name="settings_traffic_lights">Tampilkan lampu lalu lintas</string>
+    <string name="settings_traffic_lights_note">Ditandai di peta, dengan jarak ke lampu berikutnya di rute Anda. Jika mati, keduanya disembunyikan.</string>
     <string name="settings_pc_heading">PC yang dipasangkan</string>
     <string name="settings_forget">Lupakan PC ini</string>
     <string name="settings_forget_note">Perangkat ini berhenti menampilkan truk Anda sampai dipasangkan lagi.</string>

@@ -75,6 +75,7 @@ pub const LAYER_PLACES: &str = "places";
 ///    package's images as `facility-<kind>`; road shields are `logos` named
 ///    `road-<token>`.
 /// 8: the road class `hidden` (roads the game does not show on its map).
+/// 26: the `logos` layer also holds the crossings with traffic lights (`traffic-light`, from zoom 13).
 /// 25: roads are joined wherever their pieces meet (not only the ones that follow each other), and
 ///    below zoom 12 they are simplified by 2 tile units and pieces under 6 units are left out.
 /// 24: the `places` layer names cities as the English localization has them (Copenhagen, not København).
@@ -99,7 +100,7 @@ pub const LAYER_PLACES: &str = "places";
 /// 10: the `buildings` polygon layer (footprints and `height` in meters, from zoom 12).
 /// 9: the `prefabs` layer also holds the game's map areas (rest-area ground,
 ///    car parks, green spaces), with the same `color` values.
-pub const LAYER_SCHEMA_REVISION: u32 = 25;
+pub const LAYER_SCHEMA_REVISION: u32 = 26;
 
 /// Name of the layer of icons (gas stations, places to sleep).
 pub const LAYER_POIS: &str = "pois";

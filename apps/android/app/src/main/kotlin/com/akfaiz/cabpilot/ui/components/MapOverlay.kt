@@ -286,6 +286,10 @@ fun FuelGlyph(color: Color, size: Dp = IconSize) = MapIcon(R.drawable.ic_local_g
 @Composable
 fun EnergyGlyph(electric: Boolean, color: Color, size: Dp = IconSize) = if (electric) MapIcon(R.drawable.ic_bolt, color, size) else FuelGlyph(color, size)
 
+/** A traffic light with its three lamps, none of them lit: the game does not say which one is. */
+@Composable
+fun TrafficLightGlyph(color: Color, size: Dp = IconSize) = MapIcon(R.drawable.ic_traffic_light, color, size)
+
 /** A bed: a place to park and sleep. */
 @Composable
 fun RestGlyph(color: Color, size: Dp = IconSize) = MapIcon(R.drawable.ic_hotel, color, size)

@@ -213,22 +213,30 @@ fn class_near(attached: &[([f64; 2], RoadClass)], a: [f64; 2], b: [f64; 2]) -> R
         .map_or(RoadClass::Junction, |(_, class)| *class)
 }
 
-/// Road works and level crossings, as logo points with pictures drawn here
-/// (the game has no map icon for them), from zoom 12.
+/// Road works, level crossings and traffic lights, as logo points with pictures
+/// drawn here (the game has no map icon for them), from zoom 12; the lights, of
+/// which a city has many, from 13.
 pub(super) fn collect_traffic(library: &Library, sectors: &Sectors) -> Logos {
-    const FIRST_ZOOM: u8 = 12;
     let mut out = Logos::default();
     let points = traffic_points(library, sectors);
-    for (kind, name, picture) in [
+    for (kind, name, min_zoom, picture) in [
         (
             TrafficKind::Roadwork,
             "traffic-roadwork",
+            12,
             icons::roadwork_icon(),
         ),
         (
             TrafficKind::RailCrossing,
             "traffic-railcrossing",
+            12,
             icons::railcrossing_icon(),
+        ),
+        (
+            TrafficKind::TrafficLight,
+            "traffic-light",
+            13,
+            icons::traffic_light_icon(),
         ),
     ] {
         let Some(png) = picture else { continue };
@@ -241,7 +249,7 @@ pub(super) fn collect_traffic(library: &Library, sectors: &Sectors) -> Logos {
                     position: *position,
                     kind: name.to_owned(),
                     name: String::new(),
-                    min_zoom: FIRST_ZOOM,
+                    min_zoom,
                 }),
         );
         if out.points.len() > before {
@@ -464,6 +472,7 @@ mod tests {
         Library {
             defs: Default::default(),
             descriptors: Default::default(),
+            semaphore_profiles: Default::default(),
             looks: Default::default(),
             cities: Default::default(),
             companies: Default::default(),

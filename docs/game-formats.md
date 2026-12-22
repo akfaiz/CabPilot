@@ -338,7 +338,7 @@ Item kinds. "Body" offsets are relative to the body start (flags). `list(n, k)` 
 | 1 | Terrain | walked only | vegetation list at 0xF3 (0x14-byte elements), then two quad blocks, +0x20 (min version 903) |
 | 2 | Building | walked only | list(4) at 0x31 |
 | 3 | Road | look token u64 at 9; start and end node uids at 0xC5 and 0xCD; hidden = flags byte 3 bit 1 (0x02); secret = flags byte 2 bit 0 (flag bit 16) | fixed: ends at 0xD9 (item 0x10D bytes) (min version 895) |
-| 4 | Prefab | prefab token u64 at 5; node uids; origin byte; hidden = flags byte 2 bit 1; secret = flags byte 0 bit 5 (0x20) | see below |
+| 4 | Prefab | prefab token u64 at 5; node uids; origin byte; hidden = flags byte 2 bit 1; secret = flags byte 0 bit 5 (0x20); semaphores in use = flags byte 2 bit 3 (flag bit 19); semaphore profile token u64 in the last 8 bytes (0 = the descriptor's own) | see below |
 | 5 | Model | model token u64 at 5; node uid and scale (3 x f32, own x, y up, z axes) | list(8) at 0x1D, then node uid, scale, ends 0x24 after the node uid (min version 895) |
 | 6 | Company | city token u64 at 5; company token u64 at 0x15; node list at 0x25: count, uids (u64), then one u32 marker per node (0xF1, 0xF2, 0xF3, 0xF5 are the ones the game's data has) | list of 0x0C-byte elements at 0x25 (min version 900) |
 | 7 | Service | type byte at 0; node uid u64 at 5 | list(8) at 0x15 |
@@ -452,11 +452,13 @@ Header:
 | 0x00 | i32 | version |
 | 0x04 | i32 | node count |
 | 0x08 | i32 | navigation curve count |
+| 0x10 | i32 | semaphore count |
 | 0x14 | i32 | spawn point count |
 | 0x20 | i32 | map point count |
 | 0x24 | i32 | trigger point count |
 | 0x2c (+4) | u32 | node table offset |
 | 0x30 (+4) | u32 | navigation curve table offset |
+| 0x3c | u32 | semaphore table offset (version 25; not read for others) |
 | 0x3c (+4) | u32 | spawn point table offset |
 | 0x4c (+4) | u32 | map point table offset |
 | 0x50 (+4) | u32 | trigger point table offset |
@@ -467,11 +469,13 @@ Node (0x68 bytes): `f32 x` at 0x10, `f32 z` at 0x18 (prefab-local meters); direc
 
 Map point (0x30 bytes): road look byte at 1 (low nibble = lane type code; 13 means an area such as grass or a building footprint, not a road); color flags byte at 2; nav flags byte at 5 (bit 1 = hidden control point); `f32 x` at 0x08, `f32 z` at 0x10; neighbour indices (`i32`, up to 6) at 0x14; neighbour count at 0x2c (more than 6 is `Corrupt`). A neighbour index must be below the point count.
 
-Navigation curve (0x84 bytes, one lane of traffic inside the prefab): `u32` flags at 0x08; start x at 0x10, z at 0x18; end x at 0x1c, z at 0x24; start rotation quaternion (w, x, y, z) at 0x28; end rotation at 0x38; length at 0x48; up to 4 next-curve indices (`i32`, -1 = none) at 0x4c; count at 0x6c. Curves are directed. If any curve is unreadable or non-finite, none are used (one bad curve would shift every index). Counts are checked; `next` indices outside the table are dropped. Navigation curves are used for lane and traffic direction; the straight links between map points are what is drawn.
+Navigation curve (0x84 bytes, one lane of traffic inside the prefab): `u32` flags at 0x08; start x at 0x10, z at 0x18; end x at 0x1c, z at 0x24; start rotation quaternion (w, x, y, z) at 0x28; end rotation at 0x38; length at 0x48; up to 4 next-curve indices (`i32`, -1 = none) at 0x4c; count at 0x6c; the id of the semaphore its traffic obeys (`i32`, -1 = none) at 0x74. Curves are directed. If any curve is unreadable or non-finite, none are used (one bad curve would shift every index). Counts are checked; `next` indices outside the table are dropped. Navigation curves are used for lane and traffic direction; the straight links between map points are what is drawn.
 
 Of the flags, bits 5 and 6 (`0x60`) say which vehicles the lane is for: `0x60` all, `0x20` small ones only, `0x40` large ones only, 0 the player only. The names are those of SCS's own [Blender Tools](https://github.com/SCSSoftware/BlenderTools) (`PNCF` in `consts.py`), and the field's place is that of [ConverterPIX](https://github.com/mwl4/ConverterPIX), which copies it unchanged. Measured, base + DLC: about 4 % of the ways through placed junctions have lanes for small vehicles only, and another 6 % have such a lane beside one for trucks.
 
 Spawn point (0x20 bytes, 0x24 from version 24): `f32 x` at 0x00, `f32 z` at 0x08, `u32` type at 0x1c. Trigger point (0x30 bytes): action token `u64` at 0x04, `f32 x` at 0x1c, `f32 z` at 0x24.
+
+Semaphore (0x54 bytes, a traffic light or a barrier): `f32 x` at 0x00, `f32 z` at 0x08; type `u32` at 0x1c; id `i32` at 0x20 (-1 = none); profile token `u64` at 0x38. Several can share an id, and the id is not the place in the table. Section 11.7 says which are traffic lights.
 
 Measured, base + DLC: 4,265 definitions in 37 files (4,265 distinct tokens, 0 defined twice with different descriptors); all 4,265 descriptors found and parsed; 3,870 have road links, 388 only control links, 7 only area outlines. With the installed map mod set mounted: 9,716 definitions in 82 files, all with a descriptor; 9,000 with road links, 624 only control links, 16 only area outlines, 76 draw nothing.
 
@@ -546,6 +550,16 @@ The prefab and road geometry were compared with the truck's real position on two
 
 On one roundabout type (`round_narrow`, 2 instances, 4 nodes, 36 road links) 194 positions had a roundabout shape as their nearest line: median 1.02 m, 90 % within 2.05 m, worst 3.12 m. A median near 2 m is the truck's lane offset from the centre line, not a map error. Not checked: larger roundabouts and other roundabout types, ramps in DLC regions, map mods, left-hand traffic countries, ferries.
 
+### 11.7 Traffic lights
+
+Most junctions have places for traffic lights and few use them. A placed prefab has them when its item's flag bit 19 is set. Which of its semaphores are lights is said by their type: 2, 3, 4 and 7 are lights (plain, minor road, major road, blockable), 0 leaves it to the profile, and the others are barriers, models only and virtual ones, which the map does not use. The names are those of SCS's [Blender Tools](https://github.com/SCSSoftware/BlenderTools).
+
+Profiles are in `def/world/semaphore_profile*.sii`: `tr_semaphore_profile : tr_sem_prof.<name>` with a list `type[n]` (or `type[]`) and perhaps `inherited`, a profile whose types count where this one gives none. The item's profile counts, or the descriptor's own when the item names none or one that is not defined. Entry `n` is for semaphore **id** `n`, and the last entry for every id past the end. Measured on the placed crossings of base + DLC: read by id, 6 lanes with a semaphore obey a mere model; read by place in the table, 1,794 do.
+
+A light counts for a lane only when a navigation curve names its id; the traffic waits where that curve starts (median distance to the light: 4 m, against 5.5 m from its end). The signals of level crossings are left out. Base + DLC has 16,145 ways through a prefab with at least one light.
+
+What a light shows, and for how long, is not in the telemetry SDK, so CabPilot knows only where lights are.
+
 ## 12. Facilities, overlays and icons
 
 `scs-world::facilities` turns prefab spawn and trigger points, overlays, triggers and cutscenes into `Facility { kind, position, label }`. Hidden prefabs give none. Two of one kind within 25 m are merged (a station has several pumps; a rest area several trigger points).
@@ -584,7 +598,7 @@ Not read: bus stop item layout (322 items), truck stop and hotel spawn points (t
 - **Companies.** Company items give the city token, the company token and node uids with a marker each. The company definitions under `def/company` are not parsed; only the token is used, and the logo comes from the logo material (section 12).
 - **Countries.** `country_data : country.data.<key>` gives `country_id` (matches the node flag bits 8 to 15), `name` (in the country's own language) and `pos: (x, y, z)` (label position in world meters; x east, z south used). A block without name or position is skipped; the same country in two files is listed once (by name). Speed limits live in `def/country/<key>/`, where `<key>` is the part of the unit name after the last dot, lower-cased.
 - **Ferries and trains.** A port definition gives a token and `ferry_name`. A connection `conn.<from>.<to>` has `connection_positions[n]` (`(x, y, z)` in 1/256 m, divided by 256 on reading) and `connection_directions[n]` (a vector, not normalized), `distance` (km) and `time` (game minutes); positions and directions must pair up by index or the connection is dropped. Each connection is one way; a line back is its own entry. Port positions come from the ferry items. Base + DLC: 69 lines drawn.
-- **Traffic icons.** Level crossings and road works are recognised from prefab descriptor paths (section 11.5); the game has no map icon for them.
+- **Traffic icons.** Level crossings and road works are recognised from prefab descriptor paths (section 11.5), traffic lights from semaphores (section 11.7); the game has no map icon for them.
 
 ## 14. Model definitions and buildings
 

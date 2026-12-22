@@ -56,6 +56,8 @@ pub struct Route {
     pub stretches: Vec<Stretch>,
     /// Where it takes one side of a split, in order along the route.
     pub forks: Vec<Fork>,
+    /// Where it comes to a traffic light, in meters along the route, in order.
+    pub lights_m: Vec<f32>,
 }
 
 /// The side of a split a route takes.
@@ -455,7 +457,9 @@ impl Router {
             let mut points = vec![from.point];
             points.extend(slice_between(shape, from.offset_m, to[i].offset_m));
             points.push(to[i].point);
-            return Some(finish(points, c, &[]));
+            let lights = self.lights_between(from.edge, from.offset_m, to[i].offset_m);
+            let lights: Vec<_> = lights.map(|m| (0, m)).collect();
+            return Some(finish(points, c, &[], &lights));
         }
         let (total, vertex, i) = best?;
 
@@ -513,9 +517,31 @@ impl Router {
                 },
             );
         }
-        let mut route = finish(points, total, &marks);
+        // Each light by the first point of its edge and the meters from there.
+        let mut lights = Vec::new();
+        for (k, &e) in edges.iter().enumerate() {
+            let after = if k == 0 { from.offset_m } else { 0.0 };
+            let before = if k + 1 == edges.len() {
+                last.offset_m
+            } else {
+                f32::INFINITY
+            };
+            let on_edge = self.lights_between(e, after, before);
+            lights.extend(on_edge.map(|m| (ranges[k].0, m)));
+        }
+        let mut route = finish(points, total, &marks, &lights);
         route.forks = forks;
         Some(route)
+    }
+
+    /// The traffic lights of an edge from `after` to `before` meters along it, in meters from `after`.
+    fn lights_between(&self, e: u32, after: f32, before: f32) -> impl Iterator<Item = f32> + '_ {
+        let shape = self.graph.shape(e);
+        self.graph
+            .lights(e)
+            .map(|point| crate::graph::polyline_length(&shape[..=point as usize]))
+            .filter(move |m| (after..=before).contains(m))
+            .map(move |m| m - after)
     }
 
     /// The point range of each part of the route that is not plain road. The
@@ -635,7 +661,15 @@ fn slice_between(shape: &[[f32; 2]], a: f32, b: f32) -> Vec<[f32; 2]> {
     out
 }
 
-fn finish(mut points: Vec<[f32; 2]>, time_s: f32, marks: &[Mark]) -> Route {
+/// Traffic lights this close on the way are one stop: a big crossing has more than one signal.
+const SAME_LIGHT_M: f32 = 30.0;
+
+fn finish(
+    mut points: Vec<[f32; 2]>,
+    time_s: f32,
+    marks: &[Mark],
+    lights: &[(usize, f32)],
+) -> Route {
     // Meters along the route at each point, before the duplicates go: they
     // are less than a centimeter apart, so the distances stay the same.
     let mut along = Vec::with_capacity(points.len());
@@ -656,6 +690,8 @@ fn finish(mut points: Vec<[f32; 2]>, time_s: f32, marks: &[Mark]) -> Route {
             crossing: mark.crossing,
         })
         .collect();
+    let mut lights_m: Vec<f32> = lights.iter().map(|&(i, m)| along[i] + m).collect();
+    lights_m.dedup_by(|next, kept| *next - *kept < SAME_LIGHT_M);
     points.dedup_by(|a, b| dist(*a, *b) < 0.01);
     let length_m = crate::graph::polyline_length(&points);
     Route {
@@ -664,6 +700,7 @@ fn finish(mut points: Vec<[f32; 2]>, time_s: f32, marks: &[Mark]) -> Route {
         time_s,
         stretches,
         forks: Vec::new(),
+        lights_m,
     }
 }
 

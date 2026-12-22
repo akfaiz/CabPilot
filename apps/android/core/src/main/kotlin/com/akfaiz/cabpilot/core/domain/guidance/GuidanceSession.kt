@@ -22,6 +22,8 @@ data class Guidance(
     val remainingS: Double,
     /** What to say now, with a key that changes with each new announcement. */
     val spoken: Spoken?,
+    /** Meters along the route to the next traffic light, once it is near enough to say; null while none is. */
+    val distanceToLightM: Double? = null,
 )
 
 /**
@@ -123,6 +125,7 @@ class GuidanceSession {
             remainingM = remaining,
             remainingS = route.timeS * remaining / route.totalM,
             spoken = spoken,
+            distanceToLightM = route.lightsM.firstOrNull { it >= at }?.let { it - at }?.takeIf { it <= LIGHT_AHEAD_M },
         )
     }
 
@@ -136,5 +139,8 @@ class GuidanceSession {
 
         /** A maneuver is behind the truck once it is this far past it. */
         const val PASSED_M = 5.0
+
+        /** A traffic light is told of from this far before it. */
+        const val LIGHT_AHEAD_M = 500.0
     }
 }

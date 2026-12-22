@@ -1,7 +1,7 @@
 //! The directed road graph: vertices with positions, edges with a cost, a
 //! length and a shape.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// The longest name kept for a place, in bytes.
 pub(crate) const MAX_NAME_BYTES: usize = 128;
@@ -152,6 +152,8 @@ pub struct RouteGraph {
     pub(crate) company_names: BTreeMap<u64, String>,
     /// The game's figures of the ferry and train lines, by edge; none for a graph written before they were kept.
     pub(crate) crossings: BTreeMap<u32, Crossing>,
+    /// Where a driver along an edge waits at a traffic light: the edge and the point of its shape, in order.
+    pub(crate) lights: BTreeSet<(u32, u32)>,
 }
 
 impl RouteGraph {
@@ -207,7 +209,7 @@ impl RouteGraph {
             }
         }
         let (mut edges, mut shape_start, mut shape_points) = (Vec::new(), vec![0_u32], Vec::new());
-        let mut crossings = BTreeMap::new();
+        let (mut crossings, mut lights) = (BTreeMap::new(), BTreeSet::new());
         for (i, edge) in self.edges.iter().enumerate() {
             if !ends_in(edge) {
                 continue;
@@ -218,6 +220,10 @@ impl RouteGraph {
             if let Some(crossing) = self.crossings.get(&(i as u32)) {
                 crossings.insert(edges.len() as u32, *crossing);
             }
+            lights.extend(
+                self.lights(i as u32)
+                    .map(|point| (edges.len() as u32, point)),
+            );
             edges.push(Edge {
                 from: renumber[edge.from as usize],
                 to: renumber[edge.to as usize],
@@ -259,6 +265,7 @@ impl RouteGraph {
             city_countries,
             company_names,
             crossings,
+            lights,
         )
     }
 
@@ -288,6 +295,13 @@ impl RouteGraph {
         self.crossings.get(&e).copied()
     }
 
+    /// The points of the shape of edge `e` where its traffic waits at a traffic light, by index, in order.
+    pub fn lights(&self, e: u32) -> impl Iterator<Item = u32> + '_ {
+        self.lights
+            .range((e, 0)..=(e, u32::MAX))
+            .map(|&(_, point)| point)
+    }
+
     /// The points of edge `e`, from its `from` vertex to its `to` vertex.
     pub fn shape(&self, e: u32) -> &[[f32; 2]] {
         let (a, b) = (
@@ -315,6 +329,7 @@ impl RouteGraph {
         city_countries: BTreeMap<u64, String>,
         company_names: BTreeMap<u64, String>,
         crossings: BTreeMap<u32, Crossing>,
+        lights: BTreeSet<(u32, u32)>,
     ) -> Self {
         let mut first_edge = vec![0_u32; vertices.len() + 1];
         for edge in &edges {
@@ -336,6 +351,7 @@ impl RouteGraph {
             city_countries,
             company_names,
             crossings,
+            lights,
         }
     }
 }
@@ -360,6 +376,8 @@ pub struct GraphBuilder {
     company_names: BTreeMap<u64, String>,
     /// By the vertices a line joins.
     crossings: HashMap<(u32, u32), Crossing>,
+    /// By the vertices an edge joins, the points of its shape.
+    lights: HashMap<(u32, u32), Vec<u32>>,
 }
 
 /// `name` trimmed and cut to what is kept; `None` when nothing is left.
@@ -442,6 +460,13 @@ impl GraphBuilder {
         }
     }
 
+    /// Traffic lights on the way `from -> to`, by the points of its shape where its traffic waits.
+    pub fn set_lights(&mut self, from: u32, to: u32, points: Vec<u32>) {
+        if !points.is_empty() {
+            self.lights.insert((from, to), points);
+        }
+    }
+
     /// Adds the directed edge `from -> to` along `shape` (which should start
     /// near `from` and end near `to`; the endpoints are set to the vertices'
     /// positions). Its cost is the length at `speed_mps`, times `penalty`
@@ -504,12 +529,17 @@ impl GraphBuilder {
         let mut edges = Vec::with_capacity(self.edges.len());
         let mut shape_start = Vec::with_capacity(self.edges.len() + 1);
         let mut shape_points = Vec::new();
-        let mut crossings = BTreeMap::new();
+        let (mut crossings, mut lights) = (BTreeMap::new(), BTreeSet::new());
         for (edge, shape) in self.edges {
             if edge.kind == EdgeKind::Line
                 && let Some(crossing) = self.crossings.get(&(edge.from, edge.to))
             {
                 crossings.insert(edges.len() as u32, *crossing);
+            }
+            for &point in self.lights.get(&(edge.from, edge.to)).into_iter().flatten() {
+                if (point as usize) < shape.len() {
+                    lights.insert((edges.len() as u32, point));
+                }
             }
             shape_start.push(shape_points.len() as u32);
             shape_points.extend(shape);
@@ -528,6 +558,7 @@ impl GraphBuilder {
             self.city_countries,
             self.company_names,
             crossings,
+            lights,
         )
     }
 }

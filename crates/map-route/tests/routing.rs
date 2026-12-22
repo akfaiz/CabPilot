@@ -325,6 +325,7 @@ fn straight_route() -> Route {
         time_s: 20.0,
         stretches: Vec::new(),
         forks: Vec::new(),
+        lights_m: Vec::new(),
     }
 }
 
@@ -362,6 +363,7 @@ fn an_empty_route_is_arrived() {
         time_s: 0.0,
         stretches: Vec::new(),
         forks: Vec::new(),
+        lights_m: Vec::new(),
     });
     assert!(guide.locate([5.0, 5.0]).arrived);
 }
@@ -420,8 +422,8 @@ fn stops_round_trip_and_a_graph_from_before_them_has_none() {
     assert_eq!(RouteGraph::from_bytes(&bytes), Ok(graph.clone()));
 
     // Version 2 ends after the places: the count and two stops of 9 bytes go,
-    // and the counts of names and crossings, of which there are none.
-    let mut old = bytes[..bytes.len() - 4 - 2 * 9 - 8].to_vec();
+    // and the counts of names, crossings and lights, of which there are none.
+    let mut old = bytes[..bytes.len() - 4 - 2 * 9 - 12].to_vec();
     old[8] = 2;
     let read = RouteGraph::from_bytes(&old).unwrap();
     assert!(read.stops().is_empty());
@@ -429,7 +431,7 @@ fn stops_round_trip_and_a_graph_from_before_them_has_none() {
     assert_eq!(peek_source_map_id(&old).as_deref(), Some("map"));
 
     let mut unknown = bytes.clone();
-    unknown[bytes.len() - 8 - 9] = 7;
+    unknown[bytes.len() - 12 - 9] = 7;
     assert_eq!(
         RouteGraph::from_bytes(&unknown),
         Err(FormatError::Corrupt("a stop has an unknown kind"))
@@ -1087,8 +1089,8 @@ fn the_figures_of_a_line_survive_the_file_and_damaged_ones_are_refused() {
         .collect();
     assert_eq!(kept, [SHORT], "with the edge's new number");
 
-    // The table is the end of the file: a count, then 12 bytes each.
-    let table = bytes.len() - 2 * 12 - 4;
+    // The table is a count, then 12 bytes each; the count of lights (none) comes after.
+    let table = bytes.len() - 4 - 2 * 12 - 4;
     let mut old = bytes[..table].to_vec();
     old[8] = 5;
     let old = RouteGraph::from_bytes(&old).expect("a version 5 file");
@@ -1104,4 +1106,75 @@ fn the_figures_of_a_line_survive_the_file_and_damaged_ones_are_refused() {
     assert!(damaged(table + 4, 99_u32.to_le_bytes()), "no edge");
     assert!(damaged(table + 8, f32::NAN.to_le_bytes()));
     assert!(damaged(table + 12, (-1.0_f32).to_le_bytes()));
+}
+
+/// A road from 0 to 3000 m in three edges; lights at 0 and 400 m of the first,
+/// at the start of the second and 20 m on, and in the last.
+fn with_lights() -> RouteGraph {
+    let mut b = GraphBuilder::new();
+    let xs = [0.0, 1000.0, 2000.0, 3000.0];
+    let v: Vec<u32> = xs.iter().map(|&x| b.add_vertex([x, 0.0])).collect();
+    for (i, stops) in [vec![0, 1], vec![0, 1], vec![1]].into_iter().enumerate() {
+        let (x, middle) = (xs[i], [400.0, 20.0, 700.0][i]);
+        let shape = vec![[x, 0.0], [x + middle, 0.0], [x + 1000.0, 0.0]];
+        assert!(b.add_edge(v[i], v[i + 1], shape, SPEED, 1.0));
+        b.set_lights(v[i], v[i + 1], stops);
+    }
+    b.set_lights(v[2], v[0], vec![0]); // no such edge
+    b.finish("lights")
+}
+
+#[test]
+fn a_route_tells_where_its_traffic_lights_are() {
+    let router = Router::new(with_lights());
+    let lights = |from: f32, to: f32| {
+        let to = router.snap_all([to, 0.0], 30.0, 2.0);
+        let route = router.route(at(&router, [from, 0.0]), &to).expect("a way");
+        route.lights_m
+    };
+    let close = |got: Vec<f32>, want: &[f32]| {
+        assert_eq!(got.len(), want.len(), "{got:?}");
+        assert!(
+            got.iter().zip(want).all(|(a, b)| (a - b).abs() < 0.5),
+            "{got:?}"
+        );
+    };
+    // The one behind the truck is not on the way, and two 20 m apart are one stop.
+    close(lights(100.0, 2900.0), &[300.0, 900.0, 2600.0]);
+    close(lights(500.0, 2500.0), &[500.0]);
+    // On one edge.
+    close(lights(100.0, 900.0), &[300.0]);
+    close(lights(500.0, 900.0), &[]);
+}
+
+#[test]
+fn traffic_lights_survive_the_file_and_damaged_ones_are_refused() {
+    let graph = with_lights();
+    let bytes = graph.to_bytes();
+    assert_eq!(RouteGraph::from_bytes(&bytes), Ok(graph.clone()));
+    let of = |g: &RouteGraph| -> Vec<Vec<u32>> {
+        (0..g.edge_count() as u32)
+            .map(|e| g.lights(e).collect())
+            .collect()
+    };
+    assert_eq!(of(&graph), [vec![0, 1], vec![0, 1], vec![1]]);
+    let part = graph.clipped([1900.0, -10.0], [3100.0, 10.0]);
+    assert_eq!(of(&part), [[1]], "with the edge's new number");
+
+    // The table is the end of the file: a count, then 8 bytes each.
+    let table = bytes.len() - 5 * 8 - 4;
+    let mut old = bytes[..table].to_vec();
+    old[8] = 6;
+    let old = RouteGraph::from_bytes(&old).expect("a version 6 file");
+    assert_eq!(of(&old), [[0_u32; 0]; 3]);
+
+    let damaged = |at: usize, with: u32| {
+        let mut bytes = bytes.clone();
+        bytes[at..at + 4].copy_from_slice(&with.to_le_bytes());
+        RouteGraph::from_bytes(&bytes).is_err()
+    };
+    assert!(damaged(table, u32::MAX), "too many");
+    assert!(damaged(table + 4, 99), "no edge");
+    assert!(damaged(table + 4, u32::MAX), "no edge");
+    assert!(damaged(table + 8, 3), "past the shape");
 }

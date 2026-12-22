@@ -300,13 +300,39 @@ pub fn railcrossing_icon() -> Option<Vec<u8>> {
     map_tiles::encode_png(DRAWN_SIZE, DRAWN_SIZE, &rgba)
 }
 
+/// A traffic light: a dark housing with a white rim and the three lamps, as a
+/// PNG. All three are lit, because the map does not know which one is.
+pub fn traffic_light_icon() -> Option<Vec<u8>> {
+    let middle = DRAWN_SIZE as f32 / 2.0;
+    let rgba = draw(|x, y| {
+        let housing = to_segment([x, y], [middle, 26.0], [middle, 70.0]);
+        let mut c = [0.0; 4];
+        c = over(c, [1.0, 1.0, 1.0], cover(housing - 22.0));
+        c = over(c, [0.13, 0.15, 0.18], cover(housing - 18.0));
+        for (lamp_y, color) in [
+            (26.0, [0.93, 0.23, 0.18]),
+            (48.0, [1.0, 0.78, 0.16]),
+            (70.0, [0.2, 0.75, 0.36]),
+        ] {
+            let lamp = (x - middle).hypot(y - lamp_y) - 9.0;
+            c = over(c, color, cover(lamp));
+        }
+        c
+    });
+    map_tiles::encode_png(DRAWN_SIZE, DRAWN_SIZE, &rgba)
+}
+
 #[cfg(test)]
 mod drawn_tests {
     use super::*;
 
     #[test]
     fn the_drawn_icons_are_pngs_with_an_opaque_middle_and_clear_corners() {
-        for png in [roadwork_icon().unwrap(), railcrossing_icon().unwrap()] {
+        for png in [
+            roadwork_icon().unwrap(),
+            railcrossing_icon().unwrap(),
+            traffic_light_icon().unwrap(),
+        ] {
             assert_eq!(&png[1..4], b"PNG");
         }
         let rgba = draw(|x, y| {

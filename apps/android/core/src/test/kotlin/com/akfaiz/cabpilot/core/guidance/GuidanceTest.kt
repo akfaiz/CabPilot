@@ -164,6 +164,22 @@ class GuidanceTest {
         assertEquals(listOf(Turn.RIGHT, null), maneuvers(corner).map { it.turn }, "the turn says it")
     }
 
+    @Test
+    fun the_next_traffic_light_is_told_of_from_500_m_before_it_until_the_truck_is_past() {
+        val line = listOf(0.0 to 0.0, 1_000.0 to 0.0, 1_200.0 to 0.0, 3_000.0 to 0.0)
+        // An index that is not in the line is left out.
+        val session = GuidanceSession().apply { setRoute(update(line, stretches = emptyList()).copy(lights = listOf(1, 2, 9))) }
+        fun lightAt(x: Double): Double? {
+            session.onSnapshot(snapshot(x, 0.0, 1))
+            return assertNotNull(session.state.value).distanceToLightM
+        }
+        assertNull(lightAt(400.0), "too far to say")
+        assertEquals(400.0, lightAt(600.0)!!, 0.5)
+        assertEquals(10.0, lightAt(990.0)!!, 0.5)
+        assertEquals(190.0, lightAt(1_010.0)!!, 0.5, "the next one")
+        assertNull(lightAt(1_210.0), "past the last")
+    }
+
     private fun junction(first: Int, last: Int) = RouteStretch(StretchKind.JUNCTION, first, last)
 
     /** East along z = 0 to a junction at x -10..0, then south: a right turn inside the junction. */

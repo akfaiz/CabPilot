@@ -87,6 +87,8 @@ data class AppSettings(
     val language: AppLanguage = AppLanguage.SYSTEM,
     /** The dashed secret roads (roads the game keeps off its normal map view) are drawn on the map. */
     val showSecretRoads: Boolean = true,
+    /** Traffic lights are marked on the map, and the distance to the next one on the route is shown. */
+    val showTrafficLights: Boolean = true,
     val layout: MapLayout = MapLayout.DIGITAL,
     /** Kept as what is hidden, so a widget that is new to the app shows until it is hidden too. */
     val hiddenWidgets: Set<TelemetryWidget> = emptySet(),

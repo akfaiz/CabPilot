@@ -1,7 +1,7 @@
 //! The route graph file (`<package>.cabroute`), all numbers little-endian:
 //!
 //! ```text
-//! "CABROUTE"  u32 version (6)  u32 id length, id (UTF-8)
+//! "CABROUTE"  u32 version (7)  u32 id length, id (UTF-8)
 //! u32 vertices  u32 edges  u32 shape points
 //! vertices:      f32 x, f32 z                        each
 //! edges:         u32 from, u32 to, f32 cost, f32 length, u8 kind, u8 exit   each, sorted by from
@@ -14,24 +14,27 @@
 //!                       2 from version 5)
 //! u32 crossings, then each: u32 edge (a ferry or train line, ascending),
 //!                       f32 meters, f32 seconds, as the game counts them     (version 6)
+//! u32 traffic lights, then each: u32 edge, u32 point of its shape where traffic
+//!                       waits, ascending                                     (version 7)
 //! ```
 //!
 //! A version 2 file is the same without the stops and names, a version 3 file
 //! without the names, a version 4 file without the countries of the cities, a
-//! version 5 file without the crossings; all are still read.
+//! version 5 file without the crossings, a version 6 file without the traffic
+//! lights; all are still read.
 //!
 //! The file is the service's own output, but it is read defensively: every
 //! count is checked against the bytes that are left before it is used, and
 //! every index against its table.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use crate::graph::{Crossing, Edge, EdgeKind, MAX_NAME_BYTES, Place, RouteGraph, Stop, StopKind};
 
 /// The first eight bytes of a graph file.
 pub const MAGIC: &[u8; 8] = b"CABROUTE";
-const VERSION: u32 = 6;
+const VERSION: u32 = 7;
 /// The oldest version still read.
 const OLDEST_VERSION: u32 = 2;
 const MAX_ID_BYTES: usize = 512;
@@ -171,6 +174,11 @@ impl RouteGraph {
             out.extend_from_slice(&crossing.distance_m.to_le_bytes());
             out.extend_from_slice(&crossing.time_s.to_le_bytes());
         }
+        out.extend_from_slice(&(self.lights.len() as u32).to_le_bytes());
+        for (edge, point) in &self.lights {
+            out.extend_from_slice(&edge.to_le_bytes());
+            out.extend_from_slice(&point.to_le_bytes());
+        }
         out
     }
 
@@ -300,6 +308,19 @@ impl RouteGraph {
             }
             crossings.insert(edge, crossing);
         }
+        let light_count = if version >= 7 { c.u32()? as usize } else { 0 };
+        if light_count.checked_mul(8).is_none_or(|n| n > c.left()) {
+            return Err(FormatError::Truncated);
+        }
+        let mut lights = BTreeSet::new();
+        for _ in 0..light_count {
+            let (edge, point) = (c.u32()?, c.u32()?);
+            let shape = shape_start.get(edge as usize..).and_then(|s| s.get(..2));
+            if shape.is_none_or(|s| point >= s[1] - s[0]) {
+                return Err(FormatError::Corrupt("a traffic light is on no edge"));
+            }
+            lights.insert((edge, point));
+        }
         Ok(RouteGraph::from_parts(
             source_map_id,
             vertices,
@@ -312,6 +333,7 @@ impl RouteGraph {
             city_countries,
             company_names,
             crossings,
+            lights,
         ))
     }
 }

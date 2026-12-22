@@ -25,6 +25,12 @@ object VectorStyle {
     /** Every style layer that draws secret roads has an id with this start; the setting shows or hides them by it. */
     const val SECRET_ROAD_LAYER_PREFIX = "secret-roads-"
 
+    /** The layer of the traffic lights and nothing else; the setting shows or hides it. */
+    const val TRAFFIC_LIGHT_LAYER = "traffic-lights"
+
+    /** The lowest style layer of icons and names, all of which are over the roads and buildings: the route goes under it. */
+    const val FIRST_ICON_LAYER = "pois"
+
     /** The one glyph location a style may name: font ranges bundled in the APK (OFL, `assets/glyphs`). */
     const val GLYPHS = "asset://glyphs/{fontstack}/{range}.pbf"
 

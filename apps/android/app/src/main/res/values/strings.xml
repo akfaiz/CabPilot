@@ -180,6 +180,7 @@
     <string name="nav_off_route">Off route. Finding a new one…</string>
     <string name="nav_arrived">You have arrived</string>
     <string name="nav_clear_description">Clear the destination</string>
+    <string name="nav_light_ahead">Traffic light in %1$s</string>
     <string name="nav_no_route">Can’t find a road to that place from here</string>
     <string name="nav_no_route_data">This map has no route data on the PC. Build the map again on the PC.</string>
     <string name="nav_find_fuel">Route to fuel</string>
@@ -295,6 +296,8 @@
     <string name="settings_heading_up_note">While following the truck. Off keeps north at the top.</string>
     <string name="settings_secret_roads">Show secret roads</string>
     <string name="settings_secret_roads_note">Roads the game keeps off its normal map view, drawn dashed. Off hides them.</string>
+    <string name="settings_traffic_lights">Show traffic lights</string>
+    <string name="settings_traffic_lights_note">Marked on the map, with the distance to the next one on your route. Off hides both.</string>
     <string name="settings_pc_heading">Paired PC</string>
     <string name="settings_forget">Forget this PC</string>
     <string name="settings_forget_note">This device stops showing your truck until you pair it again.</string>

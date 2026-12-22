@@ -230,6 +230,52 @@ fn a_descriptor_gives_nodes_points_and_lane_counts() {
     assert_eq!(d.map_points[3].lane_type, LANE_TYPE_AREA);
 }
 
+/// A version-25 descriptor with a semaphore for each `(type, id)` and a lane for
+/// each semaphore id in `lanes`.
+fn with_semaphores(semaphores: &[(u32, i32)], lanes: &[i32]) -> Vec<u8> {
+    let mut d = descriptor(&two_roads_and_an_area());
+    let put = |d: &mut Vec<u8>, at: usize, v: u32| d[at..at + 4].copy_from_slice(&v.to_le_bytes());
+    let curves_at = d.len();
+    let semaphores_at = curves_at + lanes.len() * 0x84;
+    d.resize(semaphores_at + semaphores.len() * 0x54, 0);
+    put(&mut d, 0, 25);
+    put(&mut d, 0x08, lanes.len() as u32);
+    put(&mut d, 0x34, curves_at as u32);
+    put(&mut d, 0x10, semaphores.len() as u32);
+    put(&mut d, 0x3c, semaphores_at as u32);
+    for (i, id) in lanes.iter().enumerate() {
+        put(&mut d, curves_at + i * 0x84 + 0x74, *id as u32);
+    }
+    for (i, (kind, id)) in semaphores.iter().enumerate() {
+        let at = semaphores_at + i * 0x54;
+        put(&mut d, at, 2.5_f32.to_bits());
+        put(&mut d, at + 0x1c, *kind);
+        put(&mut d, at + 0x20, *id as u32);
+        put(&mut d, at + 0x38, 77);
+    }
+    d
+}
+
+#[test]
+fn a_lane_names_the_semaphore_it_obeys_and_only_lights_are_lights() {
+    // By the profile (ids 0 and 1), a model only, a light, a barrier and a light without an id.
+    let bytes = with_semaphores(&[(0, 0), (0, 1), (1, 2), (4, 3), (6, 4), (2, -1)], &[3, -1]);
+    let d = PrefabDescriptor::parse(&bytes).unwrap();
+    let obeyed: Vec<_> = d.curves.iter().map(|c| c.semaphore).collect();
+    assert_eq!(obeyed, [Some(3), None]);
+    assert_eq!(d.semaphores.len(), 6);
+    assert_eq!(d.semaphores[0].position, [2.5, 0.0]);
+    assert_eq!(d.semaphores[0].profile, 77);
+    assert_eq!(d.light_ids(|id| id == 1), [1, 3].into());
+
+    // A count larger than the file is no reason to read or allocate past it.
+    let mut damaged = bytes;
+    damaged[0x10..0x14].copy_from_slice(&i32::MAX.to_le_bytes());
+    if let Ok(d) = PrefabDescriptor::parse(&damaged) {
+        assert!(d.semaphores.len() <= 6);
+    }
+}
+
 #[test]
 fn road_links_skip_areas_and_list_each_link_once() {
     let d = PrefabDescriptor::parse(&descriptor(&two_roads_and_an_area())).unwrap();

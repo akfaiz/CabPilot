@@ -170,6 +170,8 @@ fun VectorMapView(
     followZoom: Double = Display.STREET_ZOOM,
     /** Whether the dashed secret roads are drawn; changing it takes effect at once, without loading the style again. */
     showSecretRoads: Boolean = true,
+    /** Whether traffic lights are marked; it takes effect as [showSecretRoads] does. */
+    showTrafficLights: Boolean = true,
     /** How much of the bottom of the view is covered under the truck; it is kept above that. */
     bottomInsetPx: Int = 0,
     /** How much of the top of the view is covered by cards over its middle; the truck is kept below them. */
@@ -311,28 +313,31 @@ fun VectorMapView(
             ready.setStyle(Style.Builder().fromJson(json)) { style ->
                 style.addImage(TRUCK_IMAGE, truckArrow(truckColor, density))
                 for ((name, bitmap) in logos) style.addImage(name, bitmap)
-                // The route and its destination go under the truck.
+                // The route goes over the roads and under the map's icons and names, so a traffic light on it is seen; its
+                // destination goes over those, under the truck.
                 val line = GeoJsonSource(ROUTE_SOURCE, FeatureCollection.fromFeatures(emptyList()))
                 val pin = GeoJsonSource(DESTINATION_SOURCE, FeatureCollection.fromFeatures(emptyList()))
                 val preview = GeoJsonSource(PREVIEW_SOURCE, FeatureCollection.fromFeatures(emptyList()))
                 style.addSource(line)
                 style.addSource(pin)
                 style.addSource(preview)
-                style.addLayer(
+                style.addLayerBelow(
                     LineLayer(ROUTE_CASING_LAYER, ROUTE_SOURCE).withProperties(
                         PropertyFactory.lineColor(routeEdge),
                         PropertyFactory.lineWidth(byZoom(5f, 13f)),
                         PropertyFactory.lineCap("round"),
                         PropertyFactory.lineJoin("round"),
                     ),
+                    VectorStyle.FIRST_ICON_LAYER,
                 )
-                style.addLayer(
+                style.addLayerBelow(
                     LineLayer(ROUTE_LAYER, ROUTE_SOURCE).withProperties(
                         PropertyFactory.lineColor(routeColor),
                         PropertyFactory.lineWidth(byZoom(3f, 9f)),
                         PropertyFactory.lineCap("round"),
                         PropertyFactory.lineJoin("round"),
                     ),
+                    VectorStyle.FIRST_ICON_LAYER,
                 )
                 style.addLayer(
                     CircleLayer(DESTINATION_LAYER, DESTINATION_SOURCE).withProperties(
@@ -374,15 +379,16 @@ fun VectorMapView(
         catch (e: Exception) { currentProblem(e.message?.let(UiText::Raw) ?: uiText(R.string.map_cannot_style)) }
     }
 
-    // Secret roads are shown or hidden by their layers' visibility: on each new style (it comes from the template) and
+    // Secret roads and traffic lights are shown or hidden by their layers' visibility: on each new style (it comes from the template) and
     // whenever the setting changes.
-    LaunchedEffect(map, styleVersion, showSecretRoads) {
+    LaunchedEffect(map, styleVersion, showSecretRoads, showTrafficLights) {
         val ready = map ?: return@LaunchedEffect
         if (styleVersion == 0) return@LaunchedEffect
-        val visibility = PropertyFactory.visibility(if (showSecretRoads) Property.VISIBLE else Property.NONE)
+        fun visibility(shown: Boolean) = PropertyFactory.visibility(if (shown) Property.VISIBLE else Property.NONE)
         ready.getStyle { style ->
             for (layer in style.layers) {
-                if (layer.id.startsWith(VectorStyle.SECRET_ROAD_LAYER_PREFIX)) layer.setProperties(visibility)
+                if (layer.id.startsWith(VectorStyle.SECRET_ROAD_LAYER_PREFIX)) layer.setProperties(visibility(showSecretRoads))
+                if (layer.id == VectorStyle.TRAFFIC_LIGHT_LAYER) layer.setProperties(visibility(showTrafficLights))
             }
         }
     }

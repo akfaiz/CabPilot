@@ -119,6 +119,33 @@ class VectorStyleTest {
         }
     }
 
+    /** The setting shows or hides the one layer of traffic lights, so no other layer may draw them, nor it anything else. */
+    @Test
+    fun only_the_layer_the_setting_switches_draws_traffic_lights() {
+        for (name in listOf("light", "dark")) {
+            val built = Json.parseToJsonElement(VectorStyle.build(template(name), path)).jsonObject
+            val filters = built.getValue("layers").jsonArray.map { it.jsonObject }
+                .filter { it["source-layer"]?.jsonPrimitive?.content == "logos" }
+                .associate { it.getValue("id").jsonPrimitive.content to it["filter"].toString() }
+            val light = """["get","logo"],"traffic-light"]"""
+            assertEquals(mapOf(VectorStyle.TRAFFIC_LIGHT_LAYER to """["==",$light""", "logos" to """["!=",$light"""), filters, name)
+        }
+    }
+
+    /** The route line is put under this layer: over every road and building, under every icon and name. */
+    @Test
+    fun icons_and_names_are_the_top_layers_from_the_one_the_route_goes_under() {
+        for (name in listOf("light", "dark")) {
+            val built = Json.parseToJsonElement(VectorStyle.build(template(name), path)).jsonObject
+            val layers = built.getValue("layers").jsonArray.map { it.jsonObject }
+            val (above, below) = layers.withIndex().partition { (i, _) ->
+                i >= layers.indexOfFirst { it.getValue("id").jsonPrimitive.content == VectorStyle.FIRST_ICON_LAYER }
+            }
+            assertTrue(above.isNotEmpty() && above.all { it.value.getValue("type").jsonPrimitive.content == "symbol" }, name)
+            assertTrue(below.isNotEmpty() && below.none { it.value.getValue("type").jsonPrimitive.content == "symbol" }, name)
+        }
+    }
+
     /** A road over another is drawn again over everything on the ground, with a shadow, level 1 before level 2. */
     @Test
     fun roads_over_other_roads_are_drawn_over_them_with_a_shadow() {

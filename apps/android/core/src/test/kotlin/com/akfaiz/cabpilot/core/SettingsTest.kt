@@ -67,4 +67,9 @@ class SettingsTest {
     fun secret_roads_are_shown_until_the_driver_hides_them() {
         assertTrue(AppSettings().showSecretRoads)
     }
+
+    @Test
+    fun traffic_lights_are_shown_until_the_driver_hides_them() {
+        assertTrue(AppSettings().showTrafficLights)
+    }
 }

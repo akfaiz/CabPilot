@@ -51,7 +51,7 @@ header (127 bytes) | root directory | metadata (JSON) | leaf directories | tile 
 
 ## Layers
 
-Each layer is filled only where the game data provides it; an attribute with no data is omitted, never invented. The layer schema revision is **25** (`LAYER_SCHEMA_REVISION`); it goes up whenever the content of a layer changes, and it is part of `mapId`, so installed packages of an older revision are built again.
+Each layer is filled only where the game data provides it; an attribute with no data is omitted, never invented. The layer schema revision is **26** (`LAYER_SCHEMA_REVISION`); it goes up whenever the content of a layer changes, and it is part of `mapId`, so installed packages of an older revision are built again.
 
 | Layer | Geometry | Attributes and content |
 |---|---|---|
@@ -63,7 +63,7 @@ Each layer is filled only where the game data provides it; an attribute with no 
 | `buildings` | Polygon (one feature per building, no holes) | `height`: whole meters, as a string (the style reads it with `to-number`). The footprint is the bounding box of the building model from its `.pmg` header, scaled and turned to face where the model's node faces. Models under `model/building/` or a panorama path with `building` in it, from `.base` and `.aux` sectors, 1 m or taller. Only in tiles of zoom 12 and up. The styles draw an extrusion that shows when the camera is tilted |
 | `routes` | LineString | `kind` (`ferry` or `train`), `name` (the two ends sorted and joined with ` – `, may be empty). One line per pair of terminals, a smooth curve through the connection's points when it has any |
 | `pois` | Point | `kind`: `gas`, `service`, `weigh`, `dealer`, `garage`, `recruitment`, `parking` (a place to park and sleep), `landmark`, `bus` or `viewpoint`. `name` only when there is one: the brand of a dealer such as `Mercedes-Benz`, the name of a viewpoint or a landmark, from the game's English localization; the style writes it beside the icon from zoom 12. One point per facility found in the placed prefabs (spawn and trigger points) and in map overlay and trigger items, from zoom 10 or 11. The style draws it as `logo-facility-<kind>` |
-| `logos` | Point | `logo`: the name of a picture in the package's pictures: a company's unit name (for example `itcc`), or `road-<token>` for a road shield, a toll or border icon, or a ferry or train terminal (`road-port_overlay`, `road-train_ico`), or `traffic-roadwork` and `traffic-railcrossing` for a road work and a level crossing (pictures drawn by `map-build`, not the game's). One point per company site, road overlay item or terminal, from zoom 12. The style draws it as `logo-<name>` |
+| `logos` | Point | `logo`: the name of a picture in the package's pictures: a company's unit name (for example `itcc`), or `road-<token>` for a road shield, a toll or border icon, or a ferry or train terminal (`road-port_overlay`, `road-train_ico`), or `traffic-roadwork` and `traffic-railcrossing` for a road work and a level crossing, or `traffic-light` for a crossing with traffic lights (pictures drawn by `map-build`, not the game's). One point per company site, road overlay item or terminal, from zoom 12, and per crossing with lights from zoom 13. The style draws it as `logo-<name>` |
 
 Stable game identifiers are kept apart from display labels. Geometry is clipped to the tile with a buffer so joins stay seamless, and simplified per zoom; both are generator work, since the MVT format does neither.
 
@@ -80,7 +80,7 @@ Stable game identifiers are kept apart from display labels. Geometry is clipped 
   "buildMode": "profile",
   "gameVersion": null,
   "parserVersion": "0.1.0",
-  "layerSchemaRevision": 25,
+  "layerSchemaRevision": 26,
   "projection": { "type": "cabpilot-mercator-v1", "originX": -93118.0, "originZ": -121962.0,
                   "span": 208896.0, "zPositive": "south", "earthRadiusM": 6378137 },
   "tiles": { "format": "mvt", "compression": "gzip", "extent": 4096, "scheme": "xyz",

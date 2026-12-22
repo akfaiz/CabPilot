@@ -200,6 +200,7 @@ mod tests {
             length: (a[0] - b[0]).hypot(a[1] - b[1]) * 1.11,
             next: next.to_vec(),
             flags: 0,
+            semaphore: None,
         }
     }
 
@@ -213,6 +214,7 @@ mod tests {
             node_lanes,
             spawn_points: Vec::new(),
             trigger_points: Vec::new(),
+            semaphores: Vec::new(),
         }
     }
 

@@ -343,6 +343,12 @@ data class RouteUpdate(
     /** Where the route takes one side of a split; none from an older PC. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val forks: List<RouteFork> = emptyList(),
+    /**
+     * Where the route comes to a traffic light, by the indices of the points of [line], in order; none from an older
+     * PC. The game does not say what a light shows or for how long.
+     */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val lights: List<Int> = emptyList(),
 ) {
     val isReady get() = status == RouteStatus.READY && line.size >= 4 && line.size % 2 == 0
 }

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Drawn for CabPilot. Tinted where it is shown. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FF000000"
+        android:fillType="evenOdd"
+        android:pathData="M10,2h4a4,4 0,0 1,4 4v12a4,4 0,0 1,-4 4h-4a4,4 0,0 1,-4 -4v-12a4,4 0,0 1,4 -4zM12,4.6a2,2 0,1 0,0 4a2,2 0,1 0,0 -4zM12,10a2,2 0,1 0,0 4a2,2 0,1 0,0 -4zM12,15.4a2,2 0,1 0,0 4a2,2 0,1 0,0 -4z" />
+</vector>

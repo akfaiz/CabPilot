@@ -188,6 +188,7 @@ mod tests {
             time_s: 60.0,
             stretches: Vec::new(),
             forks: Vec::new(),
+            lights_m: Vec::new(),
         })
     }
 

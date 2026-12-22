@@ -14,9 +14,10 @@ use scs_archive::ArchiveError;
 use scs_map::{
     CityDef, ClassLimit, CountryDef, Detail, FerryConnection, ItemKind, LANE_TYPE_AREA,
     ModelBounds, Node, Placement, PrefabDef, PrefabDescriptor, RoadItem, RoadLook, Sector,
-    parse_city_defs, parse_company_defs, parse_country_defs, parse_ferry_connection,
-    parse_ferry_name, parse_localization, parse_model_defs, parse_photo_album, parse_prefab_defs,
-    parse_road_looks, parse_speed_limits, parse_traffic_lane_classes, road_curve,
+    SemaphoreProfile, parse_city_defs, parse_company_defs, parse_country_defs,
+    parse_ferry_connection, parse_ferry_name, parse_localization, parse_model_defs,
+    parse_photo_album, parse_prefab_defs, parse_road_looks, parse_semaphore_profiles,
+    parse_speed_limits, parse_traffic_lane_classes, road_curve,
 };
 use scs_vfs::Vfs;
 
@@ -26,10 +27,12 @@ pub type Point = [f64; 2];
 pub type Segment = (Point, Point);
 
 /// What the game's definition files say about prefabs.
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct Library {
     pub defs: HashMap<u64, PrefabDef>,
     pub descriptors: HashMap<u64, PrefabDescriptor>,
+    /// The profiles of traffic lights and barriers by token (the first definition wins).
+    pub semaphore_profiles: HashMap<u64, SemaphoreProfile>,
     pub looks: HashMap<u64, RoadLook>,
     /// City definitions by token (the first definition of a token wins).
     pub cities: HashMap<u64, CityDef>,
@@ -66,6 +69,17 @@ pub struct Library {
 }
 
 impl Library {
+    /// Whether the profile named by `token` makes semaphore `id` a traffic light;
+    /// `None` when neither it nor a profile it inherits from says.
+    fn is_light(&self, token: u64, id: u32) -> Option<bool> {
+        /// Inheritance is a level or two deep; a file that names itself must end.
+        const MOST: usize = 8;
+        let first = self.semaphore_profiles.get(&token);
+        std::iter::successors(first, |p| self.semaphore_profiles.get(&p.inherited?))
+            .take(MOST)
+            .find_map(|p| p.is_light(id))
+    }
+
     pub fn load(vfs: &mut Vfs) -> Result<Self, String> {
         let world = vfs
             .list("def/world")
@@ -73,6 +87,7 @@ impl Library {
         let mut lib = Self {
             defs: HashMap::new(),
             descriptors: HashMap::new(),
+            semaphore_profiles: HashMap::new(),
             looks: HashMap::new(),
             cities: HashMap::new(),
             companies: HashMap::new(),
@@ -125,6 +140,20 @@ impl Library {
             let Ok(bytes) = vfs.read(&path) else { continue };
             for (lane, class) in parse_traffic_lane_classes(&String::from_utf8_lossy(&bytes)) {
                 lib.lane_classes.entry(lane).or_insert(class);
+            }
+        }
+        for file in world
+            .files
+            .iter()
+            .filter(|f| f.starts_with("semaphore_profile") && f.ends_with(".sii"))
+        {
+            let Ok(bytes) = vfs.read(&format!("def/world/{file}")) else {
+                continue;
+            };
+            for profile in parse_semaphore_profiles(&String::from_utf8_lossy(&bytes)) {
+                lib.semaphore_profiles
+                    .entry(profile.token)
+                    .or_insert(profile);
             }
         }
         for file in world
@@ -365,6 +394,10 @@ pub struct PlacedPrefab {
     pub origin: u8,
     pub hidden: bool,
     pub secret: bool,
+    /// Whether its traffic lights and barriers are there.
+    pub semaphores: bool,
+    /// Token of the profile of those; 0 for the one the prefab comes with.
+    pub semaphore_profile: u64,
     pub position: [f32; 3],
 }
 
@@ -511,6 +544,8 @@ impl Sectors {
                         origin: p.origin,
                         hidden: item.hidden,
                         secret: p.secret,
+                        semaphores: p.semaphores,
+                        semaphore_profile: p.semaphore_profile,
                         position: item.position,
                     }),
                     (ItemKind::Model, Detail::Model(m)) => out.models.push(PlacedModel {
@@ -616,6 +651,81 @@ pub fn elevation_points(sectors: &Sectors) -> Vec<[f64; 3]> {
 pub enum TrafficKind {
     Roadwork,
     RailCrossing,
+    TrafficLight,
+}
+
+/// The ids of the traffic lights in use at a placed prefab. Not the barriers of a
+/// toll, a border or a gas station, and not the signals of a level crossing.
+pub fn traffic_lights(
+    library: &Library,
+    prefab: &PlacedPrefab,
+    descriptor: &PrefabDescriptor,
+) -> HashSet<u32> {
+    let rails = |d: &PrefabDef| is_rail_crossing(&d.descriptor);
+    if !prefab.semaphores || library.defs.get(&prefab.token).is_some_and(rails) {
+        return HashSet::new();
+    }
+    let own = descriptor.semaphores.first().map_or(0, |s| s.profile);
+    descriptor.light_ids(|id| {
+        [prefab.semaphore_profile, own]
+            .into_iter()
+            .find_map(|token| library.is_light(token, id))
+            .unwrap_or(false)
+    })
+}
+
+/// Lights of prefabs this close are one crossing: a big one is built of several.
+const SAME_CROSSING_M: f64 = 40.0;
+
+/// One point per crossing with traffic lights: the middle of the places where
+/// its traffic waits.
+fn light_points(library: &Library, sectors: &Sectors) -> Vec<[f64; 2]> {
+    let mut out: Vec<[f64; 2]> = Vec::new();
+    let mut cells: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
+    for prefab in sectors.prefabs.iter().filter(|p| !p.hidden) {
+        let Some(descriptor) = library.descriptors.get(&prefab.token) else {
+            continue;
+        };
+        let lights = traffic_lights(library, prefab, descriptor);
+        let stops: Vec<[f32; 2]> = descriptor
+            .curves
+            .iter()
+            .filter(|c| c.semaphore.is_some_and(|id| lights.contains(&id)))
+            .map(|c| c.start)
+            .collect();
+        if stops.is_empty() {
+            continue;
+        }
+        let placement = sectors
+            .nodes_of(prefab, descriptor)
+            .and_then(|world| place(descriptor, &world, prefab.origin));
+        let Some(placement) = placement else {
+            continue;
+        };
+        let count = stops.len() as f32;
+        let sum = stops
+            .iter()
+            .fold([0.0, 0.0], |s, p| [s[0] + p[0], s[1] + p[1]]);
+        let at = placement.apply([sum[0] / count, sum[1] / count]);
+        if !at.iter().all(|v| v.is_finite()) {
+            continue;
+        }
+        let cell = at.map(|v| (v / SAME_CROSSING_M).floor() as i64);
+        let near = (-1..=1).any(|dx| {
+            (-1..=1).any(|dz| {
+                cells
+                    .get(&(cell[0] + dx, cell[1] + dz))
+                    .into_iter()
+                    .flatten()
+                    .any(|&i| (out[i][0] - at[0]).hypot(out[i][1] - at[1]) < SAME_CROSSING_M)
+            })
+        });
+        if !near {
+            cells.entry((cell[0], cell[1])).or_default().push(out.len());
+            out.push(at);
+        }
+    }
+    out
 }
 
 /// Whether a prefab descriptor path is a level crossing of a road and a railway
@@ -631,7 +741,7 @@ fn is_rail_crossing(path: &str) -> bool {
     })
 }
 
-/// The places the map marks with a warning: road works (a prefab in a
+/// The places the map marks for the driver: crossings with traffic lights, road works (a prefab in a
 /// `roadwork` folder, at the middle of its two nodes) and level crossings (at
 /// the center of the box of the prefab's nodes). Hidden prefabs are not on the
 /// map.
@@ -664,6 +774,8 @@ pub fn traffic_points(library: &Library, sectors: &Sectors) -> Vec<(TrafficKind,
             out.push((kind, at));
         }
     }
+    let lights = light_points(library, sectors).into_iter();
+    out.extend(lights.map(|at| (TrafficKind::TrafficLight, at)));
     out
 }
 
@@ -783,7 +895,104 @@ pub fn road_polyline(nodes: &HashMap<u64, Node>, road: &RoadItem) -> Option<Vec<
 
 #[cfg(test)]
 mod traffic_tests {
-    use super::is_rail_crossing;
+    use super::*;
+
+    /// A straight prefab, 30 m along its own x (north where the tests place it), whose lane waits at semaphore 0
+    /// 10 m in; its type is left to the profile.
+    fn descriptor(kind: u32) -> PrefabDescriptor {
+        // The smallest descriptor the reader takes, filled in by hand.
+        let mut bytes = vec![0_u8; 0x60 + 2 * 0x68 + 0x84 + 0x54];
+        let mut put = |at: usize, v: u32| bytes[at..at + 4].copy_from_slice(&v.to_le_bytes());
+        let (curve, semaphore) = (0x60 + 2 * 0x68, 0x60 + 2 * 0x68 + 0x84);
+        for (at, v) in [(0, 25), (4, 2), (8, 1), (0x10, 1), (0x30, 0x60)] {
+            put(at, v);
+        }
+        put(0x34, curve as u32);
+        put(0x3c, semaphore as u32);
+        put(0x60 + 0x68 + 0x10, 30.0_f32.to_bits());
+        for node in [0x60, 0x60 + 0x68] {
+            put(node + 0x1c, 1.0_f32.to_bits());
+        }
+        put(curve + 0x10, 10.0_f32.to_bits());
+        put(curve + 0x1c, 30.0_f32.to_bits());
+        put(semaphore + 0x1c, kind);
+        PrefabDescriptor::parse(&bytes).expect("a descriptor")
+    }
+
+    fn profile(token: u64, inherited: Option<u64>, lights: &[Option<bool>]) -> SemaphoreProfile {
+        SemaphoreProfile {
+            token,
+            inherited,
+            lights: lights.to_vec(),
+        }
+    }
+
+    fn world(kind: u32, at: &[f64]) -> (Library, Sectors) {
+        let mut library = Library::default();
+        library.descriptors.insert(1, descriptor(kind));
+        for p in [
+            profile(5, Some(6), &[]),
+            profile(6, None, &[Some(true)]),
+            profile(7, None, &[Some(false)]),
+            profile(8, Some(8), &[]),
+        ] {
+            library.semaphore_profiles.insert(p.token, p);
+        }
+        let mut sectors = Sectors::default();
+        for (i, north) in at.iter().enumerate() {
+            let nodes = [2 * i as u64, 2 * i as u64 + 1];
+            for (uid, north) in nodes.into_iter().zip([*north, *north + 30.0]) {
+                let node = Node {
+                    uid,
+                    position: [0.0, 0.0, -north],
+                    rotation: [1.0, 0.0, 0.0, 0.0],
+                    flags: 0,
+                };
+                sectors.nodes.insert(uid, node);
+            }
+            sectors.prefabs.push(PlacedPrefab {
+                token: 1,
+                nodes: nodes.to_vec(),
+                origin: 0,
+                hidden: false,
+                secret: false,
+                semaphores: true,
+                semaphore_profile: 5,
+                position: [0.0; 3],
+            });
+        }
+        (library, sectors)
+    }
+
+    #[test]
+    fn a_light_is_known_by_its_profile_or_the_one_that_inherits_from() {
+        let (library, sectors) = world(0, &[0.0]);
+        let mut prefab = sectors.prefabs[0].clone();
+        let lights = |p: &PlacedPrefab| traffic_lights(&library, p, &library.descriptors[&1]);
+        assert_eq!(lights(&prefab), [0].into(), "from the profile it inherits");
+        for (profile, why) in [
+            (7, "a barrier"),
+            (8, "inherits from itself"),
+            (99, "unknown"),
+        ] {
+            prefab.semaphore_profile = profile;
+            assert!(lights(&prefab).is_empty(), "{why}");
+        }
+        prefab.semaphore_profile = 5;
+        prefab.semaphores = false;
+        assert!(lights(&prefab).is_empty(), "not in use");
+    }
+
+    #[test]
+    fn the_lights_of_one_crossing_are_one_point_where_its_traffic_waits() {
+        let (library, mut sectors) = world(4, &[0.0, 25.0, 500.0, 900.0]);
+        sectors.prefabs[3].hidden = true;
+        let points = light_points(&library, &sectors);
+        assert_eq!(points.len(), 2, "{points:?}");
+        for (p, north) in points.iter().zip([10.0, 510.0]) {
+            assert!(p[0].hypot(p[1] + north) < 0.01, "{p:?}");
+        }
+    }
 
     #[test]
     fn a_level_crossing_is_named_for_a_railway_crossing_a_road() {

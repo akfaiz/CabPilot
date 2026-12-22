@@ -366,6 +366,10 @@ pub struct RouteUpdate {
     /// does not know it sees those unchanged.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub forks: Vec<RouteFork>,
+    /// Where the route comes to a traffic light, by the indices of the points of
+    /// `line`, in order. Only that there is one: the game does not say what it shows.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lights: Vec<u32>,
 }
 
 /// The side of a split to take.
@@ -396,6 +400,7 @@ impl RouteUpdate {
             time_s: None,
             stretches: None,
             forks: Vec::new(),
+            lights: Vec::new(),
         }
     }
 }
@@ -709,6 +714,7 @@ mod tests {
                 length_m: Some(7.07),
                 time_s: Some(1.0),
                 forks: Vec::new(),
+                lights: Vec::new(),
                 stretches: Some(vec![
                     RouteStretch {
                         kind: StretchKind::Junction,

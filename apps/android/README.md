@@ -79,13 +79,13 @@ Rendering uses MapLibre Native inside an `AndroidView`, with the MapLibre lifecy
 
 The APK bundles Noto Sans Bold glyphs for ranges 0–1279, 7680–7935 and 8192–8447. The style has no sprite; map artwork comes from the package.
 
-Layers in the style, bottom to top: background (the sea), contours (fill, up to zoom 11), land (flat fill from zoom 10, over the same layer's flat pieces), coast, prefab areas (light, dark, green, other), building footprints, routes (ferry and train lines), hidden roads (from zoom 12; only in a package built before layer schema revision 17), road casings (local, junction, main, motorway, from zoom 11), roads in the same four classes, secret roads (the same four classes, dashed), roads over other roads (`elevated-*`: per level 1 then 2, a soft shadow, then casing and fill of the four classes, the shadow from zoom 12), 3D buildings (fill-extrusion, from zoom 13), points of interest, company logos, place names for POIs (from zoom 12), route names (from zoom 8), country names (up to zoom 9), city names.
+Layers in the style, bottom to top: background (the sea), contours (fill, up to zoom 11), land (flat fill from zoom 10, over the same layer's flat pieces), coast, prefab areas (light, dark, green, other), building footprints, routes (ferry and train lines), hidden roads (from zoom 12; only in a package built before layer schema revision 17), road casings (local, junction, main, motorway, from zoom 11), roads in the same four classes, secret roads (the same four classes, dashed), roads over other roads (`elevated-*`: per level 1 then 2, a soft shadow, then casing and fill of the four classes, the shadow from zoom 12), 3D buildings (fill-extrusion, from zoom 13), points of interest, traffic lights, company logos and the other pictures of the `logos` layer, place names for POIs (from zoom 12), route names (from zoom 8), country names (up to zoom 9), city names.
 
 Added by the app on top of the style:
 
 | Layer | Detail |
 |---|---|
-| Route | white casing (width 10) and a line (width 6) in the theme's teal |
+| Route | white casing (width 10) and a line (width 6) in the theme's teal, over the roads and buildings and under the map's icons and names (`VectorStyle.FIRST_ICON_LAYER`) |
 | Destination | circle pin, radius 9, error colour |
 | Truck | arrow symbol rotated by the game's heading, map-aligned |
 | Map artwork | Facility icons, company logos and road shields are read from the package's image index and added to the style as `logo-<name>` images |
@@ -109,7 +109,7 @@ Everything on the map floats: cards, square buttons and round readings, neutral 
 
 | Where | What |
 |---|---|
-| Top left | The turn card (maneuver glyph, distance and words; a roundabout shows its exit number in a ring), and the banners under it |
+| Top left | The turn card (maneuver glyph, distance and words; a roundabout shows its exit number in a ring), under it the distance to the next traffic light on the route from 500 m before it (beside it on a short screen), and the banners |
 | Top right | The game clock and the status pill, then Navigate, Maps and Settings. The pills come first, so their changing widths never move the buttons |
 | Right side | Voice (only when a route is shown), the compass, and Recenter (only after the map was moved by hand). The compass never moves: down the side of a wide screen it is between the other two, whose places are kept; on a narrow or short screen it is the last, and they join it |
 | Bottom left | The readings (`GaugeCluster`): speed, engine, fuel |
@@ -183,6 +183,7 @@ Stored in a private SharedPreferences file `settings`. While no PC is paired, th
 | Keep screen on | On | applies while paired |
 | Heading-up map | On | the map's starting orientation |
 | Show secret roads | On | the dashed `secret-roads-*` layers; the switch changes their visibility at once, without loading the style again |
+| Show traffic lights | On | the `traffic-lights` layer, switched the same way, and the card with the distance to the next light on the route |
 
 The screen also has a "Forget this PC" action (confirm dialog; clears the credential and resets the maps view model, saved maps stay) and the app version.
 

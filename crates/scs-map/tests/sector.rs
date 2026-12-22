@@ -146,7 +146,7 @@ fn a_road_reports_its_look_and_both_nodes() {
 fn a_prefab_with_nodes_parts_and_connections_is_sized_and_read() {
     // base: 5 flag bytes, token, 8 bytes, parts count at +0x15.
     let mut body = vec![0_u8; 5];
-    body[2] = 0x02; // hidden
+    body[2] = 0x02 | 0x08; // hidden, with its semaphores
     body.extend(0x1234_u64.to_le_bytes()); // prefab token at +5
     body.extend([0; 8]); // variant
     body.extend(2_i32.to_le_bytes()); // two additional parts
@@ -161,7 +161,7 @@ fn a_prefab_with_nodes_parts_and_connections_is_sized_and_read() {
     body.push(2); // origin
     body.push(0); // padding
     body.extend([0; 3 * 0x0C]); // node looks
-    body.extend([0; 8]); // padding
+    body.extend(0x5678_u64.to_le_bytes()); // semaphore profile
     let bytes = sector(&[item(4, 5, &body)], &[], &[]);
     let parsed = Sector::parse(&bytes).unwrap();
     let Detail::Prefab(p) = &parsed.items[0].detail else {
@@ -170,6 +170,7 @@ fn a_prefab_with_nodes_parts_and_connections_is_sized_and_read() {
     assert_eq!(p.prefab, 0x1234);
     assert_eq!(p.nodes, [101, 102, 103]);
     assert_eq!(p.origin, 2);
+    assert_eq!((p.semaphores, p.semaphore_profile), (true, 0x5678));
     assert!(parsed.items[0].hidden);
     assert_eq!(parsed.items[0].len, ITEM_HEADER + body.len());
 }

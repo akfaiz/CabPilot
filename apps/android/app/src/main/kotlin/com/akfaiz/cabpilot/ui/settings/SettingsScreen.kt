@@ -49,6 +49,7 @@ fun SettingsScreen(
     onKeepScreenOn: (Boolean) -> Unit,
     onHeadingUp: (Boolean) -> Unit,
     onShowSecretRoads: (Boolean) -> Unit,
+    onShowTrafficLights: (Boolean) -> Unit,
     onLanguage: (AppLanguage) -> Unit,
     onForget: () -> Unit,
     onBack: () -> Unit,
@@ -94,6 +95,8 @@ fun SettingsScreen(
                         SwitchRow(stringResource(R.string.settings_heading_up), stringResource(R.string.settings_heading_up_note), settings.headingUp, onHeadingUp)
                         RowLine()
                         SwitchRow(stringResource(R.string.settings_secret_roads), stringResource(R.string.settings_secret_roads_note), settings.showSecretRoads, onShowSecretRoads)
+                        RowLine()
+                        SwitchRow(stringResource(R.string.settings_traffic_lights), stringResource(R.string.settings_traffic_lights_note), settings.showTrafficLights, onShowTrafficLights)
                     }
                     SectionTitle(stringResource(R.string.settings_pc_heading))
                     InfoCard {

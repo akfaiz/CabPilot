@@ -215,6 +215,10 @@ fn write_route_graph(
         at.elapsed().as_secs_f64()
     );
     println!(
+        "  {} ways through a prefab have a traffic light",
+        stats.turns_with_lights
+    );
+    println!(
         "  road speeds: {} roads at the game's limit for trucks in their country, {} at the speed of their class",
         stats.roads_with_limit, stats.roads_without_limit
     );

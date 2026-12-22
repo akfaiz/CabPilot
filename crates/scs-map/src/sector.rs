@@ -136,6 +136,10 @@ pub struct PrefabItem {
     pub origin: u8,
     /// The "secret" flag (bit 5), as for a road.
     pub secret: bool,
+    /// Whether its traffic lights and barriers are there (bit 19): most junctions have places for lights and none in use.
+    pub semaphores: bool,
+    /// Token of the profile of those; 0 for the one the prefab comes with.
+    pub semaphore_profile: u64,
 }
 
 /// A city: the label anchor of a town on the map. The item only names the city
@@ -483,13 +487,16 @@ fn size_item(
             let conn = r.count(conn_at, 0, 8)?;
             let origin_at = conn_at + 4 + 8 * conn + 8;
             let origin = r.u8(origin_at)?;
+            let profile_at = origin_at + 2 + node_count * 0x0C;
             detail = Detail::Prefab(PrefabItem {
                 prefab,
                 nodes,
                 origin,
                 secret,
+                semaphores: r.u8(base + 2)? & 0x08 != 0,
+                semaphore_profile: r.u64(profile_at)?,
             });
-            origin_at + 2 + node_count * 0x0C + 8
+            profile_at + 8
         }
         ItemKind::Terrain => {
             let veg_at = base + 5 + 0xEE;

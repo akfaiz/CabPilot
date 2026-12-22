@@ -173,6 +173,13 @@ internal fun FigurePill(figure: String?, words: String?, description: String, al
     }
 }
 
+/** How far it is to the next traffic light on the route. What the light shows is not known, so nothing here says it. */
+@Composable
+fun TrafficLightPill(distanceM: Double, fresh: Boolean) {
+    val distance = distanceWords(distanceM.toFloat())
+    FigurePill(distance, null, stringResource(R.string.nav_light_ahead, distance), alert = false, fresh = fresh) { ink, size -> TrafficLightGlyph(ink, size) }
+}
+
 /** The game's low fuel warning in words, and how far the fuel still goes; only how far when [brief]. Nothing while it is not lit, or the fuel is hidden. */
 @Composable
 fun LowFuelPill(readings: Readings, fresh: Boolean, onOpen: () -> Unit, brief: Boolean = false) {

@@ -13,11 +13,13 @@
 //! where a road ends in nothing can traffic turn round, at a cost of 25 s.
 
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BinaryHeap, HashMap};
+use std::collections::{BTreeMap, BinaryHeap, HashMap, HashSet};
 
 use map_route::{Crossing, EdgeKind, GraphBuilder, RouteGraph, StopKind};
 use scs_map::{FerryConnection, Node, NodeLanes, Placement, PrefabDescriptor, road_curve};
-use scs_world::{FacilityKind, Library, PlacedPrefab, Sectors, facilities, place, road_polyline};
+use scs_world::{
+    FacilityKind, Library, PlacedPrefab, Sectors, facilities, place, road_polyline, traffic_lights,
+};
 
 use map_tiles::{RoadClass, simplify};
 
@@ -56,6 +58,8 @@ pub struct RouteStats {
     pub roads_skipped: usize,
     pub prefabs: usize,
     pub prefab_turns: usize,
+    /// Ways through a prefab that have a traffic light.
+    pub turns_with_lights: usize,
     /// Roads whose speed is the game's limit for trucks in their country, and those that fell back to the class speeds.
     /// Roads left out because all their lanes are railway or tramway (counted in `roads_skipped` too).
     pub rails_skipped: usize,
@@ -228,6 +232,8 @@ struct Turn {
     kind: EdgeKind,
     /// For a roundabout, the exit this turn takes; 0 when not known.
     exit: u8,
+    /// The points of `shape` where the way waits at a traffic light.
+    lights: Vec<u32>,
 }
 
 fn point(p: [f64; 2]) -> [f32; 2] {
@@ -496,7 +502,9 @@ pub fn build(
                 .get(&prefab.token)
                 .is_some_and(|d| descriptor.is_roundabout(&d.descriptor))
         });
-        let turns = prefab_turns(descriptor, &placement, prefab, &uid_of, roundabout);
+        let lights = traffic_lights(library, prefab, descriptor);
+        let turns = prefab_turns(descriptor, &placement, prefab, &uid_of, roundabout, &lights);
+        stats.turns_with_lights += turns.iter().filter(|t| !t.lights.is_empty()).count();
         stats.roundabouts += usize::from(roundabout && !turns.is_empty());
         stats.roundabout_turns_numbered += turns.iter().filter(|t| t.exit > 0).count();
         if turns.is_empty() {
@@ -708,6 +716,7 @@ pub fn build(
                         JUNCTION_MPS,
                         turn.penalty,
                     );
+                    graph.set_lights(enter, leave, turn.lights);
                 }
             }
         }
@@ -903,6 +912,7 @@ fn prefab_turns(
     prefab: &PlacedPrefab,
     uid_of: &impl Fn(usize) -> u64,
     roundabout: bool,
+    lights: &HashSet<u32>,
 ) -> Vec<Turn> {
     let curves = &descriptor.curves;
     let penalty = if prefab.hidden {
@@ -936,10 +946,11 @@ fn prefab_turns(
             }
             chain.reverse();
             let small_only = chain.iter().any(|&c| curves[c].small_vehicles_only());
+            let (shape, lights) = chain_shape(descriptor, placement, &chain, lights);
             turns.push(Turn {
                 enter: uid_of(k),
                 leave: uid_of(j),
-                shape: chain_shape(descriptor, placement, &chain),
+                shape,
                 penalty: if small_only {
                     penalty.max(SMALL_LANE_PENALTY)
                 } else {
@@ -951,6 +962,7 @@ fn prefab_turns(
                     EdgeKind::Junction
                 },
                 exit: 0,
+                lights,
             });
         }
     }
@@ -1062,12 +1074,14 @@ fn shortest(
     (dist, via)
 }
 
-/// The world points of a chain of curves, each drawn as a small Hermite curve.
+/// The world points of a chain of curves, each drawn as a small Hermite curve,
+/// and which of them are where a curve with one of the `lights` begins.
 fn chain_shape(
     descriptor: &PrefabDescriptor,
     placement: &Placement,
     chain: &[usize],
-) -> Vec<[f32; 2]> {
+    lights: &HashSet<u32>,
+) -> (Vec<[f32; 2]>, Vec<u32>) {
     let node = |position: [f32; 2], rotation: [f32; 4]| Node {
         uid: 0,
         position: [f64::from(position[0]), 0.0, f64::from(position[1])],
@@ -1075,8 +1089,15 @@ fn chain_shape(
         flags: 0,
     };
     let mut shape: Vec<[f64; 2]> = Vec::new();
+    let mut stops: Vec<usize> = Vec::new();
+    let mut obeyed = None;
     for &c in chain {
         let curve = &descriptor.curves[c];
+        let light = curve.semaphore.filter(|id| lights.contains(id));
+        if light.is_some() && light != obeyed {
+            stops.push(shape.len().saturating_sub(1));
+        }
+        obeyed = light;
         let segments = if curve.length > 12.0 { 6 } else { 2 };
         let points = road_curve(
             &node(curve.start, curve.start_rotation),
@@ -1090,7 +1111,18 @@ fn chain_shape(
             }
         }
     }
-    thin(&shape)
+    // Thinned from light to light, so the points of the lights stay.
+    let mut out = Vec::new();
+    let mut points = Vec::new();
+    let mut from = 0;
+    for stop in stops {
+        out.extend(thin(&shape[from..=stop]));
+        points.push(out.len() as u32 - 1);
+        out.pop();
+        from = stop;
+    }
+    out.extend(thin(&shape[from..]));
+    (out, points)
 }
 
 #[cfg(test)]
@@ -1107,6 +1139,7 @@ mod tests {
             length,
             next: next.to_vec(),
             flags,
+            semaphore: None,
         };
         // From curve 0 to curve 3: a short lane for small vehicles, a long one for all.
         let mut curves = [
@@ -1184,6 +1217,61 @@ mod tests {
 }
 
 #[cfg(test)]
+mod light_tests {
+    use super::*;
+
+    #[test]
+    fn a_way_keeps_the_points_where_it_waits_at_a_light() {
+        // Five lanes in a row, 10 m each: lights 1, 1 (the same one), none, a barrier (9), 2.
+        let mut descriptor = PrefabDescriptor::parse(&{
+            let mut bytes = vec![0_u8; 0x60];
+            bytes[0] = 25;
+            bytes
+        })
+        .expect("an empty descriptor");
+        let along = [1.0, 0.0, 0.0, 0.0];
+        for (i, semaphore) in [Some(1), Some(1), None, Some(9), Some(2)]
+            .into_iter()
+            .enumerate()
+        {
+            let z = -10.0 * i as f32;
+            descriptor.curves.push(scs_map::NavCurve {
+                start: [0.0, z],
+                end: [0.0, z - 10.0],
+                start_rotation: along,
+                end_rotation: along,
+                length: 10.0,
+                next: Vec::new(),
+                flags: 0,
+                semaphore,
+            });
+        }
+        let here = scs_map::PrefabNode {
+            position: [0.0, 0.0],
+            direction: [0.0, -1.0],
+            lanes: 1,
+        };
+        let world = Node {
+            uid: 0,
+            position: [0.0; 3],
+            rotation: along,
+            flags: 0,
+        };
+        let placement = Placement::pin(&here, &world, false);
+        let chain = [0, 1, 2, 3, 4];
+        let way = |lights: &[u32]| {
+            let lights = lights.iter().copied().collect();
+            let (shape, stops) = chain_shape(&descriptor, &placement, &chain, &lights);
+            let stops: Vec<f32> = stops.iter().map(|&i| shape[i as usize][1]).collect();
+            (shape.len(), stops)
+        };
+        assert_eq!(way(&[]), (2, vec![]), "a straight way is its ends");
+        assert_eq!(way(&[1, 2]), (3, vec![0.0, -40.0]));
+        assert_eq!(way(&[2]), (3, vec![-40.0]));
+    }
+}
+
+#[cfg(test)]
 mod roundabout_tests {
     use super::*;
 
@@ -1216,6 +1304,7 @@ mod roundabout_tests {
                     penalty: 1.0,
                     kind: EdgeKind::Roundabout,
                     exit: 0,
+                    lights: Vec::new(),
                 });
             }
         }
