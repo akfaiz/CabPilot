@@ -16,6 +16,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -36,6 +37,7 @@ import com.akfaiz.cabpilot.ui.components.Readings
 import com.akfaiz.cabpilot.ui.components.TelemetryBar
 import com.akfaiz.cabpilot.ui.components.TurnCard
 import com.akfaiz.cabpilot.ui.theme.MapOverlayTheme
+import com.akfaiz.cabpilot.ui.theme.StatusColors
 import kotlin.math.roundToInt
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -173,7 +175,9 @@ fun MapScreen(
         breakMinutes = vehicle?.mandatoryBreakMinutes,
     )
     val game = live.snapshot?.game?.takeIf { it != GameKind.UNKNOWN }?.wire?.uppercase()
-    val status = if (game == null) statusWords else stringResource(R.string.map_status_line, game, statusWords)
+    // While all is well a word is enough; anything else is said in full, with the game it is about.
+    val healthy = statusColor == StatusColors.live
+    val status = if (game == null || healthy) statusWords else stringResource(R.string.map_status_line, game, statusWords)
 
     // Looks at a place, and flies the camera there; one that is not on this map is not shown.
     val show: (PlacePreview?) -> Unit = { next ->
@@ -346,14 +350,49 @@ fun MapScreen(
                     val cluster: @Composable () -> Unit = {
                         if (wide) {
                             // The chip's words change length, so it goes first: the buttons stay where the thumb finds them.
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                StatusChip(status, statusColor, pulsing = pulsing)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                StatusChip(status, statusColor, pulsing = pulsing, compact = healthy)
                                 places()
                             }
                         } else {
                             Column(Modifier.widthIn(max = 200.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                StatusChip(status, statusColor, pulsing = pulsing)
+                                StatusChip(status, statusColor, pulsing = pulsing, compact = healthy)
                                 places()
+                            }
+                        }
+                    }
+                    val buttons: @Composable () -> Unit = {
+                        // The buttons hang from the bottom: those that come and go are on top, so the compass never moves.
+                        // Only after the map was moved by hand; a press goes back to the truck.
+                        Appear(visible = marker != null && !following) {
+                            OverlayButton(stringResource(R.string.map_action_recenter), { following = true }) { tint -> RecenterGlyph(tint) }
+                        }
+                        Appear(visible = route != null) {
+                            OverlayButton(
+                                description = stringResource(if (voiceOn) R.string.nav_voice_off else R.string.nav_voice_on),
+                                onClick = { voiceOn = !voiceOn },
+                                emphasized = voiceOn,
+                            ) { tint -> VoiceGlyph(voiceOn, tint) }
+                        }
+                        OverlayButton(
+                            description = stringResource(
+                                when {
+                                    headingUp || turnedByHand -> R.string.map_action_north_up
+                                    following -> R.string.map_action_heading_up
+                                    else -> R.string.map_action_tilt
+                                },
+                            ),
+                            // Only the way the map is looked at. Going back to the truck is the Recenter button's.
+                            onClick = { if (turnedByHand) northRequest++ else headingUp = !headingUp },
+                        ) { tint -> CompassGlyph({ bearing }, tint) }
+                    }
+                    val sideButtons: @Composable (Modifier) -> Unit = { sideModifier ->
+                        BoxWithConstraints(sideModifier) {
+                            // A short screen has no room for a column of buttons above the bar.
+                            if (maxHeight >= ButtonColumnHeight) {
+                                Column(Modifier.align(Alignment.BottomEnd).padding(end = clear).overflowUp(), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.End) { buttons() }
+                            } else {
+                                Row(Modifier.align(Alignment.BottomEnd).padding(end = clear).overflowUp(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { buttons() }
                             }
                         }
                     }
@@ -362,44 +401,14 @@ fun MapScreen(
                             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopEnd) { cluster() }
                             leftColumn(Modifier.fillMaxWidth())
                         }
+                        sideButtons(Modifier.weight(1f).fillMaxWidth())
                     } else {
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             leftColumn(Modifier.weight(1f))
-                            cluster()
-                        }
-                    }
-
-                    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                        val buttons: @Composable () -> Unit = {
-                            // Only after the map was moved by hand; a press goes back to the truck. First, so
-                            // the other buttons stay where they are when it comes and goes.
-                            Appear(visible = marker != null && !following) {
-                                OverlayButton(stringResource(R.string.map_action_recenter), { following = true }) { tint -> RecenterGlyph(tint) }
+                            Column(Modifier.fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.End) {
+                                cluster()
+                                sideButtons(Modifier.weight(1f))
                             }
-                            OverlayButton(
-                                description = stringResource(
-                                    when {
-                                        headingUp || turnedByHand -> R.string.map_action_north_up
-                                        following -> R.string.map_action_heading_up
-                                        else -> R.string.map_action_tilt
-                                    },
-                                ),
-                                // Only the way the map is looked at. Going back to the truck is the Recenter button's.
-                                onClick = { if (turnedByHand) northRequest++ else headingUp = !headingUp },
-                            ) { tint -> CompassGlyph({ bearing }, tint) }
-                            Appear(visible = route != null) {
-                                OverlayButton(
-                                    description = stringResource(if (voiceOn) R.string.nav_voice_off else R.string.nav_voice_on),
-                                    onClick = { voiceOn = !voiceOn },
-                                    emphasized = voiceOn,
-                                ) { tint -> VoiceGlyph(voiceOn, tint) }
-                            }
-                        }
-                        // A short screen has no room for a column of buttons above the bar.
-                        if (maxHeight >= 240.dp) {
-                            Column(Modifier.align(Alignment.BottomEnd).padding(end = clear).overflowUp(), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.End) { buttons() }
-                        } else {
-                            Row(Modifier.align(Alignment.BottomEnd).padding(end = clear).overflowUp(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { buttons() }
                         }
                     }
 
@@ -457,6 +466,9 @@ private fun Banner(words: String?) {
         last?.let { NoticeBanner(it) }
     }
 }
+
+/** Recenter, voice and compass, one above the other. */
+private val ButtonColumnHeight = 184.dp
 
 /** A button that pops in and out of the stack of buttons instead of appearing at once. */
 /**

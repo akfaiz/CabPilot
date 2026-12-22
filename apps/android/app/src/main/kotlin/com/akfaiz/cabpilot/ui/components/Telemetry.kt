@@ -170,7 +170,9 @@ fun TelemetryBar(
     val arrival = if (fresh) route else lastLive ?: route
     val clear = onClear.takeIf { canClear }
     val visibility by animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "telemetryFresh")
-    Surface(shape = OverlayShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 8.dp, modifier = modifier.fillMaxWidth()) {
+    // Without an arrival the figures do not fill a wide screen: the bar ends where they do and leaves the map the rest.
+    val widest = if (route == null) Modifier.widthIn(max = (WideBar + 32.dp) * maxOf(1f, LocalDensity.current.fontScale)) else Modifier
+    Surface(shape = OverlayShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 8.dp, modifier = modifier.then(widest).fillMaxWidth()) {
         BoxWithConstraints(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
             val gauges = TRUCK_GAUGES + readings.restGauges
             val gaugesWidth = SpeedWidth + GaugeWidth * gauges

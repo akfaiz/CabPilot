@@ -95,14 +95,14 @@ fun OverlayButton(
     }
 }
 
-/** The state pill at the top of the map: a dot in the state's color and its words, never the color alone. The dot breathes while [pulsing] (the app is still trying to connect). */
+/** The state pill at the top of the map: a dot in the state's color and its words, never the color alone. The dot breathes while [pulsing] (the app is still trying to connect). A [compact] one is small, for a state that asks nothing of the player. */
 @Composable
-fun StatusChip(words: String, color: Color, modifier: Modifier = Modifier, pulsing: Boolean = false) {
+fun StatusChip(words: String, color: Color, modifier: Modifier = Modifier, pulsing: Boolean = false, compact: Boolean = false) {
     Surface(shape = OverlayShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 6.dp, modifier = modifier.widthIn(max = 320.dp)) {
-        Row(Modifier.heightIn(min = ButtonSize).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.heightIn(min = if (compact) 32.dp else ButtonSize).padding(horizontal = if (compact) 12.dp else 16.dp, vertical = if (compact) 4.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) {
             StatusDot(color, pulsing = pulsing)
             Spacer(Modifier.width(10.dp))
-            Text(words, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(words, style = if (compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
