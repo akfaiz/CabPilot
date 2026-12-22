@@ -196,7 +196,7 @@ The [shared heading fixture](protocol/fixtures/heading-convention.csv) checks th
 - Absent channels are `null` in every state; a paused game is never reported as disconnected, and a pause freeze is a different condition from an IPC failure.
 - On the tablet the same threshold applies on the tablet's own monotonic clock (`TelemetryTracker`, 1,000 ms): the last real values stay on screen, marked stale; the truck is never extrapolated.
 - `AdminStatus` (desktop UI) collapses these to `Disconnected`, `Stale` or `Connected`; `unknown`, `paused` and `driving` all show as connected.
-- Known limit, from reading the code (no test drives it through the real mapping): once a publisher has been seen, the reader keeps its handle for the life of the desktop process. After the game exits the status therefore goes to `unknown` (cleared frame) and then `stale`, not back to `disconnected`. The installer refuses while the status is anything but `disconnected`, so after a game session the install button stays refused until CabPilot is restarted.
+- While the status is `stale` the reader closes its handle and opens the mapping again every second. A game that is only quiet still holds the mapping, so the status stays `stale`; after the game exits nothing else holds it, the open fails and the status returns to `disconnected`. ASSUMPTION: tested with an in-memory region, not yet with the real mapping and game.
 - If the mapping does not exist yet (game not started, or plugin not installed), the desktop keeps retrying every second and reports `disconnected`.
 
 ## 9. Plugin installer (`crates/companion-service/src/plugin_install.rs`)
@@ -218,7 +218,7 @@ The desktop app ships `cabpilot_telemetry.dll` beside its own executable (`scrip
 
 **Install or update** (the same action repairs an outdated or damaged file):
 
-1. Refuse if the game connection is not `disconnected` (see the limit in section 8). Windows also refuses if the game holds the file open (sharing violation).
+1. Refuse if the game connection is not `disconnected` (see section 8). Windows also refuses if the game holds the file open (sharing violation).
 2. Copy the bundled file to `cabpilot_telemetry.dll.new` and compare SHA-256; on mismatch delete the copy and stop.
 3. Rename an existing plugin to `cabpilot_telemetry.dll.bak`, rename the `.new` file into place, and compare SHA-256 again.
 4. Only after that check passes delete the `.bak`. A failed step puts the old plugin back and removes the staged file. A successful install leaves nothing but the plugin in the folder.

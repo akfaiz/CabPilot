@@ -340,7 +340,12 @@ impl Tracker {
         None
     }
 
-    /// The region could not be opened (no game has started the plugin yet).
+    /// Frames were seen and have stopped.
+    fn is_stale(&self) -> bool {
+        self.seen.is_some() && self.link == Link::Stale
+    }
+
+    /// The region could not be opened (no game has started the plugin yet, or it has exited).
     pub fn region_missing(&mut self, wall_ms: u64) -> Option<TelemetrySnapshot> {
         if self.disconnected {
             return None;
@@ -423,10 +428,13 @@ where
             let mut terms: Option<JobTerms> = None;
             while !thread_stop.load(Ordering::Acquire) {
                 let now = Instant::now();
-                if reader.is_none()
-                    && last_attempt.is_none_or(|at| now.duration_since(at) >= config.reopen_every)
-                {
+                let due =
+                    last_attempt.is_none_or(|at| now.duration_since(at) >= config.reopen_every);
+                if due && (reader.is_none() || tracker.is_stale()) {
                     last_attempt = Some(now);
+                    // Our handle alone keeps the mapping of an exited game alive, so a quiet
+                    // one is let go before looking for it again.
+                    drop(reader.take());
                     reader = open();
                 }
                 let update = match &reader {
@@ -856,5 +864,46 @@ mod tests {
             );
             std::thread::sleep(Duration::from_millis(5));
         }
+    }
+
+    #[test]
+    fn a_publisher_that_is_gone_is_disconnected_once_its_reader_is_let_go() {
+        use std::sync::atomic::AtomicBool;
+        use telemetry_ipc::region::{FrameWriter, HeapRegion};
+
+        let region = Arc::new(HeapRegion::new());
+        let mut writer = FrameWriter::initialize(Arc::clone(&region), 1, 0);
+        writer.publish(&driving_frame(), 0);
+        let running = Arc::new(AtomicBool::new(true));
+        let still = Arc::clone(&running);
+        let hub = TelemetryHub::new();
+        let _source = spawn_source(
+            move || {
+                still
+                    .load(Ordering::Acquire)
+                    .then(|| FrameReader::open(Arc::clone(&region)).ok())
+                    .flatten()
+            },
+            Arc::clone(&hub),
+            SourceConfig {
+                poll: Duration::from_millis(2),
+                stale_after: Duration::from_millis(20),
+                reopen_every: Duration::from_millis(20),
+            },
+        );
+        let wait_for = |status: GameStatus| {
+            let until = Instant::now() + Duration::from_secs(5);
+            while hub.current().game_status != status {
+                assert!(Instant::now() < until, "never {status:?}");
+                std::thread::sleep(Duration::from_millis(2));
+            }
+        };
+        // Quiet but still there: stale, and it stays stale across reopens.
+        wait_for(GameStatus::Stale);
+        std::thread::sleep(Duration::from_millis(80));
+        assert_eq!(hub.current().game_status, GameStatus::Stale);
+
+        running.store(false, Ordering::Release);
+        wait_for(GameStatus::Disconnected);
     }
 }
