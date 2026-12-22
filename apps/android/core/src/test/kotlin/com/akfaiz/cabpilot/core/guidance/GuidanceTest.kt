@@ -11,6 +11,7 @@ import com.akfaiz.cabpilot.core.domain.RouteFork
 import com.akfaiz.cabpilot.core.domain.RouteStatus
 import com.akfaiz.cabpilot.core.domain.RouteStretch
 import com.akfaiz.cabpilot.core.domain.RouteUpdate
+import com.akfaiz.cabpilot.core.domain.RouteVia
 import com.akfaiz.cabpilot.core.domain.StretchKind
 import com.akfaiz.cabpilot.core.domain.TelemetrySnapshot
 import com.akfaiz.cabpilot.core.domain.Vehicle
@@ -27,6 +28,7 @@ import com.akfaiz.cabpilot.core.domain.guidance.GuidanceRoute
 import com.akfaiz.cabpilot.core.domain.guidance.GuidanceSession
 import com.akfaiz.cabpilot.core.domain.guidance.Maneuver
 import com.akfaiz.cabpilot.core.domain.guidance.Turn
+import com.akfaiz.cabpilot.core.domain.guidance.toFirstVia
 
 class GuidanceTest {
     /** A road from [start] along [legs]: each leg is a heading (degrees clockwise from north) and a length, corners rounded. */
@@ -372,6 +374,41 @@ class GuidanceTest {
         )
         // Each is said once.
         assertEquals(heard.size, heard.toSet().size, "$heard")
+    }
+
+    @Test
+    fun a_route_by_way_of_a_stop_is_guided_to_the_stop_and_not_along_the_way_back() {
+        // East to the stop, and back west over the same road.
+        val out = listOf(0.0 to 0.0, 400.0 to 0.0, 1000.0 to 0.0)
+        val whole = update(out + listOf(400.0 to 0.0, -500.0 to 0.0)).copy(
+            forks = listOf(RouteFork(1, ForkSide.LEFT), RouteFork(3, ForkSide.RIGHT)),
+            lights = listOf(1, 3),
+            vias = listOf(RouteVia(1, 1000.0, 4.0, point = 2)),
+        )
+        val leg = whole.toFirstVia()
+        assertEquals(6, leg.line.size)
+        assertEquals(1000f, leg.lengthM!!, 0.5f)
+        assertEquals(240f, leg.timeS!!, 0.5f, "its share of the 600 s for 2500 m")
+        assertEquals(listOf(1), leg.lights)
+        assertEquals(listOf(RouteFork(1, ForkSide.LEFT)), leg.forks)
+
+        val session = GuidanceSession()
+        session.setRoute(whole)
+        session.onSnapshot(snapshot(700.0, 0.0, 1))
+        val guidance = assertNotNull(session.state.value)
+        assertEquals(300.0, guidance.remainingM, 1.0)
+        assertEquals(300.0, guidance.distanceToManeuverM, 1.0, "the stop is what is next")
+        assertNull(guidance.turn)
+    }
+
+    @Test
+    fun a_route_without_a_reachable_stop_is_guided_whole() {
+        val route = update(listOf(0.0 to 0.0, 1000.0 to 0.0))
+        assertEquals(route, route.toFirstVia())
+        for (point in listOf(null, 0, 2)) {
+            val odd = route.copy(vias = listOf(RouteVia(1, 0.0, 0.0, point = point)))
+            assertEquals(odd, odd.toFirstVia(), "$point")
+        }
     }
 
     @Test

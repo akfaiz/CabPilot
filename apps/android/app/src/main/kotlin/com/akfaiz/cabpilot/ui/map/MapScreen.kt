@@ -66,6 +66,7 @@ import com.akfaiz.cabpilot.core.domain.GameEventKind
 import com.akfaiz.cabpilot.core.domain.GameKind
 import com.akfaiz.cabpilot.core.domain.LinkState
 import com.akfaiz.cabpilot.core.domain.MapLayout
+import com.akfaiz.cabpilot.core.domain.MAX_VIAS
 import com.akfaiz.cabpilot.core.domain.RouteStatus
 import com.akfaiz.cabpilot.core.domain.StopKind
 import com.akfaiz.cabpilot.core.domain.TelemetryWidget
@@ -138,6 +139,9 @@ fun MapScreen(
     onSettings: () -> Unit,
     onSetDestination: (x: Double, z: Double, label: String?) -> Unit,
     onClearDestination: () -> Unit,
+    /** Stop at a place before the destination. */
+    onAddStop: (x: Double, z: Double, label: String?, kind: StopKind?) -> Unit,
+    onRemoveStop: (id: Long) -> Unit,
     onFindStops: suspend (StopKind) -> StopsAnswer,
     /** The city nearest to a place and its country, for the popup; null when the PC cannot say. */
     onWhereIs: suspend (Double, Double) -> Whereabouts?,
@@ -272,6 +276,7 @@ fun MapScreen(
     val open: (MapDetail) -> Unit = { detail = it.takeIf { pressed -> pressed != detail } }
     val openRest: (RestTimes) -> Unit = { open(MapDetail.of(it)) }
     val openFuel: () -> Unit = { open(MapDetail.FUEL) }
+    val openStops: () -> Unit = { open(MapDetail.STOPS) }
     val openTruck: (TruckCard) -> Unit = {
         open(
             when (it) {
@@ -281,11 +286,12 @@ fun MapScreen(
             },
         )
     }
-    // A card about something that is over closes: the last lamp out, the truck repaired, the job done.
+    // A card about something that is over closes: the last lamp out, the truck repaired, the job done, the stops made.
     val over = when (detail) {
         MapDetail.WARNINGS -> !readings.showsLamps
         MapDetail.DAMAGE -> !readings.showsDamage
         MapDetail.JOB -> !readings.showsJob
+        MapDetail.STOPS -> route != null && route.nextStop == null
         else -> false
     }
     LaunchedEffect(over) { if (over) detail = null }
@@ -326,7 +332,10 @@ fun MapScreen(
     // A place looked at stands above the dials and the arrival. Where that leaves too little for the popup over it, and
     // nothing stands in the middle, it comes down between them. Elsewhere it comes down as far as what stands under it allows,
     // for the popup to stand under the turn and not over it.
-    val popupPx = with(density) { (PopupTopRoom + PopupTextRoom * density.fontScale).roundToPx() }
+    // Only on the way somewhere is there a place to stop before.
+    val canAddStop = route?.stops != null && !route.arrived
+    val stepperRow = if (canAddStop && (preview?.items?.size ?: 0) > 1) PopupStepperRow else 0.dp
+    val popupPx = with(density) { (PopupTopRoom + stepperRow + PopupTextRoom * density.fontScale).roundToPx() }
     val underPinPx = minOf(if (wideScreen && cardsLeftPx - truckHalf > middle) gaugesTopPx else hudTopPx, screen.height)
     val popupRoomPx = if (middleIsFree) popupPx else minOf(topCardsPx + popupPx, underPinPx - with(density) { PinRoom.roundToPx() }).coerceAtLeast(0)
     // On a narrow screen the popup leaves the buttons down the side their column too, where it is still wide enough without it.
@@ -417,7 +426,7 @@ fun MapScreen(
                 val offersBeside = maxHeight < ShortHeight * hudScale
                 // Not while already led to a chosen point or looking at one, and only while the PC can be asked.
                 val canAsk = live.link == LinkState.CONNECTED && marker != null && preview == null && route?.source != DestinationSource.USER
-                val stops = if (canAsk) Display.stopsToOffer(readings.lowFuel, readings.sleepMinutes, readings.breakMinutes) else emptyList()
+                val stops = if (canAsk) Display.stopsToOffer(readings.lowFuel, readings.sleepMinutes, readings.breakMinutes).filterNot { route?.stopsFor(it) == true } else emptyList()
                 // On a small phone with large text the buttons under the turn card would reach its words.
                 val tightTurn = short && !wide && hudScale > 1.1f
                 val turnCard: @Composable () -> Unit = {
@@ -455,6 +464,15 @@ fun MapScreen(
                             RouteStatus.NO_ROUTE_DATA -> stringResource(R.string.nav_no_route_data)
                             else -> null
                         },
+                        // What cannot be reached stands in the way of the rest until it goes: the stop added last, or the point.
+                        action = live.route?.takeIf { routeNotice == RouteStatus.NO_ROUTE && live.link == LinkState.CONNECTED }?.let { stuck ->
+                            val last = stuck.vias?.lastOrNull()
+                            when {
+                                last != null -> ({ ActionButton(stringResource(R.string.nav_remove_last_stop), { onRemoveStop(last.id) }, kind = ActionKind.QUIET) })
+                                stuck.destination?.source == DestinationSource.USER -> ({ ActionButton(stringResource(R.string.nav_clear_description), onClearDestination, kind = ActionKind.QUIET) })
+                                else -> null
+                            }
+                        },
                     )
                     Banner(problem?.asString(), problem = true)
                     Banner(stopProblem?.asString(), problem = true)
@@ -466,7 +484,7 @@ fun MapScreen(
                         live.snapshot?.job?.deliveryTimeMinutes,
                         readings.sleepMinutes,
                         vehicle?.fuelRangeKm,
-                    )
+                    ).filterNot { route?.settles(it) == true }
                     for (kind in GameEventKind.entries) {
                         Banner(news.lastOrNull { it.kind == kind }?.takeIf { readings.shows(TelemetryWidget.EVENTS) }?.let { eventWords(it, gameKind) })
                     }
@@ -629,7 +647,7 @@ fun MapScreen(
                         readings = { HudScale { GaugeCluster(readings, layout, fresh, openFuel, dials = gauges) } },
                         cards = {
                             HudCards(
-                                readings, layout, fresh, route, onClear, openRest, openFuel, openTruck, short, besidePanel = panelInsetPx > 0,
+                                readings, layout, fresh, route, onClear, openStops, openRest, openFuel, openTruck, short, besidePanel = panelInsetPx > 0,
                                 modifier = Modifier.onGloballyPositioned {
                                     cardsTopPx = it.positionInRoot().y.roundToInt()
                                     cardsLeftPx = it.positionInRoot().x.roundToInt()
@@ -659,7 +677,7 @@ fun MapScreen(
                             }
                         }
                         NarrowHud(
-                            readings, layout, fresh, route, onClear, openRest, openFuel, openTruck, short, tight = tightTurn,
+                            readings, layout, fresh, route, onClear, openStops, openRest, openFuel, openTruck, short, tight = tightTurn,
                             Modifier.onGloballyPositioned {
                                 cardsTopPx = it.positionInRoot().y.roundToInt()
                                 cardsRightPx = (it.positionInRoot().x + it.size.width).roundToInt()
@@ -688,6 +706,16 @@ fun MapScreen(
                         onSearch("")
                         onSetDestination(item.x, item.z, item.label ?: stopLabel)
                     },
+                    onAddStop = {
+                        val item = shown.current
+                        preview = null
+                        navigating = false
+                        following = true
+                        onSearch("")
+                        onAddStop(item.x, item.z, item.label ?: stopLabel, (item.subject as? PreviewSubject.Stop)?.kind)
+                    }.takeIf { canAddStop },
+                    stopsFull = route?.stops.orEmpty().size >= MAX_VIAS,
+                    stopFirst = route?.source == DestinationSource.JOB,
                     onClose = { preview = null },
                     clear = popupClear,
                 )
@@ -721,6 +749,8 @@ fun MapScreen(
                     readings.damage?.takeIf { readings.showsDamage }?.let { DamageDetail(it, fresh, findStop(StopKind.REPAIR), { detail = null }, { cardsRightPx }, { cardsTopPx }) }
                 } else if (shownDetail == MapDetail.JOB) {
                     readings.job?.takeIf { readings.showsJob }?.let { JobDetail(it, gameKind, fresh, { detail = null }, { cardsRightPx }, { cardsTopPx }) }
+                } else if (shownDetail == MapDetail.STOPS) {
+                    route?.takeIf { it.nextStop != null }?.let { StopsDetail(it, onRemoveStop.takeIf { live.link == LinkState.CONNECTED }, { detail = null }, { cardsRightPx }, { cardsTopPx }) }
                 } else if (readings.shows(TelemetryWidget.FUEL)) {
                     FuelDetail(
                         readings = readings,
@@ -749,7 +779,7 @@ fun MapScreen(
     }
 }
 
-/** What a small card can be open about: the fuel, a time left to a rest, the lamps, the damage or the job. */
+/** What a small card can be open about: the fuel, a time left to a rest, the lamps, the damage, the job or the stops. */
 private enum class MapDetail(val rest: RestTimes?) {
     FUEL(null),
     BREAK(RestTimes.BREAK),
@@ -758,6 +788,7 @@ private enum class MapDetail(val rest: RestTimes?) {
     WARNINGS(null),
     DAMAGE(null),
     JOB(null),
+    STOPS(null),
     ;
 
     companion object {
@@ -805,6 +836,9 @@ private val TurnAndOffersWidth = 508.dp
 /** What the popup over a pin takes, with the pin's gap and the status bar: its buttons and edges, and its lines of text. */
 private val PopupTopRoom = 146.dp
 private val PopupTextRoom = 66.dp
+
+/** What stepping between places takes in the popup, where it has a row of its own. */
+private val PopupStepperRow = 60.dp
 
 /** What a pin needs under it to stand clear of the readings. */
 private val PinRoom = 24.dp

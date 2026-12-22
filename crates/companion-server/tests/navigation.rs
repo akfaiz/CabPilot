@@ -7,8 +7,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use cabpilot_protocol::messages::{
-    DestinationSource, GameKind, GameStatus, JobPlaces, Position, RouteStatus, RouteUpdate,
-    StreamMessage, StretchKind, TelemetrySnapshot,
+    DestinationSource, GameKind, GameStatus, JobPlaces, Position, RouteProgress, RouteStatus,
+    RouteUpdate, StopKind, StreamMessage, StretchKind, TelemetrySnapshot,
 };
 use companion_server::navigation::{RouteSource, spawn_stage};
 use companion_server::pairing::AutoApprove;
@@ -346,6 +346,229 @@ async fn the_jobs_destination_is_led_to_and_a_chosen_point_wins_over_it() {
         }
     };
     assert!(idle.line.is_empty() && idle.destination.is_none());
+}
+
+fn to_tradeaux() -> Option<JobPlaces> {
+    Some(JobPlaces {
+        destination_city: Some("lyon".into()),
+        destination_company: Some("tradeaux".into()),
+        ..JobPlaces::default()
+    })
+}
+
+/// The next route that is ready and has these stops, by their x.
+async fn route_by_way_of(
+    socket: &mut Socket,
+    input: &TelemetryHub,
+    x: f64,
+    job: Option<JobPlaces>,
+    stops: &[f64],
+) -> RouteUpdate {
+    for _ in 0..20 {
+        let route = route_message(socket, input, || driving(x, Some(MAP), job.clone())).await;
+        let vias = route.vias.iter().flatten().map(|via| via.x);
+        if route.status == RouteStatus::Ready && vias.eq(stops.iter().copied()) {
+            return route;
+        }
+    }
+    panic!("no route by way of {stops:?}");
+}
+
+/// The first progress on `revision` with the truck at `x`.
+async fn progress_at(
+    socket: &mut Socket,
+    input: &TelemetryHub,
+    x: f64,
+    job: Option<JobPlaces>,
+    revision: u64,
+) -> RouteProgress {
+    for _ in 0..40 {
+        input.publish(driving(x, Some(MAP), job.clone()));
+        while let Some(message) = next_message(socket, Duration::from_millis(100)).await {
+            if let StreamMessage::Snapshot(s) = message
+                && s.position.is_some_and(|p| (p.x - x).abs() < 0.1)
+                && let Some(progress) = s.route.filter(|r| r.revision == revision)
+            {
+                return progress;
+            }
+        }
+    }
+    panic!("no progress at {x}");
+}
+
+const VIA: &str = "/api/v1/navigation/via";
+
+#[tokio::test]
+async fn stops_are_made_in_order_on_the_way_to_the_job() {
+    let (server, input, token) = started().await;
+    let client = server.client();
+    let mut socket = client.websocket(Some(&token)).await.unwrap();
+    let plain = route_by_way_of(&mut socket, &input, 100.0, to_tradeaux(), &[]).await;
+    assert_eq!(plain.vias, Some(Vec::new()), "none, and stops can be made");
+    for stop in [
+        r#"{"x":900.0,"z":5.0,"label":"Gas station","kind":"fuel"}"#,
+        r#"{"x":1700.0,"z":0.0}"#,
+    ] {
+        let reply = client.post(VIA, Some(&token), stop).await;
+        assert_eq!(reply.status, StatusCode::NO_CONTENT);
+    }
+    let route = route_by_way_of(&mut socket, &input, 100.0, to_tradeaux(), &[900.0, 1700.0]).await;
+    // The job is still where it leads, over one line that reaches each stop.
+    assert_eq!(
+        route.destination.as_ref().unwrap().source,
+        DestinationSource::Job
+    );
+    assert!((route.length_m.unwrap() - 2400.0).abs() < 10.0);
+    let vias = route.vias.as_ref().unwrap();
+    assert_eq!(vias[0].label.as_deref(), Some("Gas station"));
+    assert_eq!(vias[0].kind, Some(StopKind::Fuel));
+    assert_eq!((&vias[1].label, vias[1].kind), (&None, None));
+    for via in vias {
+        let point = via.point.unwrap() as usize;
+        assert!((f64::from(route.line[2 * point]) - via.x).abs() < 2.0);
+    }
+    assert!((route.line[route.line.len() - 2] - 2500.0).abs() < 2.0);
+
+    let on_the_way = progress_at(&mut socket, &input, 400.0, to_tradeaux(), route.revision).await;
+    assert!((on_the_way.via_distance_m.unwrap() - 500.0).abs() < 10.0);
+    assert!((on_the_way.remaining_distance_m - 2100.0).abs() < 10.0);
+    assert!(on_the_way.via_time_s.unwrap() < on_the_way.remaining_time_s);
+    assert_eq!(on_the_way.crossing_distance_m, Some(0.0));
+
+    // Reached, it is done, and the way to the next one goes on from there at once.
+    let next = route_by_way_of(&mut socket, &input, 890.0, to_tradeaux(), &[1700.0]).await;
+    let after = progress_at(&mut socket, &input, 890.0, to_tradeaux(), next.revision).await;
+    assert!(!after.arrived);
+    assert!(
+        (after.via_distance_m.unwrap() - 800.0).abs() < 15.0,
+        "{after:?}"
+    );
+    let last = route_by_way_of(&mut socket, &input, 1690.0, to_tradeaux(), &[]).await;
+    let end = progress_at(&mut socket, &input, 2000.0, to_tradeaux(), last.revision).await;
+    assert_eq!((end.via_distance_m, end.via_time_s), (None, None));
+    assert!((end.remaining_distance_m - 500.0).abs() < 15.0);
+}
+
+#[tokio::test]
+async fn a_stop_beyond_the_destination_is_not_passed_on_the_way_out() {
+    let (server, input, token) = started().await;
+    let client = server.client();
+    let mut socket = client.websocket(Some(&token)).await.unwrap();
+    // Out to 1700 and back over the same road to 500.
+    let destination = "/api/v1/navigation/destination";
+    client
+        .put(destination, Some(&token), r#"{"x":500.0,"z":0.0}"#)
+        .await;
+    client
+        .post(VIA, Some(&token), r#"{"x":1700.0,"z":0.0}"#)
+        .await;
+    let route = route_by_way_of(&mut socket, &input, 1000.0, None, &[1700.0]).await;
+    let far = f64::from(route.length_m.unwrap());
+    let out = progress_at(&mut socket, &input, 1400.0, None, route.revision).await;
+    assert!(
+        (out.via_distance_m.unwrap() - 300.0).abs() < 10.0,
+        "{out:?}"
+    );
+    assert!((f64::from(out.remaining_distance_m) - (far - 400.0)).abs() < 10.0);
+    assert!(!out.arrived);
+}
+
+#[tokio::test]
+async fn stops_can_be_removed_and_are_limited_and_go_with_a_new_destination() {
+    let (server, input, token) = started().await;
+    let client = server.client();
+    let mut socket = client.websocket(Some(&token)).await.unwrap();
+    let stop = |x: f64| format!(r#"{{"x":{x:.1},"z":0.0}}"#);
+    assert_eq!(
+        client.post(VIA, None, &stop(500.0)).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    for bad in [
+        r#"{"x":1}"#,
+        r#"{"x":1e9,"z":0}"#,
+        r#"{"x":1,"z":2,"kind":"food"}"#,
+    ] {
+        assert_eq!(
+            client.post(VIA, Some(&token), bad).await.status,
+            StatusCode::BAD_REQUEST,
+            "{bad}"
+        );
+    }
+    // Sent twice it is one stop, and no more than three are kept.
+    for x in [500.0, 500.0, 900.0, 1300.0] {
+        assert_eq!(
+            client.post(VIA, Some(&token), &stop(x)).await.status,
+            StatusCode::NO_CONTENT
+        );
+    }
+    let full = client.post(VIA, Some(&token), &stop(1700.0)).await;
+    assert_eq!(full.status, StatusCode::CONFLICT);
+    assert_eq!(full.json()["code"], "too_many_vias");
+    let route = route_by_way_of(
+        &mut socket,
+        &input,
+        100.0,
+        to_tradeaux(),
+        &[500.0, 900.0, 1300.0],
+    )
+    .await;
+
+    // One is left out; leaving it out again changes nothing.
+    let middle = format!("{VIA}/{}", route.vias.unwrap()[1].id);
+    for _ in 0..2 {
+        assert_eq!(
+            client.delete(&middle, Some(&token)).await.status,
+            StatusCode::NO_CONTENT
+        );
+    }
+    assert_eq!(
+        client
+            .delete(&format!("{VIA}/x"), Some(&token))
+            .await
+            .status,
+        StatusCode::BAD_REQUEST
+    );
+    route_by_way_of(&mut socket, &input, 100.0, to_tradeaux(), &[500.0, 1300.0]).await;
+
+    // Without a destination the last stop is it.
+    let alone = route_by_way_of(&mut socket, &input, 100.0, None, &[500.0]).await;
+    let destination = alone.destination.unwrap();
+    assert_eq!(destination.source, DestinationSource::User);
+    assert_eq!(destination.x, 1300.0);
+
+    // A new destination is led to at once, and forgetting it brings none of them back.
+    let path = "/api/v1/navigation/destination";
+    client.put(path, Some(&token), &stop(2000.0)).await;
+    let direct = route_by_way_of(&mut socket, &input, 100.0, None, &[]).await;
+    assert_eq!(direct.destination.unwrap().x, 2000.0);
+    client.post(VIA, Some(&token), &stop(700.0)).await;
+    route_by_way_of(&mut socket, &input, 100.0, None, &[700.0]).await;
+    client.delete(path, Some(&token)).await;
+    let idle = route_message(&mut socket, &input, || driving(100.0, Some(MAP), None)).await;
+    assert_eq!((idle.status, idle.vias), (RouteStatus::Idle, None));
+}
+
+#[tokio::test]
+async fn a_stop_no_road_leads_to_can_still_be_seen_and_removed() {
+    let (server, input, token) = started().await;
+    let client = server.client();
+    let mut socket = client.websocket(Some(&token)).await.unwrap();
+    route_by_way_of(&mut socket, &input, 100.0, to_tradeaux(), &[]).await;
+    client
+        .post(VIA, Some(&token), r#"{"x":1000.0,"z":90000.0}"#)
+        .await;
+    let none = loop {
+        let here = || driving(100.0, Some(MAP), to_tradeaux());
+        let route = route_message(&mut socket, &input, here).await;
+        if route.status == RouteStatus::NoRoute {
+            break route;
+        }
+    };
+    let via = &none.vias.unwrap()[0];
+    assert_eq!(via.point, None);
+    let path = format!("{VIA}/{}", via.id);
+    client.delete(&path, Some(&token)).await;
+    route_by_way_of(&mut socket, &input, 100.0, to_tradeaux(), &[]).await;
 }
 
 #[tokio::test]

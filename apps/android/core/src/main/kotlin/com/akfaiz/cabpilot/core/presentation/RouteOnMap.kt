@@ -6,6 +6,7 @@ import com.akfaiz.cabpilot.core.domain.GamePoint
 import com.akfaiz.cabpilot.core.domain.LonLat
 import com.akfaiz.cabpilot.core.domain.RouteProgress
 import com.akfaiz.cabpilot.core.domain.RouteUpdate
+import com.akfaiz.cabpilot.core.domain.StopKind
 import com.akfaiz.cabpilot.core.domain.StretchKind
 import com.akfaiz.cabpilot.core.domain.TelemetrySnapshot
 import com.akfaiz.cabpilot.core.domain.VectorManifest
@@ -40,6 +41,9 @@ data class GameFigures(
 /** The driving left: what uses up the fuel and the driver, who rests aboard a ferry or a train. */
 data class RoadFigures(val distanceM: Float, val timeS: Float)
 
+/** A stop to make on the way; [at] is null when it is not on this map. */
+data class StopOnRoute(val id: Long, val label: String?, val kind: StopKind?, val at: LonLat?)
+
 /** The route as the map draws it: synthetic longitude and latitude, and what the card says. */
 class RouteOnMap(
     /** `lon, lat` pairs, in order. */
@@ -57,7 +61,22 @@ class RouteOnMap(
      * lead there), while the load is still to be picked up (it leads to the load), or while the game does not say.
      */
     val game: GameFigures? = null,
+    /** The stops still to make before the destination, in order; null from a PC that cannot lead by way of any. */
+    val stops: List<StopOnRoute>? = null,
 ) {
+    /** The stop the truck is on its way to; null when it goes straight to the destination. */
+    val nextStop: StopOnRoute? get() = stops?.firstOrNull()
+
+    /** Whether a stop for this is on the way. */
+    fun stopsFor(kind: StopKind): Boolean = stops.orEmpty().any { it.kind == kind }
+
+    /** Whether a stop on the way sees to what [warning] is about: sleep or fuel before the destination. */
+    fun settles(warning: TripWarning): Boolean = when (warning) {
+        TripWarning.SLEEP -> stopsFor(StopKind.REST)
+        TripWarning.FUEL -> stopsFor(StopKind.FUEL)
+        TripWarning.DEADLINE -> false
+    }
+
     /** The truck has left the line. */
     val offRoute: Boolean get() = progress != null && progress.offRouteM > OFF_ROUTE_M
 
@@ -66,7 +85,7 @@ class RouteOnMap(
      * from where the load is left, so being within [JOB_ARRIVED_M] of it counts too.
      */
     val arrived: Boolean
-        get() = progress != null &&
+        get() = progress != null && nextStop == null &&
             (progress.arrived || (source == DestinationSource.JOB && !offRoute && progress.remainingDistanceM <= JOB_ARRIVED_M))
 
     /**
@@ -104,7 +123,8 @@ fun VectorManifest.routeOnMap(snapshot: TelemetrySnapshot?, route: RouteUpdate?,
         val time = it.remainingTimeS
         if (distance != null && time != null && distance > 0f && time > 0f) GameFigures(distance, time, roadOf(distance, time, route, progress)) else null
     }
-    return RouteOnMap(points, destination, route.destination?.label, route.destination?.source, progress, route.lengthM, route.timeS, game)
+    val stops = route.vias?.map { StopOnRoute(it.id, it.label, it.stopKind, projection.toLonLat(it.x, it.z)) }
+    return RouteOnMap(points, destination, route.destination?.label, route.destination?.source, progress, route.lengthM, route.timeS, game, stops)
 }
 
 /**

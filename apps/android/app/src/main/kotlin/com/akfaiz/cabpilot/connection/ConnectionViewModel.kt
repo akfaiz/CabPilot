@@ -3,6 +3,7 @@ package com.akfaiz.cabpilot.connection
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.akfaiz.cabpilot.core.domain.ActiveLink
+import com.akfaiz.cabpilot.core.domain.AddVia
 import com.akfaiz.cabpilot.core.domain.ConnectionManager
 import com.akfaiz.cabpilot.core.domain.Whereabouts
 import com.akfaiz.cabpilot.core.domain.ErrorCode
@@ -15,6 +16,7 @@ import com.akfaiz.cabpilot.core.domain.LanApiFactory
 import com.akfaiz.cabpilot.core.domain.LanException
 import com.akfaiz.cabpilot.core.domain.LinkState
 import com.akfaiz.cabpilot.core.domain.LiveConnection
+import com.akfaiz.cabpilot.core.domain.MAX_VIAS
 import com.akfaiz.cabpilot.core.domain.PairedInfo
 import com.akfaiz.cabpilot.core.domain.PairedServer
 import com.akfaiz.cabpilot.core.domain.PairedSession
@@ -260,8 +262,13 @@ class ConnectionViewModel(
 
     private fun showSearch(search: PlaceSearchState) = _state.update { it.copy(live = it.live.copy(search = search)) }
 
-    /** Forget the chosen point; the job's destination leads again. */
+    /** Forget the chosen point and the stops on the way; the job's destination leads again. */
     fun clearDestination() = navigate { it.clearDestination() }
+
+    /** Stop at a world point before the destination, after the stops already there. */
+    fun addStop(x: Double, z: Double, label: String?, kind: StopKind?) = navigate { it.addVia(AddVia(x, z, label, kind)) }
+
+    fun removeStop(id: Long) = navigate { it.removeVia(id) }
 
     /**
      * The gas stations, rest places, repair services or garages of [kind] that are quickest to reach, to choose among. Leads
@@ -325,6 +332,7 @@ class ConnectionViewModel(
             ErrorCode.PAIRING_UNAVAILABLE -> uiText(R.string.error_pairing_unavailable)
             ErrorCode.PAIRING_REJECTED -> uiText(R.string.error_pairing_rejected)
             ErrorCode.PAIRING_DENIED -> uiText(R.string.error_pairing_denied)
+            ErrorCode.TOO_MANY_VIAS -> uiText(R.string.nav_stops_full, MAX_VIAS)
             ErrorCode.TOO_MANY_CONNECTIONS -> uiText(R.string.error_too_many_connections)
             else -> uiText(R.string.error_refused, error.status)
         }

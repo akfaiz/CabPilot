@@ -88,6 +88,7 @@ fun HudCards(
     fresh: Boolean,
     route: RouteOnMap?,
     onClear: (() -> Unit)?,
+    onStops: () -> Unit,
     onRest: (RestTimes) -> Unit,
     onFuel: () -> Unit,
     onTruck: (TruckCard) -> Unit,
@@ -111,7 +112,11 @@ fun HudCards(
                     Pills(Modifier.widthIn(max = 280.dp * text)) { TruckPills(readings, fresh, onTruck) }
                     Pills(Modifier.widthIn(max = 280.dp * text)) { RestPills(readings, fresh, onRest) }
                 }
-                if (route != null) ArrivalCard(route, fresh, onClear, Modifier.widthIn(min = if (small) 150.dp else 190.dp, max = 280.dp))
+                if (route != null) {
+                    // The next stop's name, its distance and the number of those after it share a line.
+                    val most = if (route.nextStop != null && !besidePanel) 304.dp else 280.dp
+                    ArrivalCard(route, fresh, onClear, onStops, Modifier.widthIn(min = if (small) 150.dp else 190.dp, max = most), brief = besidePanel)
+                }
             }
         }
     }
@@ -131,6 +136,7 @@ fun NarrowHud(
     fresh: Boolean,
     route: RouteOnMap?,
     onClear: (() -> Unit)?,
+    onStops: () -> Unit,
     onRest: (RestTimes) -> Unit,
     onFuel: () -> Unit,
     onTruck: (TruckCard) -> Unit,
@@ -164,7 +170,7 @@ fun NarrowHud(
                 if (inCorner) CompositionLocalProvider(LocalSmallOverlay provides true) { Pills { TruckPills(readings, fresh, onTruck, tight = true) } }
             }
             RestOverReadings(roomBeside, gearAbove, readings.showsCruise, warnings, corner, { GaugeCluster(readings, layout, fresh, onFuel, Modifier.fillMaxWidth(), gauges) })
-            if (route != null) CompositionLocalProvider(LocalSmallOverlay provides small) { ArrivalCard(route, fresh, onClear, Modifier.fillMaxWidth()) }
+            if (route != null) CompositionLocalProvider(LocalSmallOverlay provides small) { ArrivalCard(route, fresh, onClear, onStops, Modifier.fillMaxWidth()) }
         }
     }
 }

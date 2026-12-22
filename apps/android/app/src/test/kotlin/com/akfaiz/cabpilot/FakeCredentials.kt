@@ -58,6 +58,8 @@ class StreamingLanApi(private val events: List<com.akfaiz.cabpilot.core.domain.S
     override suspend fun setDestination(token: String, x: Double, z: Double, label: String?) = error("unused")
     override suspend fun searchPlaces(token: String, query: String) = error("unused")
     override suspend fun clearDestination(token: String) = error("unused")
+    override suspend fun addVia(token: String, via: com.akfaiz.cabpilot.core.domain.AddVia) = error("unused")
+    override suspend fun removeVia(token: String, id: Long) = error("unused")
     override suspend fun setNearestStop(token: String, kind: com.akfaiz.cabpilot.core.domain.StopKind) = error("unused")
     override suspend fun nearbyStops(token: String, kind: com.akfaiz.cabpilot.core.domain.StopKind) = error("unused")
     override suspend fun whereIs(token: String, x: Double, z: Double) = error("unused")

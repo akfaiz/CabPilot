@@ -42,15 +42,12 @@ import com.akfaiz.cabpilot.ui.components.BackGlyph
 import com.akfaiz.cabpilot.ui.components.BusyBar
 import com.akfaiz.cabpilot.ui.components.CloseGlyph
 import com.akfaiz.cabpilot.ui.components.Field
-import com.akfaiz.cabpilot.ui.components.FuelGlyph
-import com.akfaiz.cabpilot.ui.components.GarageGlyph
 import com.akfaiz.cabpilot.ui.components.GlyphButton
 import com.akfaiz.cabpilot.ui.components.HudScale
 import com.akfaiz.cabpilot.ui.components.OverlayElevation
 import com.akfaiz.cabpilot.ui.components.Panel
 import com.akfaiz.cabpilot.ui.components.Problem
-import com.akfaiz.cabpilot.ui.components.RepairGlyph
-import com.akfaiz.cabpilot.ui.components.RestGlyph
+import com.akfaiz.cabpilot.ui.components.StopGlyph
 import com.akfaiz.cabpilot.ui.components.RowLine
 import com.akfaiz.cabpilot.ui.components.SearchGlyph
 import com.akfaiz.cabpilot.ui.components.Text
@@ -171,12 +168,7 @@ private fun NearestChip(kind: StopKind, enabled: Boolean, modifier: Modifier, on
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        when (kind) {
-            StopKind.FUEL -> FuelGlyph(ink, 24.dp)
-            StopKind.REST -> RestGlyph(ink, 24.dp)
-            StopKind.REPAIR -> RepairGlyph(ink, 24.dp)
-            StopKind.GARAGE -> GarageGlyph(ink, 24.dp)
-        }
+        StopGlyph(kind, ink, 24.dp)
         // Larger than the cards' words, they would be cut.
         HudScale { Text(stringResource(stopName(kind)), maxLines = 2, overflow = TextOverflow.Ellipsis, style = CabType.label, color = ink) }
     }

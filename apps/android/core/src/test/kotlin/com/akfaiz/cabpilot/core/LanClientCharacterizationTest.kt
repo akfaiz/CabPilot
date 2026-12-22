@@ -21,6 +21,8 @@ import mockwebserver3.SocketEffect
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import com.akfaiz.cabpilot.core.domain.StopKind
+import com.akfaiz.cabpilot.core.domain.AddVia
 import com.akfaiz.cabpilot.core.data.LanClient
 import com.akfaiz.cabpilot.core.data.MapFiles
 import com.akfaiz.cabpilot.core.domain.Credential
@@ -145,6 +147,23 @@ class LanClientCharacterizationTest {
         val request = next()
         assertEquals("DELETE", request.method)
         assertEquals("/api/v1/navigation/destination", request.url.encodedPath)
+    }
+
+    @Test
+    fun a_stop_is_posted_with_what_is_known_of_it_and_removed_by_its_id() = blocking {
+        repeat(3) { pc.server.enqueue(MockResponse.Builder().code(204).build()) }
+        client.addVia(token, AddVia(12.5, -3.0, "Gas station", StopKind.FUEL))
+        val full = next()
+        assertEquals("POST", full.method)
+        assertEquals("/api/v1/navigation/via", full.url.encodedPath)
+        assertEquals("{\"x\":12.5,\"z\":-3.0,\"label\":\"Gas station\",\"kind\":\"fuel\"}", full.body?.utf8())
+        assertEquals("Bearer $token", full.headers["Authorization"])
+        client.addVia(token, AddVia(1.0, 2.0))
+        assertEquals("{\"x\":1.0,\"z\":2.0}", next().body?.utf8())
+        client.removeVia(token, 7)
+        val removed = next()
+        assertEquals("DELETE", removed.method)
+        assertEquals("/api/v1/navigation/via/7", removed.url.encodedPath)
     }
 
     @Test

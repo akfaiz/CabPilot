@@ -184,6 +184,12 @@
     <string name="nav_clear_description">Clear the destination</string>
     <string name="nav_light_ahead">Traffic light in %1$s</string>
     <string name="nav_no_route">Can’t find a road to that place from here</string>
+    <string name="nav_remove_last_stop">Remove the last stop</string>
+    <string name="nav_next_stop">Next stop: %1$s</string>
+    <string name="nav_more_stops">+%1$d</string>
+    <string name="nav_stops_full">Stop limit reached (%1$d)</string>
+    <string name="stops_detail_title">Stops on the way</string>
+    <string name="stops_detail_remove">Remove %1$s</string>
     <string name="nav_no_route_data">This map has no route data on the PC. Build the map again on the PC.</string>
     <string name="nav_find_fuel">Find gas station</string>
     <string name="nav_find_rest">Find rest stop</string>
@@ -198,6 +204,7 @@
     <string name="nav_search_nothing">Nothing found</string>
     <string name="nav_no_search">The map cannot be searched. The PC may need a newer CabPilot, or the map built again.</string>
     <string name="place_preview_navigate">Navigate here</string>
+    <string name="place_preview_add_stop">Add stop</string>
     <string name="place_preview_previous">Previous place</string>
     <string name="place_preview_next">Next place</string>
     <string name="place_preview_position">%1$d of %2$d</string>

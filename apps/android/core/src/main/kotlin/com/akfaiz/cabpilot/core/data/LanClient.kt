@@ -44,6 +44,7 @@ import com.akfaiz.cabpilot.core.domain.ProtocolException
 import com.akfaiz.cabpilot.core.domain.ProtocolJson
 import com.akfaiz.cabpilot.core.domain.FoundPlace
 import com.akfaiz.cabpilot.core.domain.FoundStop
+import com.akfaiz.cabpilot.core.domain.AddVia
 import com.akfaiz.cabpilot.core.domain.NearbyStops
 import com.akfaiz.cabpilot.core.domain.StopList
 import com.akfaiz.cabpilot.core.domain.PlaceList
@@ -132,9 +133,18 @@ class LanClient(
         return post("/api/v1/navigation/locate", token, body, Whereabouts.serializer())
     }
 
-    /** Forget the chosen point; the job's destination leads again. */
+    /** Forget the chosen point and the stops on the way; the job's destination leads again. */
     override suspend fun clearDestination(token: String) {
         send(Request.Builder().url(endpoint.baseUrl + DESTINATION_PATH).delete(), token)
+    }
+
+    override suspend fun addVia(token: String, via: AddVia) {
+        val body = ProtocolJson.encodeToString(AddVia.serializer(), via)
+        send(Request.Builder().url(endpoint.baseUrl + VIA_PATH).post(body.toRequestBody(JSON)), token)
+    }
+
+    override suspend fun removeVia(token: String, id: Long) {
+        send(Request.Builder().url("${endpoint.baseUrl}$VIA_PATH/$id").delete(), token)
     }
 
     override suspend fun maps(token: String): List<AvailableMap> =
@@ -369,6 +379,7 @@ class LanClient(
         val downloadMutex = Mutex()
         val JSON = "application/json".toMediaType()
         const val DESTINATION_PATH = "/api/v1/navigation/destination"
+        const val VIA_PATH = "/api/v1/navigation/via"
 
         fun translate(error: Throwable, response: Response?): LanException {
             if (generateSequence(error) { it.cause }.any { it is PinMismatchException }) return LanException.PinMismatch(error)

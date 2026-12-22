@@ -165,6 +165,12 @@
     <string name="nav_clear_description">Hapus tujuan</string>
     <string name="nav_light_ahead">Lampu lalu lintas %1$s lagi</string>
     <string name="nav_no_route">Tidak ada jalan ke tempat itu dari sini</string>
+    <string name="nav_remove_last_stop">Hapus singgah terakhir</string>
+    <string name="nav_next_stop">Singgah berikutnya: %1$s</string>
+    <string name="nav_more_stops">+%1$d</string>
+    <string name="nav_stops_full">Maksimal %1$d singgah</string>
+    <string name="stops_detail_title">Persinggahan</string>
+    <string name="stops_detail_remove">Hapus %1$s</string>
     <string name="nav_no_route_data">Peta ini tidak punya data rute di PC. Buat ulang peta di PC.</string>
     <string name="nav_find_fuel">Cari SPBU</string>
     <string name="nav_find_rest">Cari tempat istirahat</string>
@@ -179,6 +185,7 @@
     <string name="nav_search_nothing">Tidak ditemukan</string>
     <string name="nav_no_search">Peta ini tidak bisa dicari. PC mungkin perlu CabPilot yang lebih baru, atau peta dibangun ulang.</string>
     <string name="place_preview_navigate">Navigasi ke sini</string>
+    <string name="place_preview_add_stop">Tambah singgah</string>
     <string name="place_preview_previous">Tempat sebelumnya</string>
     <string name="place_preview_next">Tempat berikutnya</string>
     <string name="place_preview_position">%1$d dari %2$d</string>

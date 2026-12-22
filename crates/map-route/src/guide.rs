@@ -163,10 +163,7 @@ impl Guide {
                 .iter()
                 .filter(|(middle_m, _)| *middle_m > travelled)
                 .try_fold(Crossing::default(), |sum, (_, line)| {
-                    line.map(|line| Crossing {
-                        distance_m: sum.distance_m + line.distance_m,
-                        time_s: sum.time_s + line.time_s,
-                    })
+                    line.map(|line| sum.and(line))
                 }),
             arrived: remaining_m <= ARRIVED_M && off_route_m <= LOST_M,
         }

@@ -78,6 +78,15 @@ pub struct Crossing {
 }
 
 impl Crossing {
+    /// Both of them, one after the other.
+    #[must_use]
+    pub fn and(self, other: Self) -> Self {
+        Self {
+            distance_m: self.distance_m + other.distance_m,
+            time_s: self.time_s + other.time_s,
+        }
+    }
+
     pub(crate) fn is_possible(self) -> bool {
         [self.distance_m, self.time_s]
             .iter()

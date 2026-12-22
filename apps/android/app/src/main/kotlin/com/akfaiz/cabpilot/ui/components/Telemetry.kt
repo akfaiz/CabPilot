@@ -66,7 +66,7 @@ fun HudScale(content: @Composable () -> Unit) {
 
 /** Where the route leads: its own label, or what kind of destination it is. */
 @Composable
-private fun placeWords(route: RouteOnMap): String = route.label ?: stringResource(
+internal fun placeWords(route: RouteOnMap): String = route.label ?: stringResource(
     when (route.source) {
         DestinationSource.JOB -> R.string.nav_title_job
         DestinationSource.USER -> R.string.nav_title_user
@@ -252,10 +252,12 @@ internal fun restWords(minutes: Int): String = when {
  * and how long are the game's own figures to the job's destination, the time said to be game time; without them (a
  * chosen point, or near the end) they are the PC's route's. Before the truck's progress is known the planned ones
  * stand, said so. There, it says only that and where. A point the player chose can be cleared, while the PC can be
- * asked to ([onClear] is null otherwise).
+ * asked to ([onClear] is null otherwise). While stops are to be made on the way, the next one stands first with how far it
+ * is by the PC's route, and a press ([onStops]) tells of them all; [brief] leaves its
+ * name to its picture.
  */
 @Composable
-fun ArrivalCard(current: RouteOnMap, fresh: Boolean, onClear: (() -> Unit)?, modifier: Modifier = Modifier) {
+fun ArrivalCard(current: RouteOnMap, fresh: Boolean, onClear: (() -> Unit)?, onStops: () -> Unit, modifier: Modifier = Modifier, brief: Boolean = false) {
     // Old progress stays, dimmed: without it the arrival would jump back to the whole planned route.
     var lastLive by remember { mutableStateOf(current) }
     if (fresh) lastLive = current
@@ -280,19 +282,35 @@ fun ArrivalCard(current: RouteOnMap, fresh: Boolean, onClear: (() -> Unit)?, mod
     val planned = progress == null && !route.arrived
     val whole = if (!route.arrived && far != null && long != null) stringResource(R.string.nav_summary_description, place, far, long) else place
     val clock = arrives?.takeUnless { route.arrived }?.let { "${stringResource(if (planned) R.string.nav_planned else R.string.nav_eta)} $it" }
-    val description = listOfNotNull(clock ?: stringResource(R.string.nav_arrived).takeIf { route.arrived }, line.takeIf { route.offRoute }, whole).joinToString()
+    val next = route.nextStop
+    val nextName = next?.let { it.label ?: stringResource(R.string.nav_title_user) }
+    val nextFar = progress?.viaDistanceM?.let { distanceWords(it) }
+    val nextWords = nextName?.let { name -> stringResource(R.string.nav_next_stop, nextFar?.let { stringResource(R.string.nav_summary, name, it) } ?: name) }
+    val openStops = onStops.takeIf { next != null }
+    val description = listOfNotNull(nextWords, clock ?: stringResource(R.string.nav_arrived).takeIf { route.arrived }, line.takeIf { route.offRoute }, whole).joinToString()
     val small = LocalSmallOverlay.current
     val lines = if (small) CabType.note else CabType.body
     Panel(modifier, shape = if (small) CabShapes.button else CabShapes.card, elevation = OverlayElevation) {
-        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(Modifier.pressable(openStops), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.SpaceBetween) {
             Column(
                 Modifier.weight(1f, fill = false)
                     .padding(horizontal = if (small) 14.dp else 20.dp)
                     .padding(top = if (small) 9.dp else 14.dp, bottom = if (small) 10.dp else 16.dp)
                     .alpha(visibility)
-                    .clearAndSetSemantics { contentDescription = description },
+                    .describedButton(description, openStops),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
+                if (next != null && nextName != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val ink = Cab.colors.accent
+                        StopGlyph(next.kind, ink, if (small) 16.dp else 20.dp)
+                        // The name gives way, never how far it is or how many come after it.
+                        if (!brief || nextFar == null) Text(nextName, style = if (small) CabType.caption else CabType.label, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        if (nextFar != null) Text(nextFar, style = if (small) CabType.caption else CabType.label, color = ink, maxLines = 1, softWrap = false)
+                        val more = route.stops.orEmpty().size - 1
+                        if (more > 0) Text(stringResource(R.string.nav_more_stops, more), style = CabType.caption, color = Cab.colors.inkQuiet, maxLines = 1, softWrap = false)
+                    }
+                }
                 if (route.arrived) {
                     Text(stringResource(R.string.nav_arrived), style = CabType.title, maxLines = 2)
                 } else {

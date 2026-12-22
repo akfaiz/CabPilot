@@ -5,7 +5,7 @@
 //! * [`devices`]: paired devices and their revocable credentials.
 //! * [`discovery`]: announcing the server with mDNS so clients can find it again.
 //! * [`maps`]: the map packages a device may download.
-//! * [`navigation`]: the CabPilot route to the player's job or to a point a device chose.
+//! * [`navigation`]: the CabPilot route to the player's job or to a point a device chose, and the stops on the way.
 //! * [`pairing`]: single-use, expiring pairing secrets and administrator approval.
 //! * [`telemetry`]: turning shared-memory frames into wire snapshots.
 //! * [`api`] and [`tls`]: the HTTP routes and the listener that serves them.

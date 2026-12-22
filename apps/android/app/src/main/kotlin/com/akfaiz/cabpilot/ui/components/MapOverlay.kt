@@ -54,6 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.akfaiz.cabpilot.R
+import com.akfaiz.cabpilot.core.domain.StopKind
 import com.akfaiz.cabpilot.core.presentation.Lamp
 import com.akfaiz.cabpilot.core.domain.guidance.Turn
 import com.akfaiz.cabpilot.core.presentation.Display
@@ -317,6 +318,20 @@ fun RepairGlyph(color: Color, size: Dp = IconSize) = MapIcon(R.drawable.ic_build
 /** A hall with a wide door: a garage. */
 @Composable
 fun GarageGlyph(color: Color, size: Dp = IconSize) = MapIcon(R.drawable.ic_garage, color, size)
+
+/** A map pin: a place with no picture of its own. */
+@Composable
+fun PlaceGlyph(color: Color, size: Dp = IconSize) = MapIcon(R.drawable.ic_place, color, size)
+
+/** The picture of a kind of stop, or of a place that is none. */
+@Composable
+fun StopGlyph(kind: StopKind?, color: Color, size: Dp = IconSize) = when (kind) {
+    StopKind.FUEL -> FuelGlyph(color, size)
+    StopKind.REST -> RestGlyph(color, size)
+    StopKind.REPAIR -> RepairGlyph(color, size)
+    StopKind.GARAGE -> GarageGlyph(color, size)
+    null -> PlaceGlyph(color, size)
+}
 
 /** A diamond sign with an arrow: "lead me here". */
 @Composable

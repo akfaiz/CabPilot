@@ -60,6 +60,17 @@ pub struct Route {
     pub lights_m: Vec<f32>,
 }
 
+impl Route {
+    /// The ferry and train lines on it, by the game's figures, all together:
+    /// zeros when there is none, `None` when one's are not known.
+    pub fn crossing(&self) -> Option<Crossing> {
+        self.stretches
+            .iter()
+            .filter(|s| s.kind == EdgeKind::Line)
+            .try_fold(Crossing::default(), |sum, s| s.crossing.map(|c| sum.and(c)))
+    }
+}
+
 /// The side of a split a route takes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Side {
@@ -281,6 +292,36 @@ impl Router {
             .flatten()
     }
 
+    /// The route from `from` to each of `targets` in turn, one leg for each: a leg begins on the road where the last
+    /// one ended, going on the way it came. Where that leads nowhere, it begins on the nearest road that leads out.
+    /// `None` when any of them cannot be reached.
+    pub fn route_through(
+        &self,
+        from: Snap,
+        targets: &[[f32; 2]],
+        reach_m: f32,
+        slack_m: f32,
+    ) -> Option<Vec<Route>> {
+        let mut legs = Vec::with_capacity(targets.len());
+        let mut from = from;
+        for (i, target) in targets.iter().enumerate() {
+            let near = |from| {
+                self.ways_near(from, std::slice::from_ref(target), reach_m, slack_m)
+                    .pop()
+                    .flatten()
+            };
+            let (leg, end) = near(from).or_else(|| {
+                (i > 0)
+                    .then(|| self.snap_leading_out(from.point, LEAVE_REACH_M))
+                    .flatten()
+                    .and_then(near)
+            })?;
+            legs.push(leg);
+            from = end;
+        }
+        Some(legs)
+    }
+
     /// [`route_near`](Self::route_near) for each of `targets`, finding out only once what can be driven to.
     pub fn routes_near(
         &self,
@@ -289,6 +330,20 @@ impl Router {
         reach_m: f32,
         slack_m: f32,
     ) -> Vec<Option<Route>> {
+        self.ways_near(from, targets, reach_m, slack_m)
+            .into_iter()
+            .map(|way| way.map(|(route, _)| route))
+            .collect()
+    }
+
+    /// [`routes_near`](Self::routes_near), and where on the road each of them ends.
+    fn ways_near(
+        &self,
+        from: Snap,
+        targets: &[[f32; 2]],
+        reach_m: f32,
+        slack_m: f32,
+    ) -> Vec<Option<(Route, Snap)>> {
         let starts = self.starts(from);
         let reached = self.reachable(starts.iter().map(|s| self.graph.edge(s.edge).to));
         targets
@@ -307,7 +362,7 @@ impl Router {
                 let to: Vec<Snap> = open
                     .take_while(|snap| snap.distance_m <= nearest + slack_m)
                     .collect();
-                self.route(from, &to)
+                self.way(from, &to)
             })
             .collect()
     }
@@ -356,6 +411,11 @@ impl Router {
     /// The cheapest route from `from` to any of `to`. `None` when there is no
     /// way (the graph has no connection, or `to` is empty).
     pub fn route(&self, from: Snap, to: &[Snap]) -> Option<Route> {
+        self.way(from, to).map(|(route, _)| route)
+    }
+
+    /// [`route`](Self::route), and which of `to` it ends at.
+    fn way(&self, from: Snap, to: &[Snap]) -> Option<(Route, Snap)> {
         if to.is_empty() {
             return None;
         }
@@ -459,7 +519,7 @@ impl Router {
             points.push(to[i].point);
             let lights = self.lights_between(from.edge, from.offset_m, to[i].offset_m);
             let lights: Vec<_> = lights.map(|m| (0, m)).collect();
-            return Some(finish(points, c, &[], &lights));
+            return Some((finish(points, c, &[], &lights), to[i]));
         }
         let (total, vertex, i) = best?;
 
@@ -531,7 +591,7 @@ impl Router {
         }
         let mut route = finish(points, total, &marks, &lights);
         route.forks = forks;
-        Some(route)
+        Some((route, last))
     }
 
     /// The traffic lights of an edge from `after` to `before` meters along it, in meters from `after`.
@@ -641,6 +701,8 @@ impl Router {
 
 /// A truck no farther into a junction than this has not chosen its way through.
 const MOUTH_M: f32 = 5.0;
+/// A leg that cannot begin where the last one ended begins on a road this near.
+const LEAVE_REACH_M: f32 = 150.0;
 /// Ferry and train lines this close to one another are at one pier.
 const SAME_PIER_M: f32 = 10.0;
 /// A turn onto or off a ring is at most this long.

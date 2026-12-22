@@ -94,6 +94,7 @@ object ErrorCode {
     const val TOO_MANY_CONNECTIONS = "too_many_connections"
     const val TOO_MANY_DOWNLOADS = "too_many_downloads"
     const val NOT_FOUND = "not_found"
+    const val TOO_MANY_VIAS = "too_many_vias"
     const val INTERNAL = "internal_error"
 }
 
@@ -229,6 +230,11 @@ data class RouteProgress(
     val crossingDistanceM: Float? = null,
     /** How long they take, on the game's clock. */
     val crossingTimeS: Float? = null,
+    /** Along the route to the first of its [RouteUpdate.vias]; null when there is none ahead. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val viaDistanceM: Float? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val viaTimeS: Float? = null,
 )
 
 @Serializable(with = DestinationSourceSerializer::class)
@@ -349,9 +355,49 @@ data class RouteUpdate(
      */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val lights: List<Int> = emptyList(),
+    /**
+     * The stops still to make before the destination, in order. Null with no destination, and from an older PC, which
+     * cannot lead by way of a stop.
+     */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val vias: List<RouteVia>? = null,
 ) {
     val isReady get() = status == RouteStatus.READY && line.size >= 4 && line.size % 2 == 0
 }
+
+/** How many stops the PC keeps before a destination. */
+const val MAX_VIAS = 3
+
+/** A stop on the way to the destination (world meters: x east, z south). */
+@Serializable
+data class RouteVia(
+    /** What to remove it by. */
+    val id: Long,
+    val x: Double,
+    val z: Double,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val label: String? = null,
+    /** What the driver does there, as the PC names it: a kind from a newer PC is no reason to lose the route. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val kind: String? = null,
+    /** The index of the point of [RouteUpdate.line] where the route reaches it; null while there is no line. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val point: Int? = null,
+) {
+    /** [kind], when this app knows it. */
+    val stopKind: StopKind? get() = StopKind.entries.firstOrNull { it.name.lowercase() == kind }
+}
+
+/** The body of `POST /api/v1/navigation/via`: a stop to make before the destination, after those already there. */
+@Serializable
+data class AddVia(
+    val x: Double,
+    val z: Double,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val label: String? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val kind: StopKind? = null,
+)
 
 /** The body of `PUT /api/v1/navigation/destination`. */
 @Serializable

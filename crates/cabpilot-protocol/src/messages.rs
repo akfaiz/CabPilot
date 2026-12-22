@@ -80,6 +80,7 @@ pub mod error_code {
     pub const RANGE_NOT_SATISFIABLE: &str = "range_not_satisfiable";
     pub const TOO_MANY_DOWNLOADS: &str = "too_many_downloads";
     pub const MAP_CHANGED: &str = "map_changed";
+    pub const TOO_MANY_VIAS: &str = "too_many_vias";
     pub const INTERNAL: &str = "internal_error";
 }
 
@@ -267,6 +268,13 @@ pub struct RouteProgress {
     /// How long they take, on the game's clock; as `crossing_distance_m`.
     #[serde(default)]
     pub crossing_time_s: Option<f32>,
+    /// Along the route to the first of its `vias`, in game meters; left out
+    /// when there is none ahead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub via_distance_m: Option<f32>,
+    /// An estimate from the route's speeds; as `via_distance_m`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub via_time_s: Option<f32>,
     /// The vehicle is at the destination.
     pub arrived: bool,
 }
@@ -370,6 +378,32 @@ pub struct RouteUpdate {
     /// `line`, in order. Only that there is one: the game does not say what it shows.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lights: Vec<u32>,
+    /// The stops still to make before the destination, in order. Absent when
+    /// there is no destination, or from a PC that cannot lead by way of a stop.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vias: Option<Vec<RouteVia>>,
+}
+
+/// How many stops a route may make before its destination.
+pub const MAX_VIAS: usize = 3;
+
+/// A stop on the way to the destination, in world meters (x east, z south).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RouteVia {
+    /// What to remove it by; never used again for another stop.
+    pub id: u32,
+    pub x: f64,
+    pub z: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    /// What the driver does there, when the device said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<StopKind>,
+    /// The index of the point of `line` where the route reaches it; absent
+    /// while there is no line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub point: Option<u32>,
 }
 
 /// The side of a split to take.
@@ -401,6 +435,7 @@ impl RouteUpdate {
             stretches: None,
             forks: Vec::new(),
             lights: Vec::new(),
+            vias: None,
         }
     }
 }
@@ -414,6 +449,21 @@ pub struct SetDestination {
     /// What to call the place, for one picked from a search.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
+}
+
+/// `POST /api/v1/navigation/via`: a stop to make before the destination, after
+/// the stops already there.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AddVia {
+    pub x: f64,
+    pub z: f64,
+    /// What to call the place.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    /// What the driver does there, for one picked from the nearest stops.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<StopKind>,
 }
 
 /// `POST /api/v1/navigation/search`: the cities and companies called `query`.
@@ -717,6 +767,7 @@ mod tests {
                 time_s: Some(1.0),
                 forks: Vec::new(),
                 lights: Vec::new(),
+                vias: None,
                 stretches: Some(vec![
                     RouteStretch {
                         kind: StretchKind::Junction,
@@ -769,12 +820,15 @@ mod tests {
             off_route_m: 1.5,
             crossing_distance_m: Some(0.0),
             crossing_time_s: Some(0.0),
+            via_distance_m: Some(400.0),
+            via_time_s: Some(30.0),
             arrived: false,
         });
         let json = serde_json::to_value(&with).unwrap();
         assert_eq!(json["job"]["destinationCity"], "lyon");
         assert!(json["job"].get("sourceCity").is_none());
         assert_eq!(json["route"]["remainingDistanceM"], 1200.0);
+        assert_eq!(json["route"]["viaDistanceM"], 400.0);
         assert_eq!(
             serde_json::from_value::<TelemetrySnapshot>(json).unwrap(),
             with
@@ -786,6 +840,16 @@ mod tests {
         assert!(serde_json::from_str::<SetDestination>(r#"{"x":1.5,"z":-2}"#).is_ok());
         assert!(serde_json::from_str::<SetDestination>(r#"{"x":1,"z":2,"y":3}"#).is_err());
         assert!(serde_json::from_str::<SetDestination>(r#"{"x":1}"#).is_err());
+    }
+
+    #[test]
+    fn a_stop_on_the_way_may_have_a_name_and_a_kind() {
+        let bare: AddVia = serde_json::from_str(r#"{"x":1.5,"z":-2}"#).unwrap();
+        assert_eq!((bare.label, bare.kind), (None, None));
+        let full: AddVia =
+            serde_json::from_str(r#"{"x":1,"z":2,"label":"Gas station","kind":"fuel"}"#).unwrap();
+        assert_eq!(full.kind, Some(StopKind::Fuel));
+        assert!(serde_json::from_str::<AddVia>(r#"{"x":1,"z":2,"id":3}"#).is_err());
     }
 
     #[test]

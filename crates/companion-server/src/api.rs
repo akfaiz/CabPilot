@@ -13,7 +13,7 @@ use std::time::Duration;
 use axum::Json;
 use axum::Router;
 use axum::body::Body;
-use axum::extract::rejection::JsonRejection;
+use axum::extract::rejection::{JsonRejection, PathRejection};
 use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade, close_code};
 use axum::extract::{DefaultBodyLimit, FromRequestParts, Path, State};
 use axum::http::header::{
@@ -24,10 +24,10 @@ use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::middleware;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post, put};
+use axum::routing::{delete, get, post, put};
 use cabpilot_protocol::messages::{
-    ApiError, Credential, GameStatusReport, NearbyStops, PairRequest, PlaceList, PlaceSearch,
-    RouteUpdate, ServerInfo, SetDestination, SetNearestStop, StopList, StreamMessage,
+    AddVia, ApiError, Credential, GameStatusReport, NearbyStops, PairRequest, PlaceList,
+    PlaceSearch, RouteUpdate, ServerInfo, SetDestination, SetNearestStop, StopList, StreamMessage,
     TelemetrySnapshot, WhereIs, Whereabouts, error_code,
 };
 use cabpilot_protocol::{API_MAJOR, SCHEMA_VERSION};
@@ -37,7 +37,7 @@ use tokio::time::{Instant, MissedTickBehavior, interval, timeout};
 
 use crate::devices::{DeviceError, DeviceRegistry};
 use crate::maps::{self, MapCatalog, MapEntry, MapSummary, RangeOutcome};
-use crate::navigation::Navigator;
+use crate::navigation::{Navigator, ViaOutcome};
 use crate::pairing::{ApprovalRequest, Approver, PairingManager, RedeemError};
 use crate::telemetry::{TelemetryHub, status_report};
 
@@ -93,6 +93,8 @@ pub fn router(state: AppState) -> Router {
             "/api/v1/navigation/destination/nearest",
             put(set_nearest_stop),
         )
+        .route("/api/v1/navigation/via", post(add_via))
+        .route("/api/v1/navigation/via/{id}", delete(remove_via))
         .route("/api/v1/navigation/stops", post(nearby_stops))
         .route("/api/v1/navigation/search", post(search_places))
         .route("/api/v1/navigation/locate", post(locate_point))
@@ -585,7 +587,42 @@ async fn locate_point(
     }
 }
 
-/// `DELETE /api/v1/navigation/destination`: forget the chosen point.
+/// `POST /api/v1/navigation/via`: stop here before the destination.
+async fn add_via(
+    State(state): State<AppState>,
+    _auth: Authed,
+    body: Result<Json<AddVia>, JsonRejection>,
+) -> Result<StatusCode, Failure> {
+    let Json(via) =
+        body.map_err(|_| Failure::bad_request("expected {\"x\", \"z\"} in world meters"))?;
+    match state
+        .navigator
+        .add_via(via.x, via.z, via.label.as_deref(), via.kind)
+    {
+        ViaOutcome::Added => Ok(StatusCode::NO_CONTENT),
+        ViaOutcome::NotAPosition => Err(Failure::bad_request("the point is not a position")),
+        ViaOutcome::Full => Err(Failure::new(
+            StatusCode::CONFLICT,
+            error_code::TOO_MANY_VIAS,
+            "the route has as many stops as it can",
+        )),
+    }
+}
+
+/// `DELETE /api/v1/navigation/via/{id}`: leave out a stop. One that is gone,
+/// as after it was reached, is no error.
+async fn remove_via(
+    State(state): State<AppState>,
+    _auth: Authed,
+    id: Result<Path<u32>, PathRejection>,
+) -> Result<StatusCode, Failure> {
+    let Path(id) = id.map_err(|_| Failure::bad_request("the id is not a number"))?;
+    state.navigator.remove_via(id);
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `DELETE /api/v1/navigation/destination`: forget the chosen point and the
+/// stops on the way.
 async fn clear_destination(State(state): State<AppState>, _auth: Authed) -> StatusCode {
     state.navigator.clear_destination();
     StatusCode::NO_CONTENT

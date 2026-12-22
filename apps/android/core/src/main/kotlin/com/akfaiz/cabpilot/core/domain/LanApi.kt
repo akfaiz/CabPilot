@@ -25,6 +25,12 @@ interface LanApi {
 
     suspend fun clearDestination(token: String)
 
+    /** Stop at a place before the destination, after the stops already there. */
+    suspend fun addVia(token: String, via: AddVia)
+
+    /** Leave out the stop [id]; no error when it is already gone. */
+    suspend fun removeVia(token: String, id: Long)
+
     /** Lead to the stop of [kind] that is quickest to reach. */
     suspend fun setNearestStop(token: String, kind: StopKind)
 

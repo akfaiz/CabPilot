@@ -35,8 +35,14 @@ class ActiveLink internal constructor(private val api: LanApi, private val token
     /** The cities and companies of the running map called [query], best first. */
     suspend fun searchPlaces(query: String) = api.searchPlaces(token, query)
 
-    /** Forget the chosen point; the job's destination leads again. */
+    /** Forget the chosen point and the stops on the way; the job's destination leads again. */
     suspend fun clearDestination() = api.clearDestination(token)
+
+    /** Stop at a place before the destination, after the stops already there. */
+    suspend fun addVia(via: AddVia) = api.addVia(token, via)
+
+    /** Leave out the stop [id]. */
+    suspend fun removeVia(id: Long) = api.removeVia(token, id)
 
     /** Lead to the stop of [kind] that is quickest to reach. */
     suspend fun setNearestStop(kind: StopKind) = api.setNearestStop(token, kind)

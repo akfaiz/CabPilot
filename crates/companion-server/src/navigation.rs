@@ -1,5 +1,5 @@
 //! The CabPilot route: from the truck to the destination of the
-//! player's job, or to a point a device chose, over the road graph of the map
+//! player's job, or to a point a device chose, by way of any stops, over the road graph of the map
 //! the game runs.
 //!
 //! The game's SDK does not say where the in-game GPS leads or draw its line, so
@@ -23,8 +23,8 @@ use std::time::{Duration, Instant};
 
 use cabpilot_protocol::messages::{
     Destination, DestinationSource, ForkSide, FoundPlace, FoundStop, GameStatus, JobPlaces,
-    RouteFork, RouteProgress, RouteStatus, RouteStretch, RouteUpdate, StopKind, StretchKind,
-    TelemetrySnapshot, Whereabouts,
+    MAX_VIAS, RouteFork, RouteProgress, RouteStatus, RouteStretch, RouteUpdate, RouteVia, StopKind,
+    StretchKind, TelemetrySnapshot, Whereabouts,
 };
 use map_route::{
     EdgeKind, Guide, Route, RouteGraph, Router, Side, Snap, SnapOptions, simplify_keeping,
@@ -270,24 +270,51 @@ const SAME_ROAD_M: f32 = 5.0;
 /// at most this many points.
 const LINE_TOLERANCE_M: f32 = 2.0;
 const LINE_MAX_POINTS: usize = 6000;
+/// Two points of a line this close are one: the end of a leg and the start of the next.
+const SAME_POINT_M: f32 = 0.02;
 
-/// The destination a route is for.
+/// A stop to make on the way.
+#[derive(Clone, Debug, PartialEq)]
+struct Via {
+    id: u32,
+    point: [f32; 2],
+    label: Option<String>,
+    kind: Option<StopKind>,
+}
+
+/// The destination a route is for, and the stops to make on the way, in order.
 #[derive(Clone, Debug, PartialEq)]
 struct Want {
+    vias: Vec<Via>,
     source: DestinationSource,
     point: [f32; 2],
     label: Option<String>,
+}
+
+/// Whether a stop on the way was taken.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ViaOutcome {
+    Added,
+    /// The point is not a position.
+    NotAPosition,
+    /// There are [`MAX_VIAS`] already.
+    Full,
 }
 
 struct Pending {
     for_want: Want,
     /// Where the truck was when the search began.
     from: [f32; 2],
-    result: Receiver<Option<Route>>,
+    /// One leg to each stop, and one to the destination.
+    result: Receiver<Option<Vec<Route>>>,
 }
 
 struct Active {
+    /// Along the leg being driven: to the first stop, or to the destination.
     guide: Guide,
+    /// The legs after it. They are not followed yet: a leg may come back along
+    /// the road of the last one, and the truck would seem to be on it already.
+    later: Vec<Route>,
     revision: u64,
     wrong_way_since: Option<Instant>,
     /// How far off the line the truck may be. More than [`OFF_ROUTE_M`] while
@@ -298,6 +325,10 @@ struct Active {
 struct State {
     /// A point a device chose; wins over the job.
     user: Option<([f64; 2], Option<String>)>,
+    /// The stops to make before the destination; with none, the last of them is it.
+    vias: Vec<Via>,
+    /// The id the last stop got.
+    last_via: u32,
     /// What the game calls the places of the job.
     names: JobNames,
     revision: u64,
@@ -359,6 +390,8 @@ impl Navigator {
             source,
             state: Mutex::new(State {
                 user: None,
+                vias: Vec::new(),
+                last_via: 0,
                 names: JobNames::default(),
                 revision: 0,
                 current: Arc::new(RouteUpdate::idle(0)),
@@ -390,24 +423,53 @@ impl Navigator {
     }
 
     /// Lead to a point a device chose, instead of the job, called `label` if
-    /// it has a name. Takes effect at the next snapshot.
+    /// it has a name. It is led to at once: the stops on the way go. Takes
+    /// effect at the next snapshot.
     pub fn set_destination(&self, x: f64, z: f64, label: Option<&str>) -> bool {
-        if !(x.is_finite() && z.is_finite() && x.abs() < 1e7 && z.abs() < 1e7) {
+        if !is_position(x, z) {
             return false;
         }
-        // Every device shows the label: keep it short and printable.
-        let label = label
-            .map(|l| {
-                l.chars()
-                    .filter(|c| !c.is_control())
-                    .take(LABEL_CHARS)
-                    .collect::<String>()
-                    .trim()
-                    .to_owned()
-            })
-            .filter(|l| !l.is_empty());
-        self.state().user = Some(([x, z], label));
+        let mut state = self.state();
+        state.user = Some(([x, z], clean_label(label)));
+        state.vias.clear();
         true
+    }
+
+    /// Stop at a point before the destination, after the stops already there.
+    /// Takes effect at the next snapshot.
+    pub fn add_via(
+        &self,
+        x: f64,
+        z: f64,
+        label: Option<&str>,
+        kind: Option<StopKind>,
+    ) -> ViaOutcome {
+        if !is_position(x, z) {
+            return ViaOutcome::NotAPosition;
+        }
+        let point = [x as f32, z as f32];
+        let mut state = self.state();
+        // A request sent twice is one stop.
+        if state.vias.last().is_some_and(|last| last.point == point) {
+            return ViaOutcome::Added;
+        }
+        if state.vias.len() >= MAX_VIAS {
+            return ViaOutcome::Full;
+        }
+        state.last_via += 1;
+        let id = state.last_via;
+        state.vias.push(Via {
+            id,
+            point,
+            label: clean_label(label),
+            kind,
+        });
+        ViaOutcome::Added
+    }
+
+    /// Leave out the stop `id`; nothing happens when it is already gone.
+    pub fn remove_via(&self, id: u32) {
+        self.state().vias.retain(|via| via.id != id);
     }
 
     /// The cities and company depots called `query`, the best first. `None`
@@ -507,9 +569,12 @@ impl Navigator {
         self.state().names = names;
     }
 
-    /// Forget the chosen point; the route goes back to the job's destination, if any.
+    /// Forget the chosen point and the stops on the way; the route goes back to
+    /// the job's destination, if any.
     pub fn clear_destination(&self) {
-        self.state().user = None;
+        let mut state = self.state();
+        state.user = None;
+        state.vias.clear();
     }
 
     fn publish(&self, state: &mut State, mut update: RouteUpdate) {
@@ -581,7 +646,7 @@ impl Navigator {
                 self.publish(state, RouteUpdate::idle(0));
             }
         }
-        let Some(want) = want else {
+        let Some(mut want) = want else {
             return;
         };
         let Some(truck) = truck else {
@@ -591,14 +656,11 @@ impl Navigator {
 
         let Some(router) = state.router.clone() else {
             // A destination and no route data (or still loading it).
-            if state.current.status != RouteStatus::NoRouteData
-                || state.current.destination.as_ref().map(|d| d.source) != Some(want.source)
+            let update = Self::update(RouteStatus::NoRouteData, &want);
+            if state.current.status != update.status
+                || state.current.destination != update.destination
+                || state.current.vias != update.vias
             {
-                let update = RouteUpdate {
-                    status: RouteStatus::NoRouteData,
-                    destination: Some(Self::destination(&want)),
-                    ..RouteUpdate::idle(0)
-                };
                 self.publish(state, update);
             }
             return;
@@ -611,50 +673,28 @@ impl Navigator {
                     let from = pending.from;
                     state.pending = None;
                     match found {
-                        Some(route) => {
-                            let gap_m = route
-                                .points
-                                .first()
-                                .map_or(0.0, |p| (p[0] - from[0]).hypot(p[1] - from[1]));
-                            let guide = Guide::new(&route);
-                            let (line, stretches, forks, lights) = Self::sent_line(&route);
-                            let update = RouteUpdate {
-                                status: RouteStatus::Ready,
-                                destination: Some(Self::destination(&want)),
-                                line: line.iter().flatten().copied().collect(),
-                                length_m: Some(route.length_m),
-                                time_s: Some(route.time_s),
-                                stretches: Some(stretches),
-                                forks,
-                                lights,
-                                ..RouteUpdate::idle(0)
-                            };
-                            self.publish(state, update);
-                            state.active = Some(Active {
-                                guide,
-                                revision: state.revision,
-                                wrong_way_since: None,
-                                allowed_off_m: if gap_m > OFF_ROUTE_M {
-                                    gap_m + OFF_ROUTE_M
-                                } else {
-                                    OFF_ROUTE_M
-                                },
-                            });
-                            state.lost_since = None;
-                        }
+                        Some(legs) => self.lead(state, &want, legs, from),
                         None => {
-                            let update = RouteUpdate {
-                                status: RouteStatus::NoRoute,
-                                destination: Some(Self::destination(&want)),
-                                ..RouteUpdate::idle(0)
-                            };
-                            self.publish(state, update);
+                            self.publish(state, Self::update(RouteStatus::NoRoute, &want));
                         }
                     }
                 }
                 Ok(_) | Err(TryRecvError::Disconnected) => state.pending = None,
                 Err(TryRecvError::Empty) => {}
             }
+        }
+
+        // A stop is made once reached: the legs after it are the route now. Where
+        // the truck left the road for it, a new one is looked for as ever.
+        if !want.vias.is_empty()
+            && let Some(active) = &mut state.active
+            && active.guide.locate(here).arrived
+        {
+            let later = std::mem::take(&mut active.later);
+            let made = want.vias.remove(0);
+            state.vias.retain(|via| via.id != made.id);
+            state.want = Some(want.clone());
+            self.lead(state, &want, later, here);
         }
 
         // Follow the route.
@@ -691,19 +731,31 @@ impl Navigator {
                 state.active = None;
                 state.lost_since = None;
             }
-            if state.active.is_some() {
+            if let Some(active) = &state.active {
+                let last = active.later.is_empty();
+                let crossing = fix.crossing.and_then(|first| {
+                    active
+                        .later
+                        .iter()
+                        .try_fold(first, |sum, leg| leg.crossing().map(|c| sum.and(c)))
+                });
                 snapshot.route = Some(RouteProgress {
                     revision,
-                    remaining_distance_m: fix.remaining_m,
-                    remaining_time_s: fix.remaining_s,
+                    remaining_distance_m: fix.remaining_m
+                        + active.later.iter().map(|leg| leg.length_m).sum::<f32>(),
+                    remaining_time_s: fix.remaining_s
+                        + active.later.iter().map(|leg| leg.time_s).sum::<f32>(),
                     off_route_m: fix.off_route_m,
-                    crossing_distance_m: fix.crossing.map(|c| c.distance_m),
-                    crossing_time_s: fix.crossing.map(|c| c.time_s),
-                    arrived: fix.arrived,
+                    crossing_distance_m: crossing.map(|c| c.distance_m),
+                    crossing_time_s: crossing.map(|c| c.time_s),
+                    via_distance_m: (!last).then_some(fix.remaining_m),
+                    via_time_s: (!last).then_some(fix.remaining_s),
+                    arrived: fix.arrived && last,
                 });
-                if fix.arrived && want.source == DestinationSource::User {
+                if fix.arrived && last && want.source == DestinationSource::User {
                     // A point a device chose is done once reached.
                     state.user = None;
+                    state.vias.clear();
                 }
                 return;
             }
@@ -719,7 +771,12 @@ impl Navigator {
             let speed = snapshot.vehicle.speed_mps.unwrap_or(0.0);
             let course = course_of(truck.heading_rad, speed);
             let (tx, rx) = mpsc::channel();
-            let target = want.point;
+            let targets: Vec<[f32; 2]> = want
+                .vias
+                .iter()
+                .map(|via| via.point)
+                .chain([want.point])
+                .collect();
             state.pending = Some(Pending {
                 for_want: want,
                 from: here,
@@ -728,7 +785,7 @@ impl Navigator {
             let spawned = std::thread::Builder::new()
                 .name("cabpilot-route".into())
                 .spawn(move || {
-                    let _ = tx.send(search(&router, here, course, target));
+                    let _ = tx.send(search(&router, here, course, &targets));
                 });
             if spawned.is_err() {
                 state.pending = None;
@@ -736,15 +793,39 @@ impl Navigator {
         }
     }
 
-    /// The destination wanted now: a chosen point, else the job's.
+    /// The destination wanted now: a chosen point, else the job's, else the
+    /// last of the stops; and the stops before it.
     fn want(state: &State, job: Option<&JobPlaces>) -> Option<Want> {
+        let mut vias = state.vias.clone();
         if let Some(([x, z], label)) = &state.user {
             return Some(Want {
+                vias,
                 source: DestinationSource::User,
                 point: [*x as f32, *z as f32],
                 label: label.clone(),
             });
         }
+        if let Some((point, label)) = Self::job_destination(state, job) {
+            return Some(Want {
+                vias,
+                source: DestinationSource::Job,
+                point,
+                label,
+            });
+        }
+        let last = vias.pop()?;
+        Some(Want {
+            vias,
+            source: DestinationSource::User,
+            point: last.point,
+            label: last.label,
+        })
+    }
+
+    fn job_destination(
+        state: &State,
+        job: Option<&JobPlaces>,
+    ) -> Option<([f32; 2], Option<String>)> {
         let places = job.filter(|j| j.has_destination())?;
         let token = |name: &Option<String>| name.as_deref().map_or(0, job::token);
         let (city, company) = (
@@ -752,15 +833,88 @@ impl Navigator {
             token(&places.destination_company),
         );
         let point = state.router.as_ref()?.graph().find_place(city, company)?;
-        Some(Want {
-            source: DestinationSource::Job,
-            point,
-            label: label_of(
-                &state.names,
-                places.destination_city.as_deref(),
-                places.destination_company.as_deref(),
-            ),
-        })
+        let label = label_of(
+            &state.names,
+            places.destination_city.as_deref(),
+            places.destination_company.as_deref(),
+        );
+        Some((point, label))
+    }
+
+    /// What to tell of `want` before anything is known of the way there.
+    fn update(status: RouteStatus, want: &Want) -> RouteUpdate {
+        let vias = want.vias.iter().map(|via| RouteVia {
+            id: via.id,
+            x: f64::from(via.point[0]),
+            z: f64::from(via.point[1]),
+            label: via.label.clone(),
+            kind: via.kind,
+            point: None,
+        });
+        RouteUpdate {
+            status,
+            destination: Some(Self::destination(want)),
+            vias: Some(vias.collect()),
+            ..RouteUpdate::idle(0)
+        }
+    }
+
+    /// Tell the devices of the route and follow it: `legs` to each stop and to
+    /// the destination, for a truck at `here`.
+    fn lead(&self, state: &mut State, want: &Want, mut legs: Vec<Route>, here: [f32; 2]) {
+        if legs.is_empty() {
+            state.active = None;
+            return;
+        }
+        let mut update = Self::update(RouteStatus::Ready, want);
+        let (mut line, mut stretches): (Vec<[f32; 2]>, _) = (Vec::new(), Vec::new());
+        for (i, leg) in legs.iter().enumerate() {
+            let sent = Self::sent_line(leg, LINE_MAX_POINTS / legs.len());
+            // A leg begins at the point the last one ended on: it is sent once.
+            let shared = match (line.last(), sent.0.first()) {
+                (Some(a), Some(b)) => (a[0] - b[0]).hypot(a[1] - b[1]) < SAME_POINT_M,
+                _ => false,
+            };
+            let before = line.len() - usize::from(shared);
+            line.extend(sent.0.into_iter().skip(usize::from(shared)));
+            let at = |point: u32| point + before as u32;
+            stretches.extend(sent.1.into_iter().map(|s| RouteStretch {
+                first_point: at(s.first_point),
+                last_point: at(s.last_point),
+                ..s
+            }));
+            update.forks.extend(sent.2.into_iter().map(|f| RouteFork {
+                point: at(f.point),
+                ..f
+            }));
+            update.lights.extend(sent.3.into_iter().map(at));
+            if let Some(via) = update.vias.as_mut().and_then(|vias| vias.get_mut(i)) {
+                via.point = Some(line.len().saturating_sub(1) as u32);
+            }
+        }
+        update.line = line.iter().flatten().copied().collect();
+        update.length_m = Some(legs.iter().map(|leg| leg.length_m).sum());
+        update.time_s = Some(legs.iter().map(|leg| leg.time_s).sum());
+        update.stretches = Some(stretches);
+        self.publish(state, update);
+
+        let first = legs.remove(0);
+        let gap_m = first
+            .points
+            .first()
+            .map_or(0.0, |p| (p[0] - here[0]).hypot(p[1] - here[1]));
+        state.active = Some(Active {
+            guide: Guide::new(&first),
+            later: legs,
+            revision: state.revision,
+            wrong_way_since: None,
+            allowed_off_m: if gap_m > OFF_ROUTE_M {
+                gap_m + OFF_ROUTE_M
+            } else {
+                OFF_ROUTE_M
+            },
+        });
+        state.lost_since = None;
     }
 
     fn destination(want: &Want) -> Destination {
@@ -773,11 +927,14 @@ impl Navigator {
     }
 
     /// The line to send: the route's points thinned to within
-    /// [`LINE_TOLERANCE_M`] (further when it is still too long), with the ends
+    /// [`LINE_TOLERANCE_M`] (further while it has more than `max_points`), with the ends
     /// of every junction, roundabout, line and turn round kept and every split
     /// and traffic light, and those by the indices of their points in the
     /// thinned line.
-    fn sent_line(route: &Route) -> (Vec<[f32; 2]>, Vec<RouteStretch>, Vec<RouteFork>, Vec<u32>) {
+    fn sent_line(
+        route: &Route,
+        max_points: usize,
+    ) -> (Vec<[f32; 2]>, Vec<RouteStretch>, Vec<RouteFork>, Vec<u32>) {
         // Meters along the route at each point; a stretch end is the point nearest to it.
         let mut along = Vec::with_capacity(route.points.len());
         let mut at = 0.0_f32;
@@ -806,7 +963,7 @@ impl Navigator {
             .collect();
         let mut tolerance = LINE_TOLERANCE_M;
         let (mut line, mut mapped) = simplify_keeping(&route.points, tolerance, &keep);
-        while line.len() > LINE_MAX_POINTS && tolerance < 500.0 {
+        while line.len() > max_points && tolerance < 500.0 {
             tolerance *= 2.0;
             (line, mapped) = simplify_keeping(&route.points, tolerance, &keep);
         }
@@ -1020,15 +1177,31 @@ fn distinct_places(stops: &[[f32; 2]], count: usize) -> Vec<[f32; 2]> {
     places
 }
 
-/// Where the truck is on the map, and the cheapest way to the destination.
+fn is_position(x: f64, z: f64) -> bool {
+    x.is_finite() && z.is_finite() && x.abs() < 1e7 && z.abs() < 1e7
+}
+
+/// Every device shows the label: keep it short and printable.
+fn clean_label(label: Option<&str>) -> Option<String> {
+    let label: String = label?
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(LABEL_CHARS)
+        .collect();
+    let label = label.trim();
+    (!label.is_empty()).then(|| label.to_owned())
+}
+
+/// Where the truck is on the map, and the cheapest way to each of the
+/// `targets` in turn: the stops and the destination.
 fn search(
     router: &Router,
     here: [f32; 2],
     course: Option<Course>,
-    target: [f32; 2],
-) -> Option<Route> {
+    targets: &[[f32; 2]],
+) -> Option<Vec<Route>> {
     let from = start_at(router, here, course)?;
-    router.route_near(from, target, DESTINATION_REACH_M, 3.0)
+    router.route_through(from, targets, DESTINATION_REACH_M, 3.0)
 }
 
 #[cfg(test)]

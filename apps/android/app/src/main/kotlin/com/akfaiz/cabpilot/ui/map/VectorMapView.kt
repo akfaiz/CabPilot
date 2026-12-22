@@ -70,6 +70,8 @@ private const val ROUTE_CASING_LAYER = "route-casing"
 private const val ROUTE_LAYER = "route-line"
 private const val DESTINATION_SOURCE = "destination"
 private const val DESTINATION_LAYER = "destination-pin"
+private const val STOPS_SOURCE = "stops"
+private const val STOPS_LAYER = "stops-pins"
 private const val PREVIEW_SOURCE = "preview"
 private const val PREVIEW_LAYER = "preview-pin"
 
@@ -229,6 +231,7 @@ fun VectorMapView(
     var truckSource by remember(mapView) { mutableStateOf<GeoJsonSource?>(null) }
     var routeSource by remember(mapView) { mutableStateOf<GeoJsonSource?>(null) }
     var destinationSource by remember(mapView) { mutableStateOf<GeoJsonSource?>(null) }
+    var stopsSource by remember(mapView) { mutableStateOf<GeoJsonSource?>(null) }
     var previewSource by remember(mapView) { mutableStateOf<GeoJsonSource?>(null) }
     var placedCamera by remember(mapView) { mutableStateOf(false) }
     var followed by remember(mapView) { mutableStateOf(false) }
@@ -309,6 +312,7 @@ fun VectorMapView(
             truckSource = null
             routeSource = null
             destinationSource = null
+            stopsSource = null
             previewSource = null
             ready.setStyle(Style.Builder().fromJson(json)) { style ->
                 style.addImage(TRUCK_IMAGE, truckArrow(truckColor, density))
@@ -317,9 +321,11 @@ fun VectorMapView(
                 // destination goes over those, under the truck.
                 val line = GeoJsonSource(ROUTE_SOURCE, FeatureCollection.fromFeatures(emptyList()))
                 val pin = GeoJsonSource(DESTINATION_SOURCE, FeatureCollection.fromFeatures(emptyList()))
+                val stops = GeoJsonSource(STOPS_SOURCE, FeatureCollection.fromFeatures(emptyList()))
                 val preview = GeoJsonSource(PREVIEW_SOURCE, FeatureCollection.fromFeatures(emptyList()))
                 style.addSource(line)
                 style.addSource(pin)
+                style.addSource(stops)
                 style.addSource(preview)
                 style.addLayerBelow(
                     LineLayer(ROUTE_CASING_LAYER, ROUTE_SOURCE).withProperties(
@@ -347,6 +353,15 @@ fun VectorMapView(
                         PropertyFactory.circleStrokeWidth(byZoom(2f, 4f)),
                     ),
                 )
+                // The stops on the way: rings in the color of the destination, which is filled.
+                style.addLayer(
+                    CircleLayer(STOPS_LAYER, STOPS_SOURCE).withProperties(
+                        PropertyFactory.circleRadius(byZoom(4f, 7f)),
+                        PropertyFactory.circleColor(routeEdge),
+                        PropertyFactory.circleStrokeColor(pinColor),
+                        PropertyFactory.circleStrokeWidth(byZoom(3f, 5f)),
+                    ),
+                )
                 // The place being looked at, over the destination and under the truck.
                 style.addLayer(
                     CircleLayer(PREVIEW_LAYER, PREVIEW_SOURCE).withProperties(
@@ -372,6 +387,7 @@ fun VectorMapView(
                 truckSource = source
                 routeSource = line
                 destinationSource = pin
+                stopsSource = stops
                 previewSource = preview
                 styleVersion++
             }
@@ -406,6 +422,11 @@ fun VectorMapView(
         val end = route.destination
         if (end == null) pin.setGeoJson(FeatureCollection.fromFeatures(emptyList()))
         else pin.setGeoJson(Point.fromLngLat(end.lon, end.lat))
+    }
+
+    LaunchedEffect(stopsSource, route) {
+        val places = route?.stops.orEmpty().mapNotNull { it.at }
+        stopsSource?.setGeoJson(FeatureCollection.fromFeatures(places.map { Feature.fromGeometry(Point.fromLngLat(it.lon, it.lat)) }))
     }
 
     // The place being looked at: its pin, and where the pin is on the screen for the popup over it.

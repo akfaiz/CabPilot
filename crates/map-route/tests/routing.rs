@@ -224,6 +224,50 @@ fn a_road_that_leads_nowhere_is_passed_over_for_one_that_leads_out() {
 }
 
 #[test]
+fn a_route_through_places_goes_on_from_each_the_way_it_came() {
+    let router = Router::new(square());
+    let east = SnapOptions {
+        radius_m: 10.0,
+        heading: Some([1.0, 0.0]),
+    };
+    let from = router.snap([20.0, 0.0], east).unwrap();
+    let targets = [[60.0, 0.0], [100.0, 50.0], [50.0, 100.0]];
+    let legs = router.route_through(from, &targets, 30.0, 1.0).unwrap();
+    let lengths: Vec<f32> = legs.iter().map(|leg| leg.length_m.round()).collect();
+    assert_eq!(lengths, [40.0, 90.0, 100.0]);
+    // Each begins where the last one ended.
+    for pair in legs.windows(2) {
+        assert_eq!(pair[0].points.last(), pair[1].points.first());
+    }
+    let far = [[60.0, 0.0], [5000.0, 0.0]];
+    assert!(router.route_through(from, &far, 30.0, 1.0).is_none());
+}
+
+#[test]
+fn a_place_at_the_end_of_a_one_way_road_is_left_by_the_nearest_road_that_leads_out() {
+    let mut b = GraphBuilder::new();
+    let point = |i: u16| [f32::from(i) * 10.0, 0.0];
+    let road: Vec<u32> = (0..=1100).map(|i| b.add_vertex(point(i))).collect();
+    for i in 0..1100_u16 {
+        let (u, v) = (road[usize::from(i)], road[usize::from(i) + 1]);
+        two_way(&mut b, u, v, point(i), point(i + 1));
+    }
+    let end = b.add_vertex([1000.0, 80.0]);
+    assert!(b.add_edge(road[100], end, vec![point(100), [1000.0, 80.0]], SPEED, 1.0));
+    let router = Router::new(b.finish("spur"));
+    let legs = router
+        .route_through(
+            at(&router, [900.0, 0.0]),
+            &[[1000.0, 82.0], [2000.0, 0.0]],
+            30.0,
+            1.0,
+        )
+        .expect("the way goes on");
+    assert_eq!(legs[0].points.last(), Some(&[1000.0, 80.0]));
+    assert_eq!(legs[1].points.first(), Some(&[1000.0, 0.0]));
+}
+
+#[test]
 fn a_penalty_steers_the_route_around_a_road_it_would_rather_avoid() {
     // Two ways from 0 to 3: a short one with a penalty and a longer one without.
     let mut b = GraphBuilder::new();

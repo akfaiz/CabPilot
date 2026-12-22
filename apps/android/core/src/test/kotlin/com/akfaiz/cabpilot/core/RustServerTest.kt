@@ -20,6 +20,8 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assume.assumeTrue
+import com.akfaiz.cabpilot.core.domain.StopKind
+import com.akfaiz.cabpilot.core.domain.AddVia
 import com.akfaiz.cabpilot.core.data.LanClient
 import com.akfaiz.cabpilot.core.data.MapFiles
 import com.akfaiz.cabpilot.core.data.fileMatchesDigest
@@ -202,6 +204,20 @@ class RustServerTest {
         assertTrue(after.revision >= before.revision)
         assertEquals(RouteStatus.IDLE, after.status)
         assertTrue(after.line.isEmpty())
+    }
+
+    @Test
+    fun stops_on_the_way_are_taken_up_to_three_and_removed() = blocking {
+        val client = LanClient(endpoint)
+        val token = client.pair(link.secret, "Stops tablet").token
+        for (x in 1..3) client.addVia(token, AddVia(x * 1000.0, 0.0, "Gas station", StopKind.FUEL))
+        val full = assertFailsWith<LanException.Api> { client.addVia(token, AddVia(5000.0, 0.0)) }
+        assertEquals(409, full.status)
+        assertEquals(ErrorCode.TOO_MANY_VIAS, full.code)
+        client.removeVia(token, 4_000_000) // one that is gone is fine
+        client.clearDestination(token)
+        client.addVia(token, AddVia(5000.0, 0.0))
+        client.clearDestination(token)
     }
 
     @Test

@@ -3,8 +3,12 @@ package com.akfaiz.cabpilot.ui.map
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -19,11 +23,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.akfaiz.cabpilot.R
+import com.akfaiz.cabpilot.core.domain.MAX_VIAS
 import com.akfaiz.cabpilot.core.domain.StopKind
 import com.akfaiz.cabpilot.core.presentation.PlacePreview
 import com.akfaiz.cabpilot.core.presentation.PreviewItem
 import com.akfaiz.cabpilot.core.presentation.PreviewSubject
 import com.akfaiz.cabpilot.ui.components.ActionButton
+import com.akfaiz.cabpilot.ui.components.ActionKind
 import com.akfaiz.cabpilot.ui.components.CloseGlyph
 import com.akfaiz.cabpilot.ui.components.DirectionsGlyph
 import com.akfaiz.cabpilot.ui.components.GlyphButton
@@ -37,6 +43,9 @@ import com.akfaiz.cabpilot.ui.components.durationWords
 import com.akfaiz.cabpilot.ui.theme.Cab
 import com.akfaiz.cabpilot.ui.theme.CabType
 
+/** Up to this text size a word of each button fits in half of the popup; beyond it they stand one over the other. */
+private const val SharedRowMaxFontScale = 1.3f
+
 /** How far the popup stands clear of its pin, and of the edges of the screen. */
 private val PinGap = 20.dp
 private val EdgeGap = 8.dp
@@ -49,7 +58,9 @@ private const val NearCityM = 5_000f
  * there are several places (the nearest stops), a way to step between them. It covers the whole map and places the
  * card itself, above the pin at [anchor] (pixels on the map) or below it where there is no room above, and shows
  * nothing while the pin is off the screen. It keeps out of the [clear] dp on the right, where buttons stand. [anchor] is read while placing, so a moving map moves the card without
- * recomposing it.
+ * recomposing it. [onAddStop] is there while the truck is led somewhere: it stops here on the way, unless there are as
+ * many stops as there can be ([stopsFull]). On the way to a job's destination it comes first ([stopFirst]): the job is
+ * still to be delivered, and leading here instead would leave it.
  */
 @Composable
 fun PlacePopup(
@@ -59,6 +70,9 @@ fun PlacePopup(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onNavigate: () -> Unit,
+    onAddStop: (() -> Unit)?,
+    stopsFull: Boolean,
+    stopFirst: Boolean,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     clear: Dp = 0.dp,
@@ -66,7 +80,7 @@ fun PlacePopup(
     val edge = with(LocalDensity.current) { EdgeGap.roundToPx() }
     val gap = with(LocalDensity.current) { PinGap.roundToPx() }
     Layout(
-        content = { PopupCard(preview, canNavigate, onPrevious, onNext, onNavigate, onClose) },
+        content = { PopupCard(preview, canNavigate, onPrevious, onNext, onNavigate, onAddStop, stopsFull, stopFirst, onClose) },
         modifier = modifier.fillMaxSize(),
     ) { measurables, constraints ->
         val right = constraints.maxWidth - clear.roundToPx() - edge
@@ -89,6 +103,9 @@ private fun PopupCard(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onNavigate: () -> Unit,
+    onAddStop: (() -> Unit)?,
+    stopsFull: Boolean,
+    stopFirst: Boolean,
     onClose: () -> Unit,
 ) {
     val item = preview.current
@@ -118,12 +135,39 @@ private fun PopupCard(
                 }
                 GlyphButton(closeWords, onClose, Modifier.padding(top = 6.dp, end = 6.dp), color = Cab.colors.inkQuiet) { CloseGlyph(it) }
             }
-            Row(Modifier.padding(start = 18.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                ActionButton(stringResource(R.string.place_preview_navigate), onNavigate, Modifier.weight(1f, fill = false), enabled = canNavigate) { DirectionsGlyph(it) }
-                if (preview.items.size > 1) {
-                    GlyphButton(previousWords, onPrevious, Modifier.padding(start = 6.dp), enabled = preview.hasPrevious) { PreviousGlyph(it) }
+            val stepper: @Composable (Modifier) -> Unit = { stepperModifier ->
+                Row(stepperModifier, verticalAlignment = Alignment.CenterVertically) {
+                    GlyphButton(previousWords, onPrevious, enabled = preview.hasPrevious) { PreviousGlyph(it) }
                     Text(stringResource(R.string.place_preview_position, preview.index + 1, preview.items.size), style = CabType.caption, maxLines = 1, softWrap = false)
                     GlyphButton(nextWords, onNext, enabled = preview.hasNext) { NextGlyph(it) }
+                }
+            }
+            val several = preview.items.size > 1
+            if (onAddStop == null) {
+                Row(Modifier.padding(start = 18.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    ActionButton(stringResource(R.string.place_preview_navigate), onNavigate, Modifier.weight(1f, fill = false), enabled = canNavigate) { DirectionsGlyph(it) }
+                    if (several) stepper(Modifier.padding(start = 6.dp))
+                }
+            } else {
+                // Two things to do with the place share the row, without pictures for their words; stepping has its own.
+                if (several) stepper(Modifier.align(Alignment.CenterHorizontally))
+                val actions: @Composable (Modifier) -> Unit = { each ->
+                    // One that cannot be pressed is not the one to offer first.
+                    val stopLeads = stopFirst && !stopsFull
+                    val navigate = @Composable {
+                        ActionButton(stringResource(R.string.place_preview_navigate), onNavigate, each, kind = if (stopLeads) ActionKind.QUIET else ActionKind.PRIMARY, enabled = canNavigate)
+                    }
+                    if (!stopLeads) navigate()
+                    val words = if (stopsFull) stringResource(R.string.nav_stops_full, MAX_VIAS) else stringResource(R.string.place_preview_add_stop)
+                    ActionButton(words, onAddStop, each, kind = if (stopLeads) ActionKind.PRIMARY else ActionKind.QUIET, enabled = canNavigate && !stopsFull)
+                    if (stopLeads) navigate()
+                }
+                if (LocalDensity.current.fontScale > SharedRowMaxFontScale) {
+                    Column(Modifier.padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { actions(Modifier.fillMaxWidth()) }
+                } else {
+                    Row(Modifier.padding(horizontal = 18.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        actions(Modifier.weight(1f).fillMaxHeight())
+                    }
                 }
             }
         }

@@ -18,6 +18,7 @@ import com.akfaiz.cabpilot.core.domain.RouteProgress
 import com.akfaiz.cabpilot.core.domain.RouteStatus
 import com.akfaiz.cabpilot.core.domain.RouteStretch
 import com.akfaiz.cabpilot.core.domain.RouteUpdate
+import com.akfaiz.cabpilot.core.domain.RouteVia
 import com.akfaiz.cabpilot.core.domain.SetDestination
 import com.akfaiz.cabpilot.core.domain.SetNearestStop
 import com.akfaiz.cabpilot.core.domain.StopKind
@@ -31,6 +32,7 @@ import com.akfaiz.cabpilot.core.presentation.DistanceText
 import com.akfaiz.cabpilot.core.presentation.DurationText
 import com.akfaiz.cabpilot.core.presentation.GameFigures
 import com.akfaiz.cabpilot.core.presentation.RoadFigures
+import com.akfaiz.cabpilot.core.presentation.TripWarning
 import com.akfaiz.cabpilot.core.presentation.destinationAt
 import com.akfaiz.cabpilot.core.presentation.distance
 import com.akfaiz.cabpilot.core.presentation.duration
@@ -109,6 +111,24 @@ class RouteOnMapTest {
         assertFalse(at(36f, chosen = true), "the PC says when a chosen point is reached")
         assertTrue(at(20f, chosen = true, arrived = true))
         assertFalse(assertNotNull(manifest.routeOnMap(snapshot(), route(), fresh = true)).arrived, "no progress yet")
+    }
+
+    @Test
+    fun the_stops_on_the_way_come_before_the_arrival_and_settle_what_they_are_for() {
+        val fuel = RouteVia(4, 100.0, 5.0, "Gas station", "fuel", 1)
+        fun shown(vias: List<RouteVia>?) =
+            assertNotNull(manifest.routeOnMap(snapshot(progress = progress.copy(remainingDistanceM = 20f)), route().copy(vias = vias), fresh = true))
+        val led = shown(listOf(fuel, fuel.copy(id = 5, kind = "carwash")))
+        assertEquals(4L, led.nextStop?.id)
+        assertEquals(manifest.projection.toLonLat(100.0, 5.0), led.nextStop?.at)
+        assertEquals(listOf(StopKind.FUEL, null), led.stops?.map { it.kind }, "a kind from a newer PC is a plain place")
+        assertFalse(led.arrived, "a stop is still ahead")
+        assertTrue(led.stopsFor(StopKind.FUEL))
+        assertEquals(listOf(TripWarning.FUEL), TripWarning.entries.filter(led::settles))
+        val rest = shown(listOf(fuel.copy(kind = "rest")))
+        assertEquals(listOf(TripWarning.SLEEP), TripWarning.entries.filter(rest::settles))
+        assertTrue(shown(emptyList()).arrived)
+        assertNull(shown(null).stops, "an older PC cannot lead by way of a stop")
     }
 
     @Test

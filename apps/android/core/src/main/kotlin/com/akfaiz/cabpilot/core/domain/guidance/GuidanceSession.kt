@@ -43,7 +43,8 @@ data class Spoken(
 /**
  * Guides along the CabPilot route: works out the route's turns ([GuidanceRoute]), says where the
  * truck is along it and which maneuver is next. The PC still decides the route and reroutes when the truck
- * leaves it; this only guides along the route it sent, and says nothing while the truck is off it.
+ * leaves it; this only guides along the route it sent, and says nothing while the truck is off it. Of a route with
+ * stops on the way it guides to the first; once there, the PC sends the rest as a route of its own.
  *
  * Call it from one thread (the UI's); [state] is safe to read from anywhere.
  */
@@ -63,7 +64,7 @@ class GuidanceSession {
             return
         }
         if (route != null && revision == update.revision) return
-        val built = GuidanceRoute.build(update)
+        val built = GuidanceRoute.build(update.toFirstVia())
         if (built == null) {
             stop()
             return

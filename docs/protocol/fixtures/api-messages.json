@@ -343,6 +343,49 @@
       }
     },
     {
+      "name": "stream navigation.route by way of stops",
+      "kind": "stream",
+      "json": {
+        "type": "navigation.route",
+        "revision": 8,
+        "status": "ready",
+        "destination": {
+          "x": 40.0,
+          "z": 0.0,
+          "source": "job"
+        },
+        "line": [
+          0.0,
+          0.0,
+          10.0,
+          0.0,
+          20.0,
+          0.0,
+          40.0,
+          0.0
+        ],
+        "lengthM": 40.0,
+        "timeS": 4.0,
+        "stretches": [],
+        "vias": [
+          {
+            "id": 4,
+            "x": 10.0,
+            "z": 5.5,
+            "label": "Gas station",
+            "kind": "fuel",
+            "point": 1
+          },
+          {
+            "id": 5,
+            "x": 20.0,
+            "z": -5.5,
+            "point": 2
+          }
+        ]
+      }
+    },
+    {
       "name": "stream navigation.route idle",
       "kind": "stream",
       "json": {

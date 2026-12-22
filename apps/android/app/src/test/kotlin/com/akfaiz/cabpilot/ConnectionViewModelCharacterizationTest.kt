@@ -1,5 +1,6 @@
 package com.akfaiz.cabpilot
 
+import com.akfaiz.cabpilot.core.domain.StopKind
 import com.akfaiz.cabpilot.core.domain.ConnectionManager
 import com.akfaiz.cabpilot.core.domain.DiscoveredServer
 import com.akfaiz.cabpilot.core.domain.Freshness
@@ -577,6 +578,25 @@ class ConnectionViewModelCharacterizationTest {
         vm.clearDestination()
         awaitUntil(message = "delete") { routes.requests.any { it.method == "DELETE" } }
         assertNull(state.live.routeProblem)
+    }
+
+    @Test
+    fun a_stop_is_sent_and_one_too_many_says_how_many_there_can_be() {
+        streamAnswers({ upgrade { it.send(hello()) } })
+        var answer = 204
+        routes.on("/api/v1/navigation/via") {
+            if (answer == 204) MockResponse.Builder().code(204).build() else routes.json(answer, "{\"code\":\"too_many_vias\"}")
+        }
+        connect()
+        awaitUntil(message = "connected") { state.live.link == LinkState.CONNECTED }
+        vm.addStop(10.5, -20.0, null, StopKind.REST)
+        awaitUntil(message = "post") { routes.requests.any { it.url.encodedPath == "/api/v1/navigation/via" } }
+        val post = routes.requests.first { it.url.encodedPath == "/api/v1/navigation/via" }
+        assertEquals("{\"x\":10.5,\"z\":-20.0,\"kind\":\"rest\"}", post.body?.utf8())
+        answer = 409
+        vm.addStop(1.0, 2.0, "Lyon", null)
+        awaitUntil(message = "a route problem") { state.live.routeProblem != null }
+        assertEquals(uiText(R.string.nav_stops_full, 3), state.live.routeProblem)
     }
 
     @Test

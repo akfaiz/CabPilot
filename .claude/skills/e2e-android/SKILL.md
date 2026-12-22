@@ -129,6 +129,8 @@ Checklist, for what the change touches (say which you did not check):
 4. **Navigate here**: a route draws in the app's colors, the turn card shows a distance in full (never "13" for 130 m)
    and a maneuver, the arrival card shows the time, distance and the destination, the voice and clear buttons work.
    Roundabouts show their exit number.
+   With a route, the popup of another place also has **Add stop**: the line goes by way of it, the arrival card names it
+   first, and a press on that card lists the stops with a button to remove each.
 5. **Warnings**: with `--low-fuel` the app offers a fuel stop on the map; with `--break-soon` a rest stop.
 6. **Layouts**: wide and narrow; a phone on its side and a small one with a route, `--low-fuel` and `--break-soon` at once
    (turn card whole, no button over another, popup clear of the readings); large text (2.0: nothing cut, dials and arrival whole, buttons clear of them); dark theme.
