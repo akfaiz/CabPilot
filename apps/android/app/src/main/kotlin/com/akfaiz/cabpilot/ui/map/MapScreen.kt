@@ -70,6 +70,7 @@ import com.akfaiz.cabpilot.core.domain.TelemetryWidget
 import com.akfaiz.cabpilot.core.domain.Whereabouts
 import com.akfaiz.cabpilot.core.domain.guidance.GuidanceSession
 import com.akfaiz.cabpilot.core.presentation.Display
+import com.akfaiz.cabpilot.core.presentation.FuelExtras
 import com.akfaiz.cabpilot.core.presentation.MapNotice
 import com.akfaiz.cabpilot.core.presentation.PlacePreview
 import com.akfaiz.cabpilot.core.presentation.PreviewSubject
@@ -149,8 +150,8 @@ fun MapScreen(
     var focusTick by remember { mutableIntStateOf(0) }
     var pinOnScreen by remember { mutableStateOf<Offset?>(null) }
     var lookingUp by remember { mutableStateOf(false) }
-    // The time left that was pressed, while its details are open.
-    var restDetail by rememberSaveable { mutableStateOf<RestTimes?>(null) }
+    // The reading or time left that was pressed, while its details are open.
+    var detail by rememberSaveable { mutableStateOf<MapDetail?>(null) }
     // Where the dials and the arrival are: how far up the map they reach, and how much of its middle they leave.
     var gaugesTopPx by remember { mutableIntStateOf(Int.MAX_VALUE) }
     var cardsTopPx by remember { mutableIntStateOf(Int.MAX_VALUE) }
@@ -199,6 +200,7 @@ fun MapScreen(
         gear = Display.gearLabel(vehicle?.gear).let { if ((vehicle?.gear ?: 0) > 0) "D$it" else it },
         fuelPercent = Display.fuelPercent(vehicle?.fuelLiters, vehicle?.fuelCapacityLiters),
         fuelLiters = vehicle?.fuelLiters?.roundToInt(),
+        fuelCapacityLiters = vehicle?.fuelCapacityLiters?.takeIf { it > 0f }?.roundToInt(),
         fuelRangeKm = vehicle?.fuelRangeKm?.takeIf { it > 0f }?.roundToInt(),
         lowFuel = vehicle?.fuelWarning == true,
         sleepMinutes = vehicle?.restStopMinutes,
@@ -216,7 +218,7 @@ fun MapScreen(
         if (onMap) {
             preview = next
             if (next != null) {
-                restDetail = null
+                detail = null
                 stopProblem = null
                 focusTick++
                 following = false
@@ -233,9 +235,11 @@ fun MapScreen(
     }
     // Back puts the place down first, as the navigate panel (below, so it answers first) does for itself.
     BackHandler(enabled = preview != null) { preview = null }
-    BackHandler(enabled = restDetail != null) { restDetail = null }
-    // A second press on the same card closes what the first opened.
-    val openRest: (RestTimes) -> Unit = { restDetail = it.takeIf { times -> times != restDetail } }
+    BackHandler(enabled = detail != null) { detail = null }
+    // A second press on the same thing closes what the first opened.
+    val open: (MapDetail) -> Unit = { detail = it.takeIf { pressed -> pressed != detail } }
+    val openRest: (RestTimes) -> Unit = { open(MapDetail.of(it)) }
+    val openFuel: () -> Unit = { open(MapDetail.FUEL) }
     // The nearest stops of a kind, one at a time; a second press waits for the first answer.
     val lookUp: (StopKind) -> Unit = { kind ->
         if (!lookingUp) {
@@ -329,7 +333,7 @@ fun MapScreen(
             },
             // A single place goes with a tap elsewhere; a list of places stays, so Previous and Next are not lost to a stray tap.
             onMapClick = {
-                restDetail = null
+                detail = null
                 if ((preview?.items?.size ?: 0) <= 1) preview = null
             },
             focus = focus,
@@ -545,10 +549,10 @@ fun MapScreen(
                                 }
                             }
                         },
-                        readings = { HudScale { GaugeCluster(readings, layout, fresh, dials = gauges) } },
+                        readings = { HudScale { GaugeCluster(readings, layout, fresh, openFuel, dials = gauges) } },
                         cards = {
                             HudCards(
-                                readings, layout, fresh, route, onClear, openRest, short, besidePanel = panelInsetPx > 0,
+                                readings, layout, fresh, route, onClear, openRest, openFuel, short, besidePanel = panelInsetPx > 0,
                                 modifier = Modifier.onGloballyPositioned {
                                     cardsTopPx = it.positionInRoot().y.roundToInt()
                                     cardsLeftPx = it.positionInRoot().x.roundToInt()
@@ -578,7 +582,7 @@ fun MapScreen(
                             }
                         }
                         NarrowHud(
-                            readings, layout, fresh, route, onClear, openRest, short,
+                            readings, layout, fresh, route, onClear, openRest, openFuel, short,
                             Modifier.onGloballyPositioned {
                                 cardsTopPx = it.positionInRoot().y.roundToInt()
                                 cardsRightPx = (it.positionInRoot().x + it.size.width).roundToInt()
@@ -608,23 +612,42 @@ fun MapScreen(
                     onClose = { preview = null },
                 )
             }
-            restDetail?.let { times ->
-                RestDetail(
-                    times = times,
-                    readings = readings,
-                    fresh = fresh,
-                    gameTimeMinutes = live.snapshot?.gameTimeMinutes,
-                    // Nothing to compare with once there.
-                    game = route?.takeUnless { it.arrived }?.game,
-                    // As for the offer under the turn: not while already led to a chosen point.
-                    onFindRest = {
-                        restDetail = null
-                        lookUp(StopKind.REST)
-                    }.takeIf { live.link == LinkState.CONNECTED && marker != null && route?.source != DestinationSource.USER && !lookingUp },
-                    onDismiss = { restDetail = null },
-                    right = { cardsRightPx },
-                    bottom = { cardsTopPx },
-                )
+            detail?.let { shownDetail ->
+                // Nothing to compare with once there.
+                val game = route?.takeUnless { it.arrived }?.game
+                // As for the offer under the turn: not while already led to a chosen point.
+                val findStop: (StopKind) -> (() -> Unit)? = { kind ->
+                    {
+                        detail = null
+                        lookUp(kind)
+                    }.takeIf { live.link == LinkState.CONNECTED && marker != null && route?.source != DestinationSource.USER && !lookingUp }
+                }
+                val times = shownDetail.rest
+                if (times != null) {
+                    RestDetail(
+                        times = times,
+                        readings = readings,
+                        fresh = fresh,
+                        gameTimeMinutes = live.snapshot?.gameTimeMinutes,
+                        game = game,
+                        onFindRest = findStop(StopKind.REST),
+                        onDismiss = { detail = null },
+                        right = { cardsRightPx },
+                        bottom = { cardsTopPx },
+                    )
+                } else if (readings.shows(TelemetryWidget.FUEL)) {
+                    FuelDetail(
+                        readings = readings,
+                        extras = FuelExtras.of(vehicle),
+                        fresh = fresh,
+                        game = game,
+                        rangeKm = vehicle?.fuelRangeKm,
+                        onFindFuel = findStop(StopKind.FUEL),
+                        onDismiss = { detail = null },
+                        right = { cardsRightPx },
+                        bottom = { cardsTopPx },
+                    )
+                }
             }
             // A wide screen has room beside the map, under the buttons along the top; a narrow one has none, and the
             // panel covers it.
@@ -637,6 +660,19 @@ fun MapScreen(
                 ) { panel(if (panelBeside) Modifier.width(NavigationPanelWidth) else Modifier.fillMaxWidth()) }
             }
         }
+    }
+}
+
+/** What a small card can be open about: the fuel, or a time left to a rest. */
+private enum class MapDetail(val rest: RestTimes?) {
+    FUEL(null),
+    BREAK(RestTimes.BREAK),
+    SLEEP(RestTimes.SLEEP),
+    BOTH(RestTimes.BOTH),
+    ;
+
+    companion object {
+        fun of(times: RestTimes): MapDetail = entries.first { it.rest == times }
     }
 }
 

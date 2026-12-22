@@ -113,6 +113,15 @@ data class Vehicle(
     val fuelRangeKm: Float? = null,
     /** The game's low fuel warning. */
     val fuelWarning: Boolean? = null,
+    /** The game's average consumption. */
+    val fuelConsumptionLitersPerKm: Float? = null,
+    /** The share of the tank below which the game warns. */
+    val fuelWarningFactor: Float? = null,
+    val adblueLiters: Float? = null,
+    val adblueCapacityLiters: Float? = null,
+    /** The game's low AdBlue warning. */
+    val adblueWarning: Boolean? = null,
+    val adblueConsumptionLitersPerKm: Float? = null,
     /** In-game minutes until the driver has to rest. */
     val restStopMinutes: Int? = null,
     /** In-game minutes until the next mandatory break. */

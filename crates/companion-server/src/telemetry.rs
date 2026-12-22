@@ -20,8 +20,8 @@ use cabpilot_protocol::messages::{
     GameKind, GameStatus, GameStatusReport, JobPlaces, Navigation, Position, TelemetrySnapshot,
     Vehicle,
 };
-use telemetry_ipc::channels::Int;
-use telemetry_ipc::details::{JobKind, JobNumber, JobText, TelemetryDetails};
+use telemetry_ipc::channels::{Bool, Float, Int};
+use telemetry_ipc::details::{JobKind, JobNumber, JobText, TelemetryDetails, TruckNumber};
 use telemetry_ipc::frame::{flag, game_kind, game_state, job, valid};
 use telemetry_ipc::region::RegionBacking;
 use telemetry_ipc::{FrameReader, TelemetryFrame};
@@ -106,6 +106,15 @@ pub fn snapshot_from_frame(
             fuel_warning: frame
                 .has(valid::FUEL_WARNING)
                 .then_some(frame.flags & flag::FUEL_WARNING != 0),
+            fuel_consumption_liters_per_km: frame.channels.float(Float::FuelConsumptionLitersPerKm),
+            // From the truck's configuration: the source adds it.
+            fuel_warning_factor: None,
+            adblue_liters: frame.channels.float(Float::AdblueLiters),
+            adblue_capacity_liters: None,
+            adblue_warning: frame.channels.bool(Bool::AdblueWarning),
+            adblue_consumption_liters_per_km: frame
+                .channels
+                .float(Float::AdblueConsumptionLitersPerKm),
             rest_stop_minutes: frame
                 .has(valid::REST_STOP)
                 .then_some(frame.rest_stop_minutes),
@@ -235,6 +244,38 @@ impl JobTerms {
         {
             job.delivery_time_minutes = self.delivery_time_minutes;
             job.cargo_loaded = self.cargo_loaded;
+        }
+    }
+}
+
+/// What the truck's configuration says of its tanks, which no frame carries.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct TankTerms {
+    fuel_warning_factor: Option<f32>,
+    adblue_capacity_liters: Option<f32>,
+}
+
+impl TankTerms {
+    fn from_details(details: &TelemetryDetails) -> Self {
+        let number = |slot: TruckNumber| {
+            details
+                .truck
+                .number(slot as usize)
+                .map(|value| value as f32)
+                .filter(|value| value.is_finite() && *value > 0.0)
+        };
+        Self {
+            fuel_warning_factor: number(TruckNumber::FuelWarningFactor)
+                .filter(|factor| *factor < 1.0),
+            adblue_capacity_liters: number(TruckNumber::AdblueCapacityLiters),
+        }
+    }
+
+    fn add_to(&self, snapshot: &mut TelemetrySnapshot) {
+        // With no game there is no truck to say it of.
+        if snapshot.game_status != GameStatus::Disconnected {
+            snapshot.vehicle.fuel_warning_factor = self.fuel_warning_factor;
+            snapshot.vehicle.adblue_capacity_liters = self.adblue_capacity_liters;
         }
     }
 }
@@ -426,6 +467,7 @@ where
             // restarted game starts counting its revisions again.
             let mut details_seen: Option<(u64, u64)> = None;
             let mut terms: Option<JobTerms> = None;
+            let mut tanks = TankTerms::default();
             while !thread_stop.load(Ordering::Acquire) {
                 let now = Instant::now();
                 let due =
@@ -446,6 +488,7 @@ where
                             // Another game says nothing of this one's job.
                             if details_seen.is_some_and(|(seen, _)| seen != generation) {
                                 terms = None;
+                                tanks = TankTerms::default();
                             }
                             let revision = reader.details_revision();
                             if revision != 0
@@ -454,6 +497,7 @@ where
                             {
                                 details_seen = Some((generation, revision));
                                 terms = JobTerms::from_details(&details);
+                                tanks = TankTerms::from_details(&details);
                                 on_details(&details);
                             }
                         }
@@ -465,6 +509,7 @@ where
                     if let Some(terms) = &terms {
                         terms.add_to(&mut snapshot);
                     }
+                    tanks.add_to(&mut snapshot);
                     hub.publish(snapshot);
                 }
                 std::thread::sleep(config.poll);
@@ -609,6 +654,54 @@ mod tests {
         assert_eq!(to("lyon").cargo_loaded, Some(false));
         assert_eq!(to("paris").delivery_time_minutes, None);
         assert_eq!(to("paris").cargo_loaded, None);
+    }
+
+    #[test]
+    fn consumption_and_adblue_come_from_the_slotted_channels() {
+        let mut frame = driving_frame();
+        let vehicle =
+            |frame: &TelemetryFrame| snapshot_from_frame(frame, "s", 1, 0, Link::Fresh).vehicle;
+        assert_eq!(vehicle(&frame).fuel_consumption_liters_per_km, None);
+        assert_eq!(vehicle(&frame).adblue_liters, None);
+        assert_eq!(vehicle(&frame).adblue_warning, None);
+
+        frame
+            .channels
+            .set_float(Float::FuelConsumptionLitersPerKm, Some(0.375));
+        frame.channels.set_float(Float::AdblueLiters, Some(0.0));
+        frame
+            .channels
+            .set_float(Float::AdblueConsumptionLitersPerKm, Some(0.03125));
+        frame.channels.set_bool(Bool::AdblueWarning, Some(true));
+        let seen = vehicle(&frame);
+        assert_eq!(seen.fuel_consumption_liters_per_km, Some(0.375));
+        assert_eq!(seen.adblue_liters, Some(0.0), "an empty tank is not absent");
+        assert_eq!(seen.adblue_consumption_liters_per_km, Some(0.03125));
+        assert_eq!(seen.adblue_warning, Some(true));
+    }
+
+    #[test]
+    fn tank_terms_are_the_trucks_and_only_while_there_is_a_game() {
+        let mut details = TelemetryDetails::default();
+        assert_eq!(TankTerms::from_details(&details), TankTerms::default());
+
+        let truck = &mut details.truck;
+        truck.set_number(TruckNumber::FuelWarningFactor as usize, 0.15625);
+        truck.set_number(TruckNumber::AdblueCapacityLiters as usize, 80.0);
+        let tanks = TankTerms::from_details(&details);
+        let mut snapshot = snapshot_from_frame(&driving_frame(), "s", 1, 0, Link::Fresh);
+        tanks.add_to(&mut snapshot);
+        assert_eq!(snapshot.vehicle.fuel_warning_factor, Some(0.15625));
+        assert_eq!(snapshot.vehicle.adblue_capacity_liters, Some(80.0));
+        let mut gone = disconnected_snapshot(0);
+        tanks.add_to(&mut gone);
+        assert_eq!(gone.vehicle, Vehicle::default());
+
+        // A share of the tank cannot be the whole of it, and no tank holds nothing.
+        let truck = &mut details.truck;
+        truck.set_number(TruckNumber::FuelWarningFactor as usize, 1.0);
+        truck.set_number(TruckNumber::AdblueCapacityLiters as usize, 0.0);
+        assert_eq!(TankTerms::from_details(&details), TankTerms::default());
     }
 
     #[test]

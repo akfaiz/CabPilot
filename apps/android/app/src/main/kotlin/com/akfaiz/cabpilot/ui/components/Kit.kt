@@ -431,16 +431,20 @@ fun Question(title: String, body: String, confirm: String, onConfirm: () -> Unit
 
 private val BarHeight = 8.dp
 
-/** How far something has come, 0 to 1. */
+/** How far something has come, 0 to 1; a [mark] stands across it at a share that matters. */
 @Composable
-fun ProgressBar(progress: () -> Float, modifier: Modifier = Modifier) {
+fun ProgressBar(progress: () -> Float, modifier: Modifier = Modifier, color: Color = Cab.colors.accent, mark: Float? = null) {
     val track = Cab.colors.soft
-    val fill = Cab.colors.accent
+    val ink = Cab.colors.ink
     Canvas(modifier.fillMaxWidth().height(BarHeight).progressSemantics(progress().coerceIn(0f, 1f))) {
         val round = CornerRadius(size.height / 2)
         drawRoundRect(track, cornerRadius = round)
         val done = size.width * progress().coerceIn(0f, 1f)
-        if (done > 0f) drawRoundRect(fill, size = Size(maxOf(done, size.height), size.height), cornerRadius = round)
+        if (done > 0f) drawRoundRect(color, size = Size(maxOf(done, size.height), size.height), cornerRadius = round)
+        if (mark != null) {
+            val at = size.width * mark.coerceIn(0f, 1f)
+            drawLine(ink, Offset(at, 0f), Offset(at, size.height), strokeWidth = 2.dp.toPx())
+        }
     }
 }
 

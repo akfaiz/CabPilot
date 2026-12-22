@@ -84,7 +84,7 @@ The table above is what has a field of its own in the frame. The plugin also col
 | Truck, trailer, job, car job, bus job, H-shifter and controls configurations | details | `details.rs` of both crates |
 | Gameplay events (delivered, cancelled, fined, tollgate, ferry, train), the last of each kind | details | `details.rs` of both crates |
 
-Of these the desktop app reads `mandatory.break` and `game.time`, and from the cargo job's configuration the destination's city and company names, the delivery time and whether the cargo is loaded.
+Of these the desktop app reads `mandatory.break`, `game.time`, the fuel's average consumption and the AdBlue amount, warning and consumption, from the truck's configuration `fuel.warning.factor` and `adblue.capacity`, and from the cargo job's configuration the destination's city and company names, the delivery time and whether the cargo is loaded.
 
 Not collected, on purpose: physics (velocities, accelerations, cabin and head offsets, hook and camera positions) and wheel data (`*.wheel.*` channels, wheel attributes and the `substances` configuration).
 
@@ -164,7 +164,7 @@ The plugin publishes at the game's frame rate (about 60 per second, measured); t
 
 | Group | Fields | Notes |
 |---|---|---|
-| `vehicle` | `speedMps`, `engineRpm`, `gear`, `fuelLiters`, `fuelCapacityLiters`, `fuelRangeKm`, `fuelWarning`, `restStopMinutes`, `mandatoryBreakMinutes`, `odometerKm`, `steering`, `throttle`, `brake`, `clutch`, `cruiseControlMps` | Each `null` when its channel is absent |
+| `vehicle` | `speedMps`, `engineRpm`, `gear`, `fuelLiters`, `fuelCapacityLiters`, `fuelRangeKm`, `fuelWarning`, `fuelConsumptionLitersPerKm`, `fuelWarningFactor`, `adblueLiters`, `adblueCapacityLiters`, `adblueWarning`, `adblueConsumptionLitersPerKm`, `restStopMinutes`, `mandatoryBreakMinutes`, `odometerKm`, `steering`, `throttle`, `brake`, `clutch`, `cruiseControlMps` | Each `null` when its channel is absent. `fuelWarningFactor` (the share of the tank below which the game warns) and `adblueCapacityLiters` come from the truck's configuration and are `null` when it does not give a usable value |
 | `position` | `x`, `y`, `z` meters; `headingRad`, `pitchRad`, `rollRad` radians | `null` when the game gives no pose (menus). Heading in `[0, 2pi)`. |
 | `navigation` | `remainingDistanceM`, `remainingTimeS`, `speedLimitMps` | The game's own figures; `null` without a route. The SDK does not expose the in-game route line. |
 | `job` | `destinationCity`, `destinationCompany`, `sourceCity`, `sourceCompany`, `deliveryTimeMinutes`, `cargoLoaded` | The game's ids (for example `lyon`), decoded from tokens. Absent while the game has not sent its configuration; present and empty when there is no job. `deliveryTimeMinutes` is on the same clock as `gameTimeMinutes`; absent for a job with no deadline. |

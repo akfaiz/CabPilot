@@ -88,15 +88,15 @@ internal fun GearPill(readings: Readings, engine: Dp, visibility: State<Float>) 
 
 /** What is in the tank, over a bar of how full it is; no bar from a PC that does not send how much the tank holds. */
 @Composable
-internal fun DigitalFuel(readings: Readings, size: Dp, visibility: State<Float>) {
+internal fun DigitalFuel(readings: Readings, size: Dp, visibility: State<Float>, onClick: () -> Unit) {
     val percent = readings.fuelPercent
     val description = fuelDescription(readings)
     val ink = if (readings.lowFuel) StatusColors.problem else Cab.colors.ink
     val fill = if (readings.lowFuel) StatusColors.problem else Cab.colors.accent
     val track = Cab.colors.line
-    Panel(Modifier.size(size, size * 1.05f).clearAndSetSemantics { contentDescription = description }, elevation = OverlayElevation) {
+    Panel(Modifier.size(size, size * 1.05f).describedButton(description, onClick), elevation = OverlayElevation) {
         Column(
-            Modifier.fillMaxSize().padding(size * 0.1f).graphicsLayer { alpha = visibility.value },
+            Modifier.fillMaxSize().pressable(onClick).padding(size * 0.1f).graphicsLayer { alpha = visibility.value },
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceEvenly,
         ) {

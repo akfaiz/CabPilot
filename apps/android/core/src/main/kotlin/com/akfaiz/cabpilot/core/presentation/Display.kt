@@ -78,6 +78,15 @@ object Display {
     }
 
     /**
+     * How far past the job's destination the fuel still goes, by the game's own figures; below zero when it runs out on
+     * the way, as the trip warning says. Null while either is not known.
+     */
+    fun fuelSpareKm(game: GameFigures?, rangeKm: Float?): Int? {
+        if (game == null || rangeKm == null || !rangeKm.isFinite() || rangeKm <= 0f) return null
+        return floor(rangeKm - game.distanceM / 1000f).toInt()
+    }
+
+    /**
      * The minute of the day, on the game's clock, [inMinutes] from now; a time already up is now. Null while the game
      * does not tell its clock. The game counts its clock in minutes from 00:00 of its first day.
      */

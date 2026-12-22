@@ -143,6 +143,17 @@ class DisplayTest {
     }
 
     @Test
+    fun the_fuel_is_compared_with_the_way_to_the_destination() {
+        val game = GameFigures(distanceM = 90_500f, timeS = 3600f)
+        assertEquals(29, Display.fuelSpareKm(game, 120f))
+        // Half a kilometre short is short, as for the trip warning.
+        assertEquals(-1, Display.fuelSpareKm(game, 90f))
+        assertEquals(null, Display.fuelSpareKm(game, 0f))
+        assertEquals(null, Display.fuelSpareKm(game, null))
+        assertEquals(null, Display.fuelSpareKm(null, 120f))
+    }
+
+    @Test
     fun the_time_a_rest_is_due_is_a_minute_of_the_game_day() {
         assertEquals(9 * 60 + 30, Display.gameMinuteOfDay(3 * 1440L + 8 * 60, 90))
         assertEquals(30, Display.gameMinuteOfDay(1440L - 30, 60))

@@ -41,7 +41,7 @@ private fun speedNumber(tight: Boolean) = TabularNumbers.copy(fontSize = if (tig
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ReadingChips(readings: Readings, fresh: Boolean, tight: Boolean, modifier: Modifier = Modifier) {
+internal fun ReadingChips(readings: Readings, fresh: Boolean, tight: Boolean, modifier: Modifier = Modifier, onFuel: () -> Unit) {
     val figure = chipFigure(tight)
     val visibility = animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "chipsFresh")
     FlowRow(
@@ -65,7 +65,7 @@ internal fun ReadingChips(readings: Readings, fresh: Boolean, tight: Boolean, mo
         }
         if (readings.shows(TelemetryWidget.FUEL)) {
             val fuelInk = if (readings.lowFuel) StatusColors.problem else Cab.colors.ink
-            Chip(fuelDescription(readings), tight, visibility) {
+            Chip(fuelDescription(readings), tight, visibility, onFuel) {
                 FuelGlyph(fuelInk, 18.dp)
                 Text(fuelWords(readings), style = figure, color = fuelInk, maxLines = 1, softWrap = false)
             }
@@ -102,10 +102,11 @@ private fun SpeedChip(readings: Readings, tight: Boolean, visibility: State<Floa
 
 /** A small face that floats over the map; what is on it is dimmed by [visibility], the face never. An empty [description] says nothing. */
 @Composable
-private fun Chip(description: String, tight: Boolean, visibility: State<Float>, content: @Composable RowScope.() -> Unit) {
-    Panel(Modifier.clearAndSetSemantics { if (description.isNotEmpty()) contentDescription = description }, shape = CabShapes.inner, elevation = OverlayElevation) {
+private fun Chip(description: String, tight: Boolean, visibility: State<Float>, onClick: (() -> Unit)? = null, content: @Composable RowScope.() -> Unit) {
+    val spoken = if (description.isEmpty()) Modifier.clearAndSetSemantics {} else Modifier.describedButton(description, onClick)
+    Panel(spoken, shape = CabShapes.inner, elevation = OverlayElevation) {
         Row(
-            Modifier.heightIn(min = 32.dp).padding(horizontal = if (tight) 8.dp else 11.dp, vertical = 4.dp).graphicsLayer { alpha = visibility.value },
+            Modifier.pressable(onClick).heightIn(min = 32.dp).padding(horizontal = if (tight) 8.dp else 11.dp, vertical = 4.dp).graphicsLayer { alpha = visibility.value },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp),
             content = content,

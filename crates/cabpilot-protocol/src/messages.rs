@@ -132,6 +132,16 @@ pub struct Vehicle {
     pub fuel_range_km: Option<f32>,
     /// The game's low fuel warning.
     pub fuel_warning: Option<bool>,
+    /// The game's average consumption.
+    pub fuel_consumption_liters_per_km: Option<f32>,
+    /// The share of the tank, between 0 and 1, below which the game warns.
+    pub fuel_warning_factor: Option<f32>,
+    pub adblue_liters: Option<f32>,
+    pub adblue_capacity_liters: Option<f32>,
+    /// The game's low AdBlue warning.
+    pub adblue_warning: Option<bool>,
+    /// The game's average AdBlue consumption.
+    pub adblue_consumption_liters_per_km: Option<f32>,
     /// In-game minutes until the driver has to rest. With fatigue turned off
     /// in the game it may be absent, or a figure that has no effect.
     pub rest_stop_minutes: Option<i32>,

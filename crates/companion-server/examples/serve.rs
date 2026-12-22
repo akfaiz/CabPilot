@@ -373,6 +373,12 @@ fn start_real_drive(
                     s.vehicle.fuel_liters = Some(if low_fuel { 40.0 } else { 450.0 });
                     s.vehicle.fuel_range_km = Some(if low_fuel { 90.0 } else { 1200.0 });
                     s.vehicle.fuel_warning = Some(low_fuel);
+                    s.vehicle.fuel_consumption_liters_per_km = Some(0.375);
+                    s.vehicle.fuel_warning_factor = Some(0.15);
+                    s.vehicle.adblue_liters = Some(if low_fuel { 6.0 } else { 45.0 });
+                    s.vehicle.adblue_capacity_liters = Some(80.0);
+                    s.vehicle.adblue_warning = Some(low_fuel);
+                    s.vehicle.adblue_consumption_liters_per_km = Some(0.02);
                     s.vehicle.rest_stop_minutes = Some(600);
                     s.vehicle.mandatory_break_minutes = Some(if break_soon { 25 } else { 200 });
                     s.position = Some(Position {

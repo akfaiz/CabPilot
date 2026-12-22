@@ -123,7 +123,7 @@ The map has three layouts (`MapLayout`, chosen in Settings), which differ in the
 |---|---|---|---|
 | Speed | A large figure on a round face | A chip with the road's limit beside the figure | A dial from 0 to 120 km/h with the figure under the needle; past 120 the needle rests on the last mark and the figure goes on |
 | Engine | The figure under an arc that grows from 0 to 3000 rpm and is red from 2500, and the gear on a pill above | The gear and the figure on a chip each, the figure red from 2500 | A dial from 0 to 3000 rpm with a green band (1000 to 1500) and a red one (from 2500), the gear and the figure |
-| Fuel | A card with the share of the tank over a bar | A chip with the share of the tank | A small dial with the share of the tank in a ring |
+| Fuel | A card with the share of the tank over a bar | A chip with the share of the tank | A small dial from E to F with a needle, and the share of the tank under it; the needle, the pump and the figure are red while the low fuel warning is lit |
 
 Minimalist also draws the turn card, the status pill, the break, sleep and arrival cards and the buttons small (`LocalSmallOverlay`), 20 dp from the edges of a wide screen where the others keep 12 dp. A small button has a 38 dp face in a touch area of 48 dp. Its chips stand tighter in less than 400 dp and take a second row where one is still too short, and on a narrow screen the break and sleep cards stand above them.
 
@@ -135,6 +135,8 @@ In all three:
 - In Digital and Classic they are drawn in shares of their size, so they scale as a whole: up to 1.1 times (Digital) or 1.3 times (Classic) with the text size setting, down beside the Navigate panel or on a short screen, and without the engine's where three would be under 78 % of their size.
 
 Pressing a break or sleep card opens its details in a small card at the bottom right, over the cards, without dimming the map; the close button, Back, a tap on the map or the same card again closes it. It shows the time left, when that is on the game clock, how it compares with the game's time to the job's destination, and a way to a rest place (not while already led to a chosen point). The merged card opens both.
+
+Pressing the fuel reading of any layout, or the low fuel card, opens the same small card about the fuel: the litres in the tank and what it holds over a bar, the level, the game's estimate of the range, a mark on the bar at the level below which the game warns, the average consumption, whether the fuel reaches the job's destination, the AdBlue of a truck that has it, and a way to fuel.
 
 Each of `TelemetryWidget` (speed, speed limit, engine speed, gear, fuel, mandatory break, sleep, game time) can be hidden in Settings, in every layout; the others take its room. Hiding fuel also hides the low fuel card, but the offers of a stop and the trip warnings under the turn card stay. The gear without the engine stands on a pill of its own.
 

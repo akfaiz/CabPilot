@@ -64,6 +64,8 @@ data class Readings(
     val fuelPercent: Int?,
     /** What is in the tank, for a PC that does not send how much it holds. */
     val fuelLiters: Int?,
+    /** What the tank holds; null from a PC that does not send it. */
+    val fuelCapacityLiters: Int?,
     /** How far the fuel goes, as the game estimates it. */
     val fuelRangeKm: Int?,
     /** The game's low fuel warning is lit. */
@@ -99,7 +101,7 @@ internal class DialScale(val max: Int, val step: Int, val minorStep: Int, val st
 
 private val SpeedScale = DialScale(max = 120, step = 20, minorStep = 5, start = 152f, sweep = 236f)
 private val RpmScale = DialScale(max = 3000, step = 1000, minorStep = 250, start = 165f, sweep = 210f)
-private val FuelScale = DialScale(max = 100, step = 100, minorStep = 100, start = 150f, sweep = 240f)
+private val FuelScale = DialScale(max = 100, step = 50, minorStep = 25, start = 150f, sweep = 240f)
 
 /**
  * The bands on the engine's dial: where a truck's diesel runs best, and where it runs too fast. The same for every
@@ -116,7 +118,7 @@ internal val SignRed = Color(0xFFD5202A)
  */
 private class ClusterSizes(val speed: Dp, val engine: Dp, val fuel: Dp, val sign: Dp, val rise: Dp, val largest: Float)
 
-private val DialSizes = ClusterSizes(speed = 144.dp, engine = 126.dp, fuel = 70.dp, sign = 48.dp, rise = 38.dp, largest = 1.3f)
+private val DialSizes = ClusterSizes(speed = 144.dp, engine = 126.dp, fuel = 86.dp, sign = 48.dp, rise = 38.dp, largest = 1.3f)
 private val DigitalSizes = ClusterSizes(speed = 121.dp, engine = 93.dp, fuel = 77.dp, sign = 45.dp, rise = 42.dp, largest = 1.1f)
 private val DialGap = 10.dp
 
@@ -141,10 +143,10 @@ private const val HEIGHT_SHARE = 0.5f
  * that stopped never looks current.
  */
 @Composable
-fun GaugeCluster(readings: Readings, layout: MapLayout, fresh: Boolean, modifier: Modifier = Modifier, dials: Modifier = Modifier) {
+fun GaugeCluster(readings: Readings, layout: MapLayout, fresh: Boolean, onFuel: () -> Unit, modifier: Modifier = Modifier, dials: Modifier = Modifier) {
     if (layout == MapLayout.MINIMALIST) {
         BoxWithConstraints(modifier, contentAlignment = Alignment.BottomStart) {
-            ReadingChips(readings, fresh, tight = maxWidth < ChipsWidth * LocalDensity.current.fontScale, dials)
+            ReadingChips(readings, fresh, tight = maxWidth < ChipsWidth * LocalDensity.current.fontScale, dials, onFuel)
         }
         return
     }
@@ -184,7 +186,7 @@ fun GaugeCluster(readings: Readings, layout: MapLayout, fresh: Boolean, modifier
                 GearPill(readings, DigitalSizes.engine * scale, visibility)
             }
             if (fuel) {
-                if (classic) FuelDial(readings, sizes.fuel * scale, visibility) else DigitalFuel(readings, sizes.fuel * scale, visibility)
+                if (classic) FuelDial(readings, sizes.fuel * scale, visibility, onFuel) else DigitalFuel(readings, sizes.fuel * scale, visibility, onFuel)
             }
         }
     }
@@ -192,9 +194,9 @@ fun GaugeCluster(readings: Readings, layout: MapLayout, fresh: Boolean, modifier
 
 /** A round face that floats over the map; what is on it is dimmed by [visibility], the face never. */
 @Composable
-internal fun Dial(size: Dp, description: String, visibility: State<Float>, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
-    Panel(modifier.size(size).clearAndSetSemantics { contentDescription = description }, shape = CircleShape, elevation = OverlayElevation) {
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = visibility.value }, content = content)
+internal fun Dial(size: Dp, description: String, visibility: State<Float>, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable BoxScope.() -> Unit) {
+    Panel(modifier.size(size).describedButton(description, onClick), shape = CircleShape, elevation = OverlayElevation) {
+        Box(Modifier.fillMaxSize().pressable(onClick).graphicsLayer { alpha = visibility.value }, content = content)
     }
 }
 
@@ -274,18 +276,24 @@ private fun RpmDial(readings: Readings, size: Dp, visibility: State<Float>) {
 }
 
 @Composable
-private fun FuelDial(readings: Readings, size: Dp, visibility: State<Float>) {
+private fun FuelDial(readings: Readings, size: Dp, visibility: State<Float>, onClick: () -> Unit) {
     val percent = readings.fuelPercent
-    val track = Cab.colors.line
-    val fill = if (readings.lowFuel) StatusColors.problem else Cab.colors.accent
+    val empty = stringResource(R.string.fuel_dial_empty)
+    val half = stringResource(R.string.fuel_dial_half)
+    val full = stringResource(R.string.fuel_dial_full)
     val ink = if (readings.lowFuel) StatusColors.problem else Cab.colors.ink
-    Dial(size, fuelDescription(readings), visibility) {
-        Canvas(Modifier.fillMaxSize()) {
-            band(track, FuelScale, 0f..100f, inset = 0.09f, width = 0.07f)
-            if (percent != null && percent > 0) band(fill, FuelScale, 0f..percent.toFloat(), inset = 0.09f, width = 0.07f)
+    Dial(size, fuelDescription(readings), visibility, onClick = onClick) {
+        Scale(FuelScale, size * 0.12f) {
+            when (it) {
+                0 -> empty
+                FuelScale.max -> full
+                else -> half
+            }
         }
-        At(0.42f, size) { FuelGlyph(ink, size * 0.29f) }
-        At(0.725f, size) { Text(fuelWords(readings), style = dialText(size * 0.2f, FontWeight.Bold), color = ink, maxLines = 1, softWrap = false) }
+        // Under the hub, where the needle never goes.
+        At(0.665f, size) { FuelGlyph(ink, size * 0.17f) }
+        if (percent != null) Needle(FuelScale, percent.toFloat(), if (readings.lowFuel) StatusColors.problem else Cab.colors.accent)
+        At(0.835f, size) { Text(fuelWords(readings), style = dialText(size * 0.165f, FontWeight.Bold), color = ink, maxLines = 1, softWrap = false) }
     }
 }
 
@@ -342,9 +350,8 @@ private fun Scale(scale: DialScale, numbers: Dp, bands: List<Pair<ClosedFloating
 
 /** The needle: it glides to each new reading, and rests on the last mark when the reading is past it. */
 @Composable
-private fun Needle(scale: DialScale, value: Float) {
+private fun Needle(scale: DialScale, value: Float, color: Color = Cab.colors.accent) {
     val shown = animateFloatAsState(Display.dialValue(value, scale.max), tween(220), label = "needle")
-    val color = Cab.colors.accent
     val hub = Cab.colors.ink
     val path = remember { Path() }
     Canvas(Modifier.fillMaxSize()) {

@@ -87,6 +87,7 @@ fun HudCards(
     route: RouteOnMap?,
     onClear: (() -> Unit)?,
     onRest: (RestTimes) -> Unit,
+    onFuel: () -> Unit,
     short: Boolean,
     besidePanel: Boolean,
     modifier: Modifier = Modifier,
@@ -98,11 +99,11 @@ fun HudCards(
                 val text = LocalDensity.current.fontScale
                 if (short) {
                     Pills(Modifier.widthIn(max = if (besidePanel) 230.dp * text else 340.dp)) {
-                        LowFuelPill(readings, fresh, brief = true)
+                        LowFuelPill(readings, fresh, onFuel, brief = true)
                         RestPills(readings, fresh, onRest, brief = true)
                     }
                 } else {
-                    LowFuelPill(readings, fresh)
+                    LowFuelPill(readings, fresh, onFuel)
                     Pills(Modifier.widthIn(max = 280.dp * text)) { RestPills(readings, fresh, onRest) }
                 }
                 if (route != null) ArrivalCard(route, fresh, onClear, Modifier.widthIn(min = if (small) 150.dp else 190.dp, max = 280.dp))
@@ -124,6 +125,7 @@ fun NarrowHud(
     route: RouteOnMap?,
     onClear: (() -> Unit)?,
     onRest: (RestTimes) -> Unit,
+    onFuel: () -> Unit,
     short: Boolean,
     modifier: Modifier = Modifier,
     gauges: Modifier = Modifier,
@@ -131,14 +133,14 @@ fun NarrowHud(
     HudScale {
         Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val small = short || LocalSmallOverlay.current
-            if (!short) LowFuelPill(readings, fresh)
+            if (!short) LowFuelPill(readings, fresh, onFuel)
             val warnings: @Composable () -> Unit = {
                 CompositionLocalProvider(LocalSmallOverlay provides small) {
                     Pills {
                         // Three would take a second row, and with it the turn card's room: the fuel reading is red already.
                         val withFuel = short && readings.showsLowFuel && (layout == MapLayout.MINIMALIST || readings.restCards < 2)
                         val brief = readings.restCards + (if (withFuel) 1 else 0) > 1
-                        if (withFuel) LowFuelPill(readings, fresh, brief)
+                        if (withFuel) LowFuelPill(readings, fresh, onFuel, brief)
                         RestPills(readings, fresh, onRest, brief)
                     }
                 }
@@ -146,7 +148,7 @@ fun NarrowHud(
             // Only the speed under its sign stands high enough for that.
             val roomBeside = layout != MapLayout.MINIMALIST && readings.shows(TelemetryWidget.SPEED) && readings.shows(TelemetryWidget.SPEED_LIMIT)
             val gearAbove = layout == MapLayout.DIGITAL && readings.shows(TelemetryWidget.ENGINE) && readings.shows(TelemetryWidget.GEAR)
-            RestOverReadings(roomBeside, gearAbove, warnings, { GaugeCluster(readings, layout, fresh, Modifier.fillMaxWidth(), gauges) })
+            RestOverReadings(roomBeside, gearAbove, warnings, { GaugeCluster(readings, layout, fresh, onFuel, Modifier.fillMaxWidth(), gauges) })
             if (route != null) CompositionLocalProvider(LocalSmallOverlay provides small) { ArrivalCard(route, fresh, onClear, Modifier.fillMaxWidth()) }
         }
     }

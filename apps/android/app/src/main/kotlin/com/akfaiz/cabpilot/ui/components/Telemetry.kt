@@ -130,27 +130,36 @@ fun TurnCard(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, f
     }
 }
 
+/** What a screen reader says of a reading or a card, which can be pressed for its details where [onClick] is given. */
+@Composable
+internal fun Modifier.describedButton(description: String, onClick: (() -> Unit)?): Modifier {
+    val label = onClick?.let { stringResource(R.string.detail_show) }
+    // Cleared semantics take the press with them, so it is said again here.
+    return clearAndSetSemantics {
+        contentDescription = description
+        if (onClick != null) {
+            role = Role.Button
+            onClick(label) {
+                onClick()
+                true
+            }
+        }
+    }
+}
+
+/** [Modifier.clickable] where there is something to do. It goes on the face, so the press is drawn in its shape. */
+internal fun Modifier.pressable(onClick: (() -> Unit)?): Modifier = if (onClick == null) this else clickable(onClick = onClick)
+
 /** A small card with one figure: a picture, the figure and, when it needs saying, what it is about. */
 @Composable
 private fun FigurePill(figure: String?, words: String?, description: String, alert: Boolean, fresh: Boolean, onClick: (() -> Unit)? = null, glyph: @Composable (Color, Dp) -> Unit) {
     val small = LocalSmallOverlay.current
     val visibility by animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "pillFresh")
     val ink = if (alert) StatusColors.problem else Cab.colors.ink
-    val clickLabel = onClick?.let { stringResource(R.string.rest_detail_show) }
-    // Cleared semantics take the press with them, so it is said again here.
-    val spoken = Modifier.clearAndSetSemantics {
-        contentDescription = description
-        if (onClick != null) {
-            role = Role.Button
-            onClick(clickLabel) {
-                onClick()
-                true
-            }
-        }
-    }
+    val spoken = Modifier.describedButton(description, onClick)
     Panel(spoken, shape = if (small) CabShapes.inner else CabShapes.button, elevation = OverlayElevation) {
         Row(
-            (if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).heightIn(min = if (small) 32.dp else 42.dp).padding(horizontal = if (small) 12.dp else 16.dp, vertical = if (small) 4.dp else 7.dp).alpha(visibility),
+            Modifier.pressable(onClick).heightIn(min = if (small) 32.dp else 42.dp).padding(horizontal = if (small) 12.dp else 16.dp, vertical = if (small) 4.dp else 7.dp).alpha(visibility),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(if (small) 8.dp else 12.dp),
         ) {
@@ -163,11 +172,11 @@ private fun FigurePill(figure: String?, words: String?, description: String, ale
 
 /** The game's low fuel warning in words, and how far the fuel still goes; only how far when [brief]. Nothing while it is not lit, or the fuel is hidden. */
 @Composable
-fun LowFuelPill(readings: Readings, fresh: Boolean, brief: Boolean = false) {
+fun LowFuelPill(readings: Readings, fresh: Boolean, onOpen: () -> Unit, brief: Boolean = false) {
     if (!readings.showsLowFuel) return
     val words = stringResource(R.string.unit_fuel_low)
     val range = readings.fuelRangeKm?.let { stringResource(R.string.nav_distance_km, "%,d".format(it)) }
-    FigurePill(range, words.takeUnless { brief && range != null }, listOfNotNull(words, range).joinToString(), alert = true, fresh = fresh) { ink, size -> FuelGlyph(ink, size) }
+    FigurePill(range, words.takeUnless { brief && range != null }, listOfNotNull(words, range).joinToString(), alert = true, fresh = fresh, onClick = onOpen) { ink, size -> FuelGlyph(ink, size) }
 }
 
 /** Which time left a card is about. */
