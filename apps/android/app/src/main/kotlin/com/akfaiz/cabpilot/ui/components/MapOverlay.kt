@@ -18,6 +18,7 @@ import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -172,17 +173,20 @@ fun StatusDot(color: Color, modifier: Modifier = Modifier, pulsing: Boolean = fa
     Box(modifier.size(10.dp).alpha(if (pulsing) pulse else 1f).background(shown, CircleShape))
 }
 
-/** A banner on the map in words: why the truck is not on it or, as a [problem], what went wrong. */
+/** A banner on the map in words: why the truck is not on it or, as a [problem], what went wrong. [action] is what can be done about it. */
 @Composable
-fun NoticeBanner(words: String, modifier: Modifier = Modifier, problem: Boolean = false) {
+fun NoticeBanner(words: String, modifier: Modifier = Modifier, problem: Boolean = false, action: (@Composable () -> Unit)? = null) {
     val description = if (problem) stringResource(R.string.problem_description, words) else words
     Panel(modifier.widthIn(max = 420.dp), shape = CabShapes.button, elevation = OverlayElevation) {
-        Text(
-            words,
-            style = CabType.note,
-            color = if (problem) StatusColors.problem else Cab.colors.ink,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp).semantics { contentDescription = description },
-        )
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                words,
+                style = CabType.note,
+                color = if (problem) StatusColors.problem else Cab.colors.ink,
+                modifier = Modifier.semantics { contentDescription = description },
+            )
+            action?.invoke()
+        }
     }
 }
 
@@ -270,7 +274,7 @@ fun CompassGlyph(bearing: () -> Float, color: Color) {
     }
 }
 
-/** A folded map: "open the map library". */
+/** A folded map: "choose a map". */
 @Composable
 fun MapsGlyph(color: Color) = MapIcon(R.drawable.ic_map, color)
 

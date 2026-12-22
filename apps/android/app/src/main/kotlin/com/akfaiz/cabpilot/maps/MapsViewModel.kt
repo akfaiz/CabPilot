@@ -47,6 +47,8 @@ data class MapsUiState(
     val opening: LocalMap? = null,
     /** The map on screen. Null means the map library is the home screen. */
     val opened: VectorPackage? = null,
+    /** The app has just started and the map last looked at is on its way: neither it nor the library is Home yet. */
+    val resuming: Boolean = false,
 )
 
 /** What decides whether a saved map should open by itself; a change in any of them is a reason to look again. */
@@ -98,13 +100,20 @@ class MapsViewModel(
         }
     }
 
-    /** Housekeeping first, then what is on the tablet; none of it needs the PC. */
+    /**
+     * Housekeeping first, then what is on the tablet; none of it needs the PC. While a PC is paired the map last
+     * opened opens again, so the app starts on the map; [follow] changes it if the game turns out to run another.
+     */
     fun start() {
         if (housekept) return
         housekept = true
+        _state.update { it.copy(resuming = session.server.value != null) }
         viewModelScope.launch {
             val saved = withContext(Dispatchers.IO) { library.cleanup(); library.list() }
             _state.update { it.copy(saved = saved) }
+            val last = saved.firstOrNull()
+            // Nothing happens here if the game's own map is already being opened.
+            if (last != null && session.server.value != null) open(last) else _state.update { it.copy(resuming = false) }
         }
     }
 
@@ -177,7 +186,7 @@ class MapsViewModel(
                 _state.update { it.copy(problem = describe(e, R.string.maps_cannot_open)) }
             }
             val saved = withContext(Dispatchers.IO) { library.list() }
-            _state.update { it.copy(saved = saved, opening = null) }
+            _state.update { it.copy(saved = saved, opening = null, resuming = false) }
         }
     }
 

@@ -16,6 +16,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.core.domain.StopKind
@@ -47,7 +48,7 @@ private const val NearCityM = 5_000f
  * The popup over the pin of the place being looked at: what it is, how far, a button to lead there, and, when
  * there are several places (the nearest stops), a way to step between them. It covers the whole map and places the
  * card itself, above the pin at [anchor] (pixels on the map) or below it where there is no room above, and shows
- * nothing while the pin is off the screen. [anchor] is read while placing, so a moving map moves the card without
+ * nothing while the pin is off the screen. It keeps out of the [clear] dp on the right, where buttons stand. [anchor] is read while placing, so a moving map moves the card without
  * recomposing it.
  */
 @Composable
@@ -60,6 +61,7 @@ fun PlacePopup(
     onNavigate: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    clear: Dp = 0.dp,
 ) {
     val edge = with(LocalDensity.current) { EdgeGap.roundToPx() }
     val gap = with(LocalDensity.current) { PinGap.roundToPx() }
@@ -67,12 +69,13 @@ fun PlacePopup(
         content = { PopupCard(preview, canNavigate, onPrevious, onNext, onNavigate, onClose) },
         modifier = modifier.fillMaxSize(),
     ) { measurables, constraints ->
-        val card = measurables.single().measure(constraints.copy(minWidth = 0, minHeight = 0))
+        val right = constraints.maxWidth - clear.roundToPx() - edge
+        val card = measurables.single().measure(constraints.copy(minWidth = 0, maxWidth = (right - edge).coerceAtLeast(0), minHeight = 0))
         layout(constraints.maxWidth, constraints.maxHeight) {
             val at = anchor() ?: return@layout
             val onScreen = at.x in 0f..constraints.maxWidth.toFloat() && at.y in 0f..constraints.maxHeight.toFloat()
             if (!onScreen) return@layout
-            val left = (at.x - card.width / 2f).toInt().coerceIn(edge, maxOf(edge, constraints.maxWidth - card.width - edge))
+            val left = (at.x - card.width / 2f).toInt().coerceIn(edge, maxOf(edge, right - card.width))
             val above = (at.y - gap - card.height).toInt()
             card.place(left, if (above >= edge) above else (at.y + gap).toInt())
         }

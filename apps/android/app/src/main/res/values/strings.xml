@@ -114,6 +114,8 @@
 
     <!-- Maps -->
     <string name="maps_title">Maps</string>
+    <string name="maps_setup_title">Get your map</string>
+    <string name="maps_setup_note">Download the map for your game to start. After that, CabPilot opens straight on the map.</string>
     <string name="maps_link_line">%1$s · %2$s</string>
     <string name="maps_refresh">Refresh</string>
     <string name="maps_close_map">Close map</string>
@@ -150,7 +152,8 @@
     <!-- The map screen -->
     <string name="map_notice_unknown">The game’s map isn’t known yet, so your truck is hidden.</string>
     <string name="map_notice_unknown_game">The game’s map isn’t known yet, so your truck is hidden. CabPilot on the PC says why.</string>
-    <string name="map_notice_mismatch">This map doesn’t match your game, so your truck is hidden. Choose another map in Maps.</string>
+    <string name="map_notice_mismatch">This map doesn’t match your game, so your truck is hidden.</string>
+    <string name="map_choose_other">Choose map</string>
     <string name="map_notice_waiting">Waiting for your truck’s position…</string>
     <string name="map_notice_outside">Your truck is outside this map.</string>
     <string name="map_cannot_start">Can’t start the map</string>
@@ -160,7 +163,6 @@
     <string name="map_action_heading_up">Heading up</string>
     <string name="map_action_tilt">Tilt the map</string>
     <string name="map_action_navigate">Navigate</string>
-    <string name="map_action_maps">Maps</string>
     <string name="map_action_settings">Settings</string>
     <string name="nav_title_job">Job destination</string>
     <string name="nav_title_user">Chosen point</string>
@@ -195,6 +197,7 @@
     <string name="nav_nearest_repair">Repair</string>
     <string name="nav_search_field">City or company</string>
     <string name="nav_search_action">Search</string>
+    <string name="nav_search_clear">Clear search</string>
     <string name="nav_search_nothing">Nothing found</string>
     <string name="nav_no_search">The map cannot be searched. The PC may need a newer CabPilot, or the map built again.</string>
     <string name="place_preview_navigate">Navigate here</string>
@@ -259,6 +262,7 @@
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>
+    <string name="settings_maps_note">Choose, download or delete a map</string>
     <string name="settings_appearance">Appearance</string>
     <string name="settings_theme">Theme</string>
     <string name="settings_theme_note">System follows your device’s light or dark setting.</string>

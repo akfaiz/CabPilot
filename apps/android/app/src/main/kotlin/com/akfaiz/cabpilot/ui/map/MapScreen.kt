@@ -87,6 +87,7 @@ import com.akfaiz.cabpilot.core.presentation.routeOnMap
 import com.akfaiz.cabpilot.ui.UiText
 import com.akfaiz.cabpilot.ui.asString
 import com.akfaiz.cabpilot.ui.components.ActionButton
+import com.akfaiz.cabpilot.ui.components.ActionKind
 import com.akfaiz.cabpilot.ui.components.CompassGlyph
 import com.akfaiz.cabpilot.ui.components.FuelGlyph
 import com.akfaiz.cabpilot.ui.components.GameClock
@@ -309,21 +310,28 @@ fun MapScreen(
     val minimal = layout == MapLayout.MINIMALIST
     val buttonSize = if (minimal) SmallOverlayButtonSize else OverlayButtonSize
     val buttonGap = if (minimal) 0.dp else ButtonGap
-    // Three buttons in a row or a column, as along the top and down the side.
+    // Three buttons in a column, as down the side. What stands at the top of a narrow screen is no wider than that either.
     val buttonRun = buttonSize * 3 + buttonGap * 2
     // A small button's face is set in from its touch area: it is moved out by as much, to line up with the cards.
     val bleed = if (minimal) SmallOverlayButtonBleed else 0.dp
     val margin = if (minimal && wideScreen) MinimalEdgeMargin else EdgeMargin
 
     // What the panel standing beside the map leaves clear: the buttons, the dials and the arrival keep out of its way.
-    val clear = if (navigating && panelBeside) NavigationPanelWidth + 12.dp else 0.dp
+    val besidePanel = navigating && panelBeside
+    val clear = if (besidePanel) NavigationPanelWidth + 12.dp else 0.dp
     // The truck drives down the middle of the map: where nothing stands there, it may sit as low as the dials.
     val truckHalf = with(density) { 40.dp.roundToPx() }
     val middle = (screen.width - panelInsetPx) / 2
     val middleIsFree = wideScreen && gaugesRightPx + truckHalf < middle && cardsLeftPx - truckHalf > middle
     // A place looked at stands above the dials and the arrival. Where that leaves too little for the popup over it, and
-    // nothing stands in the middle, it comes down between them.
-    val popupRoomPx = if (middleIsFree) with(density) { (PopupTopRoom + PopupTextRoom * density.fontScale).roundToPx() } else 0
+    // nothing stands in the middle, it comes down between them. Elsewhere it comes down as far as what stands under it allows,
+    // for the popup to stand under the turn and not over it.
+    val popupPx = with(density) { (PopupTopRoom + PopupTextRoom * density.fontScale).roundToPx() }
+    val underPinPx = minOf(if (wideScreen && cardsLeftPx - truckHalf > middle) gaugesTopPx else hudTopPx, screen.height)
+    val popupRoomPx = if (middleIsFree) popupPx else minOf(topCardsPx + popupPx, underPinPx - with(density) { PinRoom.roundToPx() }).coerceAtLeast(0)
+    // On a narrow screen the popup leaves the buttons down the side their column too, where it is still wide enough without it.
+    val sideColumn = EdgeMargin + buttonSize - bleed
+    val popupClear = if (!wideScreen && with(density) { screen.width.toDp() } - sideColumn >= PopupLeastWidth) sideColumn else 0.dp
     val focus = preview?.current?.let { item ->
         manifest.projection.toLonLat(item.x, item.z)?.let { MapFocus(focusTick, it.lon, it.lat, panelInsetPx, bottomInsetPx, popupRoomPx) }
     }
@@ -346,6 +354,11 @@ fun MapScreen(
             onFindStop = { kind ->
                 if (!panelBeside) navigating = false
                 lookUp(kind)
+            },
+            // The pin of a result goes with the results.
+            onClear = {
+                onSearch("")
+                if (preview?.current?.subject is PreviewSubject.Named) preview = null
             },
             onDismiss = { navigating = false },
             modifier = panelModifier,
@@ -429,7 +442,13 @@ fun MapScreen(
                     var lastLightM by remember { mutableStateOf(lightM) }
                     if (lightM != null) lastLightM = lightM
                     Appear(lightM != null) { lastLightM?.let { HudScale { TrafficLightPill(it, fresh) } } }
-                    Banner(noticeWords(notice))
+                    // Another map is chosen here, where it is found to be the wrong one; otherwise the maps are in Settings.
+                    Banner(
+                        noticeWords(notice),
+                        action = if (notice != MapNotice.MISMATCH) null else {
+                            { ActionButton(stringResource(R.string.map_choose_other), onMaps, kind = ActionKind.QUIET) { tint -> MapsGlyph(tint) } }
+                        },
+                    )
                     Banner(
                         when (routeNotice) {
                             RouteStatus.NO_ROUTE -> stringResource(R.string.nav_no_route)
@@ -486,11 +505,10 @@ fun MapScreen(
                     val places: @Composable () -> Unit = {
                         Row(Modifier.offset(x = bleed), horizontalArrangement = Arrangement.spacedBy(buttonGap)) {
                             OverlayButton(stringResource(R.string.map_action_navigate), { navigating = true }) { tint -> SearchGlyph(tint) }
-                            OverlayButton(stringResource(R.string.map_action_maps), onMaps) { tint -> MapsGlyph(tint) }
                             OverlayButton(stringResource(R.string.map_action_settings), onSettings) { tint -> SettingsGlyph(tint) }
                         }
                     }
-                    if (wide) {
+                    if (wide && !besidePanel) {
                         // The chip's words change length, so it goes first: the buttons stay where the thumb finds them.
                         Row(Modifier.offset(y = -bleed), horizontalArrangement = Arrangement.spacedBy(ButtonGap), verticalAlignment = Alignment.CenterVertically) {
                             clock()
@@ -498,14 +516,15 @@ fun MapScreen(
                             places()
                         }
                     } else {
-                        // No wider than its buttons, whatever the chip says: the turn card beside it keeps its room.
+                        // Kept narrow, whatever the chip says: the turn card beside it keeps its room.
                         Column(Modifier.widthIn(max = buttonRun), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(buttonGap)) {
                             // Side by side while both fit over the buttons; a long state goes under the clock.
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 clock()
                                 chip()
                             }
-                            places()
+                            // The panel stands where the buttons do, and has its own way to search and to close.
+                            if (!besidePanel) places()
                         }
                     }
                 }
@@ -591,7 +610,7 @@ fun MapScreen(
                             BoxWithConstraints(contentAlignment = Alignment.TopEnd) {
                                 if (maxHeight < buttonSize * 2 + ShortGap) {
                                     // Not even two rows of buttons: all of them share the one along the top.
-                                    Row(horizontalArrangement = Arrangement.spacedBy(ButtonGap)) {
+                                    Row(Modifier.padding(end = clear), horizontalArrangement = Arrangement.spacedBy(ButtonGap)) {
                                         Box(Modifier.offset(y = -bleed)) { sideRow() }
                                         cluster()
                                     }
@@ -601,7 +620,7 @@ fun MapScreen(
                                         verticalArrangement = Arrangement.spacedBy(if (short) ShortGap else 12.dp),
                                         horizontalAlignment = Alignment.End,
                                     ) {
-                                        cluster()
+                                        Box(Modifier.padding(end = clear)) { cluster() }
                                         sideButtons(Modifier.weight(1f))
                                     }
                                 }
@@ -665,9 +684,12 @@ fun MapScreen(
                         preview = null
                         navigating = false
                         following = true
+                        // Found and chosen: the next look for a place starts afresh.
+                        onSearch("")
                         onSetDestination(item.x, item.z, item.label ?: stopLabel)
                     },
                     onClose = { preview = null },
+                    clear = popupClear,
                 )
             }
             detail?.let { shownDetail ->
@@ -713,12 +735,12 @@ fun MapScreen(
                     )
                 }
             }
-            // A wide screen has room beside the map, under the buttons along the top; a narrow one has none, and the
-            // panel covers it.
+            // A wide screen has room beside the map, and the panel takes the place of the buttons along the top; a narrow
+            // one has none, and the panel covers it.
             Box(Modifier.fillMaxSize().safeDrawingPadding().padding(EdgeMargin)) {
                 AnimatedVisibility(
                     visible = navigating,
-                    modifier = if (panelBeside) Modifier.align(Alignment.TopEnd).padding(top = 68.dp) else Modifier.align(Alignment.TopEnd),
+                    modifier = Modifier.align(Alignment.TopEnd),
                     enter = slideInHorizontally(tween(240)) { it } + fadeIn(tween(200)),
                     exit = slideOutHorizontally(tween(180)) { it } + fadeOut(tween(140)),
                 ) { panel(if (panelBeside) Modifier.width(NavigationPanelWidth) else Modifier.fillMaxWidth()) }
@@ -748,15 +770,19 @@ private const val NEWS_MS = 8_000L
 
 /** A banner that eases in under the status chip, and out again, when there is something to say. */
 @Composable
-private fun Banner(words: String?, problem: Boolean = false) {
+private fun Banner(words: String?, problem: Boolean = false, action: (@Composable () -> Unit)? = null) {
     var last by remember { mutableStateOf(words) }
-    if (words != null) last = words
+    var lastAction by remember { mutableStateOf(action) }
+    if (words != null) {
+        last = words
+        lastAction = action
+    }
     AnimatedVisibility(
         visible = words != null,
         enter = fadeIn(tween(200)) + expandVertically(tween(220)),
         exit = fadeOut(tween(140)) + shrinkVertically(tween(180)),
     ) {
-        last?.let { NoticeBanner(it, problem = problem) }
+        last?.let { NoticeBanner(it, problem = problem, action = lastAction) }
     }
 }
 
@@ -779,6 +805,12 @@ private val TurnAndOffersWidth = 508.dp
 /** What the popup over a pin takes, with the pin's gap and the status bar: its buttons and edges, and its lines of text. */
 private val PopupTopRoom = 146.dp
 private val PopupTextRoom = 66.dp
+
+/** What a pin needs under it to stand clear of the readings. */
+private val PinRoom = 24.dp
+
+/** With less width than this, edges included, the popup's buttons no longer fit in a row. */
+private val PopupLeastWidth = 336.dp
 
 /** Between everything that floats and the edge of the screen. */
 private val EdgeMargin = 12.dp

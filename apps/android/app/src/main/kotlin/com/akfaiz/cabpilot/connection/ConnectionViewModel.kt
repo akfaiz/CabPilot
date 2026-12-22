@@ -37,8 +37,9 @@ import com.akfaiz.cabpilot.ui.uiText
 /** The user is looking at a PC they have not paired with yet. */
 data class PairingOffer(val link: PairingLink, val serverName: String)
 
-/** The last search for a place: [places] is null until the PC has answered one. */
+/** The last search for a place: what was asked, and [places], null until the PC has answered. */
 data class PlaceSearchState(
+    val query: String = "",
     val searching: Boolean = false,
     val places: List<FoundPlace>? = null,
     val problem: UiText? = null,
@@ -234,7 +235,7 @@ class ConnectionViewModel(
      */
     fun setDestination(x: Double, z: Double, label: String? = null) = navigate { it.setDestination(x, z, label) }
 
-    /** Ask the PC for the cities and companies called [query]; a newer search drops an older one. */
+    /** Ask the PC for the cities and companies called [query]; a newer search drops an older one, and an empty one clears it. */
     fun searchPlaces(query: String) {
         searchJob?.cancel()
         val text = query.trim()
@@ -243,15 +244,15 @@ class ConnectionViewModel(
             showSearch(PlaceSearchState())
             return
         }
-        showSearch(PlaceSearchState(searching = true))
+        showSearch(PlaceSearchState(text, searching = true))
         searchJob = viewModelScope.launch {
             val result = try {
-                PlaceSearchState(places = link.searchPlaces(text))
+                PlaceSearchState(text, places = link.searchPlaces(text))
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 val missing = error is LanException.Api && error.code == ErrorCode.NOT_FOUND
-                PlaceSearchState(problem = if (missing) uiText(R.string.nav_no_search) else describe(error))
+                PlaceSearchState(text, problem = if (missing) uiText(R.string.nav_no_search) else describe(error))
             }
             showSearch(result)
         }

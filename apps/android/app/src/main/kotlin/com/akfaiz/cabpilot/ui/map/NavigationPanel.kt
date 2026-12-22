@@ -14,10 +14,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -25,7 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -35,11 +35,13 @@ import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.connection.PlaceSearchState
 import com.akfaiz.cabpilot.core.domain.FoundPlace
 import com.akfaiz.cabpilot.core.domain.StopKind
+import com.akfaiz.cabpilot.ui.components.BackGlyph
 import com.akfaiz.cabpilot.ui.components.BusyBar
 import com.akfaiz.cabpilot.ui.components.CloseGlyph
 import com.akfaiz.cabpilot.ui.components.Field
 import com.akfaiz.cabpilot.ui.components.FuelGlyph
 import com.akfaiz.cabpilot.ui.components.GlyphButton
+import com.akfaiz.cabpilot.ui.components.HudScale
 import com.akfaiz.cabpilot.ui.components.OverlayElevation
 import com.akfaiz.cabpilot.ui.components.Panel
 import com.akfaiz.cabpilot.ui.components.Problem
@@ -63,8 +65,9 @@ val NavigationPanelWidth: Dp = 380.dp
  * Where to drive, apart from the job, in a panel down the right edge of the map as in a maps app: the nearest fuel,
  * rest area or repair service, and a city or company found by name. It chooses nothing itself: what the driver taps
  * is shown on the map, with a popup that leads there ([onPick], [onFindStop]). [canAsk] is false while the PC cannot
- * answer; the panel then says so. [busy] is while the PC looks for the nearest stops. One list, so a short screen
- * with the keyboard up can still scroll to everything.
+ * answer; the panel then says so. [busy] is while the PC looks for the nearest stops. The search stays at the top, and
+ * what it found takes the place of the nearest stops until it is cleared ([onClear]). It comes back with its words when
+ * the panel is opened again.
  */
 @Composable
 fun NavigationPanel(
@@ -74,10 +77,15 @@ fun NavigationPanel(
     onSearch: (query: String) -> Unit,
     onPick: (FoundPlace) -> Unit,
     onFindStop: (StopKind) -> Unit,
+    onClear: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val query = rememberTextFieldState()
+    val query = rememberTextFieldState(search.query)
+    val title = stringResource(R.string.nav_panel_title)
+    // However the words went, by the button or the keyboard, what they found goes with them.
+    val empty = query.text.isEmpty()
+    LaunchedEffect(empty) { if (empty && search != PlaceSearchState()) onClear() }
     BackHandler(onBack = onDismiss)
     val focus = LocalFocusManager.current
     val submit = {
@@ -86,55 +94,60 @@ fun NavigationPanel(
             onSearch(query.text.toString())
         }
     }
-    Panel(modifier.imePadding(), elevation = OverlayElevation) {
-        LazyColumn(
-            contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.nav_panel_title), style = CabType.title, modifier = Modifier.weight(1f).semantics { heading() })
-                    GlyphButton(stringResource(R.string.nav_panel_close), onDismiss) { CloseGlyph(it) }
-                }
-            }
-            if (!canAsk) {
-                item { Text(stringResource(R.string.nav_panel_unavailable), color = Cab.colors.inkQuiet) }
-            }
-            item {
+    Panel(modifier.imePadding().semantics { paneTitle = title }, elevation = OverlayElevation) {
+        Column {
+            Row(Modifier.padding(start = 6.dp, top = 12.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                GlyphButton(stringResource(R.string.nav_panel_close), onDismiss) { BackGlyph(it) }
                 Field(
                     state = query,
                     label = stringResource(R.string.nav_search_field),
+                    modifier = Modifier.weight(1f),
                     enabled = canAsk,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     limit = { if (length > MAX_QUERY) replace(MAX_QUERY, length, "") },
                     onKeyboardAction = { submit() },
                     trailing = {
-                        GlyphButton(stringResource(R.string.nav_search_action), submit, Modifier.padding(end = 6.dp), enabled = canAsk, color = Cab.colors.accent) { SearchGlyph(it, 24.dp) }
+                        Row(Modifier.padding(end = 6.dp)) {
+                            if (!empty) GlyphButton(stringResource(R.string.nav_search_clear), { query.clearText() }, color = Cab.colors.inkQuiet) { CloseGlyph(it) }
+                            GlyphButton(stringResource(R.string.nav_search_action), submit, enabled = canAsk, color = Cab.colors.accent) { SearchGlyph(it, 24.dp) }
+                        }
                     },
                 )
             }
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.nav_nearest), style = CabType.label)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for (kind in StopKind.entries) {
-                            NearestChip(kind, enabled = canAsk && !busy, modifier = Modifier.weight(1f)) { onFindStop(kind) }
+            val places = search.places.orEmpty()
+            LazyColumn(
+                Modifier.weight(1f, fill = false),
+                contentPadding = PaddingValues(start = 16.dp, top = if (places.isEmpty()) 14.dp else 4.dp, end = 16.dp, bottom = if (places.isEmpty()) 16.dp else 6.dp),
+                // The results are parted by their lines; everything else by room.
+                verticalArrangement = Arrangement.spacedBy(if (places.isEmpty()) 14.dp else 0.dp),
+            ) {
+                if (!canAsk) {
+                    item { Text(stringResource(R.string.nav_panel_unavailable), color = Cab.colors.inkQuiet) }
+                }
+                if (search.searching || busy) {
+                    item { BusyBar() }
+                }
+                search.problem?.let { problem -> item { Problem(problem) } }
+                if (search.places?.isEmpty() == true) {
+                    item { Text(stringResource(R.string.nav_search_nothing), color = Cab.colors.inkQuiet) }
+                }
+                if (places.isEmpty() && !search.searching) {
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(stringResource(R.string.nav_nearest), style = CabType.label)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                for (kind in StopKind.entries) {
+                                    NearestChip(kind, enabled = canAsk && !busy, modifier = Modifier.weight(1f)) { onFindStop(kind) }
+                                }
+                            }
                         }
                     }
                 }
-            }
-            if (search.searching || busy) {
-                item { BusyBar() }
-            }
-            search.problem?.let { problem -> item { Problem(problem) } }
-            if (search.places?.isEmpty() == true) {
-                item { Text(stringResource(R.string.nav_search_nothing), color = Cab.colors.inkQuiet) }
-            }
-            val places = search.places.orEmpty()
-            itemsIndexed(places) { index, place ->
-                Column {
-                    if (index > 0) RowLine()
-                    PlaceRow(place, enabled = canAsk) { onPick(place) }
+                itemsIndexed(places) { index, place ->
+                    Column {
+                        if (index > 0) RowLine()
+                        PlaceRow(place, enabled = canAsk) { onPick(place) }
+                    }
                 }
             }
         }
@@ -163,7 +176,8 @@ private fun NearestChip(kind: StopKind, enabled: Boolean, modifier: Modifier, on
             StopKind.REST -> RestGlyph(ink)
             StopKind.REPAIR -> RepairGlyph(ink)
         }
-        Text(words, maxLines = 1, overflow = TextOverflow.Ellipsis, style = CabType.label, color = ink)
+        // Three to a row: larger than the cards' words, they would be cut.
+        HudScale { Text(words, maxLines = 1, overflow = TextOverflow.Ellipsis, style = CabType.label, color = ink) }
     }
 }
 

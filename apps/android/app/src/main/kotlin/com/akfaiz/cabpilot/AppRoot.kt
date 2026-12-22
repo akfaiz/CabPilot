@@ -27,6 +27,7 @@ import com.akfaiz.cabpilot.core.domain.LinkState
 import com.akfaiz.cabpilot.ui.components.KeepScreenOn
 import com.akfaiz.cabpilot.ui.map.MapScreen
 import com.akfaiz.cabpilot.ui.maps.MapsScreen
+import com.akfaiz.cabpilot.ui.maps.OpeningScreen
 import com.akfaiz.cabpilot.ui.onboarding.ConfirmScreen
 import com.akfaiz.cabpilot.ui.onboarding.OnboardingScreen
 import com.akfaiz.cabpilot.ui.onboarding.PermissionScreen
@@ -40,12 +41,20 @@ import com.akfaiz.cabpilot.maps.MapsViewModel
 import com.akfaiz.cabpilot.settings.SettingsViewModel
 import com.akfaiz.cabpilot.ui.uiText
 
-/** Where the person went. Maps and Settings return to Home: the open map, or the map library while no map is open. */
-private enum class Destination { HOME, MAPS, SETTINGS }
+/**
+ * Where the person went, and where [back] leads from there. Home is the open map, or the map library while no map is open.
+ * The library is reached from Settings, or straight from a map that does not fit the game.
+ */
+private enum class Destination {
+    HOME, SETTINGS, MAPS, MAPS_FROM_SETTINGS;
 
-/** Every screen AppRoot can show. [depth] is how far in from Home it is: a deeper screen slides in, a shallower one slides back. */
+    val back: Destination get() = if (this == MAPS_FROM_SETTINGS) SETTINGS else HOME
+    val isMaps: Boolean get() = this == MAPS || this == MAPS_FROM_SETTINGS
+}
+
+/** Every screen AppRoot can show; [LIBRARY] is the map library as Home, [MAPS] the same on top of an open map. [depth] is how far in from Home it is: a deeper screen slides in, a shallower one slides back. */
 private enum class Screen(val depth: Int) {
-    LOADING(0), CONFIRM(1), SCAN(1), ONBOARDING(0), PERMISSION(0), REPAIR(0), MAP(0), MAPS(1), SETTINGS(2),
+    LOADING(0), CONFIRM(1), SCAN(1), ONBOARDING(0), PERMISSION(0), REPAIR(0), LIBRARY(0), MAP(0), SETTINGS(1), MAPS(2),
 }
 
 /** The last value that was not null: a screen that is fading out still needs what it showed, though the state has moved on. */
@@ -76,7 +85,7 @@ fun AppRoot(
 
     var scanning by rememberSaveable { mutableStateOf(false) }
     var destination by rememberSaveable(state.paired?.serverId) { mutableStateOf(Destination.HOME) }
-    BackHandler(destination != Destination.HOME) { destination = Destination.HOME }
+    BackHandler(destination != Destination.HOME) { destination = destination.back }
     // Without a pairing that works, the maps already saved here can still be looked at.
     var offline by rememberSaveable(state.paired?.serverId) { mutableStateOf(false) }
     val network = rememberLocalNetworkGate(onDenied = { model.showProblem(uiText(R.string.permission_denied)) })
@@ -88,9 +97,13 @@ fun AppRoot(
     // The live connection runs only while the permission is held and a PC is paired.
     LaunchedEffect(network.isGranted, state.paired?.serverId) { model.setLocalNetworkAllowed(network.isGranted) }
     LaunchedEffect(state.hasIncomingLink) { if (state.hasIncomingLink) network.withPermission { model.takeIncomingLink() } }
-    LaunchedEffect(Unit) { mapsModel.start() }
     // A map that opened (from the library, or when its download finished) is shown, not the library.
-    LaunchedEffect(maps.opened) { if (maps.opened != null && destination == Destination.MAPS) destination = Destination.HOME }
+    // One that was open already, as after a rotation, leaves the person in the library.
+    val openedBefore = remember { Last(maps.opened) }
+    LaunchedEffect(maps.opened) {
+        if (maps.opened != null && maps.opened !== openedBefore.value && destination.isMaps) destination = Destination.HOME
+        openedBefore.value = maps.opened
+    }
 
     val paired = state.paired
     val offer = state.offer
@@ -102,7 +115,7 @@ fun AppRoot(
         destination = Destination.HOME
     }
     val toHome = { destination = Destination.HOME }
-    val toMaps = { destination = Destination.MAPS }
+    val back = { destination = destination.back }
     val toSettings = { destination = Destination.SETTINGS }
     val screen = when {
         !state.loaded -> Screen.LOADING
@@ -112,13 +125,14 @@ fun AppRoot(
         paired == null -> Screen.ONBOARDING
         !network.isGranted -> Screen.PERMISSION
         terminal && !offline -> Screen.REPAIR
-        destination == Destination.MAPS || maps.opened == null -> Screen.MAPS
+        maps.opened == null -> if (maps.resuming) Screen.LOADING else Screen.LIBRARY
+        destination.isMaps -> Screen.MAPS
         else -> Screen.MAP
     }
     // Back leaves the camera or a pairing question, not the app. While the PC is being asked there is nothing to undo.
     BackHandler(screen == Screen.SCAN) { scanning = false }
     BackHandler(screen == Screen.CONFIRM && !state.busy) { model.cancelOffer() }
-    BackHandler(offline && terminal && screen == Screen.MAPS && maps.opened == null) { offline = false }
+    BackHandler(offline && terminal && screen == Screen.LIBRARY) { offline = false }
     val lastOffer = rememberLast(offer)
     val lastPaired = rememberLast(paired)
     val lastMap = rememberLast(maps.opened)
@@ -139,7 +153,7 @@ fun AppRoot(
         label = "screen",
     ) { shown ->
         when (shown) {
-            Screen.LOADING -> Unit
+            Screen.LOADING -> OpeningScreen()
             Screen.CONFIRM -> lastOffer?.let { shownOffer ->
                 ConfirmScreen(
                     offer = shownOffer,
@@ -179,6 +193,8 @@ fun AppRoot(
                 onShowSecretRoads = settingsModel::setShowSecretRoads,
                 onShowTrafficLights = settingsModel::setShowTrafficLights,
                 onLanguage = settingsModel::setLanguage,
+                // The library would be Home, or not be shown at all.
+                onMaps = if (maps.opened != null && network.isGranted) ({ destination = Destination.MAPS_FROM_SETTINGS }) else null,
                 onForget = forget,
                 onBack = toHome,
             )
@@ -190,7 +206,7 @@ fun AppRoot(
                     onOpenMaps = if (maps.saved.isEmpty()) null else ({ offline = true }),
                 )
             }
-            Screen.MAPS -> lastPaired?.let { shownPaired ->
+            Screen.LIBRARY, Screen.MAPS -> lastPaired?.let { shownPaired ->
                 MapsScreen(
                     paired = shownPaired,
                     live = state.live,
@@ -204,14 +220,15 @@ fun AppRoot(
                         mapsModel.close()
                         destination = Destination.HOME
                     },
-                    // With a map open the library was reached from it; without one the library is Home.
+                    // With a map open the library was reached from somewhere; without one it is Home.
                     onBack = when {
-                        maps.opened != null -> toHome
+                        shown == Screen.MAPS -> back
                         terminal -> ({ offline = false })
                         else -> null
                     },
+                    onBackToMap = toHome,
                     onPairAgain = if (terminal) forget else null,
-                    onSettings = if (maps.opened == null) toSettings else null,
+                    onSettings = if (shown == Screen.LIBRARY) toSettings else null,
                 )
             }
             Screen.MAP -> lastMap?.let { shownMap ->
@@ -223,7 +240,7 @@ fun AppRoot(
                     showTrafficLights = settings.showTrafficLights,
                     layout = settings.layout,
                     hiddenWidgets = settings.hiddenWidgets,
-                    onMaps = toMaps,
+                    onMaps = { destination = Destination.MAPS },
                     onSettings = toSettings,
                     onSetDestination = model::setDestination,
                     onClearDestination = model::clearDestination,

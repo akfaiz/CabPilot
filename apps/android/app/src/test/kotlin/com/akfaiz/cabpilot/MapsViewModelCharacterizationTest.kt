@@ -144,6 +144,45 @@ class MapsViewModelCharacterizationTest {
         assertEquals(0, state.saved.size)
     }
 
+    @Test
+    fun start_opens_the_map_last_opened_while_a_pc_is_paired() {
+        seed()
+        session.pair(paired())
+        vm.start()
+        assertTrue("neither the map nor the library is Home yet", state.resuming)
+        awaitUntil(message = "opened") { state.opened != null && state.opening == null }
+        assertEquals(manifest.sha256, state.opened?.manifest?.sha256)
+        assertFalse(state.resuming)
+    }
+
+    @Test
+    fun start_opens_nothing_without_a_pairing_or_without_a_saved_map() {
+        session.pair(paired())
+        vm.start()
+        awaitUntil(message = "the library was read") { !state.resuming }
+        assertNull(state.opened)
+        assertNull(state.opening)
+
+        session.forget()
+        val unpaired = MapsViewModel(directory, library, { LanClient(it) }, session, connections)
+        seed()
+        unpaired.start()
+        awaitUntil(message = "saved maps") { unpaired.state.value.saved.size == 1 }
+        assertFalse(unpaired.state.value.resuming)
+        assertNull(unpaired.state.value.opening)
+        unpaired.viewModelScope.cancel()
+    }
+
+    @Test
+    fun a_damaged_map_at_start_leads_to_the_library_and_says_so() {
+        seed(content = bytes.copyOf().also { it[it.size / 2] = (it[it.size / 2] + 1).toByte() })
+        session.pair(paired())
+        vm.start()
+        awaitUntil(message = "refused") { state.problem != null && !state.resuming }
+        assertNull(state.opened)
+        assertEquals(0, state.saved.size)
+    }
+
     // ---- the PC's list ----
 
     private fun listOnPc(vararg maps: AvailableMap) {

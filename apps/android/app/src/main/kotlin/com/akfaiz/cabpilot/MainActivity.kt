@@ -36,6 +36,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         // A link that started the app is handled once, not again after a rotation or recreation.
         if (savedInstanceState == null) handle(intent)
+        // Before the first frame, so the map library does not flash by on the way to the map.
+        mapsModel.start()
         setContent {
             val settings by settingsModel.settings.collectAsStateWithLifecycle()
             LaunchedEffect(settings.language) { if (settings.language != appliedLanguage) recreate() }

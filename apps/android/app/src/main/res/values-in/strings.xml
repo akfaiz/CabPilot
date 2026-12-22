@@ -97,6 +97,8 @@
     <string name="nav_eta">Tiba</string>
     <string name="map_status_line">%1$s · %2$s</string>
     <string name="maps_title">Peta</string>
+    <string name="maps_setup_title">Unduh peta Anda</string>
+    <string name="maps_setup_note">Unduh peta game Anda untuk mulai. Setelah itu, CabPilot langsung membuka peta.</string>
     <string name="maps_link_line">%1$s · %2$s</string>
     <string name="maps_refresh">Segarkan</string>
     <string name="maps_close_map">Tutup peta</string>
@@ -131,7 +133,8 @@
     <string name="maps_changed">Peta berubah. Segarkan daftar sebelum mengunduh.</string>
     <string name="map_notice_unknown">Peta game belum diketahui, jadi truk Anda disembunyikan.</string>
     <string name="map_notice_unknown_game">Peta game belum diketahui, jadi truk Anda disembunyikan. CabPilot di PC menjelaskan sebabnya.</string>
-    <string name="map_notice_mismatch">Peta ini tidak cocok dengan game Anda, jadi truk Anda disembunyikan. Pilih peta lain di Peta.</string>
+    <string name="map_notice_mismatch">Peta ini tidak cocok dengan game Anda, jadi truk Anda disembunyikan.</string>
+    <string name="map_choose_other">Pilih peta</string>
     <string name="map_notice_waiting">Menunggu posisi truk Anda…</string>
     <string name="map_notice_outside">Truk Anda berada di luar peta ini.</string>
     <string name="map_cannot_start">Tidak bisa memulai peta</string>
@@ -141,7 +144,6 @@
     <string name="map_action_heading_up">Arah di atas</string>
     <string name="map_action_tilt">Miringkan peta</string>
     <string name="map_action_navigate">Navigasi</string>
-    <string name="map_action_maps">Peta</string>
     <string name="map_action_settings">Pengaturan</string>
     <string name="nav_title_job">Tujuan pekerjaan</string>
     <string name="nav_title_user">Titik pilihan</string>
@@ -176,6 +178,7 @@
     <string name="nav_nearest_repair">Bengkel</string>
     <string name="nav_search_field">Kota atau perusahaan</string>
     <string name="nav_search_action">Cari</string>
+    <string name="nav_search_clear">Hapus pencarian</string>
     <string name="nav_search_nothing">Tidak ditemukan</string>
     <string name="nav_no_search">Peta ini tidak bisa dicari. PC mungkin perlu CabPilot yang lebih baru, atau peta dibangun ulang.</string>
     <string name="place_preview_navigate">Navigasi ke sini</string>
@@ -236,6 +239,7 @@
     <string name="map_battery_description">Baterai %1$s</string>
     <string name="map_battery_range_description">Baterai %1$s, cukup untuk %2$s</string>
     <string name="settings_title">Pengaturan</string>
+    <string name="settings_maps_note">Pilih, unduh, atau hapus peta</string>
     <string name="settings_appearance">Tampilan</string>
     <string name="settings_theme">Tema</string>
     <string name="settings_theme_note">Sistem mengikuti pengaturan terang atau gelap perangkat Anda.</string>

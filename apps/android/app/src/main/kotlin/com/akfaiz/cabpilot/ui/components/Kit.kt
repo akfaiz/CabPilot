@@ -274,6 +274,22 @@ fun SwitchRow(title: String, note: String?, checked: Boolean, onChange: (Boolean
     }
 }
 
+/** A row that leads to a page of its own. */
+@Composable
+fun LinkRow(title: String, note: String?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = 64.dp).padding(horizontal = 18.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = CabType.heading)
+            if (note != null) Text(note, style = CabType.note, color = Cab.colors.inkQuiet)
+        }
+        NextGlyph(Cab.colors.inkQuiet)
+    }
+}
+
 /** A road lane with a marker that slides along it: teal when on. */
 @Composable
 private fun SwitchFace(on: Boolean) {

@@ -37,6 +37,7 @@ import com.akfaiz.cabpilot.core.domain.ProfileRef
 import com.akfaiz.cabpilot.maps.MapsUiState
 import com.akfaiz.cabpilot.ui.components.ActionButton
 import com.akfaiz.cabpilot.ui.components.ActionKind
+import com.akfaiz.cabpilot.ui.components.BusyRing
 import com.akfaiz.cabpilot.ui.components.InfoCard
 import com.akfaiz.cabpilot.ui.components.Page
 import com.akfaiz.cabpilot.ui.components.PageButton
@@ -53,9 +54,11 @@ import com.akfaiz.cabpilot.ui.statusLabel
 import com.akfaiz.cabpilot.ui.theme.Cab
 import com.akfaiz.cabpilot.ui.theme.CabType
 import com.akfaiz.cabpilot.ui.theme.StatusColors
+import kotlinx.coroutines.delay
 
 /**
- * The map library, and Home while no map is open: the line under the title says which PC and how the link is.
+ * The map library, and Home while no map is open: the line under the title says which PC and how the link is. With no
+ * map saved either it is the last step of setting up, and says so.
  * "On this tablet" lists the maps already downloaded, which open without the PC; "On your PC" lists
  * the maps the PC offers that are not here yet and downloads one on request. Downloads are explicit, and
  * leaving cancels a transfer.
@@ -71,7 +74,9 @@ fun MapsScreen(
     onDownload: (AvailableMap) -> Unit,
     onCancelDownload: () -> Unit,
     onCloseMap: () -> Unit,
+    /** Null while the library is Home: there is nowhere to go back to. */
     onBack: (() -> Unit)?,
+    onBackToMap: () -> Unit,
     onSettings: (() -> Unit)?,
     /** Set when the pairing no longer works: the PC is not asked, and this leads to pairing anew. */
     onPairAgain: (() -> Unit)?,
@@ -83,10 +88,11 @@ fun MapsScreen(
     LaunchedEffect(connected) { if (connected && state.listFailed) onRefresh() }
     DisposableEffect(Unit) { onDispose { onCancelDownload() } }
     var deleting by remember { mutableStateOf<LocalMap?>(null) }
+    val settingUp = onBack == null && state.saved.isEmpty()
 
     Page {
         Column(Modifier.widthIn(max = 640.dp).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            ScreenHeader(stringResource(R.string.maps_title), onBack) {
+            ScreenHeader(stringResource(if (settingUp) R.string.maps_setup_title else R.string.maps_title), onBack) {
                 if (onPairAgain == null) {
                     PageButton(stringResource(R.string.maps_refresh), onRefresh, enabled = state.downloading == null) { RefreshGlyph(it) }
                 } else {
@@ -122,8 +128,8 @@ fun MapsScreen(
                     }
                 } else {
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        SectionTitle(stringResource(R.string.maps_saved_heading))
-                        if (state.saved.isEmpty()) Note(stringResource(R.string.maps_saved_empty))
+                        if (settingUp) Note(stringResource(R.string.maps_setup_note)) else SectionTitle(stringResource(R.string.maps_saved_heading))
+                        if (state.saved.isEmpty() && !settingUp) Note(stringResource(R.string.maps_saved_empty))
                         state.saved.forEach { item ->
                             val manifest = item.manifest
                             MapCard(
@@ -134,8 +140,8 @@ fun MapsScreen(
                                 live = live,
                             ) {
                                 // The map already shown is returned to, not opened again.
-                                if (onBack != null && state.opened?.manifest?.sha256 == manifest.sha256) {
-                                    ActionButton(stringResource(R.string.maps_back_to_map), onBack)
+                                if (state.opened?.manifest?.sha256 == manifest.sha256) {
+                                    ActionButton(stringResource(R.string.maps_back_to_map), onBackToMap)
                                     ActionButton(stringResource(R.string.maps_close_map), onCloseMap, kind = ActionKind.QUIET)
                                 } else {
                                     ActionButton(
@@ -189,6 +195,27 @@ fun MapsScreen(
             onConfirm = { deleting = null; onDelete(map) },
             onDismiss = { deleting = null },
         )
+    }
+}
+
+/** How long the screen stays empty before it says that the map is being opened: most maps open sooner. */
+private const val OPENING_WORDS_MS = 400L
+
+/** While the map last looked at is checked and opened, at the start of the app. */
+@Composable
+fun OpeningScreen() {
+    var slow by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(OPENING_WORDS_MS)
+        slow = true
+    }
+    Page {
+        if (slow) {
+            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally)) {
+                BusyRing()
+                Text(stringResource(R.string.maps_opening))
+            }
+        }
     }
 }
 

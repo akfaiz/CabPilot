@@ -26,6 +26,7 @@ import com.akfaiz.cabpilot.ui.components.ActionButton
 import com.akfaiz.cabpilot.ui.components.ActionKind
 import com.akfaiz.cabpilot.ui.components.DropdownRow
 import com.akfaiz.cabpilot.ui.components.InfoCard
+import com.akfaiz.cabpilot.ui.components.LinkRow
 import com.akfaiz.cabpilot.ui.components.Page
 import com.akfaiz.cabpilot.ui.components.Question
 import com.akfaiz.cabpilot.ui.components.RowLine
@@ -51,6 +52,8 @@ fun SettingsScreen(
     onShowSecretRoads: (Boolean) -> Unit,
     onShowTrafficLights: (Boolean) -> Unit,
     onLanguage: (AppLanguage) -> Unit,
+    /** Leads to the map library; null while there is no map open to come back to, when the library is Home itself. */
+    onMaps: (() -> Unit)?,
     onForget: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -59,6 +62,9 @@ fun SettingsScreen(
         Column(Modifier.widthIn(max = 640.dp).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             ScreenHeader(stringResource(R.string.settings_title), onBack)
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (onMaps != null) {
+                    RowsCard { LinkRow(stringResource(R.string.maps_title), stringResource(R.string.settings_maps_note), onMaps) }
+                }
                 SectionTitle(stringResource(R.string.settings_appearance))
                 InfoCard {
                     Text(stringResource(R.string.settings_theme), style = CabType.heading)
