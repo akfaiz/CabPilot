@@ -171,6 +171,8 @@ fun VectorMapView(
     showSecretRoads: Boolean = true,
     /** How much of the bottom of the view is covered by a bar; the truck is kept above it. */
     bottomInsetPx: Int = 0,
+    /** How much of the top of the view is covered by cards over its middle; the truck is kept below them. */
+    topInsetPx: Int = 0,
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -447,7 +449,7 @@ fun VectorMapView(
     }
 
     // The marker, and the camera while following.
-    LaunchedEffect(map, truckSource, marker, following, headingUp, followZoom, bottomInsetPx) {
+    LaunchedEffect(map, truckSource, marker, following, headingUp, followZoom, bottomInsetPx, topInsetPx) {
         val ready = map ?: return@LaunchedEffect
         val source = truckSource ?: return@LaunchedEffect
         if (marker == null) {
@@ -457,12 +459,15 @@ fun VectorMapView(
         source.setGeoJson(Feature.fromGeometry(Point.fromLngLat(marker.lon, marker.lat)).also { it.addNumberProperty("bearing", marker.bearingDegrees) })
         if (following) {
             val zoom = followZoom.coerceIn(manifest.tiles.minZoom.toDouble(), manifest.tiles.maxZoom + 4.0)
+            // Never more than what the bar leaves, however tall the cards grow.
+            val top = topInsetPx.coerceIn(0, maxOf(0, mapView.height - bottomInsetPx))
+            val ahead = if (headingUp) (mapView.height - bottomInsetPx - top) * LOOK_AHEAD else 0.0
             val update = CameraUpdateFactory.newCameraPosition(
                 CameraPosition.Builder().target(LatLng(marker.lat, marker.lon)).zoom(zoom)
                     .tilt(if (headingUp) FOLLOW_TILT else 0.0)
                     .bearing(if (headingUp) marker.bearingDegrees else 0.0)
                     // Turning with the truck, it sits in the lower part of what the bar leaves, so the road ahead shows.
-                    .padding(0.0, if (headingUp) (mapView.height - bottomInsetPx) * LOOK_AHEAD else 0.0, 0.0, bottomInsetPx.toDouble())
+                    .padding(0.0, top + ahead, 0.0, bottomInsetPx.toDouble())
                     .build(),
             )
             // The first placement is a cut; after it, the camera glides.

@@ -43,7 +43,9 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
@@ -111,6 +113,8 @@ fun MapScreen(
     var following by rememberSaveable { mutableStateOf(true) }
     var headingUp by rememberSaveable(headingUpByDefault) { mutableStateOf(headingUpByDefault) }
     var problem by remember { mutableStateOf<UiText?>(null) }
+    // Why the last look for a stop found nothing. It goes with the next thing looked at or searched for.
+    var stopProblem by remember { mutableStateOf<UiText?>(null) }
     // Counts the compass presses that only turn the map back to north.
     var northRequest by remember { mutableIntStateOf(0) }
     // The camera's bearing, for the compass. Only the compass reads it, while drawing.
@@ -125,6 +129,8 @@ fun MapScreen(
     var lookingUp by remember { mutableStateOf(false) }
     // How much of the bottom of the map the telemetry bar covers, so a place looked at is flown to above it.
     var barHeightPx by remember { mutableIntStateOf(0) }
+    // On a narrow screen the cards along the top reach over the middle of the map: how far down they go.
+    var topCardsPx by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     // The bar and the edge margin below it: what the truck and a place looked at are kept clear of.
@@ -175,6 +181,7 @@ fun MapScreen(
         if (onMap) {
             preview = next
             if (next != null) {
+                stopProblem = null
                 focusTick++
                 following = false
             }
@@ -194,10 +201,11 @@ fun MapScreen(
     val lookUp: (StopKind) -> Unit = { kind ->
         if (!lookingUp) {
             lookingUp = true
+            stopProblem = null
             scope.launch {
                 when (val answer = onFindStops(kind)) {
                     is StopsAnswer.Found -> show(answer.preview)
-                    is StopsAnswer.Problem -> problem = answer.words
+                    is StopsAnswer.Problem -> stopProblem = answer.words
                 }
                 lookingUp = false
             }
@@ -217,7 +225,10 @@ fun MapScreen(
             // As for a long press: only on the map the game runs, and while the PC is there to answer.
             canAsk = live.link == LinkState.CONNECTED && marker != null,
             busy = lookingUp,
-            onSearch = onSearch,
+            onSearch = { query ->
+                stopProblem = null
+                onSearch(query)
+            },
             // What is picked is shown on the map, with the popup that leads there. A narrow screen has no room for
             // the panel beside it, so it gives way.
             onPick = { place ->
@@ -248,6 +259,7 @@ fun MapScreen(
             showSecretRoads = showSecretRoads,
             followZoom = Display.followZoom(speedKmh, turn?.distanceToManeuverM),
             bottomInsetPx = bottomInsetPx,
+            topInsetPx = if (wideScreen) 0 else topCardsPx,
             onLongPress = { lon, lat ->
                 // Only on the map the game runs, and only while the PC is there to answer.
                 if (live.link == LinkState.CONNECTED) {
@@ -276,7 +288,8 @@ fun MapScreen(
                     // full at this text size (a narrow phone, or large text), the buttons take a row of their own above it.
                     val stackTop = !wide && this@BoxWithConstraints.maxWidth - 184.dp - 12.dp < 78.dp + 100.dp * minOf(density.fontScale, HudMaxFontScale)
                     val leftColumn: @Composable (Modifier) -> Unit = { leftModifier ->
-                        Column(leftModifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val measured = leftModifier.onGloballyPositioned { topCardsPx = (it.positionInRoot().y + it.size.height).roundToInt() }
+                        Column(measured, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             // The card keeps its last words while it leaves, so it never collapses mid-motion.
                             var lastTurn by remember { mutableStateOf(turn) }
                             var lastRoute by remember { mutableStateOf(route) }
@@ -300,6 +313,7 @@ fun MapScreen(
                                 },
                             )
                             Problem(problem)
+                            Problem(stopProblem)
                             Problem(live.routeProblem)
                             val warnings = Display.tripWarnings(
                                 // Nothing to warn of once there.

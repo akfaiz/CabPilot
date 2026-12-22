@@ -197,7 +197,9 @@ fun TelemetryBar(
                 }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Speed(readings, Modifier.alpha(visibility))
+                    // At a large text size the speed leads the gauges' flow, so the bar stays short over the map.
+                    val largeText = LocalDensity.current.fontScale > 1.2f
+                    if (!largeText) Speed(readings, Modifier.alpha(visibility))
                     // Side by side while they fit, then onto a new line: no label touches the next, and none is cut at
                     // a large text size.
                     FlowRow(
@@ -205,6 +207,7 @@ fun TelemetryBar(
                         horizontalArrangement = Arrangement.spacedBy(20.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                        if (largeText) Speed(readings, Modifier)
                         TruckGauges(readings) { Modifier }
                         RestGauge(readings, RestShare) { Modifier }
                     }
