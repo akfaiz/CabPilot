@@ -82,3 +82,5 @@ The weights come from timing builds on one machine and one profile. ASSUMPTION: 
 5. Cancel stops the child process and publishes nothing; a known-good package is never replaced by a canceled, failed or checked-and-rejected build.
 6. Deleting a map from the desktop removes its manifest first, then the package and graph; refused while a build runs.
 7. The package and manifest are each written as `.partial` and renamed when complete, so a cut-off build leaves nothing at the final name.
+
+A published map is up to date when its `sourceMapId` is the one the profile's mods make now, its manifest has the current `LAYER_SCHEMA_REVISION`, and its route graph is there in the version `map-route` reads. The last two are looked at when the maps folder is listed, and `old_format` tells them apart from changed mods.

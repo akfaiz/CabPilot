@@ -19,7 +19,6 @@ pub struct MapStyle {
     prefab: [u32; 4],
     pub building: u32,
     pub route: u32,
-    pub road_hidden: u32,
     pub road_casing: u32,
     pub road: u32,
     /// Roads seen from afar, where they have no casing to stand out by.
@@ -41,7 +40,6 @@ pub const LIGHT: MapStyle = MapStyle {
     prefab: [0xdbe6ee, 0xcddce7, 0xd2e6dd, 0xe0eaf1],
     building: 0xd3dfe8,
     route: 0x6f9ab5,
-    road_hidden: 0xc8d1d8,
     road_casing: 0x90a2ae,
     road: 0xffffff,
     road_far: 0x7f97a8,
@@ -67,7 +65,6 @@ pub const DARK: MapStyle = MapStyle {
     prefab: [0x14293c, 0x0f2233, 0x10302c, 0x122638],
     building: 0x1b3248,
     route: 0x4f86a8,
-    road_hidden: 0x27394a,
     road_casing: 0x5c768e,
     road: 0x3a5066,
     road_far: 0x7790a5,
@@ -177,13 +174,6 @@ fn interpolate(stops: &[(f32, f32)], zoom: f32, base: f32) -> f32 {
 /// How wide a road is, for the style's exponential widths.
 #[must_use]
 pub fn road_width(kind: RoadKind, zoom: f32) -> f32 {
-    const HIDDEN: &[(f32, f32)] = &[
-        (12.0, 0.6),
-        (14.0, 0.8),
-        (16.0, 2.2),
-        (18.0, 8.8),
-        (22.0, 140.8),
-    ];
     const LOCAL: &[(f32, f32)] = &[
         (6.0, 0.6),
         (10.0, 1.0),
@@ -221,7 +211,6 @@ pub fn road_width(kind: RoadKind, zoom: f32) -> f32 {
         (22.0, 696.576),
     ];
     let stops = match kind {
-        RoadKind::Hidden => HIDDEN,
         RoadKind::Local => LOCAL,
         RoadKind::Junction => JUNCTION,
         RoadKind::Main => MAIN,
@@ -230,21 +219,11 @@ pub fn road_width(kind: RoadKind, zoom: f32) -> f32 {
     interpolate(stops, zoom, 2.0)
 }
 
-/// The zoom from which the style draws a road class at all.
-#[must_use]
-pub fn road_min_zoom(kind: RoadKind) -> f32 {
-    if kind == RoadKind::Hidden {
-        12.0
-    } else {
-        f32::MIN
-    }
-}
-
 /// How far a road's casing reaches beyond its edge, or `None` where it is not drawn
-/// (below zoom 11, and for the roads the game keeps off its map).
+/// (below zoom 11).
 #[must_use]
-pub fn casing_width(kind: RoadKind, zoom: f32) -> Option<f32> {
-    (zoom >= 11.0 && kind != RoadKind::Hidden).then(|| {
+pub fn casing_width(zoom: f32) -> Option<f32> {
+    (zoom >= 11.0).then(|| {
         interpolate(
             &[(11.0, 0.8), (14.0, 1.2), (16.0, 1.6), (18.0, 2.0)],
             zoom,
@@ -306,12 +285,9 @@ mod tests {
     }
 
     #[test]
-    fn casings_and_hidden_roads_appear_at_their_zoom() {
-        assert_eq!(casing_width(RoadKind::Local, 10.9), None);
-        assert!(casing_width(RoadKind::Local, 11.0).is_some());
-        assert_eq!(casing_width(RoadKind::Hidden, 15.0), None);
-        assert_eq!(road_min_zoom(RoadKind::Hidden), 12.0);
-        assert!(road_min_zoom(RoadKind::Main) < 0.0);
+    fn casings_appear_at_their_zoom() {
+        assert_eq!(casing_width(10.9), None);
+        assert!(casing_width(11.0).is_some());
     }
 
     #[test]

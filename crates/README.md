@@ -40,6 +40,7 @@ flowchart TD
     companion-service --> companion-server
     companion-service --> cabpilot-protocol
     companion-service --> scs-vfs
+    companion-service --> map-tiles
     companion-server --> cabpilot-protocol
     companion-server --> map-route
     companion-server --> telemetry-ipc

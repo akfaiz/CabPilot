@@ -100,6 +100,7 @@
   "profile_active": "Sedang digunakan di gim",
   "profile_map_current": "Peta sudah terbaru",
   "profile_map_outdated": "Peta perlu diperbarui karena mod atau file gim berubah",
+  "profile_map_old_format": "Peta perlu dibuat ulang karena berasal dari versi CabPilot sebelumnya",
   "profile_map_none": "Belum ada peta yang dibuat",
   "map_failed": "Peta tidak dapat dibuat",
   "map_canceled": "Pembuatan peta dibatalkan",

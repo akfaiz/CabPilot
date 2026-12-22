@@ -100,6 +100,7 @@
   "profile_active": "In the game now",
   "profile_map_current": "Map is up to date",
   "profile_map_outdated": "Map is out of date: your mods or game files changed",
+  "profile_map_old_format": "Map needs rebuilding: an earlier CabPilot version made it",
   "profile_map_none": "No map built yet",
   "map_failed": "The map could not be built",
   "map_canceled": "Map build canceled",

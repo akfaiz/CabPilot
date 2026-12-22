@@ -82,6 +82,18 @@ struct Loaded {
     checked: Option<(String, Instant)>,
 }
 
+/// The identity of the map the graph file at `path` was built for, from its first
+/// bytes. `None` when there is no such file, or it is not one this version reads.
+pub fn graph_source(path: &Path) -> Option<String> {
+    let mut head = Vec::with_capacity(map_route::HEAD_BYTES);
+    fs::File::open(path)
+        .ok()?
+        .take(map_route::HEAD_BYTES as u64)
+        .read_to_end(&mut head)
+        .ok()?;
+    map_route::peek_source_map_id(&head)
+}
+
 /// A graph file and what it looked like: its path, modification time and size.
 type FileStamp = (PathBuf, SystemTime, u64);
 
@@ -106,8 +118,8 @@ impl FolderRoutes {
     }
 
     /// The graph files in `dir` built for `source_map_id`, the newest first.
-    /// Several can exist for one map (a map built again, or a file left by an
-    /// older version), and the newest is the one to trust.
+    /// Several can exist for one map (one for each profile that plays with the
+    /// same mods), and the newest is the one to trust.
     fn candidates(dir: &Path, source_map_id: &str) -> Vec<FileStamp> {
         let mut found = Vec::new();
         for entry in fs::read_dir(dir)
@@ -121,16 +133,7 @@ impl FolderRoutes {
             if !name.ends_with(GRAPH_SUFFIX) {
                 continue;
             }
-            let mut head = Vec::with_capacity(map_route::HEAD_BYTES);
-            let Ok(opened) = fs::File::open(entry.path()) else {
-                continue;
-            };
-            if opened
-                .take(map_route::HEAD_BYTES as u64)
-                .read_to_end(&mut head)
-                .is_err()
-                || map_route::peek_source_map_id(&head).as_deref() != Some(source_map_id)
-            {
+            if graph_source(&entry.path()).as_deref() != Some(source_map_id) {
                 continue;
             }
             if let Some((modified, len)) = fs::metadata(entry.path())
@@ -512,7 +515,6 @@ impl Navigator {
                     city: p.city.map(str::to_owned),
                     x: f64::from(p.position[0]),
                     z: f64::from(p.position[1]),
-                    distance_m: p.distance_m,
                     way: way.map(way_of),
                 })
                 .collect(),
@@ -573,9 +575,8 @@ impl Navigator {
                 .map(|stop| FoundStop {
                     x: f64::from(stop.position[0]),
                     z: f64::from(stop.position[1]),
-                    distance_m: stop.distance_m,
                     time_s: stop.way.time_s,
-                    way: Some(way_of(stop.way)),
+                    way: way_of(stop.way),
                 })
                 .collect(),
         )
@@ -774,7 +775,7 @@ impl Navigator {
                     revision,
                     remaining_distance_m: fix.remaining_m
                         + active.later.iter().map(|leg| leg.length_m).sum::<f32>(),
-                    ferry_distance_m: Some(fix.ferry_m + later_ferry_m),
+                    ferry_distance_m: fix.ferry_m + later_ferry_m,
                     train_distance_m: train_m,
                     remaining_time_s: fix.remaining_s
                         + active.later.iter().map(|leg| leg.time_s).sum::<f32>(),
@@ -889,7 +890,7 @@ impl Navigator {
         RouteUpdate {
             status,
             destination: Some(Self::destination(want)),
-            vias: Some(vias.collect()),
+            vias: vias.collect(),
             ..RouteUpdate::idle(0)
         }
     }
@@ -923,7 +924,7 @@ impl Navigator {
                 ..f
             }));
             update.lights.extend(sent.3.into_iter().map(at));
-            if let Some(via) = update.vias.as_mut().and_then(|vias| vias.get_mut(i)) {
+            if let Some(via) = update.vias.get_mut(i) {
                 via.point = Some(line.len().saturating_sub(1) as u32);
             }
         }
@@ -932,7 +933,7 @@ impl Navigator {
         update.ferry_length_m = Some(legs.iter().map(Route::ferry_m).sum());
         update.train_length_m = (legs.iter()).try_fold(0.0, |sum, leg| Some(sum + leg.train_m()?));
         update.time_s = Some(legs.iter().map(|leg| leg.time_s).sum());
-        update.stretches = Some(stretches);
+        update.stretches = stretches;
         self.publish(state, update);
 
         let first = legs.remove(0);
@@ -1143,8 +1144,6 @@ fn road_at(router: &Router, here: [f32; 2], course: Option<Course>) -> Option<Sn
 /// A stop the route can reach, with what it costs to get there.
 struct RankedStop {
     position: [f32; 2],
-    /// In a straight line.
-    distance_m: f32,
     way: Reach,
 }
 
@@ -1203,7 +1202,6 @@ fn ranked_stops(
         .filter_map(|(stop, way)| {
             way.map(|way| RankedStop {
                 position: stop,
-                distance_m: distance(stop),
                 way,
             })
         })

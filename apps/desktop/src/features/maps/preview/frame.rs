@@ -16,9 +16,9 @@ use gpui_kit::{
 };
 use map_tiles::TileId;
 
+use super::scene::{Area, PreparedTile, Strokes, TilePos};
 #[cfg(test)]
-use super::scene::AreaKind;
-use super::scene::{Area, PreparedTile, RoadKind, Strokes, TilePos};
+use super::scene::{AreaKind, RoadKind};
 use super::style::{self, MapStyle};
 use super::viewport::Viewport;
 
@@ -142,8 +142,7 @@ pub fn build(
         }
     }
     // The land, flat, over the bands: from zoom 10 the sea is the background and
-    // the land is the pieces of the same layer (a package of an older revision
-    // has none above zoom 10, and so shows only sea there).
+    // the land is the pieces of the same layer.
     let land = style::MapStyle::land_opacity(zoom);
     if land > 0.0 {
         for (_, path) in fill_passes(&placed, size, |t| &t.contours) {
@@ -171,18 +170,6 @@ pub fn build(
         frame.items.push(item(path, style.route, 0.85));
     }
 
-    // Roads the game keeps off its map, faint and under everything else.
-    for (_, _, path) in stroke_passes(
-        &placed,
-        size,
-        |t| &t.roads,
-        |kind, _| {
-            (kind == RoadKind::Hidden && zoom >= style::road_min_zoom(kind))
-                .then(|| solid(style::road_width(kind, zoom)))
-        },
-    ) {
-        frame.items.push(item(path, style.road_hidden, 1.0));
-    }
     // Casings: a wider line under each road that is on the map.
     for (_, _, path) in stroke_passes(
         &placed,
@@ -192,7 +179,7 @@ pub fn build(
             if secret {
                 return None;
             }
-            let casing = style::casing_width(kind, zoom)?;
+            let casing = style::casing_width(zoom)?;
             Some(solid(style::road_width(kind, zoom) + 2.0 * casing))
         },
     ) {
@@ -204,9 +191,6 @@ pub fn build(
         size,
         |t| &t.roads,
         |kind, secret| {
-            if kind == RoadKind::Hidden {
-                return None;
-            }
             let width = style::road_width(kind, zoom);
             Some(if secret { dashed(width) } else { solid(width) })
         },
@@ -844,7 +828,7 @@ mod tests {
                 return mask;
             };
             let tile = PreparedTile::from_decoded(&decode_tile(&data).unwrap());
-            for road in tile.roads.iter().filter(|r| r.kind != RoadKind::Hidden) {
+            for road in &tile.roads {
                 for part in &road.parts {
                     for w in part.windows(2) {
                         let (a, b) = (w[0], w[1]);

@@ -240,48 +240,6 @@
       }
     },
     {
-      "id": "roads-hidden",
-      "type": "line",
-      "source": "map",
-      "source-layer": "roads",
-      "minzoom": 12,
-      "filter": [
-        "==",
-        [
-          "get",
-          "class"
-        ],
-        "hidden"
-      ],
-      "layout": {
-        "line-cap": "round",
-        "line-join": "round"
-      },
-      "paint": {
-        "line-color": "#27394a",
-        "line-width": [
-          "interpolate",
-          [
-            "exponential",
-            2
-          ],
-          [
-            "zoom"
-          ],
-          12,
-          0.6,
-          14,
-          0.8,
-          16,
-          2.2,
-          18,
-          8.8,
-          22,
-          140.8
-        ]
-      }
-    },
-    {
       "id": "overview-roads",
       "type": "line",
       "source": "map",

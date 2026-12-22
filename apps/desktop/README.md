@@ -81,7 +81,7 @@ From top to bottom: the build's status (only once a build has been started), one
 
 - **Build status:** the step and progress with Cancel while running; afterwards the result, what failed and how to recover, or canceled.
 - **Profile list:** read by the map tool in a child process, so it never holds up the window. While the window is open the profiles are read again every 10 s, so a change to a profile or a mod shows within about that. If a reading fails and there is nothing to show, the page says why and what to do.
-- **Profile block:** the profile in the game comes first when it is verified. Each has the name, mod count, module (a ProMods map package is recognized by its file name), whether the PC's map is up to date, out of date or missing, a Build button and its own maps with Preview and Delete.
+- **Profile block:** the profile in the game comes first when it is verified. Each has the name, mod count, module (a ProMods map package is recognized by its file name), whether the PC's map is up to date, out of date (the mods or game files changed, or an earlier version of the app made it in another format) or missing, a Build button and its own maps with Preview and Delete.
 - **Build button:** primary only for a profile without a current map that is being played or is the only one. A blocked profile shows why and what to do, and its button is disabled. All Build, Preview and Delete buttons are disabled while a build runs.
 - **Preview** closes automatically when its map is deleted or replaced or when a build starts, because an open file cannot be deleted on Windows.
 
@@ -98,7 +98,7 @@ The Overview step uses the installer in `companion-service` ([how it works](../.
 
 ## 6. Settings file, wording and theme
 
-`desktop-settings.txt` in the data folder has `theme=system|light|dark`, `language=en|id`, and optional `game_dir=<absolute path>` and `game_user_dir=<absolute path>` values. An older `game_log` setting is migrated to its parent folder. A missing file gives defaults, unknown lines are ignored, and a save writes a temporary file and renames it, so a crash cannot leave a half-written file.
+`desktop-settings.txt` in the data folder has `theme=system|light|dark`, `language=en|id`, and optional `game_dir=<absolute path>` and `game_user_dir=<absolute path>` values. A missing file gives defaults, unknown lines are ignored, and a save writes a temporary file and renames it, so a crash cannot leave a half-written file.
 
 `rust-i18n` embeds `apps/desktop/locales/en.json` and `id.json` in the executable. Views read the language from the GPUI app context and pass it to the translation lookup. English is the fallback. The locale files use `%{name}` placeholders for values like profile names; tests check that both files have the same keys and placeholders. `companion-service` reports typed problems and refused commands, which the desktop translates. Technical details from the system or parser are shown as provided.
 

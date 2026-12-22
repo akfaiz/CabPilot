@@ -57,7 +57,7 @@ class RouteOnMapTest {
         destination = Destination(200.0, 50.0, DestinationSource.JOB, "Tradeaux, Lyon"),
     )
 
-    private val progress = RouteProgress(7, 1200f, 90f, 2f, false)
+    private val progress = RouteProgress(7, 1200f, 90f, 2f, false, ferryDistanceM = 0f)
 
     @Test
     fun a_ready_route_on_the_right_map_is_drawn_with_its_destination() {
@@ -94,7 +94,7 @@ class RouteOnMapTest {
         val all = RoadFigures(1_054_000f, 209_400f)
         assertEquals(RoadFigures(4_000f, 600f), road(ferry, 1_050_000f, 208_800f))
         assertEquals(all, road(ferry, 0f, 0f), "the ferry is behind")
-        assertEquals(all, road(route(), null, null), "an older PC, and no ferry on the way")
+        assertEquals(all, road(route(), null, null), "no ferry on the way")
         assertNull(road(ferry, null, null), "a ferry nobody knows the length of")
         assertNull(road(ferry, 1_060_000f, 208_800f), "the game goes another way")
     }
@@ -114,7 +114,7 @@ class RouteOnMapTest {
         assertEquals(WayLength(300f, 900f), shown(ferry, sailing).wayLeft)
         assertEquals(WayLength(100f, 900f), shown(ferry, sailing).wayToNextStop)
         assertEquals(WayLength(4_000f, 1_050_000f), shown(ferry, sailing, game = true).wayLeft, "both by the game's count")
-        // By train, by both, and where a map from before that does not say which.
+        // By train, by both, and where the route data does not say which.
         fun by(train: Float?, game: Boolean = false) = shown(ferry, sailing.copy(trainDistanceM = train), game).wayLeft
         assertEquals(WayLength(300f, trainM = 900f), by(900f))
         assertEquals(WayLength(300f, ferryM = 600f, trainM = 300f), by(300f))
@@ -122,9 +122,9 @@ class RouteOnMapTest {
         assertEquals(WayLength(4_000f, trainM = 1_050_000f), by(900f, game = true))
         assertEquals(WayLength(4_000f, crossingM = 1_050_000f), by(300f, game = true), "how much of the game's is on which")
         assertEquals(WayLength(100f, trainM = 900f), Way(100f, 900f, 60f, trainM = 899.6f).length)
-        // Where the parts are not known it stays the one figure there is.
+        // Where the game's parts are not known it stays the one figure there is.
         assertEquals(WayLength(1_054_000f, 0f), shown(ferry, progress, game = true).wayLeft)
-        assertEquals(WayLength(1200f, 0f), shown(route(), progress).wayLeft, "an older PC")
+        assertEquals(WayLength(1200f, 0f), shown(route(), progress).wayLeft, "no ferry")
         assertNull(shown(route(), progress).wayToNextStop)
     }
 
@@ -133,7 +133,7 @@ class RouteOnMapTest {
         fun at(remaining: Float, off: Float = 2f, chosen: Boolean = false, arrived: Boolean = false): Boolean {
             val source = if (chosen) DestinationSource.USER else DestinationSource.JOB
             val to = route().copy(destination = Destination(200.0, 50.0, source))
-            val snapshot = snapshot(progress = RouteProgress(7, remaining, 10f, off, arrived))
+            val snapshot = snapshot(progress = RouteProgress(7, remaining, 10f, off, arrived, ferryDistanceM = 0f))
             return assertNotNull(manifest.routeOnMap(snapshot, to, fresh = true)).arrived
         }
         assertTrue(at(36f))
@@ -148,25 +148,24 @@ class RouteOnMapTest {
     @Test
     fun the_stops_on_the_way_come_before_the_arrival_and_settle_what_they_are_for() {
         val fuel = RouteVia(4, 100.0, 5.0, "Gas station", "fuel", 1)
-        fun shown(vias: List<RouteVia>?) =
+        fun shown(vias: List<RouteVia>) =
             assertNotNull(manifest.routeOnMap(snapshot(progress = progress.copy(remainingDistanceM = 20f)), route().copy(vias = vias), fresh = true))
         val led = shown(listOf(fuel, fuel.copy(id = 5, kind = "carwash")))
         assertEquals(4L, led.nextStop?.id)
         assertEquals(manifest.projection.toLonLat(100.0, 5.0), led.nextStop?.at)
-        assertEquals(listOf(StopKind.FUEL, null), led.stops?.map { it.kind }, "a kind from a newer PC is a plain place")
+        assertEquals(listOf(StopKind.FUEL, null), led.stops.map { it.kind }, "a kind from a newer PC is a plain place")
         assertFalse(led.arrived, "a stop is still ahead")
         assertTrue(led.stopsFor(StopKind.FUEL))
         assertEquals(listOf(TripWarning.FUEL), TripWarning.entries.filter(led::settles))
         val rest = shown(listOf(fuel.copy(kind = "rest")))
         assertEquals(listOf(TripWarning.SLEEP), TripWarning.entries.filter(rest::settles))
         assertTrue(shown(emptyList()).arrived)
-        assertNull(shown(null).stops, "an older PC cannot lead by way of a stop")
     }
 
     @Test
     fun near_the_end_the_panel_leaves_the_game_figures_for_the_map_ones() {
         fun at(remaining: Float): RouteOnMap {
-            val told = snapshot(progress = RouteProgress(7, remaining, 10f, 2f, false))
+            val told = snapshot(progress = RouteProgress(7, remaining, 10f, 2f, false, ferryDistanceM = 0f))
                 .copy(navigation = Navigation(remainingDistanceM = 900f, remainingTimeS = 60f))
             return assertNotNull(manifest.routeOnMap(told, route(), fresh = true))
         }

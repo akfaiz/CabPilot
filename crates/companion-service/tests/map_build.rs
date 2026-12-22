@@ -103,13 +103,19 @@ fn write_package_for(
     });
     let manifest = format!(
         r#"{{"schemaVersion":3,"mapId":"blake3:{map_id}","sourceMapId":"{source}",{profile}"game":"{game}","module":"{module}",
-        "tileCount":42,"packageSize":{},"sha256":"{}","warnings":["3 roads have no traffic lanes"]}}"#,
+        "layerSchemaRevision":{},"tileCount":42,"packageSize":{},"sha256":"{}","warnings":["3 roads have no traffic lanes"]}}"#,
+        map_tiles::LAYER_SCHEMA_REVISION,
         bytes.len(),
         "a".repeat(64)
     );
     let mut name = package.file_name().unwrap().to_os_string();
     name.push(".manifest.json");
     fs::write(package.with_file_name(name), manifest).unwrap();
+}
+
+/// The route graph file of a map without roads.
+fn route_graph(source: &str) -> Vec<u8> {
+    map_route::GraphBuilder::new().finish(source).to_bytes()
 }
 
 fn hex(c: char) -> String {
@@ -231,7 +237,7 @@ impl BuildProcess for Fake {
                 // The builder writes the route graph beside the package.
                 let mut graph = out.clone().into_os_string();
                 graph.push(".cabroute");
-                fs::write(graph, b"route graph").unwrap();
+                fs::write(graph, route_graph(&self.source)).unwrap();
                 ProcessEnd::Finished
             }
             Outcome::Fail(reason) => ProcessEnd::Failed((*reason).to_owned()),
@@ -356,7 +362,7 @@ fn a_build_publishes_the_package_and_replaces_only_its_own_older_ones() {
     );
     assert_eq!(
         fs::read(f.maps.join("ets2-europe-bbbbbbbbbbbb.pmtiles.cabroute")).unwrap(),
-        b"route graph",
+        route_graph(&f.source_id()),
         "the route graph moves in with its package"
     );
     assert!(
@@ -617,14 +623,42 @@ fn the_profile_list_shows_each_profiles_mods_and_whether_its_map_is_current() {
     assert!(matches!(finished(&builder), MapBuildState::Succeeded(_)));
     builder.refresh_profiles();
     let map = builder.profiles().remove(0).map.unwrap();
-    assert!(map.up_to_date);
+    assert!(map.up_to_date && !map.old_format);
     assert_eq!(map.id, format!("blake3:{}", "b".repeat(64)));
+
+    // So it is not when an earlier version of the app made its layers or its route graph.
+    let package = f
+        .maps
+        .join(format!("ets2-europe-{}.pmtiles", &hex('b')[..12]));
+    let sidecar = |suffix: &str| PathBuf::from(format!("{}{suffix}", package.display()));
+    let change = |suffix: &str, to: &dyn Fn(Vec<u8>) -> Vec<u8>| {
+        let was = fs::read(sidecar(suffix)).unwrap();
+        fs::write(sidecar(suffix), to(was.clone())).unwrap();
+        builder.refresh_profiles();
+        let map = builder.profiles().remove(0).map.unwrap();
+        fs::write(sidecar(suffix), was).unwrap();
+        assert_eq!(map.up_to_date, !map.old_format);
+        map.old_format
+    };
+    assert!(!change(".cabroute", &|same| same));
+    assert!(change(".cabroute", &|mut graph| {
+        graph[8] -= 1;
+        graph
+    }));
+    assert!(change(".cabroute", &|_| Vec::new()));
+    assert!(change(".manifest.json", &|manifest| {
+        let now = format!("Revision\":{}", map_tiles::LAYER_SCHEMA_REVISION);
+        let text = String::from_utf8(manifest).unwrap();
+        assert!(text.contains(&now));
+        text.replace(&now, "Revision\":1").into_bytes()
+    }));
 
     // Changing his mods makes that map out of date, before the game is started.
     write_profile_file(&f, ALEX, "Alex", &["a"]);
     builder.refresh_profiles();
     let alex = builder.profiles().remove(0);
-    assert!(!alex.map.unwrap().up_to_date);
+    let map = alex.map.unwrap();
+    assert!(!map.up_to_date && !map.old_format);
 }
 
 #[test]

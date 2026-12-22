@@ -9,25 +9,20 @@
 //! shape points:  f32 x, f32 z                        each
 //! u32 places, then each: u64 city token, u64 company token (0 for a city), f32 x, f32 z
 //! u32 stops, then each: u8 kind (0 fuel, 1 rest, 2 repair, 3 garage),
-//!                       f32 x, f32 z                  (version 3; 3 from version 8)
+//!                       f32 x, f32 z
 //! u32 names, then each: u8 of (0 city, 1 company, 2 the country of a city),
-//!                       u64 token, u16 length, name (UTF-8)                 (version 4;
-//!                       2 from version 5)
+//!                       u64 token, u16 length, name (UTF-8)
 //! u32 crossings, then each: u32 edge (a ferry or train line, ascending),
-//!                       f32 meters, f32 seconds, as the game counts them     (version 6)
+//!                       f32 meters, f32 seconds, as the game counts them
 //! u32 traffic lights, then each: u32 edge, u32 point of its shape where traffic
-//!                       waits, ascending                                     (version 7)
+//!                       waits, ascending
 //! u32 yards, then each: u8 corners, u8 gates, corners: f32 x, f32 z, gates:
-//!                       u32 vertex                                           (version 9)
+//!                       u32 vertex
 //! u32 line kinds, then each: u32 edge (a ferry or train line, ascending),
-//!                       u8 kind (0 ferry, 1 train)                           (version 10)
+//!                       u8 kind (0 ferry, 1 train)
 //! ```
 //!
-//! A version 2 file is the same without the stops and names, a version 3 file
-//! without the names, a version 4 file without the countries of the cities, a
-//! version 5 file without the crossings, a version 6 file without the traffic
-//! lights, a version 7 file without the garages, a version 8 file without the
-//! yards, a version 9 file without the kinds of the lines; all are still read.
+//! A file of any other version is refused: the map is built again.
 //!
 //! The file is the service's own output, but it is read defensively: every
 //! count is checked against the bytes that are left before it is used, and
@@ -42,9 +37,8 @@ use crate::graph::{
 
 /// The first eight bytes of a graph file.
 pub const MAGIC: &[u8; 8] = b"CABROUTE";
+/// The one version written and read.
 const VERSION: u32 = 10;
-/// The oldest version still read.
-const OLDEST_VERSION: u32 = 2;
 const MAX_ID_BYTES: usize = 512;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -99,10 +93,11 @@ impl<'a> Cursor<'a> {
 }
 
 /// The identity of the map a graph file was built for, read from its first bytes
-/// (at least 600 are enough) without loading it.
+/// ([`HEAD_BYTES`] are enough) without loading it. `None` for a file of another
+/// version, which cannot be read either.
 pub fn peek_source_map_id(head: &[u8]) -> Option<String> {
     let mut c = Cursor { data: head, at: 0 };
-    if c.take(8).ok()? != MAGIC.as_slice() || !(OLDEST_VERSION..=VERSION).contains(&c.u32().ok()?) {
+    if c.take(8).ok()? != MAGIC.as_slice() || c.u32().ok()? != VERSION {
         return None;
     }
     let len = c.u32().ok()? as usize;
@@ -213,7 +208,7 @@ impl RouteGraph {
             return Err(FormatError::NotAGraph);
         }
         let version = c.u32()?;
-        if !(OLDEST_VERSION..=VERSION).contains(&version) {
+        if version != VERSION {
             return Err(FormatError::UnsupportedVersion(version));
         }
         let id_len = c.u32()? as usize;
@@ -278,7 +273,7 @@ impl RouteGraph {
                 position,
             });
         }
-        let stop_count = if version >= 3 { c.u32()? as usize } else { 0 };
+        let stop_count = c.u32()? as usize;
         if stop_count.checked_mul(9).is_none_or(|n| n > c.left()) {
             return Err(FormatError::Truncated);
         }
@@ -292,7 +287,7 @@ impl RouteGraph {
             }
             stops.push(Stop { kind, position });
         }
-        let name_count = if version >= 4 { c.u32()? as usize } else { 0 };
+        let name_count = c.u32()? as usize;
         if name_count.checked_mul(11).is_none_or(|n| n > c.left()) {
             return Err(FormatError::Truncated);
         }
@@ -302,7 +297,7 @@ impl RouteGraph {
             let names = match c.take(1)?[0] {
                 0 => &mut city_names,
                 1 => &mut company_names,
-                2 if version >= 5 => &mut city_countries,
+                2 => &mut city_countries,
                 _ => return Err(FormatError::Corrupt("a name is of an unknown thing")),
             };
             let token = u64::from_le_bytes(c.take(8)?.try_into().expect("8 bytes"));
@@ -314,7 +309,7 @@ impl RouteGraph {
                 .map_err(|_| FormatError::Corrupt("a name is not text"))?;
             names.insert(token, name);
         }
-        let crossing_count = if version >= 6 { c.u32()? as usize } else { 0 };
+        let crossing_count = c.u32()? as usize;
         if crossing_count.checked_mul(12).is_none_or(|n| n > c.left()) {
             return Err(FormatError::Truncated);
         }
@@ -333,7 +328,7 @@ impl RouteGraph {
             }
             crossings.insert(edge, crossing);
         }
-        let light_count = if version >= 7 { c.u32()? as usize } else { 0 };
+        let light_count = c.u32()? as usize;
         if light_count.checked_mul(8).is_none_or(|n| n > c.left()) {
             return Err(FormatError::Truncated);
         }
@@ -346,7 +341,7 @@ impl RouteGraph {
             }
             lights.insert((edge, point));
         }
-        let yard_count = if version >= 9 { c.u32()? as usize } else { 0 };
+        let yard_count = c.u32()? as usize;
         // The smallest yard: two counts, three corners and one gate.
         if yard_count.checked_mul(30).is_none_or(|n| n > c.left()) {
             return Err(FormatError::Truncated);
@@ -365,7 +360,7 @@ impl RouteGraph {
             }
             yards.push(yard);
         }
-        let kind_count = if version >= 10 { c.u32()? as usize } else { 0 };
+        let kind_count = c.u32()? as usize;
         if kind_count.checked_mul(5).is_none_or(|n| n > c.left()) {
             return Err(FormatError::Truncated);
         }

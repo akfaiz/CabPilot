@@ -335,11 +335,14 @@ fn the_file_round_trips_and_damage_is_refused() {
         FormatError::NotAGraph
     );
     let mut other_version = bytes.clone();
-    other_version[8] = 11;
-    assert!(matches!(
-        RouteGraph::from_bytes(&other_version),
-        Err(FormatError::UnsupportedVersion(11))
-    ));
+    for version in [9, 11] {
+        other_version[8] = version;
+        assert_eq!(
+            RouteGraph::from_bytes(&other_version),
+            Err(FormatError::UnsupportedVersion(u32::from(version)))
+        );
+        assert_eq!(peek_source_map_id(&other_version), None);
+    }
     // Every cut-off prefix is refused, none panics.
     for len in 0..bytes.len() {
         assert!(
@@ -454,7 +457,7 @@ fn places_are_found_by_name_whatever_the_accents_and_a_city_leads_to_a_depot() {
 }
 
 #[test]
-fn stops_round_trip_and_a_graph_from_before_them_has_none() {
+fn stops_round_trip_and_an_unknown_kind_is_refused() {
     let mut b = GraphBuilder::new();
     let (a, c) = (b.add_vertex([0.0, 0.0]), b.add_vertex([10.0, 0.0]));
     assert!(b.add_edge(a, c, vec![[0.0, 0.0], [10.0, 0.0]], 10.0, 1.0));
@@ -466,16 +469,7 @@ fn stops_round_trip_and_a_graph_from_before_them_has_none() {
     let bytes = graph.to_bytes();
     assert_eq!(RouteGraph::from_bytes(&bytes), Ok(graph.clone()));
 
-    // Version 2 ends after the places: the count and two stops of 9 bytes go,
-    // and the counts of names, crossings, lights, yards and line kinds, of which there are none.
-    let mut old = bytes[..bytes.len() - 4 - 2 * 9 - 20].to_vec();
-    old[8] = 2;
-    let read = RouteGraph::from_bytes(&old).unwrap();
-    assert!(read.stops().is_empty());
-    assert_eq!(read.edge_count(), 1);
-    assert_eq!(peek_source_map_id(&old).as_deref(), Some("map"));
-
-    // A garage is the kind that came last, with version 8.
+    // The counts of names, crossings, lights, yards and line kinds (none) come after the last stop.
     let mut garage = bytes.clone();
     garage[bytes.len() - 20 - 9] = 3;
     let read = RouteGraph::from_bytes(&garage).unwrap();
@@ -550,9 +544,6 @@ fn yards_round_trip_and_damage_to_them_is_refused() {
             Err(FormatError::Truncated)
         );
     }
-    let mut old = bytes[..yard - 4].to_vec();
-    old[8] = 8;
-    assert!(RouteGraph::from_bytes(&old).unwrap().yards().is_empty());
     let damaged = |at: usize, with: [u8; 4]| {
         let mut bytes = bytes.clone();
         bytes[at..at + 4].copy_from_slice(&with);
@@ -665,14 +656,6 @@ fn a_point_is_placed_at_the_nearest_city_with_its_country() {
             .finish("map")
             .locate([0.0, 0.0])
             .is_none()
-    );
-
-    // A version 4 file did not have the countries, so one in it is damage, not a name.
-    let mut old = graph.to_bytes();
-    old[8] = 4;
-    assert_eq!(
-        RouteGraph::from_bytes(&old),
-        Err(FormatError::Corrupt("a name is of an unknown thing"))
     );
 }
 
@@ -953,13 +936,6 @@ fn the_kind_and_exit_of_an_edge_survive_the_file_and_an_unknown_kind_is_refused(
         RouteGraph::from_bytes(&damaged),
         Err(FormatError::Corrupt(_))
     ));
-    // A file of the version before kinds is refused, not misread.
-    let mut old = bytes;
-    old[8..12].copy_from_slice(&1_u32.to_le_bytes());
-    assert_eq!(
-        RouteGraph::from_bytes(&old),
-        Err(FormatError::UnsupportedVersion(1))
-    );
 }
 
 #[test]
@@ -1157,7 +1133,7 @@ fn the_road_and_the_lines_of_a_way_are_told_apart() {
 }
 
 #[test]
-fn a_ferry_and_a_train_are_told_apart_and_a_graph_from_before_that_does_not_say() {
+fn a_ferry_and_a_train_are_told_apart_and_a_line_of_no_known_kind_is_not_guessed() {
     let mut b = GraphBuilder::new();
     let xs = [0.0, 100.0, 600.0, 700.0, 900.0, 1000.0];
     let v: Vec<u32> = xs.iter().map(|&x| b.add_vertex([x, 0.0])).collect();
@@ -1200,11 +1176,11 @@ fn a_ferry_and_a_train_are_told_apart_and_a_graph_from_before_that_does_not_say(
     assert_eq!(lines, [ferry, train]);
     assert_eq!(left, [Some(200.0), Some(150.0), Some(0.0)]);
 
-    // Version 9 ends before the count and two kinds of 5 bytes.
+    // The table is the end of the file: a count and two kinds of 5 bytes. The same graph with none.
     let table = bytes.len() - 4 - 2 * 5;
-    let mut old = bytes[..table].to_vec();
-    old[8] = 9;
-    let (ways, lines, left) = told(RouteGraph::from_bytes(&old).expect("a version 9 file"));
+    let mut unsaid = bytes[..table].to_vec();
+    unsaid.extend_from_slice(&0_u32.to_le_bytes());
+    let (ways, lines, left) = told(RouteGraph::from_bytes(&unsaid).unwrap());
     assert_eq!(ways, [None, None, Some(0.0)], "no line, nothing to ask");
     assert_eq!(lines, [None, None]);
     assert_eq!(left, [None, None, Some(0.0)]);
@@ -1326,11 +1302,6 @@ fn the_figures_of_a_line_survive_the_file_and_damaged_ones_are_refused() {
 
     // The table is a count, then 12 bytes each; the counts of lights, yards and line kinds (none) come after.
     let table = bytes.len() - 4 - 2 * 12 - 12;
-    let mut old = bytes[..table].to_vec();
-    old[8] = 5;
-    let old = RouteGraph::from_bytes(&old).expect("a version 5 file");
-    assert_eq!((old.edge_count(), old.crossing(1)), (5, None));
-
     let damaged = |at: usize, with: [u8; 4]| {
         let mut bytes = bytes.clone();
         bytes[at..at + 4].copy_from_slice(&with);
@@ -1398,11 +1369,6 @@ fn traffic_lights_survive_the_file_and_damaged_ones_are_refused() {
 
     // The table is the end of the file: a count, then 8 bytes each.
     let table = bytes.len() - 5 * 8 - 12;
-    let mut old = bytes[..table].to_vec();
-    old[8] = 6;
-    let old = RouteGraph::from_bytes(&old).expect("a version 6 file");
-    assert_eq!(of(&old), [[0_u32; 0]; 3]);
-
     let damaged = |at: usize, with: u32| {
         let mut bytes = bytes.clone();
         bytes[at..at + 4].copy_from_slice(&with.to_le_bytes());

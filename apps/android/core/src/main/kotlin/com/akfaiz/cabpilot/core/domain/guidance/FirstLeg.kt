@@ -8,7 +8,7 @@ import kotlin.math.hypot
  * over the road that led to it, and a truck is only on the part before the stop.
  */
 fun RouteUpdate.toFirstVia(): RouteUpdate {
-    val end = vias?.firstOrNull()?.point ?: return this
+    val end = vias.firstOrNull()?.point ?: return this
     if (end < 1 || end >= line.size / 2) return this
     var whole = 0.0
     var part = 0.0
@@ -23,7 +23,7 @@ fun RouteUpdate.toFirstVia(): RouteUpdate {
         timeS = timeS?.times(share),
         ferryLengthM = null,
         trainLengthM = null,
-        stretches = stretches?.filter { it.lastPoint <= end },
+        stretches = stretches.filter { it.lastPoint <= end },
         forks = forks.filter { it.point < end },
         lights = lights.filter { it <= end },
         vias = emptyList(),

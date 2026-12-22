@@ -59,8 +59,7 @@ class VectorStyleTest {
             assertTrue(ids.indexOf("countries") in (ids.indexOfLast { it.startsWith("roads-") } + 1) until ids.indexOf("places"), "$ids")
             // Road casings lie under every road fill; secret roads (dashed) lie over the normal ones and under the 3D walls.
             for (name2 in listOf("local", "junction", "main", "motorway")) {
-                assertTrue(ids.indexOf("casing-$name2") < ids.indexOfFirst { it.startsWith("roads-") && it != "roads-hidden" }, "casing-$name2")
-                assertTrue(ids.indexOf("casing-$name2") > ids.indexOf("roads-hidden"), "casing-$name2")
+                assertTrue(ids.indexOf("casing-$name2") < ids.indexOfFirst { it.startsWith("roads-") }, "casing-$name2")
                 assertTrue(ids.indexOf("secret-roads-$name2") in (ids.indexOf("roads-motorway") + 1) until ids.indexOf("buildings-3d"), "secret-roads-$name2")
             }
             // Every class and color the builder writes has a layer.
@@ -87,8 +86,7 @@ class VectorStyleTest {
         for (name in listOf("light", "dark")) {
             val built = Json.parseToJsonElement(VectorStyle.build(template(name), path)).jsonObject
             val roads = built.getValue("layers").jsonArray.map { it.jsonObject }
-                // The hidden roads are drawn fainter on purpose: a second tier.
-                .filter { it["id"]!!.jsonPrimitive.content.let { id -> id.startsWith("roads-") && id != "roads-hidden" } }
+                .filter { it["id"]!!.jsonPrimitive.content.startsWith("roads-") }
             assertEquals(4, roads.size, name)
             val colors = roads.map { it.getValue("paint").jsonObject.getValue("line-color").jsonPrimitive.content }.toSet()
             assertEquals(1, colors.size, "$name road colors: $colors")

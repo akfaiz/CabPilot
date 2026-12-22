@@ -158,6 +158,7 @@ impl AdminApi for PreviewApi {
 fn status() -> AdminStatus {
     AdminStatus {
         map_packages: vec![PublishedMap {
+            old_format: false,
             id: MAP_ID.into(),
             game: Some("ets2".into()),
             module: Some("europe".into()),

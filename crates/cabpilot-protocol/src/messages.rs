@@ -257,11 +257,10 @@ pub struct RouteProgress {
     pub remaining_distance_m: f32,
     /// How much of `remaining_distance_m` is on ferry and train lines, in game
     /// meters on the map as that is (`crossing_distance_m` is by the game's own
-    /// count). Absent from an older PC.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ferry_distance_m: Option<f32>,
+    /// count).
+    pub ferry_distance_m: f32,
     /// How much of `ferry_distance_m` is on trains, not ferries. Absent when the
-    /// route data does not say which of the two a line is, and from an older PC.
+    /// route data does not say which of the two a line is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub train_distance_m: Option<f32>,
     /// An estimate from the route's speeds.
@@ -379,7 +378,8 @@ pub struct RouteUpdate {
     pub line: Vec<f32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub length_m: Option<f32>,
-    /// How much of `length_m` is on ferry and train lines, in game meters.
+    /// How much of `length_m` is on ferry and train lines, in game meters;
+    /// absent with it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ferry_length_m: Option<f32>,
     /// How much of `ferry_length_m` is on trains. Absent when the route data does
@@ -389,24 +389,20 @@ pub struct RouteUpdate {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub time_s: Option<f32>,
     /// Where the line passes through junctions, roundabouts, lines and turns
-    /// round, in order. Absent when the PC does not say (an older one): the
-    /// client then finds the turns from the bends of the line. Present and
-    /// empty means the route is plain road all the way.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub stretches: Option<Vec<RouteStretch>>,
+    /// round, in order. None when the route is plain road all the way.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stretches: Vec<RouteStretch>,
     /// Where the route takes one side of a split (a motorway exit, a road
-    /// parting in two), in order. Apart from `stretches` so that a client that
-    /// does not know it sees those unchanged.
+    /// parting in two), in order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub forks: Vec<RouteFork>,
     /// Where the route comes to a traffic light, by the indices of the points of
     /// `line`, in order. Only that there is one: the game does not say what it shows.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lights: Vec<u32>,
-    /// The stops still to make before the destination, in order. Absent when
-    /// there is no destination, or from a PC that cannot lead by way of a stop.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub vias: Option<Vec<RouteVia>>,
+    /// The stops still to make before the destination, in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub vias: Vec<RouteVia>,
 }
 
 /// How many stops a route may make before its destination.
@@ -459,10 +455,10 @@ impl RouteUpdate {
             ferry_length_m: None,
             train_length_m: None,
             time_s: None,
-            stretches: None,
+            stretches: Vec::new(),
             forks: Vec::new(),
             lights: Vec::new(),
-            vias: None,
+            vias: Vec::new(),
         }
     }
 }
@@ -510,7 +506,7 @@ pub struct Way {
     /// 0 when the way takes no ferry or train.
     pub ferry_m: f32,
     /// How much of `ferry_m` is on trains. Absent when the route data does not
-    /// say which of the two a line is, and from an older PC.
+    /// say which of the two a line is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub train_m: Option<f32>,
     /// Seconds the whole of it takes.
@@ -528,11 +524,7 @@ pub struct FoundPlace {
     pub city: Option<String>,
     pub x: f64,
     pub z: f64,
-    /// Straight-line meters from the truck; absent when its place is unknown.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub distance_m: Option<f32>,
-    /// Absent when the truck's place is unknown or no road leads there, and
-    /// from an older PC.
+    /// Absent when the truck's place is unknown or no road leads there.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub way: Option<Way>,
 }
@@ -572,13 +564,9 @@ pub struct NearbyStops {
 pub struct FoundStop {
     pub x: f64,
     pub z: f64,
-    /// Straight-line meters from the truck.
-    pub distance_m: f32,
     /// Seconds CabPilot's route takes to get there.
     pub time_s: f32,
-    /// Absent from an older PC.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub way: Option<Way>,
+    pub way: Way,
 }
 
 /// The answer to [`NearbyStops`], the quickest to reach first.
@@ -602,7 +590,7 @@ pub struct WhereIs {
 #[serde(rename_all = "camelCase")]
 pub struct Whereabouts {
     pub city: String,
-    /// Absent for a map built before the countries of cities were kept.
+    /// Absent when the map does not say which country the city is in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub country: Option<String>,
     /// Straight-line meters from the point to the city's nearest center item.
@@ -813,8 +801,8 @@ mod tests {
                 time_s: Some(1.0),
                 forks: Vec::new(),
                 lights: Vec::new(),
-                vias: None,
-                stretches: Some(vec![
+                vias: Vec::new(),
+                stretches: vec![
                     RouteStretch {
                         kind: StretchKind::Junction,
                         first_point: 0,
@@ -829,7 +817,7 @@ mod tests {
                         exit: 2,
                         train: None,
                     },
-                ]),
+                ],
             })),
             StreamMessage::GameStatus(GameStatusReport {
                 status: GameStatus::Stale,
@@ -864,7 +852,7 @@ mod tests {
         with.route = Some(RouteProgress {
             revision: 2,
             remaining_distance_m: 1200.0,
-            ferry_distance_m: Some(300.0),
+            ferry_distance_m: 300.0,
             train_distance_m: Some(100.0),
             remaining_time_s: 90.0,
             off_route_m: 1.5,
@@ -920,35 +908,24 @@ mod tests {
         let ask: NearbyStops = serde_json::from_str(r#"{"kind":"garage"}"#).unwrap();
         assert_eq!(ask.kind, StopKind::Garage);
         assert!(serde_json::from_str::<NearbyStops>(r#"{"kind":"fuel","n":1}"#).is_err());
-        let list: StopList = serde_json::from_str(
-            r#"{"stops":[{"x":1700.0,"z":5.0,"distanceM":600.0,"timeS":48.5}]}"#,
-        )
-        .unwrap();
+        let json = serde_json::json!({"stops":[{"x":1700.0,"z":5.0,"timeS":48.5,
+            "way":{"roadM":3260.0,"ferryM":2650.0,"timeS":48.5}}]});
+        let list: StopList = serde_json::from_value(json.clone()).unwrap();
         assert_eq!(
             list.stops,
             vec![FoundStop {
                 x: 1700.0,
                 z: 5.0,
-                distance_m: 600.0,
                 time_s: 48.5,
-                way: None,
-            }],
-            "from a PC that does not tell the way"
+                way: Way {
+                    road_m: 3260.0,
+                    ferry_m: 2650.0,
+                    train_m: None,
+                    time_s: 48.5,
+                },
+            }]
         );
-        let way: Way =
-            serde_json::from_str(r#"{"roadM":3260.0,"ferryM":2650.0,"timeS":306.0}"#).unwrap();
-        let told = FoundStop {
-            way: Some(way),
-            ..list.stops[0].clone()
-        };
-        assert_eq!(
-            serde_json::to_value(&told).unwrap()["way"],
-            serde_json::json!({"roadM":3260.0,"ferryM":2650.0,"timeS":306.0})
-        );
-        assert_eq!(
-            serde_json::to_value(&list).unwrap()["stops"][0]["timeS"],
-            48.5
-        );
+        assert_eq!(serde_json::to_value(&list).unwrap(), json);
     }
 
     #[test]

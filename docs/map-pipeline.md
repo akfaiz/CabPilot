@@ -229,8 +229,8 @@ The builder fits the road lines, prefab areas and land into a square with a 64 m
 | Captured landmarks | Cannot be shown as captured: the map file holds no photo progress; all landmarks use the not-captured icon. |
 | City labels | Six city items of three cities have no definition in the mounted archives (cause not found), so they get no label. Names are the English localization where the game has one (393 of 400 cities in the base game with its map DLCs), else the default `city_name`; other languages are not read. The mean of a city's items as label spot is an ASSUMPTION; items of one city can be kilometers apart. |
 | Facilities | Whether the game shows every parking point is unverified; two close points are merged within 25 m, which may join two real ones. Truck-stop and hotel spawn points and bus-stop items are not drawn. |
-| Hidden roads | Not in the tiles, so they cannot be shown; they are still in the route graph, where they cost more. A package built before revision 17 carries them, and the styles keep a `roads-hidden` layer for those until the map is built again. |
+| Hidden roads | Not in the tiles, so they cannot be shown; they are still in the route graph, where they cost more. |
 | Coast | Road-derived coast is rough to a kilometer or two. A picture in a block format other than BC1, BC3 or BC7 falls back to it. Land stops at the picture's edge and the coast runs along that edge. |
 | Elevation | Estimated; broad bands where roads are few. |
-| Packages | Only `.pmtiles` with `schemaVersion` 3 are listed or read; a package built before a layer schema bump is rebuilt, not migrated. |
+| Packages | Only `.pmtiles` with `schemaVersion` 3 are listed or read; a package or route graph of an earlier revision is rebuilt, not migrated, and the desktop says so on the profile. |
 | Unpacked mods | An unpacked mod folder that carries map data is refused, not read. |

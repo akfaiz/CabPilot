@@ -105,7 +105,7 @@ data class GameStatusReport(val status: GameStatus, val game: GameKind, val sess
 data class Vehicle(
     /**
      * One of the game's electric trucks: the fuel figures are then of its battery, in kWh where they say liters.
-     * Absent from an older PC, and while the game does not name the truck.
+     * Absent while the game does not name the truck.
      */
     val electric: Boolean? = null,
     val speedMps: Float? = null,
@@ -113,7 +113,7 @@ data class Vehicle(
     /** Negative is reverse, 0 is neutral. */
     val gear: Int? = null,
     val fuelLiters: Float? = null,
-    /** What the tank holds. Absent from an older PC. */
+    /** What the tank holds. */
     val fuelCapacityLiters: Float? = null,
     /** The game's estimate of how far the fuel in the tank goes. */
     val fuelRangeKm: Float? = null,
@@ -224,8 +224,13 @@ data class RouteProgress(
     val offRouteM: Float,
     val arrived: Boolean,
     /**
+     * How much of [remainingDistanceM] is on ferry and train lines, in meters on the map as that is.
+     * [crossingDistanceM] is the same lines by the game's own count.
+     */
+    val ferryDistanceM: Float,
+    /**
      * The ferry and train lines still ahead, together, in meters as the game's GPS counts them: 0 when there is none,
-     * null when the PC does not know (an older one, or a map built before they were kept).
+     * null when the route data does not say.
      */
     val crossingDistanceM: Float? = null,
     /** How long they take, on the game's clock. */
@@ -235,12 +240,6 @@ data class RouteProgress(
     val viaDistanceM: Float? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val viaTimeS: Float? = null,
-    /**
-     * How much of [remainingDistanceM] is on ferry and train lines, in meters on the map as that is; null from an older
-     * PC. [crossingDistanceM] is the same lines by the game's own count.
-     */
-    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
-    val ferryDistanceM: Float? = null,
     /** How much of [viaDistanceM] is on ferry and train lines; null with it. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val viaFerryDistanceM: Float? = null,
@@ -358,27 +357,24 @@ data class RouteUpdate(
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val timeS: Float? = null,
     /**
-     * Where the line passes through junctions, roundabouts, lines and turns round. Null when the PC does not say (an
-     * older one): the turns are then found from the bends of the line. Empty means plain road all the way.
+     * Where the line passes through junctions, roundabouts, lines and turns round; none when it is plain road all the
+     * way.
      */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
-    val stretches: List<RouteStretch>? = null,
-    /** Where the route takes one side of a split; none from an older PC. */
+    val stretches: List<RouteStretch> = emptyList(),
+    /** Where the route takes one side of a split. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val forks: List<RouteFork> = emptyList(),
     /**
-     * Where the route comes to a traffic light, by the indices of the points of [line], in order; none from an older
-     * PC. The game does not say what a light shows or for how long.
+     * Where the route comes to a traffic light, by the indices of the points of [line], in order. The game does not say
+     * what a light shows or for how long.
      */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val lights: List<Int> = emptyList(),
-    /**
-     * The stops still to make before the destination, in order. Null with no destination, and from an older PC, which
-     * cannot lead by way of a stop.
-     */
+    /** The stops still to make before the destination, in order. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
-    val vias: List<RouteVia>? = null,
-    /** How much of [lengthM] is on ferry and train lines; null from an older PC. */
+    val vias: List<RouteVia> = emptyList(),
+    /** How much of [lengthM] is on ferry and train lines; null with it. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val ferryLengthM: Float? = null,
     /** How much of [ferryLengthM] is on trains; null when the PC does not know which of the two a line is. */
@@ -453,9 +449,7 @@ data class FoundPlace(
     val city: String? = null,
     val x: Double,
     val z: Double,
-    /** Straight-line meters from the truck; null when its place is unknown. */
-    val distanceM: Float? = null,
-    /** Null when the truck's place is unknown or no road leads there, and from an older PC. */
+    /** Null when the truck's place is unknown or no road leads there. */
     val way: Way? = null,
 )
 
@@ -481,12 +475,9 @@ data class NearbyStops(val kind: StopKind)
 data class FoundStop(
     val x: Double,
     val z: Double,
-    /** Straight-line meters from the truck. */
-    val distanceM: Float,
     /** Seconds CabPilot's route takes to get there. */
     val timeS: Float,
-    /** Null from an older PC. */
-    val way: Way? = null,
+    val way: Way,
 )
 
 /** The answer to [NearbyStops], the quickest to reach first. */
@@ -504,7 +495,7 @@ data class WhereIs(val x: Double, val z: Double)
 @Serializable
 data class Whereabouts(
     val city: String,
-    /** Absent when the PC's map was built before the countries of cities were kept. */
+    /** Absent when the map does not say which country the city is in. */
     val country: String? = null,
     /** Straight-line meters from the point to the city's nearest center. */
     val distanceM: Float,

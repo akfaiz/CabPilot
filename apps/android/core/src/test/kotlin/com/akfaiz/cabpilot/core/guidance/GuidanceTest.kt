@@ -15,6 +15,8 @@ import com.akfaiz.cabpilot.core.domain.RouteVia
 import com.akfaiz.cabpilot.core.domain.StretchKind
 import com.akfaiz.cabpilot.core.domain.TelemetrySnapshot
 import com.akfaiz.cabpilot.core.domain.Vehicle
+import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
@@ -32,7 +34,7 @@ import com.akfaiz.cabpilot.core.domain.guidance.toFirstVia
 
 class GuidanceTest {
     /** A road from [start] along [legs]: each leg is a heading (degrees clockwise from north) and a length, corners rounded. */
-    private fun road(start: Pair<Double, Double>, vararg legs: Pair<Double, Double>): List<Pair<Double, Double>> {
+    private fun road(start: Pair<Double, Double>, vararg legs: Pair<Double, Double>): Road {
         val points = arrayListOf(start)
         var (x, z) = start
         for ((i, leg) in legs.withIndex()) {
@@ -54,14 +56,16 @@ class GuidanceTest {
                 }
             }
         }
-        return points
+        return Road(points)
     }
+
+    private class Road(val points: List<Pair<Double, Double>>)
 
     private fun update(
         points: List<Pair<Double, Double>>,
         revision: Long = 1,
         time: Float = 600f,
-        stretches: List<RouteStretch>? = null,
+        stretches: List<RouteStretch> = emptyList(),
     ): RouteUpdate {
         var length = 0.0
         for (i in 1 until points.size) {
@@ -78,16 +82,27 @@ class GuidanceTest {
         )
     }
 
+    /** The junctions of a [road]: where its line changes direction. */
+    private fun corners(points: List<Pair<Double, Double>>): List<RouteStretch> {
+        fun heading(i: Int) = Math.toDegrees(atan2(points[i + 1].first - points[i].first, points[i].second - points[i + 1].second))
+        val bent = (1 until points.lastIndex).filter { abs((heading(it) - heading(it - 1) + 540) % 360 - 180) > 1 }
+        val firsts = bent.filter { it - 1 !in bent }
+        return firsts.zip(bent.filter { it + 1 !in bent }, ::junction)
+    }
+
+    /** The route along a [road], with its corners named as junctions. */
+    private fun update(legs: Road, revision: Long = 1) = update(legs.points, revision, stretches = corners(legs.points))
+
     private fun maneuvers(route: RouteUpdate): List<Maneuver> = GuidanceRoute.build(route)!!.maneuvers
 
-    private fun turns(points: List<Pair<Double, Double>>): List<Turn?> = maneuvers(update(points)).map { it.turn }
+    private fun turns(road: Road): List<Turn?> = maneuvers(update(road)).map { it.turn }
 
     @Test
-    fun a_right_turn_is_found_where_the_road_bends_and_the_arrival_closes_the_list() {
+    fun a_right_turn_is_found_at_its_corner_and_the_arrival_closes_the_list() {
         val route = update(road(-900.0 to 0.0, 90.0 to 900.0, 180.0 to 600.0))
         val built = assertNotNull(GuidanceRoute.build(route))
         assertEquals(listOf(Turn.RIGHT, null), built.maneuvers.map { it.turn })
-        assertEquals(900.0, built.maneuvers[0].atM, 12.0, "at the corner")
+        assertEquals(880.0, built.maneuvers[0].atM, 1.0, "where the corner begins")
         assertEquals(route.lengthM!!.toDouble(), built.totalM, 3.0)
         assertEquals(built.totalM, built.maneuvers.last().atM, 1e-9)
     }
@@ -102,21 +117,6 @@ class GuidanceTest {
         assertEquals(Turn.SHARP_LEFT, turn(315.0))
         assertEquals(Turn.SHARP_RIGHT, turn(225.0).let { Turn.of(135.0) }, "by degrees: 135 to the right is sharp")
         assertEquals(Turn.UTURN, Turn.of(-170.0))
-    }
-
-    @Test
-    fun a_gentle_curve_and_a_straight_road_have_no_turns() {
-        val curve = ArrayList<Pair<Double, Double>>()
-        var x = -900.0
-        var z = 0.0
-        for (i in 0..30) {
-            curve.add(x to z)
-            val h = Math.toRadians(90.0 + i)
-            x += sin(h) * 5
-            z += -cos(h) * 5
-        }
-        assertEquals(listOf<Turn?>(null), turns(curve), "the arrival only")
-        assertEquals(listOf<Turn?>(null), turns(listOf(-900.0 to 0.0, 900.0 to 0.0)))
     }
 
     @Test
@@ -150,8 +150,6 @@ class GuidanceTest {
         // On the way back, near where it was last.
         assertEquals(750.0 + 3.0, route.locate(250.0, 3.0, 745.0)!!, 2.0)
     }
-
-    // ---- turns from the junctions the PC names ----
 
     @Test
     fun a_split_the_pc_named_is_a_maneuver_unless_a_turn_is_there() {
@@ -195,10 +193,8 @@ class GuidanceTest {
     }
 
     @Test
-    fun a_bend_that_is_no_junction_is_no_turn_once_the_pc_names_its_junctions_but_is_one_before() {
-        // The same corner, with nothing said: the bend is found as before; with an empty list: plain road.
-        assertEquals(listOf(Turn.RIGHT, null), maneuvers(update(cornerLine)).map { it.turn })
-        assertEquals(listOf<Turn?>(null), maneuvers(update(cornerLine, stretches = emptyList())).map { it.turn })
+    fun a_bend_that_is_no_junction_is_no_turn() {
+        assertEquals(listOf<Turn?>(null), maneuvers(update(cornerLine)).map { it.turn })
     }
 
     @Test
@@ -275,7 +271,7 @@ class GuidanceTest {
         fun boarding(train: Boolean?) = maneuvers(update(line, stretches = listOf(RouteStretch(StretchKind.LINE, 1, 3, train = train)))).map { it.turn }
         assertEquals(listOf(Turn.FERRY, null), boarding(train = false))
         assertEquals(listOf(Turn.TRAIN, null), boarding(train = true))
-        assertEquals(listOf(Turn.CROSSING, null), boarding(train = null), "an older map does not say which")
+        assertEquals(listOf(Turn.CROSSING, null), boarding(train = null), "the route data does not say which")
         // Two lines end to end are one passage: it is announced once, by the one that is boarded.
         val twice = update(line, stretches = listOf(RouteStretch(StretchKind.LINE, 1, 2, train = false), RouteStretch(StretchKind.LINE, 2, 3, train = true)))
         assertEquals(listOf(Turn.FERRY, null), maneuvers(twice).map { it.turn })
@@ -354,7 +350,7 @@ class GuidanceTest {
         assertEquals(Turn.RIGHT, first.turn)
         assertEquals(0, first.maneuverIndex)
         assertEquals(2, first.maneuvers)
-        assertEquals(900.0, first.distanceToManeuverM, 15.0)
+        assertEquals(880.0, first.distanceToManeuverM, 1.0)
         assertEquals(1500.0, first.remainingM, 25.0)
         assertEquals(600.0 * 1500.0 / 1500.0, first.remainingS, 20.0, "600 s for the whole route")
         val toTurn = seen.filter { it.turn == Turn.RIGHT }.map { it.distanceToManeuverM }

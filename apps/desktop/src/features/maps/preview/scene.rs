@@ -28,7 +28,6 @@ pub enum AreaKind {
 /// The class of a road (the `class` attribute), in the order they are drawn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum RoadKind {
-    Hidden,
     Local,
     Junction,
     Main,
@@ -101,7 +100,6 @@ impl PreparedTile {
                 LAYER_ROADS => prepared
                     .roads
                     .extend(strokes(layer, |f| match f.tag("class") {
-                        Some("hidden") => RoadKind::Hidden,
                         Some("junction") => RoadKind::Junction,
                         Some("main") => RoadKind::Main,
                         Some("motorway") => RoadKind::Motorway,

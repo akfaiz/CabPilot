@@ -53,7 +53,7 @@ fun StopsDetail(
         bottom = bottom,
         modifier = modifier,
     ) {
-        for (stop in route.stops.orEmpty()) {
+        for (stop in route.stops) {
             val name = stop.label ?: stringResource(R.string.nav_title_user)
             val progress = route.progress.takeIf { stop == route.nextStop }
             val far = route.wayToNextStop.takeIf { progress != null }

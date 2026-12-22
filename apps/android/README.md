@@ -83,7 +83,7 @@ The styles define the layers and their order. What is not obvious from them:
 
 - `contours` and `land` draw the same package layer: height bands when zoomed out, flat land closer in. The sea is the background.
 - Roads over other roads have layers of their own (`elevated-*`), above everything on the ground, with a soft shadow.
-- Secret roads are dashed and have layers of their own, so that a setting can hide them. Hidden roads show only in a package built before layer schema revision 17.
+- Secret roads are dashed and have layers of their own, so that a setting can hide them.
 
 The app adds the route and its stops, the destination pin and the truck. The route lies over the roads and buildings and under the map's icons and names (`VectorStyle.FIRST_ICON_LAYER`). Facility icons, company logos and road shields come from the package's image index as `logo-<name>` images.
 
@@ -117,7 +117,7 @@ Cards, square buttons and round readings float over the map in neutral black on 
 
 - The speed is red when faster than the road allows, and said so to a screen reader; the road's limit is its sign. While the cruise control is on, its set speed stands beside the sign.
 - The engine's speed is to the nearest 50. Its bands are the same for every truck, as the PC does not send the engine's own limit (ASSUMPTION: typical for a heavy diesel).
-- Fuel is in litres, with no bar or ring, from a PC that does not send the tank size. It is red while the game's low fuel warning is lit.
+- Fuel is in litres, with no bar or ring while the size of the tank is not known. It is red while the game's low fuel warning is lit.
 - Each `TelemetryWidget` can be hidden in Settings; the others take its room. Hiding fuel also hides the low fuel card, but the offers of a stop and the trip warnings under the turn card stay.
 
 **Cards.** Each is there only while there is something to say:
@@ -149,7 +149,7 @@ Nothing it offers is led to at once. A search result, a nearest-stop button or a
 
 - its name;
 - its distance by road and by ferry or train (for a pressed point from `POST /api/v1/navigation/distance`; nothing for a PC that cannot say);
-- for a pressed point and each nearest stop, where it is, from `POST /api/v1/navigation/locate`: "Near Lyon, France", however far off the city is; only the city for a map built before countries were kept, nothing for a PC that cannot say;
+- for a pressed point and each nearest stop, where it is, from `POST /api/v1/navigation/locate`: "Near Lyon, France", however far off the city is; only the city when the map does not say the country, nothing when the PC cannot say;
 - a **Navigate here** button, which makes it the chosen point, named in the arrival card, closes the panel and centers the map on the truck again.
 
 The nearest stops (the 5 quickest to reach, `POST /api/v1/navigation/stops`) show one at a time, with previous and next buttons that stop at the ends and fly to each. A tap on the map closes the popup of a single place (a pressed point, a search result); the popup of the nearest stops stays until its close button or Back, so a stray tap does not lose the place in the list.

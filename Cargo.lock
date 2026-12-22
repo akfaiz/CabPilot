@@ -1366,6 +1366,8 @@ dependencies = [
  "hyper",
  "hyper-util",
  "map-build-core",
+ "map-route",
+ "map-tiles",
  "rustls",
  "scs-vfs",
  "serde_json",

@@ -110,7 +110,6 @@ impl Settings {
 
     pub fn parse(text: &str) -> Self {
         let mut settings = Self::default();
-        let mut legacy_user_dir = None;
         for line in text.lines() {
             let Some((key, value)) = line.split_once('=') else {
                 continue;
@@ -129,16 +128,9 @@ impl Settings {
                 "language" => settings.language = Language::from_key(value.trim()),
                 "game_dir" => settings.game_dir = absolute_path(value),
                 "game_user_dir" => settings.game_user_dir = absolute_path(value),
-                "game_log" => {
-                    // Earlier versions asked the player to pick the log inside
-                    // the user folder. Keep that folder on upgrade.
-                    legacy_user_dir =
-                        absolute_path(value).and_then(|path| path.parent().map(Path::to_path_buf));
-                }
                 _ => {}
             }
         }
-        settings.game_user_dir = settings.game_user_dir.or(legacy_user_dir);
         settings
     }
 
@@ -261,14 +253,5 @@ mod tests {
         settings.save(&dir).unwrap();
         assert_eq!(Settings::load(&dir), settings);
         let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn a_legacy_log_setting_keeps_its_user_folder() {
-        let user_dir = std::env::temp_dir().join("Custom ETS2");
-        let legacy = format!("game_log={}\n", user_dir.join("game.log.txt").display());
-        let settings = Settings::parse(&legacy);
-        assert_eq!(settings.game_user_dir.as_ref(), Some(&user_dir));
-        assert!(!settings.render().contains("game_log="));
     }
 }

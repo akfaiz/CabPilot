@@ -192,10 +192,11 @@ class ProtocolCharacterizationTest {
     }
 
     @Test
-    fun a_route_event_decodes_with_stretches_absent_meaning_unknown_not_empty() {
+    fun a_route_event_decodes_with_stretches_and_stops_absent_meaning_none() {
         val event = decodeStreamEvent("""{"type":"navigation.route","revision":2,"status":"ready","line":[0,0,1,1]}""")
         val route = assertIs<StreamEvent.Route>(event).route
-        assertNull(route.stretches)
+        assertEquals(emptyList(), route.stretches)
+        assertEquals(emptyList(), route.vias)
         assertTrue(route.isReady)
         assertNull(route.destination)
     }

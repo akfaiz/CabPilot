@@ -94,18 +94,18 @@ class RouteOnMap(
      * lead there), while the load is still to be picked up (it leads to the load), or while the game does not say.
      */
     val game: GameFigures? = null,
-    /** The stops still to make before the destination, in order; null from a PC that cannot lead by way of any. */
-    val stops: List<StopOnRoute>? = null,
+    /** The stops still to make before the destination, in order. */
+    val stops: List<StopOnRoute> = emptyList(),
     /** How much of [lengthM] is on ferry and train lines; null when the PC does not say. */
     val ferryLengthM: Float? = null,
     /** How much of [ferryLengthM] is on trains; null when the PC does not know. */
     val trainLengthM: Float? = null,
 ) {
     /** The stop the truck is on its way to; null when it goes straight to the destination. */
-    val nextStop: StopOnRoute? get() = stops?.firstOrNull()
+    val nextStop: StopOnRoute? get() = stops.firstOrNull()
 
     /** Whether a stop for this is on the way. */
-    fun stopsFor(kind: StopKind): Boolean = stops.orEmpty().any { it.kind == kind }
+    fun stopsFor(kind: StopKind): Boolean = stops.any { it.kind == kind }
 
     /** Whether a stop on the way sees to what [warning] is about: sleep or fuel before the destination. */
     fun settles(warning: TripWarning): Boolean = when (warning) {
@@ -191,7 +191,7 @@ fun VectorManifest.routeOnMap(snapshot: TelemetrySnapshot?, route: RouteUpdate?,
         val time = it.remainingTimeS
         if (distance != null && time != null && distance > 0f && time > 0f) GameFigures(distance, time, roadOf(distance, time, route, progress)) else null
     }
-    val stops = route.vias?.map { StopOnRoute(it.id, it.label, it.stopKind, projection.toLonLat(it.x, it.z)) }
+    val stops = route.vias.map { StopOnRoute(it.id, it.label, it.stopKind, projection.toLonLat(it.x, it.z)) }
     return RouteOnMap(points, destination, route.destination?.label, route.destination?.source, progress, route.lengthM, route.timeS, game, stops, route.ferryLengthM, route.trainLengthM)
 }
 
@@ -203,7 +203,7 @@ private fun roadOf(distanceM: Float, timeS: Float, route: RouteUpdate, progress:
     val crossingM = progress?.crossingDistanceM
     val crossingS = progress?.crossingTimeS
     if (crossingM == null || crossingS == null) {
-        return RoadFigures(distanceM, timeS).takeUnless { route.stretches.orEmpty().any { it.kind == StretchKind.LINE } }
+        return RoadFigures(distanceM, timeS).takeUnless { route.stretches.any { it.kind == StretchKind.LINE } }
     }
     return RoadFigures(distanceM - crossingM, timeS - crossingS).takeIf { it.distanceM >= 0f && it.timeS >= 0f }
 }

@@ -59,6 +59,7 @@ pub fn profile_detail(profile: &ProfileStatus, t: Language) -> SharedString {
     }
     parts.push(match &profile.map {
         Some(map) if map.up_to_date => tr!(t, "profile_map_current"),
+        Some(map) if map.old_format => tr!(t, "profile_map_old_format"),
         Some(_) => tr!(t, "profile_map_outdated"),
         None => tr!(t, "profile_map_none"),
     });
@@ -158,6 +159,7 @@ mod tests {
     fn each_map_on_offer_is_described() {
         let t = english();
         let map = |module: &str, size_bytes, built_ms| PublishedMap {
+            old_format: false,
             id: format!("blake3:{module}{size_bytes}"),
             game: Some("ets2".into()),
             module: Some(module.into()),
@@ -203,6 +205,7 @@ mod tests {
                 id: "blake3:x".into(),
                 built_ms: 0,
                 up_to_date,
+                old_format: false,
             }),
         }
     }
@@ -218,6 +221,12 @@ mod tests {
         assert_eq!(
             detail(&profile(false, &["a"], Some(false))),
             "1 mod · europe · Map is out of date: your mods or game files changed"
+        );
+        let mut old = profile(false, &["a"], Some(false));
+        old.map.as_mut().unwrap().old_format = true;
+        assert_eq!(
+            detail(&old),
+            "1 mod · europe · Map needs rebuilding: an earlier CabPilot version made it"
         );
         assert_eq!(
             detail(&profile(false, &["a"], None)),

@@ -338,8 +338,7 @@ async fn a_chosen_point_gets_a_route_with_progress_and_ends_when_reached() {
     // From the truck at x = 100 to the road point nearest the destination.
     let length = ready.length_m.unwrap();
     assert!((length - 2300.0).abs() < 5.0, "{length}");
-    // Plain road all the way: the PC says so (an empty list, not a missing one).
-    assert_eq!(ready.stretches, Some(Vec::new()));
+    assert_eq!(ready.stretches, [], "plain road all the way");
     assert_eq!(ready.line.len() % 2, 0);
     let (first, last) = (&ready.line[..2], &ready.line[ready.line.len() - 2..]);
     assert!((first[0] - 100.0).abs() < 2.0, "{first:?}");
@@ -476,7 +475,7 @@ async fn route_by_way_of(
 ) -> RouteUpdate {
     for _ in 0..20 {
         let route = route_message(socket, input, || driving(x, Some(MAP), job.clone())).await;
-        let vias = route.vias.iter().flatten().map(|via| via.x);
+        let vias = route.vias.iter().map(|via| via.x);
         if route.status == RouteStatus::Ready && vias.eq(stops.iter().copied()) {
             return route;
         }
@@ -514,7 +513,7 @@ async fn stops_are_made_in_order_on_the_way_to_the_job() {
     let client = server.client();
     let mut socket = client.websocket(Some(&token)).await.unwrap();
     let plain = route_by_way_of(&mut socket, &input, 100.0, to_tradeaux(), &[]).await;
-    assert_eq!(plain.vias, Some(Vec::new()), "none, and stops can be made");
+    assert_eq!(plain.vias, []);
     for stop in [
         r#"{"x":900.0,"z":5.0,"label":"Gas station","kind":"fuel"}"#,
         r#"{"x":1700.0,"z":0.0}"#,
@@ -529,7 +528,7 @@ async fn stops_are_made_in_order_on_the_way_to_the_job() {
         DestinationSource::Job
     );
     assert!((route.length_m.unwrap() - 2400.0).abs() < 10.0);
-    let vias = route.vias.as_ref().unwrap();
+    let vias = &route.vias;
     assert_eq!(vias[0].label.as_deref(), Some("Gas station"));
     assert_eq!(vias[0].kind, Some(StopKind::Fuel));
     assert_eq!((&vias[1].label, vias[1].kind), (&None, None));
@@ -624,7 +623,7 @@ async fn stops_can_be_removed_and_are_limited_and_go_with_a_new_destination() {
     .await;
 
     // One is left out; leaving it out again changes nothing.
-    let middle = format!("{VIA}/{}", route.vias.unwrap()[1].id);
+    let middle = format!("{VIA}/{}", route.vias[1].id);
     for _ in 0..2 {
         assert_eq!(
             client.delete(&middle, Some(&token)).await.status,
@@ -655,7 +654,7 @@ async fn stops_can_be_removed_and_are_limited_and_go_with_a_new_destination() {
     route_by_way_of(&mut socket, &input, 100.0, None, &[700.0]).await;
     client.delete(path, Some(&token)).await;
     let idle = route_message(&mut socket, &input, || driving(100.0, Some(MAP), None)).await;
-    assert_eq!((idle.status, idle.vias), (RouteStatus::Idle, None));
+    assert_eq!((idle.status, idle.vias), (RouteStatus::Idle, Vec::new()));
 }
 
 #[tokio::test]
@@ -674,7 +673,7 @@ async fn a_stop_no_road_leads_to_can_still_be_seen_and_removed() {
             break route;
         }
     };
-    let via = &none.vias.unwrap()[0];
+    let via = &none.vias[0];
     assert_eq!(via.point, None);
     let path = format!("{VIA}/{}", via.id);
     client.delete(&path, Some(&token)).await;
@@ -837,7 +836,6 @@ async fn nearby_stops_are_offered_quickest_first_without_leading_to_any() {
         (Some(1700.0), Some(5.0))
     );
     assert_eq!(stops[1]["x"].as_f64(), Some(900.0));
-    assert!((stops[0]["distanceM"].as_f64().unwrap() - 600.0).abs() < 5.0);
     // The one behind is 200 m off, but the truck can only turn round at 2000 m.
     let road = |i: usize| stops[i]["way"]["roadM"].as_f64().unwrap();
     assert!((road(0) - 600.0).abs() < 5.0);
@@ -997,7 +995,6 @@ async fn the_ferry_is_told_apart_from_the_road() {
     assert_eq!(meters(&place(0).1["way"]), (850.0, 0.0));
     assert_eq!(place(1).0, "Far");
     assert_eq!(meters(&place(1).1["way"]), (1800.0, 2000.0));
-    assert!(place(1).1["distanceM"].as_f64() < place(0).1["distanceM"].as_f64());
 
     // The route says the same, and so does the progress along it, to a stop too.
     client
@@ -1010,17 +1007,17 @@ async fn the_ferry_is_told_apart_from_the_road() {
     assert_eq!(route.length_m.map(f32::round), Some(3800.0));
     assert_eq!(route.ferry_length_m.map(f32::round), Some(2000.0));
     assert_eq!(route.train_length_m, route.ferry_length_m);
-    let trains: Vec<_> = (route.stretches.iter().flatten())
+    let trains: Vec<_> = (route.stretches.iter())
         .filter(|s| s.kind == StretchKind::Line)
         .map(|s| s.train)
         .collect();
     assert_eq!(trains, [Some(true)]);
     let progress = progress_at(&mut socket, &input, 600.0, None, route.revision).await;
     assert_eq!(progress.remaining_distance_m.round(), 3300.0);
-    assert_eq!(progress.ferry_distance_m.map(f32::round), Some(2000.0));
+    assert_eq!(progress.ferry_distance_m.round(), 2000.0);
     assert_eq!(progress.via_distance_m.map(f32::round), Some(2500.0));
     assert_eq!(progress.via_ferry_distance_m.map(f32::round), Some(2000.0));
-    assert_eq!(progress.train_distance_m, progress.ferry_distance_m);
+    assert_eq!(progress.train_distance_m, Some(progress.ferry_distance_m));
     assert_eq!(progress.via_train_distance_m, progress.via_ferry_distance_m);
 }
 
@@ -1338,9 +1335,7 @@ async fn a_route_names_its_junctions_by_the_points_of_the_line_it_sends() {
     );
     let ready = route_message(&mut socket, &input, || driving(100.0, Some(MAP), None)).await;
     assert_eq!(ready.status, RouteStatus::Ready, "{ready:?}");
-    let stretches = ready
-        .stretches
-        .expect("the PC says where the junctions are");
+    let stretches = ready.stretches;
     let kinds: Vec<_> = stretches.iter().map(|s| (s.kind, s.exit)).collect();
     assert_eq!(
         kinds,
@@ -1399,7 +1394,6 @@ async fn a_place_is_searched_by_name_and_led_to_under_that_name() {
         (city["x"].as_f64(), city["z"].as_f64()),
         (Some(2500.0), Some(6.0))
     );
-    assert!((city["distanceM"].as_f64().unwrap() - 2400.0).abs() < 5.0);
     assert!((city["way"]["roadM"].as_f64().unwrap() - 2400.0).abs() < 5.0);
     assert_eq!(city["way"]["ferryM"], 0.0);
     assert_eq!(found["places"][1]["name"], "Tradeaux");

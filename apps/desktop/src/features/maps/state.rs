@@ -133,6 +133,7 @@ mod tests {
                 id: "blake3:x".into(),
                 built_ms: 0,
                 up_to_date,
+                old_format: false,
             }),
         }
     }

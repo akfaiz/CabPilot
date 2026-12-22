@@ -68,9 +68,8 @@ enum class Turn {
 class Maneuver(val atM: Double, val turn: Turn?, val exit: Int = 0, val doneM: Double = atM, val endM: Double = atM)
 
 /**
- * The route the PC sent, with its turns. The line is in game meters (x east, z south). Where the
- * PC says which stretches of it are junctions and roundabouts the turns are taken there; an older PC says nothing and
- * the turns are found from the line's own bends. It also says where a truck is along it.
+ * The route the PC sent, with its turns. The line is in game meters (x east, z south). The PC says which stretches of
+ * it are junctions and roundabouts, and the turns are taken there. It also says where a truck is along it.
  */
 class FollowedRoute internal constructor(
     private val xs: DoubleArray,
@@ -147,21 +146,8 @@ class FollowedRoute internal constructor(
 }
 
 object GuidanceRoute {
-    /** A bend is a turn when the road's direction changes by at least this much (degrees). */
-    const val TURN_MIN_DEGREES = 35.0
-
-    /** The line is looked at in steps of this many meters. */
-    private const val SAMPLE_M = 5.0
-
-    /** The direction is taken over this many meters before and after a point, leaving a gap for the bend itself. */
-    private const val WINDOW_M = 30.0
-    private const val GAP_M = 10.0
-
-    /** Two turns are this far apart at least; the sharper one of two closer bends is the one that counts. */
+    /** A split this close to a turn is not announced beside it. */
     private const val MIN_BETWEEN_TURNS_M = 60.0
-
-    /** No turn is announced this close to the start or to the end. */
-    private const val MIN_FROM_ENDS_M = 50.0
 
     /** The PC's route as one to follow, or null when it is not ready or has no length. */
     fun build(route: RouteUpdate): FollowedRoute? {
@@ -183,26 +169,13 @@ object GuidanceRoute {
         if (total < 1.0) return null
 
         val shell = FollowedRoute(xs.toDoubleArray(), zs.toDoubleArray(), along, emptyList(), 0.0)
-        val turns = route.stretches?.let { withForks(shell, atStretches(shell, it), route.forks) } ?: atBends(shell)
+        val turns = withForks(shell, atStretches(shell, route.stretches), route.forks)
         val seconds = route.timeS?.toDouble()?.takeIf { it.isFinite() && it > 0 } ?: (total / DEFAULT_MPS)
         val lights = route.lights.filter { it in along.indices }.map { along[it] }.sorted()
         return FollowedRoute(xs.toDoubleArray(), zs.toDoubleArray(), along, turns + Maneuver(total, null), seconds, lights)
     }
 
     private const val DEFAULT_MPS = 13.0
-
-    /** The turns found from the bends of the line: all an older PC lets us know. */
-    private fun atBends(shell: FollowedRoute): List<Maneuver> {
-        val total = shell.totalM
-        val turns = ArrayList<Maneuver>()
-        for (bend in bends(shell)) {
-            val farEnough = turns.lastOrNull()?.let { bend.at - it.atM >= MIN_BETWEEN_TURNS_M } ?: true
-            if (bend.at in MIN_FROM_ENDS_M..(total - MIN_FROM_ENDS_M) && farEnough) {
-                turns.add(Maneuver(bend.at, Turn.of(bend.degrees)))
-            }
-        }
-        return turns
-    }
 
     /** A junction is a turn when the road's direction changes by at least this much (degrees). */
     const val JUNCTION_MIN_DEGREES = 30.0
@@ -222,7 +195,7 @@ object GuidanceRoute {
     /** A junction's own direction is taken over this much of its ends. */
     private const val TANGENT_M = 3.0
 
-    /** No maneuver is announced this close to the start or to the end of a route that says where its junctions are. */
+    /** No maneuver is announced this close to the start or to the end. */
     private const val GRAPH_FROM_ENDS_M = 20.0
 
     /**
@@ -334,43 +307,6 @@ object GuidanceRoute {
             if (all.none { abs(it.atM - at) < MIN_BETWEEN_TURNS_M }) all.add(Maneuver(at, turn))
         }
         return all.sortedBy { it.atM }
-    }
-
-    class Bend(val at: Double, val degrees: Double)
-
-    /** The turns of a line: where along it (meters) and by how many degrees (positive to the right). */
-    internal fun bends(route: FollowedRoute): List<Bend> {
-        val total = route.totalM
-        val count = (total / SAMPLE_M).toInt() + 1
-        if (count < 2) return emptyList()
-        val samples = List(count) { route.pointAt(minOf(it * SAMPLE_M, total)) }
-        val window = (WINDOW_M / SAMPLE_M).toInt()
-        val gap = (GAP_M / SAMPLE_M).toInt()
-        val turn = DoubleArray(count)
-        for (k in 0 until count) {
-            if (k - gap - window < 0 || k + gap + window >= count) continue
-            val before = bearing(samples[k - gap - window], samples[k - gap])
-            val after = bearing(samples[k + gap], samples[k + gap + window])
-            turn[k] = signedDifference(before, after)
-        }
-        // A bend is the peak of the turning inside a run of it.
-        val found = ArrayList<Bend>()
-        var k = 0
-        while (k < count) {
-            if (abs(turn[k]) < TURN_MIN_DEGREES) {
-                k++
-                continue
-            }
-            var peak = k
-            var end = k
-            while (end < count && abs(turn[end]) >= TURN_MIN_DEGREES * 0.6) {
-                if (abs(turn[end]) > abs(turn[peak])) peak = end
-                end++
-            }
-            found.add(Bend(peak * SAMPLE_M, turn[peak]))
-            k = end
-        }
-        return found
     }
 
     /** Clockwise degrees from north (up is -z), 0..360. */

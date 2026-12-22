@@ -343,7 +343,7 @@ fun MapScreen(
     // nothing stands in the middle, it comes down between them. Elsewhere it comes down as far as what stands under it allows,
     // for the popup to stand under the turn and not over it.
     // Only on the way somewhere is there a place to stop before.
-    val canAddStop = route?.stops != null && !route.arrived
+    val canAddStop = route != null && !route.arrived
     val stepperRow = if (canAddStop && (preview?.items?.size ?: 0) > 1) PopupStepperRow else 0.dp
     val popupPx = with(density) { (PopupTopRoom + stepperRow + PopupTextRoom * density.fontScale).roundToPx() }
     val underPinPx = minOf(if (wideScreen && cardsLeftPx - truckHalf > middle) gaugesTopPx else hudTopPx, screen.height)
@@ -474,7 +474,7 @@ fun MapScreen(
                         },
                         // What cannot be reached stands in the way of the rest until it goes: the stop added last, or the point.
                         action = live.route?.takeIf { routeNotice == RouteStatus.NO_ROUTE && live.link == LinkState.CONNECTED }?.let { stuck ->
-                            val last = stuck.vias?.lastOrNull()
+                            val last = stuck.vias.lastOrNull()
                             when {
                                 last != null -> ({ ActionButton(stringResource(R.string.nav_remove_last_stop), { onRemoveStop(last.id) }, kind = ActionKind.QUIET) })
                                 stuck.destination?.source == DestinationSource.USER -> ({ ActionButton(stringResource(R.string.nav_clear_description), onClearDestination, kind = ActionKind.QUIET) })

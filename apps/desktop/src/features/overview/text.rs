@@ -133,6 +133,7 @@ mod tests {
                 id: map.into(),
                 built_ms: 0,
                 up_to_date: true,
+                old_format: false,
             }),
         };
         let mut status = AdminStatus {
@@ -141,6 +142,7 @@ mod tests {
         };
         assert!(!map_step_text(&status, t).2, "the package is not published");
         status.map_packages = vec![companion_service::PublishedMap {
+            old_format: false,
             id: "m1".into(),
             game: None,
             module: None,

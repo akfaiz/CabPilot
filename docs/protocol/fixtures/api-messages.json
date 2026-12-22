@@ -323,6 +323,7 @@
           -20.0
         ],
         "lengthM": 2500.5,
+        "ferryLengthM": 0.0,
         "timeS": 150.25,
         "stretches": [
           {
@@ -501,6 +502,7 @@
           "offRouteM": 1.5,
           "crossingDistanceM": null,
           "crossingTimeS": null,
+          "ferryDistanceM": 0.0,
           "arrived": false
         },
         "damage": {

@@ -20,23 +20,23 @@ cargo test -p map-route
 
 ## File format
 
-Format (version 10, all little-endian, defined in `crates/map-route/src/format.rs`), in the order of the file. Coordinates are game meters, x east and z south.
+Version 10, all little-endian, defined in `crates/map-route/src/format.rs`, in the order of the file. Coordinates are game meters, x east and z south.
 
-| Part | Since version | Content |
-|---|---|---|
-| Header | 2 | magic `CABROUTE`, version, the `sourceMapId` the graph was built for (at most 512 bytes), the vertex, edge and shape-point counts |
-| Vertices | 2 | x, z as f32 |
-| Edges | 2 | sorted by origin: `from`, `to`, cost in seconds, length in meters, kind byte, exit byte |
-| Shapes | 2 | shape starts, then shape points |
-| Places | 2 | city token, company token or 0 for a city, x, z |
-| Stops | 3 | kind and x, z of the places the map also marks: 0 gas station, 1 place to park and sleep, 2 repair service (since 4), 3 garage (since 8) |
-| Names | 4 | 0 city, 1 company or 2 the country of a city (since 5); token; at most 128 bytes of UTF-8 |
-| Crossings | 6 | the edge of a ferry or train line, its distance in meters and its time in seconds, both as the game counts them |
-| Traffic lights | 7 | an edge and the point of its shape where traffic waits |
-| Yards | 9 | the corners of the ground, at most 255, and the vertices its gates lead to |
-| Line kinds | 10 | the edge of a line, 0 ferry or 1 train, by the `train` flag of the game's terminal |
+| Part | Content |
+|---|---|
+| Header | magic `CABROUTE`, version, the `sourceMapId` the graph was built for (at most 512 bytes), the vertex, edge and shape-point counts |
+| Vertices | x, z as f32 |
+| Edges | sorted by origin: `from`, `to`, cost in seconds, length in meters, kind byte, exit byte |
+| Shapes | shape starts, then shape points |
+| Places | city token, company token or 0 for a city, x, z |
+| Stops | kind and x, z of the places the map also marks: 0 gas station, 1 place to park and sleep, 2 repair service, 3 garage |
+| Names | 0 city, 1 company or 2 the country of a city; token; at most 128 bytes of UTF-8 |
+| Crossings | the edge of a ferry or train line, its distance in meters and its time in seconds, both as the game counts them |
+| Traffic lights | an edge and the point of its shape where traffic waits |
+| Yards | the corners of the ground, at most 255, and the vertices its gates lead to |
+| Line kinds | the edge of a line, 0 ferry or 1 train, by the `train` flag of the game's terminal |
 
-The reader checks every count against the bytes left and every index against its table. Versions 2 to 9 are still read: such a graph keeps routing but lacks the later parts until the map is built again. Any other version is refused and the server then answers `no_route_data`, as for a map with no graph.
+The reader checks every count against the bytes left and every index against its table. Any other version is refused: the server answers `no_route_data`, as for a map with no graph, and the desktop asks for the map to be built again.
 
 ## Routing
 

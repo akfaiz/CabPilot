@@ -442,6 +442,7 @@ async fn the_plugin_card_installs_and_says_why_a_refusal_happened(cx: &mut TestA
 #[gpui_kit::test]
 async fn a_map_is_deleted_only_after_the_second_click(cx: &mut TestAppContext) {
     let package = |id: &str, module: &str| PublishedMap {
+        old_format: false,
         id: id.into(),
         game: Some("ets2".into()),
         module: Some(module.into()),
@@ -512,6 +513,7 @@ fn profile(
             id: "blake3:x".into(),
             built_ms: 0,
             up_to_date,
+            old_format: false,
         }),
     }
 }
@@ -576,6 +578,7 @@ async fn another_profiles_map_does_not_offer_to_build_again(cx: &mut TestAppCont
             profile("46696E6E", "Finn", false, &["b"], None),
         ],
         map_packages: vec![PublishedMap {
+            old_format: false,
             id: "blake3:x".into(),
             game: Some("ets2".into()),
             module: Some("europe".into()),
@@ -710,6 +713,7 @@ async fn the_setup_steps_show_what_is_done_and_their_buttons_go_where_they_say(
         plugin: PluginState::Current,
         map_profiles: vec![profile("416C6578", "Alex", true, &["a"], Some(false))],
         map_packages: vec![PublishedMap {
+            old_format: false,
             id: "blake3:x".into(),
             game: Some("ets2".into()),
             module: Some("europe".into()),
