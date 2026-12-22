@@ -4,8 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.akfaiz.cabpilot.core.domain.ActiveLink
 import com.akfaiz.cabpilot.core.domain.ConnectionManager
+import com.akfaiz.cabpilot.core.domain.Whereabouts
 import com.akfaiz.cabpilot.core.domain.ErrorCode
 import com.akfaiz.cabpilot.core.domain.FoundPlace
+import com.akfaiz.cabpilot.core.presentation.PlacePreview
 import com.akfaiz.cabpilot.core.domain.StopKind
 import com.akfaiz.cabpilot.core.domain.Freshness
 import com.akfaiz.cabpilot.core.domain.HostPort
@@ -41,6 +43,13 @@ data class PlaceSearchState(
     val places: List<FoundPlace>? = null,
     val problem: UiText? = null,
 )
+
+/** What the PC said to a request for the stops of one kind. */
+sealed interface StopsAnswer {
+    data class Found(val preview: PlacePreview) : StopsAnswer
+
+    data class Problem(val words: UiText) : StopsAnswer
+}
 
 /** What the screens know of the live link: the connection itself, and why the last destination was refused. */
 data class LiveState(
@@ -248,6 +257,38 @@ class ConnectionViewModel(
 
     /** Lead to the gas station, rest place or repair service that is quickest to reach. */
     fun findStop(kind: StopKind) = navigate(notFound = uiText(R.string.nav_no_stop)) { it.setNearestStop(kind) }
+
+    /**
+     * The gas stations, rest places or repair services of [kind] that are quickest to reach, to choose among. Leads
+     * nowhere: the driver picks one and then it is [setDestination].
+     */
+    suspend fun nearbyStops(kind: StopKind): StopsAnswer {
+        val link = connections.activeLink() ?: return StopsAnswer.Problem(uiText(R.string.error_unreachable))
+        return try {
+            PlacePreview.ofStops(kind, link.nearbyStops(kind))?.let { StopsAnswer.Found(it) }
+                ?: StopsAnswer.Problem(uiText(R.string.nav_no_stop))
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            val missing = error is LanException.Api && error.code == ErrorCode.NOT_FOUND
+            StopsAnswer.Problem(if (missing) uiText(R.string.nav_no_stop) else describe(error))
+        }
+    }
+
+    /**
+     * The city nearest to a point of the map and its country, for the popup over a place. It is extra: a PC that
+     * cannot say (older, no names on its map, not reachable) gives null and the popup goes without.
+     */
+    suspend fun whereIs(x: Double, z: Double): Whereabouts? {
+        val link = connections.activeLink() ?: return null
+        return try {
+            link.whereIs(x, z)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            null
+        }
+    }
 
     /** [notFound] is what the PC's "not found" means for this request. */
     private fun navigate(notFound: UiText? = null, request: suspend (ActiveLink) -> Unit) {

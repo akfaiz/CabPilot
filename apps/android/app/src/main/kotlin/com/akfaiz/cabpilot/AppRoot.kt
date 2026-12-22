@@ -207,7 +207,8 @@ fun AppRoot(
                     onSettings = toSettings,
                     onSetDestination = model::setDestination,
                     onClearDestination = model::clearDestination,
-                    onFindStop = model::findStop,
+                    onFindStops = model::nearbyStops,
+                    onWhereIs = model::whereIs,
                     onSearch = model::searchPlaces,
                 )
             }

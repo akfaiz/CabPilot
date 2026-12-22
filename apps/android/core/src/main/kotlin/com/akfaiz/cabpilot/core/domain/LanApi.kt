@@ -28,6 +28,12 @@ interface LanApi {
     /** Lead to the stop of [kind] that is quickest to reach. */
     suspend fun setNearestStop(token: String, kind: StopKind)
 
+    /** The stops of [kind] that are quickest to reach, the quickest first. Leads nowhere. */
+    suspend fun nearbyStops(token: String, kind: StopKind): List<FoundStop>
+
+    /** The city nearest to a point of the map and its country. Leads nowhere. */
+    suspend fun whereIs(token: String, x: Double, z: Double): Whereabouts
+
     suspend fun maps(token: String): List<AvailableMap>
 
     suspend fun mapManifest(token: String, id: String): VectorManifest

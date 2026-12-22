@@ -163,6 +163,17 @@
     <string name="nav_search_action">Search</string>
     <string name="nav_search_nothing">Nothing found</string>
     <string name="nav_no_search">The map cannot be searched. The PC may need a newer CabPilot, or the map built again.</string>
+    <string name="place_preview_navigate">Navigate here</string>
+    <string name="place_preview_previous">Previous place</string>
+    <string name="place_preview_next">Next place</string>
+    <string name="place_preview_position">%1$d of %2$d</string>
+    <string name="place_preview_point">Dropped pin</string>
+    <string name="place_area_city_country">%1$s, %2$s</string>
+    <string name="place_area_near">Near %1$s</string>
+    <string name="place_area_far">%1$s from %2$s</string>
+    <string name="place_stop_fuel">Gas station</string>
+    <string name="place_stop_rest">Rest area</string>
+    <string name="place_stop_repair">Repair service</string>
     <string name="nav_straight_distance">%1$s in a straight line</string>
     <string name="nav_maneuver_left">Turn left</string>
     <string name="nav_maneuver_right">Turn right</string>

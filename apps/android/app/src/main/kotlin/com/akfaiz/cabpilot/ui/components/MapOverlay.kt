@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
@@ -88,7 +89,7 @@ fun OverlayButton(
         color = container,
         contentColor = contentColor,
         shadowElevation = if (elevated) 6.dp else 0.dp,
-        modifier = modifier.size(ButtonSize).semantics { contentDescription = description; role = Role.Button },
+        modifier = modifier.requiredSize(ButtonSize).semantics { contentDescription = description; role = Role.Button },
     ) {
         Box(Modifier.size(ButtonSize), contentAlignment = Alignment.Center) { content(contentColor) }
     }
@@ -206,23 +207,47 @@ fun MapsGlyph(color: Color) = MapIcon(R.drawable.ic_map, color)
 @Composable
 fun SearchGlyph(color: Color) = MapIcon(R.drawable.ic_search, color)
 
+/** A fuel pump: a gas station. */
+@Composable
+fun FuelGlyph(color: Color, size: Dp = IconSize) = MapIcon(R.drawable.ic_local_gas_station, color, size)
+
+/** A bed: a place to park and sleep. */
+@Composable
+fun RestGlyph(color: Color, size: Dp = IconSize) = MapIcon(R.drawable.ic_hotel, color, size)
+
+/** A wrench: a repair service. */
+@Composable
+fun RepairGlyph(color: Color, size: Dp = IconSize) = MapIcon(R.drawable.ic_build, color, size)
+
+/** A diamond sign with an arrow: "lead me here". */
+@Composable
+fun DirectionsGlyph(color: Color, size: Dp = 20.dp) = MapIcon(R.drawable.ic_directions, color, size)
+
+/** An arrow back: the place before this one. */
+@Composable
+fun PreviousGlyph(color: Color) = MapIcon(R.drawable.ic_chevron_left, color, 24.dp)
+
+/** An arrow on: the place after this one. */
+@Composable
+fun NextGlyph(color: Color) = MapIcon(R.drawable.ic_chevron_right, color, 24.dp)
+
 /** Three sliders: "settings". */
 @Composable
 fun SettingsGlyph(color: Color) = MapIcon(R.drawable.ic_tune, color)
 
 /** An arrow turned the way the next maneuver turns: up is straight on, right is a right turn. */
 @Composable
-fun ManeuverGlyph(turn: Turn?, exit: Int, color: Color) {
+fun ManeuverGlyph(turn: Turn?, exit: Int, color: Color, size: Dp = ManeuverSize) {
     if (turn == Turn.ROUNDABOUT) {
-        RoundaboutGlyph(exit, color)
+        RoundaboutGlyph(exit, color, size)
         return
     }
     if (turn == Turn.FERRY) {
-        MapIcon(R.drawable.ic_ferry, color, ManeuverSize)
+        MapIcon(R.drawable.ic_ferry, color, size)
         return
     }
     if (turn == Turn.KEEP_LEFT || turn == Turn.KEEP_RIGHT) {
-        ForkGlyph(right = turn == Turn.KEEP_RIGHT, color)
+        ForkGlyph(right = turn == Turn.KEEP_RIGHT, color, size)
         return
     }
     val degrees = when (turn) {
@@ -235,9 +260,9 @@ fun ManeuverGlyph(turn: Turn?, exit: Int, color: Color) {
         Turn.UTURN -> 180f
         Turn.ROUNDABOUT, Turn.FERRY, Turn.KEEP_LEFT, Turn.KEEP_RIGHT, null -> 0f
     }
-    Canvas(Modifier.size(ManeuverSize)) {
-        val w = size.width
-        val h = size.height
+    Canvas(Modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
         rotate(degrees) {
             val arrow = Path().apply {
                 moveTo(w * 0.5f, h * 0.08f)
@@ -256,9 +281,9 @@ fun ManeuverGlyph(turn: Turn?, exit: Int, color: Color) {
 
 /** The road parting in two: the side to take drawn solid with an arrowhead, the other faint. */
 @Composable
-private fun ForkGlyph(right: Boolean, color: Color) {
-    Canvas(Modifier.size(ManeuverSize)) {
-        val w = size.width
+private fun ForkGlyph(right: Boolean, color: Color, size: Dp) {
+    Canvas(Modifier.size(size)) {
+        val w = this.size.width
         val stroke = w * 0.13f
         val split = Offset(w * 0.5f, w * 0.6f)
         // Mirrored for the left side: the drawing is of the right one.
@@ -282,17 +307,17 @@ private fun ForkGlyph(right: Boolean, color: Color) {
  * exit points, so no arrow is drawn out of the ring. [exit] is 0 when the PC does not know it.
  */
 @Composable
-private fun RoundaboutGlyph(exit: Int, color: Color) {
-    Box(Modifier.size(ManeuverSize)) {
-        Canvas(Modifier.size(ManeuverSize)) {
-            val w = size.width
+private fun RoundaboutGlyph(exit: Int, color: Color, size: Dp) {
+    Box(Modifier.size(size)) {
+        Canvas(Modifier.size(size)) {
+            val w = this.size.width
             drawCircle(color, radius = w * 0.36f, center = Offset(w * 0.5f, w * 0.42f), style = Stroke(w * 0.09f))
             drawLine(color, Offset(w * 0.5f, w * 0.98f), Offset(w * 0.5f, w * 0.78f), strokeWidth = w * 0.11f)
         }
         if (exit > 0) {
             // As tall as twice the ring's center, so the number sits in the ring. Sized in dp: it is part of the picture.
-            Box(Modifier.size(ManeuverSize, ManeuverSize * 0.84f).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
-                Text(exit.toString(), fontSize = with(LocalDensity.current) { 24.dp.toSp() }, fontWeight = FontWeight.Bold, color = color, style = TabularNumbers, maxLines = 1)
+            Box(Modifier.size(size, size * 0.84f).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
+                Text(exit.toString(), fontSize = with(LocalDensity.current) { (size * (24f / 56f)).toSp() }, fontWeight = FontWeight.Bold, color = color, style = TabularNumbers, maxLines = 1)
             }
         }
     }

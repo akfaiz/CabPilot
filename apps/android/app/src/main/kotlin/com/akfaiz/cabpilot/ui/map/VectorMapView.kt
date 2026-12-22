@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -68,9 +69,23 @@ private const val ROUTE_CASING_LAYER = "route-casing"
 private const val ROUTE_LAYER = "route-line"
 private const val DESTINATION_SOURCE = "destination"
 private const val DESTINATION_LAYER = "destination-pin"
-/** How far the camera tilts while the map turns with the truck, and how much of the height is kept below it for the road ahead. */
+private const val PREVIEW_SOURCE = "preview"
+private const val PREVIEW_LAYER = "preview-pin"
+
+/** A place looked at before leading to it comes into view at least this close. */
+private const val PREVIEW_ZOOM = 12.5
+
+/** The camera flies to a place looked at over this long, so a jump across the map reads as a movement. */
+private const val PREVIEW_FLIGHT_MS = 900
+
+/** Of the map left clear of the bar at the bottom, how much is kept above a place looked at, for the popup over its pin. */
+private const val PREVIEW_HEADROOM = 0.4
+/**
+ * How far the camera tilts while the map turns with the truck, and how much of the map left clear of the bar below it
+ * is kept above the truck: the truck sits in the lower part of what shows, for the road ahead.
+ */
 private const val FOLLOW_TILT = 45.0
-private const val LOOK_AHEAD = 0.28
+private const val LOOK_AHEAD = 0.4
 
 /** The camera glides to each new position of the truck instead of jumping, so the road ahead moves smoothly. */
 private const val FOLLOW_GLIDE_MS = 280
@@ -79,6 +94,13 @@ private const val FOLLOW_GLIDE_MS = 280
 private const val OVERVIEW_SIDE = 0.02
 private const val OVERVIEW_TOP = 0.05
 private const val OVERVIEW_BOTTOM = 0.18
+
+/**
+ * A place to fly to and mark with a pin. A new [tick] flies again, also to a place the camera was already sent to.
+ * [rightInsetPx] and [bottomInsetPx] are how much of the right and bottom edges of the map is covered, so the pin
+ * lands in what is left.
+ */
+data class MapFocus(val tick: Int, val lon: Double, val lat: Double, val rightInsetPx: Int = 0, val bottomInsetPx: Int = 0)
 
 private fun packageBounds(pkg: VectorPackage): LatLngBounds {
     val b = pkg.manifest.projection.lonLatBounds()
@@ -135,12 +157,20 @@ fun VectorMapView(
     route: RouteOnMap? = null,
     /** A press and hold on the map, at this synthetic longitude and latitude. */
     onLongPress: (lon: Double, lat: Double) -> Unit = { _, _ -> },
+    /** A tap on the map itself. */
+    onMapClick: () -> Unit = {},
+    /** The place being looked at: marked with a pin, and the camera flies to it each time it is a new one. Null for none. */
+    focus: MapFocus? = null,
+    /** Where the pin of [focus] is on the view, in pixels, each time it or the camera moves; null while there is none. */
+    onFocusScreen: (Offset?) -> Unit = {},
     /** The camera's bearing, degrees clockwise from north, each time it moves. */
     onBearingChange: (Float) -> Unit = {},
     /** How close the camera follows ([Display.followZoom]); a finger that changes the zoom ends following. */
     followZoom: Double = Display.STREET_ZOOM,
     /** Whether the dashed secret roads are drawn; changing it takes effect at once, without loading the style again. */
     showSecretRoads: Boolean = true,
+    /** How much of the bottom of the view is covered by a bar; the truck is kept above it. */
+    bottomInsetPx: Int = 0,
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -152,9 +182,13 @@ fun VectorMapView(
     val currentFollowingChange by rememberUpdatedState(onFollowingChange)
     val currentProblem by rememberUpdatedState(onProblem)
     val currentLongPress by rememberUpdatedState(onLongPress)
+    val currentMapClick by rememberUpdatedState(onMapClick)
+    val currentFocus by rememberUpdatedState(focus)
+    val currentFocusScreen by rememberUpdatedState(onFocusScreen)
     val currentBearingChange by rememberUpdatedState(onBearingChange)
     val routeColor = MaterialTheme.colorScheme.tertiary.toArgb()
     val pinColor = MaterialTheme.colorScheme.error.toArgb()
+    val previewColor = MaterialTheme.colorScheme.primary.toArgb()
     // The edge of the route is the page's own surface: white on the light map, deep navy on the dark one, never a glare.
     val routeEdge = MaterialTheme.colorScheme.surface.toArgb()
 
@@ -187,6 +221,7 @@ fun VectorMapView(
     var truckSource by remember(mapView) { mutableStateOf<GeoJsonSource?>(null) }
     var routeSource by remember(mapView) { mutableStateOf<GeoJsonSource?>(null) }
     var destinationSource by remember(mapView) { mutableStateOf<GeoJsonSource?>(null) }
+    var previewSource by remember(mapView) { mutableStateOf<GeoJsonSource?>(null) }
     var placedCamera by remember(mapView) { mutableStateOf(false) }
     var followed by remember(mapView) { mutableStateOf(false) }
 
@@ -203,13 +238,21 @@ fun VectorMapView(
             ready.addOnCameraMoveStartedListener { reason ->
                 if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) currentFollowingChange(false)
             }
-            val report = { currentBearingChange(ready.cameraPosition.bearing.toFloat()) }
+            val report = {
+                currentBearingChange(ready.cameraPosition.bearing.toFloat())
+                val at = currentFocus?.let { ready.projection.toScreenLocation(LatLng(it.lat, it.lon)) }
+                currentFocusScreen(at?.let { Offset(it.x, it.y) })
+            }
             ready.addOnCameraMoveListener { report() }
             ready.addOnCameraIdleListener { report() }
             report()
             ready.addOnMapLongClickListener { at ->
                 currentLongPress(at.longitude, at.latitude)
                 true
+            }
+            ready.addOnMapClickListener {
+                currentMapClick()
+                false
             }
             map = ready
         } catch (e: CancellationException) { throw e }
@@ -249,14 +292,17 @@ fun VectorMapView(
             truckSource = null
             routeSource = null
             destinationSource = null
+            previewSource = null
             ready.setStyle(Style.Builder().fromJson(json)) { style ->
                 style.addImage(TRUCK_IMAGE, truckArrow(truckColor, density))
                 for ((name, bitmap) in logos) style.addImage(name, bitmap)
                 // The route and its destination go under the truck.
                 val line = GeoJsonSource(ROUTE_SOURCE, FeatureCollection.fromFeatures(emptyList()))
                 val pin = GeoJsonSource(DESTINATION_SOURCE, FeatureCollection.fromFeatures(emptyList()))
+                val preview = GeoJsonSource(PREVIEW_SOURCE, FeatureCollection.fromFeatures(emptyList()))
                 style.addSource(line)
                 style.addSource(pin)
+                style.addSource(preview)
                 style.addLayer(
                     LineLayer(ROUTE_CASING_LAYER, ROUTE_SOURCE).withProperties(
                         PropertyFactory.lineColor(routeEdge),
@@ -281,6 +327,15 @@ fun VectorMapView(
                         PropertyFactory.circleStrokeWidth(byZoom(2f, 4f)),
                     ),
                 )
+                // The place being looked at, over the destination and under the truck.
+                style.addLayer(
+                    CircleLayer(PREVIEW_LAYER, PREVIEW_SOURCE).withProperties(
+                        PropertyFactory.circleRadius(byZoom(6f, 10f)),
+                        PropertyFactory.circleColor(previewColor),
+                        PropertyFactory.circleStrokeColor(routeEdge),
+                        PropertyFactory.circleStrokeWidth(byZoom(2f, 4f)),
+                    ),
+                )
                 val source = GeoJsonSource(TRUCK_SOURCE, FeatureCollection.fromFeatures(emptyList()))
                 style.addSource(source)
                 style.addLayer(
@@ -297,6 +352,7 @@ fun VectorMapView(
                 truckSource = source
                 routeSource = line
                 destinationSource = pin
+                previewSource = preview
                 styleVersion++
             }
         } catch (e: CancellationException) { throw e }
@@ -331,6 +387,36 @@ fun VectorMapView(
         else pin.setGeoJson(Point.fromLngLat(end.lon, end.lat))
     }
 
+    // The place being looked at: its pin, and where the pin is on the screen for the popup over it.
+    LaunchedEffect(map, previewSource, focus?.lon, focus?.lat) {
+        val ready = map ?: return@LaunchedEffect
+        val pin = previewSource ?: return@LaunchedEffect
+        val at = focus
+        if (at == null) {
+            pin.setGeoJson(FeatureCollection.fromFeatures(emptyList()))
+            currentFocusScreen(null)
+        } else {
+            pin.setGeoJson(Point.fromLngLat(at.lon, at.lat))
+            val screen = ready.projection.toScreenLocation(LatLng(at.lat, at.lon))
+            currentFocusScreen(Offset(screen.x, screen.y))
+        }
+    }
+
+    // A new place to look at: the camera flies there, as close as it already is or as close as a street is read, and
+    // keeps the pin low enough that its popup fits above it.
+    LaunchedEffect(map, focus?.tick) {
+        val ready = map ?: return@LaunchedEffect
+        val target = focus ?: return@LaunchedEffect
+        val now = ready.cameraPosition
+        val zoom = maxOf(now.zoom, PREVIEW_ZOOM).coerceIn(manifest.tiles.minZoom.toDouble(), manifest.tiles.maxZoom + 4.0)
+        val view = CameraPosition.Builder(now)
+            .target(LatLng(target.lat, target.lon))
+            .zoom(zoom)
+            .padding(0.0, (mapView.height - target.bottomInsetPx) * PREVIEW_HEADROOM, target.rightInsetPx.toDouble(), target.bottomInsetPx.toDouble())
+            .build()
+        ready.animateCamera(CameraUpdateFactory.newCameraPosition(view), PREVIEW_FLIGHT_MS)
+    }
+
     // First camera: on the truck if it is known, otherwise the whole package.
     LaunchedEffect(map, styleVersion) {
         val ready = map ?: return@LaunchedEffect
@@ -361,7 +447,7 @@ fun VectorMapView(
     }
 
     // The marker, and the camera while following.
-    LaunchedEffect(map, truckSource, marker, following, headingUp, followZoom) {
+    LaunchedEffect(map, truckSource, marker, following, headingUp, followZoom, bottomInsetPx) {
         val ready = map ?: return@LaunchedEffect
         val source = truckSource ?: return@LaunchedEffect
         if (marker == null) {
@@ -375,8 +461,8 @@ fun VectorMapView(
                 CameraPosition.Builder().target(LatLng(marker.lat, marker.lon)).zoom(zoom)
                     .tilt(if (headingUp) FOLLOW_TILT else 0.0)
                     .bearing(if (headingUp) marker.bearingDegrees else 0.0)
-                    // Turning with the truck, it sits in the lower part of the screen so the road ahead shows.
-                    .padding(0.0, if (headingUp) mapView.height * LOOK_AHEAD else 0.0, 0.0, 0.0)
+                    // Turning with the truck, it sits in the lower part of what the bar leaves, so the road ahead shows.
+                    .padding(0.0, if (headingUp) (mapView.height - bottomInsetPx) * LOOK_AHEAD else 0.0, 0.0, bottomInsetPx.toDouble())
                     .build(),
             )
             // The first placement is a cut; after it, the camera glides.

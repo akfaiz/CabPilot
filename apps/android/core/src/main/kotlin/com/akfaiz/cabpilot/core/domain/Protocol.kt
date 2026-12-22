@@ -341,6 +341,39 @@ enum class StopKind {
 @Serializable
 data class SetNearestStop(val kind: StopKind)
 
+/** The body of `POST /api/v1/navigation/stops`. */
+@Serializable
+data class NearbyStops(val kind: StopKind)
+
+/** A stop of one kind (world meters: x east, z south), as the PC's route reaches it. */
+@Serializable
+data class FoundStop(
+    val x: Double,
+    val z: Double,
+    /** Straight-line meters from the truck. */
+    val distanceM: Float,
+    /** Seconds CabPilot's route takes to get there. */
+    val timeS: Float,
+)
+
+/** The answer to [NearbyStops], the quickest to reach first. */
+@Serializable
+data class StopList(val stops: List<FoundStop>)
+
+/** The body of `POST /api/v1/navigation/locate`: a point of the map (world meters: x east, z south). */
+@Serializable
+data class WhereIs(val x: Double, val z: Double)
+
+/** The city nearest to the point asked about, and the country it is in. */
+@Serializable
+data class Whereabouts(
+    val city: String,
+    /** Absent when the PC's map was built before the countries of cities were kept. */
+    val country: String? = null,
+    /** Straight-line meters from the point to the city's nearest center. */
+    val distanceM: Float,
+)
+
 /**
  * A game profile: [id] is its folder name (the name as upper-case hex) and [name] what the player called it.
  * A map is built for one profile, so the profile in the game says which downloaded map to open.

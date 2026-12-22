@@ -145,6 +145,17 @@
     <string name="nav_search_action">Cari</string>
     <string name="nav_search_nothing">Tidak ditemukan</string>
     <string name="nav_no_search">Peta ini tidak bisa dicari. PC mungkin perlu CabPilot yang lebih baru, atau peta dibangun ulang.</string>
+    <string name="place_preview_navigate">Navigasi ke sini</string>
+    <string name="place_preview_previous">Tempat sebelumnya</string>
+    <string name="place_preview_next">Tempat berikutnya</string>
+    <string name="place_preview_position">%1$d dari %2$d</string>
+    <string name="place_preview_point">Titik yang ditandai</string>
+    <string name="place_area_city_country">%1$s, %2$s</string>
+    <string name="place_area_near">Dekat %1$s</string>
+    <string name="place_area_far">%1$s dari %2$s</string>
+    <string name="place_stop_fuel">SPBU</string>
+    <string name="place_stop_rest">Tempat istirahat</string>
+    <string name="place_stop_repair">Bengkel</string>
     <string name="nav_straight_distance">%1$s garis lurus</string>
     <string name="nav_maneuver_left">Belok kiri</string>
     <string name="nav_maneuver_right">Belok kanan</string>

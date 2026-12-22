@@ -42,6 +42,9 @@ import com.akfaiz.cabpilot.core.domain.PairRequest
 import com.akfaiz.cabpilot.core.domain.ProtocolException
 import com.akfaiz.cabpilot.core.domain.ProtocolJson
 import com.akfaiz.cabpilot.core.domain.FoundPlace
+import com.akfaiz.cabpilot.core.domain.FoundStop
+import com.akfaiz.cabpilot.core.domain.NearbyStops
+import com.akfaiz.cabpilot.core.domain.StopList
 import com.akfaiz.cabpilot.core.domain.PlaceList
 import com.akfaiz.cabpilot.core.domain.PlaceSearch
 import com.akfaiz.cabpilot.core.domain.RouteUpdate
@@ -53,6 +56,8 @@ import com.akfaiz.cabpilot.core.domain.StopKind
 import com.akfaiz.cabpilot.core.domain.StreamEvent
 import com.akfaiz.cabpilot.core.domain.TelemetrySnapshot
 import com.akfaiz.cabpilot.core.domain.VectorManifest
+import com.akfaiz.cabpilot.core.domain.WhereIs
+import com.akfaiz.cabpilot.core.domain.Whereabouts
 import com.akfaiz.cabpilot.core.domain.decodeStreamEvent
 
 /**
@@ -114,6 +119,16 @@ class LanClient(
     override suspend fun setNearestStop(token: String, kind: StopKind) {
         val body = ProtocolJson.encodeToString(SetNearestStop.serializer(), SetNearestStop(kind))
         send(Request.Builder().url("${endpoint.baseUrl}$DESTINATION_PATH/nearest").put(body.toRequestBody(JSON)), token)
+    }
+
+    override suspend fun nearbyStops(token: String, kind: StopKind): List<FoundStop> {
+        val body = ProtocolJson.encodeToString(NearbyStops.serializer(), NearbyStops(kind))
+        return post("/api/v1/navigation/stops", token, body, StopList.serializer()).stops
+    }
+
+    override suspend fun whereIs(token: String, x: Double, z: Double): Whereabouts {
+        val body = ProtocolJson.encodeToString(WhereIs.serializer(), WhereIs(x, z))
+        return post("/api/v1/navigation/locate", token, body, Whereabouts.serializer())
     }
 
     /** Forget the chosen point; the job's destination leads again. */

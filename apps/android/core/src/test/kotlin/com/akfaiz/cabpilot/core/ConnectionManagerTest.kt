@@ -62,6 +62,8 @@ class ConnectionManagerTest {
         override suspend fun searchPlaces(token: String, query: String) = error("unused")
         override suspend fun clearDestination(token: String) = error("unused")
         override suspend fun setNearestStop(token: String, kind: com.akfaiz.cabpilot.core.domain.StopKind) = error("unused")
+        override suspend fun nearbyStops(token: String, kind: com.akfaiz.cabpilot.core.domain.StopKind) = error("unused")
+        override suspend fun whereIs(token: String, x: Double, z: Double) = error("unused")
         override suspend fun maps(token: String): List<AvailableMap> = error("unused")
         override suspend fun mapManifest(token: String, id: String): VectorManifest = error("unused")
         override suspend fun downloadMap(token: String, manifest: VectorManifest, directory: File, progress: (Long, Long) -> Unit): File =

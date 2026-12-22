@@ -38,6 +38,12 @@ class ActiveLink internal constructor(private val api: LanApi, private val token
 
     /** Lead to the stop of [kind] that is quickest to reach. */
     suspend fun setNearestStop(kind: StopKind) = api.setNearestStop(token, kind)
+
+    /** The stops of [kind] that are quickest to reach, the quickest first, to choose among. */
+    suspend fun nearbyStops(kind: StopKind) = api.nearbyStops(token, kind)
+
+    /** The city nearest to a point of the map and its country. */
+    suspend fun whereIs(x: Double, z: Double) = api.whereIs(token, x, z)
 }
 
 /**
