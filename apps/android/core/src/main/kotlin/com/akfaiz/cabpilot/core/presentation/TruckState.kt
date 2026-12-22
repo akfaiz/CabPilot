@@ -1,0 +1,139 @@
+package com.akfaiz.cabpilot.core.presentation
+
+import com.akfaiz.cabpilot.core.domain.Damage
+import com.akfaiz.cabpilot.core.domain.GameEvent
+import com.akfaiz.cabpilot.core.domain.GameEventKind
+import com.akfaiz.cabpilot.core.domain.GameKind
+import com.akfaiz.cabpilot.core.domain.JobPlaces
+import com.akfaiz.cabpilot.core.domain.Vehicle
+import kotlin.math.roundToInt
+
+/** A lamp of the dashboard that says something is on or wrong. */
+enum class Lamp {
+    PARKING_BRAKE,
+    AIR_PRESSURE,
+    BRAKES_LOCKED,
+    OIL_PRESSURE,
+    WATER_TEMPERATURE,
+    BATTERY,
+    ADBLUE,
+    ;
+
+    companion object {
+        /** Those that are lit, in the order above; one the game does not tell of is not lit. */
+        fun lit(vehicle: Vehicle?): List<Lamp> {
+            if (vehicle == null) return emptyList()
+            return entries.filter {
+                when (it) {
+                    PARKING_BRAKE -> vehicle.parkingBrake
+                    AIR_PRESSURE -> vehicle.airPressureWarning
+                    BRAKES_LOCKED -> vehicle.airPressureEmergency
+                    OIL_PRESSURE -> vehicle.oilPressureWarning
+                    WATER_TEMPERATURE -> vehicle.waterTemperatureWarning
+                    BATTERY -> vehicle.batteryVoltageWarning
+                    ADBLUE -> vehicle.adblueWarning
+                } == true
+            }
+        }
+    }
+}
+
+enum class DamagePart { ENGINE, TRANSMISSION, CABIN, CHASSIS, WHEELS, TRAILER, CARGO }
+
+/** The damage of each part the game tells of, in percent. */
+data class DamageFigures(val parts: List<Pair<DamagePart, Int>>) {
+    val worst: Int get() = parts.maxOf { it.second }
+
+    val high: Boolean get() = worst >= HIGH_PERCENT
+
+    companion object {
+        /** From here a part is marked as worth a visit to a service. The game names no such figure. */
+        const val HIGH_PERCENT = 20
+
+        /** Null while nothing is damaged by a whole percent, so that a sound truck says nothing. */
+        fun of(damage: Damage?): DamageFigures? {
+            if (damage == null) return null
+            val parts = DamagePart.entries.mapNotNull { part ->
+                val share = when (part) {
+                    DamagePart.ENGINE -> damage.engine
+                    DamagePart.TRANSMISSION -> damage.transmission
+                    DamagePart.CABIN -> damage.cabin
+                    DamagePart.CHASSIS -> damage.chassis
+                    DamagePart.WHEELS -> damage.wheels
+                    DamagePart.TRAILER -> damage.trailer
+                    DamagePart.CARGO -> damage.cargo
+                }
+                share?.takeIf { it.isFinite() }?.let { part to (it.coerceIn(0f, 1f) * 100).roundToInt() }
+            }
+            return DamageFigures(parts).takeIf { parts.any { (_, percent) -> percent > 0 } }
+        }
+    }
+}
+
+/** What the job is, as far as the PC can read it. */
+data class JobFigures(
+    val cargo: String?,
+    val massKg: Int?,
+    val from: String?,
+    val to: String?,
+    /** Game minutes until the delivery is due; at or under zero it is late. */
+    val dueInMinutes: Long?,
+    val income: Long?,
+    val distanceKm: Int?,
+    /** The load is still to be picked up. */
+    val toPickUp: Boolean,
+) {
+    val late: Boolean get() = dueInMinutes != null && dueInMinutes <= 0
+
+    companion object {
+        /** Null with no job: none that names a load or a destination. */
+        fun of(job: JobPlaces?, gameTimeMinutes: Long?): JobFigures? {
+            if (job == null || (job.cargo == null && !job.hasDestination)) return null
+            // A PC that sends no names still sends the ids.
+            fun place(company: String?, city: String?) = listOfNotNull(company, city).joinToString().ifEmpty { null }
+            val due = job.deliveryTimeMinutes
+            return JobFigures(
+                cargo = job.cargo,
+                massKg = job.cargoMassKg,
+                from = place(job.sourceCompanyName ?: job.sourceCompany, job.sourceCityName ?: job.sourceCity),
+                to = place(job.destinationCompanyName ?: job.destinationCompany, job.destinationCityName ?: job.destinationCity),
+                dueInMinutes = if (due != null && gameTimeMinutes != null) due - gameTimeMinutes else null,
+                income = job.income,
+                distanceKm = job.plannedDistanceKm,
+                toPickUp = job.cargoLoaded == false,
+            )
+        }
+    }
+}
+
+/** An amount in the game's own currency. */
+fun money(amount: Long, game: GameKind): String {
+    val figure = "%,d".format(amount)
+    return when (game) {
+        GameKind.ETS2 -> "€$figure"
+        GameKind.ATS -> "$$figure"
+        GameKind.UNKNOWN -> figure
+    }
+}
+
+/**
+ * Tells the events that happen while this is watching from those that were there already: the PC keeps sending the last
+ * of each, so only one numbered after all seen before is news. Another session, or none for a while, starts over.
+ */
+class EventNotices {
+    private var session: String? = null
+    private var seen = 0L
+
+    /** The events that are news, oldest first. [sessionId] is null while there is no live connection. */
+    fun see(sessionId: String?, events: List<GameEvent>): List<GameEvent> {
+        val last = events.maxOfOrNull { it.sequence } ?: 0L
+        if (sessionId == null || sessionId != session) {
+            session = sessionId
+            seen = last
+            return emptyList()
+        }
+        val news = events.filter { it.sequence > seen && it.kind != GameEventKind.UNKNOWN }.sortedBy { it.sequence }
+        seen = maxOf(seen, last)
+        return news
+    }
+}

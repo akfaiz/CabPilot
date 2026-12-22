@@ -17,11 +17,13 @@ use std::time::{Duration, Instant};
 
 use cabpilot_protocol::SCHEMA_VERSION;
 use cabpilot_protocol::messages::{
-    GameKind, GameStatus, GameStatusReport, JobPlaces, Navigation, Position, TelemetrySnapshot,
-    Vehicle,
+    Damage, GameEvent, GameEventKind, GameKind, GameStatus, GameStatusReport, JobPlaces,
+    Navigation, Position, TelemetrySnapshot, Vehicle,
 };
-use telemetry_ipc::channels::{Bool, Float, Int};
-use telemetry_ipc::details::{JobKind, JobNumber, JobText, TelemetryDetails, TruckNumber};
+use telemetry_ipc::channels::{Bool, Float, Int, trailer};
+use telemetry_ipc::details::{
+    EventKind, EventNumber, EventText, JobKind, JobNumber, JobText, TelemetryDetails, TruckNumber,
+};
 use telemetry_ipc::frame::{flag, game_kind, game_state, job, valid};
 use telemetry_ipc::region::RegionBacking;
 use telemetry_ipc::{FrameReader, TelemetryFrame};
@@ -45,6 +47,37 @@ fn finite(value: f32) -> Option<f32> {
 
 fn channel(frame: &TelemetryFrame, bit: u64, value: f32) -> Option<f32> {
     if frame.has(bit) { finite(value) } else { None }
+}
+
+/// The wear of the truck's parts, the worst of the coupled trailers' and the load's damage.
+fn damage(frame: &TelemetryFrame) -> Option<Damage> {
+    let share = |value: f32| finite(value).map(|value| value.clamp(0.0, 1.0));
+    let part = |slot: Float| frame.channels.float(slot).and_then(share);
+    let trailer = frame
+        .trailers
+        .iter()
+        .filter(|t| t.present & trailer::CONNECTED != 0 && t.connected != 0)
+        .flat_map(|t| {
+            [
+                (trailer::WEAR_BODY, t.wear_body),
+                (trailer::WEAR_CHASSIS, t.wear_chassis),
+                (trailer::WEAR_WHEELS, t.wear_wheels),
+            ]
+            .into_iter()
+            .filter(|(bit, _)| t.present & bit != 0)
+            .filter_map(|(_, value)| share(value))
+        })
+        .reduce(f32::max);
+    let damage = Damage {
+        engine: part(Float::WearEngine),
+        transmission: part(Float::WearTransmission),
+        cabin: part(Float::WearCabin),
+        chassis: part(Float::WearChassis),
+        wheels: part(Float::WearWheels),
+        trailer,
+        cargo: part(Float::CargoDamage),
+    };
+    (damage != Damage::default()).then_some(damage)
 }
 
 /// Convert one frame. `sequence` is the publisher's frame counter.
@@ -115,6 +148,12 @@ pub fn snapshot_from_frame(
             adblue_consumption_liters_per_km: frame
                 .channels
                 .float(Float::AdblueConsumptionLitersPerKm),
+            parking_brake: frame.channels.bool(Bool::ParkingBrake),
+            air_pressure_warning: frame.channels.bool(Bool::AirPressureWarning),
+            air_pressure_emergency: frame.channels.bool(Bool::AirPressureEmergency),
+            oil_pressure_warning: frame.channels.bool(Bool::OilPressureWarning),
+            water_temperature_warning: frame.channels.bool(Bool::WaterTemperatureWarning),
+            battery_voltage_warning: frame.channels.bool(Bool::BatteryVoltageWarning),
             rest_stop_minutes: frame
                 .has(valid::REST_STOP)
                 .then_some(frame.rest_stop_minutes),
@@ -138,11 +177,12 @@ pub fn snapshot_from_frame(
             destination_company: job::text(frame.job[job::DESTINATION_COMPANY]),
             source_city: job::text(frame.job[job::SOURCE_CITY]),
             source_company: job::text(frame.job[job::SOURCE_COMPANY]),
-            // Not in the frame: the source adds them from the job's configuration.
-            delivery_time_minutes: None,
-            cargo_loaded: None,
+            // The rest is not in the frame: the source adds it from the job's configuration.
+            ..JobPlaces::default()
         }),
         route: None,
+        damage: damage(frame),
+        events: Vec::new(),
     }
 }
 
@@ -163,6 +203,8 @@ pub fn disconnected_snapshot(now_ms: u64) -> TelemetrySnapshot {
         game_time_minutes: None,
         job: None,
         route: None,
+        damage: None,
+        events: Vec::new(),
     }
 }
 
@@ -220,21 +262,44 @@ struct JobTerms {
     city: String,
     delivery_time_minutes: Option<u32>,
     cargo_loaded: Option<bool>,
+    cargo: Option<String>,
+    cargo_mass_kg: Option<u32>,
+    income: Option<u64>,
+    planned_distance_km: Option<u32>,
+    destination_city_name: Option<String>,
+    destination_company_name: Option<String>,
+    source_city_name: Option<String>,
+    source_company_name: Option<String>,
 }
 
 impl JobTerms {
     fn from_details(details: &TelemetryDetails) -> Option<Self> {
         let job = &details.jobs[JobKind::Cargo as usize];
+        let text = |slot: JobText| job.text(slot as usize).map(str::to_owned);
+        // 0 and below is how a figure the job does not have reads.
+        let whole = |slot: JobNumber| {
+            job.number(slot as usize)
+                .filter(|value| (1.0..=f64::from(u32::MAX)).contains(value))
+                .map(|value| value.round() as u32)
+        };
         Some(Self {
             city: job.text(JobText::DestinationCityId as usize)?.to_owned(),
             // 0 is how a job without a deadline reads.
-            delivery_time_minutes: job
-                .number(JobNumber::DeliveryTimeMinutes as usize)
-                .filter(|minutes| (1.0..=f64::from(u32::MAX)).contains(minutes))
-                .map(|minutes| minutes as u32),
+            delivery_time_minutes: whole(JobNumber::DeliveryTimeMinutes),
             cargo_loaded: job
                 .number(JobNumber::CargoLoaded as usize)
                 .map(|loaded| loaded != 0.0),
+            cargo: text(JobText::Cargo),
+            cargo_mass_kg: whole(JobNumber::CargoMassKg),
+            income: job
+                .number(JobNumber::Income as usize)
+                .filter(|value| *value >= 1.0)
+                .map(|value| value as u64),
+            planned_distance_km: whole(JobNumber::PlannedDistanceKm),
+            destination_city_name: text(JobText::DestinationCity),
+            destination_company_name: text(JobText::DestinationCompany),
+            source_city_name: text(JobText::SourceCity),
+            source_company_name: text(JobText::SourceCompany),
         })
     }
 
@@ -244,6 +309,17 @@ impl JobTerms {
         {
             job.delivery_time_minutes = self.delivery_time_minutes;
             job.cargo_loaded = self.cargo_loaded;
+            job.cargo.clone_from(&self.cargo);
+            job.cargo_mass_kg = self.cargo_mass_kg;
+            job.income = self.income;
+            job.planned_distance_km = self.planned_distance_km;
+            job.destination_city_name
+                .clone_from(&self.destination_city_name);
+            job.destination_company_name
+                .clone_from(&self.destination_company_name);
+            job.source_city_name.clone_from(&self.source_city_name);
+            job.source_company_name
+                .clone_from(&self.source_company_name);
         }
     }
 }
@@ -278,6 +354,54 @@ impl TankTerms {
             snapshot.vehicle.adblue_capacity_liters = self.adblue_capacity_liters;
         }
     }
+}
+
+/// The last event of each kind a driver is told of, oldest first.
+fn events_of(details: &TelemetryDetails) -> Vec<GameEvent> {
+    use EventKind as Raw;
+    let mut events: Vec<GameEvent> = [
+        (Raw::Fined, GameEventKind::Fined, EventNumber::FineAmount),
+        (
+            Raw::TollgatePaid,
+            GameEventKind::TollgatePaid,
+            EventNumber::PayAmount,
+        ),
+        (
+            Raw::JobDelivered,
+            GameEventKind::JobDelivered,
+            EventNumber::Revenue,
+        ),
+        (
+            Raw::CarJobDelivered,
+            GameEventKind::JobDelivered,
+            EventNumber::Revenue,
+        ),
+        (
+            Raw::BusJobCompleted,
+            GameEventKind::JobDelivered,
+            EventNumber::Revenue,
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(raw, kind, amount)| {
+        let record = &details.events[raw as usize];
+        let number = |slot: EventNumber| record.number(slot as usize);
+        Some(GameEvent {
+            // A record without one is no event.
+            sequence: number(EventNumber::Sequence)? as u64,
+            kind,
+            amount: number(amount).map(|amount| amount as i64),
+            offence: record
+                .text(EventText::FineOffence as usize)
+                .map(str::to_owned),
+            earned_xp: number(EventNumber::EarnedXp)
+                .filter(|xp| *xp >= 0.0)
+                .map(|xp| xp as u32),
+        })
+    })
+    .collect();
+    events.sort_by_key(|event| event.sequence);
+    events
 }
 
 /// Latest snapshot for every connected reader.
@@ -468,6 +592,7 @@ where
             let mut details_seen: Option<(u64, u64)> = None;
             let mut terms: Option<JobTerms> = None;
             let mut tanks = TankTerms::default();
+            let mut events = Vec::new();
             while !thread_stop.load(Ordering::Acquire) {
                 let now = Instant::now();
                 let due =
@@ -489,6 +614,7 @@ where
                             if details_seen.is_some_and(|(seen, _)| seen != generation) {
                                 terms = None;
                                 tanks = TankTerms::default();
+                                events = Vec::new();
                             }
                             let revision = reader.details_revision();
                             if revision != 0
@@ -498,6 +624,7 @@ where
                                 details_seen = Some((generation, revision));
                                 terms = JobTerms::from_details(&details);
                                 tanks = TankTerms::from_details(&details);
+                                events = events_of(&details);
                                 on_details(&details);
                             }
                         }
@@ -510,6 +637,9 @@ where
                         terms.add_to(&mut snapshot);
                     }
                     tanks.add_to(&mut snapshot);
+                    if snapshot.game_status != GameStatus::Disconnected {
+                        snapshot.events.clone_from(&events);
+                    }
                     hub.publish(snapshot);
                 }
                 std::thread::sleep(config.poll);
@@ -702,6 +832,107 @@ mod tests {
         truck.set_number(TruckNumber::FuelWarningFactor as usize, 1.0);
         truck.set_number(TruckNumber::AdblueCapacityLiters as usize, 0.0);
         assert_eq!(TankTerms::from_details(&details), TankTerms::default());
+    }
+
+    #[test]
+    fn warnings_and_damage_are_the_trucks_the_coupled_trailers_and_the_loads() {
+        let mut frame = driving_frame();
+        let bare = snapshot_from_frame(&frame, "s", 1, 0, Link::Fresh);
+        assert_eq!(bare.damage, None);
+        assert_eq!(bare.vehicle.parking_brake, None);
+
+        frame.channels.set_bool(Bool::ParkingBrake, Some(true));
+        frame
+            .channels
+            .set_bool(Bool::OilPressureWarning, Some(false));
+        frame.channels.set_float(Float::WearEngine, Some(0.25));
+        frame.channels.set_float(Float::CargoDamage, Some(0.0));
+        let coupled = &mut frame.trailers[0];
+        coupled.present = trailer::CONNECTED | trailer::WEAR_BODY | trailer::WEAR_WHEELS;
+        coupled.connected = 1;
+        coupled.wear_body = 0.125;
+        coupled.wear_wheels = 0.5;
+        // Not given by the game, so not read.
+        coupled.wear_chassis = 0.9;
+        let parked = &mut frame.trailers[1];
+        parked.present = trailer::CONNECTED | trailer::WEAR_BODY;
+        parked.wear_body = 1.0;
+
+        let seen = snapshot_from_frame(&frame, "s", 1, 0, Link::Fresh);
+        assert_eq!(seen.vehicle.parking_brake, Some(true));
+        assert_eq!(seen.vehicle.oil_pressure_warning, Some(false));
+        assert_eq!(
+            seen.damage,
+            Some(Damage {
+                engine: Some(0.25),
+                trailer: Some(0.5),
+                cargo: Some(0.0),
+                ..Damage::default()
+            })
+        );
+    }
+
+    #[test]
+    fn the_last_event_of_each_kind_is_told_oldest_first() {
+        let mut details = TelemetryDetails::default();
+        assert!(events_of(&details).is_empty());
+
+        let fined = &mut details.events[EventKind::Fined as usize];
+        fined.set_number(EventNumber::Sequence as usize, 3.0);
+        fined.set_number(EventNumber::FineAmount as usize, 550.0);
+        fined.set_text(EventText::FineOffence as usize, "speeding_camera");
+        let delivered = &mut details.events[EventKind::JobDelivered as usize];
+        delivered.set_number(EventNumber::Sequence as usize, 2.0);
+        delivered.set_number(EventNumber::Revenue as usize, 12_400.0);
+        delivered.set_number(EventNumber::EarnedXp as usize, 310.0);
+        // A ferry is kept by the plugin and not told of.
+        details.events[EventKind::Ferry as usize].set_number(EventNumber::Sequence as usize, 4.0);
+
+        assert_eq!(
+            events_of(&details),
+            [
+                GameEvent {
+                    sequence: 2,
+                    kind: GameEventKind::JobDelivered,
+                    amount: Some(12_400),
+                    offence: None,
+                    earned_xp: Some(310),
+                },
+                GameEvent {
+                    sequence: 3,
+                    kind: GameEventKind::Fined,
+                    amount: Some(550),
+                    offence: Some("speeding_camera".into()),
+                    earned_xp: None,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn a_jobs_particulars_come_with_it() {
+        let mut details = TelemetryDetails::default();
+        let cargo = &mut details.jobs[JobKind::Cargo as usize];
+        cargo.set_text(JobText::DestinationCityId as usize, "lyon");
+        cargo.set_text(JobText::DestinationCity as usize, "Lyon");
+        cargo.set_text(JobText::Cargo as usize, "Yoghurt");
+        cargo.set_number(JobNumber::CargoMassKg as usize, 18_000.0);
+        cargo.set_number(JobNumber::Income as usize, 24_500.0);
+        cargo.set_number(JobNumber::PlannedDistanceKm as usize, 0.0);
+        let mut snapshot = disconnected_snapshot(0);
+        snapshot.job = Some(JobPlaces {
+            destination_city: Some("lyon".into()),
+            ..JobPlaces::default()
+        });
+        JobTerms::from_details(&details)
+            .unwrap()
+            .add_to(&mut snapshot);
+        let job = snapshot.job.unwrap();
+        assert_eq!(job.cargo.as_deref(), Some("Yoghurt"));
+        assert_eq!(job.destination_city_name.as_deref(), Some("Lyon"));
+        assert_eq!(job.cargo_mass_kg, Some(18_000));
+        assert_eq!(job.income, Some(24_500));
+        assert_eq!(job.planned_distance_km, None, "none is not zero");
     }
 
     #[test]

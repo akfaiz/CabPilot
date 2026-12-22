@@ -6,12 +6,16 @@
 //!                                                  [--loopback] [--auto-approve-for-testing] [--print-link]
 //!                                                  [--synthetic-drive] [--synthetic-map]
 //!                                                  [--real-map DIR --drive-from X,Z --drive-to X,Z
-//!                                                   [--drive-kmh N] [--low-fuel] [--break-soon]]
+//!                                                   [--drive-kmh N] [--low-fuel] [--break-soon]
+//!                                                   [--job] [--faults]]
 //!
 //! `--real-map DIR` serves the package and route graph found in `DIR` (a map
 //! built by `map-build`, kept in an ignored folder such as `local/`: game data
 //! is never committed) and drives the truck along CabPilot's own route between
 //! two points of the map, in game meters, again and again. It needs `--loopback`.
+//! `--job` gives the truck a made-up cargo job and sets its cruise control.
+//! `--faults` lights warnings, wears parts and has something happen (a fine, a
+//! toll, a delivery) every few seconds.
 //!
 //! `--synthetic-map` requires `--synthetic-drive` and builds a tiny matching
 //! package from the made-up drive, for testing the Android map and marker.
@@ -330,12 +334,70 @@ fn real_drive(
     })
 }
 
+/// A made-up cargo job, with the cruise control set.
+fn with_job(s: &mut cabpilot_protocol::messages::TelemetrySnapshot, kmh: f32) {
+    use cabpilot_protocol::messages::JobPlaces;
+    s.vehicle.cruise_control_mps = Some(kmh / 3.6);
+    s.game_time_minutes = Some(4_000);
+    s.job = Some(JobPlaces {
+        destination_city: Some("rotterdam".into()),
+        destination_city_name: Some("Rotterdam".into()),
+        destination_company_name: Some("Tradeaux".into()),
+        source_city_name: Some("Calais".into()),
+        source_company_name: Some("Posped".into()),
+        cargo: Some("Yoghurt".into()),
+        cargo_mass_kg: Some(18_000),
+        income: Some(24_500),
+        planned_distance_km: Some(312),
+        delivery_time_minutes: Some(4_600),
+        cargo_loaded: Some(true),
+        ..JobPlaces::default()
+    });
+}
+
+/// Warnings, wear and, every few seconds, something that happened.
+fn with_faults(s: &mut cabpilot_protocol::messages::TelemetrySnapshot, sequence: u64) {
+    use cabpilot_protocol::messages::{Damage, GameEvent, GameEventKind};
+    s.vehicle.parking_brake = Some(true);
+    s.vehicle.air_pressure_warning = Some(true);
+    s.vehicle.oil_pressure_warning = Some(true);
+    s.vehicle.water_temperature_warning = Some(true);
+    s.vehicle.battery_voltage_warning = Some(true);
+    s.damage = Some(Damage {
+        engine: Some(0.04),
+        transmission: Some(0.02),
+        cabin: Some(0.0),
+        chassis: Some(0.11),
+        wheels: Some(0.31),
+        trailer: Some(0.07),
+        cargo: Some(0.02),
+    });
+    // 20 snapshots a second: one event every 12 seconds, each kind in turn.
+    let number = sequence / 240;
+    if number > 0 {
+        let (kind, amount, offence, earned_xp) = match number % 3 {
+            1 => (GameEventKind::Fined, 550, Some("speeding_camera"), None),
+            2 => (GameEventKind::TollgatePaid, 24, None, None),
+            _ => (GameEventKind::JobDelivered, 24_500, None, Some(310)),
+        };
+        s.events = vec![GameEvent {
+            sequence: number,
+            kind,
+            amount: Some(amount),
+            offence: offence.map(Into::into),
+            earned_xp,
+        }];
+    }
+}
+
 /// Publishes the truck going along `route` at `kmh`, 20 times a second, and again from the start at its end.
 fn start_real_drive(
     drive: RealDrive,
     kmh: f32,
     low_fuel: bool,
     break_soon: bool,
+    job: bool,
+    faults: bool,
     output: Arc<TelemetryHub>,
 ) {
     use cabpilot_protocol::messages::{GameKind, GameStatus, Position};
@@ -389,6 +451,12 @@ fn start_real_drive(
                         pitch_rad: 0.0,
                         roll_rad: 0.0,
                     });
+                    if job {
+                        with_job(&mut s, kmh);
+                    }
+                    if faults {
+                        with_faults(&mut s, sequence);
+                    }
                     output.publish(s);
                     std::thread::sleep(std::time::Duration::from_millis(50));
                     at += step;
@@ -506,7 +574,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let kmh = option(&args, "--drive-kmh").map_or(Ok(80.0), |v| v.parse())?;
         let low_fuel = args.iter().any(|a| a == "--low-fuel");
         let break_soon = args.iter().any(|a| a == "--break-soon");
-        start_real_drive(drive, kmh, low_fuel, break_soon, staged);
+        let job = args.iter().any(|a| a == "--job");
+        let faults = args.iter().any(|a| a == "--faults");
+        start_real_drive(drive, kmh, low_fuel, break_soon, job, faults, staged);
     }
     let source_hub = if synthetic_id.is_some() || real_map.is_some() {
         TelemetryHub::new()

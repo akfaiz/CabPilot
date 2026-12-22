@@ -61,6 +61,8 @@ import com.akfaiz.cabpilot.connection.LiveState
 import com.akfaiz.cabpilot.connection.StopsAnswer
 import com.akfaiz.cabpilot.core.data.VectorPackage
 import com.akfaiz.cabpilot.core.domain.DestinationSource
+import com.akfaiz.cabpilot.core.domain.GameEvent
+import com.akfaiz.cabpilot.core.domain.GameEventKind
 import com.akfaiz.cabpilot.core.domain.GameKind
 import com.akfaiz.cabpilot.core.domain.LinkState
 import com.akfaiz.cabpilot.core.domain.MapLayout
@@ -69,8 +71,12 @@ import com.akfaiz.cabpilot.core.domain.StopKind
 import com.akfaiz.cabpilot.core.domain.TelemetryWidget
 import com.akfaiz.cabpilot.core.domain.Whereabouts
 import com.akfaiz.cabpilot.core.domain.guidance.GuidanceSession
+import com.akfaiz.cabpilot.core.presentation.DamageFigures
 import com.akfaiz.cabpilot.core.presentation.Display
+import com.akfaiz.cabpilot.core.presentation.EventNotices
 import com.akfaiz.cabpilot.core.presentation.FuelExtras
+import com.akfaiz.cabpilot.core.presentation.JobFigures
+import com.akfaiz.cabpilot.core.presentation.Lamp
 import com.akfaiz.cabpilot.core.presentation.MapNotice
 import com.akfaiz.cabpilot.core.presentation.PlacePreview
 import com.akfaiz.cabpilot.core.presentation.PreviewSubject
@@ -101,12 +107,14 @@ import com.akfaiz.cabpilot.ui.components.SettingsGlyph
 import com.akfaiz.cabpilot.ui.components.SmallOverlayButtonBleed
 import com.akfaiz.cabpilot.ui.components.SmallOverlayButtonSize
 import com.akfaiz.cabpilot.ui.components.StatusChip
+import com.akfaiz.cabpilot.ui.components.TruckCard
 import com.akfaiz.cabpilot.ui.components.TurnCard
 import com.akfaiz.cabpilot.ui.components.VoiceGlyph
 import com.akfaiz.cabpilot.ui.statusLabel
 import com.akfaiz.cabpilot.ui.theme.MapOverlayTheme
 import com.akfaiz.cabpilot.ui.theme.StatusColors
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -205,8 +213,28 @@ fun MapScreen(
         lowFuel = vehicle?.fuelWarning == true,
         sleepMinutes = vehicle?.restStopMinutes,
         breakMinutes = vehicle?.mandatoryBreakMinutes,
+        cruiseKmh = vehicle?.cruiseControlMps?.let { Display.speedKmh(it) }?.takeIf { it > 0 },
+        lamps = Lamp.lit(vehicle),
+        damage = DamageFigures.of(live.snapshot?.damage),
+        job = JobFigures.of(live.snapshot?.job, live.snapshot?.gameTimeMinutes),
         hidden = hiddenWidgets,
     )
+    val gameKind = live.snapshot?.game ?: GameKind.UNKNOWN
+    // What has just happened, said for a while: only what the PC tells of while it is being listened to.
+    val notices = remember { EventNotices() }
+    var news by remember { mutableStateOf(emptyList<GameEvent>()) }
+    val session = live.snapshot?.sessionId?.takeIf { live.link == LinkState.CONNECTED }
+    val events = live.snapshot?.events.orEmpty()
+    LaunchedEffect(session, events) {
+        val happened = notices.see(session, events)
+        if (happened.isNotEmpty()) news = happened
+    }
+    LaunchedEffect(news) {
+        if (news.isNotEmpty()) {
+            delay(NEWS_MS)
+            news = emptyList()
+        }
+    }
     val game = live.snapshot?.game?.takeIf { it != GameKind.UNKNOWN }?.wire?.uppercase()
     // While all is well a word is enough; anything else is said in full, with the game it is about.
     val healthy = statusColor == StatusColors.live
@@ -240,6 +268,23 @@ fun MapScreen(
     val open: (MapDetail) -> Unit = { detail = it.takeIf { pressed -> pressed != detail } }
     val openRest: (RestTimes) -> Unit = { open(MapDetail.of(it)) }
     val openFuel: () -> Unit = { open(MapDetail.FUEL) }
+    val openTruck: (TruckCard) -> Unit = {
+        open(
+            when (it) {
+                TruckCard.WARNINGS -> MapDetail.WARNINGS
+                TruckCard.DAMAGE -> MapDetail.DAMAGE
+                TruckCard.JOB -> MapDetail.JOB
+            },
+        )
+    }
+    // A card about something that is over closes: the last lamp out, the truck repaired, the job done.
+    val over = when (detail) {
+        MapDetail.WARNINGS -> !readings.showsLamps
+        MapDetail.DAMAGE -> !readings.showsDamage
+        MapDetail.JOB -> !readings.showsJob
+        else -> false
+    }
+    LaunchedEffect(over) { if (over) detail = null }
     // The nearest stops of a kind, one at a time; a second press waits for the first answer.
     val lookUp: (StopKind) -> Unit = { kind ->
         if (!lookingUp) {
@@ -394,6 +439,9 @@ fun MapScreen(
                         readings.sleepMinutes,
                         vehicle?.fuelRangeKm,
                     )
+                    for (kind in GameEventKind.entries) {
+                        Banner(news.lastOrNull { it.kind == kind }?.takeIf { readings.shows(TelemetryWidget.EVENTS) }?.let { eventWords(it, gameKind) })
+                    }
                     for (warning in TripWarning.entries) {
                         Banner(if (warning in warnings) tripWarningWords(warning) else null)
                     }
@@ -423,7 +471,8 @@ fun MapScreen(
                     }
                     val clock: @Composable () -> Unit = {
                         val minute = Display.gameMinuteOfDay(live.snapshot?.gameTimeMinutes, 0).takeIf { readings.shows(TelemetryWidget.GAME_TIME) }
-                        if (minute != null) HudScale { GameClock(minute, fresh) }
+                        // On a small phone with large text its row would be the turn card's second line.
+                        if (minute != null && !tightTurn) HudScale { GameClock(minute, fresh) }
                     }
                     val places: @Composable () -> Unit = {
                         Row(Modifier.offset(x = bleed), horizontalArrangement = Arrangement.spacedBy(buttonGap)) {
@@ -552,7 +601,7 @@ fun MapScreen(
                         readings = { HudScale { GaugeCluster(readings, layout, fresh, openFuel, dials = gauges) } },
                         cards = {
                             HudCards(
-                                readings, layout, fresh, route, onClear, openRest, openFuel, short, besidePanel = panelInsetPx > 0,
+                                readings, layout, fresh, route, onClear, openRest, openFuel, openTruck, short, besidePanel = panelInsetPx > 0,
                                 modifier = Modifier.onGloballyPositioned {
                                     cardsTopPx = it.positionInRoot().y.roundToInt()
                                     cardsLeftPx = it.positionInRoot().x.roundToInt()
@@ -582,7 +631,7 @@ fun MapScreen(
                             }
                         }
                         NarrowHud(
-                            readings, layout, fresh, route, onClear, openRest, openFuel, short,
+                            readings, layout, fresh, route, onClear, openRest, openFuel, openTruck, short, tight = tightTurn,
                             Modifier.onGloballyPositioned {
                                 cardsTopPx = it.positionInRoot().y.roundToInt()
                                 cardsRightPx = (it.positionInRoot().x + it.size.width).roundToInt()
@@ -635,6 +684,12 @@ fun MapScreen(
                         right = { cardsRightPx },
                         bottom = { cardsTopPx },
                     )
+                } else if (shownDetail == MapDetail.WARNINGS) {
+                    if (readings.showsLamps) LampDetail(readings.lamps, fresh, { detail = null }, { cardsRightPx }, { cardsTopPx })
+                } else if (shownDetail == MapDetail.DAMAGE) {
+                    readings.damage?.takeIf { readings.showsDamage }?.let { DamageDetail(it, fresh, findStop(StopKind.REPAIR), { detail = null }, { cardsRightPx }, { cardsTopPx }) }
+                } else if (shownDetail == MapDetail.JOB) {
+                    readings.job?.takeIf { readings.showsJob }?.let { JobDetail(it, gameKind, fresh, { detail = null }, { cardsRightPx }, { cardsTopPx }) }
                 } else if (readings.shows(TelemetryWidget.FUEL)) {
                     FuelDetail(
                         readings = readings,
@@ -663,18 +718,24 @@ fun MapScreen(
     }
 }
 
-/** What a small card can be open about: the fuel, or a time left to a rest. */
+/** What a small card can be open about: the fuel, a time left to a rest, the lamps, the damage or the job. */
 private enum class MapDetail(val rest: RestTimes?) {
     FUEL(null),
     BREAK(RestTimes.BREAK),
     SLEEP(RestTimes.SLEEP),
     BOTH(RestTimes.BOTH),
+    WARNINGS(null),
+    DAMAGE(null),
+    JOB(null),
     ;
 
     companion object {
         fun of(times: RestTimes): MapDetail = entries.first { it.rest == times }
     }
 }
+
+/** How long something that happened is said. */
+private const val NEWS_MS = 8_000L
 
 /** A banner that eases in under the status chip, and out again, when there is something to say. */
 @Composable

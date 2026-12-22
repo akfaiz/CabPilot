@@ -152,14 +152,14 @@ internal fun Modifier.pressable(onClick: (() -> Unit)?): Modifier = if (onClick 
 
 /** A small card with one figure: a picture, the figure and, when it needs saying, what it is about. */
 @Composable
-private fun FigurePill(figure: String?, words: String?, description: String, alert: Boolean, fresh: Boolean, onClick: (() -> Unit)? = null, glyph: @Composable (Color, Dp) -> Unit) {
+internal fun FigurePill(figure: String?, words: String?, description: String, alert: Boolean, fresh: Boolean, onClick: (() -> Unit)? = null, narrow: Boolean = false, glyph: @Composable (Color, Dp) -> Unit) {
     val small = LocalSmallOverlay.current
     val visibility by animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "pillFresh")
     val ink = if (alert) StatusColors.problem else Cab.colors.ink
     val spoken = Modifier.describedButton(description, onClick)
     Panel(spoken, shape = if (small) CabShapes.inner else CabShapes.button, elevation = OverlayElevation) {
         Row(
-            Modifier.pressable(onClick).heightIn(min = if (small) 32.dp else 42.dp).padding(horizontal = if (small) 12.dp else 16.dp, vertical = if (small) 4.dp else 7.dp).alpha(visibility),
+            Modifier.pressable(onClick).heightIn(min = if (small) 32.dp else 42.dp).padding(horizontal = if (narrow) 8.dp else if (small) 12.dp else 16.dp, vertical = if (small) 4.dp else 7.dp).alpha(visibility),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(if (small) 8.dp else 12.dp),
         ) {

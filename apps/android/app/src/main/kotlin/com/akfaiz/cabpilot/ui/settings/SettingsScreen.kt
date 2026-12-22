@@ -144,6 +144,11 @@ private fun widgetName(widget: TelemetryWidget): Int = when (widget) {
     TelemetryWidget.BREAK -> R.string.widget_break
     TelemetryWidget.SLEEP -> R.string.widget_sleep
     TelemetryWidget.GAME_TIME -> R.string.widget_game_time
+    TelemetryWidget.CRUISE -> R.string.widget_cruise
+    TelemetryWidget.WARNINGS -> R.string.widget_warnings
+    TelemetryWidget.DAMAGE -> R.string.widget_damage
+    TelemetryWidget.JOB -> R.string.widget_job
+    TelemetryWidget.EVENTS -> R.string.widget_events
 }
 
 /** What goes with a widget that its name does not say. */
@@ -152,6 +157,11 @@ private fun widgetNote(widget: TelemetryWidget): Int? = when (widget) {
     TelemetryWidget.BREAK -> R.string.widget_break_note
     TelemetryWidget.SLEEP -> R.string.widget_sleep_note
     TelemetryWidget.GAME_TIME -> R.string.widget_game_time_note
+    TelemetryWidget.CRUISE -> R.string.widget_cruise_note
+    TelemetryWidget.WARNINGS -> R.string.widget_warnings_note
+    TelemetryWidget.DAMAGE -> R.string.widget_damage_note
+    TelemetryWidget.JOB -> R.string.widget_job_note
+    TelemetryWidget.EVENTS -> R.string.widget_events_note
     else -> null
 }
 

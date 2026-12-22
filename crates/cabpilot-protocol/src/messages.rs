@@ -142,6 +142,14 @@ pub struct Vehicle {
     pub adblue_warning: Option<bool>,
     /// The game's average AdBlue consumption.
     pub adblue_consumption_liters_per_km: Option<f32>,
+    /// The dashboard's lamps, lit or not.
+    pub parking_brake: Option<bool>,
+    pub air_pressure_warning: Option<bool>,
+    /// The brakes are on because the air ran out.
+    pub air_pressure_emergency: Option<bool>,
+    pub oil_pressure_warning: Option<bool>,
+    pub water_temperature_warning: Option<bool>,
+    pub battery_voltage_warning: Option<bool>,
     /// In-game minutes until the driver has to rest. With fatigue turned off
     /// in the game it may be absent, or a figure that has no effect.
     pub rest_stop_minutes: Option<i32>,
@@ -203,6 +211,28 @@ pub struct JobPlaces {
     /// to where it waits and not to the destination.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cargo_loaded: Option<bool>,
+    /// The load's name, in the game's language.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cargo: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cargo_mass_kg: Option<u32>,
+    /// What the job pays, in the game's own currency: euros in ETS2, US
+    /// dollars in ATS.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub income: Option<u64>,
+    /// The distance the game plans for the job, without ferries.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub planned_distance_km: Option<u32>,
+    /// The places' names in the game's language, for showing; the ids above
+    /// are what a route is looked for by.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub destination_city_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub destination_company_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_city_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_company_name: Option<String>,
 }
 
 impl JobPlaces {
@@ -475,6 +505,49 @@ pub struct ProfileRef {
     pub name: String,
 }
 
+/// How worn or damaged each part is, from 0 (whole) to 1.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Damage {
+    pub engine: Option<f32>,
+    pub transmission: Option<f32>,
+    pub cabin: Option<f32>,
+    pub chassis: Option<f32>,
+    pub wheels: Option<f32>,
+    /// The worst part of any trailer that is coupled.
+    pub trailer: Option<f32>,
+    /// Of the job's load.
+    pub cargo: Option<f32>,
+}
+
+/// What a [`GameEvent`] tells of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GameEventKind {
+    Fined,
+    TollgatePaid,
+    /// A cargo or car job delivered, or a bus job completed.
+    JobDelivered,
+}
+
+/// Something that happened in the game. The snapshot keeps carrying the last of
+/// each, so a receiver tells a new one by its `sequence`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameEvent {
+    /// Counts the events of a session; a later one has a greater number.
+    pub sequence: u64,
+    pub kind: GameEventKind,
+    /// The fine, the toll or the pay, in the game's own currency.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amount: Option<i64>,
+    /// What a fine is for, as the game's id (such as `speeding_camera`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offence: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub earned_xp: Option<u32>,
+}
+
 /// One complete telemetry state. Used by `GET /api/v1/telemetry/snapshot` and
 /// by the stream.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -514,6 +587,12 @@ pub struct TelemetrySnapshot {
     /// Progress along the CabPilot route, absent without one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub route: Option<RouteProgress>,
+    /// Absent when the game tells of no part's wear.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub damage: Option<Damage>,
+    /// The last event of each kind, oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub events: Vec<GameEvent>,
 }
 
 /// Messages the server sends over `WS /api/v1/stream`.
@@ -574,6 +653,8 @@ mod tests {
             game_time_minutes: None,
             job: None,
             route: None,
+            damage: None,
+            events: Vec::new(),
         }
     }
 

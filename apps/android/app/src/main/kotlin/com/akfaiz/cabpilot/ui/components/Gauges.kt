@@ -45,7 +45,10 @@ import androidx.compose.ui.unit.dp
 import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.core.domain.MapLayout
 import com.akfaiz.cabpilot.core.domain.TelemetryWidget
+import com.akfaiz.cabpilot.core.presentation.DamageFigures
 import com.akfaiz.cabpilot.core.presentation.Display
+import com.akfaiz.cabpilot.core.presentation.JobFigures
+import com.akfaiz.cabpilot.core.presentation.Lamp
 import com.akfaiz.cabpilot.ui.theme.Cab
 import com.akfaiz.cabpilot.ui.theme.CabShapes
 import com.akfaiz.cabpilot.ui.theme.StatusColors
@@ -74,6 +77,13 @@ data class Readings(
     val sleepMinutes: Int?,
     /** In-game minutes until the next mandatory break. */
     val breakMinutes: Int?,
+    /** The speed the cruise control holds; null while it is off. */
+    val cruiseKmh: Int? = null,
+    /** The dashboard's lamps that are lit. */
+    val lamps: List<Lamp> = emptyList(),
+    /** Null while nothing is damaged. */
+    val damage: DamageFigures? = null,
+    val job: JobFigures? = null,
     /** What the driver does not want on the map. */
     val hidden: Set<TelemetryWidget> = emptySet(),
 ) {
@@ -83,6 +93,12 @@ data class Readings(
     val showsLowFuel: Boolean get() = lowFuel && shows(TelemetryWidget.FUEL)
     val showsBreak: Boolean get() = breakMinutes != null && shows(TelemetryWidget.BREAK)
     val showsSleep: Boolean get() = sleepMinutes != null && shows(TelemetryWidget.SLEEP)
+
+    /** The set speed stands by the speed, and goes where that goes. */
+    val showsCruise: Boolean get() = cruiseKmh != null && shows(TelemetryWidget.CRUISE) && shows(TelemetryWidget.SPEED)
+    val showsLamps: Boolean get() = lamps.isNotEmpty() && shows(TelemetryWidget.WARNINGS)
+    val showsDamage: Boolean get() = damage != null && shows(TelemetryWidget.DAMAGE)
+    val showsJob: Boolean get() = job != null && shows(TelemetryWidget.JOB)
 
     /** Both times are there and read the same, so one card says both. Anything at or under zero reads alike. */
     val restsMerged: Boolean get() = showsBreak && showsSleep && breakMinutes?.coerceAtLeast(0) == sleepMinutes?.coerceAtLeast(0)
@@ -158,8 +174,9 @@ fun GaugeCluster(readings: Readings, layout: MapLayout, fresh: Boolean, onFuel: 
         val engine = readings.shows(TelemetryWidget.ENGINE)
         val gear = readings.shows(TelemetryWidget.GEAR)
         val fuel = readings.shows(TelemetryWidget.FUEL)
-        // The sign stands over the speed's shoulder; its room is kept while the road has no limit.
-        val rise = if (speed && readings.shows(TelemetryWidget.SPEED_LIMIT)) sizes.rise else 0.dp
+        val cruise = readings.cruiseKmh.takeIf { readings.showsCruise }
+        // The signs stand over the speed's shoulders; their room is kept while there is no limit or set speed to show.
+        val rise = if (speed && (readings.shows(TelemetryWidget.SPEED_LIMIT) || readings.shows(TelemetryWidget.CRUISE))) sizes.rise else 0.dp
         val others = listOfNotNull(if (speed) sizes.speed else if (limit != null) sizes.sign else null, sizes.fuel.takeIf { fuel })
         val all = others + listOfNotNull(if (engine) sizes.engine else if (gear) sizes.engine * GEAR_WIDTH else null)
         fun run(parts: List<Dp>) = parts.fold(0.dp) { sum, part -> sum + part } + DialGap * maxOf(0, parts.size - 1)
@@ -178,6 +195,7 @@ fun GaugeCluster(readings: Readings, layout: MapLayout, fresh: Boolean, onFuel: 
                         if (classic) SpeedDial(readings, sizes.speed * scale, visibility) else DigitalSpeed(readings, sizes.speed * scale, visibility)
                     }
                     limit?.let { LimitSign(it, sizes.sign * scale, Modifier.offset(y = -rise * scale), visibility) }
+                    cruise?.let { CruiseSign(it, sizes.sign * scale, Modifier.align(Alignment.TopEnd).offset(y = -rise * scale), visibility) }
                 }
             }
             if (withEngine && engine) {
@@ -188,6 +206,22 @@ fun GaugeCluster(readings: Readings, layout: MapLayout, fresh: Boolean, onFuel: 
             if (fuel) {
                 if (classic) FuelDial(readings, sizes.fuel * scale, visibility, onFuel) else DigitalFuel(readings, sizes.fuel * scale, visibility, onFuel)
             }
+        }
+    }
+}
+
+/** The speed the cruise control holds, on a pill beside the limit's [sign]. */
+@Composable
+private fun CruiseSign(kmh: Int, sign: Dp, modifier: Modifier, visibility: State<Float>) {
+    val description = stringResource(R.string.map_cruise_description, kmh.toString())
+    Panel(modifier.clearAndSetSemantics { contentDescription = description }, shape = CabShapes.pill, elevation = OverlayElevation) {
+        Row(
+            Modifier.padding(horizontal = sign * 0.2f, vertical = sign * 0.12f).graphicsLayer { alpha = visibility.value },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(sign * 0.1f),
+        ) {
+            CruiseGlyph(Cab.colors.accent, sign * 0.4f)
+            Text(kmh.toString(), style = dialText(sign * 0.38f, FontWeight.Bold), color = Cab.colors.ink, maxLines = 1, softWrap = false)
         }
     }
 }

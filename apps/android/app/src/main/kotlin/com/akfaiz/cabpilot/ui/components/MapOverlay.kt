@@ -53,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.akfaiz.cabpilot.R
+import com.akfaiz.cabpilot.core.presentation.Lamp
 import com.akfaiz.cabpilot.core.domain.guidance.Turn
 import com.akfaiz.cabpilot.core.presentation.Display
 import com.akfaiz.cabpilot.ui.theme.Cab
@@ -190,6 +191,30 @@ fun NoticeBanner(words: String, modifier: Modifier = Modifier, problem: Boolean 
 private fun MapIcon(@DrawableRes id: Int, color: Color, size: Dp = IconSize) {
     Image(painterResource(id), contentDescription = null, colorFilter = ColorFilter.tint(color), modifier = Modifier.size(size))
 }
+
+@Composable
+fun CruiseGlyph(color: Color, size: Dp = IconSize) = MapIcon(R.drawable.ic_cruise, color, size)
+
+@Composable
+fun WarningGlyph(color: Color, size: Dp = IconSize) = MapIcon(R.drawable.ic_warning, color, size)
+
+@Composable
+fun CargoGlyph(color: Color, size: Dp = IconSize) = MapIcon(R.drawable.ic_package, color, size)
+
+@Composable
+fun LampGlyph(lamp: Lamp, color: Color, size: Dp = IconSize) = MapIcon(
+    when (lamp) {
+        Lamp.PARKING_BRAKE -> R.drawable.ic_parking_brake
+        Lamp.AIR_PRESSURE -> R.drawable.ic_air_pressure
+        Lamp.BRAKES_LOCKED -> R.drawable.ic_warning
+        Lamp.OIL_PRESSURE -> R.drawable.ic_oil
+        Lamp.WATER_TEMPERATURE -> R.drawable.ic_water_temperature
+        Lamp.BATTERY -> R.drawable.ic_battery
+        Lamp.ADBLUE -> R.drawable.ic_adblue
+    },
+    color,
+    size,
+)
 
 /** "Go back to the truck". */
 @Composable

@@ -27,6 +27,8 @@ import com.akfaiz.cabpilot.ui.components.LowFuelPill
 import com.akfaiz.cabpilot.ui.components.Readings
 import com.akfaiz.cabpilot.ui.components.RestPills
 import com.akfaiz.cabpilot.ui.components.RestTimes
+import com.akfaiz.cabpilot.ui.components.TruckCard
+import com.akfaiz.cabpilot.ui.components.TruckPills
 
 /** Between two things that float above one another. */
 private val CornerGap = 12.dp
@@ -88,6 +90,7 @@ fun HudCards(
     onClear: (() -> Unit)?,
     onRest: (RestTimes) -> Unit,
     onFuel: () -> Unit,
+    onTruck: (TruckCard) -> Unit,
     short: Boolean,
     besidePanel: Boolean,
     modifier: Modifier = Modifier,
@@ -100,10 +103,12 @@ fun HudCards(
                 if (short) {
                     Pills(Modifier.widthIn(max = if (besidePanel) 230.dp * text else 340.dp)) {
                         LowFuelPill(readings, fresh, onFuel, brief = true)
+                        TruckPills(readings, fresh, onTruck, brief = true)
                         RestPills(readings, fresh, onRest, brief = true)
                     }
                 } else {
                     LowFuelPill(readings, fresh, onFuel)
+                    Pills(Modifier.widthIn(max = 280.dp * text)) { TruckPills(readings, fresh, onTruck) }
                     Pills(Modifier.widthIn(max = 280.dp * text)) { RestPills(readings, fresh, onRest) }
                 }
                 if (route != null) ArrivalCard(route, fresh, onClear, Modifier.widthIn(min = if (small) 150.dp else 190.dp, max = 280.dp))
@@ -115,7 +120,9 @@ fun HudCards(
 /**
  * What floats along the bottom of a narrow screen: the warnings, the readings, and the arrival over the whole width.
  * Two cards of time left stand beside each other without words. On a [short] screen low fuel joins them where they
- * take one card at most, and they and the arrival are drawn small. [gauges] goes on the readings.
+ * take one card at most, and they and the arrival are drawn small. Where large text leaves a short screen all but no
+ * room ([tight]), the truck's cards shrink to their pictures and stand beside the speed's signs, taking no row of their
+ * own. [gauges] goes on the readings.
  */
 @Composable
 fun NarrowHud(
@@ -126,13 +133,18 @@ fun NarrowHud(
     onClear: (() -> Unit)?,
     onRest: (RestTimes) -> Unit,
     onFuel: () -> Unit,
+    onTruck: (TruckCard) -> Unit,
     short: Boolean,
+    tight: Boolean,
     modifier: Modifier = Modifier,
     gauges: Modifier = Modifier,
 ) {
     HudScale {
         Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val small = short || LocalSmallOverlay.current
+            // Only the speed under its sign stands high enough for something beside it.
+            val roomBeside = layout != MapLayout.MINIMALIST && readings.shows(TelemetryWidget.SPEED) && readings.shows(TelemetryWidget.SPEED_LIMIT)
+            val inCorner = tight && roomBeside
             if (!short) LowFuelPill(readings, fresh, onFuel)
             val warnings: @Composable () -> Unit = {
                 CompositionLocalProvider(LocalSmallOverlay provides small) {
@@ -141,14 +153,17 @@ fun NarrowHud(
                         val withFuel = short && readings.showsLowFuel && (layout == MapLayout.MINIMALIST || readings.restCards < 2)
                         val brief = readings.restCards + (if (withFuel) 1 else 0) > 1
                         if (withFuel) LowFuelPill(readings, fresh, onFuel, brief)
+                        if (!inCorner) TruckPills(readings, fresh, onTruck, brief = true, tight = tight)
                         RestPills(readings, fresh, onRest, brief)
                     }
                 }
             }
-            // Only the speed under its sign stands high enough for that.
-            val roomBeside = layout != MapLayout.MINIMALIST && readings.shows(TelemetryWidget.SPEED) && readings.shows(TelemetryWidget.SPEED_LIMIT)
             val gearAbove = layout == MapLayout.DIGITAL && readings.shows(TelemetryWidget.ENGINE) && readings.shows(TelemetryWidget.GEAR)
-            RestOverReadings(roomBeside, gearAbove, warnings, { GaugeCluster(readings, layout, fresh, onFuel, Modifier.fillMaxWidth(), gauges) })
+            // The set speed stands at the speed's other shoulder, and takes its width from them too.
+            val corner: @Composable () -> Unit = {
+                if (inCorner) CompositionLocalProvider(LocalSmallOverlay provides true) { Pills { TruckPills(readings, fresh, onTruck, tight = true) } }
+            }
+            RestOverReadings(roomBeside, gearAbove, readings.showsCruise, warnings, corner, { GaugeCluster(readings, layout, fresh, onFuel, Modifier.fillMaxWidth(), gauges) })
             if (route != null) CompositionLocalProvider(LocalSmallOverlay provides small) { ArrivalCard(route, fresh, onClear, Modifier.fillMaxWidth()) }
         }
     }
@@ -164,16 +179,19 @@ private fun Pills(modifier: Modifier = Modifier, content: @Composable () -> Unit
 /**
  * The times left over the right of the readings. The speed stands higher than the others, so there is room for them beside the
  * limit's sign ([roomBeside]); where they need more than one row of that, and where nothing stands higher, they stand above.
- * With the [gearAbove] the engine's figure they reach a little higher.
+ * With the [gearAbove] the engine's figure they reach a little higher. What is in the [corner] stands at the right,
+ * level with the signs, and then the times stand above.
  */
 @Composable
-private fun RestOverReadings(roomBeside: Boolean, gearAbove: Boolean, rest: @Composable () -> Unit, readings: @Composable () -> Unit) {
-    Layout(contents = listOf({ Box { rest() } }, { Box { readings() } })) { (restPart, readingsPart), constraints ->
+private fun RestOverReadings(roomBeside: Boolean, gearAbove: Boolean, cruise: Boolean, rest: @Composable () -> Unit, corner: @Composable () -> Unit, readings: @Composable () -> Unit) {
+    Layout(contents = listOf({ Box { rest() } }, { Box { corner() } }, { Box { readings() } })) { (restPart, cornerPart, readingsPart), constraints ->
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
         val below = readingsPart.single().measure(loose)
         val pill = restPart.single().measure(loose)
+        val sharing = cornerPart.single().measure(loose)
         val sign = (50.dp * fontScale.coerceAtMost(1.3f) + 8.dp).roundToPx()
-        val beside = roomBeside && pill.width <= constraints.maxWidth - sign && pill.height <= (46.dp * fontScale).roundToPx()
+        val taken = if (cruise) (160.dp * fontScale.coerceAtMost(1.3f)).roundToPx() else sign
+        val beside = roomBeside && sharing.width == 0 && pill.width <= constraints.maxWidth - taken && pill.height <= (46.dp * fontScale).roundToPx()
         // The gear over the engine's figure takes some of the room beside the sign, which is given back.
         val gear = if (gearAbove) (16.dp * fontScale).roundToPx() else 0
         val top = when {
@@ -185,6 +203,7 @@ private fun RestOverReadings(roomBeside: Boolean, gearAbove: Boolean, rest: @Com
         layout(constraints.maxWidth, top + below.height) {
             below.place(0, top)
             pill.place(constraints.maxWidth - pill.width, 0)
+            sharing.place(constraints.maxWidth - sharing.width, top)
         }
     }
 }

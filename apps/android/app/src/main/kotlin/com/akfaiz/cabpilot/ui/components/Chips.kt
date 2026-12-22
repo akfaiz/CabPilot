@@ -51,6 +51,12 @@ internal fun ReadingChips(readings: Readings, fresh: Boolean, tight: Boolean, mo
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         SpeedChip(readings, tight, visibility)
+        readings.cruiseKmh?.takeIf { readings.showsCruise }?.let {
+            Chip(stringResource(R.string.map_cruise_description, it.toString()), tight, visibility) {
+                CruiseGlyph(Cab.colors.accent, 18.dp)
+                Text(it.toString(), style = figure, maxLines = 1, softWrap = false)
+            }
+        }
         val engine = readings.shows(TelemetryWidget.ENGINE)
         if (readings.shows(TelemetryWidget.GEAR)) {
             // The gear is read out with the engine, as in the other layouts.

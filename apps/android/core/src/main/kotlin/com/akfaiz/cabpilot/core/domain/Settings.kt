@@ -59,6 +59,14 @@ enum class TelemetryWidget(val key: String) {
     SLEEP("sleep"),
     /** The clock of the game, at the top of the map. */
     GAME_TIME("game_time"),
+    /** The speed the cruise control holds, by the speed. */
+    CRUISE("cruise"),
+    /** The dashboard's lamps that are lit. */
+    WARNINGS("warnings"),
+    DAMAGE("damage"),
+    JOB("job"),
+    /** A word when a fine, a toll or a delivery happens. */
+    EVENTS("events"),
     ;
 
     companion object {

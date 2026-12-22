@@ -122,6 +122,14 @@ data class Vehicle(
     /** The game's low AdBlue warning. */
     val adblueWarning: Boolean? = null,
     val adblueConsumptionLitersPerKm: Float? = null,
+    /** The dashboard's lamps, lit or not. */
+    val parkingBrake: Boolean? = null,
+    val airPressureWarning: Boolean? = null,
+    /** The brakes are on because the air ran out. */
+    val airPressureEmergency: Boolean? = null,
+    val oilPressureWarning: Boolean? = null,
+    val waterTemperatureWarning: Boolean? = null,
+    val batteryVoltageWarning: Boolean? = null,
     /** In-game minutes until the driver has to rest. */
     val restStopMinutes: Int? = null,
     /** In-game minutes until the next mandatory break. */
@@ -177,6 +185,25 @@ data class JobPlaces(
     /** False while the load is still to be picked up; the game's GPS then leads there, not to the destination. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val cargoLoaded: Boolean? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    /** The load's name, in the game's language. */
+    val cargo: String? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val cargoMassKg: Int? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    /** In the game's own currency. */
+    val income: Long? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val plannedDistanceKm: Int? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    /** The places' names in the game's language; the ids above are what a route is looked for by. */
+    val destinationCityName: String? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val destinationCompanyName: String? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val sourceCityName: String? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val sourceCompanyName: String? = null,
 ) {
     val hasDestination get() = destinationCity != null || destinationCompany != null
 }
@@ -391,6 +418,47 @@ data class Whereabouts(
 @Serializable
 data class ProfileRef(val id: String, val name: String)
 
+/** How worn or damaged each part is, from 0 (whole) to 1. */
+@Serializable
+data class Damage(
+    val engine: Float? = null,
+    val transmission: Float? = null,
+    val cabin: Float? = null,
+    val chassis: Float? = null,
+    val wheels: Float? = null,
+    /** The worst part of any trailer that is coupled. */
+    val trailer: Float? = null,
+    /** Of the job's load. */
+    val cargo: Float? = null,
+)
+
+@Serializable(with = GameEventKindSerializer::class)
+enum class GameEventKind(val wire: String) {
+    FINED("fined"),
+    TOLLGATE_PAID("tollgate_paid"),
+    JOB_DELIVERED("job_delivered"),
+    UNKNOWN("unknown"),
+}
+
+object GameEventKindSerializer : FallbackEnumSerializer<GameEventKind>(
+    "GameEventKind", GameEventKind.entries, { it.wire }, GameEventKind.UNKNOWN,
+)
+
+/** Something that happened in the game; a later one of a session has a greater [sequence]. */
+@Serializable
+data class GameEvent(
+    val sequence: Long,
+    val kind: GameEventKind,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    /** The fine, the toll or the pay, in the game's own currency. */
+    val amount: Long? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    /** What a fine is for, as the game's id. */
+    val offence: String? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val earnedXp: Int? = null,
+)
+
 @Serializable
 data class TelemetrySnapshot(
     val schemaVersion: Int,
@@ -417,6 +485,11 @@ data class TelemetrySnapshot(
     /** Progress along the current route; see [RouteUpdate]. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val route: RouteProgress? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val damage: Damage? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    /** The last event of each kind, oldest first. */
+    val events: List<GameEvent> = emptyList(),
 )
 
 /** One message of the WebSocket stream. */
