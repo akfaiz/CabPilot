@@ -3,6 +3,7 @@ package com.akfaiz.cabpilot.ui.theme
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.view.View
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.CircleShape
@@ -11,6 +12,7 @@ import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
@@ -137,6 +139,23 @@ fun MapOverlayTheme(content: @Composable () -> Unit) {
     WithColors(colors, content)
 }
 
+/**
+ * The colors of the dashboard, which is dark whatever the theme: it is read like the lit instruments of a truck. While
+ * not [enabled] the theme around stays. Both are drawn by the same calls, so turning it on or off keeps what is inside.
+ */
+@Composable
+fun DashboardTheme(enabled: Boolean, content: @Composable () -> Unit) {
+    val dark = LocalDarkTheme.current
+    val colors = if (enabled) DarkColors else Cab.colors
+    val view = LocalView.current
+    if (enabled && !dark && !view.isInEditMode) {
+        // Said again with each composition: the app's theme says otherwise whenever it is composed.
+        SideEffect { view.darkBars(false) }
+        DisposableEffect(view) { onDispose { view.darkBars(true) } }
+    }
+    CompositionLocalProvider(LocalDarkTheme provides (enabled || dark)) { WithColors(colors, content) }
+}
+
 @Composable
 fun CabPilotTheme(mode: ThemeMode, content: @Composable () -> Unit) {
     val dark = when (mode) {
@@ -171,6 +190,14 @@ private fun WithColors(colors: CabColors, content: @Composable () -> Unit) {
         LocalTextSelectionColors provides selection,
         content = content,
     )
+}
+
+/** Whether the icons of the system's bars are drawn dark, for a light page under them. */
+private fun View.darkBars(dark: Boolean) {
+    val window = context.findActivity()?.window ?: return
+    val controller = WindowCompat.getInsetsController(window, this)
+    controller.isAppearanceLightStatusBars = dark
+    controller.isAppearanceLightNavigationBars = dark
 }
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {

@@ -19,6 +19,7 @@ import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.core.domain.AppLanguage
 import com.akfaiz.cabpilot.core.domain.AppSettings
 import com.akfaiz.cabpilot.core.domain.MapLayout
+import com.akfaiz.cabpilot.core.domain.ScreenMode
 import com.akfaiz.cabpilot.core.domain.PairedInfo
 import com.akfaiz.cabpilot.core.domain.TelemetryWidget
 import com.akfaiz.cabpilot.core.domain.ThemeMode
@@ -46,6 +47,7 @@ fun SettingsScreen(
     version: String,
     onTheme: (ThemeMode) -> Unit,
     onLayout: (MapLayout) -> Unit,
+    onScreenMode: (ScreenMode) -> Unit,
     onWidgetShown: (TelemetryWidget, Boolean) -> Unit,
     onKeepScreenOn: (Boolean) -> Unit,
     onHeadingUp: (Boolean) -> Unit,
@@ -74,6 +76,13 @@ fun SettingsScreen(
                 // Before a PC is paired there is no map, so what only changes the map is left out.
                 if (paired != null) {
                     InfoCard {
+                        val dashboard = settings.screenMode == ScreenMode.DASHBOARD
+                        Text(stringResource(R.string.settings_screen_mode), style = CabType.heading)
+                        Note(if (dashboard) R.string.settings_screen_mode_dashboard_note else R.string.settings_screen_mode_map_note)
+                        Segments(ScreenMode.entries, settings.screenMode, onScreenMode, Modifier.padding(top = 6.dp)) { stringResource(screenModeName(it)) }
+                    }
+                    // The layout is how the readings stand on the map: the dashboard has a look of its own.
+                    if (settings.screenMode == ScreenMode.MAP) InfoCard {
                         Text(stringResource(R.string.settings_layout), style = CabType.heading)
                         Note(R.string.settings_layout_note)
                         Segments(MapLayout.entries, settings.layout, onLayout, Modifier.padding(top = 6.dp)) { stringResource(layoutName(it)) }
@@ -136,6 +145,11 @@ private fun languageName(language: AppLanguage): Int = when (language) {
     AppLanguage.SYSTEM -> R.string.language_system
     AppLanguage.ENGLISH -> R.string.language_english
     AppLanguage.INDONESIAN -> R.string.language_indonesian
+}
+
+private fun screenModeName(mode: ScreenMode): Int = when (mode) {
+    ScreenMode.MAP -> R.string.screen_mode_map
+    ScreenMode.DASHBOARD -> R.string.screen_mode_dashboard
 }
 
 private fun layoutName(layout: MapLayout): Int = when (layout) {

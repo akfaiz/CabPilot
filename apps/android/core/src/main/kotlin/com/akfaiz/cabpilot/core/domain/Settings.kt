@@ -30,6 +30,21 @@ enum class AppLanguage(val key: String, val tag: String?) {
 }
 
 /**
+ * What the driving screen is: the map over the whole screen with the readings on it, or a dashboard of two large gauges
+ * with a small map between them. [key] is what is kept on disk.
+ */
+enum class ScreenMode(val key: String) {
+    MAP("map"),
+    DASHBOARD("dashboard"),
+    ;
+
+    companion object {
+        /** An unknown or missing key means the default, so a damaged preference never breaks the app. */
+        fun fromKey(key: String?): ScreenMode = entries.firstOrNull { it.key == key } ?: MAP
+    }
+}
+
+/**
  * How the readings look on the map: as large figures, as small ones among smaller cards and buttons, or as dials with
  * needles. [key] is what is kept on disk.
  */
@@ -92,4 +107,5 @@ data class AppSettings(
     val layout: MapLayout = MapLayout.DIGITAL,
     /** Kept as what is hidden, so a widget that is new to the app shows until it is hidden too. */
     val hiddenWidgets: Set<TelemetryWidget> = emptySet(),
+    val screenMode: ScreenMode = ScreenMode.MAP,
 )

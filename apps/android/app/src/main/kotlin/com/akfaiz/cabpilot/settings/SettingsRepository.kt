@@ -5,6 +5,7 @@ import androidx.core.content.edit
 import com.akfaiz.cabpilot.core.domain.AppLanguage
 import com.akfaiz.cabpilot.core.domain.AppSettings
 import com.akfaiz.cabpilot.core.domain.MapLayout
+import com.akfaiz.cabpilot.core.domain.ScreenMode
 import com.akfaiz.cabpilot.core.domain.TelemetryWidget
 import com.akfaiz.cabpilot.core.domain.ThemeMode
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +29,7 @@ class SettingsRepository(context: Context) {
             showTrafficLights = prefs.getBoolean(SHOW_TRAFFIC_LIGHTS, defaults.showTrafficLights),
             layout = MapLayout.fromKey(prefs.getString(LAYOUT, null)),
             hiddenWidgets = TelemetryWidget.fromKeys(prefs.getString(HIDDEN_WIDGETS, null)),
+            screenMode = ScreenMode.fromKey(prefs.getString(SCREEN_MODE, null)),
         )
     }
 
@@ -43,6 +45,7 @@ class SettingsRepository(context: Context) {
             putBoolean(SHOW_TRAFFIC_LIGHTS, next.showTrafficLights)
             putString(LAYOUT, next.layout.key)
             putString(HIDDEN_WIDGETS, TelemetryWidget.toKeys(next.hiddenWidgets))
+            putString(SCREEN_MODE, next.screenMode.key)
         }
     }
 
@@ -56,6 +59,7 @@ class SettingsRepository(context: Context) {
         private const val SHOW_TRAFFIC_LIGHTS = "show_traffic_lights"
         private const val LAYOUT = "layout"
         private const val HIDDEN_WIDGETS = "hidden_widgets"
+        private const val SCREEN_MODE = "screen_mode"
 
         /** The chosen language, read straight from the file: the window needs it before any view model exists. */
         fun storedLanguage(context: Context): AppLanguage =

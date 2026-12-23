@@ -259,6 +259,13 @@
     <string name="theme_system">Sistem</string>
     <string name="theme_light">Terang</string>
     <string name="theme_dark">Gelap</string>
+    <string name="settings_screen_mode">Mode layar</string>
+    <string name="settings_screen_mode_map_note">Peta memenuhi layar, dengan pembacaan di atasnya.</string>
+    <string name="settings_screen_mode_dashboard_note">Dua gauge besar untuk kecepatan dan mesin, dengan peta kecil di tengah.</string>
+    <string name="screen_mode_map">Peta</string>
+    <string name="screen_mode_dashboard">Dasbor</string>
+    <string name="map_action_full_map">Tampilkan peta penuh</string>
+    <string name="map_action_dashboard">Tampilkan dasbor</string>
     <string name="settings_layout">Tata letak</string>
     <string name="settings_layout_note">Digital menampilkan kecepatan, mesin, dan BBM sebagai angka besar, Klasik sebagai dial berjarum. Minimalis membuat semuanya kecil, agar peta terlihat lebih luas.</string>
     <string name="layout_digital">Digital</string>

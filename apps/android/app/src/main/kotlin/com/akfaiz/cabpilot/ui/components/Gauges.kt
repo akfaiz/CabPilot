@@ -125,9 +125,9 @@ private val FuelScale = DialScale(max = 100, step = 50, minorStep = 25, start = 
  * The bands on the engine's dial: where a truck's diesel runs best, and where it runs too fast. The same for every
  * truck, as the PC does not send the engine's own limit.
  */
-private val RpmBest = 1000f..1500f
+internal val RpmBest = 1000f..1500f
 internal val RpmTooFast = 2500f..3000f
-private val BestGreen = Color(0xFF2EA66B)
+internal val BestGreen = Color(0xFF2EA66B)
 internal val SignRed = Color(0xFFD5202A)
 
 /**

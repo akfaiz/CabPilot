@@ -29,6 +29,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.createBitmap
 import androidx.lifecycle.Lifecycle
@@ -235,6 +237,8 @@ fun VectorMapView(
     var previewSource by remember(mapView) { mutableStateOf<GeoJsonSource?>(null) }
     var placedCamera by remember(mapView) { mutableStateOf(false) }
     var followed by remember(mapView) { mutableStateOf(false) }
+    // A view made larger or smaller places the truck again, also one that stands still.
+    var viewSize by remember(mapView) { mutableStateOf(IntSize.Zero) }
     // Where the camera last rested (latitude, longitude, zoom, bearing, tilt), for the new view after the screen is
     // made again, as on a theme or language change.
     var restingCamera by rememberSaveable(manifest.sha256) { mutableStateOf<DoubleArray?>(null) }
@@ -498,7 +502,7 @@ fun VectorMapView(
     }
 
     // The marker, and the camera while following.
-    LaunchedEffect(map, truckSource, marker, following, headingUp, followZoom, bottomInsetPx, topInsetPx, rightInsetPx) {
+    LaunchedEffect(map, truckSource, marker, following, headingUp, followZoom, bottomInsetPx, topInsetPx, rightInsetPx, viewSize) {
         val ready = map ?: return@LaunchedEffect
         val source = truckSource ?: return@LaunchedEffect
         if (marker == null) {
@@ -526,7 +530,7 @@ fun VectorMapView(
         }
     }
 
-    AndroidView(factory = { mapView }, modifier = modifier)
+    AndroidView(factory = { mapView }, modifier = modifier.onSizeChanged { viewSize = it })
 }
 
 /** A truck arrow pointing north (up); the symbol layer rotates it by the bearing. */
