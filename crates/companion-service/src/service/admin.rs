@@ -138,17 +138,14 @@ impl AdminApi for CompanionService {
     }
 
     fn install_plugin(&self, game: Game) -> Result<(), CommandError> {
-        use cabpilot_protocol::messages::GameStatus;
-        let telemetry = self.shared.hub.current();
-        // A game whose kind is not known may be this one.
-        let running = !matches!(telemetry.game_status, GameStatus::Disconnected)
-            && game_of(telemetry.game).is_none_or(|running| running == game);
-        let [ets2, ats] = &self.shared.plugins;
-        let plugin = match game {
-            Game::Ets2 => ets2,
-            Game::Ats => ats,
-        };
-        Ok(plugin.install(running)?)
+        Ok(self
+            .shared
+            .plugin(game)
+            .install(self.shared.may_run(game))?)
+    }
+
+    fn remove_plugin(&self, game: Game) -> Result<(), CommandError> {
+        Ok(self.shared.plugin(game).remove(self.shared.may_run(game))?)
     }
 
     fn start_map_build(&self, game: Game, profile: String) -> Result<(), CommandError> {
@@ -228,6 +225,24 @@ impl AdminApi for CompanionService {
                 DeviceError::UnknownDevice => CommandError::DeviceAlreadyRemoved,
                 _ => CommandError::DeviceListNotSaved,
             })
+    }
+}
+
+impl super::Shared {
+    fn plugin(&self, game: Game) -> &crate::plugin_install::PluginInstaller {
+        let [ets2, ats] = &self.plugins;
+        match game {
+            Game::Ets2 => ets2,
+            Game::Ats => ats,
+        }
+    }
+
+    /// Whether `game` may be running. A running game whose kind is not known may be this one.
+    fn may_run(&self, game: Game) -> bool {
+        use cabpilot_protocol::messages::GameStatus;
+        let telemetry = self.hub.current();
+        !matches!(telemetry.game_status, GameStatus::Disconnected)
+            && game_of(telemetry.game).is_none_or(|running| running == game)
     }
 }
 

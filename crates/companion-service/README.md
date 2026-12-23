@@ -49,11 +49,13 @@ The installer is per game (`PluginInstaller` for ETS2 and one for ATS), with the
 3. Rename an existing plugin to `cabpilot_telemetry.dll.bak`, rename the `.new` file into place, and compare SHA-256 again.
 4. Only after that check passes delete the `.bak`. A failed step puts the old plugin back and removes the staged file. A successful install leaves nothing but the plugin in the folder.
 
+**Remove**: refused like an install, then deletes `cabpilot_telemetry.dll` and any `.new` or `.bak` of it. The `plugins` folder stays, and a plugin that is not there is not an error. It does not need the bundled file.
+
 Plugin files are capped at 16 MiB when hashed and must be regular files (symlinks are not followed). Errors name the folder and what to do (close the game, or copy the file by hand when the folder needs administrator rights).
 
-**What it never touches**: any other file in the `plugins` folder (other vendors' telemetry plugins coexist, since the game calls all plugins), the game archives, saves, the mod load order, the registry. There is no uninstall button; removing the plugin means deleting the file by hand. ASSUMPTION: the game may ask the user to confirm a plugin the first time it loads; this has not been observed or documented here.
+**What it never touches**: any other file in the `plugins` folder (other vendors' telemetry plugins coexist, since the game calls all plugins), the game archives, saves, the mod load order, the registry. ASSUMPTION: the game may ask the user to confirm a plugin the first time it loads; this has not been observed or documented here.
 
-Tests: the states, an install that is re-checked and leaves no backup, refusal while the game runs or the bundle is missing, rollback after a failed swap, a file held open with no sharing, discovery through Steam libraries without a game log, and the Overview card in a headless window. The install button itself has not been tried on a real game folder.
+Tests: the states, an install that is re-checked and leaves no backup, refusal while the game runs or the bundle is missing, rollback after a failed swap, a file held open with no sharing, a removal that leaves other plugins alone, discovery through Steam libraries without a game log, and the Overview card in a headless window. The install and remove buttons themselves have not been tried on a real game folder.
 
 ## Map build job
 

@@ -8,6 +8,7 @@
 //! check passes is the `.bak` deleted, so a successful install leaves nothing
 //! behind and a failed one puts the old plugin back. The game holds its loaded
 //! plugin open, so replacing it while the game runs fails and nothing changes.
+//! A removal deletes only files of the plugin's own name.
 
 use std::fs;
 use std::io::{self, Read};
@@ -62,7 +63,7 @@ impl Plugins {
     }
 }
 
-/// Looks at, and installs, the plugin for one game's installation. The same
+/// Looks at, installs and removes the plugin for one game's installation. The same
 /// plugin file serves both games.
 #[derive(Debug)]
 pub struct PluginInstaller {
@@ -173,23 +174,8 @@ impl PluginInstaller {
         }
         let dir = plugins_dir(&game);
         let target = dir.join(PLUGIN_FILE);
-        let staged = dir.join(format!("{PLUGIN_FILE}.new"));
-        let backup = dir.join(format!("{PLUGIN_FILE}.bak"));
-        let denied = |error: io::Error, step: PluginStep| {
-            let dir = dir.clone();
-            // 32 is a sharing violation: another program holds the file.
-            if matches!(error.kind(), io::ErrorKind::PermissionDenied)
-                || error.raw_os_error() == Some(32)
-            {
-                PluginProblem::Denied { step, dir }
-            } else {
-                PluginProblem::Failed {
-                    step,
-                    dir,
-                    detail: error.to_string(),
-                }
-            }
-        };
+        let [staged, backup] = leftovers(&dir);
+        let denied = |error: io::Error, step: PluginStep| problem(&error, step, &dir);
 
         fs::create_dir_all(&dir).map_err(|e| denied(e, PluginStep::CreateFolder))?;
         fs::copy(&self.bundled, &staged).map_err(|e| denied(e, PluginStep::Write))?;
@@ -224,6 +210,55 @@ impl PluginInstaller {
         // Success: nothing is left in the game's folder but the plugin.
         let _ = fs::remove_file(&backup);
         Ok(())
+    }
+
+    /// Take the plugin out of the game. Fine when it is not there. The copy that
+    /// ships with the app is not needed, and the `plugins` folder stays, as it
+    /// may hold plugins of others. Refuses like [`Self::install`].
+    pub fn remove(&self, game_running: bool) -> Result<(), PluginProblem> {
+        let result = self.remove_inner(game_running);
+        self.refresh();
+        result
+    }
+
+    fn remove_inner(&self, game_running: bool) -> Result<(), PluginProblem> {
+        let Some(game) = self.game_dir() else {
+            return Err(PluginProblem::GameNotFound(self.game));
+        };
+        if game_running {
+            return Err(PluginProblem::GameRunning(self.game));
+        }
+        let dir = plugins_dir(&game);
+        match fs::remove_file(dir.join(PLUGIN_FILE)) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => {
+                return Err(problem(&error, PluginStep::Remove, &dir));
+            }
+            _ => {}
+        }
+        // What an interrupted install left; the game loads neither.
+        for file in leftovers(&dir) {
+            let _ = fs::remove_file(file);
+        }
+        Ok(())
+    }
+}
+
+/// The staged copy and the backup an install works with.
+fn leftovers(dir: &Path) -> [PathBuf; 2] {
+    ["new", "bak"].map(|end| dir.join(format!("{PLUGIN_FILE}.{end}")))
+}
+
+fn problem(error: &io::Error, step: PluginStep, dir: &Path) -> PluginProblem {
+    let dir = dir.to_path_buf();
+    // 32 is a sharing violation: another program holds the file.
+    if matches!(error.kind(), io::ErrorKind::PermissionDenied) || error.raw_os_error() == Some(32) {
+        PluginProblem::Denied { step, dir }
+    } else {
+        PluginProblem::Failed {
+            step,
+            dir,
+            detail: error.to_string(),
+        }
     }
 }
 
@@ -371,6 +406,53 @@ mod tests {
     }
 
     #[test]
+    fn a_removal_takes_only_the_plugins_own_files() {
+        let f = Fixture::new("remove");
+        let installer = f.installer();
+        installer.install(false).unwrap();
+        let dir = plugins_dir(&f.game);
+        fs::write(dir.join("other_vendor.dll"), b"theirs").unwrap();
+        for file in leftovers(&dir) {
+            fs::write(file, b"left by an interrupted install").unwrap();
+        }
+
+        let error = installer.remove(true).unwrap_err();
+        assert_eq!(error, PluginProblem::GameRunning(Game::Ets2));
+        assert_eq!(installer.state(), PluginState::Current);
+
+        // An app without its own copy of the plugin can still take it out.
+        fs::remove_file(&f.bundled).unwrap();
+        installer.remove(false).unwrap();
+        let left: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(Result::ok)
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(left, ["other_vendor.dll"]);
+
+        fs::write(&f.bundled, b"new plugin").unwrap();
+        installer.remove(false).unwrap();
+        assert_eq!(
+            installer.state(),
+            PluginState::NotInstalled,
+            "a second removal is fine and looks again"
+        );
+    }
+
+    #[test]
+    fn a_removal_without_the_game_or_its_plugins_folder() {
+        let f = Fixture::new("remove-none");
+        f.installer().remove(false).unwrap();
+        assert!(!plugins_dir(&f.game).exists(), "no folder is made");
+        let elsewhere = PluginInstaller::new(Game::Ats, Some(f.game.clone()), f.bundled.clone())
+            .with_steam_roots(Vec::new());
+        assert_eq!(
+            elsewhere.remove(false).unwrap_err(),
+            PluginProblem::GameNotFound(Game::Ats)
+        );
+    }
+
+    #[test]
     fn a_failed_swap_puts_the_old_plugin_back() {
         let f = Fixture::new("rollback");
         fs::create_dir_all(plugins_dir(&f.game)).unwrap();
@@ -440,6 +522,17 @@ mod tests {
             .unwrap();
         let error = f.installer().install(false).unwrap_err();
         assert!(matches!(error, PluginProblem::Denied { .. }), "{error:?}");
+        let error = f.installer().remove(false).unwrap_err();
+        assert!(
+            matches!(
+                error,
+                PluginProblem::Denied {
+                    step: PluginStep::Remove,
+                    ..
+                }
+            ),
+            "{error:?}"
+        );
         drop(_held);
         assert_eq!(fs::read(f.installed()).unwrap(), b"old plugin");
         let staged = plugins_dir(&f.game).join(format!("{PLUGIN_FILE}.new"));

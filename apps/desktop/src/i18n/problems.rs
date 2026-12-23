@@ -264,6 +264,7 @@ impl Language {
             PluginStep::Write => tr!(self, "plugin.write"),
             PluginStep::ReplaceOld => tr!(self, "plugin.replace_old"),
             PluginStep::PutInPlace => tr!(self, "plugin.put_in_place"),
+            PluginStep::Remove => tr!(self, "plugin.remove"),
         };
         match problem {
             PluginProblem::BundleMissing => tr!(self, "plugin.bundle_missing"),
@@ -273,6 +274,16 @@ impl Language {
             PluginProblem::GameRunning(game) => {
                 tr!(self, "plugin.game_running", game = game.name())
             }
+            // Copying the file by hand is no way out of a removal.
+            PluginProblem::Denied {
+                step: PluginStep::Remove,
+                dir,
+            } => tr!(
+                self,
+                "plugin.remove_denied",
+                dir = dir.display(),
+                PLUGIN_FILE = PLUGIN_FILE,
+            ),
             PluginProblem::Denied { step, dir } => tr!(
                 self,
                 "plugin.denied",

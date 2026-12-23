@@ -60,6 +60,10 @@ impl AdminApi for Service {
     fn install_plugin(&self, game: Game) -> Result<(), CommandError> {
         self.commands.install_plugin(game)
     }
+
+    fn remove_plugin(&self, game: Game) -> Result<(), CommandError> {
+        self.commands.remove_plugin(game)
+    }
 }
 
 /// A screen over a model, and the status its service reports.
@@ -368,10 +372,11 @@ async fn the_overview_says_why_the_map_is_not_identified(cx: &mut TestAppContext
 const GAME_RUNNING: &str =
     "Close Euro Truck Simulator 2 first: the game keeps its plugin files open while it runs.";
 
-/// Records the plugin installs the Overview asks for.
+/// Records the plugin installs and removals the Overview asks for.
 #[derive(Default)]
 struct PluginApi {
     installs: Mutex<u32>,
+    removals: Mutex<u32>,
     refuse: Mutex<Option<CommandError>>,
 }
 
@@ -399,6 +404,63 @@ impl AdminApi for PluginApi {
         *self.installs.lock().unwrap() += 1;
         self.refuse.lock().unwrap().clone().map_or(Ok(()), Err)
     }
+
+    fn remove_plugin(&self, game: Game) -> Result<(), CommandError> {
+        assert_eq!(game, Game::Ets2);
+        *self.removals.lock().unwrap() += 1;
+        self.refuse.lock().unwrap().clone().map_or(Ok(()), Err)
+    }
+}
+
+#[gpui_kit::test]
+async fn a_plugin_is_removed_only_after_the_second_click(cx: &mut TestAppContext) {
+    let api = Arc::new(PluginApi::default());
+    let status = |ets2| AdminStatus {
+        plugins: Plugins {
+            ets2,
+            ats: PluginState::NotInstalled,
+        },
+        ..AdminStatus::default()
+    };
+    let (handle, overview) =
+        open_overview_with(cx, status(PluginState::Current), Some(api.clone())).await;
+
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        assert!(
+            window.try_find("remove-plugin-ats").is_none(),
+            "nothing to remove"
+        );
+        window.click("remove-plugin-ets2", cx);
+        window.render_frame(cx);
+        assert_eq!(*api.removals.lock().unwrap(), 0, "asked once");
+        window.click("keep-plugin-ets2", cx);
+        window.render_frame(cx);
+
+        // Refused while the game runs: the card says why and the plugin can still be removed.
+        *api.refuse.lock().unwrap() =
+            Some(CommandError::Plugin(PluginProblem::GameRunning(Game::Ets2)));
+        window.click("remove-plugin-ets2", cx);
+        window.render_frame(cx);
+        window.click("confirm-remove-plugin-ets2", cx);
+        window.render_frame(cx);
+        assert_eq!(window.find("plugin-error-ets2").label(), Some(GAME_RUNNING));
+
+        *api.refuse.lock().unwrap() = None;
+        window.click("remove-plugin-ets2", cx);
+        window.render_frame(cx);
+        window.click("confirm-remove-plugin-ets2", cx);
+        overview.show(cx, status(PluginState::NotInstalled));
+        window.render_frame(cx);
+        assert_eq!(
+            window.find("plugin-status-ets2").label(),
+            Some("Euro Truck Simulator 2: Plugin removed")
+        );
+        assert!(window.find("install-plugin-ets2").visible());
+        assert!(window.try_find("remove-plugin-ets2").is_none());
+    })
+    .unwrap();
+    assert_eq!(*api.removals.lock().unwrap(), 2);
 }
 
 #[gpui_kit::test]

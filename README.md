@@ -51,7 +51,7 @@ flowchart LR
 ## Privacy and safety
 
 - **Local only.** No cloud, no account and no analytics. The server listens on private network addresses only.
-- **Your game stays as it is.** No memory scanning or injection, and no changes to game archives, saves or mod order. The plugin is the only thing CabPilot adds to the game's folder, and you can delete it by hand.
+- **Your game stays as it is.** No memory scanning or injection, and no changes to game archives, saves or mod order. The plugin is the only thing CabPilot adds to the game's folder, and you can remove it from inside the app.
 - **Your content stays with you.** Maps and logos come from your own installation and are never part of this repository or a release.
 - **Paired devices only.** A tablet joins by QR code, and the connection is encrypted and pinned to your PC. See [Security](docs/security.md).
 
@@ -94,7 +94,6 @@ Both write to `dist/`. The installer needs [NSIS](https://nsis.sourceforge.io) 3
 ## Roadmap
 
 - **Maps and routes:** read map mods that are unpacked folders, find the gate of the depots that have none yet, and search for landmarks and dealers. See the [known limitations](docs/navigation.md#known-limitations).
-- **Windows app:** remove the plugin and reset a damaged server identity from inside the app.
 - **First release:** a signed Windows installer and verified updates, a signed Android package, accessibility and security reviews, and a user guide.
 - **Later:** a layout editor, trip history, and support for Linux, Steam Deck and macOS.
 

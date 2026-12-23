@@ -28,7 +28,7 @@ Out of scope (ASSUMPTION: accepted for a single-user home setup): malware runnin
 |---|---|
 | No memory scanning, no injection into the game process. Telemetry comes only from the official SCS Telemetry SDK plugin. | Anti-cheat and stability; the plugin is the supported interface. |
 | No modification of game archives, saves, profiles or load order. `profile.sii` is opened read-only and only the profile name, map module and active mod list are taken from it. | The game's data is the player's. |
-| No writes outside CabPilot's own data folder, except the explicit, user-triggered plugin install into the game's `bin/win_x64/plugins` folder. | Least privilege; the install is visible and reversible (section 8). |
+| No writes outside CabPilot's own data folder, except the explicit, user-triggered install and removal of its plugin in the game's `bin/win_x64/plugins` folder. | Least privilege; the install is visible and reversible (section 8). |
 | The companion opens the telemetry shared memory read-only (`FILE_MAP_READ`). | The PC app cannot corrupt what the game publishes. |
 | No analytics, ads, accounts or cloud calls. The Android app has no endpoint other than the paired PC. | Privacy; nothing leaves the home network. |
 | Secrets never appear in logs or URLs. Tokens travel in the `Authorization` header only; the pairing link is never logged and is held in memory only. | Secrets management. |
@@ -120,12 +120,12 @@ Credential exposure rule: if a token, pairing link or private key is ever pasted
 
 ## 8. Plugin installer
 
-The installer copies the bundled `cabpilot_telemetry.dll` into the game's plugin folder when the user clicks Install or Update. It is the only write outside CabPilot's data folder.
+The installer copies the bundled `cabpilot_telemetry.dll` into the game's plugin folder when the user clicks Install or Update, and takes it out on Remove. These are the only writes outside CabPilot's data folder.
 
 - The source is the DLL beside the running executable; it must be a regular file of at most 16 MiB. Nothing is downloaded.
 - It is refused while the game runs.
 - The new file's SHA-256 is checked before and after it is moved into place, and a failure puts the old file back.
-- There is no uninstall button; the user deletes the file to remove the plugin.
+- The Remove plugin button deletes that file, and what an interrupted install left beside it (`.new`, `.bak`), after a second click. It too is refused while the game runs, and touches no other file.
 
 How the game is found, the states and the steps are in [Plugin installer](../crates/companion-service/README.md#plugin-installer).
 

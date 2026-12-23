@@ -119,16 +119,17 @@ pub enum MapIdentityProblem {
     Unidentified { detail: String },
 }
 
-/// The step of a plugin install that failed.
+/// The step of a plugin install or removal that failed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PluginStep {
     CreateFolder,
     Write,
     ReplaceOld,
     PutInPlace,
+    Remove,
 }
 
-/// Why the plugin was not installed. Nothing in the game's folder was changed.
+/// Why the plugin was not installed or removed. Nothing in the game's folder was changed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PluginProblem {
     /// The plugin that ships with the app is missing.

@@ -38,14 +38,22 @@ pub enum OverviewEvent {
 
 pub struct Overview {
     model: Entity<ServiceModel>,
-    /// What came of the last plugin install click, and for which game, until the next click.
-    plugin_result: Option<(Game, Result<(), CommandError>)>,
+    /// What came of the last click to install or remove a plugin, and for which game, until the next click.
+    plugin_result: Option<(Game, PluginChange, Result<(), CommandError>)>,
+    /// The game whose plugin is about to be removed, once the button was pressed and until it is confirmed.
+    confirm_remove: Option<Game>,
     scroll: ScrollHandle,
     focus: Option<OverviewFocus>,
     _status: Subscription,
 }
 
 impl EventEmitter<OverviewEvent> for Overview {}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PluginChange {
+    Install,
+    Remove,
+}
 
 struct OverviewFocus {
     page: FocusHandle,
@@ -66,6 +74,7 @@ impl Overview {
         Self {
             model,
             plugin_result: None,
+            confirm_remove: None,
             scroll: ScrollHandle::new(),
             focus: None,
             _status: status,
@@ -73,7 +82,21 @@ impl Overview {
     }
 
     fn install_plugin(&mut self, game: Game, cx: &mut Context<Self>) {
-        self.plugin_result = Some((game, self.model.read(cx).api().install_plugin(game)));
+        let result = self.model.read(cx).api().install_plugin(game);
+        self.plugin_result = Some((game, PluginChange::Install, result));
+        self.confirm_remove = None;
+        cx.notify();
+    }
+
+    fn ask_to_remove(&mut self, game: Option<Game>, cx: &mut Context<Self>) {
+        self.confirm_remove = game;
+        cx.notify();
+    }
+
+    fn remove_plugin(&mut self, game: Game, cx: &mut Context<Self>) {
+        let result = self.model.read(cx).api().remove_plugin(game);
+        self.plugin_result = Some((game, PluginChange::Remove, result));
+        self.confirm_remove = None;
         cx.notify();
     }
 
@@ -212,8 +235,8 @@ impl Overview {
             .into_any_element()
     }
 
-    /// Step 1, the game plugin: whether each installed game has the one that ships with this app, and a button to
-    /// install or update it.
+    /// Step 1, the game plugin: whether each installed game has the one that ships with this app, and buttons to
+    /// install, update or remove it.
     fn plugin_step(
         &self,
         status: &AdminStatus,
@@ -241,7 +264,7 @@ impl Overview {
         self.step(1, done, body, cx)
     }
 
-    /// One game's plugin, in words and with its button. `named` puts the game before the headline.
+    /// One game's plugin, in words and with its buttons. `named` puts the game before the headline.
     fn plugin_line(
         &self,
         status: &AdminStatus,
@@ -256,19 +279,25 @@ impl Overview {
         let result = self
             .plugin_result
             .as_ref()
-            .filter(|(of, _)| *of == game)
-            .map(|(_, result)| result);
-        let installed_now = matches!(result, Some(Ok(())));
+            .filter(|(of, ..)| *of == game)
+            .map(|(_, change, result)| (*change, result));
+        let changed_now = |change| matches!(result, Some((of, Ok(()))) if of == change);
         // A finished step is one line; the longer explanation is for a step that still needs something.
         let done = plugin == PluginState::Current;
-        let (headline, detail): (SharedString, Option<SharedString>) = if installed_now && done {
-            (
-                tr!(t, "plugin_current"),
-                Some(tr!(t, "plugin_installed_now_detail", game = game.name())),
-            )
-        } else {
-            (headline, (!done).then_some(detail))
-        };
+        let (headline, detail): (SharedString, Option<SharedString>) =
+            if done && changed_now(PluginChange::Install) {
+                (
+                    tr!(t, "plugin_current"),
+                    Some(tr!(t, "plugin_installed_now_detail", game = game.name())),
+                )
+            } else if plugin == PluginState::NotInstalled && changed_now(PluginChange::Remove) {
+                (
+                    tr!(t, "plugin_removed"),
+                    Some(tr!(t, "plugin_removed_detail", game = game.name())),
+                )
+            } else {
+                (headline, (!done).then_some(detail))
+            };
         let headline = if named {
             format!("{}: {headline}", game.name()).into()
         } else {
@@ -292,23 +321,68 @@ impl Overview {
             .gap_3()
             .child(status_text(status_id, headline, detail, cx))
             .when_some(
-                result.and_then(|result| result.as_ref().err()),
+                result.and_then(|(_, result)| result.as_ref().err()),
                 |body, error| body.child(inline_error(error_id, t.command_error(error), cx)),
             )
-            .when_some(action, |body, label| {
-                body.child(
-                    h_flex().gap_3().child(
-                        Button::new(button_id)
-                            .track_focus(focus)
-                            .primary()
-                            .label(label)
-                            .on_click(
-                                cx.listener(move |this, _, _, cx| this.install_plugin(game, cx)),
-                            ),
+            .child(
+                h_flex()
+                    .gap_3()
+                    .flex_wrap()
+                    .when_some(action, |row, label| {
+                        row.child(
+                            Button::new(button_id)
+                                .track_focus(focus)
+                                .primary()
+                                .label(label)
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.install_plugin(game, cx);
+                                })),
+                        )
+                    })
+                    .when(
+                        matches!(plugin, PluginState::Current | PluginState::Outdated),
+                        |row| row.children(self.remove_buttons(game, cx)),
                     ),
-                )
-            })
+            )
             .into_any_element()
+    }
+
+    /// Removing asks once more, in place, as deleting a map does.
+    fn remove_buttons(&self, game: Game, cx: &mut Context<Self>) -> Vec<Button> {
+        let t = i18n::current(cx);
+        let (remove_id, confirm_id, keep_id) = match game {
+            Game::Ets2 => (
+                "remove-plugin-ets2",
+                "confirm-remove-plugin-ets2",
+                "keep-plugin-ets2",
+            ),
+            Game::Ats => (
+                "remove-plugin-ats",
+                "confirm-remove-plugin-ats",
+                "keep-plugin-ats",
+            ),
+        };
+        if self.confirm_remove == Some(game) {
+            vec![
+                Button::new(confirm_id)
+                    .danger()
+                    .label(tr!(t, "plugin_remove_confirm"))
+                    .on_click(cx.listener(move |this, _, _, cx| this.remove_plugin(game, cx))),
+                Button::new(keep_id)
+                    .outline()
+                    .label(tr!(t, "cancel"))
+                    .on_click(cx.listener(|this, _, _, cx| this.ask_to_remove(None, cx))),
+            ]
+        } else {
+            vec![
+                Button::new(remove_id)
+                    .outline()
+                    .label(tr!(t, "plugin_remove"))
+                    .on_click(
+                        cx.listener(move |this, _, _, cx| this.ask_to_remove(Some(game), cx)),
+                    ),
+            ]
+        }
     }
 
     /// Step 2, a map on offer for the tablet; the button goes to the Maps page, where it is built.

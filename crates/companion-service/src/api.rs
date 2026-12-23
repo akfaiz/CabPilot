@@ -74,6 +74,12 @@ pub trait AdminApi: Send + Sync + 'static {
         Err(CommandError::PluginInstallUnavailable)
     }
 
+    /// Take the telemetry plugin out of `game`'s `plugins` folder. Refused while
+    /// that game runs. Fine when it is not there.
+    fn remove_plugin(&self, _game: Game) -> Result<(), CommandError> {
+        Err(CommandError::PluginInstallUnavailable)
+    }
+
     /// Remove a paired device. Its open screens are closed and its token stops working.
     fn revoke_device(&self, id: &str) -> Result<(), CommandError>;
 }
