@@ -1,7 +1,7 @@
 //! The route graph file (`<package>.cabroute`), all numbers little-endian:
 //!
 //! ```text
-//! "CABROUTE"  u32 version (11)  u32 id length, id (UTF-8)
+//! "CABROUTE"  u32 version (12)  u32 id length, id (UTF-8)
 //! u32 vertices  u32 edges  u32 shape points
 //! vertices:      f32 x, f32 z                        each
 //! edges:         u32 from, u32 to, f32 cost, f32 length, u8 kind, u8 exit   each, sorted by from
@@ -41,7 +41,7 @@ use crate::graph::{
 /// The first eight bytes of a graph file.
 pub const MAGIC: &[u8; 8] = b"CABROUTE";
 /// The one version written and read.
-const VERSION: u32 = 11;
+const VERSION: u32 = 12;
 const MAX_ID_BYTES: usize = 512;
 
 #[derive(Clone, Debug, PartialEq, Eq)]

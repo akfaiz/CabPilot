@@ -238,6 +238,10 @@ fn write_route_graph(
         "  yards without lanes: {} with a way out by a gate",
         stats.yards
     );
+    println!(
+        "  companies: {}, {} of them reached by a gate of their yard",
+        stats.companies, stats.companies_by_gate
+    );
     println!("  coach stops: {}", stats.coach_stops);
     println!(
         "  one-way roads checked against the prefab lanes at their ends: {} of {} agree",

@@ -158,6 +158,8 @@ pub struct CityItem {
 pub struct CompanyItem {
     /// Token of the city the site belongs to.
     pub city: u64,
+    /// Uid of the prefab the site belongs to: its yard.
+    pub prefab: u64,
     /// Token of the company's unit name.
     pub company: u64,
     /// The nodes the item lists, each with a marker saying what it is for
@@ -536,9 +538,8 @@ fn size_item(
             node_at + 0x24
         }
         ItemKind::Company => {
-            // After 5 bytes of flags: the city token, then the company token
-            // at 0x15 (read on the real game's 1,899 company items), and the
-            // list of nodes at 0x25.
+            // After 5 bytes of flags: the city token, the prefab's uid at 0x0D,
+            // the company token at 0x15, and the list of nodes at 0x25.
             let at = base + 0x25;
             let n = r.count(at, 0, 0x0C)?;
             // The nodes, then one u32 for each: what that node is for.
@@ -548,6 +549,7 @@ fn size_item(
             }
             detail = Detail::Company(CompanyItem {
                 city: r.u64(base + 5)?,
+                prefab: r.u64(base + 0x0D)?,
                 company: r.u64(base + 0x15)?,
                 nodes,
             });

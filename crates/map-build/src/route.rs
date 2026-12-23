@@ -93,6 +93,9 @@ pub struct RouteStats {
     pub ferry_terminals_on_pier: usize,
     /// Yards without lanes that a road leads to.
     pub yards: usize,
+    /// Company sites, and those a route leads to by a gate of their yard.
+    pub companies: usize,
+    pub companies_by_gate: usize,
     /// Coach stations of cities and the stops of tourist jobs.
     pub coach_stops: usize,
 }
@@ -466,6 +469,8 @@ pub fn build(
     let mut piers: Vec<[u64; 2]> = Vec::new();
     // Yards without lanes: their ground, and their nodes, some of which are gates.
     let mut yards: Vec<(Vec<[f32; 2]>, &[u64])> = Vec::new();
+    // The nodes of every prefab without lanes, by its uid: a company names its own.
+    let mut without_lanes: HashMap<u64, &[u64]> = HashMap::new();
     let mut next_item = 0_u32;
     // For the direction check: the lanes a prefab node has, by world node uid.
     let mut prefab_lanes: HashMap<u64, (bool, bool)> = HashMap::new();
@@ -480,6 +485,7 @@ pub fn build(
             continue;
         };
         if descriptor.curves.is_empty() {
+            without_lanes.insert(prefab.uid, &prefab.nodes);
             // A pier: drawn as a road between two nodes, with no lanes to drive.
             if let [a, b] = prefab.nodes[..] {
                 piers.push([a, b]);
@@ -523,6 +529,7 @@ pub fn build(
         stats.roundabouts += usize::from(roundabout && !turns.is_empty());
         stats.roundabout_turns_numbered += turns.iter().filter(|t| t.exit > 0).count();
         if turns.is_empty() {
+            without_lanes.insert(prefab.uid, &prefab.nodes);
             if let Some(ground) = yard_ground(sectors, prefab, descriptor) {
                 yards.push((ground, &prefab.nodes));
             }
@@ -691,6 +698,8 @@ pub fn build(
         }
     }
 
+    // The vertices traffic arrives on.
+    let mut arrivals: HashSet<u32> = HashSet::new();
     for p in pending {
         match p {
             Pending::Road {
@@ -709,9 +718,11 @@ pub fn build(
                     continue;
                 };
                 if forward {
+                    arrivals.insert(end_out);
                     graph.add_edge(start_in, end_out, shape.clone(), speed, penalty);
                 }
                 if backward {
+                    arrivals.insert(start_out);
                     let mut back = shape;
                     back.reverse();
                     graph.add_edge(end_in, start_out, back, speed, penalty);
@@ -725,6 +736,7 @@ pub fn build(
                     ) else {
                         continue;
                     };
+                    arrivals.insert(leave);
                     graph.add_edge_of(
                         turn.kind,
                         turn.exit,
@@ -891,11 +903,25 @@ pub fn build(
         stats.ferry_lines += usize::from(added);
     }
     for company in &sectors.companies {
-        graph.add_place(
-            company.city,
-            company.token,
-            [company.position[0], company.position[2]],
-        );
+        let site = [company.position[0], company.position[2]];
+        // A road beyond the fence can be nearer to the site than the one that leads in, so the place is the gate of
+        // its yard: of several, the nearest one to the site that a road leads to.
+        let nodes = without_lanes.get(&company.prefab).copied();
+        let gate = (nodes.unwrap_or_default().iter())
+            .filter(|uid| {
+                (at_node.get(uid).into_iter().flatten())
+                    .filter_map(|&item| ports.get(&(item, **uid)))
+                    .any(|(_, leave)| arrivals.contains(leave))
+            })
+            .filter_map(|uid| sectors.nodes.get(uid))
+            .map(|node| point([node.position[0], node.position[2]]))
+            .min_by(|a, b| {
+                let from_site = |p: &[f32; 2]| (p[0] - site[0]).hypot(p[1] - site[1]);
+                from_site(a).total_cmp(&from_site(b))
+            });
+        graph.add_place(company.city, company.token, gate.unwrap_or(site));
+        stats.companies_by_gate += usize::from(gate.is_some());
+        stats.companies += 1;
         stats.places += 1;
     }
     for city in &sectors.cities {
@@ -1289,6 +1315,8 @@ mod tests {
 mod yard_tests {
     use super::*;
 
+    const COMPANY: u64 = 1000;
+
     /// A depot 100 m square with a building on it and no lanes, its gate where a road from the west ends.
     fn depot(spawns: bool) -> RouteGraph {
         let mut bytes = vec![0_u8; 0x60];
@@ -1351,6 +1379,16 @@ mod yard_tests {
         };
         // Hidden, so that it needs no look.
         sectors.roads.push((road, true, [0.0; 3]));
+        // Two companies at the far end of the ground, the second without a yard on the map.
+        for (token, prefab) in [(COMPANY, 0), (COMPANY + 1, 404)] {
+            sectors.companies.push(scs_world::PlacedCompany {
+                city: 7,
+                token,
+                prefab,
+                position: [95.0, 0.0, 30.0],
+                nodes: Vec::new(),
+            });
+        }
         build(&library, &sectors, "map").0
     }
 
@@ -1371,6 +1409,40 @@ mod yard_tests {
             panic!("{ways:?}");
         };
         assert_eq!(graph.shape(way).last(), Some(&[-200.0, 0.0]));
+    }
+
+    #[test]
+    fn a_company_is_reached_by_the_gate_of_its_yard() {
+        let graph = depot(true);
+        assert_eq!(graph.find_place(7, COMPANY), Some([0.0, 0.0]));
+        assert_eq!(
+            graph.find_place(7, COMPANY + 1),
+            Some([95.0, 30.0]),
+            "no yard is known: the site itself"
+        );
+
+        // From the road the way ends at the gate; from inside the yard there is none left to drive.
+        let gate = [0.0, 0.0];
+        let router = map_route::Router::new(graph);
+        let road = map_route::SnapOptions {
+            // The road is curved: its ends face north.
+            radius_m: 100.0,
+            heading: Some([1.0, 0.0]),
+        };
+        let from = router.snap([-100.0, 0.0], road).unwrap();
+        let route = router.route_near(from, gate, 1500.0, 3.0).unwrap();
+        assert_eq!(route.points.last(), Some(&gate));
+        assert!(route.length_m > 50.0, "{}", route.length_m);
+        // As `snap_yard_gate` starts it, which needs a longer road to lead out.
+        let way = router.graph().yards()[0].gates[0];
+        let inside = map_route::Snap {
+            edge: router.graph().edges_from(way).next().unwrap(),
+            offset_m: 0.0,
+            point: gate,
+            distance_m: 99.6,
+        };
+        let left = router.route_near(inside, gate, 1500.0, 3.0).unwrap();
+        assert!(left.length_m.abs() < 0.01, "{}", left.length_m);
     }
 
     #[test]

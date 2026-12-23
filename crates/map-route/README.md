@@ -20,7 +20,7 @@ cargo test -p map-route
 
 ## File format
 
-Version 11, all little-endian, defined in `crates/map-route/src/format.rs`, in the order of the file. Coordinates are game meters, x east and z south.
+Version 12, all little-endian, defined in `crates/map-route/src/format.rs`, in the order of the file. Coordinates are game meters, x east and z south.
 
 | Part | Content |
 |---|---|
@@ -28,7 +28,7 @@ Version 11, all little-endian, defined in `crates/map-route/src/format.rs`, in t
 | Vertices | x, z as f32 |
 | Edges | sorted by origin: `from`, `to`, cost in seconds, length in meters, kind byte, exit byte |
 | Shapes | shape starts, then shape points |
-| Places | city token, company token or 0 for a city, x, z |
+| Places | city token, company token or 0 for a city, x, z (of a company the gate of its yard, where known) |
 | Stops | kind and x, z of the places the map also marks: 0 gas station, 1 place to park and sleep, 2 repair service, 3 garage |
 | Names | 0 city, 1 company or 2 the country of a city; token; at most 128 bytes of UTF-8 |
 | Crossings | the edge of a ferry or train line, its distance in meters and its time in seconds, both as the game counts them |

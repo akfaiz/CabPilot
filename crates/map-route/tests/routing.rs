@@ -335,7 +335,7 @@ fn the_file_round_trips_and_damage_is_refused() {
         FormatError::NotAGraph
     );
     let mut other_version = bytes.clone();
-    for version in [10, 12] {
+    for version in [11, 13] {
         other_version[8] = version;
         assert_eq!(
             RouteGraph::from_bytes(&other_version),

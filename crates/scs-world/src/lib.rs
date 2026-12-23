@@ -446,6 +446,8 @@ pub struct PlacedCompany {
     /// Token of the city the site belongs to.
     pub city: u64,
     pub token: u64,
+    /// Uid of the prefab it belongs to: its yard.
+    pub prefab: u64,
     /// World meters (x east, y up, z south).
     pub position: [f32; 3],
     /// The nodes the item lists, each with its marker (see `scs_map::CompanyItem`).
@@ -595,6 +597,7 @@ impl Sectors {
                     (ItemKind::Company, Detail::Company(c)) => out.companies.push(PlacedCompany {
                         city: c.city,
                         token: c.company,
+                        prefab: c.prefab,
                         position: item.position,
                         nodes: c.nodes.clone(),
                     }),

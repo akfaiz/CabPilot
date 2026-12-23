@@ -123,6 +123,7 @@ impl Crossing {
 
 /// A named place a destination can be looked up by: a company's depot, or a
 /// city's center (`company` is 0 for a city). The names are the game's tokens.
+/// A depot's position is the gate of its yard, where one is known, else its site.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Place {
     pub city: u64,

@@ -536,13 +536,13 @@ fn a_city_item_gives_its_city_token() {
     );
 }
 
-/// A company item names its city 5 bytes into its body and its company 0x15
-/// bytes in; the node list follows at 0x25.
+/// A company item names its city 5 bytes into its body, its prefab 0x0D and its
+/// company 0x15 bytes in; the node list follows at 0x25.
 #[test]
-fn a_company_item_gives_its_city_and_company_tokens() {
+fn a_company_item_gives_its_city_prefab_and_company() {
     let mut body = vec![0_u8; 5];
     body.extend(0x0102_0304_0506_0708_u64.to_le_bytes());
-    body.resize(0x15, 0);
+    body.extend(0xCCCC_u64.to_le_bytes());
     body.extend(0x1122_3344_5566_7788_u64.to_le_bytes());
     body.resize(0x25, 0);
     body.extend(2_u32.to_le_bytes()); // two nodes: their uids, then a marker for each
@@ -557,6 +557,7 @@ fn a_company_item_gives_its_city_and_company_tokens() {
         parsed.items[0].detail,
         Detail::Company(scs_map::CompanyItem {
             city: 0x0102_0304_0506_0708,
+            prefab: 0xCCCC,
             company: 0x1122_3344_5566_7788,
             nodes: vec![(0xAAAA, 0xF1), (0xBBBB, 0xF5)],
         })

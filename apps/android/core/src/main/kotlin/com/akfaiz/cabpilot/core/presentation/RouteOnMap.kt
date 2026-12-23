@@ -131,7 +131,7 @@ class RouteOnMap(
     val offRoute: Boolean get() = progress != null && progress.offRouteM > OFF_ROUTE_M
 
     /**
-     * The truck is there. For a job the PC leads to the company's point on the map, which can be a yard's length
+     * The truck is there. For a job the PC leads to the gate of the company's yard, which can be a yard's length
      * from where the load is left, so being within [JOB_ARRIVED_M] of it counts too.
      */
     val arrived: Boolean
