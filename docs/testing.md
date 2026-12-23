@@ -90,7 +90,7 @@ In the repository:
 Done once, tool not in the repository (as recorded in earlier evidence; not repeated for this document):
 
 - An independent Python decoder checked layers, attributes and polygon rings and compared tile geometry with recorded drives; see [marker alignment](#marker-alignment-tolerance).
-- The mDNS announcement was resolved by an independent implementation (Python `zeroconf`) and the pairing QR code decoded by OpenCV, both outside the repository (see [licenses/README.md](licenses/README.md)).
+- The mDNS announcement was resolved by an independent implementation (Python `zeroconf`) and the pairing QR code decoded by OpenCV, both outside the repository.
 - A loopback connection was checked independently with `curl --pinnedpubkey`.
 
 ## Marker alignment tolerance
