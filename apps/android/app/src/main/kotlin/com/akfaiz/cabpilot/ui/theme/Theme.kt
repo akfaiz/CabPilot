@@ -162,8 +162,8 @@ private val LocalDashboardColors = staticCompositionLocalOf<CabColors?> { null }
 
 /**
  * The colors of the dashboard of the given [style], which are its own whatever the theme: it is a truck's instrument
- * panel, not a page. [mapOnTop] says the map is what lies under the system's bars. With no style the theme around stays. Both are drawn by the same calls, so turning it on or off
- * keeps what is inside.
+ * panel, not a page. [mapOnTop] says the map is what lies under the system's bars. With no style the theme around
+ * stays. Both are drawn by the same calls, so turning it on or off keeps what is inside.
  */
 @Composable
 fun DashboardTheme(style: DashboardStyle?, mapOnTop: Boolean, content: @Composable () -> Unit) {

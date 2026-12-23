@@ -40,8 +40,8 @@ import com.akfaiz.cabpilot.ui.theme.StatusColors
 import com.akfaiz.cabpilot.ui.theme.TabularNumbers
 
 /** How wide the card grows, and how far it stands off the cards under it and the top of the screen. */
-private val CardWidth = 264.dp
-private val CardGap = 8.dp
+internal val DetailCardWidth = 264.dp
+internal val DetailCardGap = 8.dp
 
 /**
  * The small card at the bottom right of the map that says more about what was pressed: its picture and [title], a button
@@ -64,12 +64,12 @@ internal fun DetailCard(
     content: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
-    val gap = with(density) { CardGap.roundToPx() }
+    val gap = with(density) { DetailCardGap.roundToPx() }
     val top = WindowInsets.safeDrawing.getTop(density) + gap
     Layout(
         content = {
             HudScale {
-                Panel(Modifier.widthIn(max = CardWidth).semantics { paneTitle = title }, shape = CabShapes.button, elevation = OverlayElevation) {
+                Panel(Modifier.widthIn(max = DetailCardWidth).semantics { paneTitle = title }, shape = CabShapes.button, elevation = OverlayElevation) {
                     Column(Modifier.padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(Modifier.padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             glyph(Cab.colors.ink, 20.dp)

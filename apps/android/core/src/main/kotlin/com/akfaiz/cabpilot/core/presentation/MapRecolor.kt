@@ -34,14 +34,14 @@ class MapRecolor(private val colors: Map<String, String>, private val lines: Reg
     }
 
     companion object {
-        /** The light style as a printed road map of old: paper land, sepia edges, amber main roads. */
+        /** The light style as a printed road map of old: paper land, amber main roads. The roads are nearly as light as the land, so their edges are dark. */
         val RETRO = MapRecolor(
             colors = mapOf(
                 "#c9dfee" to "#a9c6c4",
                 "#e9efe1" to "#ebe0c2",
                 "#ffffff" to "#fff9e8",
-                "#90a2ae" to "#a8935c",
-                "#707e88" to "#8a7038",
+                "#90a2ae" to "#7a6430",
+                "#707e88" to "#6b5526",
                 "#7f97a8" to "#b08f4a",
                 "#7f9fb6" to "#7fa5a3",
                 "#b9dcc4" to "#c2cb9c",

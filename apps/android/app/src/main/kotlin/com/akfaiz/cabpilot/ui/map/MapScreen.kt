@@ -56,6 +56,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -120,8 +121,8 @@ import com.akfaiz.cabpilot.ui.components.RestPills
 import com.akfaiz.cabpilot.ui.components.RestTimes
 import com.akfaiz.cabpilot.ui.components.RetroEngine
 import com.akfaiz.cabpilot.ui.components.RetroFuel
+import com.akfaiz.cabpilot.ui.components.RetroLimit
 import com.akfaiz.cabpilot.ui.components.RetroRests
-import com.akfaiz.cabpilot.ui.components.RetroSigns
 import com.akfaiz.cabpilot.ui.components.RetroSpeed
 import com.akfaiz.cabpilot.ui.components.SearchGlyph
 import com.akfaiz.cabpilot.ui.components.SettingsGlyph
@@ -195,6 +196,7 @@ fun MapScreen(
     var detail by rememberSaveable { mutableStateOf<MapDetail?>(null) }
     // On the dashboard, the driver asked for the whole map for now.
     // Where the dashboard has its small map, on the screen.
+    var dashboardBottomPx by remember { mutableIntStateOf(0) }
     var mapSlot by remember { mutableStateOf<Rect?>(null) }
     // Where the dials and the arrival are: how far up the map they reach, and how much of its middle they leave.
     var gaugesTopPx by remember { mutableIntStateOf(Int.MAX_VALUE) }
@@ -415,6 +417,18 @@ fun MapScreen(
     val dashboard = screenMode == ScreenMode.DASHBOARD && !navigating && preview == null
     val slot = mapSlot.takeIf { dashboard }
 
+    // Where the details of a card open: over the cards on the map; on the dashboard over its map, so the gauges stay in sight.
+    val detailWidthPx = with(density) { DetailCardWidth.roundToPx() }
+    val detailGapPx = with(density) { DetailCardGap.roundToPx() }
+    val detailRight: () -> Int = { slot?.let { it.center.x.roundToInt() + detailWidthPx / 2 } ?: cardsRightPx }
+    val detailBottom: () -> Int = {
+        when {
+            slot == null -> cardsTopPx
+            screen.width > screen.height -> dashboardBottomPx + detailGapPx
+            else -> slot.bottom.roundToInt() + detailGapPx
+        }
+    }
+
     val style = dashboardStyle.takeIf { screenMode == ScreenMode.DASHBOARD }
     val retro = style == DashboardStyle.RETRO
     DashboardTheme(style, mapOnTop = !dashboard) {
@@ -490,38 +504,15 @@ fun MapScreen(
                             if (shownTurn != null && shownRoute != null) HudScale { TurnCard(shownTurn, shownRoute, fresh = fresh, tight = tightTurn) }
                         }
                     }
-                    val notices: @Composable () -> Unit = {
-                        // Under the turn, or beside it on a short screen. It keeps its last distance while it leaves.
-                        val lightM = turn?.distanceToLightM.takeIf { showTrafficLights && route != null }
+                    // How far to the next traffic light on the route. The pill keeps its last distance while it leaves.
+                    val lightM = turn?.distanceToLightM.takeIf { showTrafficLights && route != null }
+                    val lightPill: @Composable (Boolean) -> Unit = { visible ->
                         var lastLightM by remember { mutableStateOf(lightM) }
                         if (lightM != null) lastLightM = lightM
-                        Appear(lightM != null) { lastLightM?.let { HudScale { TrafficLightPill(it, fresh) } } }
-                        // Another map is chosen here, where it is found to be the wrong one; otherwise the maps are in Settings.
-                        Banner(
-                            noticeWords(notice),
-                            action = if (notice != MapNotice.MISMATCH) null else {
-                                { ActionButton(stringResource(R.string.map_choose_other), onMaps, kind = ActionKind.QUIET) { tint -> MapsGlyph(tint) } }
-                            },
-                        )
-                        Banner(
-                            when (routeNotice) {
-                                RouteStatus.NO_ROUTE -> stringResource(R.string.nav_no_route)
-                                RouteStatus.NO_ROUTE_DATA -> stringResource(R.string.nav_no_route_data)
-                                else -> null
-                            },
-                            // What cannot be reached stands in the way of the rest until it goes: the stop added last, or the point.
-                            action = live.route?.takeIf { routeNotice == RouteStatus.NO_ROUTE && live.link == LinkState.CONNECTED }?.let { stuck ->
-                                val last = stuck.vias.lastOrNull()
-                                when {
-                                    last != null -> ({ ActionButton(stringResource(R.string.nav_remove_last_stop), { onRemoveStop(last.id) }, kind = ActionKind.QUIET) })
-                                    stuck.destination?.source == DestinationSource.USER -> ({ ActionButton(stringResource(R.string.nav_clear_description), onClearDestination, kind = ActionKind.QUIET) })
-                                    else -> null
-                                }
-                            },
-                        )
-                        Banner(problem?.asString(), problem = true)
-                        Banner(stopProblem?.asString(), problem = true)
-                        Banner(live.routeProblem?.asString(), problem = true)
+                        Appear(visible && lightM != null) { lastLightM?.let { HudScale { TrafficLightPill(it, fresh) } } }
+                    }
+                    // All that can be said, always as many and in the order of their weight; those with no words have nothing to say.
+                    val said: @Composable () -> List<Said> = {
                         val warnings = Display.tripWarnings(
                             // Nothing to warn of once there.
                             route?.takeUnless { it.arrived }?.game,
@@ -530,12 +521,43 @@ fun MapScreen(
                             readings.sleepMinutes,
                             vehicle?.fuelRangeKm,
                         ).filterNot { route?.settles(it) == true }
-                        for (kind in GameEventKind.entries) {
-                            Banner(news.lastOrNull { it.kind == kind }?.takeIf { readings.shows(TelemetryWidget.EVENTS) }?.let { eventWords(it, gameKind) })
+                        listOf(
+                            // Another map is chosen here, where it is found to be the wrong one; otherwise the maps are in Settings.
+                            Said(
+                                noticeWords(notice),
+                                action = if (notice != MapNotice.MISMATCH) null else {
+                                    { ActionButton(stringResource(R.string.map_choose_other), onMaps, kind = ActionKind.QUIET) { tint -> MapsGlyph(tint) } }
+                                },
+                            ),
+                            Said(
+                                when (routeNotice) {
+                                    RouteStatus.NO_ROUTE -> stringResource(R.string.nav_no_route)
+                                    RouteStatus.NO_ROUTE_DATA -> stringResource(R.string.nav_no_route_data)
+                                    else -> null
+                                },
+                                // What cannot be reached stands in the way of the rest until it goes: the stop added last, or the point.
+                                action = live.route?.takeIf { routeNotice == RouteStatus.NO_ROUTE && live.link == LinkState.CONNECTED }?.let { stuck ->
+                                    val last = stuck.vias.lastOrNull()
+                                    when {
+                                        last != null -> ({ ActionButton(stringResource(R.string.nav_remove_last_stop), { onRemoveStop(last.id) }, kind = ActionKind.QUIET) })
+                                        stuck.destination?.source == DestinationSource.USER -> ({ ActionButton(stringResource(R.string.nav_clear_description), onClearDestination, kind = ActionKind.QUIET) })
+                                        else -> null
+                                    }
+                                },
+                            ),
+                            Said(problem?.asString(), problem = true),
+                            Said(stopProblem?.asString(), problem = true),
+                            Said(live.routeProblem?.asString(), problem = true),
+                        ) + GameEventKind.entries.map { kind ->
+                            Said(news.lastOrNull { it.kind == kind }?.takeIf { readings.shows(TelemetryWidget.EVENTS) }?.let { eventWords(it, gameKind) })
+                        } + TripWarning.entries.map { warning ->
+                            Said(if (warning in warnings) tripWarningWords(warning, readings.electric) else null, lasting = true)
                         }
-                        for (warning in TripWarning.entries) {
-                            Banner(if (warning in warnings) tripWarningWords(warning, readings.electric) else null)
-                        }
+                    }
+                    val notices: @Composable () -> Unit = {
+                        // Under the turn, or beside it on a short screen.
+                        lightPill(true)
+                        for (one in said()) Banner(one.words, one.problem, one.action)
                         for (kind in stops) {
                             ActionButton(
                                 stringResource(if (kind == StopKind.FUEL) R.string.nav_find_fuel else R.string.nav_find_rest),
@@ -656,64 +678,75 @@ fun MapScreen(
                     if (dashboard) {
                         // The small map gets what the cards leave: they are drawn small on an upright or a short screen.
                         val compact = short || !wide
-                        val cardsPlaced = Modifier.onGloballyPositioned {
-                            cardsTopPx = it.positionInRoot().y.roundToInt()
-                            cardsRightPx = (it.positionInRoot().x + it.size.width).roundToInt()
-                        }
-                        // The retro dashboard's small dials: four in a row on an upright screen, two under a gauge on a wide one.
-                        val dial = if (wide) minOf(maxHeight * 0.24f, maxWidth * 0.17f - 8.dp, 140.dp) else minOf((maxWidth - 24.dp) / 4, maxHeight * 0.12f)
-                        DashboardLayout(
-                            onMapPlaced = { mapSlot = it },
-                            status = {
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    clock()
-                                    chip()
-                                }
-                            },
-                            buttons = places,
-                            turn = { CompositionLocalProvider(LocalSmallOverlay provides compact, turnCard) },
-                            overMapTop = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { notices() } },
-                            // Down the right edge of the small map, clear of the truck in its middle.
-                            overMapBottom = {
-                                Column(verticalArrangement = Arrangement.spacedBy(buttonGap)) {
-                                    Appear(hasRecenter, recenter)
-                                    Appear(hasVoice, voice)
-                                    compass()
-                                }
-                            },
-                            mapRim = Chrome.takeIf { retro },
-                            speed = { if (retro) RetroSpeed(readings, it, fresh) else DashboardSpeed(readings, it, fresh) },
-                            engine = { if (retro) RetroEngine(readings, it, fresh) else DashboardEngine(readings, it, fresh) },
-                            truck = {
-                                HudScale {
+                        // The retro dashboard has small dials where there is room for them, and the cards elsewhere: always on an
+                        // upright screen, and on a phone on its side once the truck has cards of its own.
+                        val crowded = readings.showsLamps || readings.showsDamage || readings.showsJob
+                        val dials = retro && wide && !(short && crowded)
+                        val dial = minOf(maxHeight * (if (crowded) 0.2f else 0.24f), maxWidth * 0.17f - 8.dp, 140.dp)
+                        val smallCards = compact || readings.showsLamps || (retro && crowded)
+                        // The words beside the gauges grow less than elsewhere: every line more is taken from the gauges and the map.
+                        val words = Density(density.density, minOf(density.fontScale, if (compact) DashboardSmallFontScale else HudMaxFontScale))
+                        CompositionLocalProvider(LocalDensity provides words) {
+                            DashboardLayout(
+                                onMapPlaced = { mapSlot = it },
+                                modifier = Modifier.onGloballyPositioned { dashboardBottomPx = (it.positionInRoot().y + it.size.height).roundToInt() },
+                                status = {
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        clock()
+                                        chip()
+                                    }
+                                },
+                                buttons = places,
+                                turn = { CompositionLocalProvider(LocalSmallOverlay provides compact, turnCard) },
+                                // One thing at a time, over the truck and clear of the buttons. The offers of a stop are not here: the card
+                                // of what runs out opens to the same button.
+                                overMapTop = {
                                     CompositionLocalProvider(LocalSmallOverlay provides compact) {
-                                        if (retro) {
-                                            RetroFuel(readings, dial, fresh, openFuel)
-                                            RetroSigns(readings, dial, fresh)
-                                        } else {
-                                            DashboardFuel(readings, fresh, openFuel)
-                                            DashboardCruise(readings, fresh)
+                                        val first = said().firstOrNull { it.words != null }?.takeUnless { compact && it.lasting && lightM != null }
+                                        Column(Modifier.padding(end = OverlayButtonSize + ButtonGap), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            lightPill(!compact || first == null)
+                                            Banner(first?.words, first?.problem == true, first?.action)
                                         }
-                                        TruckPills(readings, fresh, openTruck, brief = true)
                                     }
-                                }
-                            },
-                            times = {
-                                // The details of what was pressed open above these.
-                                FlowRow(cardsPlaced, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    if (retro) {
-                                        RetroRests(readings, dial, fresh, openRest)
-                                    } else {
-                                        HudScale { CompositionLocalProvider(LocalSmallOverlay provides compact) { RestPills(readings, fresh, openRest, brief = compact) } }
+                                },
+                                // In the bottom corners of the small map, clear of the truck in its middle.
+                                overMapStart = { CompositionLocalProvider(LocalSmallOverlay provides compact) { Appear(hasRecenter, recenter) } },
+                                overMapEnd = {
+                                    CompositionLocalProvider(LocalSmallOverlay provides compact) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(if (compact) 0.dp else buttonGap)) {
+                                            Appear(hasVoice, voice)
+                                            compass()
+                                        }
                                     }
-                                }
-                            },
-                            arrival = {
-                                if (route != null) {
-                                    HudScale { CompositionLocalProvider(LocalSmallOverlay provides compact) { ArrivalCard(route, fresh, onClear, openStops, Modifier.fillMaxWidth(), brief = true) } }
-                                }
-                            },
-                        )
+                                },
+                                mapRim = Chrome.takeIf { retro },
+                                speed = { if (retro) RetroSpeed(readings, it, fresh) else DashboardSpeed(readings, it, fresh) },
+                                engine = { if (retro) RetroEngine(readings, it, fresh) else DashboardEngine(readings, it, fresh) },
+                                truck = {
+                                    HudScale {
+                                        CompositionLocalProvider(LocalSmallOverlay provides smallCards) {
+                                            if (dials) RetroFuel(readings, dial, fresh, openFuel) else DashboardFuel(readings, fresh, openFuel)
+                                            if (retro) RetroLimit(readings, if (dials) dial * 0.66f else 40.dp, fresh)
+                                            DashboardCruise(readings, fresh)
+                                            TruckPills(readings, fresh, openTruck, cards = listOf(TruckCard.WARNINGS, TruckCard.DAMAGE))
+                                        }
+                                    }
+                                },
+                                times = {
+                                    HudScale {
+                                        CompositionLocalProvider(LocalSmallOverlay provides smallCards) {
+                                            if (dials) RetroRests(readings, dial, fresh, openRest) else RestPills(readings, fresh, openRest, brief = true)
+                                            TruckPills(readings, fresh, openTruck, cards = listOf(TruckCard.JOB), jobDue = true)
+                                        }
+                                    }
+                                },
+                                arrival = {
+                                    if (route != null) {
+                                        HudScale { CompositionLocalProvider(LocalSmallOverlay provides compact) { ArrivalCard(route, fresh, onClear, openStops, Modifier.fillMaxWidth(), brief = true) } }
+                                    }
+                                },
+                            )
+                        }
                     } else if (wide) {
                         MapCorners(
                             clear = clear,
@@ -846,17 +879,17 @@ fun MapScreen(
                             game = game,
                             onFindRest = findStop(StopKind.REST),
                             onDismiss = { detail = null },
-                            right = { cardsRightPx },
-                            bottom = { cardsTopPx },
+                            right = detailRight,
+                            bottom = detailBottom,
                         )
                     } else if (shownDetail == MapDetail.WARNINGS) {
-                        if (readings.showsLamps) LampDetail(readings.lamps, fresh, { detail = null }, { cardsRightPx }, { cardsTopPx })
+                        if (readings.showsLamps) LampDetail(readings.lamps, fresh, { detail = null }, detailRight, detailBottom)
                     } else if (shownDetail == MapDetail.DAMAGE) {
-                        readings.damage?.takeIf { readings.showsDamage }?.let { DamageDetail(it, fresh, findStop(StopKind.REPAIR), { detail = null }, { cardsRightPx }, { cardsTopPx }) }
+                        readings.damage?.takeIf { readings.showsDamage }?.let { DamageDetail(it, fresh, findStop(StopKind.REPAIR), { detail = null }, detailRight, detailBottom) }
                     } else if (shownDetail == MapDetail.JOB) {
-                        readings.job?.takeIf { readings.showsJob }?.let { JobDetail(it, gameKind, fresh, { detail = null }, { cardsRightPx }, { cardsTopPx }) }
+                        readings.job?.takeIf { readings.showsJob }?.let { JobDetail(it, gameKind, fresh, { detail = null }, detailRight, detailBottom) }
                     } else if (shownDetail == MapDetail.STOPS) {
-                        route?.takeIf { it.nextStop != null }?.let { StopsDetail(it, onRemoveStop.takeIf { live.link == LinkState.CONNECTED }, { detail = null }, { cardsRightPx }, { cardsTopPx }) }
+                        route?.takeIf { it.nextStop != null }?.let { StopsDetail(it, onRemoveStop.takeIf { live.link == LinkState.CONNECTED }, { detail = null }, detailRight, detailBottom) }
                     } else if (readings.shows(TelemetryWidget.FUEL)) {
                         FuelDetail(
                             readings = readings,
@@ -866,8 +899,8 @@ fun MapScreen(
                             rangeKm = vehicle?.fuelRangeKm,
                             onFindFuel = findStop(StopKind.FUEL),
                             onDismiss = { detail = null },
-                            right = { cardsRightPx },
-                            bottom = { cardsTopPx },
+                            right = detailRight,
+                            bottom = detailBottom,
                         )
                     }
                 }
@@ -906,6 +939,9 @@ private enum class MapDetail(val rest: RestTimes?) {
 /** How long something that happened is said. */
 private const val NEWS_MS = 8_000L
 
+/** Something to say in a [Banner]; [lasting] is what stays true for long, and can wait for what does not. */
+private class Said(val words: String?, val problem: Boolean = false, val lasting: Boolean = false, val action: (@Composable () -> Unit)? = null)
+
 /** A banner that eases in under the status chip, and out again, when there is something to say. */
 @Composable
 private fun Banner(words: String?, problem: Boolean = false, action: (@Composable () -> Unit)? = null) {
@@ -929,6 +965,9 @@ private val WideWidth = 600.dp
 
 /** From this width the Navigate panel stands beside the map; below it, over it. */
 private val PanelBesideWidth = 840.dp
+
+/** How much the text size chosen on the device makes of the dashboard's words on a phone. */
+private const val DashboardSmallFontScale = 1.25f
 
 /** With less height than this between the edges, a wide screen is a phone on its side. */
 private val ShortHeight = 360.dp

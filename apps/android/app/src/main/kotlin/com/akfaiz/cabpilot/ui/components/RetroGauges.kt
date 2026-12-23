@@ -41,7 +41,6 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.core.domain.TelemetryWidget
 import com.akfaiz.cabpilot.core.presentation.Display
@@ -60,6 +59,9 @@ private val CreamQuiet = Color(0xFFD8CDAF)
 private val NeedleOrange = Color(0xFFE5512A)
 private val LampDark = Color(0xFF4A1C16)
 private val LampLit = Color(0xFFFF3B30)
+
+/** The road's limit on the scale: no other color of the dial, so it is told from the needle over it. */
+private val LimitYellow = Color(0xFFF2C230)
 
 /** Light from the top left on polished metal. */
 internal val Chrome = Brush.linearGradient(
@@ -96,9 +98,9 @@ private fun DrawScope.faceArc(color: Color, scale: DialScale, range: ClosedFloat
     )
 }
 
-/** The face with its ticks and numbers. Laid out once per size, not with each new reading. */
+/** The face with its ticks and numbers, a [mark] at its edge, and the stretch from it to [over] in red. The words are laid out once per size, not with each new reading. */
 @Composable
-private fun RetroScale(scale: DialScale, size: Dp, bands: List<Pair<ClosedFloatingPointRange<Float>, Color>> = emptyList(), mark: Float? = null, words: (Int) -> String) {
+private fun RetroScale(scale: DialScale, size: Dp, bands: List<Pair<ClosedFloatingPointRange<Float>, Color>> = emptyList(), mark: Float? = null, over: Float? = null, words: (Int) -> String) {
     val measurer = rememberTextMeasurer(cacheSize = 16)
     val style = dialText(size * 0.078f, FontWeight.SemiBold)
     Box(
@@ -110,15 +112,29 @@ private fun RetroScale(scale: DialScale, size: Dp, bands: List<Pair<ClosedFloati
                 val radius = this.size.width * 0.33f - reach
                 text to Offset(this.size.width / 2 + cos(angle).toFloat() * radius - text.size.width / 2f, this.size.height / 2 + sin(angle).toFloat() * radius - text.size.height / 2f)
             }
+            // A wedge outside the ticks, past where the needle reaches.
+            val wedge = mark?.let {
+                val degrees = scale.degrees(it)
+                Path().apply {
+                    for ((turn, share) in listOf(-4f to 0.435f, 4f to 0.435f, 0f to 0.385f)) {
+                        val at = Math.toRadians((degrees + turn).toDouble())
+                        val x = this@drawWithCache.size.width * (0.5f + cos(at).toFloat() * share)
+                        val y = this@drawWithCache.size.width * (0.5f + sin(at).toFloat() * share)
+                        if (isEmpty) moveTo(x, y) else lineTo(x, y)
+                    }
+                    close()
+                }
+            }
             onDrawBehind {
                 rim()
+                if (mark != null && over != null && over > mark) faceArc(LampLit, scale, mark..over, share = 0.405f, width = 0.05f)
                 for ((range, color) in bands) faceArc(color, scale, range, share = 0.405f, width = 0.03f)
                 for (value in 0..scale.max step scale.minorStep) {
                     val degrees = scale.degrees(value.toFloat())
                     val major = value % scale.step == 0
                     drawLine(Cream, point(degrees, 0.42f), point(degrees, if (major) 0.36f else 0.39f), strokeWidth = this.size.width * (if (major) 0.015f else 0.007f))
                 }
-                if (mark != null) drawLine(NeedleOrange, point(scale.degrees(mark), 0.43f), point(scale.degrees(mark), 0.37f), strokeWidth = this.size.width * 0.028f)
+                if (wedge != null) drawPath(wedge, LimitYellow)
                 for ((text, topLeft) in labels) drawText(text, color = Cream, topLeft = topLeft)
             }
         },
@@ -162,17 +178,21 @@ private fun RetroDial(size: Dp, description: String, visibility: State<Float>, o
     }
 }
 
-/** The speed on a needle, the road's limit marked on the scale, a lamp that is lit over it, and the odometer. */
+/** The speed on a needle, the road's limit marked on the scale with what is over it in red, a lamp lit then too, and the odometer. */
 @Composable
 fun RetroSpeed(readings: Readings, size: Dp, fresh: Boolean) {
     if (!readings.shows(TelemetryWidget.SPEED)) return
     val visibility = gaugeVisibility(fresh)
     val limit = readings.limitKmh.takeIf { readings.shows(TelemetryWidget.SPEED_LIMIT) }
     RetroDial(size, speedDescription(readings), visibility) {
-        RetroScale(SpeedFace, size, mark = limit?.let { Display.dialValue(it.toFloat(), SpeedFace.max) }) { it.toString() }
+        RetroScale(
+            SpeedFace, size,
+            mark = limit?.let { Display.dialValue(it.toFloat(), SpeedFace.max) },
+            over = readings.speedKmh?.takeIf { readings.overLimit }?.let { Display.dialValue(it.toFloat(), SpeedFace.max) },
+        ) { it.toString() }
         At(0.62f, size) { Text(stringResource(R.string.unit_kmh), style = dialText(size * 0.052f), color = CreamQuiet, maxLines = 1, softWrap = false) }
         At(0.69f, size) {
-            Box(Modifier.size(size * 0.055f).background(if (readings.overLimit) LampLit else LampDark, CircleShape).border(size * 0.008f, Color(0xFF8C9088), CircleShape))
+            Box(Modifier.size(size * (if (readings.overLimit) 0.075f else 0.055f)).background(if (readings.overLimit) LampLit else LampDark, CircleShape).border(size * 0.008f, Color(0xFF8C9088), CircleShape))
         }
         readings.odometerKm?.let { km ->
             At(0.775f, size) {
@@ -276,11 +296,9 @@ private fun RetroRest(times: RestTimes, minutes: Int, most: Int, name: Int, size
     ) { RestTimesGlyph(times, if (Display.restIsDue(minutes)) LampLit else Cream, size * (if (times == RestTimes.BOTH) 0.11f else 0.14f)) }
 }
 
-/** The limit's sign and the cruise control's speed, one over the other, as wide as a small dial. */
+/** The limit's sign, [size] wide: the dial itself only marks it. */
 @Composable
-fun RetroSigns(readings: Readings, size: Dp, fresh: Boolean) {
-    val limit = readings.limitKmh.takeIf { readings.shows(TelemetryWidget.SPEED_LIMIT) }
-    val visibility = gaugeVisibility(fresh)
-    limit?.let { LimitSign(it, size * 0.66f, Modifier.padding(2.dp), visibility) }
-    DashboardCruise(readings, fresh)
+fun RetroLimit(readings: Readings, size: Dp, fresh: Boolean) {
+    val limit = readings.limitKmh?.takeIf { readings.shows(TelemetryWidget.SPEED_LIMIT) } ?: return
+    LimitSign(limit, size, Modifier, gaugeVisibility(fresh))
 }

@@ -31,7 +31,6 @@ import com.akfaiz.cabpilot.core.domain.TelemetryWidget
 import com.akfaiz.cabpilot.core.presentation.Display
 import com.akfaiz.cabpilot.ui.theme.Cab
 import com.akfaiz.cabpilot.ui.theme.CabShapes
-import com.akfaiz.cabpilot.ui.theme.StatusColors
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -50,6 +49,9 @@ private const val SEGMENT_FILL = 0.72f
 private const val RING_WIDTH = 0.075f
 
 private val Unlit = Color(0xFF1E3A50)
+
+/** Over the limit, or past where the engine should run: the red for words on the navy is too pale for a whole ring. */
+private val AlertRed = Color(0xFFFF5A50)
 
 /** Below this size the ring's numbers would be too small to read, and the figure in the middle says it anyway. */
 private const val NUMBERS_FROM_DP = 220
@@ -101,7 +103,7 @@ fun DashboardSpeed(readings: Readings, size: Dp, fresh: Boolean) {
         if (readings.shows(TelemetryWidget.SPEED)) {
             val description = speedDescription(readings)
             val share by animateFloatAsState(Display.dialValue((readings.speedKmh ?: 0).toFloat(), SpeedRing.max) / SpeedRing.max, tween(220), label = "speedRing")
-            val lit = if (readings.overLimit) StatusColors.problem else Cab.colors.accent
+            val lit = if (readings.overLimit) AlertRed else Cab.colors.accent
             val mark = limit?.let { SpeedRing.degrees(Display.dialValue(it.toFloat(), SpeedRing.max)) }
             val ink = Cab.colors.ink
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = visibility.value }.clearAndSetSemantics { contentDescription = description }) {
@@ -111,7 +113,7 @@ fun DashboardSpeed(readings: Readings, size: Dp, fresh: Boolean) {
                 }
                 if (size.value >= NUMBERS_FROM_DP) RingNumbers(SpeedRing, size, every = 20) { it.toString() }
                 val words = speedWords(readings)
-                At(0.44f, size) { Text(words, style = dialText(size * (if (words.length > 2) 0.27f else 0.34f), FontWeight.Bold), color = if (readings.overLimit) StatusColors.problem else ink, maxLines = 1, softWrap = false) }
+                At(0.44f, size) { Text(words, style = dialText(size * (if (words.length > 2) 0.27f else 0.34f), FontWeight.Bold), color = if (readings.overLimit) AlertRed else ink, maxLines = 1, softWrap = false) }
                 At(0.63f, size) { Text(stringResource(R.string.unit_kmh), style = dialText(size * 0.065f), color = Cab.colors.inkQuiet, maxLines = 1, softWrap = false) }
             }
         }
@@ -130,7 +132,7 @@ fun DashboardEngine(readings: Readings, size: Dp, fresh: Boolean) {
             val rpm = readings.rpm
             val description = engineDescription(readings)
             val share by animateFloatAsState(Display.dialValue((rpm ?: 0).toFloat(), RpmRing.max) / RpmRing.max, tween(220), label = "rpmRing")
-            val lit = if (rpm != null && rpm >= RpmTooFast.start) StatusColors.problem else Cab.colors.accent
+            val lit = if (rpm != null && rpm >= RpmTooFast.start) AlertRed else Cab.colors.accent
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = visibility.value }.clearAndSetSemantics { contentDescription = description }) {
                 Canvas(Modifier.fillMaxSize()) {
                     segments(RpmRing, share, lit)
