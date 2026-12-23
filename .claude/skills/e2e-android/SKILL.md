@@ -25,7 +25,7 @@ changed screen size, density, font scale or night mode.
 Prefer the real region for anything about navigation, stops, search, turn cards or the popups: the synthetic road is
 one straight line. Points in the region: Calais `-31140,-5505`, Lille `-26839,-2930`, Brussels `-23504,-3583`,
 Antwerp `-22265,-6197`, Rotterdam `-20545,-9305`. `--drive-kmh N`, `--low-fuel` (the game's low-fuel warning, which
-makes the app offer a fuel stop) and `--break-soon` (offers a rest stop) change the drive. In the synthetic data, the
+makes the app offer a fuel stop) and `--break-soon` (offers a rest stop) change the drive; `--lights` works the blinkers, high beam, engine brake and retarder for the dashboard. In the synthetic data, the
 city is Lyon and the company is Tradeaux.
 
 ### 0b. The real region must exist

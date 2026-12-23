@@ -7,7 +7,7 @@
 //!                                                  [--synthetic-drive] [--synthetic-map]
 //!                                                  [--real-map DIR --drive-from X,Z --drive-to X,Z
 //!                                                   [--drive-kmh N] [--low-fuel] [--break-soon]
-//!                                                   [--job] [--faults]]
+//!                                                   [--job] [--faults] [--lights]]
 //!
 //! `--real-map DIR` serves the package and route graph found in `DIR` (a map
 //! built by `map-build`, kept in an ignored folder such as `local/`: game data
@@ -15,7 +15,8 @@
 //! two points of the map, in game meters, again and again. It needs `--loopback`.
 //! `--job` gives the truck a made-up cargo job and sets its cruise control.
 //! `--faults` lights warnings, wears parts and has something happen (a fine, a
-//! toll, a delivery) every few seconds.
+//! toll, a delivery) every few seconds. `--lights` works the blinkers, the high
+//! beam, the engine brake and the retarder in turn, and gives the coolant a temperature.
 //!
 //! `--synthetic-map` requires `--synthetic-drive` and builds a tiny matching
 //! package from the made-up drive, for testing the Android map and marker.
@@ -391,16 +392,38 @@ fn with_faults(s: &mut cabpilot_protocol::messages::TelemetrySnapshot, sequence:
     }
 }
 
-/// Publishes the truck going along `route` at `kmh`, 20 times a second, and again from the start at its end.
-fn start_real_drive(
-    drive: RealDrive,
-    kmh: f32,
+/// The lights and brakes the driver works, each on for some seconds in turn, and the coolant's temperature.
+fn with_lights(s: &mut cabpilot_protocol::messages::TelemetrySnapshot, sequence: u64) {
+    // 20 snapshots a second: a step every 4 seconds, a flash every 0.8.
+    let step = (sequence / 80) % 5;
+    let flash = sequence % 16 < 8;
+    let (left, right, hazard) = (step == 0, step == 1, step == 2);
+    let v = &mut s.vehicle;
+    v.left_blinker = Some(left);
+    v.right_blinker = Some(right);
+    v.hazard_lights = Some(hazard);
+    v.left_blinker_lit = Some(flash && (left || hazard));
+    v.right_blinker_lit = Some(flash && (right || hazard));
+    v.high_beam = Some(step < 3);
+    v.engine_brake = Some(step == 1);
+    v.retarder_level = Some(if step == 1 { 0 } else { step as u32 });
+    // Too hot where its warning is lit.
+    let hot = v.water_temperature_warning == Some(true);
+    v.water_temperature_c = Some(if hot { 112.0 } else { 87.0 });
+}
+
+/// What the real drive shows beside the driving itself.
+#[derive(Clone, Copy)]
+struct Shown {
     low_fuel: bool,
     break_soon: bool,
     job: bool,
     faults: bool,
-    output: Arc<TelemetryHub>,
-) {
+    lights: bool,
+}
+
+/// Publishes the truck going along `route` at `kmh`, 20 times a second, and again from the start at its end.
+fn start_real_drive(drive: RealDrive, kmh: f32, shown: Shown, output: Arc<TelemetryHub>) {
     use cabpilot_protocol::messages::{GameKind, GameStatus, Position};
     use companion_server::telemetry::disconnected_snapshot;
     std::thread::spawn(move || {
@@ -433,17 +456,18 @@ fn start_real_drive(
                     s.vehicle.engine_rpm = Some(1_500.0);
                     s.navigation.speed_limit_mps = Some(80.0 / 3.6);
                     s.vehicle.fuel_capacity_liters = Some(700.0);
-                    s.vehicle.fuel_liters = Some(if low_fuel { 40.0 } else { 450.0 });
-                    s.vehicle.fuel_range_km = Some(if low_fuel { 90.0 } else { 1200.0 });
-                    s.vehicle.fuel_warning = Some(low_fuel);
+                    s.vehicle.fuel_liters = Some(if shown.low_fuel { 40.0 } else { 450.0 });
+                    s.vehicle.fuel_range_km = Some(if shown.low_fuel { 90.0 } else { 1200.0 });
+                    s.vehicle.fuel_warning = Some(shown.low_fuel);
                     s.vehicle.fuel_consumption_liters_per_km = Some(0.375);
                     s.vehicle.fuel_warning_factor = Some(0.15);
-                    s.vehicle.adblue_liters = Some(if low_fuel { 6.0 } else { 45.0 });
+                    s.vehicle.adblue_liters = Some(if shown.low_fuel { 6.0 } else { 45.0 });
                     s.vehicle.adblue_capacity_liters = Some(80.0);
-                    s.vehicle.adblue_warning = Some(low_fuel);
+                    s.vehicle.adblue_warning = Some(shown.low_fuel);
                     s.vehicle.adblue_consumption_liters_per_km = Some(0.02);
                     s.vehicle.rest_stop_minutes = Some(600);
-                    s.vehicle.mandatory_break_minutes = Some(if break_soon { 25 } else { 200 });
+                    s.vehicle.mandatory_break_minutes =
+                        Some(if shown.break_soon { 25 } else { 200 });
                     s.position = Some(Position {
                         x: f64::from(a[0] + dx * t),
                         y: 0.0,
@@ -452,11 +476,14 @@ fn start_real_drive(
                         pitch_rad: 0.0,
                         roll_rad: 0.0,
                     });
-                    if job {
+                    if shown.job {
                         with_job(&mut s, kmh);
                     }
-                    if faults {
+                    if shown.faults {
                         with_faults(&mut s, sequence);
+                    }
+                    if shown.lights {
+                        with_lights(&mut s, sequence);
                     }
                     output.publish(s);
                     std::thread::sleep(std::time::Duration::from_millis(50));
@@ -573,11 +600,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             Arc::clone(&navigator),
         );
         let kmh = option(&args, "--drive-kmh").map_or(Ok(80.0), |v| v.parse())?;
-        let low_fuel = args.iter().any(|a| a == "--low-fuel");
-        let break_soon = args.iter().any(|a| a == "--break-soon");
-        let job = args.iter().any(|a| a == "--job");
-        let faults = args.iter().any(|a| a == "--faults");
-        start_real_drive(drive, kmh, low_fuel, break_soon, job, faults, staged);
+        let given = |name: &str| args.iter().any(|a| a == name);
+        let shown = Shown {
+            low_fuel: given("--low-fuel"),
+            break_soon: given("--break-soon"),
+            job: given("--job"),
+            faults: given("--faults"),
+            lights: given("--lights"),
+        };
+        start_real_drive(drive, kmh, shown, staged);
     }
     let source_hub = if synthetic_id.is_some() || real_map.is_some() {
         TelemetryHub::new()

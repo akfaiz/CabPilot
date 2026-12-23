@@ -136,6 +136,19 @@ data class Vehicle(
     val oilPressureWarning: Boolean? = null,
     val waterTemperatureWarning: Boolean? = null,
     val batteryVoltageWarning: Boolean? = null,
+    /** The coolant's temperature, in degrees Celsius. */
+    val waterTemperatureC: Float? = null,
+    /** The driver has this blinker on: true between the flashes too, and nothing of the hazard lights. */
+    val leftBlinker: Boolean? = null,
+    val rightBlinker: Boolean? = null,
+    val hazardLights: Boolean? = null,
+    /** The lamp of this blinker is lit now: it flashes, for the hazard lights too. */
+    val leftBlinkerLit: Boolean? = null,
+    val rightBlinkerLit: Boolean? = null,
+    val highBeam: Boolean? = null,
+    val engineBrake: Boolean? = null,
+    /** The step the retarder is at; 0 is off. */
+    val retarderLevel: Long? = null,
     /** In-game minutes until the driver has to rest. */
     val restStopMinutes: Int? = null,
     /** In-game minutes until the next mandatory break. */

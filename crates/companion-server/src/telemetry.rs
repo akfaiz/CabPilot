@@ -157,6 +157,15 @@ pub fn snapshot_from_frame(
             oil_pressure_warning: frame.channels.bool(Bool::OilPressureWarning),
             water_temperature_warning: frame.channels.bool(Bool::WaterTemperatureWarning),
             battery_voltage_warning: frame.channels.bool(Bool::BatteryVoltageWarning),
+            water_temperature_c: frame.channels.float(Float::WaterTemperatureC),
+            left_blinker: frame.channels.bool(Bool::LeftBlinker),
+            right_blinker: frame.channels.bool(Bool::RightBlinker),
+            hazard_lights: frame.channels.bool(Bool::Hazard),
+            left_blinker_lit: frame.channels.bool(Bool::LeftBlinkerLight),
+            right_blinker_lit: frame.channels.bool(Bool::RightBlinkerLight),
+            high_beam: frame.channels.bool(Bool::HighBeam),
+            engine_brake: frame.channels.bool(Bool::EngineBrake),
+            retarder_level: frame.channels.int(Int::RetarderLevel),
             rest_stop_minutes: frame
                 .has(valid::REST_STOP)
                 .then_some(frame.rest_stop_minutes),
@@ -904,6 +913,39 @@ mod tests {
                 ..Damage::default()
             })
         );
+    }
+
+    #[test]
+    fn lights_brakes_and_coolant_are_told_each_from_its_own_channel() {
+        let mut frame = driving_frame();
+        let bare = snapshot_from_frame(&frame, "s", 1, 0, Link::Fresh).vehicle;
+        assert_eq!(bare.left_blinker, None);
+        assert_eq!(bare.retarder_level, None, "absent is not off");
+        assert_eq!(bare.water_temperature_c, None);
+
+        // The left blinker between two flashes, and everything else its opposite.
+        frame.channels.set_bool(Bool::LeftBlinker, Some(true));
+        frame.channels.set_bool(Bool::LeftBlinkerLight, Some(false));
+        frame.channels.set_bool(Bool::RightBlinker, Some(false));
+        frame.channels.set_bool(Bool::RightBlinkerLight, Some(true));
+        frame.channels.set_bool(Bool::Hazard, Some(false));
+        frame.channels.set_bool(Bool::HighBeam, Some(true));
+        frame.channels.set_bool(Bool::EngineBrake, Some(false));
+        frame.channels.set_int(Int::RetarderLevel, Some(2));
+        frame
+            .channels
+            .set_float(Float::WaterTemperatureC, Some(87.5));
+
+        let seen = snapshot_from_frame(&frame, "s", 1, 0, Link::Fresh).vehicle;
+        assert_eq!(seen.left_blinker, Some(true));
+        assert_eq!(seen.left_blinker_lit, Some(false));
+        assert_eq!(seen.right_blinker, Some(false));
+        assert_eq!(seen.right_blinker_lit, Some(true));
+        assert_eq!(seen.hazard_lights, Some(false));
+        assert_eq!(seen.high_beam, Some(true));
+        assert_eq!(seen.engine_brake, Some(false));
+        assert_eq!(seen.retarder_level, Some(2));
+        assert_eq!(seen.water_temperature_c, Some(87.5));
     }
 
     #[test]

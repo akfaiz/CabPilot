@@ -155,6 +155,22 @@ pub struct Vehicle {
     pub oil_pressure_warning: Option<bool>,
     pub water_temperature_warning: Option<bool>,
     pub battery_voltage_warning: Option<bool>,
+    /// The coolant's temperature, in degrees Celsius.
+    pub water_temperature_c: Option<f32>,
+    /// The driver has this blinker on. It stays true between the flashes, and
+    /// says nothing of the hazard lights.
+    pub left_blinker: Option<bool>,
+    pub right_blinker: Option<bool>,
+    /// The hazard lights are on.
+    pub hazard_lights: Option<bool>,
+    /// The lamp of this blinker is lit now: it flashes, for the hazard lights too.
+    pub left_blinker_lit: Option<bool>,
+    pub right_blinker_lit: Option<bool>,
+    pub high_beam: Option<bool>,
+    /// The engine brake is on.
+    pub engine_brake: Option<bool>,
+    /// The step the retarder is at; 0 is off.
+    pub retarder_level: Option<u32>,
     /// In-game minutes until the driver has to rest. With fatigue turned off
     /// in the game it may be absent, or a figure that has no effect.
     pub rest_stop_minutes: Option<i32>,
