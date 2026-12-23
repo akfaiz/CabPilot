@@ -7266,6 +7266,7 @@ dependencies = [
  "scs-archive",
  "scs-map",
  "scs-vfs",
+ "zip",
 ]
 
 [[package]]

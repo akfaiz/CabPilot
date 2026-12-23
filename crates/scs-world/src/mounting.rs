@@ -14,7 +14,7 @@ use scs_vfs::Vfs;
 /// Where the archives come from.
 #[derive(Debug, Default)]
 pub struct Sources {
-    /// `--user-dir DIR`: the ETS2 user folder containing the local `mod` folder.
+    /// `--user-dir DIR`: the game's user folder containing the local `mod` folder.
     pub user_dir: Option<String>,
     /// `--profile ID` with `--profile-file profile.sii`: the mods are the ones
     /// the profile's own file lists.

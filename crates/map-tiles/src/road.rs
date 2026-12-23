@@ -28,9 +28,10 @@ impl RoadClass {
     pub fn of_lanes<'a>(lanes: impl IntoIterator<Item = &'a str>) -> Option<Self> {
         let mut found = None;
         for lane in lanes {
-            let class = if lane.contains("motorway") {
+            // ETS2 names its highways motorway and expressway, ATS freeway and divided.
+            let class = if lane.contains("motorway") || lane.contains("freeway") {
                 Self::Motorway
-            } else if lane.contains("expressway") {
+            } else if lane.contains("expressway") || lane.contains("divided") {
                 Self::Main
             } else {
                 Self::Local
@@ -50,5 +51,28 @@ impl RoadClass {
             Self::Motorway => "motorway",
             Self::Junction => "junction",
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_highways_of_both_games_are_told_from_their_local_roads() {
+        let of = |lane| RoadClass::of_lanes([lane]).unwrap();
+        for lane in [
+            "traffic_lane.road.motorway",
+            "traffic_lane.road.freeway.on_ramp",
+        ] {
+            assert_eq!(of(lane), RoadClass::Motorway, "{lane}");
+        }
+        for lane in [
+            "traffic_lane.road.expressway",
+            "traffic_lane.road.divided.full_in",
+        ] {
+            assert_eq!(of(lane), RoadClass::Main, "{lane}");
+        }
+        assert_eq!(of("traffic_lane.road.local"), RoadClass::Local);
     }
 }

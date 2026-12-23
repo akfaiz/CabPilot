@@ -252,6 +252,11 @@ impl Library {
                     if vehicle == "truck" {
                         let table = lib.truck_limits.entry(country.key.clone()).or_default();
                         for (class, limit) in classes {
+                            let limit = if country.imperial_units {
+                                limit.from_mph()
+                            } else {
+                                limit
+                            };
                             table.entry(class).or_insert(limit);
                         }
                     }
@@ -329,10 +334,10 @@ impl Library {
             );
         }
         for path in city_files {
-            let Ok(bytes) = vfs.read(&path) else {
+            let Some(text) = read_with_includes(vfs, &path) else {
                 continue;
             };
-            for city in parse_city_defs(&String::from_utf8_lossy(&bytes)) {
+            for city in parse_city_defs(&text) {
                 lib.cities.entry(city.token).or_insert(city);
             }
         }
@@ -356,10 +361,10 @@ impl Library {
             );
         }
         for path in company_files {
-            let Ok(bytes) = vfs.read(&path) else {
+            let Some(text) = read_with_includes(vfs, &path) else {
                 continue;
             };
-            for company in parse_company_defs(&String::from_utf8_lossy(&bytes)) {
+            for company in parse_company_defs(&text) {
                 lib.companies.entry(company.token).or_insert(company.name);
             }
         }
@@ -1034,5 +1039,108 @@ mod traffic_tests {
         assert!(!is_rail_crossing("prefab/rail/rail_x_road.ppd"));
         assert!(!is_rail_crossing("prefab/trail1_x_road.ppd"));
         assert!(!is_rail_crossing("prefab/road/road_x_road.ppd"));
+    }
+}
+
+/// How deep one definition file may include another, and how much one file and
+/// all it includes may come to. Definition files are mods' input.
+const MAX_INCLUDE_DEPTH: usize = 4;
+const MAX_INCLUDES: usize = 4096;
+const MAX_INCLUDED_BYTES: usize = 8 * 1024 * 1024;
+
+/// The text of a definition file with each `@include "path"` line replaced by
+/// the file it names, which lies relative to the including file's folder (or at
+/// the root, with a leading `/`). Map mods keep their units in subfolders that
+/// only these lines reach. An include past the limits, or of a file that cannot
+/// be read, is left out; `None` if the file itself cannot be read.
+fn read_with_includes(vfs: &mut Vfs, path: &str) -> Option<String> {
+    fn expand(
+        vfs: &mut Vfs,
+        path: &str,
+        depth: usize,
+        includes: &mut usize,
+        out: &mut String,
+    ) -> Option<()> {
+        let bytes = vfs.read(path).ok()?;
+        let folder = path.rsplit_once('/').map_or("", |(folder, _)| folder);
+        for line in String::from_utf8_lossy(&bytes).lines() {
+            let Some(rest) = line.trim_start().strip_prefix("@include") else {
+                if out.len() + line.len() < MAX_INCLUDED_BYTES {
+                    out.push_str(line);
+                    out.push('\n');
+                }
+                continue;
+            };
+            let Some(name) = rest.split('"').nth(1) else {
+                continue;
+            };
+            if depth == MAX_INCLUDE_DEPTH || *includes == MAX_INCLUDES {
+                continue;
+            }
+            *includes += 1;
+            let target = match name.strip_prefix('/') {
+                Some(from_root) => from_root.to_owned(),
+                None => format!("{folder}/{name}"),
+            };
+            let _ = expand(vfs, &target, depth + 1, includes, out);
+        }
+        Some(())
+    }
+    let mut out = String::new();
+    expand(vfs, path, 0, &mut 0, &mut out)?;
+    Some(out)
+}
+
+#[cfg(test)]
+mod include_tests {
+    use super::*;
+
+    /// One in-memory file system of definition files.
+    fn vfs(files: &[(&str, &str)]) -> (Vfs, std::path::PathBuf) {
+        let root = std::env::temp_dir().join(format!(
+            "cabpilot-include-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let path = root.join("mod.zip");
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+        for (name, text) in files {
+            zip.start_file(*name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            std::io::Write::write_all(&mut zip, text.as_bytes()).unwrap();
+        }
+        zip.finish().unwrap();
+        let mut vfs = Vfs::new();
+        vfs.mount(
+            "mod",
+            scs_archive::open(&path, scs_archive::Limits::default()).unwrap(),
+        );
+        (vfs, root)
+    }
+
+    #[test]
+    fn included_files_take_the_place_of_their_line() {
+        let (mut vfs, root) = vfs(&[
+            (
+                "def/city.mod.sii",
+                "a\n@include \"city/bc/one.sui\"\n# @include \"city/bc/none.sui\"\n@include \"/def/two.sui\"\n@include \"gone.sui\"\nz\n",
+            ),
+            ("def/city/bc/one.sui", "one\n"),
+            ("def/two.sui", "two\n@include \"two.sui\"\n"),
+        ]);
+        let text = read_with_includes(&mut vfs, "def/city.mod.sii").unwrap();
+        let lines: Vec<_> = text.lines().collect();
+        assert_eq!(lines[..3], ["a", "one", "# @include \"city/bc/none.sui\""]);
+        assert_eq!(lines.last(), Some(&"z"));
+        // A file that includes itself stops at the depth limit.
+        assert_eq!(
+            lines.iter().filter(|line| **line == "two").count(),
+            MAX_INCLUDE_DEPTH
+        );
+        assert_eq!(read_with_includes(&mut vfs, "def/absent.sii"), None);
+        drop(vfs);
+        let _ = std::fs::remove_dir_all(root);
     }
 }

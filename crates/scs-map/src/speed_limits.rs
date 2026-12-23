@@ -13,6 +13,9 @@ use crate::sii::{key_value, strip_comment, unit_name};
 
 /// What a country allows on one speed class, in km/h. 0 means the file gives
 /// none (no limit, or not set).
+///
+/// A country with `imperial_units` writes these in miles per hour; the parser
+/// keeps the numbers of the file, and [`ClassLimit::from_mph`] converts them.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct ClassLimit {
     pub limit_kmh: f32,
@@ -20,6 +23,19 @@ pub struct ClassLimit {
     pub urban_kmh: f32,
     /// The most the vehicle may do there whatever the limit says.
     pub max_kmh: f32,
+}
+
+impl ClassLimit {
+    /// The limit of a file that writes miles per hour, in km/h.
+    #[must_use]
+    pub fn from_mph(self) -> Self {
+        const KMH_PER_MPH: f32 = 1.609_344;
+        Self {
+            limit_kmh: self.limit_kmh * KMH_PER_MPH,
+            urban_kmh: self.urban_kmh * KMH_PER_MPH,
+            max_kmh: self.max_kmh * KMH_PER_MPH,
+        }
+    }
 }
 
 /// The lane types of a definition file with the speed class of each: the full

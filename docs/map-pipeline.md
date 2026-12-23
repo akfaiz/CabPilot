@@ -10,7 +10,7 @@ Related documents: the file format is [protocol/map-package.md](protocol/map-pac
 |---|---|
 | Output | `<name>.pmtiles` (PMTiles v3, gzip MVT, extent 4096) + `<name>.pmtiles.manifest.json` + `<name>.pmtiles.cabroute` (route graph) |
 | Manifest `schemaVersion` / PMTiles metadata `schema_version` | 3 |
-| Layer schema revision (`LAYER_SCHEMA_REVISION`) | 26 |
+| Layer schema revision (`LAYER_SCHEMA_REVISION`) | 27 |
 | Projection | `cabpilot-mercator-v1`, synthetic, 1 game meter = 1 Mercator meter, centered on longitude 0, latitude 0 |
 | Zoom range | 6 to 14, whole map, no region split |
 | One package per | game profile (its mods and map module) |

@@ -5,6 +5,7 @@
 //! {
 //!     name: "Deutschland"
 //!     pos: (-2770, 0, -370)
+//!     imperial_units: true     (only where signs are in miles)
 //! }
 //! ```
 //!
@@ -27,6 +28,9 @@ pub struct CountryDef {
     pub name_key: Option<String>,
     /// Where the label goes, in world meters `[x east, z south]`.
     pub position: [f64; 2],
+    /// `imperial_units`: the country's speed limits are in miles per hour (the
+    /// US states, the United Kingdom).
+    pub imperial_units: bool,
 }
 
 impl CountryDef {
@@ -55,6 +59,7 @@ pub fn parse_country_defs(text: &str) -> Vec<CountryDef> {
     let mut position: Option<[f64; 2]> = None;
     let mut id: Option<u32> = None;
     let mut name_key: Option<String> = None;
+    let mut imperial_units = false;
     let mut key = String::new();
     for raw in text.lines() {
         let line = strip_comment(raw).trim();
@@ -67,6 +72,7 @@ pub fn parse_country_defs(text: &str) -> Vec<CountryDef> {
             position = None;
             id = None;
             name_key = None;
+            imperial_units = false;
             // `country_data : country.data.germany {`: the part after the last dot.
             key = line
                 .split(':')
@@ -87,6 +93,7 @@ pub fn parse_country_defs(text: &str) -> Vec<CountryDef> {
                         .filter(|k| !k.is_empty())
                         .map(str::to_owned);
                 }
+                "imperial_units" => imperial_units = value.trim() == "true",
                 "pos" => {
                     let parts: Vec<f64> = value
                         .trim()
@@ -113,6 +120,7 @@ pub fn parse_country_defs(text: &str) -> Vec<CountryDef> {
                 name,
                 name_key: name_key.take(),
                 position,
+                imperial_units,
             });
             open = false;
         }
@@ -134,13 +142,21 @@ mod tests {
                 key: "germany".into(),
                 name: "Deutschland".into(),
                 name_key: Some("germany".into()),
-                position: [-2770.0, -370.0]
+                position: [-2770.0, -370.0],
+                imperial_units: false
             }]
         );
         let l10n = [("germany".to_owned(), "Germany".to_owned())].into();
         let germany = &parse_country_defs(text)[0];
         assert_eq!(germany.display_name(&l10n), "Germany");
         assert_eq!(germany.display_name(&Default::default()), "Deutschland");
+        let states = parse_country_defs(
+            "country_data : country.data.california\n{\n name: \"California\"\n imperial_units: true\n pos: (1, 0, 2)\n}\ncountry_data : country.data.germany\n{\n name: \"Deutschland\"\n pos: (3, 0, 4)\n}\n",
+        );
+        assert_eq!(
+            states.iter().map(|c| c.imperial_units).collect::<Vec<_>>(),
+            [true, false]
+        );
         assert!(
             parse_country_defs("country_data : country.data.x\n{\n name: \"X\"\n}\n").is_empty()
         );

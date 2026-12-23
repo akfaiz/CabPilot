@@ -386,8 +386,9 @@ impl<'a> CountryMap<'a> {
 /// How fast a speed class is, to pick the fastest lane of a road.
 fn class_rank(class: &str) -> Option<u8> {
     match class {
-        "motorway" => Some(3),
-        "expressway" => Some(2),
+        // ETS2's names, and ATS's.
+        "motorway" | "freeway" => Some(3),
+        "expressway" | "divided_road" => Some(2),
         "local_road" => Some(1),
         "slow_road" => Some(0),
         _ => None, // rail, no vehicles: not a road a truck drives
@@ -1534,6 +1535,8 @@ mod speed_tests {
         assert_eq!(class_rank("motorway"), Some(3));
         assert!(class_rank("expressway") > class_rank("local_road"));
         assert!(class_rank("local_road") > class_rank("slow_road"));
+        assert_eq!(class_rank("freeway"), class_rank("motorway"));
+        assert_eq!(class_rank("divided_road"), class_rank("expressway"));
         for class in ["rail_train", "rail_tram", "rail_train_high_speed", ""] {
             assert_eq!(class_rank(class), None, "{class}");
         }

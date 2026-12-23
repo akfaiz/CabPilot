@@ -13,5 +13,8 @@ scs-archive.workspace = true
 scs-map.workspace = true
 scs-vfs.workspace = true
 
+[dev-dependencies]
+zip = { version = "9.10.0", default-features = false }
+
 [lints]
 workspace = true
