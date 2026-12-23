@@ -63,6 +63,7 @@ import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.connection.LiveState
 import com.akfaiz.cabpilot.connection.StopsAnswer
 import com.akfaiz.cabpilot.core.data.VectorPackage
+import com.akfaiz.cabpilot.core.domain.DashboardStyle
 import com.akfaiz.cabpilot.core.domain.DestinationSource
 import com.akfaiz.cabpilot.core.domain.GameEvent
 import com.akfaiz.cabpilot.core.domain.GameEventKind
@@ -84,6 +85,7 @@ import com.akfaiz.cabpilot.core.presentation.FuelExtras
 import com.akfaiz.cabpilot.core.presentation.JobFigures
 import com.akfaiz.cabpilot.core.presentation.Lamp
 import com.akfaiz.cabpilot.core.presentation.MapNotice
+import com.akfaiz.cabpilot.core.presentation.MapRecolor
 import com.akfaiz.cabpilot.core.presentation.PlacePreview
 import com.akfaiz.cabpilot.core.presentation.PreviewSubject
 import com.akfaiz.cabpilot.core.presentation.TripWarning
@@ -95,6 +97,7 @@ import com.akfaiz.cabpilot.ui.asString
 import com.akfaiz.cabpilot.ui.components.ActionButton
 import com.akfaiz.cabpilot.ui.components.ActionKind
 import com.akfaiz.cabpilot.ui.components.ArrivalCard
+import com.akfaiz.cabpilot.ui.components.Chrome
 import com.akfaiz.cabpilot.ui.components.CompassGlyph
 import com.akfaiz.cabpilot.ui.components.DashboardCruise
 import com.akfaiz.cabpilot.ui.components.DashboardEngine
@@ -116,6 +119,11 @@ import com.akfaiz.cabpilot.ui.components.RecenterGlyph
 import com.akfaiz.cabpilot.ui.components.RestGlyph
 import com.akfaiz.cabpilot.ui.components.RestPills
 import com.akfaiz.cabpilot.ui.components.RestTimes
+import com.akfaiz.cabpilot.ui.components.RetroEngine
+import com.akfaiz.cabpilot.ui.components.RetroFuel
+import com.akfaiz.cabpilot.ui.components.RetroRests
+import com.akfaiz.cabpilot.ui.components.RetroSigns
+import com.akfaiz.cabpilot.ui.components.RetroSpeed
 import com.akfaiz.cabpilot.ui.components.SearchGlyph
 import com.akfaiz.cabpilot.ui.components.SettingsGlyph
 import com.akfaiz.cabpilot.ui.components.SmallOverlayButtonBleed
@@ -151,6 +159,7 @@ fun MapScreen(
     layout: MapLayout,
     hiddenWidgets: Set<TelemetryWidget>,
     screenMode: ScreenMode,
+    dashboardStyle: DashboardStyle,
     onMaps: () -> Unit,
     onSettings: () -> Unit,
     onSetDestination: (x: Double, z: Double, label: String?) -> Unit,
@@ -244,6 +253,7 @@ fun MapScreen(
         sleepMinutes = vehicle?.restStopMinutes,
         breakMinutes = vehicle?.mandatoryBreakMinutes,
         cruiseKmh = vehicle?.cruiseControlMps?.let { Display.speedKmh(it) }?.takeIf { it > 0 },
+        odometerKm = vehicle?.odometerKm?.takeIf { it.isFinite() && it >= 0f }?.toInt(),
         lamps = Lamp.lit(vehicle),
         damage = DamageFigures.of(live.snapshot?.damage),
         job = JobFigures.of(live.snapshot?.job, live.snapshot?.gameTimeMinutes),
@@ -408,7 +418,9 @@ fun MapScreen(
     val slot = mapSlot.takeIf { dashboard }
     BackHandler(enabled = screenMode == ScreenMode.DASHBOARD && fullMap && !navigating && preview == null && detail == null) { fullMap = false }
 
-    DashboardTheme(screenMode == ScreenMode.DASHBOARD) {
+    val style = dashboardStyle.takeIf { screenMode == ScreenMode.DASHBOARD }
+    val retro = style == DashboardStyle.RETRO
+    DashboardTheme(style, mapOnTop = !dashboard) {
         Box(Modifier.fillMaxSize().background(Cab.colors.page)) {
             VectorMapView(
                 pkg = pkg,
@@ -422,6 +434,7 @@ fun MapScreen(
                     with(density) { Modifier.offset { IntOffset(slot.left.roundToInt(), slot.top.roundToInt()) }.size(slot.width.toDp(), slot.height.toDp()) }
                 },
                 route = route,
+                recolor = MapRecolor.RETRO.takeIf { retro },
                 onBearingChange = { bearing = it },
                 showSecretRoads = showSecretRoads,
                 showTrafficLights = showTrafficLights,
@@ -653,6 +666,8 @@ fun MapScreen(
                             cardsTopPx = it.positionInRoot().y.roundToInt()
                             cardsRightPx = (it.positionInRoot().x + it.size.width).roundToInt()
                         }
+                        // The retro dashboard's small dials: four in a row on an upright screen, two under a gauge on a wide one.
+                        val dial = if (wide) minOf(maxHeight * 0.24f, maxWidth * 0.17f - 8.dp, 140.dp) else minOf((maxWidth - 24.dp) / 4, maxHeight * 0.12f)
                         DashboardLayout(
                             onMapPlaced = { mapSlot = it },
                             status = {
@@ -672,13 +687,19 @@ fun MapScreen(
                                     compass()
                                 }
                             },
-                            speed = { DashboardSpeed(readings, it, fresh) },
-                            engine = { DashboardEngine(readings, it, fresh) },
+                            mapRim = Chrome.takeIf { retro },
+                            speed = { if (retro) RetroSpeed(readings, it, fresh) else DashboardSpeed(readings, it, fresh) },
+                            engine = { if (retro) RetroEngine(readings, it, fresh) else DashboardEngine(readings, it, fresh) },
                             truck = {
                                 HudScale {
                                     CompositionLocalProvider(LocalSmallOverlay provides compact) {
-                                        DashboardFuel(readings, fresh, openFuel)
-                                        DashboardCruise(readings, fresh)
+                                        if (retro) {
+                                            RetroFuel(readings, dial, fresh, openFuel)
+                                            RetroSigns(readings, dial, fresh)
+                                        } else {
+                                            DashboardFuel(readings, fresh, openFuel)
+                                            DashboardCruise(readings, fresh)
+                                        }
                                         TruckPills(readings, fresh, openTruck, brief = true)
                                     }
                                 }
@@ -686,7 +707,11 @@ fun MapScreen(
                             times = {
                                 // The details of what was pressed open above these.
                                 FlowRow(cardsPlaced, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    HudScale { CompositionLocalProvider(LocalSmallOverlay provides compact) { RestPills(readings, fresh, openRest, brief = compact) } }
+                                    if (retro) {
+                                        RetroRests(readings, dial, fresh, openRest)
+                                    } else {
+                                        HudScale { CompositionLocalProvider(LocalSmallOverlay provides compact) { RestPills(readings, fresh, openRest, brief = compact) } }
+                                    }
                                 }
                             },
                             arrival = {

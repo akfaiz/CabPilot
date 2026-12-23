@@ -120,7 +120,7 @@ Cards, square buttons and round readings float over the map in neutral black on 
 - Fuel is in litres, with no bar or ring while the size of the tank is not known. It is red while the game's low fuel warning is lit.
 - Each `TelemetryWidget` can be hidden in Settings; the others take its room. Hiding fuel also hides the low fuel card, but the offers of a stop and the trip warnings under the turn card stay.
 
-**Dashboard.** The screen mode (`ScreenMode`, chosen in Settings) can make the driving screen a dashboard instead: two large segmented gauges, the speed with the road's limit and the engine with the gear, with a small map between them (`Dashboard.kt`, `DashboardGauges.kt`). On an upright screen the map is over the two. It is dark whatever the theme, the map's style included, and the layout above does not apply to it. The fuel, the cruise speed, the truck's cards and the times left stand under the gauges; the turn card and the arrival are over and under the map. The map takes the whole screen while a place is searched for or looked at, and on the **Show the full map** button until **Show the dashboard** or Back. The map's view cannot be clipped to a shape, so its round corners are painted over it.
+**Dashboard.** The screen mode (`ScreenMode`, chosen in Settings) can make the driving screen a dashboard instead: two large gauges, the speed and the engine with the gear, with a small map between them (`Dashboard.kt`). On an upright screen the map is over the two. It has colors of its own whatever the theme, and the layout above does not apply to it. Its style (`DashboardStyle`, chosen in Settings) is one of two. **Digital** (`DashboardGauges.kt`) is dark, the map's style included, with segmented rings, large figures and the limit's sign under the speed. **Retro** (`RetroGauges.kt`) has chrome dials with needles, an odometer and a lamp that is lit over the limit; the fuel and the times left are small dials, the limit is marked on the speed's scale and its sign stands by the fuel; the map is the light style recolored as paper (`MapRecolor` in `:core`) inside a chrome rim. The fuel, the cruise speed, the truck's cards and the times left stand under the gauges; the turn card and the arrival are over and under the map. The map takes the whole screen while a place is searched for or looked at, and on the **Show the full map** button until **Show the dashboard** or Back. The map's view cannot be clipped to a shape, so its round corners are painted over it.
 
 **Cards.** Each is there only while there is something to say:
 
@@ -185,6 +185,7 @@ Stored in a private SharedPreferences file `settings`. While no PC is paired, th
 |---|---|---|
 | Theme | System | System, Light, Dark; both from the brand palette (section 8) |
 | Screen mode | Map | Map, Dashboard (section 5) |
+| Dashboard style | Digital | Digital, Retro (section 5) |
 | Layout | Digital | Digital, Minimalist, Classic: how the map shows speed, engine and fuel, and how large what floats over it is (section 5) |
 | Shown on the map | All on | a switch for each reading (section 5); kept as the hidden ones, `hidden_widgets`, so a new one shows |
 | Keep screen on | On | applies while paired |
@@ -205,7 +206,7 @@ The app draws its own components on Compose's `foundation`; it does not use a Ma
 | `ui/theme/PressShade.kt` | How everything pressed answers: its whole face shades, there is no ripple. It is the default indication, so `clickable` is enough |
 | `ui/components/Kit.kt` | `Text`, `Panel` (a card), `ActionButton` (primary, quiet, danger), `GlyphButton`, `Field`, `SwitchRow`, `Segments`, `ChoiceRow`, `DropdownRow`, `Question` (a dialog), `ProgressBar`, `BusyBar`, `BusyRing` |
 | `ui/components/Page.kt` | The frame of every screen that is not the map: `Page`, `ScreenHeader`, `SectionTitle`, `InfoCard`, `RowsCard`, `PageButton`, `Problem` |
-| `ui/components/MapOverlay.kt`, `Gauges.kt`, `Digital.kt`, `Chips.kt`, `Telemetry.kt`, `DashboardGauges.kt` | What floats over the map: buttons, glyphs, pill and banners; the readings as dials, as figures and as chips; the turn, rest and arrival cards |
+| `ui/components/MapOverlay.kt`, `Gauges.kt`, `Digital.kt`, `Chips.kt`, `Telemetry.kt`, `DashboardGauges.kt`, `RetroGauges.kt` | What floats over the map: buttons, glyphs, pill and banners; the readings as dials, as figures and as chips; the turn, rest and arrival cards |
 
 Teal is for the main action, what is on and the needles. Red is for danger and for what is over a limit, always with words or a sign beside it. A button is at least 48 dp, and 56 dp on the map (48 dp in the minimalist layout, whose faces are smaller than what they answer to).
 

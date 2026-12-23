@@ -10,6 +10,7 @@ import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.ui.UiText
 import com.akfaiz.cabpilot.core.domain.LiveMarker
 import com.akfaiz.cabpilot.core.presentation.Display
+import com.akfaiz.cabpilot.core.presentation.MapRecolor
 import com.akfaiz.cabpilot.core.presentation.RouteOnMap
 import com.akfaiz.cabpilot.ui.theme.Cab
 import com.akfaiz.cabpilot.ui.theme.LocalDarkTheme
@@ -176,6 +177,8 @@ fun VectorMapView(
     showSecretRoads: Boolean = true,
     /** Whether traffic lights are marked; it takes effect as [showSecretRoads] does. */
     showTrafficLights: Boolean = true,
+    /** Other colors for the style's template, as the retro dashboard has; null for the template's own. */
+    recolor: MapRecolor? = null,
     /** How much of the bottom of the view is covered under the truck; it is kept above that. */
     bottomInsetPx: Int = 0,
     /** How much of the top of the view is covered by cards over its middle; the truck is kept below them. */
@@ -307,11 +310,11 @@ fun VectorMapView(
     }
 
     // The style, again whenever the light or dark theme changes. The truck layer lives in the style, so it is added each time.
-    LaunchedEffect(map, pkg, dark) {
+    LaunchedEffect(map, pkg, dark, recolor) {
         val ready = map ?: return@LaunchedEffect
         try {
             val template = context.assets.open("styles/${if (dark) "dark" else "light"}.json").bufferedReader().use { it.readText() }
-            val json = VectorStyle.build(template, pkg.file.absolutePath)
+            val json = VectorStyle.build(template, pkg.file.absolutePath).let { recolor?.apply(it) ?: it }
             val logos = withContext(Dispatchers.IO) { CompanyLogos.load(pkg.file) }
             truckSource = null
             routeSource = null

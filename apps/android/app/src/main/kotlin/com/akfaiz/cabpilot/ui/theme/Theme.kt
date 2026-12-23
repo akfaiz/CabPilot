@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import com.akfaiz.cabpilot.core.domain.DashboardStyle
 import com.akfaiz.cabpilot.core.domain.ThemeMode
 
 /** The brand kit's colors (cabpilot-brand-assets/brand/palette.json). */
@@ -125,7 +126,7 @@ object StatusColors {
  */
 @Composable
 fun MapOverlayTheme(content: @Composable () -> Unit) {
-    val colors = if (LocalDarkTheme.current) {
+    val colors = LocalDashboardColors.current ?: if (LocalDarkTheme.current) {
         DarkColors
     } else {
         LightColors.copy(
@@ -139,21 +140,53 @@ fun MapOverlayTheme(content: @Composable () -> Unit) {
     WithColors(colors, content)
 }
 
+/** The retro dashboard's: cream plates with dark ink on a sage green panel, and a red for what is picked out. */
+private val RetroColors = CabColors(
+    page = Color(0xFF56705F),
+    card = Color(0xFFF3EAD0),
+    edge = Color(0xFF2B382F),
+    soft = Color(0xFFE6DBBB),
+    ink = Color(0xFF22201C),
+    inkQuiet = Color(0xFF575044),
+    line = Color(0xFFCDBF99),
+    accent = Color(0xFFB5381A),
+    onAccent = Color(0xFFFFF6E0),
+    accentSoft = Color(0xFFEAD7B0),
+    onAccentSoft = Color(0xFF7A2410),
+    danger = Color(0xFFA3231A),
+    dangerSoft = Color(0xFFF2D3C4),
+)
+
+/** The dashboard's colors while it is shown; what floats on the map then takes them too. */
+private val LocalDashboardColors = staticCompositionLocalOf<CabColors?> { null }
+
 /**
- * The colors of the dashboard, which is dark whatever the theme: it is read like the lit instruments of a truck. While
- * not [enabled] the theme around stays. Both are drawn by the same calls, so turning it on or off keeps what is inside.
+ * The colors of the dashboard of the given [style], which are its own whatever the theme: it is a truck's instrument
+ * panel, not a page. [mapOnTop] says the map is what lies under the system's bars. With no style the theme around stays. Both are drawn by the same calls, so turning it on or off
+ * keeps what is inside.
  */
 @Composable
-fun DashboardTheme(enabled: Boolean, content: @Composable () -> Unit) {
-    val dark = LocalDarkTheme.current
-    val colors = if (enabled) DarkColors else Cab.colors
-    val view = LocalView.current
-    if (enabled && !dark && !view.isInEditMode) {
-        // Said again with each composition: the app's theme says otherwise whenever it is composed.
-        SideEffect { view.darkBars(false) }
-        DisposableEffect(view) { onDispose { view.darkBars(true) } }
+fun DashboardTheme(style: DashboardStyle?, mapOnTop: Boolean, content: @Composable () -> Unit) {
+    val appDark = LocalDarkTheme.current
+    val colors = when (style) {
+        null -> Cab.colors
+        DashboardStyle.DIGITAL -> DarkColors
+        DashboardStyle.RETRO -> RetroColors
     }
-    CompositionLocalProvider(LocalDarkTheme provides (enabled || dark)) { WithColors(colors, content) }
+    // Whether what says a state, and the map's own style, are those of a dark or a light surface.
+    val dark = when (style) {
+        null -> appDark
+        DashboardStyle.DIGITAL -> true
+        DashboardStyle.RETRO -> false
+    }
+    val view = LocalView.current
+    if (style != null && !view.isInEditMode) {
+        // Both panels are dark enough for light icons; the retro style's paper map is not. Said again with each composition: the app's theme says otherwise
+        // whenever it is composed.
+        SideEffect { view.darkBars(mapOnTop && !dark) }
+        DisposableEffect(view) { onDispose { view.darkBars(!appDark) } }
+    }
+    CompositionLocalProvider(LocalDarkTheme provides dark, LocalDashboardColors provides colors.takeIf { style != null }) { WithColors(colors, content) }
 }
 
 @Composable

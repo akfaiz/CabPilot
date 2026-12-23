@@ -289,6 +289,11 @@
     <string name="screen_mode_dashboard">Dashboard</string>
     <string name="map_action_full_map">Show the full map</string>
     <string name="map_action_dashboard">Show the dashboard</string>
+    <string name="rpm_scale_hundreds">rpm × 100</string>
+    <string name="settings_dashboard_style">Dashboard style</string>
+    <string name="settings_dashboard_style_note">Digital shows lit segments and large figures. Retro shows chrome dials with needles, on a map in the colors of paper.</string>
+    <string name="dashboard_style_digital">Digital</string>
+    <string name="dashboard_style_retro">Retro</string>
     <string name="settings_layout">Layout</string>
     <string name="settings_layout_note">Digital shows speed, engine and fuel as large figures, Classic as dials with needles. Minimalist keeps everything small, to leave more of the map.</string>
     <string name="layout_digital">Digital</string>

@@ -81,6 +81,8 @@ data class Readings(
     val breakMinutes: Int?,
     /** The speed the cruise control holds; null while it is off. */
     val cruiseKmh: Int? = null,
+    /** The truck's odometer, as the game counts it. */
+    val odometerKm: Int? = null,
     /** The dashboard's lamps that are lit. */
     val lamps: List<Lamp> = emptyList(),
     /** Null while nothing is damaged. */

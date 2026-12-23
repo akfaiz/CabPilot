@@ -44,6 +44,18 @@ enum class ScreenMode(val key: String) {
     }
 }
 
+/** How the dashboard looks. [key] is what is kept on disk. */
+enum class DashboardStyle(val key: String) {
+    DIGITAL("digital"),
+    RETRO("retro"),
+    ;
+
+    companion object {
+        /** An unknown or missing key means the default, so a damaged preference never breaks the app. */
+        fun fromKey(key: String?): DashboardStyle = entries.firstOrNull { it.key == key } ?: DIGITAL
+    }
+}
+
 /**
  * How the readings look on the map: as large figures, as small ones among smaller cards and buttons, or as dials with
  * needles. [key] is what is kept on disk.
@@ -108,4 +120,5 @@ data class AppSettings(
     /** Kept as what is hidden, so a widget that is new to the app shows until it is hidden too. */
     val hiddenWidgets: Set<TelemetryWidget> = emptySet(),
     val screenMode: ScreenMode = ScreenMode.MAP,
+    val dashboardStyle: DashboardStyle = DashboardStyle.DIGITAL,
 )

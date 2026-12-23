@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.core.domain.AppLanguage
 import com.akfaiz.cabpilot.core.domain.AppSettings
+import com.akfaiz.cabpilot.core.domain.DashboardStyle
 import com.akfaiz.cabpilot.core.domain.MapLayout
 import com.akfaiz.cabpilot.core.domain.ScreenMode
 import com.akfaiz.cabpilot.core.domain.PairedInfo
@@ -48,6 +49,7 @@ fun SettingsScreen(
     onTheme: (ThemeMode) -> Unit,
     onLayout: (MapLayout) -> Unit,
     onScreenMode: (ScreenMode) -> Unit,
+    onDashboardStyle: (DashboardStyle) -> Unit,
     onWidgetShown: (TelemetryWidget, Boolean) -> Unit,
     onKeepScreenOn: (Boolean) -> Unit,
     onHeadingUp: (Boolean) -> Unit,
@@ -80,6 +82,11 @@ fun SettingsScreen(
                         Text(stringResource(R.string.settings_screen_mode), style = CabType.heading)
                         Note(if (dashboard) R.string.settings_screen_mode_dashboard_note else R.string.settings_screen_mode_map_note)
                         Segments(ScreenMode.entries, settings.screenMode, onScreenMode, Modifier.padding(top = 6.dp)) { stringResource(screenModeName(it)) }
+                    }
+                    if (settings.screenMode == ScreenMode.DASHBOARD) InfoCard {
+                        Text(stringResource(R.string.settings_dashboard_style), style = CabType.heading)
+                        Note(R.string.settings_dashboard_style_note)
+                        Segments(DashboardStyle.entries, settings.dashboardStyle, onDashboardStyle, Modifier.padding(top = 6.dp)) { stringResource(dashboardStyleName(it)) }
                     }
                     // The layout is how the readings stand on the map: the dashboard has a look of its own.
                     if (settings.screenMode == ScreenMode.MAP) InfoCard {
@@ -150,6 +157,11 @@ private fun languageName(language: AppLanguage): Int = when (language) {
 private fun screenModeName(mode: ScreenMode): Int = when (mode) {
     ScreenMode.MAP -> R.string.screen_mode_map
     ScreenMode.DASHBOARD -> R.string.screen_mode_dashboard
+}
+
+private fun dashboardStyleName(style: DashboardStyle): Int = when (style) {
+    DashboardStyle.DIGITAL -> R.string.dashboard_style_digital
+    DashboardStyle.RETRO -> R.string.dashboard_style_retro
 }
 
 private fun layoutName(layout: MapLayout): Int = when (layout) {

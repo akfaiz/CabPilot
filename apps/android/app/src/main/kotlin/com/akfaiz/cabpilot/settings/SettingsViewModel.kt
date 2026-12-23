@@ -3,6 +3,7 @@ package com.akfaiz.cabpilot.settings
 import androidx.lifecycle.ViewModel
 import com.akfaiz.cabpilot.core.domain.AppLanguage
 import com.akfaiz.cabpilot.core.domain.AppSettings
+import com.akfaiz.cabpilot.core.domain.DashboardStyle
 import com.akfaiz.cabpilot.core.domain.MapLayout
 import com.akfaiz.cabpilot.core.domain.ScreenMode
 import com.akfaiz.cabpilot.core.domain.TelemetryWidget
@@ -20,6 +21,7 @@ class SettingsViewModel(private val repository: SettingsRepository) : ViewModel(
     fun setShowTrafficLights(on: Boolean) = repository.update { it.copy(showTrafficLights = on) }
     fun setLayout(layout: MapLayout) = repository.update { it.copy(layout = layout) }
     fun setScreenMode(mode: ScreenMode) = repository.update { it.copy(screenMode = mode) }
+    fun setDashboardStyle(style: DashboardStyle) = repository.update { it.copy(dashboardStyle = style) }
     fun setWidgetShown(widget: TelemetryWidget, shown: Boolean) =
         repository.update { it.copy(hiddenWidgets = if (shown) it.hiddenWidgets - widget else it.hiddenWidgets + widget) }
 }

@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.core.content.edit
 import com.akfaiz.cabpilot.core.domain.AppLanguage
 import com.akfaiz.cabpilot.core.domain.AppSettings
+import com.akfaiz.cabpilot.core.domain.DashboardStyle
 import com.akfaiz.cabpilot.core.domain.MapLayout
 import com.akfaiz.cabpilot.core.domain.ScreenMode
 import com.akfaiz.cabpilot.core.domain.TelemetryWidget
@@ -30,6 +31,7 @@ class SettingsRepository(context: Context) {
             layout = MapLayout.fromKey(prefs.getString(LAYOUT, null)),
             hiddenWidgets = TelemetryWidget.fromKeys(prefs.getString(HIDDEN_WIDGETS, null)),
             screenMode = ScreenMode.fromKey(prefs.getString(SCREEN_MODE, null)),
+            dashboardStyle = DashboardStyle.fromKey(prefs.getString(DASHBOARD_STYLE, null)),
         )
     }
 
@@ -46,6 +48,7 @@ class SettingsRepository(context: Context) {
             putString(LAYOUT, next.layout.key)
             putString(HIDDEN_WIDGETS, TelemetryWidget.toKeys(next.hiddenWidgets))
             putString(SCREEN_MODE, next.screenMode.key)
+            putString(DASHBOARD_STYLE, next.dashboardStyle.key)
         }
     }
 
@@ -60,6 +63,7 @@ class SettingsRepository(context: Context) {
         private const val LAYOUT = "layout"
         private const val HIDDEN_WIDGETS = "hidden_widgets"
         private const val SCREEN_MODE = "screen_mode"
+        private const val DASHBOARD_STYLE = "dashboard_style"
 
         /** The chosen language, read straight from the file: the window needs it before any view model exists. */
         fun storedLanguage(context: Context): AppLanguage =
