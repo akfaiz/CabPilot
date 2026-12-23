@@ -1,5 +1,10 @@
 package com.akfaiz.cabpilot.ui.map
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -7,10 +12,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,6 +73,9 @@ private val MapLeast = 250.dp
  * it lies over it, the next [turn] along its top and the [arrival] along its bottom. [onMapCovered] is told how many
  * pixels of the top and of the bottom those take. The two gauges are always as large as each other, whatever the cards
  * under each of them take.
+ *
+ * While [searching], [search] stands where the engine is, with the speed and the map still in sight; on an upright screen
+ * it lies over the map, and the gauges stay. It ends over the keyboard.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -80,6 +93,8 @@ fun DashboardLayout(
     truck: @Composable () -> Unit,
     times: @Composable () -> Unit,
     arrival: @Composable () -> Unit,
+    searching: Boolean,
+    search: @Composable (narrow: Boolean) -> Unit,
     modifier: Modifier = Modifier,
     /** A rim around the map; null for none. */
     mapRim: Brush? = null,
@@ -135,6 +150,8 @@ fun DashboardLayout(
     }
     BoxWithConstraints(modifier.fillMaxSize()) {
         val wide = maxWidth > maxHeight
+        val keyboard = WindowInsets.ime.exclude(WindowInsets.systemBars)
+        val policy = remember(wide, searching, keyboard) { if (wide) wideDashboard(searching, keyboard) else uprightDashboard(searching, keyboard) }
         Layout(
             // One box for each part, in the order of [Part]: a part that shows nothing takes no room, nor a gap.
             content = {
@@ -143,6 +160,14 @@ fun DashboardLayout(
                 map(Modifier.fillMaxSize())
                 Box { gauge(speed) }
                 Box { gauge(engine) }
+                // The keyboard is seen to by the layout.
+                Box(Modifier.consumeWindowInsets(WindowInsets.ime)) {
+                    AnimatedVisibility(
+                        visible = searching,
+                        enter = slideInHorizontally(tween(240)) { it / 3 } + fadeIn(tween(200)),
+                        exit = fadeOut(tween(120)),
+                    ) { search(wide) }
+                }
                 if (wide) {
                     cards(Modifier, Alignment.Start, truck)
                     cards(Modifier, Alignment.End, times)
@@ -153,7 +178,7 @@ fun DashboardLayout(
                     }
                 }
             },
-            measurePolicy = if (wide) WideDashboard else UprightDashboard,
+            measurePolicy = policy,
         )
     }
 }
@@ -161,7 +186,8 @@ fun DashboardLayout(
 /** How many pixels of the map's top and bottom lie under the cards over it. */
 data class MapCover(val top: Int = 0, val bottom: Int = 0)
 
-private enum class Part { STATUS, BUTTONS, MAP, SPEED, ENGINE, TRUCK, TIMES }
+/** An upright screen has no [TIMES]: its cards are all in [TRUCK]. */
+private enum class Part { STATUS, BUTTONS, MAP, SPEED, ENGINE, SEARCH, TRUCK, TIMES }
 
 private fun List<Measurable>.part(part: Part) = this[part.ordinal]
 
@@ -169,7 +195,7 @@ private fun List<Measurable>.part(part: Part) = this[part.ordinal]
 private fun Placeable.withGap(gap: Int) = if (height == 0) 0 else height + gap
 
 /** A side for each gauge, with what stands over and under it, and the map between them. */
-private val WideDashboard = MeasurePolicy { parts, constraints ->
+private fun wideDashboard(searching: Boolean, keyboard: WindowInsets) = MeasurePolicy { parts, constraints ->
     val gap = Gap.roundToPx()
     val width = constraints.maxWidth
     val height = constraints.maxHeight
@@ -187,19 +213,24 @@ private val WideDashboard = MeasurePolicy { parts, constraints ->
     val speed = parts.part(Part.SPEED).measure(inGauge)
     val engine = parts.part(Part.ENGINE).measure(inGauge)
     val map = parts.part(Part.MAP).measure(Constraints.fixed(middle, height))
+    val search = parts.part(Part.SEARCH).measure(Constraints(maxWidth = side, maxHeight = (height - keyboard.getBottom(this)).coerceAtLeast(0)))
     layout(width, height) {
         status.place(0, 0)
         speed.place(0, head)
         truck.place(0, height - truck.height)
         map.place(side + gap, 0)
-        buttons.place(width - buttons.width, 0)
-        engine.place(width - side, head)
-        times.place(width - times.width, height - times.height)
+        // Measured all the same while the search stands there, so the speed's gauge keeps its size.
+        if (!searching) {
+            buttons.place(width - buttons.width, 0)
+            engine.place(width - side, head)
+            times.place(width - times.width, height - times.height)
+        }
+        search.place(width - side, 0)
     }
 }
 
 /** One under the other: the map, the gauges side by side and all the cards. */
-private val UprightDashboard = MeasurePolicy { parts, constraints ->
+private fun uprightDashboard(searching: Boolean, keyboard: WindowInsets) = MeasurePolicy { parts, constraints ->
     val gap = Gap.roundToPx()
     val width = constraints.maxWidth
     val height = constraints.maxHeight
@@ -216,13 +247,17 @@ private val UprightDashboard = MeasurePolicy { parts, constraints ->
     val speed = parts.part(Part.SPEED).measure(Constraints.fixed(half, gauges))
     val engine = parts.part(Part.ENGINE).measure(Constraints.fixed(half, gauges))
     val map = parts.part(Part.MAP).measure(Constraints.fixed(width, (room - gap - gauges).coerceAtLeast(0)))
+    val search = parts.part(Part.SEARCH).measure(Constraints(maxWidth = width, maxHeight = minOf(head + map.height, height - keyboard.getBottom(this)).coerceAtLeast(0)))
     layout(width, height) {
-        status.place(0, 0)
-        buttons.place(width - buttons.width, 0)
+        if (!searching) {
+            status.place(0, 0)
+            buttons.place(width - buttons.width, 0)
+        }
         map.place(0, head)
         val gaugesTop = head + map.height + gap
         speed.place(0, gaugesTop)
         engine.place(width - half, gaugesTop)
         cards.place(0, height - cards.height)
+        search.place(0, 0)
     }
 }

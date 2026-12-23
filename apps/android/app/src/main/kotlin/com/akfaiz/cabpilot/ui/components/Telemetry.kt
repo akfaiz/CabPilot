@@ -147,19 +147,20 @@ fun TurnStrip(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, 
     val small = LocalSmallOverlay.current
     val visibility by animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "turnStripFresh")
     BoxWithConstraints(modifier) {
-        val stacked = maxWidth < 220.dp * LocalDensity.current.fontScale
+        // The number of a roundabout's exit ends the longest of the words: it must not be cut.
+        val stacked = maxWidth < (if (small) 220.dp else 260.dp) * LocalDensity.current.fontScale
         Panel(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, shape = CabShapes.button, elevation = OverlayElevation) {
             Row(
-                Modifier.padding(horizontal = if (small) 10.dp else 14.dp, vertical = if (small) 5.dp else 8.dp).alpha(visibility),
+                Modifier.padding(horizontal = if (small) 10.dp else 12.dp, vertical = if (small) 5.dp else 8.dp).alpha(visibility),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(if (small) 8.dp else 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (small) 8.dp else 10.dp),
             ) {
                 ManeuverGlyph(turn.turn, turn.exit, Cab.colors.ink, if (small) 28.dp else 36.dp)
                 val words: @Composable (String, Modifier) -> Unit = { text, wordsModifier ->
                     Text(
                         text,
                         wordsModifier,
-                        style = CabType.title.copy(fontWeight = FontWeight.Normal, fontSize = if (small) 14.sp else 16.sp, lineHeight = if (small) 17.sp else 20.sp),
+                        style = CabType.title.copy(fontWeight = FontWeight.Normal, fontSize = if (small) 14.sp else 15.sp, lineHeight = if (small) 17.sp else 19.sp),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )

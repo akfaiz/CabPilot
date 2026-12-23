@@ -157,6 +157,8 @@ fun ActionButton(
     kind: ActionKind = ActionKind.PRIMARY,
     enabled: Boolean = true,
     elevated: Boolean = false,
+    /** Less room around the words, where two buttons share a narrow card. */
+    snug: Boolean = false,
     glyph: (@Composable (Color) -> Unit)? = null,
 ) {
     val colors = Cab.colors
@@ -176,7 +178,7 @@ fun ActionButton(
             .face(CabShapes.button, container, elevation = if (elevated) OverlayElevation else 0.dp)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .heightIn(min = 52.dp)
-            .padding(horizontal = 18.dp, vertical = 10.dp),
+            .padding(horizontal = if (snug) 8.dp else 18.dp, vertical = if (snug) 4.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
     ) {

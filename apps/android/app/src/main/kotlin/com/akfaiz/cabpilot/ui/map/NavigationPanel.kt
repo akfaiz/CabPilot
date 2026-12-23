@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -68,7 +69,8 @@ val NavigationPanelWidth: Dp = 380.dp
  * is shown on the map, with a popup that leads there ([onPick], [onFindStop]). [canAsk] is false while the PC cannot
  * answer; the panel then says so. [busy] is while the PC looks for the nearest stops. The search stays at the top, and
  * what it found takes the place of the nearest stops until it is cleared ([onClear]). It comes back with its words when
- * the panel is opened again.
+ * the panel is opened again. A [narrow] panel, beside the dashboard's map, has one button in its search, to look or to
+ * clear what was found, and the names of the stops under their pictures.
  */
 @Composable
 fun NavigationPanel(
@@ -81,6 +83,7 @@ fun NavigationPanel(
     onClear: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    narrow: Boolean = false,
 ) {
     val query = rememberTextFieldState(search.query)
     val title = stringResource(R.string.nav_panel_title)
@@ -109,8 +112,10 @@ fun NavigationPanel(
                     onKeyboardAction = { submit() },
                     trailing = {
                         Row(Modifier.padding(end = 6.dp)) {
-                            if (!empty) GlyphButton(stringResource(R.string.nav_search_clear), { query.clearText() }, color = Cab.colors.inkQuiet) { CloseGlyph(it) }
-                            GlyphButton(stringResource(R.string.nav_search_action), submit, enabled = canAsk, color = Cab.colors.accent) { SearchGlyph(it, 24.dp) }
+                            // What the words found is there: the next thing to do with them is to put them away.
+                            val found = search.places != null && query.text.contentEquals(search.query)
+                            if (!empty && (!narrow || found)) GlyphButton(stringResource(R.string.nav_search_clear), { query.clearText() }, color = Cab.colors.inkQuiet) { CloseGlyph(it) }
+                            if (!narrow || empty || !found) GlyphButton(stringResource(R.string.nav_search_action), submit, enabled = canAsk, color = Cab.colors.accent) { SearchGlyph(it, 24.dp) }
                         }
                     },
                 )
@@ -140,7 +145,7 @@ fun NavigationPanel(
                             for (pair in StopKind.entries.chunked(2)) {
                                 Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     for (kind in pair) {
-                                        NearestChip(kind, enabled = canAsk && !busy, modifier = Modifier.weight(1f).fillMaxHeight()) { onFindStop(kind) }
+                                        NearestChip(kind, enabled = canAsk && !busy, stacked = narrow, modifier = Modifier.weight(1f).fillMaxHeight()) { onFindStop(kind) }
                                     }
                                 }
                             }
@@ -160,17 +165,22 @@ fun NavigationPanel(
 
 /** One kind of nearest stop: its picture and its name, as the popup over one calls it. */
 @Composable
-private fun NearestChip(kind: StopKind, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun NearestChip(kind: StopKind, enabled: Boolean, stacked: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val ink = Cab.colors.onAccentSoft
-    Row(
-        modifier.alpha(if (enabled) 1f else 0.42f).clip(CabShapes.button).background(Cab.colors.accentSoft)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick).heightIn(min = 60.dp).padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        StopGlyph(kind, ink, 24.dp)
-        // Larger than the cards' words, they would be cut.
-        HudScale { Text(stringResource(stopName(kind)), maxLines = 2, overflow = TextOverflow.Ellipsis, style = CabType.label, color = ink) }
+    val face = modifier.alpha(if (enabled) 1f else 0.42f).clip(CabShapes.button).background(Cab.colors.accentSoft)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick).heightIn(min = 60.dp).padding(horizontal = if (stacked) 6.dp else 14.dp, vertical = 8.dp)
+    // Larger than the cards' words, they would be cut.
+    val name = @Composable { HudScale { Text(stringResource(stopName(kind)), maxLines = 2, overflow = TextOverflow.Ellipsis, style = CabType.label, color = ink, textAlign = if (stacked) TextAlign.Center else TextAlign.Start) } }
+    if (stacked) {
+        Column(face, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
+            StopGlyph(kind, ink, 24.dp)
+            name()
+        }
+    } else {
+        Row(face, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            StopGlyph(kind, ink, 24.dp)
+            name()
+        }
     }
 }
 

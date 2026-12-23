@@ -216,6 +216,10 @@ fun MapScreen(
     val wideScreen = with(density) { screen.width.toDp() } >= WideWidth
     // The panel stands beside the map only where the dials and the arrival still fit next to it.
     val panelBeside = with(density) { screen.width.toDp() } >= PanelBesideWidth
+    val dashboard = screenMode == ScreenMode.DASHBOARD
+    // On the dashboard it stands beside the map wherever that is between the gauges. Where it lies over the map it gives way to
+    // what is picked in it.
+    val panelStays = if (dashboard) screen.width > screen.height else panelBeside
     // What a place looked at is kept clear of: the dials and the arrival, whole.
     val hudTopPx = minOf(gaugesTopPx, cardsTopPx)
     val bottomInsetPx = if (hudTopPx == Int.MAX_VALUE) 0 else screen.height - hudTopPx + with(density) { EdgeMargin.roundToPx() }
@@ -315,10 +319,22 @@ fun MapScreen(
         preview = preview?.withWay(item.x, item.z, way)
     }
     // Back puts the place down first, as the navigate panel (below, so it answers first) does for itself.
-    BackHandler(enabled = preview != null) { preview = null }
+    val putDown = {
+        // The dashboard's map is there for the truck, so it goes back to it.
+        if (dashboard && preview != null) following = true
+        preview = null
+    }
+    BackHandler(enabled = preview != null) { putDown() }
     BackHandler(enabled = detail != null) { detail = null }
     // A second press on the same thing closes what the first opened.
-    val open: (MapDetail) -> Unit = { detail = it.takeIf { pressed -> pressed != detail } }
+    val open: (MapDetail) -> Unit = {
+        detail = it.takeIf { pressed -> pressed != detail }
+        // The dashboard's map has room for one card over it.
+        if (dashboard) {
+            putDown()
+            if (!panelStays) navigating = false
+        }
+    }
     val openRest: (RestTimes) -> Unit = { open(MapDetail.of(it)) }
     val openFuel: () -> Unit = { open(MapDetail.FUEL) }
     val openStops: () -> Unit = { open(MapDetail.STOPS) }
@@ -355,10 +371,10 @@ fun MapScreen(
         }
     }
     // While the panel stands over the right of the map, a place is flown to in the part still showing.
-    val panelInsetPx = if (navigating && panelBeside) with(density) { (NavigationPanelWidth + 12.dp).roundToPx() } else 0
+    val panelInsetPx = if (navigating && panelBeside && !dashboard) with(density) { (NavigationPanelWidth + 12.dp).roundToPx() } else 0
 
     // The minimalist layout draws everything that floats small, further from the edges of a wide screen.
-    val minimal = layout == MapLayout.MINIMALIST && screenMode != ScreenMode.DASHBOARD
+    val minimal = layout == MapLayout.MINIMALIST && !dashboard
     val buttonSize = if (minimal) SmallOverlayButtonSize else OverlayButtonSize
     val buttonGap = if (minimal) 0.dp else ButtonGap
     // Three buttons in a column, as down the side. What stands at the top of a narrow screen is no wider than that either.
@@ -368,7 +384,7 @@ fun MapScreen(
     val margin = if (minimal && wideScreen) MinimalEdgeMargin else EdgeMargin
 
     // What the panel standing beside the map leaves clear: the buttons, the dials and the arrival keep out of its way.
-    val besidePanel = navigating && panelBeside
+    val besidePanel = navigating && panelBeside && !dashboard
     val clear = if (besidePanel) NavigationPanelWidth + 12.dp else 0.dp
     // The truck drives down the middle of the map: where nothing stands there, it may sit as low as the dials.
     val truckHalf = with(density) { 40.dp.roundToPx() }
@@ -387,9 +403,15 @@ fun MapScreen(
     val sideColumn = EdgeMargin + buttonSize - bleed
     val popupClear = if (!wideScreen && with(density) { screen.width.toDp() } - sideColumn >= PopupLeastWidth) sideColumn else 0.dp
     val focus = preview?.current?.let { item ->
-        manifest.projection.toLonLat(item.x, item.z)?.let { MapFocus(focusTick, it.lon, it.lat, panelInsetPx, bottomInsetPx, popupRoomPx) }
+        manifest.projection.toLonLat(item.x, item.z)?.let {
+            // On the dashboard between the turn and the card that tells of the place.
+            if (dashboard) MapFocus(focusTick, it.lon, it.lat, bottomInsetPx = mapCover.bottom, highestPx = mapCover.top + with(density) { DashboardPinRoom.roundToPx() })
+            else MapFocus(focusTick, it.lon, it.lat, panelInsetPx, bottomInsetPx, popupRoomPx)
+        }
     }
-    val panel: @Composable (Modifier) -> Unit = { panelModifier ->
+    // That card is as tall as what it has to say, which may come later: the pin is then moved clear of it.
+    LaunchedEffect(dashboard, mapCover.bottom) { if (dashboard && preview != null) focusTick++ }
+    val panel: @Composable (Modifier, Boolean) -> Unit = { panelModifier, narrow ->
         NavigationPanel(
             search = live.search,
             // As for a long press: only on the map the game runs, and while the PC is there to answer.
@@ -402,25 +424,53 @@ fun MapScreen(
             // What is picked is shown on the map, with the popup that leads there. A narrow screen has no room for
             // the panel beside it, so it gives way.
             onPick = { place ->
-                if (!panelBeside) navigating = false
+                if (!panelStays) navigating = false
                 show(PlacePreview.ofPlace(place))
             },
             onFindStop = { kind ->
-                if (!panelBeside) navigating = false
+                if (!panelStays) navigating = false
                 lookUp(kind)
             },
             // The pin of a result goes with the results.
             onClear = {
                 onSearch("")
-                if (preview?.current?.subject is PreviewSubject.Named) preview = null
+                if (preview?.current?.subject is PreviewSubject.Named) putDown()
             },
             onDismiss = { navigating = false },
             modifier = panelModifier,
+            narrow = narrow,
         )
     }
 
-    // Looking for a place, or at one, needs the whole map: the dashboard comes back once that is done.
-    val dashboard = screenMode == ScreenMode.DASHBOARD && !navigating && preview == null
+    // What can be done with the place looked at.
+    val canNavigate = live.link == LinkState.CONNECTED && marker != null
+    val stopsFull = route?.stops.orEmpty().size >= MAX_VIAS
+    val stopFirst = route?.source == DestinationSource.JOB
+    // A stop has no name of its own: it is led to by what it is, not as "Chosen point".
+    val stopLabel = (preview?.current?.subject as? PreviewSubject.Stop)?.let { stringResource(stopName(it.kind)) }
+    val toPrevious = { show(preview?.previous()) }
+    val toNext = { show(preview?.next()) }
+    val chosen: () -> Unit = {
+        preview = null
+        navigating = false
+        following = true
+        // Found and chosen: the next look for a place starts afresh.
+        onSearch("")
+    }
+    val lead: () -> Unit = {
+        preview?.current?.let { item ->
+            chosen()
+            onSetDestination(item.x, item.z, item.label ?: stopLabel)
+        }
+    }
+    val stopThere: (() -> Unit)? = {
+        preview?.current?.let { item ->
+            chosen()
+            onAddStop(item.x, item.z, item.label ?: stopLabel, (item.subject as? PreviewSubject.Stop)?.kind)
+        }
+        Unit
+    }.takeIf { canAddStop }
+
     val slot = mapSlot.takeIf { dashboard }
 
     // Where the details of a card open: over the cards on the map; on the dashboard over its map, so the gauges stay in sight.
@@ -435,9 +485,9 @@ fun MapScreen(
         }
     }
 
-    val style = dashboardStyle.takeIf { screenMode == ScreenMode.DASHBOARD }
+    val style = dashboardStyle.takeIf { dashboard }
     val retro = style == DashboardStyle.RETRO
-    DashboardTheme(style, mapOnTop = !dashboard) {
+    DashboardTheme(style) {
         Box(Modifier.fillMaxSize().background(Cab.colors.page)) {
             VectorMapView(
                 pkg = pkg,
@@ -470,7 +520,7 @@ fun MapScreen(
                 // A single place goes with a tap elsewhere; a list of places stays, so Previous and Next are not lost to a stray tap.
                 onMapClick = {
                     detail = null
-                    if ((preview?.items?.size ?: 0) <= 1) preview = null
+                    if ((preview?.items?.size ?: 0) <= 1) putDown()
                 },
                 focus = focus,
                 onFocusScreen = { pinOnScreen = it },
@@ -713,20 +763,22 @@ fun MapScreen(
                                 // of what runs out opens to the same button.
                                 overMapTop = {
                                     CompositionLocalProvider(LocalSmallOverlay provides compact) {
-                                        val first = said().firstOrNull { it.words != null }?.takeUnless { compact && it.lasting && lightM != null }
+                                        // A place looked at has the rest of the map.
+                                        val looking = preview != null
+                                        val first = said().takeUnless { looking }.orEmpty().firstOrNull { it.words != null }?.takeUnless { compact && it.lasting && lightM != null }
                                         Column(Modifier.padding(end = if (wide) 0.dp else OverlayButtonSize + ButtonGap), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            lightPill(!compact || first == null)
+                                            lightPill(!looking && (!compact || first == null))
                                             Banner(first?.words, first?.problem == true, first?.action)
                                         }
                                     }
                                 },
                                 // In the bottom corners of the map, over the arrival and clear of the truck in the middle.
-                                overMapStart = { CompositionLocalProvider(LocalSmallOverlay provides compact) { Appear(hasRecenter, recenter) } },
+                                overMapStart = { CompositionLocalProvider(LocalSmallOverlay provides compact) { Appear(hasRecenter && preview == null, recenter) } },
                                 overMapEnd = {
                                     CompositionLocalProvider(LocalSmallOverlay provides compact) {
                                         Column(verticalArrangement = Arrangement.spacedBy(if (compact) 0.dp else buttonGap)) {
-                                            Appear(hasVoice, voice)
-                                            compass()
+                                            Appear(hasVoice && preview == null, voice)
+                                            Appear(preview == null, compass)
                                         }
                                     }
                                 },
@@ -758,10 +810,15 @@ fun MapScreen(
                                     }
                                 },
                                 arrival = {
-                                    if (route != null) {
+                                    val looked = preview
+                                    if (looked != null) {
+                                        HudScale { PlaceStrip(looked, canNavigate, toPrevious, toNext, lead, stopThere, stopsFull, stopFirst, putDown, brief = short) }
+                                    } else if (route != null) {
                                         HudScale { CompositionLocalProvider(LocalSmallOverlay provides compact) { ArrivalCard(route, fresh, onClear, openStops, Modifier.fillMaxWidth().padding(top = 8.dp), brief = true, strip = true) } }
                                     }
                                 },
+                                searching = navigating,
+                                search = { narrow -> panel(Modifier.fillMaxWidth(), narrow) },
                             )
                         }
                     } else if (wide) {
@@ -844,37 +901,8 @@ fun MapScreen(
                     }
                 }
                 val shown = preview
-                if (shown != null && focus != null) {
-                    // A stop has no name of its own: it is led to by what it is, not as "Chosen point".
-                    val stopLabel = (shown.current.subject as? PreviewSubject.Stop)?.let { stringResource(stopName(it.kind)) }
-                    PlacePopup(
-                        preview = shown,
-                        anchor = { pinOnScreen },
-                        canNavigate = live.link == LinkState.CONNECTED && marker != null,
-                        onPrevious = { show(shown.previous()) },
-                        onNext = { show(shown.next()) },
-                        onNavigate = {
-                            val item = shown.current
-                            preview = null
-                            navigating = false
-                            following = true
-                            // Found and chosen: the next look for a place starts afresh.
-                            onSearch("")
-                            onSetDestination(item.x, item.z, item.label ?: stopLabel)
-                        },
-                        onAddStop = {
-                            val item = shown.current
-                            preview = null
-                            navigating = false
-                            following = true
-                            onSearch("")
-                            onAddStop(item.x, item.z, item.label ?: stopLabel, (item.subject as? PreviewSubject.Stop)?.kind)
-                        }.takeIf { canAddStop },
-                        stopsFull = route?.stops.orEmpty().size >= MAX_VIAS,
-                        stopFirst = route?.source == DestinationSource.JOB,
-                        onClose = { preview = null },
-                        clear = popupClear,
-                    )
+                if (shown != null && focus != null && !dashboard) {
+                    PlacePopup(shown, { pinOnScreen }, canNavigate, toPrevious, toNext, lead, stopThere, stopsFull, stopFirst, putDown, clear = popupClear)
                 }
                 detail?.let { shownDetail ->
                     // Nothing to compare with once there.
@@ -923,13 +951,13 @@ fun MapScreen(
                 }
                 // A wide screen has room beside the map, and the panel takes the place of the buttons along the top; a narrow
                 // one has none, and the panel covers it.
-                Box(Modifier.fillMaxSize().safeDrawingPadding().padding(EdgeMargin)) {
+                if (!dashboard) Box(Modifier.fillMaxSize().safeDrawingPadding().padding(EdgeMargin)) {
                     AnimatedVisibility(
                         visible = navigating,
                         modifier = Modifier.align(Alignment.TopEnd),
                         enter = slideInHorizontally(tween(240)) { it } + fadeIn(tween(200)),
                         exit = slideOutHorizontally(tween(180)) { it } + fadeOut(tween(140)),
-                    ) { panel(if (panelBeside) Modifier.width(NavigationPanelWidth) else Modifier.fillMaxWidth()) }
+                    ) { panel(if (panelBeside) Modifier.width(NavigationPanelWidth) else Modifier.fillMaxWidth(), false) }
                 }
             }
         }
@@ -1005,6 +1033,9 @@ private val PopupStepperRow = 60.dp
 
 /** What a pin needs under it to stand clear of the readings. */
 private val PinRoom = 24.dp
+
+/** What a pin takes over its place, to stand clear of the turn on the dashboard's map. */
+private val DashboardPinRoom = 44.dp
 
 /** With less width than this, edges included, the popup's buttons no longer fit in a row. */
 private val PopupLeastWidth = 336.dp
