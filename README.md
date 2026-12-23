@@ -1,65 +1,121 @@
-# CabPilot
+<p align="center">
+  <img src="apps/desktop/assets/icons/app-128.png" width="96" height="96" alt="">
+</p>
 
-**Your virtual driving companion.** By akfaiz.
+<h1 align="center">CabPilot</h1>
 
-CabPilot is a local-first companion for virtual truck drivers. It works with Euro Truck Simulator 2 (ETS2) and American Truck Simulator (ATS). A native Windows desktop app installs a telemetry plugin into the game and builds a map from your own game files. A native Android app shows live instruments and a map that follows the truck. No cloud service or account is needed to drive, pair a device or use a saved map.
+<p align="center">
+  Live instruments, offline maps and turn-by-turn guidance on your Android tablet for Euro Truck Simulator 2 and American Truck Simulator.
+</p>
 
-> **Status: pre-alpha.** CabPilot has been tested on a physical Android tablet while driving an active job in Euro Truck Simulator 2. There is no Windows installer yet.
+<p align="center">
+  <a href="#getting-started">Getting started</a> ·
+  <a href="docs/README.md">Documentation</a> ·
+  <a href="#roadmap">Roadmap</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a>
+</p>
 
-## What it does
+CabPilot turns an Android tablet into a second screen for your truck. A Windows app reads the game's telemetry, builds a map from your own game files and works out the route. The tablet shows it all over your home network, with no cloud service and no account.
 
-| Part | What it is |
+> [!NOTE]
+> **CabPilot is pre-alpha.** There is no installer yet, so you build it from source. It has been tested on a physical Android tablet during an active job in Euro Truck Simulator 2.
+
+## Features
+
+- **Live instruments.** Speed and speed limit, RPM, gear, fuel, and the time left until you must rest, over the map in one of three layouts or on a full dashboard. Units follow the game: miles in ATS, kilometers in ETS2.
+- **A map of your own game.** Built from the base game, your DLC and the active map mods of the profile you choose, in that profile's order, then kept on the tablet for offline use. It has company logos, 3D buildings, ferry and train lines and traffic lights.
+- **Turn-by-turn guidance.** A route to your job's destination or to any place you pick, with up to three stops, spoken directions and roundabout exits.
+- **Places on the way.** Find the nearest gas station, rest stop, repair shop or garage, or search for a city or company.
+- **English and Indonesian**, in both apps.
+
+The game's own GPS route is not available to other programs, so CabPilot's route can differ from it. See [Navigation](docs/navigation.md).
+
+## How it works
+
+```mermaid
+flowchart LR
+    game["ETS2 / ATS"] --> plugin["Telemetry plugin"]
+    plugin -->|shared memory| desktop["Windows app"]
+    files["Game, DLC and mod files"] -->|read only| desktop
+    desktop -->|local network, encrypted| android["Android app"]
+```
+
+| Part | Role |
 |---|---|
-| **CabPilot Telemetry** (`crates/telemetry-plugin`) | A small Rust plugin that the game loads through the official SCS Telemetry SDK. It copies speed, RPM, pose, heading and more into shared memory and does nothing else inside the game. |
-| **CabPilot Companion** (`apps/desktop`) | A Rust desktop app (GPUI). It finds the game, installs the plugin when you press a button, builds a map package per game profile, serves it to your devices over the local network and pairs devices with a QR code. It lives in the tray. |
-| **CabPilot for Android** (`apps/android`) | A Kotlin and Jetpack Compose app. It pairs with the PC, shows live truck data, downloads and keeps maps offline, and draws them with MapLibre Native with the truck on top. It can route to a job's destination or a chosen point and give turn by turn guidance. |
+| [Telemetry plugin](crates/telemetry-plugin) | A small Rust library the game loads through the official SCS Telemetry SDK. It copies the truck's data to shared memory and does nothing else inside the game. |
+| [Windows app](apps/desktop) | Installs the plugin when you ask it to, builds the maps, finds routes, pairs devices and serves them. It can stay in the tray. Written in Rust with GPUI. |
+| [Android app](apps/android) | Shows the instruments, the map and the guidance. It never touches the game's folders. Written in Kotlin with Jetpack Compose and MapLibre. |
 
-The desktop app installs the plugin and builds maps. The Android app has no access to the game's folders.
+[Architecture](docs/architecture.md) describes the parts in detail.
 
-### Map
+## Privacy and safety
 
-The map is built from the game's own files: base game, installed DLC maps and the active map mods of the chosen profile (ProMods builds). It is a vector map in a single PMTiles file, drawn on the tablet from APK-bundled styles, offline. It holds roads (the game's secret roads apart), prefab and map areas, city and country names, facilities with the game's own icons, company logos, 3D buildings, ferry and train lines, traffic lights, elevation bands and a coast line.
+- **Local only.** No cloud, no account and no analytics. The server listens on private network addresses only.
+- **Your game stays as it is.** No memory scanning or injection, and no changes to game archives, saves or mod order. The plugin is the only thing CabPilot adds to the game's folder, and you can delete it by hand.
+- **Your content stays with you.** Maps and logos come from your own installation and are never part of this repository or a release.
+- **Paired devices only.** A tablet joins by QR code, and the connection is encrypted and pinned to your PC. See [Security](docs/security.md).
 
-### Navigation
+## Getting started
 
-CabPilot works out its own route on the PC from a road graph built next to the map: to the job's destination or a chosen place, by way of up to three stops. The app finds nearby gas stations, rest stops, repair shops and garages, and searches cities and companies. The route can differ from the game's GPS, which the SDK does not expose. See [docs/navigation.md](docs/navigation.md).
+### Requirements
 
-### Principles
+- Windows, with Euro Truck Simulator 2 or American Truck Simulator
+- An Android tablet or phone with Android 8.0 or newer, on the same network as the PC
+- To build: Rust with the MSVC toolchain, Visual Studio Build Tools, JDK 17 or newer and the Android SDK. [Prerequisites](docs/development.md#prerequisites) has the details.
 
-- Local first. No cloud, no account, no analytics.
-- Official telemetry interface only. No memory scanning, no injection, no changes to game archives, saves or mod load order. CabPilot installs its plugin only when asked; the DLL can be removed manually.
-- Game and mod content stays on your machines. Maps and logos are read from your own installation and are never part of this repository or of a release.
-- Pairing uses a QR code and a pinned, self-signed TLS identity; the server only listens on private network addresses. See [docs/security.md](docs/security.md).
+### Build
 
-## Quick start
-
-Use Windows with the Rust MSVC toolchain, plus a JDK and the Android SDK to build the APK. See the [development guide](docs/development.md#prerequisites) for prerequisites.
+In PowerShell, from the repository root:
 
 ```powershell
 .\scripts\build-desktop.ps1
 .\scripts\build-android.ps1 -Target arm64-v8a
 ```
 
-Open the desktop executable from `dist/cabpilot-desktop/` with `cabpilot_telemetry.dll` beside it. Install the debug APK from `dist/`, connect the tablet and PC to the same network, then use **Devices → Add device** to pair the tablet. The desktop app's Overview walks through plugin installation and map setup.
+Both write to `dist/`.
+
+### Set up
+
+1. Open the app in `dist/cabpilot-desktop/`. Keep `cabpilot_telemetry.dll` beside it.
+2. Follow the checklist on the **Overview** page to install the plugin and build the map of your profile.
+3. Install the debug APK from `dist/` on the tablet.
+4. On the PC, choose **Devices → Add device** and scan the QR code with the tablet.
+5. Download the map on the tablet, start the game and drive.
 
 ## Documentation
 
-- [Documentation index](docs/README.md) — architecture, app behavior, formats and protocols.
-- [Crates](crates/README.md) — what each Rust crate does and how they depend on one another.
-- [Development guide](docs/development.md) — setup, builds, release artifacts and developer tools.
-- [Testing](docs/testing.md) — automated tests, fixtures and recorded checks.
+| Guide | Contents |
+|---|---|
+| [Documentation index](docs/README.md) | Architecture, app behavior, file formats and protocols |
+| [Development guide](docs/development.md) | Setup, builds, release files and developer tools |
+| [Testing](docs/testing.md) | Automated tests, fixtures and recorded checks |
+| [Crates](crates/README.md) | What each Rust crate does and what it depends on |
 
 ## Roadmap
 
-- **Expand mod and route support:** editable mod order, a map-module override, unpacked mods with map data, better depot destinations, built-up-area speed limits in route times, turn restrictions beyond the lanes a junction offers, and search for landmarks and dealers. See [navigation limitations](docs/navigation.md#known-limitations).
-- **Polish the apps:** dashboard presets beyond the three layouts and the switch for each reading, plugin uninstall, in-app identity reset, and a decision on keeping the desktop map preview. Check with the real game that [the plugin can be installed after the game exits](docs/telemetry.md#link-states-stale-paused-disconnected).
-- **Prepare releases:** Windows installer, signing and verified updates; Android packaging and compatibility; accessibility and security reviews; performance checks, license notices and user documentation.
-- **Later:** layout editor, trip history, Linux and Steam Deck, macOS, differential map updates and more map layers.
+- **Maps and routes:** read map mods that are unpacked folders, find the gate of the depots that have none yet, and search for landmarks and dealers. See the [known limitations](docs/navigation.md#known-limitations).
+- **Windows app:** remove the plugin and reset a damaged server identity from inside the app.
+- **First release:** a Windows installer, signed builds and verified updates, a signed Android package, license notices in both apps, accessibility and security reviews, and a user guide.
+- **Later:** a layout editor, trip history, and support for Linux, Steam Deck and macOS.
+
+## Contributing
+
+Contributions are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) has the ground rules and the checks to run before a pull request.
+
+## Credits
+
+CabPilot's readers for the game's files were written with the help of what these projects worked out about the formats:
+
+- [TsMap](https://github.com/dariowouters/ts-map) by Dario Wouters
+- [TruckSim Maps](https://github.com/truckermudgeon/maps) by truckermudgeon
+- [ScsFileBrowser-RS](https://github.com/pratikpatel8982/ScsFileBrowser-RS) by pratikpatel8982
+- [ConverterPIX](https://github.com/mwl4/ConverterPIX) by Michal Wojtowicz
+- [SCS Blender Tools](https://github.com/SCSSoftware/BlenderTools) by SCS Software
+
+The apps are built with [GPUI Kit](https://github.com/longbridge/gpui-kit) and [MapLibre Native](https://github.com/maplibre/maplibre-native). Every third-party component and its license is listed in the [license review](docs/licenses/README.md).
 
 ## License
 
-Copyright (C) akfaiz and CabPilot contributors. CabPilot is free software under the **GNU General Public License v3.0 or later** (`GPL-3.0-or-later`); see [LICENSE](LICENSE).
+Copyright (C) akfaiz and CabPilot contributors. CabPilot is free software under the GNU General Public License v3.0 or later (`GPL-3.0-or-later`). See [LICENSE](LICENSE).
 
-The license covers CabPilot's own code only. Game archives, mod content, extracted maps and SCS trademarks are not part of this repository and are not covered by it. CabPilot is not affiliated with or endorsed by SCS Software.
-
-Contributing: see [CONTRIBUTING.md](CONTRIBUTING.md).
+The license covers CabPilot's own code only, not game archives, mod content or maps built from them. CabPilot is not affiliated with or endorsed by SCS Software. Euro Truck Simulator 2 and American Truck Simulator are trademarks of SCS Software.
