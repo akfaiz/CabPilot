@@ -28,6 +28,7 @@ internal fun spokenWords(
         Turn.CROSSING -> string(R.string.speak_crossing, emptyList())
         Turn.KEEP_LEFT -> string(R.string.speak_keep_left, emptyList())
         Turn.KEEP_RIGHT -> string(R.string.speak_keep_right, emptyList())
+        Turn.STRAIGHT -> string(R.string.speak_straight, emptyList())
         Turn.ROUNDABOUT -> when (spoken.exit) {
             1 -> string(R.string.speak_roundabout_exit_1, emptyList())
             2 -> string(R.string.speak_roundabout_exit_2, emptyList())

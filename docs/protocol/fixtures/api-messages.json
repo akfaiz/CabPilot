@@ -483,6 +483,10 @@
           {
             "point": 1,
             "side": "left"
+          },
+          {
+            "point": 2,
+            "side": "straight"
           }
         ],
         "lights": [

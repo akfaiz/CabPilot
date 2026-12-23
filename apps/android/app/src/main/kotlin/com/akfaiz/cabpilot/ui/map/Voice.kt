@@ -60,7 +60,8 @@ fun Voice(spoken: Spoken?, enabled: Boolean, units: UnitSystem) {
                 }
             },
         )
-        engine?.speak(words, TextToSpeech.QUEUE_FLUSH, null, spoken.key)
+        // After what is being said: a crossing and the turn behind it can be due together, and neither may cut the other.
+        engine?.speak(words, TextToSpeech.QUEUE_ADD, null, spoken.key)
     }
 }
 

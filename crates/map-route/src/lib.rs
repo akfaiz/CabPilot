@@ -18,6 +18,7 @@ mod guide;
 mod rings;
 mod router;
 mod search;
+mod straight;
 
 pub use format::{FormatError, HEAD_BYTES, MAGIC, peek_source_map_id};
 pub use graph::{

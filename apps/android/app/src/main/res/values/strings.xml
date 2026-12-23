@@ -242,6 +242,7 @@
     <string name="nav_maneuver_crossing">Take the crossing</string>
     <string name="nav_maneuver_keep_left">Keep left</string>
     <string name="nav_maneuver_keep_right">Keep right</string>
+    <string name="nav_maneuver_straight">Go straight</string>
     <string name="nav_maneuver_roundabout">Roundabout</string>
     <string name="nav_maneuver_roundabout_exit">Roundabout, exit %1$d</string>
     <string name="nav_maneuver_arrive">Arrive</string>
@@ -260,6 +261,7 @@
     <string name="speak_crossing">take the crossing</string>
     <string name="speak_keep_left">keep left</string>
     <string name="speak_keep_right">keep right</string>
+    <string name="speak_straight">go straight</string>
     <string name="speak_roundabout">enter the roundabout</string>
     <string name="speak_roundabout_exit_1">at the roundabout take the first exit</string>
     <string name="speak_roundabout_exit_2">at the roundabout take the second exit</string>

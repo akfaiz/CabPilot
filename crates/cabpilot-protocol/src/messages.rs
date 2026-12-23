@@ -453,7 +453,7 @@ pub struct RouteUpdate {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub stretches: Vec<RouteStretch>,
     /// Where the route takes one side of a split (a motorway exit, a road
-    /// parting in two), in order.
+    /// parting in two) or goes straight on over a crossing, in order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub forks: Vec<RouteFork>,
     /// Where the route comes to a traffic light, by the indices of the points of
@@ -487,15 +487,18 @@ pub struct RouteVia {
     pub point: Option<u32>,
 }
 
-/// The side of a split to take.
+/// The way to take where the road parts or crosses another.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ForkSide {
     Left,
     Right,
+    /// Straight on over a crossing.
+    Straight,
 }
 
-/// A split of the road, by the index of the point of `line` where it parts.
+/// A split of the road or a crossing gone straight over, by the index of the
+/// point of `line` where it is.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RouteFork {

@@ -223,6 +223,7 @@
     <string name="nav_maneuver_crossing">Lewat penyeberangan</string>
     <string name="nav_maneuver_keep_left">Ambil lajur kiri</string>
     <string name="nav_maneuver_keep_right">Ambil lajur kanan</string>
+    <string name="nav_maneuver_straight">Tetap lurus</string>
     <string name="nav_maneuver_roundabout">Bundaran</string>
     <string name="nav_maneuver_roundabout_exit">Bundaran, jalan keluar %1$d</string>
     <string name="nav_maneuver_arrive">Tiba</string>
@@ -240,6 +241,7 @@
     <string name="speak_crossing">lewat penyeberangan</string>
     <string name="speak_keep_left">ambil lajur kiri</string>
     <string name="speak_keep_right">ambil lajur kanan</string>
+    <string name="speak_straight">tetap lurus</string>
     <string name="speak_roundabout">masuk ke bundaran</string>
     <string name="speak_roundabout_exit_1">di bundaran, ambil jalan keluar pertama</string>
     <string name="speak_roundabout_exit_2">di bundaran, ambil jalan keluar kedua</string>

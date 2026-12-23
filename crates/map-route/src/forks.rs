@@ -29,15 +29,15 @@ const AGAIN_M: f32 = 100.0;
 
 type Point = [f32; 2];
 
-fn sub(a: Point, b: Point) -> Point {
+pub(crate) fn sub(a: Point, b: Point) -> Point {
     [a[0] - b[0], a[1] - b[1]]
 }
 
-fn dot(a: Point, b: Point) -> f32 {
+pub(crate) fn dot(a: Point, b: Point) -> f32 {
     a[0] * b[0] + a[1] * b[1]
 }
 
-fn length(a: Point) -> f32 {
+pub(crate) fn length(a: Point) -> f32 {
     a[0].hypot(a[1])
 }
 
@@ -49,13 +49,13 @@ fn angle(a: Point, b: Point) -> f32 {
 }
 
 /// A line with the meters along it at each point.
-struct Line<'a> {
+pub(crate) struct Line<'a> {
     points: &'a [Point],
-    along: Vec<f32>,
+    pub(crate) along: Vec<f32>,
 }
 
 impl<'a> Line<'a> {
-    fn new(points: &'a [Point]) -> Self {
+    pub(crate) fn new(points: &'a [Point]) -> Self {
         let mut along = Vec::with_capacity(points.len());
         let mut at = 0.0;
         for (i, p) in points.iter().enumerate() {
@@ -67,12 +67,12 @@ impl<'a> Line<'a> {
         Self { points, along }
     }
 
-    fn end(&self) -> f32 {
+    pub(crate) fn end(&self) -> f32 {
         self.along.last().copied().unwrap_or(0.0)
     }
 
     /// The point `s` meters along, held to the line's ends.
-    fn at(&self, s: f32) -> Point {
+    pub(crate) fn at(&self, s: f32) -> Point {
         let next = self.along.partition_point(|&a| a < s);
         if next == 0 {
             return self.points[0];

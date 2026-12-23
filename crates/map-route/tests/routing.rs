@@ -904,8 +904,9 @@ fn a_position_without_a_heading_picks_the_same_way_of_a_two_way_road_every_time(
 }
 
 /// A straight line of 4 vertices: road 100 m, a junction 20 m, a roundabout
-/// edge 30 m that takes exit 2, road 50 m; one way, east.
-fn with_kinds() -> RouteGraph {
+/// edge 30 m that takes exit 2, road 50 m; one way, east. With `side_road` there
+/// is another way out of the junction.
+fn with_kinds(side_road: bool) -> RouteGraph {
     let mut b = GraphBuilder::new();
     let xs = [0.0, 100.0, 120.0, 150.0, 200.0];
     let v: Vec<u32> = xs.iter().map(|&x| b.add_vertex([x, 0.0])).collect();
@@ -914,12 +915,17 @@ fn with_kinds() -> RouteGraph {
     assert!(b.add_edge_of(EdgeKind::Junction, 0, v[1], v[2], shape(1), SPEED, 1.0));
     assert!(b.add_edge_of(EdgeKind::Roundabout, 2, v[2], v[3], shape(2), SPEED, 1.0));
     assert!(b.add_edge(v[3], v[4], shape(3), SPEED, 1.0));
+    if side_road {
+        let side = b.add_vertex([110.0, 60.0]);
+        let shape = vec![[xs[1], 0.0], [110.0, 60.0]];
+        assert!(b.add_edge_of(EdgeKind::Junction, 0, v[1], side, shape, SPEED, 1.0));
+    }
     b.finish("kinds")
 }
 
 #[test]
 fn a_route_says_where_its_junctions_and_roundabouts_are() {
-    let router = Router::new(with_kinds());
+    let router = Router::new(with_kinds(true));
     let from = at(&router, [10.0, 0.0]);
     let to = router.snap_all([190.0, 0.0], 30.0, 2.0);
     let route = router.route(from, &to).expect("a route");
@@ -951,7 +957,7 @@ fn a_route_over_plain_road_has_no_stretches() {
 
 #[test]
 fn the_kind_and_exit_of_an_edge_survive_the_file_and_an_unknown_kind_is_refused() {
-    let graph = with_kinds();
+    let graph = with_kinds(false);
     let bytes = graph.to_bytes();
     let back = RouteGraph::from_bytes(&bytes).expect("reads");
     assert_eq!(back, graph);
@@ -1420,4 +1426,179 @@ fn traffic_lights_survive_the_file_and_damaged_ones_are_refused() {
     assert!(damaged(table + 4, 99), "no edge");
     assert!(damaged(table + 4, u32::MAX), "no edge");
     assert!(damaged(table + 8, 3), "past the shape");
+}
+
+/// A road north from (0,0) through a junction between (0,-200) and (0,-230),
+/// on to (0,-700), with `roads` off it: each to a side (x of its first point)
+/// and as long as it says.
+fn crossroads(roads: &[(f32, f32)], light: bool) -> Router {
+    let mut b = GraphBuilder::new();
+    let line = [[0.0, 0.0], [0.0, -200.0], [0.0, -230.0], [0.0, -700.0]];
+    let v = line.map(|p| b.add_vertex(p));
+    let kinds = [EdgeKind::Road, EdgeKind::Junction, EdgeKind::Road];
+    for (i, kind) in kinds.into_iter().enumerate() {
+        let shape = vec![line[i], line[i + 1]];
+        assert!(b.add_edge_of(kind, 0, v[i], v[i + 1], shape, SPEED, 1.0));
+    }
+    for &(x, length) in roads {
+        let (gate, end) = ([x, -215.0], [x + length * x.signum(), -215.0]);
+        let (g, e) = (b.add_vertex(gate), b.add_vertex(end));
+        let shape = vec![line[1], [0.0, -210.0], gate];
+        assert!(b.add_edge_of(EdgeKind::Junction, 0, v[1], g, shape, SPEED, 1.0));
+        assert!(b.add_edge(g, e, vec![gate, end], SPEED, 1.0));
+    }
+    if light {
+        b.set_lights(v[1], v[2], vec![0]);
+    }
+    Router::new(b.finish("crossroads"))
+}
+
+fn way(router: &Router, to: [f32; 2]) -> map_route::Route {
+    let to = router.snap_all(to, 3.0, 0.5);
+    router.route(at_start(router), &to).expect("a route")
+}
+
+#[test]
+fn a_crossing_gone_straight_over_is_told_of_where_it_could_be_mistaken() {
+    let told = |roads: &[(f32, f32)], light: bool| {
+        let route = way(&crossroads(roads, light), [0.0, -690.0]);
+        let told: Vec<_> = route.forks.iter().map(|f| (f.side, f.at_m)).collect();
+        told
+    };
+    let straight = [(Side::Straight, 199.0)];
+    assert_eq!(told(&[(-15.0, 500.0), (15.0, 500.0)], false), straight);
+    assert_eq!(told(&[(15.0, 500.0)], true), straight, "one way off, lit");
+    assert_eq!(told(&[(15.0, 40.0)], true), straight, "a drive, lit");
+    assert_eq!(told(&[(15.0, 500.0)], false), [], "a side road passed");
+    assert_eq!(told(&[(-15.0, 40.0), (15.0, 500.0)], false), [], "a drive");
+    assert_eq!(told(&[], true), [], "nowhere else to go");
+}
+
+#[test]
+fn a_turn_at_a_crossing_is_not_straight_on() {
+    let router = crossroads(&[(-15.0, 500.0), (15.0, 500.0)], true);
+    let route = way(&router, [400.0, -215.0]);
+    assert_eq!(route.forks, []);
+    assert_eq!(route.stretches.len(), 1, "the app finds the turn there");
+}
+
+/// A road north whose middle, built as junctions, goes by way of `middle`; with
+/// `branch` another way leaves where the last of them begins.
+fn built_as_junctions(middle: &[[f32; 2]], branch: bool) -> Vec<EdgeKind> {
+    let mut b = GraphBuilder::new();
+    let line: Vec<_> = [[0.0, 0.0]].iter().chain(middle).copied().collect();
+    let v: Vec<u32> = line.iter().map(|&p| b.add_vertex(p)).collect();
+    for i in 1..line.len() {
+        let kind = if i == 1 || i + 1 == line.len() {
+            EdgeKind::Road
+        } else {
+            EdgeKind::Junction
+        };
+        let shape = vec![line[i - 1], line[i]];
+        assert!(b.add_edge_of(kind, 0, v[i - 1], v[i], shape, SPEED, 1.0));
+    }
+    if branch {
+        let from = line.len() - 3;
+        let tip = [line[from][0] - 300.0, line[from][1]];
+        let t = b.add_vertex(tip);
+        let shape = vec![line[from], tip];
+        assert!(b.add_edge_of(EdgeKind::Junction, 0, v[from], t, shape, SPEED, 1.0));
+    }
+    let route = way(&Router::new(b.finish("bend")), line[line.len() - 1]);
+    route.stretches.iter().map(|s| s.kind).collect()
+}
+
+#[test]
+fn a_bend_built_as_a_junction_is_road_and_a_corner_or_a_real_junction_is_not() {
+    // 45 degrees to the right over two junctions.
+    let bend = [
+        [0.0, -200.0],
+        [5.0, -215.0],
+        [15.0, -225.0],
+        [215.0, -425.0],
+    ];
+    assert_eq!(built_as_junctions(&bend, false), []);
+    // With another way at the second the first is kept too: both tell the turn.
+    assert_eq!(built_as_junctions(&bend, true), [EdgeKind::Junction; 2]);
+    let corner = [[0.0, -200.0], [10.0, -210.0], [300.0, -210.0]];
+    assert_eq!(built_as_junctions(&corner, false), [EdgeKind::Junction]);
+}
+
+/// A yard's gate at (0,0), a junction of `mouth` meters north to a road going
+/// east and west, and the same again at (600,0): its two ways out are junctions
+/// that begin at the gate, and those in end at it.
+fn between_gates(mouth: f32) -> Router {
+    let mut b = GraphBuilder::new();
+    let road = -mouth;
+    let (gate, there) = (b.add_vertex([0.0, 0.0]), b.add_vertex([600.0, 0.0]));
+    let east = b.add_vertex([mouth, road]);
+    let west = b.add_vertex([-mouth, road]);
+    let far_west = b.add_vertex([-500.0, road]);
+    let before = b.add_vertex([600.0 - mouth, road]);
+    let past = b.add_vertex([700.0, road]);
+    let turn = |b: &mut GraphBuilder, from, to, shape: Vec<[f32; 2]>| {
+        assert!(b.add_edge_of(EdgeKind::Junction, 0, from, to, shape, SPEED, 1.0));
+    };
+    let m = mouth / 2.0;
+    turn(
+        &mut b,
+        gate,
+        east,
+        vec![[0.0, 0.0], [0.0, -m], [m, road], [mouth, road]],
+    );
+    turn(
+        &mut b,
+        gate,
+        west,
+        vec![[0.0, 0.0], [0.0, -m], [-m, road], [-mouth, road]],
+    );
+    assert!(b.add_edge(
+        west,
+        far_west,
+        vec![[-mouth, road], [-500.0, road]],
+        SPEED,
+        1.0
+    ));
+    assert!(b.add_edge(
+        east,
+        before,
+        vec![[mouth, road], [600.0 - mouth, road]],
+        SPEED,
+        1.0
+    ));
+    let start = [600.0 - mouth, road];
+    turn(
+        &mut b,
+        before,
+        there,
+        vec![start, [600.0 - m, road], [600.0, -m], [600.0, 0.0]],
+    );
+    turn(&mut b, before, past, vec![start, [700.0, road]]);
+    Router::new(b.finish("gates"))
+}
+
+#[test]
+fn the_junctions_of_the_gates_a_route_leaves_and_enters_by_are_told() {
+    for mouth in [20.0, 4.0] {
+        let router = between_gates(mouth);
+        let from = at(&router, [0.0, 0.0]);
+        let to = router.snap_all([600.0, 0.0], 3.0, 0.5);
+        let route = router.route(from, &to).expect("a route");
+        let [out, into] = route.stretches[..] else {
+            panic!("{mouth}: {:?}", route.stretches);
+        };
+        assert_eq!(
+            (out.kind, into.kind),
+            (EdgeKind::Junction, EdgeKind::Junction)
+        );
+        assert!(out.from_m < 0.01 && out.to_m > mouth, "{out:?}");
+        assert!((into.to_m - route.length_m).abs() < 0.01, "{into:?}");
+        assert!(into.from_m < route.length_m - mouth, "{into:?}");
+    }
+    // Begun or ended well inside a junction it is not driven whole.
+    let router = between_gates(20.0);
+    let from = at(&router, [5.0, -15.0]);
+    let to = router.snap_all([595.0, -15.0], 3.0, 0.5);
+    let route = router.route(from, &to).expect("a route");
+    assert_eq!(route.stretches, []);
 }

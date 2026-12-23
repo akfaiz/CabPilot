@@ -13,7 +13,7 @@ use std::collections::HashMap;
 use std::process::ExitCode;
 use std::time::Instant;
 
-use map_route::{EdgeKind, Place, Route, RouteGraph, Router, Stretch};
+use map_route::{EdgeKind, Fork, Place, Route, RouteGraph, Router, Side, Stretch};
 
 /// The server's own radii (`companion-server::navigation`).
 const ORIGIN_RADIUS_M: f32 = 150.0;
@@ -223,7 +223,7 @@ pub fn maneuvers(points: &[[f32; 2]], stretches: &[Stretch]) -> usize {
     let mut count = 0;
     for span in spans {
         let Span { kind, from, to, .. } = span;
-        if from < FROM_ENDS_M || from > total - FROM_ENDS_M {
+        if kind == EdgeKind::UTurn && (from < FROM_ENDS_M || from > total - FROM_ENDS_M) {
             continue;
         }
         match kind {
@@ -233,7 +233,7 @@ pub fn maneuvers(points: &[[f32; 2]], stretches: &[Stretch]) -> usize {
             EdgeKind::Junction => {
                 let start = span.floor.max(from - APPROACH_M);
                 let end = span.ceiling.min(to + APPROACH_M);
-                let before = if span.floor > 0.0 && from - start < MIN_APPROACH_M {
+                let before = if from - start < MIN_APPROACH_M {
                     entry(from, to)
                 } else {
                     bearing(
@@ -241,7 +241,7 @@ pub fn maneuvers(points: &[[f32; 2]], stretches: &[Stretch]) -> usize {
                         point_at(points, &along, from),
                     )
                 };
-                let after = if span.ceiling < total && end - to < MIN_APPROACH_M {
+                let after = if end - to < MIN_APPROACH_M {
                     exit(from, to)
                 } else {
                     bearing(
@@ -350,8 +350,10 @@ struct PairResult {
     stretches: Vec<Stretch>,
     /// The route's length and how many maneuvers the app would announce on it.
     announced: Option<(f32, usize)>,
-    /// The splits of the route where a side is named.
+    /// The splits of the route where a side is named, and the crossings it goes
+    /// straight over.
     forks: usize,
+    straights: usize,
     ms: f64,
 }
 
@@ -385,6 +387,9 @@ fn run_pair(router: &Router, network: &Network, from: [f32; 2], to: [f32; 2]) ->
             },
         )
     };
+    let choices = best.as_ref().map_or(&[][..], |r| &r.forks);
+    let straight = |f: &&Fork| f.side == Side::Straight;
+    let straights = choices.iter().filter(straight).count();
     PairResult {
         outcome: Outcome {
             from,
@@ -399,7 +404,8 @@ fn run_pair(router: &Router, network: &Network, from: [f32; 2], to: [f32; 2]) ->
         announced: best
             .as_ref()
             .map(|r| (r.length_m, maneuvers(&r.points, &r.stretches))),
-        forks: best.as_ref().map_or(0, |r| r.forks.len()),
+        forks: choices.len() - straights,
+        straights,
         ms: started.elapsed().as_secs_f64() * 1000.0,
     }
 }
@@ -503,11 +509,12 @@ pub fn run(args: &[&String]) -> Result<ExitCode, String> {
     let mut failures: Vec<Failure> = Vec::new();
     let mut stretches: Vec<Stretch> = Vec::new();
     let mut announced: Vec<(f32, usize)> = Vec::new();
-    let mut forks = 0_usize;
+    let (mut forks, mut straights) = (0_usize, 0_usize);
     for &(from, to) in &chosen {
         let result = run_pair(&router, &network, from, to);
         announced.extend(result.announced);
         forks += result.forks;
+        straights += result.straights;
         millis.push(result.ms as f32);
         outcomes.push(result.outcome);
         failures.extend(result.failure);
@@ -517,8 +524,9 @@ pub fn run(args: &[&String]) -> Result<ExitCode, String> {
     report(&outcomes, &failures, &mut millis, args.seed, &map_id);
     kinds_report(&stretches, &announced);
     println!(
-        "  splits where a side is named: {:.1} per route",
-        forks as f64 / announced.len().max(1) as f64
+        "  splits where a side is named: {:.1} per route, crossings gone straight over: {:.1}",
+        forks as f64 / announced.len().max(1) as f64,
+        straights as f64 / announced.len().max(1) as f64
     );
     census(&router, &network, &router_places);
 

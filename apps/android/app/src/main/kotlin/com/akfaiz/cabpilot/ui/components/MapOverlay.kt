@@ -385,7 +385,7 @@ fun ManeuverGlyph(turn: Turn?, exit: Int, color: Color, size: Dp = ManeuverSize)
         Turn.SHARP_RIGHT -> 135f
         Turn.SHARP_LEFT -> -135f
         Turn.UTURN -> 180f
-        Turn.ROUNDABOUT, Turn.FERRY, Turn.TRAIN, Turn.CROSSING, Turn.KEEP_LEFT, Turn.KEEP_RIGHT, null -> 0f
+        Turn.ROUNDABOUT, Turn.FERRY, Turn.TRAIN, Turn.CROSSING, Turn.KEEP_LEFT, Turn.KEEP_RIGHT, Turn.STRAIGHT, null -> 0f
     }
     Canvas(Modifier.size(size)) {
         val w = this.size.width

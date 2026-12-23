@@ -36,6 +36,9 @@ enum class Turn {
     /** Take the left side where the road parts: an exit, or a split. */
     KEEP_LEFT,
     KEEP_RIGHT,
+
+    /** Go straight on over a crossing. */
+    STRAIGHT,
     ;
 
     /** Whether something else carries the truck from here. */
@@ -80,6 +83,8 @@ class FollowedRoute internal constructor(
     val timeS: Double,
     /** Where the traffic lights are, in meters along the route, in order. */
     val lightsM: List<Double> = emptyList(),
+    /** Where it goes straight on over a crossing, in meters along the route, in order. None is beside a maneuver. */
+    val straightsM: List<Double> = emptyList(),
 ) {
     val totalM: Double get() = along.last()
 
@@ -149,6 +154,9 @@ object GuidanceRoute {
     /** A split this close to a turn is not announced beside it. */
     private const val MIN_BETWEEN_TURNS_M = 60.0
 
+    /** A crossing gone straight over this close before a maneuver is not announced: the driver has to get ready for that. */
+    private const val STRAIGHT_BEFORE_TURN_M = 100.0
+
     /** The PC's route as one to follow, or null when it is not ready or has no length. */
     fun build(route: RouteUpdate): FollowedRoute? {
         if (!route.isReady) return null
@@ -169,10 +177,10 @@ object GuidanceRoute {
         if (total < 1.0) return null
 
         val shell = FollowedRoute(xs.toDoubleArray(), zs.toDoubleArray(), along, emptyList(), 0.0)
-        val turns = withForks(shell, atStretches(shell, route.stretches), route.forks)
+        val maneuvers = withForks(shell, atStretches(shell, route.stretches), route.forks) + Maneuver(total, null)
         val seconds = route.timeS?.toDouble()?.takeIf { it.isFinite() && it > 0 } ?: (total / DEFAULT_MPS)
         val lights = route.lights.filter { it in along.indices }.map { along[it] }.sorted()
-        return FollowedRoute(xs.toDoubleArray(), zs.toDoubleArray(), along, turns + Maneuver(total, null), seconds, lights)
+        return FollowedRoute(xs.toDoubleArray(), zs.toDoubleArray(), along, maneuvers, seconds, lights, straights(shell, maneuvers, route.forks))
     }
 
     private const val DEFAULT_MPS = 13.0
@@ -195,7 +203,7 @@ object GuidanceRoute {
     /** A junction's own direction is taken over this much of its ends. */
     private const val TANGENT_M = 3.0
 
-    /** No maneuver is announced this close to the start or to the end. */
+    /** No split, crossing or place to turn round is announced this close to the start or to the end. */
     private const val GRAPH_FROM_ENDS_M = 20.0
 
     /**
@@ -246,22 +254,23 @@ object GuidanceRoute {
         }
         val turns = ArrayList<Maneuver>()
         for (span in spans) {
-            // A route worked out at the terminal begins with the ferry.
-            val tooSoon = span.from < GRAPH_FROM_ENDS_M && span.kind != StretchKind.LINE
-            if (tooSoon || span.from > total - GRAPH_FROM_ENDS_M) continue
+            // The turn out of a yard and the one into it are at the very ends, and a route worked out at the terminal
+            // begins with the ferry. The place to turn round is not told so near them.
+            if (span.kind == StretchKind.U_TURN && (span.from < GRAPH_FROM_ENDS_M || span.from > total - GRAPH_FROM_ENDS_M)) continue
             when (span.kind) {
                 StretchKind.ROUNDABOUT -> turns.add(Maneuver(span.from, Turn.ROUNDABOUT, span.exit))
                 StretchKind.U_TURN -> turns.add(Maneuver(span.from, Turn.UTURN))
                 StretchKind.JUNCTION -> {
                     val start = max(span.floor, span.from - APPROACH_M)
                     val end = min(span.ceiling, span.to + APPROACH_M)
-                    // Right after or before an opposite turn there is no road to look at, only the junction's own end.
-                    val before = if (span.floor > 0.0 && span.from - start < MIN_APPROACH_M) {
+                    // Right after or before an opposite turn, or at an end of the route, there is no road to look at, only
+                    // the junction's own end.
+                    val before = if (span.from - start < MIN_APPROACH_M) {
                         entryBearing(shell, span.from, span.to)
                     } else {
                         bearing(shell.pointAt(max(0.0, start)), shell.pointAt(span.from))
                     }
-                    val after = if (span.ceiling < total && end - span.to < MIN_APPROACH_M) {
+                    val after = if (end - span.to < MIN_APPROACH_M) {
                         exitBearing(shell, span.from, span.to)
                     } else {
                         bearing(shell.pointAt(span.to), shell.pointAt(min(total, end)))
@@ -302,12 +311,21 @@ object GuidanceRoute {
             val turn = when (fork.side) {
                 ForkSide.LEFT -> Turn.KEEP_LEFT
                 ForkSide.RIGHT -> Turn.KEEP_RIGHT
-                ForkSide.UNKNOWN -> continue
+                ForkSide.STRAIGHT, ForkSide.UNKNOWN -> continue
             }
             if (all.none { abs(it.atM - at) < MIN_BETWEEN_TURNS_M }) all.add(Maneuver(at, turn))
         }
         return all.sortedBy { it.atM }
     }
+
+    /** The crossings of [forks] to go straight over, without those beside one of the [maneuvers]. */
+    private fun straights(shell: FollowedRoute, maneuvers: List<Maneuver>, forks: List<RouteFork>): List<Double> = forks
+        .filter { it.side == ForkSide.STRAIGHT && it.point in 0 until shell.pointCount }
+        .map { shell.alongAt(it.point) }
+        .filter { at ->
+            at >= GRAPH_FROM_ENDS_M && maneuvers.none { at > it.atM - STRAIGHT_BEFORE_TURN_M && at < it.endM + MIN_BETWEEN_TURNS_M }
+        }
+        .sorted()
 
     /** Clockwise degrees from north (up is -z), 0..360. */
     private fun bearing(a: Pair<Double, Double>, b: Pair<Double, Double>): Double =

@@ -356,11 +356,14 @@ object StretchKindSerializer : FallbackEnumSerializer<StretchKind>(
     "StretchKind", StretchKind.entries, { it.wire }, StretchKind.UNKNOWN,
 )
 
-/** The side of a split of the road to take. */
+/** The way to take where the road parts or crosses another. */
 @Serializable(with = ForkSideSerializer::class)
 enum class ForkSide(val wire: String) {
     LEFT("left"),
     RIGHT("right"),
+
+    /** Straight on over a crossing. */
+    STRAIGHT("straight"),
     UNKNOWN("unknown"),
 }
 
@@ -368,7 +371,7 @@ object ForkSideSerializer : FallbackEnumSerializer<ForkSide>(
     "ForkSide", ForkSide.entries, { it.wire }, ForkSide.UNKNOWN,
 )
 
-/** A split of the road on the route, by the index of the point of [RouteUpdate.line] where it parts. */
+/** A split of the road on the route or a crossing it goes straight over, by the index of its point of [RouteUpdate.line]. */
 @Serializable
 data class RouteFork(val point: Int, val side: ForkSide)
 
@@ -409,7 +412,7 @@ data class RouteUpdate(
      */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val stretches: List<RouteStretch> = emptyList(),
-    /** Where the route takes one side of a split. */
+    /** Where the route takes one side of a split or goes straight on over a crossing. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val forks: List<RouteFork> = emptyList(),
     /**

@@ -1052,6 +1052,7 @@ impl Navigator {
                 side: match fork.side {
                     Side::Left => ForkSide::Left,
                     Side::Right => ForkSide::Right,
+                    Side::Straight => ForkSide::Straight,
                 },
             })
             .collect();
