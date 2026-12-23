@@ -232,7 +232,13 @@ pub(super) fn run_vector(
         )?,
         source_map_id,
         profile,
-        game: "ets2".to_owned(),
+        game: mounted
+            .active
+            .as_ref()
+            .ok_or("the profile has no map plan")?
+            .game()
+            .code()
+            .to_owned(),
         module: options.module.clone(),
         build_mode: "profile".to_owned(),
         game_version: mounted.active.as_ref().map(|a| a.version.clone()),

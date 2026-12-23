@@ -7,6 +7,28 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use companion_server::tls::BindPolicy;
+use scs_vfs::Game;
+
+/// Where one game's files are.
+#[derive(Clone, Debug)]
+pub(super) struct GameConfig {
+    pub(super) game: Game,
+    pub(super) log: Option<PathBuf>,
+    pub(super) user_dir: Option<PathBuf>,
+    pub(super) game_dir: Option<PathBuf>,
+}
+
+impl GameConfig {
+    fn new(game: Game) -> Self {
+        let user_dir = crate::paths::default_game_user_dir(game);
+        Self {
+            game,
+            log: user_dir.as_ref().map(|dir| dir.join("game.log.txt")),
+            user_dir,
+            game_dir: None,
+        }
+    }
+}
 
 /// Where the supervisor reads the PC's addresses from. Replaceable so tests can
 /// move the "PC" between networks.
@@ -33,9 +55,8 @@ pub struct ServiceConfig {
     pub(super) network_poll: Duration,
     pub(super) protect_key: bool,
     pub(super) address_source: Option<AddressSource>,
-    pub(super) game_log: Option<PathBuf>,
-    pub(super) game_user_dir: Option<PathBuf>,
-    pub(super) game_dir: Option<PathBuf>,
+    /// One entry per game, in [`Game::ALL`] order.
+    pub(super) games: [GameConfig; 2],
     pub(super) map_build_process: Option<Arc<dyn crate::map_build::BuildProcess>>,
     pub(super) plugin_source: Option<PathBuf>,
 }
@@ -43,7 +64,6 @@ pub struct ServiceConfig {
 impl ServiceConfig {
     /// Defaults for a real installation, keeping its files in `data_dir`.
     pub fn new(data_dir: impl Into<PathBuf>) -> Self {
-        let game_user_dir = crate::paths::default_game_user_dir();
         Self {
             data_dir: data_dir.into(),
             display_name: crate::paths::default_display_name(),
@@ -56,9 +76,7 @@ impl ServiceConfig {
             network_poll: Duration::from_secs(5),
             protect_key: true,
             address_source: None,
-            game_log: game_user_dir.as_ref().map(|dir| dir.join("game.log.txt")),
-            game_user_dir,
-            game_dir: None,
+            games: Game::ALL.map(GameConfig::new),
             map_build_process: None,
             plugin_source: None,
         }
@@ -103,22 +121,31 @@ impl ServiceConfig {
         self
     }
 
+    fn game_mut(&mut self, game: Game) -> &mut GameConfig {
+        let [ets2, ats] = &mut self.games;
+        match game {
+            Game::Ets2 => ets2,
+            Game::Ats => ats,
+        }
+    }
+
     /// Override the log used for live map verification, or disable verification.
-    pub fn game_log(mut self, path: Option<PathBuf>) -> Self {
-        self.game_log = path;
+    pub fn game_log(mut self, game: Game, path: Option<PathBuf>) -> Self {
+        self.game_mut(game).log = path;
         self
     }
 
-    /// Choose the ETS2 user folder for profiles, mods and live map verification.
-    pub fn game_user_dir(mut self, dir: PathBuf) -> Self {
-        self.game_log = Some(dir.join("game.log.txt"));
-        self.game_user_dir = Some(dir);
+    /// Choose a game's user folder for profiles, mods and live map verification.
+    pub fn game_user_dir(mut self, game: Game, dir: PathBuf) -> Self {
+        let config = self.game_mut(game);
+        config.log = Some(dir.join("game.log.txt"));
+        config.user_dir = Some(dir);
         self
     }
 
-    /// Choose an explicit ETS2 installation instead of searching Steam.
-    pub fn game_dir(mut self, dir: PathBuf) -> Self {
-        self.game_dir = Some(dir);
+    /// Choose an explicit installation of a game instead of searching Steam.
+    pub fn game_dir(mut self, game: Game, dir: PathBuf) -> Self {
+        self.game_mut(game).game_dir = Some(dir);
         self
     }
 

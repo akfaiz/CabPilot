@@ -178,8 +178,8 @@ pub struct AdminStatus {
     pub map_build: crate::map_build::MapBuildState,
     /// How far the running build is, 0 to 100 (an estimate from the steps the tool announces).
     pub map_build_percent: u8,
-    /// Whether the game has the plugin that ships with this app.
-    pub plugin: crate::plugin_install::PluginState,
+    /// Whether each game has the plugin that ships with this app.
+    pub plugins: crate::plugin_install::Plugins,
     /// The map packages on this PC that devices can download, newest first.
     pub map_packages: Vec<crate::map_build::PublishedMap>,
     /// The game profiles on this PC with what is known of their mods and maps

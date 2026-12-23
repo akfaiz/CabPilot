@@ -47,7 +47,7 @@ Sidebar (208 px): app name, pages in this order, and Quit at the bottom.
 | Overview | setup checklist, game connection, devices connected, server status, map identity |
 | Maps | build, progress, profile picker, maps list, preview |
 | Devices | server note, paired devices, Add device, Remove |
-| Settings | theme, language, ETS2 folders, About |
+| Settings | theme, language, each game's folders, About |
 
 There is no Logs page and no Games page. The shell has the service status re-read every 250 ms and the views redraw only when it changed; the Devices page also redraws every 20 s so "paired 3 min ago" stays right.
 
@@ -88,17 +88,17 @@ From top to bottom: the build's status (only once a build has been started), one
 ### Settings
 
 - **Appearance:** theme (System, Light or Dark; default System) and language (English or Bahasa Indonesia; default English). The language changes the window and tray without a restart.
-- **ETS2 folders:** the installation folder defaults to Steam library discovery, and the user folder with profiles and mods to Windows Documents. A change applies at the next start; while one is waiting, a button restarts the app.
+- **Game folders:** a card for Euro Truck Simulator 2 and one for American Truck Simulator. Each installation folder defaults to Steam library discovery, and each user folder with profiles and mods to Windows Documents. A change applies at the next start; while one is waiting, a button restarts the app.
 - **Closing the window:** what the close button does (ask, keep in tray or quit; default ask).
 - **About:** the version, from `CARGO_PKG_VERSION`.
 
 ## 5. Plugin card
 
-The Overview step uses the installer in `companion-service` ([how it works](../../crates/companion-service/README.md#plugin-installer)). It uses the configured game installation or finds it through Steam libraries, refuses while the game runs, copies atomically with SHA-256 checks and rolls back on failure. A failure message names the folder when Windows denies access. The state and the maps folder are read again every 3 s on a background thread, and at once after an install, a build or a deletion, so reading the status never touches the disk. The plugin comes from the DLL beside the running executable. Euro Truck Simulator 2 only.
+The Overview step uses the installer in `companion-service` ([how it works](../../crates/companion-service/README.md#plugin-installer)). It uses the configured game installation or finds it through Steam libraries, refuses while the game runs, copies atomically with SHA-256 checks and rolls back on failure. A failure message names the folder when Windows denies access. The state and the maps folder are read again every 3 s on a background thread, and at once after an install, a build or a deletion, so reading the status never touches the disk. The plugin comes from the DLL beside the running executable. The card has a line and a button for each game found on the PC; the step is done when every one of them has the current plugin. With neither game found, it says so once.
 
 ## 6. Settings file, wording and theme
 
-`desktop-settings.txt` in the data folder has `theme=system|light|dark`, `language=en|id`, and optional `game_dir=<absolute path>` and `game_user_dir=<absolute path>` values. A missing file gives defaults, unknown lines are ignored, and a save writes a temporary file and renames it, so a crash cannot leave a half-written file.
+`desktop-settings.txt` in the data folder has `theme=system|light|dark`, `language=en|id`, and optional `game_dir`, `game_user_dir` (ETS2), `ats_dir` and `ats_user_dir` (ATS) values, each `<key>=<absolute path>`. A missing file gives defaults, unknown lines are ignored, and a save writes a temporary file and renames it, so a crash cannot leave a half-written file.
 
 `rust-i18n` embeds `apps/desktop/locales/en.json` and `id.json` in the executable. Views read the language from the GPUI app context and pass it to the translation lookup. English is the fallback. The locale files use `%{name}` placeholders for values like profile names; tests check that both files have the same keys and placeholders. `companion-service` reports typed problems and refused commands, which the desktop translates. Technical details from the system or parser are shown as provided.
 

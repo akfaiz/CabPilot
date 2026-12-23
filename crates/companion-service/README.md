@@ -26,22 +26,24 @@ Use a scratch `--data-dir` with `build_map`.
 
 The desktop app ships `cabpilot_telemetry.dll` beside its own executable (`scripts/build-desktop.ps1` puts it there; the name must not change). The app never downloads a plugin. The Overview page shows the state and a button; nothing is written until the administrator presses it.
 
+The installer is per game (`PluginInstaller` for ETS2 and one for ATS), with the same plugin DLL for both.
+
 **State** (read only; a look at the disk is reused for 3 seconds):
 
 | State | Meaning |
 |---|---|
 | Unknown | Not looked at yet |
 | Bundle missing | The DLL beside the app is missing (reinstall CabPilot) |
-| Game not found | No ETS2 folder found |
+| Game not found | No folder of that game found |
 | Not installed | The game's `plugins` folder has no CabPilot plugin |
 | Outdated | A file with the plugin's name exists but its SHA-256 differs from the shipped one (an older build or a damaged file) |
 | Current | Same SHA-256 as the shipped plugin |
 
-**Finding the game** (no registry access): the folder chosen in Settings, or the Steam folders under `%ProgramFiles(x86)%` and `%ProgramFiles%` and every library listed in `libraryfolders.vdf`. A folder counts only if it contains `bin/win_x64/eurotrucks2.exe` and `base.scs`. Target: `<game>/bin/win_x64/plugins/cabpilot_telemetry.dll`. ETS2 only.
+**Finding the game** (no registry access): the folder chosen in Settings, or the Steam folders under `%ProgramFiles(x86)%` and `%ProgramFiles%` and every library listed in `libraryfolders.vdf`. A folder counts only if it contains the game's program (`bin/win_x64/eurotrucks2.exe` or `amtrucks.exe`) and `base.scs`. Target: `<game>/bin/win_x64/plugins/cabpilot_telemetry.dll`.
 
 **Install or update** (the same action repairs an outdated or damaged file):
 
-1. Refuse if the game connection is not `disconnected` (see [Link states: stale, paused, disconnected](../../docs/telemetry.md#link-states-stale-paused-disconnected)). Windows also refuses if the game holds the file open (sharing violation).
+1. Refuse if the game connection is not `disconnected` and the running game is this one or not known (see [Link states: stale, paused, disconnected](../../docs/telemetry.md#link-states-stale-paused-disconnected)). Windows also refuses if the game holds the file open (sharing violation).
 2. Copy the bundled file to `cabpilot_telemetry.dll.new` and compare SHA-256; on mismatch delete the copy and stop.
 3. Rename an existing plugin to `cabpilot_telemetry.dll.bak`, rename the `.new` file into place, and compare SHA-256 again.
 4. Only after that check passes delete the `.bak`. A failed step puts the old plugin back and removes the staged file. A successful install leaves nothing but the plugin in the folder.
@@ -54,9 +56,11 @@ Tests: the states, an install that is re-checked and leaves no backup, refusal w
 
 ## Map build job
 
+One job builds for either game. Profiles are read from each game that has a user folder, and a profile is named by game and id, since ids (the name in hex) repeat across games.
+
 The desktop service starts its own executable with `--map-build`. `profiles --user-dir <dir> --root <profiles folder> [--game-dir <dir>] [--only <ID>]` reads each profile and the mods it names and answers, per profile, with what a build of it needs (module, mods, `sourceMapId`, profile file) or why it cannot be built. Before a build the service asks again for that one profile, then runs `build` to mount archives, read map data and build the package. On Windows the child has no console window and runs at below-normal priority so a build during a drive does not make the game stutter.
 
-**States** (`MapBuildState`): `Idle`, `Running(phase)`, `Succeeded(tiles, size, mods, warnings, replaced, profile)`, `Failed(problem)`, `Canceled`. Phases `Starting`, `Reading`, `Tiling`, `Publishing` come from the tool's messages and only move forward. One job at a time; starting while one runs is refused. A failure is a value that the desktop puts into words with what to do about it.
+**States** (`MapBuildState`): `Idle`, `Running(phase)`, `Succeeded(game, tiles, size, mods, warnings, replaced, profile)`, `Failed(problem)`, `Canceled`. Phases `Starting`, `Reading`, `Tiling`, `Publishing` come from the tool's messages and only move forward. One job at a time; starting while one runs is refused. A failure is a value that the desktop puts into words with what to do about it.
 
 **Progress** is an estimate from announced steps, not a measurement of work (`map_progress.rs`). It never goes back. Each step is a `BuilderEvent` on a line of its own.
 
@@ -76,9 +80,9 @@ The weights come from timing builds on one machine and one profile. ASSUMPTION: 
 **Publishing rules** (`publish` in `map_build.rs`):
 
 1. The tool writes into a staging folder (`maps-build` beside `maps` in the service data folder), which the job empties before and removes after.
-2. The staging folder must have exactly one package visible to the server's catalog reader. Its source identity, profile id, game (`ets2`) and module must match the build plan; its `mapId` must have a `blake3:` prefix and at least 12 lowercase hexadecimal characters. Otherwise nothing is published.
-3. File name: `ets2-<module>-<first 12 hex of the map id>.pmtiles`. Moves happen in this order: route graph, package, manifest. The server lists a map only when its manifest exists, so a half-published map is never offered.
-4. Replacement: packages with the `ets2-` prefix that share game, module, `sourceMapId` and profile but have a different `mapId` are removed (manifest first, then package and graph). Another profile's package of the same mods, packages of other mod sets, and any file the player put in the folder are never touched.
+2. The staging folder must have exactly one package visible to the server's catalog reader. Its source identity, profile id, game (`ets2` or `ats`) and module must match the build plan; its `mapId` must have a `blake3:` prefix and at least 12 lowercase hexadecimal characters. Otherwise nothing is published.
+3. File name: `<game>-<module>-<first 12 hex of the map id>.pmtiles`. Moves happen in this order: route graph, package, manifest. The server lists a map only when its manifest exists, so a half-published map is never offered.
+4. Replacement: packages with the same game's prefix that share game, module, `sourceMapId` and profile but have a different `mapId` are removed (manifest first, then package and graph). Another profile's package of the same mods, packages of other mod sets, and any file the player put in the folder are never touched.
 5. Cancel stops the child process and publishes nothing; a known-good package is never replaced by a canceled, failed or checked-and-rejected build.
 6. Deleting a map from the desktop removes its manifest first, then the package and graph; refused while a build runs.
 7. The package and manifest are each written as `.partial` and renamed when complete, so a cut-off build leaves nothing at the final name.

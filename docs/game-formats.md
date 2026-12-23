@@ -1,6 +1,6 @@
 # Game file formats (SCS)
 
-Reference for the Euro Truck Simulator 2 (ETS2) file formats that CabPilot reads, as its own parsers read them today, with the measurements that back each layout. The formats have no public specification. Every layout here was re-derived and checked against real files (the base game, its DLC maps and a large map mod set); where a layout comes from public community tools it was used as a format reference only, and no code was copied (license review: [licenses/README.md](licenses/README.md)).
+Reference for the Euro Truck Simulator 2 (ETS2) and American Truck Simulator (ATS) file formats that CabPilot reads, as its own parsers read them today, with the measurements that back each layout. The formats have no public specification. Every layout here was re-derived and checked against real files (the base game, its DLC maps and a large map mod set); where a layout comes from public community tools it was used as a format reference only, and no code was copied (license review: [licenses/README.md](licenses/README.md)).
 
 The formats are documented beside the code that reads them; this page says where, and holds what they share.
 
@@ -16,7 +16,7 @@ How they become a map package is in [map-pipeline.md](map-pipeline.md). Input-ha
 
 ## Scope and conventions
 
-- Measured on ETS2 pack set 1.62.4.2: base game, 11 DLC maps (Balkan East and West, Baltic, East, France, Greece, Iberia, Iceland, Italy, North, Polar) and one large map mod set (a map mod, three add-ons and one connection mod, plus other installed mods). "Base + DLC" below means the first two. ATS is not installed on the measurement machine; `map/usa` was never seen (ASSUMPTION: ATS shares the formats; unverified).
+- Measured on ETS2 pack set 1.62.4.2: base game, 11 DLC maps (Balkan East and West, Baltic, East, France, Greece, Iberia, Iceland, Italy, North, Polar) and one large map mod set (a map mod, three add-ons and one connection mod, plus other installed mods). "Base + DLC" below means the first two. Where a figure names no game it is ETS2's. ATS shares the formats: on pack set 1.62.3.2, `map/usa` of the base game with its installed DLCs (1,850 sectors) and with a ProMods Canada mod set (1,946 sectors) was built with no sector skipped. Its drawn map, coordinates and routes have not been compared with a drive (ASSUMPTION).
 - All integers are little-endian. `u8/u16/u32/u64` unsigned, `i32` signed, `f32` IEEE single.
 - Every file read here is untrusted input (mods can ship anything). Each parser bounds-checks reads, checks counts against the file length before allocating, and returns a named error instead of guessing. Limits are collected in [Limits for untrusted input](#limits-for-untrusted-input).
 - Nothing in these crates writes to disk or extracts archives to disk.
@@ -33,7 +33,7 @@ How they become a map package is in [map-pipeline.md](map-pipeline.md). Input-ha
 | Prefab-local coordinates | f32 meters, `[x, z]`, in the prefab's own frame; placement rotates about the vertical axis and translates |
 | Model box | meters in the model's own axes (x, y up, z), scaled by the item's scale |
 | Ferry connection positions | 1/256 m in the file; meters after reading |
-| Speed limits | km/h; 0 means none |
+| Speed limits | km/h, or mph for a country with `imperial_units: true` in its definition (the US states of ATS, the UK of ETS2); 0 means none |
 | Country label and ui map center | world meters, x east and z south (center and size units: see [The picture under the game map](../crates/map-build/README.md#the-picture-under-the-game-map)) |
 | Quaternion order | `[w, x, y, z]` |
 
@@ -80,7 +80,7 @@ Behavior rules:
 - Spawn point types 1, 2, 5, 8, 9, 10, 14 (as a drawn kind), 19, 20, 25; service item type 4; the unread bytes of the item header (0x18 to 0x33), node (0x24 to 0x33) and sector header (0x04 to 0x0f); the meaning of the prefab item's part and connection lists.
 - Road widths and lane positions (road template `.pmd`/`.pmg` models are not read); which side a one-way look's lane is on.
 - Bus stop item layout; `.data`, `.desc`, `.snd` sector files; textures with several mip levels or block-compressed formats; unpacked mod folders that carry map data.
-- ATS (`map/usa`), other game versions, left-hand traffic semantics.
+- Other game versions, left-hand traffic semantics.
 - Which of several overlapping subdirectory views the game mounts first; the game's own mount order for base archives versus file-name order.
 - Larger roundabouts, ramps in other regions and a drive on a map mod have not been compared with a truck.
 - The unread fields of the `ScsC` header (0x04 to 0x23 and 0x34 to 0x37) and any change of the container or key in a future game version.

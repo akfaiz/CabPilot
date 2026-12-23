@@ -288,6 +288,8 @@ fn point(text: &str) -> Result<[f32; 2], Box<dyn std::error::Error>> {
 /// What `--real-map` drives: where the truck is told it is, on which map.
 struct RealDrive {
     source_map_id: String,
+    /// The package is of American Truck Simulator.
+    ats: bool,
     route: map_route::Route,
 }
 
@@ -308,6 +310,7 @@ fn real_drive(
         .as_str()
         .ok_or("the manifest has no sourceMapId")?
         .to_owned();
+    let ats = json["game"] == "ats";
     let graph_path = name.replace(".manifest.json", ".cabroute");
     let graph = map_route::RouteGraph::from_bytes(&std::fs::read(&graph_path)?)
         .map_err(|e| format!("{graph_path}: {e}"))?;
@@ -333,6 +336,7 @@ fn real_drive(
     );
     Ok(RealDrive {
         source_map_id,
+        ats,
         route,
     })
 }
@@ -499,20 +503,28 @@ fn start_real_drive(drive: RealDrive, kmh: f32, shown: Shown, output: Arc<Teleme
                     let mut s = disconnected_snapshot(sequence * 50);
                     s.session_id = "real-drive".into();
                     s.sequence = sequence;
-                    s.game = GameKind::Ets2;
+                    s.game = if drive.ats {
+                        GameKind::Ats
+                    } else {
+                        GameKind::Ets2
+                    };
                     s.game_status = GameStatus::Driving;
                     s.source_map_id = Some(drive.source_map_id.clone());
                     s.vehicle.speed_mps = Some(kmh / 3.6);
                     s.vehicle.gear = Some(10);
                     s.vehicle.engine_rpm = Some(1_500.0);
-                    s.navigation.speed_limit_mps = Some(80.0 / 3.6);
+                    // 55 mph in ATS, as its signs say; 80 km/h in ETS2.
+                    s.navigation.speed_limit_mps =
+                        Some(if drive.ats { 24.5872 } else { 80.0 / 3.6 });
                     s.vehicle.fuel_capacity_liters = Some(700.0);
                     s.vehicle.fuel_liters = Some(if shown.low_fuel { 40.0 } else { 450.0 });
                     s.vehicle.fuel_range_km = Some(if shown.low_fuel { 90.0 } else { 1200.0 });
                     s.vehicle.fuel_warning = Some(shown.low_fuel);
                     s.vehicle.fuel_consumption_liters_per_km = Some(0.375);
                     s.vehicle.fuel_warning_factor = Some(0.15);
-                    s.vehicle.adblue_liters = Some(if shown.low_fuel { 6.0 } else { 45.0 });
+                    // American trucks have no AdBlue tank.
+                    s.vehicle.adblue_liters =
+                        (!drive.ats).then_some(if shown.low_fuel { 6.0 } else { 45.0 });
                     s.vehicle.adblue_capacity_liters = Some(80.0);
                     s.vehicle.adblue_warning = Some(shown.low_fuel);
                     s.vehicle.adblue_consumption_liters_per_km = Some(0.02);

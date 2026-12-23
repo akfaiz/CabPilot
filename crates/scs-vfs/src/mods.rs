@@ -12,6 +12,8 @@
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
+use crate::Game;
+
 /// The most read of a Workshop item's `versions.sii`, which lists a few packages.
 const MAX_VERSIONS_BYTES: u64 = 64 * 1024;
 
@@ -111,13 +113,15 @@ pub struct ResolvedMod {
     pub resolution: Resolution,
 }
 
-/// The Steam Workshop folder of ETS2 that belongs to the game folder
-/// `<library>/steamapps/common/<game>`: `<library>/steamapps/workshop/content/227300`.
+/// The Steam Workshop folder that belongs to the game folder
+/// `<library>/steamapps/common/<game>`:
+/// `<library>/steamapps/workshop/content/<app id>`.
 #[must_use]
 pub fn workshop_folder(game_folder: &Path) -> Option<PathBuf> {
     let steamapps = game_folder.parent()?.parent()?;
+    let app_id = Game::of_installation(game_folder).steam_app_id();
     (steamapps.file_name()? == "steamapps")
-        .then(|| steamapps.join("workshop").join("content").join("227300"))
+        .then(|| steamapps.join("workshop").join("content").join(app_id))
 }
 
 /// A name that may be used as one path component: no separators, no `..`, no
@@ -132,7 +136,7 @@ fn safe_name(name: &str) -> bool {
 }
 
 /// Finds each active mod on disk. `local_dir` is the user's `mod` folder and
-/// `workshop_dir` the ETS2 workshop content folder. `game_version` selects the
+/// `workshop_dir` the game's workshop content folder. `game_version` selects the
 /// package of a workshop item that lists several.
 #[must_use]
 pub fn resolve_mods(

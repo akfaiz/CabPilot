@@ -5,7 +5,7 @@
 //! small administrative status.
 
 use companion_service::{
-    AdminStatus, CommandError, GameConnection, MapIdentityState, PluginState, ServerState,
+    AdminStatus, CommandError, Game, GameConnection, MapIdentityState, PluginState, ServerState,
 };
 use gpui_kit::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _,
@@ -27,7 +27,7 @@ use crate::ui::page::{page_title, scrollable_page};
 use crate::ui::server_problem::server_problem;
 
 mod text;
-use text::{device_step_text, map_step_text, plugin_text};
+use text::{device_step_text, games_name, map_step_text, plugin_text, shown_games};
 
 /// What the setup steps' buttons ask for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,8 +38,8 @@ pub enum OverviewEvent {
 
 pub struct Overview {
     model: Entity<ServiceModel>,
-    /// What came of the last plugin install click, until the next click.
-    plugin_result: Option<Result<(), CommandError>>,
+    /// What came of the last plugin install click, and for which game, until the next click.
+    plugin_result: Option<(Game, Result<(), CommandError>)>,
     scroll: ScrollHandle,
     focus: Option<OverviewFocus>,
     _status: Subscription,
@@ -49,8 +49,9 @@ impl EventEmitter<OverviewEvent> for Overview {}
 
 struct OverviewFocus {
     page: FocusHandle,
-    steps: [FocusHandle; 3],
-    _reveal: [Subscription; 3],
+    /// The install button of each game, then the map and the device step's buttons.
+    steps: [FocusHandle; 4],
+    _reveal: [Subscription; 4],
 }
 
 impl std::fmt::Debug for Overview {
@@ -71,8 +72,8 @@ impl Overview {
         }
     }
 
-    fn install_plugin(&mut self, cx: &mut Context<Self>) {
-        self.plugin_result = Some(self.model.read(cx).api().install_plugin());
+    fn install_plugin(&mut self, game: Game, cx: &mut Context<Self>) {
+        self.plugin_result = Some((game, self.model.read(cx).api().install_plugin(game)));
         cx.notify();
     }
 
@@ -93,13 +94,20 @@ impl Overview {
                 IconName::CircleX,
                 tr!(t, "game_not_connected"),
                 // Telling someone to install what they installed is the worst advice: say so only when it is true.
-                if matches!(
-                    status.plugin,
-                    PluginState::NotInstalled | PluginState::Outdated
-                ) {
-                    tr!(t, "game_not_connected_install_detail")
-                } else {
-                    tr!(t, "game_not_connected_detail")
+                {
+                    let games = shown_games(status);
+                    let game = games_name(&games, t);
+                    let needs_plugin = games.iter().all(|game| {
+                        matches!(
+                            status.plugins.get(*game),
+                            PluginState::NotInstalled | PluginState::Outdated
+                        )
+                    });
+                    if needs_plugin {
+                        tr!(t, "game_not_connected_install_detail", game = &game)
+                    } else {
+                        tr!(t, "game_not_connected_detail", game = &game)
+                    }
                 },
             ),
             GameConnection::Stale => (
@@ -204,48 +212,103 @@ impl Overview {
             .into_any_element()
     }
 
-    /// Step 1, the game plugin: whether the game has the one that ships with this app, and a button to install or
-    /// update it.
+    /// Step 1, the game plugin: whether each installed game has the one that ships with this app, and a button to
+    /// install or update it.
     fn plugin_step(
         &self,
-        plugin: PluginState,
-        focus: &FocusHandle,
+        status: &AdminStatus,
+        focus: &[FocusHandle; 2],
         cx: &mut Context<Self>,
     ) -> gpui_kit::AnyElement {
         let t = i18n::current(cx);
-        let (headline, detail, action) = plugin_text(plugin, t);
-        let installed_now = matches!(self.plugin_result, Some(Ok(())));
+        let games = shown_games(status);
+        let states: Vec<_> = games.iter().map(|game| status.plugins.get(*game)).collect();
+        let done = states.iter().all(|state| *state == PluginState::Current);
+        // Neither game known: one line for both, with nothing to install.
+        let neither = states
+            .iter()
+            .all(|state| matches!(state, PluginState::Unknown | PluginState::GameNotFound));
+        let body = if neither {
+            let (headline, detail, _) = plugin_text(&games_name(&games, t), states[0], t);
+            v_flex().child(status_text("plugin-status", headline, Some(detail), cx))
+        } else {
+            let lines: Vec<_> = games
+                .iter()
+                .map(|&game| self.plugin_line(status, game, games.len() > 1, focus, cx))
+                .collect();
+            v_flex().gap_4().children(lines)
+        };
+        self.step(1, done, body, cx)
+    }
+
+    /// One game's plugin, in words and with its button. `named` puts the game before the headline.
+    fn plugin_line(
+        &self,
+        status: &AdminStatus,
+        game: Game,
+        named: bool,
+        focus: &[FocusHandle; 2],
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::AnyElement {
+        let t = i18n::current(cx);
+        let plugin = status.plugins.get(game);
+        let (headline, detail, action) = plugin_text(game.name(), plugin, t);
+        let result = self
+            .plugin_result
+            .as_ref()
+            .filter(|(of, _)| *of == game)
+            .map(|(_, result)| result);
+        let installed_now = matches!(result, Some(Ok(())));
         // A finished step is one line; the longer explanation is for a step that still needs something.
         let done = plugin == PluginState::Current;
         let (headline, detail): (SharedString, Option<SharedString>) = if installed_now && done {
             (
                 tr!(t, "plugin_current"),
-                Some(tr!(t, "plugin_installed_now_detail")),
+                Some(tr!(t, "plugin_installed_now_detail", game = game.name())),
             )
         } else {
             (headline, (!done).then_some(detail))
         };
-        let body = v_flex()
+        let headline = if named {
+            format!("{}: {headline}", game.name()).into()
+        } else {
+            headline
+        };
+        let (status_id, button_id, error_id, focus) = match game {
+            Game::Ets2 => (
+                "plugin-status-ets2",
+                "install-plugin-ets2",
+                "plugin-error-ets2",
+                &focus[0],
+            ),
+            Game::Ats => (
+                "plugin-status-ats",
+                "install-plugin-ats",
+                "plugin-error-ats",
+                &focus[1],
+            ),
+        };
+        v_flex()
             .gap_3()
-            .child(status_text("plugin-status", headline, detail, cx))
+            .child(status_text(status_id, headline, detail, cx))
             .when_some(
-                self.plugin_result
-                    .as_ref()
-                    .and_then(|result| result.as_ref().err()),
-                |body, error| body.child(inline_error("plugin-error", t.command_error(error), cx)),
+                result.and_then(|result| result.as_ref().err()),
+                |body, error| body.child(inline_error(error_id, t.command_error(error), cx)),
             )
             .when_some(action, |body, label| {
                 body.child(
                     h_flex().gap_3().child(
-                        Button::new("install-plugin")
+                        Button::new(button_id)
                             .track_focus(focus)
                             .primary()
                             .label(label)
-                            .on_click(cx.listener(|this, _, _, cx| this.install_plugin(cx))),
+                            .on_click(
+                                cx.listener(move |this, _, _, cx| this.install_plugin(game, cx)),
+                            ),
                     ),
                 )
-            });
-        self.step(1, done, body, cx)
+            })
+            .into_any_element()
     }
 
     /// Step 2, a map on offer for the tablet; the button goes to the Maps page, where it is built.
@@ -328,7 +391,9 @@ impl Overview {
     ) -> gpui_kit::AnyElement {
         let t = i18n::current(cx);
         let done = [
-            status.plugin == PluginState::Current,
+            shown_games(status)
+                .iter()
+                .all(|game| status.plugins.get(*game) == PluginState::Current),
             map_ready,
             !status.devices.is_empty(),
         ];
@@ -407,8 +472,9 @@ impl Render for Overview {
             let steps = std::array::from_fn(|_| cx.focus_handle());
             let reveal = std::array::from_fn(|index| {
                 cx.on_focus(&steps[index], window, move |this, _, cx| {
-                    // The heading and the checklist header precede the three step rows.
-                    this.scroll.scroll_to_item(index + 2);
+                    // The heading and the checklist header precede the three step rows; the first two buttons are
+                    // both in the first row.
+                    this.scroll.scroll_to_item(index.max(1) + 1);
                     cx.notify();
                 })
             });
@@ -419,7 +485,7 @@ impl Render for Overview {
             }
         });
         let page_focus = focus.page.clone();
-        let [plugin, map, device] = focus.steps.clone();
+        let [ets2, ats, map, device] = focus.steps.clone();
         let t = i18n::current(cx);
         let status = self.model.read(cx).status();
         let scroll = self.scroll.clone();
@@ -468,7 +534,7 @@ impl Render for Overview {
             let map_state = map_step_text(&status, t);
             page = page
                 .child(Self::setup_heading(&status, map_state.2, cx))
-                .child(self.plugin_step(status.plugin, &plugin, cx))
+                .child(self.plugin_step(&status, &[ets2, ats], cx))
                 .child(self.map_step(&map, map_state, cx))
                 .child(self.device_step(status.devices.len(), &device, cx));
         }

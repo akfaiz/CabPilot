@@ -14,6 +14,7 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use scs_vfs::Game;
 use sha2::{Digest, Sha256};
 
 use crate::problem::{PluginProblem, PluginStep};
@@ -42,9 +43,27 @@ pub enum PluginState {
     Current,
 }
 
-/// Looks at, and installs, the plugin for one ETS2 installation.
+/// The plugin's state in each game.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Plugins {
+    pub ets2: PluginState,
+    pub ats: PluginState,
+}
+
+impl Plugins {
+    pub fn get(self, game: Game) -> PluginState {
+        match game {
+            Game::Ets2 => self.ets2,
+            Game::Ats => self.ats,
+        }
+    }
+}
+
+/// Looks at, and installs, the plugin for one game's installation. The same
+/// plugin file serves both games.
 #[derive(Debug)]
 pub struct PluginInstaller {
+    game: Game,
     game_dir: Option<PathBuf>,
     bundled: PathBuf,
     steam_roots: Vec<PathBuf>,
@@ -55,14 +74,19 @@ pub struct PluginInstaller {
 
 impl PluginInstaller {
     /// With no explicit installation, find it in the Steam libraries.
-    pub fn new(game_dir: Option<PathBuf>, bundled: PathBuf) -> Self {
+    pub fn new(game: Game, game_dir: Option<PathBuf>, bundled: PathBuf) -> Self {
         Self {
+            game,
             game_dir,
             bundled,
             steam_roots: crate::paths::default_steam_roots(),
             seen: Mutex::default(),
             looking: Mutex::default(),
         }
+    }
+
+    pub fn game(&self) -> Game {
+        self.game
     }
 
     /// Where the plugin that ships with the app is: beside the running program.
@@ -102,7 +126,7 @@ impl PluginInstaller {
     }
 
     fn game_dir(&self) -> Option<PathBuf> {
-        crate::paths::find_game_dir(self.game_dir.as_deref(), &self.steam_roots)
+        crate::paths::find_game_dir(self.game, self.game_dir.as_deref(), &self.steam_roots)
     }
 
     fn look(&self) -> PluginState {
@@ -135,10 +159,10 @@ impl PluginInstaller {
             return Err(PluginProblem::BundleMissing);
         };
         let Some(game) = self.game_dir() else {
-            return Err(PluginProblem::GameNotFound);
+            return Err(PluginProblem::GameNotFound(self.game));
         };
         if game_running {
-            return Err(PluginProblem::GameRunning);
+            return Err(PluginProblem::GameRunning(self.game));
         }
         let dir = plugins_dir(&game);
         let target = dir.join(PLUGIN_FILE);
@@ -252,7 +276,7 @@ mod tests {
         }
 
         fn installer(&self) -> PluginInstaller {
-            PluginInstaller::new(Some(self.game.clone()), self.bundled.clone())
+            PluginInstaller::new(Game::Ets2, Some(self.game.clone()), self.bundled.clone())
                 .with_steam_roots(Vec::new())
         }
 
@@ -330,7 +354,7 @@ mod tests {
         fs::create_dir_all(plugins_dir(&f.game)).unwrap();
         fs::write(f.installed(), b"old plugin").unwrap();
         let error = f.installer().install(true).unwrap_err();
-        assert_eq!(error, PluginProblem::GameRunning);
+        assert_eq!(error, PluginProblem::GameRunning(Game::Ets2));
         assert_eq!(fs::read(f.installed()).unwrap(), b"old plugin");
 
         fs::remove_file(&f.bundled).unwrap();
@@ -363,17 +387,34 @@ mod tests {
             ),
         )
         .unwrap();
-        let installer =
-            PluginInstaller::new(None, f.bundled.clone()).with_steam_roots(vec![steam.clone()]);
+        let installer = PluginInstaller::new(Game::Ets2, None, f.bundled.clone())
+            .with_steam_roots(vec![steam.clone()]);
         assert_eq!(installer.game_dir(), Some(f.game.clone()));
         installer.install(false).unwrap();
         assert_eq!(fs::read(f.installed()).unwrap(), b"new plugin");
-        let invalid = PluginInstaller::new(Some(f.root.join("missing")), f.bundled.clone())
-            .with_steam_roots(vec![steam]);
+        let invalid =
+            PluginInstaller::new(Game::Ets2, Some(f.root.join("missing")), f.bundled.clone())
+                .with_steam_roots(vec![steam.clone()]);
         assert_eq!(
             invalid.look(),
             PluginState::GameNotFound,
             "an invalid override must not install into a different copy"
+        );
+
+        // The other game in the same library is found by its own name and
+        // program, and its plugin is its own.
+        let ats = f.root.join("steamapps/common/American Truck Simulator");
+        let installer =
+            PluginInstaller::new(Game::Ats, None, f.bundled.clone()).with_steam_roots(vec![steam]);
+        assert_eq!(installer.look(), PluginState::GameNotFound);
+        fs::create_dir_all(ats.join("bin/win_x64")).unwrap();
+        fs::write(ats.join("base.scs"), b"x").unwrap();
+        fs::write(ats.join("bin/win_x64/amtrucks.exe"), b"x").unwrap();
+        assert_eq!(installer.look(), PluginState::NotInstalled);
+        installer.install(false).unwrap();
+        assert_eq!(
+            fs::read(plugins_dir(&ats).join(PLUGIN_FILE)).unwrap(),
+            b"new plugin"
         );
     }
 

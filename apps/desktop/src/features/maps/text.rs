@@ -119,7 +119,7 @@ pub fn map_build_text(state: &MapBuildState, t: Language) -> (SharedString, Shar
 
 #[cfg(test)]
 mod tests {
-    use companion_service::{MapBuildProblem, MapBuildSummary};
+    use companion_service::{Game, MapBuildProblem, MapBuildSummary};
 
     use super::*;
 
@@ -146,8 +146,10 @@ mod tests {
             "each state reads differently"
         );
 
-        let (headline, detail) =
-            map_build_text(&MapBuildState::Failed(MapBuildProblem::GameNotFound), t);
+        let (headline, detail) = map_build_text(
+            &MapBuildState::Failed(MapBuildProblem::GameNotFound(Game::Ets2)),
+            t,
+        );
         assert_eq!(headline, "The map could not be built");
         assert_eq!(
             detail,
@@ -190,6 +192,7 @@ mod tests {
 
     fn profile(active: bool, mods: &[&str], map: Option<bool>) -> ProfileStatus {
         ProfileStatus {
+            game: Game::Ets2,
             id: "416C6578".into(),
             name: "Alex".into(),
             active,
@@ -262,6 +265,7 @@ mod tests {
         let t = english();
         let state = |profile: &str| {
             MapBuildState::Succeeded(MapBuildSummary {
+                game: Game::Ets2,
                 tiles: 1,
                 size_bytes: 1,
                 mods: 0,
@@ -282,6 +286,7 @@ mod tests {
         let done = |mods, replaced, warnings: &[&str]| {
             map_build_text(
                 &MapBuildState::Succeeded(MapBuildSummary {
+                    game: Game::Ets2,
                     tiles: 4342,
                     size_bytes: 18_509_824,
                     mods,

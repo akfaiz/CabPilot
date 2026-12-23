@@ -14,8 +14,8 @@ use std::time::{Duration, Instant};
 use cabpilot_protocol::builder::BuilderEvent;
 use companion_server::maps::{FolderMaps, MapCatalog};
 use companion_service::{
-    BuildProcess, CommandError, MapBuildPhase, MapBuildProblem, MapBuildSettings, MapBuildState,
-    MapBuilder, PackageCheck, ProcessEnd, ProfileListing, ToolProcess,
+    BuildProcess, CommandError, Game, GameSource, MapBuildPhase, MapBuildProblem, MapBuildSettings,
+    MapBuildState, MapBuilder, PackageCheck, ProcessEnd, ProfileListing, ToolProcess,
 };
 use map_build_core::{ProfilesRequest, read_profiles};
 
@@ -62,11 +62,14 @@ impl Fixture {
 
     fn settings(&self) -> MapBuildSettings {
         MapBuildSettings {
-            user_dir: self.root.clone(),
-            game_dir: Some(self.game.clone()),
+            games: vec![GameSource {
+                game: Game::Ets2,
+                user_dir: self.root.clone(),
+                game_dir: Some(self.game.clone()),
+                profile_roots: vec![],
+            }],
             maps_dir: self.maps.clone(),
             staging_dir: self.staging.clone(),
-            profile_roots: vec![],
         }
     }
 
@@ -271,7 +274,7 @@ fn start(f: &Fixture, fake: Fake) -> (MapBuilder, Arc<Fake>) {
 fn start_with(f: &Fixture, fake: Fake, profile: &str) -> (MapBuilder, Arc<Fake>) {
     let fake = Arc::new(fake);
     let builder = MapBuilder::new(f.settings(), fake.clone());
-    builder.start(profile.to_owned()).unwrap();
+    builder.start(Game::Ets2, profile.to_owned()).unwrap();
     (builder, fake)
 }
 
@@ -528,7 +531,7 @@ fn a_profile_that_cannot_be_planned_says_why_and_never_starts_the_tool() {
     let fake = Arc::new(Fake::new(f.source_id(), Outcome::Fail("unused")));
     let builder = MapBuilder::new(f.settings(), fake.clone());
     let why = |builder: &MapBuilder, id: &str| {
-        builder.start(id.to_owned()).unwrap();
+        builder.start(Game::Ets2, id.to_owned()).unwrap();
         let MapBuildState::Failed(problem) = finished(builder) else {
             panic!("{id}: {:?}", builder.state());
         };
@@ -710,17 +713,17 @@ fn phases_advance_with_the_tools_output() {
     let fake = Arc::new(fake);
     let builder = MapBuilder::new(f.settings(), fake);
     assert_eq!(builder.state(), MapBuildState::Idle);
-    builder.start(ALEX.to_owned()).unwrap();
+    builder.start(Game::Ets2, ALEX.to_owned()).unwrap();
     // Held after the zoom lines: the job is in the tiling step.
     wait_until(|| builder.state() == MapBuildState::Running(MapBuildPhase::Tiling));
     assert!(
-        builder.start(ALEX.to_owned()).is_err(),
+        builder.start(Game::Ets2, ALEX.to_owned()).is_err(),
         "a second build must not start"
     );
     release.send(()).unwrap();
     assert!(matches!(finished(&builder), MapBuildState::Succeeded(_)));
     // It can run again after finishing.
-    builder.start(ALEX.to_owned()).unwrap();
+    builder.start(Game::Ets2, ALEX.to_owned()).unwrap();
     assert!(matches!(finished(&builder), MapBuildState::Succeeded(_)));
 }
 
@@ -735,7 +738,7 @@ fn canceling_publishes_nothing_and_clears_staging() {
     assert!(FolderMaps::new(&f.maps).list().is_empty());
     assert!(!f.staging.exists());
     // A canceled job can be started again.
-    builder.start(ALEX.to_owned()).unwrap();
+    builder.start(Game::Ets2, ALEX.to_owned()).unwrap();
     builder.cancel();
     assert_eq!(finished(&builder), MapBuildState::Canceled);
 }
@@ -789,18 +792,18 @@ fn an_incomplete_or_missing_installation_never_starts_the_tool() {
         panic!("{:?}", builder.state());
     };
     assert!(
-        matches!(&problem, MapBuildProblem::GameUnreadable { detail } if detail.contains("base_map.scs")),
+        matches!(&problem, MapBuildProblem::GameUnreadable { detail, .. } if detail.contains("base_map.scs")),
         "{problem:?}"
     );
     assert_eq!(fake.calls.load(Ordering::SeqCst), 0);
 
     // An installation that is not there says so differently.
     fs::remove_file(f.game.join("bin/win_x64/eurotrucks2.exe")).unwrap();
-    builder.start(ALEX.to_owned()).unwrap();
+    builder.start(Game::Ets2, ALEX.to_owned()).unwrap();
     let MapBuildState::Failed(problem) = finished(&builder) else {
         panic!("{:?}", builder.state());
     };
-    assert_eq!(problem, MapBuildProblem::GameNotFound);
+    assert_eq!(problem, MapBuildProblem::GameNotFound(Game::Ets2));
 }
 
 // ---- ToolProcess against a real child: this test program ----
@@ -995,7 +998,7 @@ fn the_percentage_follows_the_tools_steps_and_starts_over_for_each_build() {
     let release = fake.hold();
     let builder = MapBuilder::new(f.settings(), Arc::new(fake));
     assert_eq!(builder.percent(), 0);
-    builder.start(ALEX.to_owned()).unwrap();
+    builder.start(Game::Ets2, ALEX.to_owned()).unwrap();
     // Held after the zoom line: the lines up to "road lines" have been read.
     wait_until(|| builder.state() == MapBuildState::Running(MapBuildPhase::Tiling));
     let held = builder.percent();
@@ -1003,7 +1006,71 @@ fn the_percentage_follows_the_tools_steps_and_starts_over_for_each_build() {
     release.send(()).unwrap();
     assert!(matches!(finished(&builder), MapBuildState::Succeeded(_)));
     // Starting again resets it before the tool says anything.
-    builder.start(ALEX.to_owned()).unwrap();
+    builder.start(Game::Ets2, ALEX.to_owned()).unwrap();
     assert!(builder.percent() < 99);
     assert!(matches!(finished(&builder), MapBuildState::Succeeded(_)));
+}
+
+#[test]
+fn the_two_games_keep_their_profiles_and_maps_apart() {
+    let f = Fixture::new("both-games");
+    // An ATS installation and user folder beside ETS2's, with a profile of the same name.
+    let game = f.root.join("steam/ATS");
+    fs::create_dir_all(game.join("bin/win_x64")).unwrap();
+    fs::write(game.join("bin/win_x64/amtrucks.exe"), b"game fixture").unwrap();
+    for name in ["base.scs", "base_map.scs", "def.scs", "version.scs"] {
+        fs::copy(f.game.join(name), game.join(name)).unwrap();
+    }
+    let user_dir = f.root.join("ats-user");
+    let profile_dir = user_dir.join("profiles").join(ALEX);
+    fs::create_dir_all(&profile_dir).unwrap();
+    fs::write(
+        profile_dir.join("profile.sii"),
+        "SiiNunit\n{\nuser_profile : _nameless.1 {\n map_path: \"/map/usa.mbd\"\n profile_name: \"Alex\"\n active_mods: 0\n}\n}\n",
+    )
+    .unwrap();
+    let source = scs_vfs::InstalledGame::open(&game)
+        .unwrap()
+        .plan(
+            &user_dir,
+            &scs_vfs::Profile::from_id(ALEX).unwrap(),
+            &scs_vfs::read_profile_file(&profile_dir.join("profile.sii")).unwrap(),
+        )
+        .unwrap()
+        .source_id()
+        .unwrap();
+    // ETS2 has a map for its own Alex already.
+    fs::create_dir_all(&f.maps).unwrap();
+    let ets2 = f.maps.join("ets2-europe-aaaaaaaaaaaa.pmtiles");
+    write_package(&ets2, &"a".repeat(64), &f.source_id(), "europe", "ets2");
+
+    let mut settings = f.settings();
+    settings.games.push(GameSource {
+        game: Game::Ats,
+        user_dir: user_dir.clone(),
+        game_dir: Some(game),
+        profile_roots: vec![],
+    });
+    let outcome = Outcome::Write {
+        module: "usa",
+        game: "ats",
+    };
+    let fake = Arc::new(Fake::new(source.clone(), outcome));
+    let builder = MapBuilder::new(settings, fake.clone());
+    builder.refresh_profiles();
+    let profiles = builder.profiles();
+    let of = |game| profiles.iter().find(|p| p.game == game).unwrap();
+    assert!(of(Game::Ets2).map.is_some());
+    assert!(of(Game::Ats).map.is_none(), "ETS2's map is not ATS's");
+
+    builder.start(Game::Ats, ALEX.to_owned()).unwrap();
+    let MapBuildState::Succeeded(summary) = finished(&builder) else {
+        panic!("{:?}", builder.state());
+    };
+    assert_eq!((summary.game, summary.replaced), (Game::Ats, 0));
+    let args = args_of(&fake);
+    let at = args.iter().position(|a| a == "--user-dir").unwrap();
+    assert_eq!(PathBuf::from(&args[at + 1]), user_dir);
+    assert!(f.maps.join("ats-usa-bbbbbbbbbbbb.pmtiles").exists());
+    assert!(ets2.exists());
 }

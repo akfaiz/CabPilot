@@ -20,7 +20,9 @@ use cabpilot_desktop::i18n;
 use cabpilot_desktop::platform::single_instance::{self, Acquired};
 use cabpilot_desktop::platform::tray::{Tray, TrayCommand};
 use cabpilot_desktop::platform::{restart_requested, take_quit_request};
-use cabpilot_desktop::settings::{self, RunningFolders, Settings, SettingsDir};
+use cabpilot_desktop::settings::{
+    self, FolderKind, GameFolder, RunningFolders, Settings, SettingsDir,
+};
 use cabpilot_desktop::shell::Shell;
 use cabpilot_desktop::ui::{theme, title_bar};
 use companion_service::{
@@ -72,10 +74,7 @@ fn run_app() {
             // The choices of the last run: language, then colours (the window follows them once it opens).
             i18n::set_language(settings.language, cx);
             cx.set_global(settings.clone());
-            cx.set_global(RunningFolders {
-                game_dir: settings.game_dir.clone(),
-                game_user_dir: settings.game_user_dir.clone(),
-            });
+            cx.set_global(RunningFolders::of(&settings));
             if let Some(dir) = data_dir {
                 cx.set_global(SettingsDir(dir));
             }
@@ -178,15 +177,20 @@ fn start_service(
         return Arc::new(UnavailableService::new(ServerProblem::DataFolderMissing));
     };
     let mut config = ServiceConfig::new(data_dir.clone());
-    if let Some(path) = settings
-        .game_user_dir
-        .clone()
-        .or_else(cabpilot_desktop::platform::default_game_user_dir)
-    {
-        config = config.game_user_dir(path);
-    }
-    if let Some(path) = &settings.game_dir {
-        config = config.game_dir(path.clone());
+    for folder in GameFolder::ALL {
+        let chosen = folder.path(settings).clone();
+        config = match folder.kind {
+            FolderKind::Installation => match chosen {
+                Some(path) => config.game_dir(folder.game, path),
+                None => config,
+            },
+            FolderKind::UserData => match chosen
+                .or_else(|| cabpilot_desktop::platform::default_game_user_dir(folder.game))
+            {
+                Some(path) => config.game_user_dir(folder.game, path),
+                None => config,
+            },
+        };
     }
     if loopback {
         config = config.loopback_only();

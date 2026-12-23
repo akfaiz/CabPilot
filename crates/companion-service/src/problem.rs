@@ -4,6 +4,8 @@
 use std::fmt;
 use std::path::PathBuf;
 
+use scs_vfs::Game;
+
 /// Why the LAN server is not serving.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ServerProblem {
@@ -70,8 +72,9 @@ pub enum MapBuildProblem {
         detail: String,
         mod_fault: bool,
     },
-    GameNotFound,
+    GameNotFound(Game),
     GameUnreadable {
+        game: Game,
         detail: String,
     },
     /// A file changed while it was being looked at.
@@ -103,7 +106,7 @@ pub enum MapBuildProblem {
 /// Why the game's map cannot be identified.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MapIdentityProblem {
-    LogNotFound { path: PathBuf },
+    LogNotFound { game: Game, path: PathBuf },
     LogBusy,
     LogUnreadable { detail: String },
     PluginOutdated,
@@ -130,8 +133,8 @@ pub enum PluginStep {
 pub enum PluginProblem {
     /// The plugin that ships with the app is missing.
     BundleMissing,
-    GameNotFound,
-    GameRunning,
+    GameNotFound(Game),
+    GameRunning(Game),
     /// Windows refused, or another program holds the file.
     Denied {
         step: PluginStep,
@@ -157,8 +160,8 @@ pub enum CommandError {
     ServiceUnavailable(ServerProblem),
     NoPairedDevices,
     NoMaps,
-    /// The ETS2 user folder is unknown.
-    NoUserFolder,
+    /// The game's user folder is unknown.
+    NoUserFolder(Game),
     NetworkNotRunning,
     TooManyDevices {
         max: usize,

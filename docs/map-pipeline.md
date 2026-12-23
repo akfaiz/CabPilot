@@ -43,7 +43,7 @@ The desktop runs the build as a [job of the companion service](../crates/compani
 
 Stages in code order (`crates/map-build/src/build/`, `run` in `mod.rs`):
 
-1. **Resolve inputs.** `map-build build <game folder> --out <package.pmtiles> --user-dir <ETS2 user folder> --profile <ID> --profile-file <profile.sii> --dir map/<module> --module <module>`. The `--user-dir`, `--profile` and `--profile-file` options are all required; a build without a profile does not exist. `--bounds`, `--min-zoom`, `--max-zoom` and `--coast auto|background|roads` are optional and used for diagnostics; the desktop passes none of them. A build with `--bounds` warns that the map is partial.
+1. **Resolve inputs.** `map-build build <game folder> --out <package.pmtiles> --user-dir <game user folder> --profile <ID> --profile-file <profile.sii> --dir map/<module> --module <module>`. The `--user-dir`, `--profile` and `--profile-file` options are all required; a build without a profile does not exist. `--bounds`, `--min-zoom`, `--max-zoom` and `--coast auto|background|roads` are optional and used for diagnostics; the desktop passes none of them. A build with `--bounds` warns that the map is partial.
 2. **Mount.** Archives are mounted read-only in the order the profile plan gives (base archives in the parser's deterministic order, then the profile's mods in the profile's order; a mod mounted by subfolder is mounted once per folder). Later mounts win, as in the game. The module the profile plays must equal `--module`, otherwise the build stops.
 3. **Parse.** `Library::load` reads definitions (prefabs and descriptors, road looks, cities, countries, ferry ports and connections, building model sizes, localization). `Sectors::load` reads every `.base` and `.aux` sector of `map/<module>`. Sectors that cannot be read are counted and listed as a warning; the build does not guess. Byte layouts are in [game-formats.md](game-formats.md).
 4. **Route graph.** Built from the same library and sectors and written beside the package as `<package>.cabroute` ([navigation.md](navigation.md)). It is written before tiling starts.
@@ -60,7 +60,7 @@ Stages in code order (`crates/map-build/src/build/`, `run` in `mod.rs`):
 | Source | Gives | Reason |
 |---|---|---|
 | Profile's own `profile.sii` (read-only) | active mods in order, map module, profile name | A profile can be built without having been played on this PC |
-| Game installation and ETS2 user folder | `version.scs`, base archives and installed DLCs, local and Workshop mods | The desktop finds the installation through Steam or Settings; ZIP mod `base` and installed `dlc_*` subfolders are mounted at the root |
+| Game installation and user folder | `version.scs`, base archives and installed DLCs, local and Workshop mods | The desktop finds the installation through Steam or Settings; ZIP mod `base` and installed `dlc_*` subfolders are mounted at the root |
 | Game log (`game.log.txt`) | the live session marker, profile, version and actual mounts | Live verification uses what the running game actually mounted |
 | Mounted archives | everything drawn | Nothing is taken from outside the game's files |
 
@@ -99,7 +99,7 @@ The identity of a build comes from the profile and installation; the live identi
 
 ### Roads and prefabs (`roads`, `prefabs`)
 
-- **Road class.** A road's class comes from the lane type names of its look: any `motorway` lane gives `motorway`; else any `expressway` lane gives `main`; else `local`. A road with no lanes (or no known look, or a missing node) is not drawn and is counted in the manifest warnings.
+- **Road class.** A road's class comes from the lane type names of its look: any `motorway` lane (ATS: `freeway`) gives `motorway`; else any `expressway` lane (ATS: `divided`) gives `main`; else `local`. A road with no lanes (or no known look, or a missing node) is not drawn and is counted in the manifest warnings.
 - **Prefab roads** (junctions, exits, roundabouts) become lines from the placed prefab's shape. Each piece takes the class of the road hanging on the prefab's node nearest to it (the widest, where several hang on one node), so that a prefab is as wide as the roads it joins; in the base game 59% of the nodes where exactly two visible items meet joined a prefab to a road of another class, which showed as a step in width. Class `junction` is left for a prefab with no road at any of its nodes. Placement of a prefab from its descriptor and nodes is in [Placement](../crates/scs-world/README.md#placement).
 - **Hidden.** Roads and prefab road shapes the game flags as hidden (not shown on its map) get class `hidden`, whatever their look, and no tile carries them: `chain` and the tiler leave the class out. They still count for the land the roads imply (coast, contours, extent) and for the route graph ([navigation.md](navigation.md)). Hidden prefabs add no filled areas. A hidden road or prefab that is also secret is not `hidden`: it is a secret road, classed by its lanes (`junction` for a prefab).
 - **Secret.** A road or prefab road with the game's secret flag carries `secret` = `1` and is never chained to a non-secret line. It is always written. The style draws it dashed in its own `secret-roads-*` layers and keeps it out of the solid layers and the casing; the Android setting *Show secret roads* (default on) shows or hides those layers.

@@ -108,12 +108,17 @@ impl Language {
                     tr!(self, "map_build.save_profile")
                 },
             ),
-            MapBuildProblem::GameNotFound => explain(
-                tr!(self, "map_build.game_not_found"),
+            MapBuildProblem::GameNotFound(game) => explain(
+                tr!(self, "map_build.game_not_found", game = game.name()),
                 tr!(self, "map_build.install_game"),
             ),
-            MapBuildProblem::GameUnreadable { detail } => explain(
-                tr!(self, "map_build.game_unreadable", detail = detail),
+            MapBuildProblem::GameUnreadable { game, detail } => explain(
+                tr!(
+                    self,
+                    "map_build.game_unreadable",
+                    game = game.name(),
+                    detail = detail
+                ),
                 tr!(self, "map_build.verify_game_files"),
             ),
             MapBuildProblem::GameFilesChanged { detail } => explain(
@@ -165,9 +170,9 @@ impl Language {
 
     pub fn map_identity_problem(self, problem: &MapIdentityProblem) -> Explanation {
         match problem {
-            MapIdentityProblem::LogNotFound { path } => explain(
+            MapIdentityProblem::LogNotFound { game, path } => explain(
                 tr!(self, "map_identity.log_not_found", path = path.display()),
-                tr!(self, "map_identity.start_game_once"),
+                tr!(self, "map_identity.start_game_once", game = game.name()),
             ),
             MapIdentityProblem::LogBusy => explain(
                 tr!(self, "map_identity.log_busy"),
@@ -229,7 +234,9 @@ impl Language {
             }
             CommandError::NoPairedDevices => tr!(self, "command.no_paired_devices"),
             CommandError::NoMaps => tr!(self, "command.no_maps"),
-            CommandError::NoUserFolder => tr!(self, "command.no_user_folder"),
+            CommandError::NoUserFolder(game) => {
+                tr!(self, "command.no_user_folder", game = game.name())
+            }
             CommandError::NetworkNotRunning => tr!(self, "command.network_not_running"),
             CommandError::TooManyDevices { max } => {
                 tr!(self, "command.too_many_devices", max = max)
@@ -260,8 +267,12 @@ impl Language {
         };
         match problem {
             PluginProblem::BundleMissing => tr!(self, "plugin.bundle_missing"),
-            PluginProblem::GameNotFound => tr!(self, "plugin.game_not_found"),
-            PluginProblem::GameRunning => tr!(self, "plugin.game_running"),
+            PluginProblem::GameNotFound(game) => {
+                tr!(self, "plugin.game_not_found", game = game.name())
+            }
+            PluginProblem::GameRunning(game) => {
+                tr!(self, "plugin.game_running", game = game.name())
+            }
             PluginProblem::Denied { step, dir } => tr!(
                 self,
                 "plugin.denied",

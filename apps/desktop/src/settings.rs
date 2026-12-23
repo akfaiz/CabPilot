@@ -7,6 +7,8 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
+use companion_service::Game;
+
 use crate::i18n::Language;
 
 const FILE_NAME: &str = "desktop-settings.txt";
@@ -65,11 +67,15 @@ impl CloseAction {
     }
 }
 
-/// The game folders the running service was started with. Set by the composition root.
+/// The game folders the running service was started with, in [`GameFolder::ALL`] order. Set by the composition root.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RunningFolders {
-    pub game_dir: Option<PathBuf>,
-    pub game_user_dir: Option<PathBuf>,
+pub struct RunningFolders([Option<PathBuf>; 4]);
+
+impl RunningFolders {
+    #[must_use]
+    pub fn of(settings: &Settings) -> Self {
+        Self(GameFolder::ALL.map(|folder| folder.path(settings).clone()))
+    }
 }
 
 impl gpui_kit::Global for RunningFolders {}
@@ -78,24 +84,56 @@ impl gpui_kit::Global for RunningFolders {}
 pub struct Settings {
     pub theme: ThemePreference,
     pub language: Language,
+    /// ETS2's folders.
     pub game_dir: Option<PathBuf>,
     pub game_user_dir: Option<PathBuf>,
+    pub ats_dir: Option<PathBuf>,
+    pub ats_user_dir: Option<PathBuf>,
     pub close: CloseAction,
 }
 
-#[derive(Debug, Clone, Copy)]
-pub enum GameFolder {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FolderKind {
     Installation,
     UserData,
 }
 
+/// One folder of one game that the administrator may choose.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GameFolder {
+    pub game: Game,
+    pub kind: FolderKind,
+}
+
 impl GameFolder {
-    pub const ALL: [Self; 2] = [Self::Installation, Self::UserData];
+    /// Each game's two folders, the games in [`Game::ALL`] order.
+    pub const ALL: [Self; 4] = [
+        Self::new(Game::Ets2, FolderKind::Installation),
+        Self::new(Game::Ets2, FolderKind::UserData),
+        Self::new(Game::Ats, FolderKind::Installation),
+        Self::new(Game::Ats, FolderKind::UserData),
+    ];
+
+    #[must_use]
+    pub const fn new(game: Game, kind: FolderKind) -> Self {
+        Self { game, kind }
+    }
 
     pub fn path(self, settings: &Settings) -> &Option<PathBuf> {
-        match self {
-            Self::Installation => &settings.game_dir,
-            Self::UserData => &settings.game_user_dir,
+        match (self.game, self.kind) {
+            (Game::Ets2, FolderKind::Installation) => &settings.game_dir,
+            (Game::Ets2, FolderKind::UserData) => &settings.game_user_dir,
+            (Game::Ats, FolderKind::Installation) => &settings.ats_dir,
+            (Game::Ats, FolderKind::UserData) => &settings.ats_user_dir,
+        }
+    }
+
+    pub fn set(self, settings: &mut Settings, path: Option<PathBuf>) {
+        match (self.game, self.kind) {
+            (Game::Ets2, FolderKind::Installation) => settings.game_dir = path,
+            (Game::Ets2, FolderKind::UserData) => settings.game_user_dir = path,
+            (Game::Ats, FolderKind::Installation) => settings.ats_dir = path,
+            (Game::Ats, FolderKind::UserData) => settings.ats_user_dir = path,
         }
     }
 }
@@ -128,6 +166,8 @@ impl Settings {
                 "language" => settings.language = Language::from_key(value.trim()),
                 "game_dir" => settings.game_dir = absolute_path(value),
                 "game_user_dir" => settings.game_user_dir = absolute_path(value),
+                "ats_dir" => settings.ats_dir = absolute_path(value),
+                "ats_user_dir" => settings.ats_user_dir = absolute_path(value),
                 _ => {}
             }
         }
@@ -146,6 +186,8 @@ impl Settings {
         for (key, path) in [
             ("game_dir", &self.game_dir),
             ("game_user_dir", &self.game_user_dir),
+            ("ats_dir", &self.ats_dir),
+            ("ats_user_dir", &self.ats_user_dir),
         ] {
             if let Some(path) = path {
                 text.push_str(&format!("{key}={}\n", path.display()));
@@ -156,9 +198,9 @@ impl Settings {
 
     /// Write the settings to `dir`. The file is replaced in one step, so a crash never leaves half a file.
     pub fn save(&self, dir: &Path) -> io::Result<()> {
-        if [&self.game_dir, &self.game_user_dir]
+        if GameFolder::ALL
             .into_iter()
-            .flatten()
+            .filter_map(|folder| folder.path(self).as_ref())
             .any(|path| {
                 !path.is_absolute() || path.to_str().is_none_or(|path| path.contains(['\r', '\n']))
             })
@@ -245,6 +287,8 @@ mod tests {
             language: Language::English,
             game_dir: Some(dir.join("Custom ETS2")),
             game_user_dir: Some(dir.join("Game data")),
+            ats_dir: Some(dir.join("Custom ATS")),
+            ats_user_dir: Some(dir.join("ATS data")),
             close: CloseAction::Tray,
         };
         settings.save(&dir).unwrap();

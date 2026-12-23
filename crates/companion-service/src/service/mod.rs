@@ -101,7 +101,8 @@ struct Shared {
     map_builder: Option<crate::map_build::MapBuilder>,
     /// Why the game's map is not identified, left by the identity worker.
     identity_problem: crate::status::IdentityProblemSlot,
-    plugin: crate::plugin_install::PluginInstaller,
+    /// One per game, in [`scs_vfs::Game::ALL`] order.
+    plugins: [crate::plugin_install::PluginInstaller; 2],
 }
 
 impl Shared {
@@ -113,7 +114,9 @@ impl Shared {
 
     /// Re-read what the status reports from disk: the plugin in the game folder and the maps folder.
     fn look_at_disk(&self) {
-        self.plugin.refresh();
+        for plugin in &self.plugins {
+            plugin.refresh();
+        }
         if let Some(builder) = &self.map_builder {
             builder.refresh_published();
         }
@@ -158,6 +161,22 @@ impl CompanionService {
             .map_err(StartError::Runtime)?;
 
         let hub = TelemetryHub::new();
+        let sources: Vec<_> = config
+            .games
+            .iter()
+            .filter_map(|game| {
+                Some(crate::profiles::GameSource {
+                    game: game.game,
+                    user_dir: game.user_dir.clone()?,
+                    game_dir: game.game_dir.clone(),
+                    profile_roots: crate::profiles::default_cloud_roots(game.game),
+                })
+            })
+            .collect();
+        let plugin_source = config
+            .plugin_source
+            .clone()
+            .unwrap_or_else(crate::plugin_install::PluginInstaller::bundled_beside_current_exe);
         let shared = Arc::new(Shared {
             approvals: ApprovalSlot::new(config.approval_timeout),
             pairing: Arc::new(PairingManager::new(config.pairing_lifetime)),
@@ -168,14 +187,12 @@ impl CompanionService {
                 companion_server::navigation::FolderRoutes::new(config.data_dir.join("maps")),
             )),
             streams: AtomicUsize::new(0),
-            map_builder: config.game_user_dir.clone().map(|user_dir| {
+            map_builder: (!sources.is_empty()).then(|| {
                 crate::map_build::MapBuilder::new(
                     crate::map_build::MapBuildSettings {
-                        user_dir,
-                        game_dir: config.game_dir.clone(),
+                        games: sources,
                         maps_dir: config.data_dir.join("maps"),
                         staging_dir: config.data_dir.join("maps-build"),
-                        profile_roots: crate::profiles::default_cloud_roots(),
                     },
                     config
                         .map_build_process
@@ -184,12 +201,13 @@ impl CompanionService {
                 )
             }),
             identity_problem: Arc::default(),
-            plugin: crate::plugin_install::PluginInstaller::new(
-                config.game_dir.clone(),
-                config.plugin_source.clone().unwrap_or_else(
-                    crate::plugin_install::PluginInstaller::bundled_beside_current_exe,
-                ),
-            ),
+            plugins: config.games.clone().map(|game| {
+                crate::plugin_install::PluginInstaller::new(
+                    game.game,
+                    game.game_dir,
+                    plugin_source.clone(),
+                )
+            }),
             live: Mutex::new(Live {
                 server: ServerState::Starting,
                 discovery: DiscoveryState::Off,
@@ -210,18 +228,24 @@ impl CompanionService {
                 Arc::clone(&hub),
                 Arc::clone(&shared.navigator),
             );
-            let source_hub = if let Some(log) = &shared.config.game_log {
+            let logs: Vec<_> = shared
+                .config
+                .games
+                .iter()
+                .filter_map(|game| Some((game.game, game.log.clone()?)))
+                .collect();
+            let source_hub = if logs.is_empty() {
+                Arc::clone(&routed)
+            } else {
                 let input = TelemetryHub::new();
                 crate::map_identity::spawn(
                     &runtime,
                     Arc::clone(&input),
                     Arc::clone(&routed),
-                    log.clone(),
+                    logs,
                     Arc::clone(&shared.identity_problem),
                 );
                 input
-            } else {
-                Arc::clone(&routed)
             };
             let navigator = Arc::clone(&shared.navigator);
             companion_server::telemetry::spawn_source_with_details(

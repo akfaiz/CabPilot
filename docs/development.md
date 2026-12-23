@@ -12,7 +12,7 @@ How to build, run, check and package CabPilot, and what the developer tools do. 
 | JDK 17 or newer | `scripts/build-android.ps1` falls back to Android Studio's bundled JDK (`...\Android Studio\jbr`) when `JAVA_HOME` is unset. | [Android build script](../scripts/build-android.ps1) |
 | Android SDK | Install the platform specified by `compileSdk` (including its minor version). Set the SDK path in `apps/android/local.properties` if needed; the file is Git-ignored. | [Android app build file](../apps/android/app/build.gradle.kts) |
 | Gradle | Use the checked-in wrapper. Dependency versions are in the version catalog. | [Gradle wrapper](../apps/android/gradle/wrapper/gradle-wrapper.properties), [version catalog](../apps/android/gradle/libs.versions.toml) |
-| ETS2 with the CabPilot plugin | Only for live checks. Everything else works with recordings and synthetic data. | |
+| ETS2 or ATS with the CabPilot plugin | Only for live checks. Everything else works with recordings and synthetic data. | |
 
 Windows is the validated platform for the desktop app, the plugin and the shared-memory link (`telemetry-ipc` uses a Windows named mapping; the plugin is a Windows DLL). Building the desktop app on Linux or macOS is unverified. The Android app builds with Gradle on any host that has the SDK (only Windows was used).
 
@@ -66,7 +66,7 @@ cargo run -p cabpilot-desktop            # binary name: cabpilot
 - A second launch activates the running instance (single-instance guard). Quit from the tray icon.
 - Started with `--map-build` as its first argument the program runs the map builder and exits before any window, guard or service starts. The service starts its own executable this way for every map build, so the build is a separate low-priority process that can be killed on cancel. The `map-build-core` library is linked into the desktop binary; there is no second executable to install.
 - Development only, behind the `driver` Cargo feature (`cargo run -p cabpilot-desktop --features driver`): `CABPILOT_DATA_DIR` moves the data folder and `CABPILOT_LOOPBACK_ONLY` keeps the service off the network, so a UI test script can click, type and take screenshots. Ordinary builds ignore both variables.
-- The game log read for map identity defaults to `Documents\Euro Truck Simulator 2\game.log.txt` under the user profile.
+- The game log read for map identity defaults to `Documents\<game name>\game.log.txt` under the user profile.
 
 To work on the tablet app against a PC without the game, run the example server (see Working without the game).
 
@@ -84,7 +84,7 @@ All tools are read-only on game files. Build once, then run from `target/debug` 
 ## Working without the game
 
 - **Synthetic drive through the real pipeline.** `cargo run -p companion-server --example serve -- --loopback --synthetic-drive --synthetic-map --print-link --auto-approve-for-testing` runs the LAN server with a repeating made-up drive and a tiny matching map package, and prints a pairing link. Add `--data-dir DIR` and `--port N` as needed; on an emulator replace the host in the link with `10.0.2.2`. `--auto-approve-for-testing` skips the approval prompt: never use it on a network you do not control. `--synthetic-map` requires `--synthetic-drive`. Add `--synthetic-route` (needs `--synthetic-map`) to give the map route data in memory: the drive's road carried 100 m back and 600 m on, three gas stations, a rest place, a repair service, a garage, a city (Lyon, in France) and a company (Tradeaux), with the navigator running, so the Navigate panel's nearest stops and search, and routes, can be tried.
-- **A real map region, driven.** A part of the game's real map (Calais, Lille, Brussels, Antwerp, Rotterdam: three countries, 169 stops, a 17 km route), with its route graph clipped to the same box, for tests and manual runs that need a long real road. It is game data, so it is built on your machine into the ignored `local/fixtures/real-region` and never committed; [Building the real map region](#building-the-real-map-region) says how. `--real-map DIR --drive-from X,Z --drive-to X,Z` serves the package and graph in `DIR` and drives the truck along CabPilot's own route between the two points (game meters), again and again, through the navigator as the game's telemetry would go:
+- **A real map region, driven.** A part of the game's real map (Calais, Lille, Brussels, Antwerp, Rotterdam: three countries, 169 stops, a 17 km route), with its route graph clipped to the same box, for tests and manual runs that need a long real road. It is game data, so it is built on your machine into the ignored `local/fixtures/real-region` and never committed; [Building the real map region](#building-the-real-map-region) says how. `--real-map DIR --drive-from X,Z --drive-to X,Z` serves the package and graph in `DIR` and drives the truck along CabPilot's own route between the two points (game meters), again and again, through the navigator as the game's telemetry would go. The truck is of the game the package names, so an ATS package is driven as ATS, at 55 mph and without AdBlue:
 
   ```sh
   cargo run -p companion-server --example serve -- --loopback --auto-approve-for-testing --print-link \
@@ -93,7 +93,7 @@ All tools are read-only on game files. Build once, then run from `target/debug` 
 
   `--drive-kmh N` (default 80) sets the speed; `--low-fuel` and `--break-soon` set the game's warnings so the buttons that offer a stop appear; `--job` gives a made-up cargo job and `--coach` a coach job; `--lights` works the blinkers, the high beam, the engine brake and the retarder in turn. It needs `--loopback` and is not combined with the synthetic options. Points are found on the nearest roads within 1.5 km, so a city center from `map-check cities <game folder>` works. The drive reports the package's own `sourceMapId`, so the tablet's Maps screen lists the package as matching the game. The `e2e-android` skill (`.claude/skills/e2e-android/SKILL.md`) drives the whole app against this server on an emulator.
 - **Replay a recording.** `telemetry-replay replay <file.cabrec>` feeds the desktop app (Windows). A replay carries no map identity from the game log (the log has no session marker for it), so the live marker stays hidden behind the identity gate (ASSUMPTION: derived from how the identity is established; see [telemetry.md](telemetry.md) and [map-pipeline.md](map-pipeline.md)). The example server with `--synthetic-map` is the path that shows a marker.
-- **Offline map build.** `map-build build` needs the installation, the ETS2 user folder, and the target profile's `profile.sii`. The profile supplies the module and mod order. The installation supplies the pack-set version and installed DLCs. A complete session-matched game log is required for [live map identity](map-pipeline.md#session-bound-identity-and-the-freshness-gate-live-match).
+- **Offline map build.** `map-build build` needs the installation, the game's user folder, and the target profile's `profile.sii`. The profile supplies the module and mod order. The installation supplies the pack-set version and installed DLCs. A complete session-matched game log is required for [live map identity](map-pipeline.md#session-bound-identity-and-the-freshness-gate-live-match).
 - **Fake host for the plugin.** The plugin's tests drive its SDK entry points with a fake host; no game is needed.
 - **Cross-language check.** `./gradlew :core:test` includes a test that starts the Rust example server (`cargo build -p companion-server --example serve` first; the test is skipped, with a message, when `target/debug/examples/serve.exe` is missing).
 - `cargo run -p companion-server --example announce` and `cargo run -p telemetry-ipc --example watch` are small helpers for mDNS announcement and for watching the shared memory (not documented further here; read the files for their arguments).
@@ -102,7 +102,7 @@ All tools are read-only on game files. Build once, then run from `target/debug` 
 
 `local/fixtures/real-region` is not in the repository: it is derived from SCS Software's game data, and game data is never committed (see [CONTRIBUTING.md](../CONTRIBUTING.md)). `local/` is ignored by git, so build the region once per machine. Skip this if the folder already holds `region.pmtiles`, `region.pmtiles.manifest.json` and `region.pmtiles.cabroute`. `cargo test -p map-route --test real_region` skips itself when they are missing and checks them when they are there.
 
-It needs the game installed, the ETS2 user folder and the two release tools. The build reads the game's archives only; the game's own profiles, saves and mod order are not read or changed, because it uses a scratch profile of its own with no mods.
+It needs the game installed, its user folder and the two release tools. The build reads the game's archives only; the game's own profiles, saves and mod order are not read or changed, because it uses a scratch profile of its own with no mods.
 
 1. **The scratch profile.** A file of this content, anywhere in `local/`, for example `local/fixtures/scratch-profile/profile.sii`. The profile ID is the hex of the name (`73637261746368` is `scratch`); the manifest then names the profile `scratch` and nothing of yours.
 
@@ -123,7 +123,7 @@ It needs the game installed, the ETS2 user folder and the two release tools. The
 
    ```sh
    target/release/map-build build "<game folder>" --out local/fixtures/build/region.pmtiles \
-     --user-dir "<ETS2 user folder>" --profile 73637261746368 \
+     --user-dir "<game user folder>" --profile 73637261746368 \
      --profile-file local/fixtures/scratch-profile/profile.sii --bounds -33000,-13000,-17000,0
    ```
 

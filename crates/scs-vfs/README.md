@@ -5,7 +5,8 @@ The game's file system over several archives, and what the game mounted: a path 
 | Module | What |
 |---|---|
 | crate root (`Vfs`), `subdir` | Ordered mounts, and one folder of an archive served as its root |
-| `installation` | The map inputs of an ETS2 installation and a profile |
+| `game` | `Game`: ETS2 or ATS, and what differs between them (names, program, Steam app id). An installation is ATS if it has `bin/win_x64/amtrucks.exe` |
+| `installation` | The map inputs of an installation and a profile |
 | `mods` | Which mods the game had active, from its log |
 | `profile`, `profile_sii` | Finding profiles, and reading name, map module and mods from `profile.sii` |
 | `active_map` | The [map identity](../../docs/map-pipeline.md#two-identities) of a planned build or of a running game |
@@ -33,7 +34,7 @@ Unpacked mods (folders instead of archives) are not mounted. See [Game log and a
 
 ## Game log and active mods
 
-The game writes `game.log.txt` in the user folder (default `<user profile>/Documents/Euro Truck Simulator 2/`; the path can be configured). It is plain text and describes the last session only. Lines have the form `H:MM:SS.mmm : <message>`. The log is untrusted text and is read with bounds: at most 32 MiB, decoded as lossy UTF-8, and a snapshot is refused if it does not end in a newline or if its length or modification time changed while it was read (the caller retries).
+The game writes `game.log.txt` in the user folder (default `<user profile>/Documents/<game name>/`; the path can be configured). It is plain text and describes the last session only. Lines have the form `H:MM:SS.mmm : <message>`. The log is untrusted text and is read with bounds: at most 32 MiB, decoded as lossy UTF-8, and a snapshot is refused if it does not end in a newline or if its length or modification time changed while it was read (the caller retries).
 
 Lines used:
 
@@ -56,7 +57,7 @@ Of several lists in one file, the last wins. Unknown lines are ignored; parsing 
 Resolving a mod to files:
 
 - Local mod: `<user folder>/mod/<package>.scs`, then `.zip`; else a folder `<package>` (reported as an unpacked folder, not mounted).
-- Workshop mod: folder `<library>/steamapps/workshop/content/227300/<id>/` (the library is the one the game folder is in). Its `versions.sii` holds `package_version_info` blocks with `package_name`, repeated `compatible_versions[]` (patterns such as `1.62.*`, where `*` matches the rest) and `informational`. The first non-informational package that fits the game version is used; a package listing no versions fits every version. The package is then `<package>.scs`, `.zip`, or a folder.
+- Workshop mod: folder `<library>/steamapps/workshop/content/<app id>/<id>/`, app id 227300 for ETS2 and 270880 for ATS (the library is the one the game folder is in). Its `versions.sii` holds `package_version_info` blocks with `package_name`, repeated `compatible_versions[]` (patterns such as `1.62.*`, where `*` matches the rest) and `informational`. The first non-informational package that fits the game version is used; a package listing no versions fits every version. The package is then `<package>.scs`, `.zip`, or a folder.
 - A package name must be one path component (no separators, `..`, `:`, NUL or control characters); a Workshop id must be all digits. Anything else is unresolved.
 - An unpacked folder mod is accepted only if its top level has no `map` folder, no folder starting with `prefab`, and no `def/world` folder (case-insensitive), because those are all the map builder reads. Such a mod is neither mounted nor hashed, but it is named in the map identity. Any folder that cannot be inspected, is not a plain folder, or carries one of those is refused. Observed: Workshop sound packs are mounted by the game as folders.
 - Mods mounted by subfolder appear once per folder; the log's `[zipfs]` lines are paired in order with the `mod pool` mount lines of the same archive file name. An announced folder with no mount, more mounts than folders, the same archive mounted whole and by folder, an unreadable `[zipfs]` line or an invalid folder name make the mount list ambiguous and the identity is refused.
@@ -65,7 +66,7 @@ How the mount list is turned into a map identity is described in [Two identities
 
 ## Profiles and profile.sii
 
-Profile folders live under `<user folder>/profiles` and `<user folder>/steam_profiles`, and under Steam Cloud at `<steam>/userdata/<account id>/227300/remote/{profiles,steam_profiles}` (for the Steam folder the game is in, any library listed in its `libraryfolders.vdf`, or the default install). Of one profile found in several places, the newest `profile.sii` is used.
+Profile folders live under `<user folder>/profiles` and `<user folder>/steam_profiles`, and under Steam Cloud at `<steam>/userdata/<account id>/<app id>/remote/{profiles,steam_profiles}` (for the Steam folder the game is in, any library listed in its `libraryfolders.vdf`, or the default install). Of one profile found in several places, the newest `profile.sii` is used.
 
 The folder name is the profile name written as hex of its UTF-8 bytes. Example with a made-up name: `Driver` is folder `447269766572`. A folder is accepted as a profile only if it decodes to a valid name (non-empty, at most 40 characters, no control characters) that re-encodes to the same folder name (either hex case); at most 64 profiles are listed.
 

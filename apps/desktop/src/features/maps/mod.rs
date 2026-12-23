@@ -4,7 +4,7 @@
 //! and its own maps, so nothing on screen has to be matched to a choice made elsewhere. The build's progress and
 //! result are above the profiles. Maps whose profile is no longer found are listed last.
 
-use companion_service::{AdminStatus, CommandError, MapBuildState, PublishedMap};
+use companion_service::{AdminStatus, CommandError, Game, MapBuildState, PublishedMap};
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, IconName,
     button::{Button, ButtonVariants as _},
@@ -29,7 +29,7 @@ mod preview;
 mod state;
 mod text;
 pub use preview::MapPreview;
-use state::{ProfileRow, is_other_map, no_profiles_note, profile_rows};
+use state::{ProfileRow, is_map_of, is_other_map, no_profiles_note, profile_rows};
 use text::{map_build_text, package_line};
 
 /// Where the preview panel is among the page's children, to scroll to it.
@@ -41,9 +41,9 @@ pub struct Maps {
     map_error: Option<CommandError>,
     /// The map the administrator is being asked to confirm deleting.
     confirm_delete: Option<String>,
-    /// The profile whose build was last started here (its id), so its block can
-    /// show that it is building, or offer to try again.
-    building: Option<String>,
+    /// The profile whose build was last started here (its game and id), so its
+    /// block can show that it is building, or offer to try again.
+    building: Option<(Game, String)>,
     scroll: ScrollHandle,
     /// The map being looked at, if the administrator opened a preview.
     preview: Option<OpenPreview>,
@@ -127,10 +127,15 @@ impl Maps {
         cx.notify();
     }
 
-    fn start_map_build(&mut self, profile: String, cx: &mut Context<Self>) {
-        match self.model.read(cx).api().start_map_build(profile.clone()) {
+    fn start_map_build(&mut self, game: Game, profile: String, cx: &mut Context<Self>) {
+        match self
+            .model
+            .read(cx)
+            .api()
+            .start_map_build(game, profile.clone())
+        {
             Ok(()) => {
-                self.building = Some(profile);
+                self.building = Some((game, profile));
                 self.map_error = None;
             }
             Err(error) => self.map_error = Some(error),
@@ -231,15 +236,19 @@ impl Maps {
         row: ProfileRow,
         cx: &mut Context<Self>,
     ) -> gpui_kit::AnyElement {
-        let maps = self.map_rows(status, |map| map.profile.id == row.id, false, cx);
+        let game = row.game;
+        let maps = self.map_rows(status, |map| is_map_of(map, game, &row.id), false, cx);
         let id = row.id.clone();
-        let button = Button::new(SharedString::from(format!("build-map-{}", row.id)))
+        let key = format!("{}-{}", game.code(), row.id);
+        let button = Button::new(SharedString::from(format!("build-map-{key}")))
             .label(row.build.shown)
             .accessibility_label(row.build.spoken)
             .icon(IconName::Play)
             .loading(row.build.busy)
             .disabled(!row.build.enabled)
-            .on_click(cx.listener(move |this, _, _, cx| this.start_map_build(id.clone(), cx)));
+            .on_click(
+                cx.listener(move |this, _, _, cx| this.start_map_build(game, id.clone(), cx)),
+            );
         let button = if row.build.primary {
             button.primary()
         } else {
@@ -254,7 +263,7 @@ impl Maps {
                     .justify_between()
                     .child(
                         v_flex()
-                            .id(SharedString::from(format!("profile-detail-{}", row.id)))
+                            .id(SharedString::from(format!("profile-detail-{key}")))
                             .role(Role::Status)
                             .test_support()
                             .aria_label(row.detail.clone())
@@ -262,9 +271,20 @@ impl Maps {
                             .min_w(gpui_kit::rems(12.0))
                             .gap_1()
                             .child(
-                                div()
-                                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                                    .child(row.name),
+                                h_flex()
+                                    .flex_wrap()
+                                    .gap_2()
+                                    .items_baseline()
+                                    .child(
+                                        div()
+                                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                            .child(row.name),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_color(cx.theme().muted_foreground)
+                                            .child(game.name()),
+                                    ),
                             )
                             .child(
                                 div()
@@ -388,7 +408,11 @@ impl Maps {
         }
         let t = i18n::current(cx);
         let build = self.build_status(&status, cx);
-        let profiles: Vec<_> = profile_rows(&status, self.building.as_deref(), t)
+        let building = self
+            .building
+            .as_ref()
+            .map(|(game, id)| (*game, id.as_str()));
+        let profiles: Vec<_> = profile_rows(&status, building, t)
             .into_iter()
             .map(|row| self.profile_card(&status, row, cx))
             .collect();

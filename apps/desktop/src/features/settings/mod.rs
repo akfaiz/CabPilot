@@ -5,6 +5,7 @@
 
 use std::path::PathBuf;
 
+use companion_service::Game;
 use gpui_kit::component::{
     ActiveTheme as _, IndexPath, WindowExt as _,
     button::{Button, ButtonVariants as _},
@@ -21,7 +22,9 @@ use gpui_kit::{
 };
 
 use crate::i18n::{self, Language, tr};
-use crate::settings::{self, CloseAction, GameFolder, RunningFolders, Settings, ThemePreference};
+use crate::settings::{
+    self, CloseAction, FolderKind, GameFolder, RunningFolders, Settings, ThemePreference,
+};
 use crate::ui::card::card;
 use crate::ui::page::{page_title, scrollable_page};
 use crate::ui::theme::{self, CONTENT_WIDTH, colour, palette};
@@ -31,8 +34,8 @@ pub struct SettingsPage {
     language_select: Entity<SelectState<SearchableVec<Language>>>,
     _language_selection: Subscription,
     /// The choose and reset buttons of each game folder, to scroll to the one that gets the keyboard.
-    folder_focus: [FocusHandle; 4],
-    _reveal: [Subscription; 4],
+    folder_focus: [FocusHandle; 8],
+    _reveal: [Subscription; 8],
 }
 
 impl SearchableListItem for Language {
@@ -80,9 +83,10 @@ impl SettingsPage {
             });
         let folder_focus = std::array::from_fn(|_| cx.focus_handle());
         let reveal = std::array::from_fn(|index| {
-            cx.on_focus(&folder_focus[index], window, |page, _, cx| {
-                // The game folders card follows the title and appearance controls.
-                page.scroll.scroll_to_item(2);
+            cx.on_focus(&folder_focus[index], window, move |page, _, cx| {
+                // The game folder cards, one per game of two folders with two buttons each, follow the title and
+                // appearance controls.
+                page.scroll.scroll_to_item(2 + index / 4);
                 cx.notify();
             })
         });
@@ -147,10 +151,11 @@ impl SettingsPage {
         cx: &mut Context<Self>,
     ) {
         let t = i18n::current(cx);
-        let prompt = match folder {
-            GameFolder::Installation => tr!(t, "game_install_heading"),
-            GameFolder::UserData => tr!(t, "game_user_dir_heading"),
+        let heading = match folder.kind {
+            FolderKind::Installation => tr!(t, "game_install_heading"),
+            FolderKind::UserData => tr!(t, "game_user_dir_heading"),
         };
+        let prompt = SharedString::from(format!("{}: {heading}", folder.game.name()));
         let selected = cx.prompt_for_paths(PathPromptOptions {
             files: false,
             directories: true,
@@ -166,13 +171,22 @@ impl SettingsPage {
                         let Some(path) = paths.into_iter().next() else {
                             return;
                         };
-                        let invalid = match folder {
-                            GameFolder::Installation => {
-                                (!companion_service::paths::is_game_dir(&path))
-                                    .then_some(tr!(t, "game_install_invalid"))
+                        let invalid = match folder.kind {
+                            FolderKind::Installation => {
+                                (!companion_service::paths::is_game_dir(folder.game, &path))
+                                    .then_some(tr!(
+                                        t,
+                                        "game_install_invalid",
+                                        game = folder.game.name(),
+                                        exe = folder.game.executable()
+                                    ))
                             }
-                            GameFolder::UserData => (!path.is_absolute() || !path.is_dir())
-                                .then_some(tr!(t, "game_user_dir_invalid")),
+                            FolderKind::UserData => (!path.is_absolute() || !path.is_dir())
+                                .then_some(tr!(
+                                    t,
+                                    "game_user_dir_invalid",
+                                    game = folder.game.name()
+                                )),
                         };
                         if let Some(message) = invalid {
                             window.push_notification(Notification::warning(message), cx);
@@ -203,10 +217,7 @@ impl SettingsPage {
         if folder.path(&settings) == &path {
             return;
         }
-        match folder {
-            GameFolder::Installation => settings.game_dir = path,
-            GameFolder::UserData => settings.game_user_dir = path,
-        }
+        folder.set(&mut settings, path);
         let t = i18n::current(cx);
         if let Err(error) = settings::store(&settings, cx) {
             eprintln!("cabpilot: could not save game folder setting ({error})");
@@ -278,75 +289,77 @@ impl Render for SettingsPage {
             );
 
         // The service reads the folders at start only, so a change waits for one.
-        let restart_due = cx.try_global::<RunningFolders>().is_some_and(|running| {
-            running.game_dir != settings.game_dir || running.game_user_dir != settings.game_user_dir
-        });
+        let restart_due = cx
+            .try_global::<RunningFolders>()
+            .is_some_and(|running| *running != RunningFolders::of(&settings));
 
-        let game_folders = card(cx)
-            .max_w(px(CONTENT_WIDTH))
-            .child(
-                div()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(tr!(t, "game_dirs_heading")),
-            )
-            .children(
-                GameFolder::ALL
-                    .into_iter()
-                    .enumerate()
-                    .map(|(index, folder)| {
-                        let (id, heading, automatic) = match folder {
-                            GameFolder::Installation => (
-                                "game-install",
-                                tr!(t, "game_install_heading"),
-                                tr!(t, "game_install_automatic"),
+        let game_folders = Game::ALL.map(|game| {
+            let rows = GameFolder::ALL
+                .into_iter()
+                .enumerate()
+                .filter(|(_, folder)| folder.game == game)
+                .map(|(index, folder)| {
+                    let (id, heading, automatic) = match folder.kind {
+                        FolderKind::Installation => (
+                            "install",
+                            tr!(t, "game_install_heading"),
+                            tr!(t, "game_install_automatic"),
+                        ),
+                        FolderKind::UserData => (
+                            "user-dir",
+                            tr!(t, "game_user_dir_heading"),
+                            tr!(t, "game_user_dir_automatic"),
+                        ),
+                    };
+                    let id = format!("{}-{id}", game.code());
+                    let path = folder.path(&settings);
+                    v_flex()
+                        .gap_1()
+                        .child(div().child(heading))
+                        .child(div().text_color(colour(colors.quiet)).child(
+                            path.as_ref().map_or_else(
+                                || automatic,
+                                |path| path.display().to_string().into(),
                             ),
-                            GameFolder::UserData => (
-                                "game-user-dir",
-                                tr!(t, "game_user_dir_heading"),
-                                tr!(t, "game_user_dir_automatic"),
-                            ),
-                        };
-                        let path = folder.path(&settings);
-                        v_flex()
-                            .gap_1()
-                            .child(div().child(heading))
-                            .child(div().text_color(colour(colors.quiet)).child(
-                                path.as_ref().map_or_else(
-                                    || automatic,
-                                    |path| path.display().to_string().into(),
-                                ),
-                            ))
-                            .child(
-                                h_flex()
-                                    .gap_2()
-                                    .flex_wrap()
-                                    .child(
-                                        Button::new(format!("choose-{id}"))
-                                            .track_focus(&self.folder_focus[index * 2])
-                                            .outline()
-                                            .label(tr!(t, "game_dir_choose"))
+                        ))
+                        .child(
+                            h_flex()
+                                .gap_2()
+                                .flex_wrap()
+                                .child(
+                                    Button::new(format!("choose-{id}"))
+                                        .track_focus(&self.folder_focus[index * 2])
+                                        .outline()
+                                        .label(tr!(t, "game_dir_choose"))
+                                        .on_click(cx.listener(move |page, _, window, cx| {
+                                            page.choose_game_folder(folder, window, cx);
+                                        })),
+                                )
+                                .when(path.is_some(), |row| {
+                                    row.child(
+                                        Button::new(format!("reset-{id}"))
+                                            .track_focus(&self.folder_focus[index * 2 + 1])
+                                            .ghost()
+                                            .label(tr!(t, "game_dir_reset"))
                                             .on_click(cx.listener(move |page, _, window, cx| {
-                                                page.choose_game_folder(folder, window, cx);
+                                                page.set_game_folder(folder, None, window, cx);
                                             })),
                                     )
-                                    .when(path.is_some(), |row| {
-                                        row.child(
-                                            Button::new(format!("reset-{id}"))
-                                                .track_focus(&self.folder_focus[index * 2 + 1])
-                                                .ghost()
-                                                .label(tr!(t, "game_dir_reset"))
-                                                .on_click(cx.listener(
-                                                    move |page, _, window, cx| {
-                                                        page.set_game_folder(
-                                                            folder, None, window, cx,
-                                                        );
-                                                    },
-                                                )),
-                                        )
-                                    }),
-                            )
-                    }),
-            )
+                                }),
+                        )
+                });
+            card(cx)
+                .max_w(px(CONTENT_WIDTH))
+                .child(div().font_weight(FontWeight::SEMIBOLD).child(tr!(
+                    t,
+                    "game_dirs_heading",
+                    game = game.name()
+                )))
+                .children(rows.collect::<Vec<_>>())
+        });
+        // Under the last game's card: what a change needs.
+        let [ets2_folders, ats_folders] = game_folders;
+        let ats_folders = ats_folders
             .child(
                 div()
                     .text_color(colour(colors.quiet))
@@ -430,7 +443,8 @@ impl Render for SettingsPage {
                     ),
             )
             .child(appearance)
-            .child(game_folders)
+            .child(ets2_folders)
+            .child(ats_folders)
             .child(closing)
             .child(about)
     }

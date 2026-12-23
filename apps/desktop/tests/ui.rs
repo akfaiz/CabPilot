@@ -8,8 +8,9 @@ use cabpilot_desktop::features::maps::Maps;
 use cabpilot_desktop::features::overview::{Overview, OverviewEvent};
 use cabpilot_desktop::model::ServiceModel;
 use companion_service::{
-    AdminApi, AdminStatus, CommandError, GameConnection, MapBuildPhase, MapBuildProblem,
-    MapBuildState, MapIdentityProblem, MapIdentityState, PluginProblem, PluginState, PublishedMap,
+    AdminApi, AdminStatus, CommandError, Game, GameConnection, MapBuildPhase, MapBuildProblem,
+    MapBuildState, MapIdentityProblem, MapIdentityState, PluginProblem, PluginState, Plugins,
+    PublishedMap,
 };
 use gpui_kit::test::{TestQueryExt as _, TestWindowExt};
 use gpui_kit::{
@@ -44,8 +45,8 @@ impl AdminApi for Service {
         self.commands.revoke_device(id)
     }
 
-    fn start_map_build(&self, profile: String) -> Result<(), CommandError> {
-        self.commands.start_map_build(profile)
+    fn start_map_build(&self, game: Game, profile: String) -> Result<(), CommandError> {
+        self.commands.start_map_build(game, profile)
     }
 
     fn cancel_map_build(&self) {
@@ -56,8 +57,8 @@ impl AdminApi for Service {
         self.commands.delete_map(id)
     }
 
-    fn install_plugin(&self) -> Result<(), CommandError> {
-        self.commands.install_plugin()
+    fn install_plugin(&self, game: Game) -> Result<(), CommandError> {
+        self.commands.install_plugin(game)
     }
 }
 
@@ -205,7 +206,7 @@ impl AdminApi for MapApi {
         Ok(())
     }
 
-    fn start_map_build(&self, profile: String) -> Result<(), CommandError> {
+    fn start_map_build(&self, _: Game, profile: String) -> Result<(), CommandError> {
         self.calls.lock().unwrap().push("start");
         *self.profile.lock().unwrap() = Some(profile);
         self.refuse_start
@@ -249,13 +250,13 @@ async fn map_card_starts_a_build_and_offers_cancel_while_it_runs(cx: &mut TestAp
         window.render_frame(cx);
         assert!(
             window
-                .find("profile-detail-416C6578")
+                .find("profile-detail-ets2-416C6578")
                 .label()
                 .unwrap()
                 .contains("No map built yet")
         );
-        assert!(window.find("build-map-416C6578").visible());
-        window.click("build-map-416C6578", cx);
+        assert!(window.find("build-map-ets2-416C6578").visible());
+        window.click("build-map-ets2-416C6578", cx);
     })
     .unwrap();
     assert_eq!(*api.calls.lock().unwrap(), ["start"]);
@@ -295,7 +296,7 @@ async fn map_card_starts_a_build_and_offers_cancel_while_it_runs(cx: &mut TestAp
             Some("Map build canceled")
         );
         assert!(
-            window.find("build-map-416C6578").visible(),
+            window.find("build-map-ets2-416C6578").visible(),
             "a canceled build can be started again"
         );
     })
@@ -309,7 +310,7 @@ async fn a_refused_build_says_why(cx: &mut TestAppContext) {
     let (handle, _) = open_maps_with(cx, one_profile(), Some(api.clone())).await;
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
-        window.click("build-map-416C6578", cx);
+        window.click("build-map-ets2-416C6578", cx);
     })
     .unwrap();
     cx.update_window(handle, |_, window, cx| {
@@ -393,7 +394,8 @@ impl AdminApi for PluginApi {
         Ok(())
     }
 
-    fn install_plugin(&self) -> Result<(), CommandError> {
+    fn install_plugin(&self, game: Game) -> Result<(), CommandError> {
+        assert_eq!(game, Game::Ets2);
         *self.installs.lock().unwrap() += 1;
         self.refuse.lock().unwrap().clone().map_or(Ok(()), Err)
     }
@@ -402,8 +404,11 @@ impl AdminApi for PluginApi {
 #[gpui_kit::test]
 async fn the_plugin_card_installs_and_says_why_a_refusal_happened(cx: &mut TestAppContext) {
     let api = Arc::new(PluginApi::default());
-    let status = |plugin| AdminStatus {
-        plugin,
+    let status = |ets2| AdminStatus {
+        plugins: Plugins {
+            ets2,
+            ats: PluginState::GameNotFound,
+        },
         ..AdminStatus::default()
     };
     let (handle, overview) =
@@ -412,16 +417,17 @@ async fn the_plugin_card_installs_and_says_why_a_refusal_happened(cx: &mut TestA
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
         assert_eq!(
-            window.find("plugin-status").label(),
+            window.find("plugin-status-ets2").label(),
             Some("Plugin needs an update")
         );
-        *api.refuse.lock().unwrap() = Some(CommandError::Plugin(PluginProblem::GameRunning));
-        window.click("install-plugin", cx);
+        *api.refuse.lock().unwrap() =
+            Some(CommandError::Plugin(PluginProblem::GameRunning(Game::Ets2)));
+        window.click("install-plugin-ets2", cx);
         window.render_frame(cx);
-        assert_eq!(window.find("plugin-error").label(), Some(GAME_RUNNING));
+        assert_eq!(window.find("plugin-error-ets2").label(), Some(GAME_RUNNING));
         // The game is closed now: the next click goes through.
         *api.refuse.lock().unwrap() = None;
-        window.click("install-plugin", cx);
+        window.click("install-plugin-ets2", cx);
     })
     .unwrap();
     assert_eq!(*api.installs.lock().unwrap(), 2);
@@ -431,7 +437,7 @@ async fn the_plugin_card_installs_and_says_why_a_refusal_happened(cx: &mut TestA
         overview.show(cx, status(PluginState::Current));
         window.render_frame(cx);
         assert_eq!(
-            window.find("plugin-status").label(),
+            window.find("plugin-status-ets2").label(),
             Some("Plugin installed")
         );
         assert!(window.try_find_by_label(GAME_RUNNING).is_none());
@@ -496,6 +502,7 @@ fn profile(
     map: Option<bool>,
 ) -> companion_service::ProfileStatus {
     companion_service::ProfileStatus {
+        game: Game::Ets2,
         id: id.into(),
         name: name.into(),
         active,
@@ -540,14 +547,14 @@ async fn each_profile_builds_its_own_map(cx: &mut TestAppContext) {
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
         assert_eq!(
-            window.find("profile-detail-416C6578").label(),
+            window.find("profile-detail-ets2-416C6578").label(),
             Some("In the game now · 2 mods · europe · Map is up to date")
         );
         assert_eq!(
-            window.find("profile-detail-5A6F").label(),
+            window.find("profile-detail-ets2-5A6F").label(),
             Some("1 mod · europe · No map built yet")
         );
-        window.click("build-map-5A6F", cx);
+        window.click("build-map-ets2-5A6F", cx);
     })
     .unwrap();
     assert_eq!(*api.calls.lock().unwrap(), ["start"]);
@@ -557,10 +564,10 @@ async fn each_profile_builds_its_own_map(cx: &mut TestAppContext) {
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
         assert_eq!(
-            window.find("profile-detail-46696E6E").label(),
+            window.find("profile-detail-ets2-46696E6E").label(),
             Some("No map built yet")
         );
-        window.click("build-map-46696E6E", cx);
+        window.click("build-map-ets2-46696E6E", cx);
     })
     .unwrap();
     assert_eq!(
@@ -597,11 +604,11 @@ async fn another_profiles_map_does_not_offer_to_build_again(cx: &mut TestAppCont
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
         assert_eq!(
-            window.find("build-map-416C6578").label(),
+            window.find("build-map-ets2-416C6578").label(),
             Some("Build again for Alex")
         );
         assert_eq!(
-            window.find("build-map-46696E6E").label(),
+            window.find("build-map-ets2-46696E6E").label(),
             Some("Build map for Finn")
         );
         // Alex's map is listed with Alex, not apart as another map.
@@ -710,7 +717,10 @@ async fn the_setup_steps_show_what_is_done_and_their_buttons_go_where_they_say(
 
     // A published map only counts once it is current for the profile in the game.
     let mut done = AdminStatus {
-        plugin: PluginState::Current,
+        plugins: Plugins {
+            ets2: PluginState::Current,
+            ats: PluginState::GameNotFound,
+        },
         map_profiles: vec![profile("416C6578", "Alex", true, &["a"], Some(false))],
         map_packages: vec![PublishedMap {
             old_format: false,
@@ -772,6 +782,33 @@ async fn the_setup_steps_show_what_is_done_and_their_buttons_go_where_they_say(
         assert_eq!(window.find("device-step").label(), Some("1 device paired"));
         assert!(window.try_find("open-maps").is_none());
         assert!(window.try_find("setup-add-device").is_none());
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+async fn with_both_games_installed_each_has_its_own_plugin_line(cx: &mut TestAppContext) {
+    let status = AdminStatus {
+        plugins: Plugins {
+            ets2: PluginState::Current,
+            ats: PluginState::NotInstalled,
+        },
+        ..AdminStatus::default()
+    };
+    let (handle, _) = open_overview(cx, status).await;
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        assert_eq!(
+            window.find("plugin-status-ets2").label(),
+            Some("Euro Truck Simulator 2: Plugin installed")
+        );
+        assert_eq!(
+            window.find("plugin-status-ats").label(),
+            Some("American Truck Simulator: Plugin not installed yet")
+        );
+        assert!(window.find("install-plugin-ats").visible());
+        // One game still needs it, so the step is not done.
+        assert_eq!(window.find("setup-progress").label(), Some("0 of 3 done"));
     })
     .unwrap();
 }

@@ -26,12 +26,13 @@ pub use map_build::{
     BuildProcess, MAP_BUILD_FLAG, MapBuildPhase, MapBuildSettings, MapBuildState, MapBuildSummary,
     MapBuilder, ProcessEnd, PublishedMap, ToolProcess,
 };
-pub use plugin_install::{PLUGIN_FILE, PluginInstaller, PluginState};
+pub use plugin_install::{PLUGIN_FILE, PluginInstaller, PluginState, Plugins};
 pub use problem::{
     CommandError, MapBuildProblem, MapIdentityProblem, PackageCheck, PluginProblem, PluginStep,
     ServerProblem,
 };
-pub use profiles::{ProfileListing, ProfileMap, ProfileStatus, default_cloud_roots};
+pub use profiles::{GameSource, ProfileListing, ProfileMap, ProfileStatus, default_cloud_roots};
+pub use scs_vfs::Game;
 pub use service::{CompanionService, ServiceConfig, StartError, UnavailableService};
 pub use status::{
     AdminStatus, ApprovalPrompt, DeviceEntry, DiscoveryState, GameConnection, MapIdentityState,

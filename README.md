@@ -2,7 +2,7 @@
 
 **Your virtual driving companion.** By akfaiz.
 
-CabPilot is a local-first companion for virtual truck drivers. It targets Euro Truck Simulator 2 (ETS2) first; American Truck Simulator is a later goal. A native Windows desktop app installs a telemetry plugin into the game and builds a map from your own game files. A native Android app shows live instruments and a map that follows the truck. No cloud service or account is needed to drive, pair a device or use a saved map.
+CabPilot is a local-first companion for virtual truck drivers. It works with Euro Truck Simulator 2 (ETS2) and American Truck Simulator (ATS). A native Windows desktop app installs a telemetry plugin into the game and builds a map from your own game files. A native Android app shows live instruments and a map that follows the truck. No cloud service or account is needed to drive, pair a device or use a saved map.
 
 > **Status: pre-alpha.** CabPilot has been tested on a physical Android tablet while driving an active job in Euro Truck Simulator 2. There is no Windows installer yet.
 
@@ -54,7 +54,7 @@ Open the desktop executable from `dist/cabpilot-desktop/` with `cabpilot_telemet
 - **Expand mod and route support:** editable mod order, a map-module override, unpacked mods with map data, better depot destinations, built-up-area speed limits in route times, turn restrictions beyond the lanes a junction offers, and search for landmarks and dealers. See [navigation limitations](docs/navigation.md#known-limitations).
 - **Polish the apps:** dashboard presets beyond the three layouts and the switch for each reading, plugin uninstall, in-app identity reset, and a decision on keeping the desktop map preview. Check with the real game that [the plugin can be installed after the game exits](docs/telemetry.md#link-states-stale-paused-disconnected).
 - **Prepare releases:** Windows installer, signing and verified updates; Android packaging and compatibility; accessibility and security reviews; performance checks, license notices and user documentation.
-- **Later:** layout editor, trip history, American Truck Simulator, Linux and Steam Deck, macOS, differential map updates and more map layers.
+- **Later:** layout editor, trip history, Linux and Steam Deck, macOS, differential map updates and more map layers.
 
 ## License
 

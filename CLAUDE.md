@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-CabPilot is a local-first companion for Euro Truck Simulator 2: an in-game telemetry plugin (Rust DLL), a Windows desktop app (Rust, GPUI) that serves telemetry and builds maps, and an Android client (Kotlin, Compose, MapLibre). Pre-alpha; there is no CI, so run the checks locally.
+CabPilot is a local-first companion for Euro Truck Simulator 2 and American Truck Simulator: an in-game telemetry plugin (Rust DLL), a Windows desktop app (Rust, GPUI) that serves telemetry and builds maps, and an Android client (Kotlin, Compose, MapLibre). Pre-alpha; there is no CI, so run the checks locally.
 
 ## Commands
 

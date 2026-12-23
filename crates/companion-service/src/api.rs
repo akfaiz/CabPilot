@@ -4,6 +4,8 @@
 
 use std::net::Ipv4Addr;
 
+use scs_vfs::Game;
+
 use crate::problem::CommandError;
 use crate::status::{AdminStatus, GameConnection};
 
@@ -42,10 +44,11 @@ pub trait AdminApi: Send + Sync + 'static {
     fn shutdown(&self) {}
 
     /// Build the map package for a profile's mods, in the background. Watch
-    /// [`AdminStatus::map_build`]. `profile` is the id of a profile from
-    /// [`AdminStatus::map_profiles`]. Fails at once if a build is already
-    /// running or the service cannot build at all.
-    fn start_map_build(&self, _profile: String) -> Result<(), CommandError> {
+    /// [`AdminStatus::map_build`]. `game` and `profile` name a profile from
+    /// [`AdminStatus::map_profiles`] (the two games may have profiles of the
+    /// same id). Fails at once if a build is already running or the service
+    /// cannot build at all.
+    fn start_map_build(&self, _game: Game, _profile: String) -> Result<(), CommandError> {
         Err(CommandError::BuildingUnavailable)
     }
 
@@ -64,10 +67,10 @@ pub trait AdminApi: Send + Sync + 'static {
         None
     }
 
-    /// Copy the telemetry plugin that ships with the app into the game's
-    /// `plugins` folder, keeping the old one as `.bak`. Refused while the game
-    /// runs. Watch [`AdminStatus::plugin`].
-    fn install_plugin(&self) -> Result<(), CommandError> {
+    /// Copy the telemetry plugin that ships with the app into `game`'s
+    /// `plugins` folder, keeping the old one as `.bak`. Refused while that game
+    /// runs. Watch [`AdminStatus::plugins`].
+    fn install_plugin(&self, _game: Game) -> Result<(), CommandError> {
         Err(CommandError::PluginInstallUnavailable)
     }
 

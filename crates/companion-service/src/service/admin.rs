@@ -5,6 +5,7 @@ use std::sync::atomic::Ordering;
 use std::time::Instant;
 
 use companion_server::devices::{DeviceError, MAX_DEVICES};
+use scs_vfs::Game;
 
 use super::{CompanionService, PairingSession};
 use crate::api::AdminApi;
@@ -84,7 +85,13 @@ impl AdminApi for CompanionService {
                 .map_builder
                 .as_ref()
                 .map_or(0, crate::map_build::MapBuilder::percent),
-            plugin: shared.plugin.state(),
+            plugins: {
+                let [ets2, ats] = &shared.plugins;
+                crate::plugin_install::Plugins {
+                    ets2: ets2.state(),
+                    ats: ats.state(),
+                }
+            },
             map_packages: shared
                 .map_builder
                 .as_ref()
@@ -93,7 +100,10 @@ impl AdminApi for CompanionService {
             map_profiles: shared
                 .map_builder
                 .as_ref()
-                .map(|builder| builder.profiles_with_active(telemetry.profile.as_ref()))
+                .map(|builder| {
+                    let active = game_of(telemetry.game).zip(telemetry.profile.as_ref());
+                    builder.profiles_with_active(active)
+                })
                 .unwrap_or_default(),
             profile_listing: shared
                 .map_builder
@@ -127,19 +137,24 @@ impl AdminApi for CompanionService {
         self.shared.map_builder.as_ref()?.package_path(id)
     }
 
-    fn install_plugin(&self) -> Result<(), CommandError> {
+    fn install_plugin(&self, game: Game) -> Result<(), CommandError> {
         use cabpilot_protocol::messages::GameStatus;
-        let running = !matches!(
-            self.shared.hub.current().game_status,
-            GameStatus::Disconnected
-        );
-        Ok(self.shared.plugin.install(running)?)
+        let telemetry = self.shared.hub.current();
+        // A game whose kind is not known may be this one.
+        let running = !matches!(telemetry.game_status, GameStatus::Disconnected)
+            && game_of(telemetry.game).is_none_or(|running| running == game);
+        let [ets2, ats] = &self.shared.plugins;
+        let plugin = match game {
+            Game::Ets2 => ets2,
+            Game::Ats => ats,
+        };
+        Ok(plugin.install(running)?)
     }
 
-    fn start_map_build(&self, profile: String) -> Result<(), CommandError> {
+    fn start_map_build(&self, game: Game, profile: String) -> Result<(), CommandError> {
         match &self.shared.map_builder {
-            Some(builder) => builder.start(profile),
-            None => Err(CommandError::NoUserFolder),
+            Some(builder) => builder.start(game, profile),
+            None => Err(CommandError::NoUserFolder(game)),
         }
     }
 
@@ -213,6 +228,15 @@ impl AdminApi for CompanionService {
                 DeviceError::UnknownDevice => CommandError::DeviceAlreadyRemoved,
                 _ => CommandError::DeviceListNotSaved,
             })
+    }
+}
+
+fn game_of(kind: cabpilot_protocol::messages::GameKind) -> Option<Game> {
+    use cabpilot_protocol::messages::GameKind;
+    match kind {
+        GameKind::Ets2 => Some(Game::Ets2),
+        GameKind::Ats => Some(Game::Ats),
+        GameKind::Unknown => None,
     }
 }
 

@@ -18,7 +18,7 @@ const MAX_MODS_SHOWN: usize = 64;
 /// What to look at.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ProfilesRequest {
-    /// The ETS2 user folder, which holds the local mods.
+    /// The game's user folder, which holds the local mods.
     pub user_dir: PathBuf,
     /// The installation, if one was found.
     pub game_dir: Option<PathBuf>,

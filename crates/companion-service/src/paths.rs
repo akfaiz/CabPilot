@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-const GAME_FOLDER: &str = "Euro Truck Simulator 2";
+use scs_vfs::Game;
 
 /// `%LOCALAPPDATA%\CabPilot` on Windows, `$XDG_DATA_HOME/cabpilot` or
 /// `~/.local/share/cabpilot` elsewhere. `None` if the platform gives no home.
@@ -22,16 +22,17 @@ fn default_data_dir_from(var: impl Fn(&str) -> Option<PathBuf>) -> Option<PathBu
     }
 }
 
-/// Conventional ETS2 user folder. The desktop can override it for a redirected
-/// Documents folder or the game's `-homedir` setting.
-pub fn default_game_user_dir() -> Option<PathBuf> {
+/// A game's conventional user folder. The desktop can override it for a
+/// redirected Documents folder or the game's `-homedir` setting.
+pub fn default_game_user_dir(game: Game) -> Option<PathBuf> {
     let home = std::env::var_os("USERPROFILE").map(PathBuf::from)?;
-    Some(home.join("Documents").join(GAME_FOLDER))
+    Some(home.join("Documents").join(game.name()))
 }
 
-pub fn is_game_dir(dir: &Path) -> bool {
+/// Whether `dir` is an installation of `game`.
+pub fn is_game_dir(game: Game, dir: &Path) -> bool {
     dir.is_absolute()
-        && dir.join("bin/win_x64/eurotrucks2.exe").is_file()
+        && dir.join("bin/win_x64").join(game.executable()).is_file()
         && dir.join("base.scs").is_file()
 }
 
@@ -39,17 +40,18 @@ pub fn is_game_dir(dir: &Path) -> bool {
 /// replaces automatic discovery; a stale override must not install into a
 /// different copy of the game.
 pub(crate) fn find_game_dir(
+    game: Game,
     override_dir: Option<&Path>,
     steam_roots: &[PathBuf],
 ) -> Option<PathBuf> {
     if let Some(dir) = override_dir {
-        return is_game_dir(dir).then(|| dir.to_path_buf());
+        return is_game_dir(game, dir).then(|| dir.to_path_buf());
     }
     steam_roots
         .iter()
         .flat_map(|root| steam_libraries(root))
-        .map(|library| library.join("steamapps").join("common").join(GAME_FOLDER))
-        .find(|dir| is_game_dir(dir))
+        .map(|library| library.join("steamapps").join("common").join(game.name()))
+        .find(|dir| is_game_dir(game, dir))
 }
 
 pub(crate) fn default_steam_roots() -> Vec<PathBuf> {

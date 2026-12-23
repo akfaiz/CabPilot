@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use cabpilot_protocol::messages::{GameKind, GameStatus, ProfileRef, TelemetrySnapshot};
+use scs_vfs::Game;
 use scs_vfs::active_map::IdentityIssue;
 
 use crate::problem::MapIdentityProblem;
@@ -21,6 +22,7 @@ const MAX_BUSY_POLLS: u32 = 3;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Match {
+    game: Game,
     session: String,
     source_id: String,
     /// The profile the game log says was selected for these mods.
@@ -28,8 +30,16 @@ struct Match {
     checked_at: Instant,
 }
 
+fn game_of(kind: GameKind) -> Option<Game> {
+    match kind {
+        GameKind::Ets2 => Some(Game::Ets2),
+        GameKind::Ats => Some(Game::Ats),
+        GameKind::Unknown => None,
+    }
+}
+
 fn eligible(s: &TelemetrySnapshot) -> bool {
-    s.game == GameKind::Ets2
+    game_of(s.game).is_some()
         && matches!(s.game_status, GameStatus::Driving | GameStatus::Paused)
         && s.position.is_some()
 }
@@ -38,6 +48,7 @@ fn tag(mut snapshot: TelemetrySnapshot, identity: Option<&Match>) -> TelemetrySn
     snapshot.source_map_id = identity
         .filter(|m| {
             eligible(&snapshot)
+                && game_of(snapshot.game) == Some(m.game)
                 && m.session == snapshot.session_id
                 && m.checked_at.elapsed() <= POLL * 2
         })
@@ -49,9 +60,10 @@ fn tag(mut snapshot: TelemetrySnapshot, identity: Option<&Match>) -> TelemetrySn
 }
 
 /// The live identity of `session`, or what an administrator can do about its absence.
-fn resolve(log: &Path, session: &str) -> Result<Match, MapIdentityProblem> {
+fn resolve(game: Game, log: &Path, session: &str) -> Result<Match, MapIdentityProblem> {
     let checked_at = Instant::now();
-    let text = scs_vfs::active_map::read_log(log).map_err(|error| unreadable_log(log, &error))?;
+    let text =
+        scs_vfs::active_map::read_log(log).map_err(|error| unreadable_log(game, log, &error))?;
     let mut profile = None;
     let source_id = scs_vfs::active_map::active_map(&text, log, None)
         .and_then(|active| {
@@ -68,6 +80,7 @@ fn resolve(log: &Path, session: &str) -> Result<Match, MapIdentityProblem> {
             )
         })?;
     Ok(Match {
+        game,
         session: session.to_owned(),
         source_id,
         profile,
@@ -100,10 +113,11 @@ fn retain(
     }
 }
 
-fn unreadable_log(log: &Path, error: &std::io::Error) -> MapIdentityProblem {
+fn unreadable_log(game: Game, log: &Path, error: &std::io::Error) -> MapIdentityProblem {
     use std::io::ErrorKind;
     match error.kind() {
         ErrorKind::NotFound => MapIdentityProblem::LogNotFound {
+            game,
             path: log.to_path_buf(),
         },
         ErrorKind::WouldBlock | ErrorKind::Interrupted => MapIdentityProblem::LogBusy,
@@ -136,7 +150,7 @@ pub(crate) fn spawn(
     runtime: &tokio::runtime::Runtime,
     input: Arc<TelemetryHub>,
     output: Arc<TelemetryHub>,
-    log: PathBuf,
+    logs: Vec<(Game, PathBuf)>,
     problem: crate::status::IdentityProblemSlot,
 ) {
     let (tx, mut rx) = watch::channel::<Option<Match>>(None);
@@ -149,11 +163,15 @@ pub(crate) fn spawn(
         let mut busy = 0;
         loop {
             let snapshot = poll_input.current();
-            let (result, found) = if eligible(&snapshot) {
+            // The log of the game that is running, if it is one whose log is known.
+            let running = game_of(snapshot.game)
+                .and_then(|game| logs.iter().find(|(of, _)| *of == game))
+                .filter(|_| eligible(&snapshot))
+                .cloned();
+            let (result, found) = if let Some((game, log)) = running {
                 let session = snapshot.session_id.clone();
-                let log = log.clone();
                 let asked = session.clone();
-                match tokio::task::spawn_blocking(move || resolve(&log, &asked)).await {
+                match tokio::task::spawn_blocking(move || resolve(game, &log, &asked)).await {
                     Ok(resolved) => {
                         let old = poll_identity.borrow().clone();
                         let kept = retain(old.as_ref(), &resolved, &session, &mut busy);
@@ -216,6 +234,7 @@ mod tests {
             roll_rad: 0.,
         });
         let m = Match {
+            game: Game::Ets2,
             session: "session".into(),
             source_id: "source".into(),
             profile: Some(ProfileRef {
@@ -242,12 +261,25 @@ mod tests {
         assert_eq!(tag(frame.clone(), Some(&m)).source_map_id, None);
         frame.game_status = GameStatus::Driving;
         frame.game = GameKind::Ats;
-        assert_eq!(tag(frame, Some(&m)).source_map_id, None);
+        assert_eq!(
+            tag(frame.clone(), Some(&m)).source_map_id,
+            None,
+            "an ETS2 map is not ATS's"
+        );
+        let ats = Match {
+            game: Game::Ats,
+            ..m.clone()
+        };
+        assert_eq!(
+            tag(frame, Some(&ats)).source_map_id.as_deref(),
+            Some("source")
+        );
     }
 
     #[test]
     fn a_busy_log_keeps_the_session_identity_only_for_a_while() {
         let old = Match {
+            game: Game::Ets2,
             session: "session".into(),
             source_id: "source".into(),
             profile: None,
@@ -273,17 +305,18 @@ mod tests {
         use std::io::{Error, ErrorKind};
         let log = Path::new("C:/Docs/game.log.txt");
         assert_eq!(
-            unreadable_log(log, &Error::from(ErrorKind::NotFound)),
+            unreadable_log(Game::Ats, log, &Error::from(ErrorKind::NotFound)),
             MapIdentityProblem::LogNotFound {
+                game: Game::Ats,
                 path: log.to_path_buf()
             }
         );
         assert_eq!(
-            unreadable_log(log, &Error::from(ErrorKind::WouldBlock)),
+            unreadable_log(Game::Ats, log, &Error::from(ErrorKind::WouldBlock)),
             MapIdentityProblem::LogBusy
         );
         assert!(matches!(
-            unreadable_log(log, &Error::from(ErrorKind::PermissionDenied)),
+            unreadable_log(Game::Ats, log, &Error::from(ErrorKind::PermissionDenied)),
             MapIdentityProblem::LogUnreadable { .. }
         ));
     }

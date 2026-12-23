@@ -9,7 +9,7 @@ use std::time::UNIX_EPOCH;
 
 use crate::profile::selected_in;
 use crate::{
-    ActiveMod, ModSource, Profile, Resolution, parse_game_log, resolve_mods, workshop_folder,
+    ActiveMod, Game, ModSource, Profile, Resolution, parse_game_log, resolve_mods, workshop_folder,
 };
 
 const MAX_LOG_BYTES: u64 = 32 * 1024 * 1024;
@@ -524,6 +524,12 @@ pub(crate) fn archive_path(path: &Path) -> Result<PathBuf, String> {
 }
 
 impl ActiveMap {
+    /// The game whose installation these inputs come from.
+    #[must_use]
+    pub fn game(&self) -> Game {
+        Game::of_installation(&self.game_dir)
+    }
+
     /// Mods mounted, counting an archive mounted by several subdirectories once.
     pub fn mod_count(&self) -> usize {
         let mut paths: Vec<&Path> = self.archives[self.base_count..]
@@ -558,7 +564,7 @@ impl ActiveMap {
             hash.update(b);
         };
         part(b"cabpilot-source-map-v2");
-        part(b"ets2");
+        part(self.game().code().as_bytes());
         part(self.version.as_bytes());
         part(self.module.as_bytes());
         part(&(self.base_count as u64).to_le_bytes());

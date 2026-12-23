@@ -306,4 +306,16 @@ fn the_workshop_folder_follows_from_the_game_folder() {
     // A folder that is not inside steamapps/common has no workshop folder.
     assert_eq!(workshop_folder(Path::new("D:/Games/ETS2")), None);
     assert_eq!(workshop_folder(Path::new("ETS2")), None);
+
+    // An installation with ATS's program has ATS's Workshop items.
+    let library = std::env::temp_dir().join(format!("cabpilot-workshop-{}", std::process::id()));
+    let ats = library.join("steamapps/common/American Truck Simulator");
+    std::fs::create_dir_all(ats.join("bin/win_x64")).unwrap();
+    std::fs::write(ats.join("bin/win_x64/amtrucks.exe"), b"x").unwrap();
+    let found = workshop_folder(&ats);
+    std::fs::remove_dir_all(&library).unwrap();
+    assert_eq!(
+        found,
+        Some(library.join("steamapps/workshop/content/270880"))
+    );
 }

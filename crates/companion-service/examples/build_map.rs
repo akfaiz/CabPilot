@@ -3,7 +3,7 @@
 //! ```text
 //! cargo build -p map-build
 //! cargo run -p companion-service --example build_map -- [--data-dir DIR] [--user-dir DIR] [--game-dir DIR] [--tool PATH]
-//!     [--profile NAME] [--list-profiles]
+//!     [--profile NAME] [--list-profiles] [--game ets2|ats]
 //! ```
 //!
 //! Builds for a profile like the desktop's "Build map" button and publishes
@@ -16,7 +16,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use companion_service::{MapBuildSettings, MapBuildState, MapBuilder, ToolProcess};
+use companion_service::{
+    Game, GameSource, MapBuildSettings, MapBuildState, MapBuilder, ToolProcess,
+};
 
 fn option(args: &[String], name: &str) -> Option<String> {
     args.windows(2).find(|w| w[0] == name).map(|w| w[1].clone())
@@ -27,20 +29,29 @@ fn main() {
     let data = PathBuf::from(
         option(&args, "--data-dir").unwrap_or_else(|| "target/build-map-data".into()),
     );
+    let game = option(&args, "--game").map_or(Game::Ets2, |code| {
+        Game::ALL
+            .into_iter()
+            .find(|game| game.code() == code)
+            .expect("--game is ets2 or ats")
+    });
     let user_dir = option(&args, "--user-dir")
         .map(PathBuf::from)
-        .or_else(companion_service::paths::default_game_user_dir)
-        .expect("no ETS2 user folder: pass --user-dir");
+        .or_else(|| companion_service::paths::default_game_user_dir(game))
+        .expect("no game user folder: pass --user-dir");
     let tool = option(&args, "--tool")
         .map(PathBuf::from)
         .unwrap_or_else(ToolProcess::beside_current_exe);
     let builder = MapBuilder::new(
         MapBuildSettings {
-            user_dir,
-            game_dir: option(&args, "--game-dir").map(PathBuf::from),
+            games: vec![GameSource {
+                game,
+                user_dir,
+                game_dir: option(&args, "--game-dir").map(PathBuf::from),
+                profile_roots: companion_service::default_cloud_roots(game),
+            }],
             maps_dir: data.join("maps"),
             staging_dir: data.join("maps-build"),
-            profile_roots: companion_service::default_cloud_roots(),
         },
         Arc::new(ToolProcess::new(tool)),
     );
@@ -73,7 +84,7 @@ fn main() {
     )
     .expect("not a profile name")
     .id;
-    builder.start(profile).expect("start");
+    builder.start(game, profile).expect("start");
     let mut last = None;
     let mut last_percent = None;
     let started = std::time::Instant::now();

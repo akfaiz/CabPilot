@@ -1,4 +1,4 @@
-//! Offline map inputs from an ETS2 installation and a profile.
+//! Offline map inputs from a game installation and a profile.
 
 use std::collections::{BTreeSet, HashSet};
 use std::fs::{self, File};

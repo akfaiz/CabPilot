@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
 use cabpilot_protocol::builder::{BuilderEvent, PlanProblem, ProfileMods, ProfileReport};
+use scs_vfs::Game;
 
 use crate::map_build::{BuildProcess, ProcessEnd, PublishedMap};
 use crate::problem::MapBuildProblem;
@@ -29,7 +30,8 @@ pub struct ProfileMap {
 /// One profile, for the desktop's Maps page.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProfileStatus {
-    /// The profile's folder name: its name as hex.
+    pub game: Game,
+    /// The profile's folder name: its name as hex. Unique within a game only.
     pub id: String,
     pub name: String,
     /// The live map resolver shows this profile selected.
@@ -54,22 +56,35 @@ pub enum ProfileListing {
     Failed(MapBuildProblem),
 }
 
-/// Where the profiles are.
+/// Where one game's profiles are.
 #[derive(Clone, Debug)]
-pub(crate) struct ProfileSource {
+pub struct GameSource {
+    pub game: Game,
     /// Holds the profiles and the local mods.
     pub user_dir: PathBuf,
     /// An explicit installation. With none, the game is found through Steam.
     pub game_dir: Option<PathBuf>,
-    pub extra_roots: Vec<PathBuf>,
+    /// More folders that hold one folder per profile (the Steam Cloud copy of
+    /// an installation is found by itself).
+    pub profile_roots: Vec<PathBuf>,
 }
 
-impl ProfileSource {
-    fn arguments(&self, only: Option<&str>) -> Vec<OsString> {
-        let game_dir = crate::paths::find_game_dir(
+impl GameSource {
+    fn installation(&self) -> Option<PathBuf> {
+        crate::paths::find_game_dir(
+            self.game,
             self.game_dir.as_deref(),
             &crate::paths::default_steam_roots(),
-        );
+        )
+    }
+
+    /// Whether there is anything of this game to ask the tool about.
+    pub(crate) fn present(&self) -> bool {
+        self.user_dir.is_dir() || !self.profile_roots.is_empty() || self.installation().is_some()
+    }
+
+    fn arguments(&self, only: Option<&str>) -> Vec<OsString> {
+        let game_dir = self.installation();
         let mut args: Vec<OsString> = vec![
             "profiles".into(),
             "--user-dir".into(),
@@ -80,8 +95,8 @@ impl ProfileSource {
             self.user_dir.join("steam_profiles"),
         ]
         .into_iter()
-        .chain(self.extra_roots.iter().cloned())
-        .chain(steam_cloud_roots(game_dir.as_deref()));
+        .chain(self.profile_roots.iter().cloned())
+        .chain(steam_cloud_roots(self.game, game_dir.as_deref()));
         for root in roots {
             args.push("--root".into());
             args.push(root.into());
@@ -123,12 +138,12 @@ impl ProfileSource {
     }
 }
 
-/// Why the map of the profile `name` cannot be planned.
-pub(crate) fn problem_of(name: &str, problem: PlanProblem) -> MapBuildProblem {
+/// Why the map of `game`'s profile `name` cannot be planned.
+pub(crate) fn problem_of(game: Game, name: &str, problem: PlanProblem) -> MapBuildProblem {
     let name = name.to_owned();
     match problem {
-        PlanProblem::GameNotFound => MapBuildProblem::GameNotFound,
-        PlanProblem::GameUnreadable { detail } => MapBuildProblem::GameUnreadable { detail },
+        PlanProblem::GameNotFound => MapBuildProblem::GameNotFound(game),
+        PlanProblem::GameUnreadable { detail } => MapBuildProblem::GameUnreadable { game, detail },
         PlanProblem::ProfileFileMissing => MapBuildProblem::ProfileFileMissing { name },
         PlanProblem::ProfileUnreadable { detail } => {
             MapBuildProblem::ProfileUnreadable { name, detail }
@@ -144,18 +159,20 @@ pub(crate) fn problem_of(name: &str, problem: PlanProblem) -> MapBuildProblem {
 
 /// The reports beside the maps already built: those that can be built first, then by name.
 pub(crate) fn statuses(
-    reports: &[ProfileReport],
+    reports: &[(Game, ProfileReport)],
     published: &[PublishedMap],
 ) -> Vec<ProfileStatus> {
     let mut statuses: Vec<_> = reports
         .iter()
-        .map(|report| {
+        .map(|(game, report)| {
+            let game = *game;
             let source_map_id = report
                 .plan
                 .as_ref()
                 .ok()
                 .map(|plan| plan.source_map_id.clone());
             ProfileStatus {
+                game,
                 id: report.id.clone(),
                 name: report.name.clone(),
                 active: false,
@@ -164,24 +181,25 @@ pub(crate) fn statuses(
                     .plan
                     .clone()
                     .err()
-                    .map(|problem| problem_of(&report.name, problem)),
-                map: latest_map(published, &report.id, source_map_id.as_deref()),
+                    .map(|problem| problem_of(game, &report.name, problem)),
+                map: latest_map(published, game, &report.id, source_map_id.as_deref()),
                 source_map_id,
             }
         })
         .collect();
-    statuses.sort_by_key(|p| (p.blocked.is_some(), p.name.to_lowercase()));
+    statuses.sort_by_key(|p| (p.blocked.is_some(), p.name.to_lowercase(), p.game));
     statuses
 }
 
 pub(crate) fn latest_map(
     published: &[PublishedMap],
+    game: Game,
     profile_id: &str,
     source: Option<&str>,
 ) -> Option<ProfileMap> {
     published
         .iter()
-        .filter(|m| m.profile.id == profile_id)
+        .filter(|m| m.game.as_deref() == Some(game.code()) && m.profile.id == profile_id)
         .max_by_key(|m| m.built_ms)
         .map(|m| ProfileMap {
             id: m.id.clone(),
@@ -192,26 +210,31 @@ pub(crate) fn latest_map(
 }
 
 /// The Steam Cloud copies of the profiles under one Steam folder:
-/// `userdata/<account>/227300/remote/{profiles,steam_profiles}`.
-fn cloud_roots_in(steam: &Path) -> Vec<PathBuf> {
+/// `userdata/<account>/<app id>/remote/{profiles,steam_profiles}`.
+fn cloud_roots_in(game: Game, steam: &Path) -> Vec<PathBuf> {
     let Ok(accounts) = fs::read_dir(steam.join("userdata")) else {
         return Vec::new();
     };
     accounts
         .flatten()
         .flat_map(|account| {
-            ["profiles", "steam_profiles"]
-                .map(|folder| account.path().join("227300").join("remote").join(folder))
+            ["profiles", "steam_profiles"].map(|folder| {
+                account
+                    .path()
+                    .join(game.steam_app_id())
+                    .join("remote")
+                    .join(folder)
+            })
         })
         .filter(|root| root.is_dir())
         .collect()
 }
 
 /// Steam Cloud profile folders in the default Steam locations.
-pub fn default_cloud_roots() -> Vec<PathBuf> {
+pub fn default_cloud_roots(game: Game) -> Vec<PathBuf> {
     crate::paths::default_steam_roots()
         .iter()
-        .flat_map(|steam| cloud_roots_in(steam))
+        .flat_map(|steam| cloud_roots_in(game, steam))
         .collect()
 }
 
@@ -219,7 +242,7 @@ pub fn default_cloud_roots() -> Vec<PathBuf> {
 /// (`<library>/steamapps/common/<game>`): the Steam folder is the library
 /// itself, or, if the game is in another library, one that
 /// `libraryfolders.vdf` lists and that holds `userdata`.
-fn steam_cloud_roots(game_dir: Option<&Path>) -> Vec<PathBuf> {
+fn steam_cloud_roots(game: Game, game_dir: Option<&Path>) -> Vec<PathBuf> {
     game_dir
         .and_then(Path::parent)
         .and_then(Path::parent)
@@ -227,6 +250,6 @@ fn steam_cloud_roots(game_dir: Option<&Path>) -> Vec<PathBuf> {
         .and_then(Path::parent)
         .into_iter()
         .flat_map(crate::paths::steam_libraries)
-        .flat_map(|steam| cloud_roots_in(&steam))
+        .flat_map(|steam| cloud_roots_in(game, &steam))
         .collect()
 }

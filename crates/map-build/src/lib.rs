@@ -2,10 +2,10 @@
 //! the game's files. Shared by the standalone CLI and the desktop app.
 //!
 //! ```text
-//! map-build build <game folder> --out <package.pmtiles> --user-dir <ETS2 user folder> --profile <ID> --profile-file <profile.sii>
+//! map-build build <game folder> --out <package.pmtiles> --user-dir <game user folder> --profile <ID> --profile-file <profile.sii>
 //!           [--dir map/europe] [--bounds minx,minz,maxx,maxz] [--min-zoom N] [--max-zoom N] [--module europe]
 //!           [--coast auto|background|roads]
-//! map-build profiles --user-dir <ETS2 user folder> [--game-dir <game folder>] [--root <profiles folder>]... [--only <ID>]
+//! map-build profiles --user-dir <game user folder> [--game-dir <game folder>] [--root <profiles folder>]... [--only <ID>]
 //! map-build identity <game.log.txt>
 //! map-build profile <profile.sii>
 //! ```
@@ -37,10 +37,10 @@ use cabpilot_protocol::builder::BuilderEvent;
 pub use profiles::{ProfilesRequest, read_profiles};
 
 const USAGE: &str = "usage:
-  map-build build <game folder> --out <package.pmtiles> --user-dir <ETS2 user folder> --profile <ID> --profile-file <profile.sii>
+  map-build build <game folder> --out <package.pmtiles> --user-dir <game user folder> --profile <ID> --profile-file <profile.sii>
             [--dir map/europe] [--bounds minx,minz,maxx,maxz] [--min-zoom N] [--max-zoom N] [--module europe]
             [--coast auto|background|roads]
-  map-build profiles --user-dir <ETS2 user folder> [--game-dir <game folder>] [--root <profiles folder>]... [--only <ID>]
+  map-build profiles --user-dir <game user folder> [--game-dir <game folder>] [--root <profiles folder>]... [--only <ID>]
   map-build identity <game.log.txt>
   map-build profile <profile.sii>";
 
