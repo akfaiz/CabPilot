@@ -184,21 +184,21 @@ Choosing what to open: at the start, while a PC is paired, the map last opened. 
 
 ## 7. Settings
 
-Stored in a private SharedPreferences file `settings`. While no PC is paired, the screen offers only Theme and Language: the rest changes the map.
+Stored in a private SharedPreferences file `settings`. The page has four groups: the driving screen (mode, its style or layout, and the info shown), the map, the app, and the paired PC. While no PC is paired it offers only Theme and Language: the rest changes the driving screen.
 
 | Setting | Default | Notes |
 |---|---|---|
-| Theme | System | System, Light, Dark; both from the brand palette (section 8) |
-| Screen mode | Map | Map, Dashboard (section 5) |
+| Theme | System | System, Light, Dark; both from the brand palette (section 8). The dashboard keeps its own colors, and the page says so while it is on |
+| Mode | Map | Map, Dashboard (section 5) |
 | Dashboard style | Digital | Digital, Retro (section 5) |
 | Layout | Digital | Digital, Minimalist, Classic: how the map shows speed, engine and fuel, and how large what floats over it is (section 5) |
-| Shown on the map | All on | a switch for each reading (section 5); kept as the hidden ones, `hidden_widgets`, so a new one shows |
-| Keep screen on | On | applies while paired |
+| Info shown | All on | a row that says how many are shown and opens a dialog (`WidgetsDialog`) with a switch for each reading of the mode (section 5), grouped, and **Show all**; kept as the hidden ones, `hidden_widgets`, so a new one shows |
+| Keep the screen on | On | applies while paired |
 | Heading-up map | On | the map's starting orientation |
-| Show secret roads | On | the dashed `secret-roads-*` layers; the switch changes their visibility at once, without loading the style again |
-| Show traffic lights | On | the `traffic-lights` layer, switched the same way, and the card with the distance to the next light on the route |
+| Secret roads | On | the dashed `secret-roads-*` layers; the switch changes their visibility at once, without loading the style again |
+| Traffic lights | On | the `traffic-lights` layer, switched the same way, and the card with the distance to the next light on the route |
 
-The screen also has a "Forget this PC" action (confirm dialog; clears the credential and resets the maps view model, saved maps stay) and the app version.
+The screen also has a "Forget PC" action (confirm dialog; clears the credential and resets the maps view model, saved maps stay) and the app version.
 
 ## 8. Look and components
 

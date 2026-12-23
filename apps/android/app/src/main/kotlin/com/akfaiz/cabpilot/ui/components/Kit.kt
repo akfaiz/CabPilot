@@ -358,21 +358,24 @@ fun ChoiceRow(words: String, selected: Boolean, onSelect: () -> Unit, modifier: 
 private val MenuHeight = 300.dp
 
 /**
- * One choice out of a list that may grow long: a row that says which, and opens the list over the page. For a few short
+ * One choice out of a list that may grow long: a row that says of what and which, and opens the list over the page. For a few short
  * choices that are all worth seeing there is [Segments].
  */
 @Composable
-fun <T> DropdownRow(options: List<T>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier, words: @Composable (T) -> String) {
+fun <T> DropdownRow(title: String, options: List<T>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier, words: @Composable (T) -> String) {
     var open by remember { mutableStateOf(false) }
     val turn by animateFloatAsState(if (open) 180f else 0f, tween(160), label = "dropdownTurn")
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val width = maxWidth
         Row(
-            Modifier.fillMaxWidth().clickable(role = Role.DropdownList) { open = true }.heightIn(min = 54.dp).padding(horizontal = 18.dp, vertical = 10.dp),
+            Modifier.fillMaxWidth().clickable(role = Role.DropdownList) { open = true }.heightIn(min = 64.dp).padding(horizontal = 18.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(words(selected), style = CabType.heading, modifier = Modifier.weight(1f))
+            FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
+                Text(title, style = CabType.heading, modifier = Modifier.padding(end = 16.dp))
+                Text(words(selected), color = Cab.colors.inkQuiet)
+            }
             ChevronGlyph(Cab.colors.inkQuiet, Modifier.rotate(turn))
         }
         if (open) {

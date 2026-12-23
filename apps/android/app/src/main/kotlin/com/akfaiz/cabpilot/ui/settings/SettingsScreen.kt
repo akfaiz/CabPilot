@@ -2,7 +2,9 @@ package com.akfaiz.cabpilot.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -12,16 +14,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.core.domain.AppLanguage
 import com.akfaiz.cabpilot.core.domain.AppSettings
 import com.akfaiz.cabpilot.core.domain.DashboardStyle
 import com.akfaiz.cabpilot.core.domain.MapLayout
-import com.akfaiz.cabpilot.core.domain.ScreenMode
 import com.akfaiz.cabpilot.core.domain.PairedInfo
+import com.akfaiz.cabpilot.core.domain.ScreenMode
 import com.akfaiz.cabpilot.core.domain.TelemetryWidget
 import com.akfaiz.cabpilot.core.domain.ThemeMode
 import com.akfaiz.cabpilot.ui.components.ActionButton
@@ -62,76 +66,83 @@ fun SettingsScreen(
     onBack: () -> Unit,
 ) {
     var confirmingForget by rememberSaveable { mutableStateOf(false) }
+    var choosingWidgets by rememberSaveable { mutableStateOf(false) }
+    val dashboard = settings.screenMode == ScreenMode.DASHBOARD
+    val widgets = TelemetryWidget.entries.filter { dashboard || !it.dashboardOnly }
     Page {
         Column(Modifier.widthIn(max = 640.dp).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             ScreenHeader(stringResource(R.string.settings_title), onBack)
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (onMaps != null) {
-                    RowsCard { LinkRow(stringResource(R.string.maps_title), stringResource(R.string.settings_maps_note), onMaps) }
+                    RowsCard { LinkRow(stringResource(R.string.settings_maps), stringResource(R.string.settings_maps_note), onMaps) }
                 }
-                SectionTitle(stringResource(R.string.settings_appearance))
-                InfoCard {
-                    Text(stringResource(R.string.settings_theme), style = CabType.heading)
-                    Note(R.string.settings_theme_note)
-                    Segments(ThemeMode.entries, settings.theme, onTheme, Modifier.padding(top = 6.dp)) { stringResource(themeName(it)) }
-                }
-                // Before a PC is paired there is no map, so what only changes the map is left out.
+                // Before a PC is paired there is nothing to drive with, so what only changes that is left out.
                 if (paired != null) {
-                    InfoCard {
-                        val dashboard = settings.screenMode == ScreenMode.DASHBOARD
-                        Text(stringResource(R.string.settings_screen_mode), style = CabType.heading)
-                        Note(if (dashboard) R.string.settings_screen_mode_dashboard_note else R.string.settings_screen_mode_map_note)
-                        Segments(ScreenMode.entries, settings.screenMode, onScreenMode, Modifier.padding(top = 6.dp)) { stringResource(screenModeName(it)) }
-                    }
-                    if (settings.screenMode == ScreenMode.DASHBOARD) InfoCard {
-                        Text(stringResource(R.string.settings_dashboard_style), style = CabType.heading)
-                        Note(R.string.settings_dashboard_style_note)
-                        Segments(DashboardStyle.entries, settings.dashboardStyle, onDashboardStyle, Modifier.padding(top = 6.dp)) { stringResource(dashboardStyleName(it)) }
-                    }
-                    // The layout is how the readings stand on the map: the dashboard has a look of its own.
-                    if (settings.screenMode == ScreenMode.MAP) InfoCard {
-                        Text(stringResource(R.string.settings_layout), style = CabType.heading)
-                        Note(R.string.settings_layout_note)
-                        Segments(MapLayout.entries, settings.layout, onLayout, Modifier.padding(top = 6.dp)) { stringResource(layoutName(it)) }
-                    }
-                    SectionTitle(stringResource(R.string.settings_widgets))
+                    SectionTitle(stringResource(R.string.settings_driving))
                     RowsCard {
-                        val drawn = TelemetryWidget.entries.filter { settings.screenMode == ScreenMode.DASHBOARD || !it.dashboardOnly }
-                        for ((index, widget) in drawn.withIndex()) {
-                            if (index > 0) RowLine()
-                            SwitchRow(stringResource(widgetName(widget)), widgetNote(widget)?.let { stringResource(it) }, widget !in settings.hiddenWidgets, { onWidgetShown(widget, it) })
-                        }
-                    }
-                    Note(R.string.settings_widgets_note)
-                }
-                SectionTitle(stringResource(R.string.settings_language))
-                // Each language is written in itself, so it can be found in any language.
-                RowsCard {
-                    DropdownRow(AppLanguage.entries, settings.language, onLanguage) { stringResource(languageName(it)) }
-                }
-                Note(R.string.settings_language_note)
-                if (paired != null) {
-                    SectionTitle(stringResource(R.string.settings_display))
-                    RowsCard {
-                        SwitchRow(stringResource(R.string.settings_keep_awake), stringResource(R.string.settings_keep_awake_note), settings.keepScreenOn, onKeepScreenOn)
+                        SegmentsRow(
+                            stringResource(R.string.settings_screen_mode),
+                            stringResource(if (dashboard) R.string.settings_screen_mode_dashboard_note else R.string.settings_screen_mode_map_note),
+                            ScreenMode.entries, settings.screenMode, onScreenMode,
+                        ) { stringResource(screenModeName(it)) }
                         RowLine()
+                        // The layout is how the readings stand on the map: the dashboard has a look of its own.
+                        if (dashboard) {
+                            SegmentsRow(stringResource(R.string.settings_dashboard_style), null, DashboardStyle.entries, settings.dashboardStyle, onDashboardStyle) { stringResource(dashboardStyleName(it)) }
+                        } else {
+                            SegmentsRow(stringResource(R.string.settings_layout), stringResource(R.string.settings_layout_note), MapLayout.entries, settings.layout, onLayout) { stringResource(layoutName(it)) }
+                        }
+                        RowLine()
+                        LinkRow(
+                            stringResource(R.string.settings_widgets),
+                            stringResource(R.string.settings_widgets_count, widgets.count { it !in settings.hiddenWidgets }, widgets.size),
+                            { choosingWidgets = true },
+                        )
+                    }
+                    SectionTitle(stringResource(R.string.settings_map))
+                    RowsCard {
                         SwitchRow(stringResource(R.string.settings_heading_up), stringResource(R.string.settings_heading_up_note), settings.headingUp, onHeadingUp)
                         RowLine()
                         SwitchRow(stringResource(R.string.settings_secret_roads), stringResource(R.string.settings_secret_roads_note), settings.showSecretRoads, onShowSecretRoads)
                         RowLine()
                         SwitchRow(stringResource(R.string.settings_traffic_lights), stringResource(R.string.settings_traffic_lights_note), settings.showTrafficLights, onShowTrafficLights)
                     }
-                    SectionTitle(stringResource(R.string.settings_pc_heading))
-                    InfoCard {
-                        Text(paired.displayName, style = CabType.heading)
-                        Note(R.string.settings_forget_note)
-                        ActionButton(stringResource(R.string.settings_forget), { confirmingForget = true }, Modifier.padding(top = 8.dp), kind = ActionKind.DANGER)
+                }
+                SectionTitle(stringResource(R.string.settings_app))
+                RowsCard {
+                    val themeNote = if (paired != null && dashboard) stringResource(R.string.settings_theme_dashboard_note) else null
+                    SegmentsRow(stringResource(R.string.settings_theme), themeNote, ThemeMode.entries, settings.theme, onTheme) { stringResource(themeName(it)) }
+                    RowLine()
+                    // Each language is written in itself, so it can be found in any language.
+                    DropdownRow(stringResource(R.string.settings_language), AppLanguage.entries, settings.language, onLanguage) { stringResource(languageName(it)) }
+                    if (paired != null) {
+                        RowLine()
+                        SwitchRow(stringResource(R.string.settings_keep_awake), null, settings.keepScreenOn, onKeepScreenOn)
                     }
                 }
-                SectionTitle(stringResource(R.string.settings_about))
-                InfoCard { Text(stringResource(R.string.settings_version, version)) }
+                if (paired != null) {
+                    SectionTitle(stringResource(R.string.settings_pc_heading))
+                    InfoCard {
+                        FlowRow(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            itemVerticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(paired.displayName, Modifier.padding(end = 16.dp), style = CabType.heading)
+                            ActionButton(stringResource(R.string.settings_forget), { confirmingForget = true }, kind = ActionKind.DANGER)
+                        }
+                    }
+                }
+                Text(
+                    stringResource(R.string.settings_version, version), Modifier.fillMaxWidth().padding(top = 8.dp),
+                    style = CabType.note, color = Cab.colors.inkQuiet, textAlign = TextAlign.Center,
+                )
             }
         }
+    }
+    if (choosingWidgets) {
+        WidgetsDialog(widgets, settings.hiddenWidgets, onWidgetShown, onDismiss = { choosingWidgets = false })
     }
     if (confirmingForget) {
         Question(
@@ -144,9 +155,14 @@ fun SettingsScreen(
     }
 }
 
+/** A setting with a few short choices, all in sight under its name. */
 @Composable
-private fun Note(id: Int, modifier: Modifier = Modifier) {
-    Text(stringResource(id), modifier, style = CabType.note, color = Cab.colors.inkQuiet)
+private fun <T> SegmentsRow(title: String, note: String?, options: List<T>, selected: T, onSelect: (T) -> Unit, words: @Composable (T) -> String) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(title, style = CabType.heading)
+        if (note != null) Text(note, style = CabType.note, color = Cab.colors.inkQuiet)
+        Segments(options, selected, onSelect, Modifier.padding(top = 8.dp), words)
+    }
 }
 
 private fun languageName(language: AppLanguage): Int = when (language) {
@@ -169,42 +185,6 @@ private fun layoutName(layout: MapLayout): Int = when (layout) {
     MapLayout.DIGITAL -> R.string.layout_digital
     MapLayout.MINIMALIST -> R.string.layout_minimalist
     MapLayout.CLASSIC -> R.string.layout_classic
-}
-
-private fun widgetName(widget: TelemetryWidget): Int = when (widget) {
-    TelemetryWidget.SPEED -> R.string.widget_speed
-    TelemetryWidget.SPEED_LIMIT -> R.string.widget_speed_limit
-    TelemetryWidget.ENGINE -> R.string.widget_engine
-    TelemetryWidget.GEAR -> R.string.widget_gear
-    TelemetryWidget.FUEL -> R.string.widget_fuel
-    TelemetryWidget.BREAK -> R.string.widget_break
-    TelemetryWidget.SLEEP -> R.string.widget_sleep
-    TelemetryWidget.GAME_TIME -> R.string.widget_game_time
-    TelemetryWidget.CRUISE -> R.string.widget_cruise
-    TelemetryWidget.WARNINGS -> R.string.widget_warnings
-    TelemetryWidget.DAMAGE -> R.string.widget_damage
-    TelemetryWidget.JOB -> R.string.widget_job
-    TelemetryWidget.EVENTS -> R.string.widget_events
-    TelemetryWidget.SIGNALS -> R.string.widget_signals
-    TelemetryWidget.BRAKES -> R.string.widget_brakes
-    TelemetryWidget.COOLANT -> R.string.widget_coolant
-}
-
-/** What goes with a widget that its name does not say. */
-private fun widgetNote(widget: TelemetryWidget): Int? = when (widget) {
-    TelemetryWidget.FUEL -> R.string.widget_fuel_note
-    TelemetryWidget.BREAK -> R.string.widget_break_note
-    TelemetryWidget.SLEEP -> R.string.widget_sleep_note
-    TelemetryWidget.GAME_TIME -> R.string.widget_game_time_note
-    TelemetryWidget.CRUISE -> R.string.widget_cruise_note
-    TelemetryWidget.WARNINGS -> R.string.widget_warnings_note
-    TelemetryWidget.DAMAGE -> R.string.widget_damage_note
-    TelemetryWidget.JOB -> R.string.widget_job_note
-    TelemetryWidget.EVENTS -> R.string.widget_events_note
-    TelemetryWidget.SIGNALS -> R.string.widget_signals_note
-    TelemetryWidget.BRAKES -> R.string.widget_brakes_note
-    TelemetryWidget.COOLANT -> R.string.widget_coolant_note
-    else -> null
 }
 
 private fun themeName(mode: ThemeMode): Int = when (mode) {
