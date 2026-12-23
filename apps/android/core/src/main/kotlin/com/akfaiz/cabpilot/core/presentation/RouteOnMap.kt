@@ -9,20 +9,33 @@ import com.akfaiz.cabpilot.core.domain.RouteUpdate
 import com.akfaiz.cabpilot.core.domain.StopKind
 import com.akfaiz.cabpilot.core.domain.StretchKind
 import com.akfaiz.cabpilot.core.domain.TelemetrySnapshot
+import com.akfaiz.cabpilot.core.domain.UnitSystem
 import com.akfaiz.cabpilot.core.domain.VectorManifest
 import com.akfaiz.cabpilot.core.domain.Way
 
-/** A length for people: whole [value] in metres, or kilometres with one decimal below 100 km. */
-data class DistanceText(val value: String, val kilometres: Boolean)
+/**
+ * A length for people, in the units it was asked for. Not [long]: a whole [value] in metres or feet. [long]:
+ * kilometres or miles, with one decimal below 100.
+ */
+data class DistanceText(val value: String, val long: Boolean)
 
 /** A time for people: [hours] may be 0; [minutes] is 0..59. */
 data class DurationText(val hours: Int, val minutes: Int)
 
-fun Display.distance(meters: Float): DistanceText = when {
-    !meters.isFinite() || meters < 0f -> DistanceText("–", false)
-    meters < 1000f -> DistanceText((((meters / 10f).roundToInt()) * 10).toString(), false)
-    meters < 100_000f -> DistanceText("%.1f".format(java.util.Locale.ROOT, meters / 1000f), true)
-    else -> DistanceText((meters / 1000f).roundToInt().toString(), true)
+fun Display.distance(meters: Float, units: UnitSystem = UnitSystem.METRIC): DistanceText {
+    val imperial = units == UnitSystem.IMPERIAL
+    // Below 1,000 m, or 1,000 ft, the short unit says more.
+    val shortBelow = if (imperial) 304.8f else 1000f
+    val longUnit = if (imperial) 1609.344f else 1000f
+    return when {
+        !meters.isFinite() || meters < 0f -> DistanceText("–", false)
+        meters < shortBelow -> {
+            val short = if (imperial) meters * 3.28084f else meters
+            DistanceText(((short / 10f).roundToInt() * 10).toString(), false)
+        }
+        meters < 100f * longUnit -> DistanceText("%.1f".format(java.util.Locale.ROOT, meters / longUnit), true)
+        else -> DistanceText((meters / longUnit).roundToInt().toString(), true)
+    }
 }
 
 /** Rounded up to the minute, so a route is never shown as shorter than it is. */

@@ -113,11 +113,13 @@ Cards, square buttons and round readings float over the map in neutral black on 
 | Bottom left | The readings: speed, engine, fuel |
 | Bottom right | The cards for low fuel, the break and the sleep, over the arrival card |
 
+**Units.** The wire is metric; the screen and the spoken directions are metric (km/h, km, m, L, °C, t) or US (mph, mi, ft, gal, mpg, °F, lb). **Units** in Settings (`UnitsChoice`) is By game by default, which is US while American Truck Simulator runs, or before it says while its map is open, and metric otherwise; km and Miles fix it. A battery stays in kWh. The speed dials end at 120 km/h or 100 mph. `presentation/Units.kt` in `:core` holds the conversions.
+
 **Readings.** The map has three layouts (`MapLayout`, chosen in Settings), which differ in the readings: Digital (`Digital.kt`) shows large figures, Minimalist (`Chips.kt`) small chips, and Classic (`Gauges.kt`) dials with needles. Minimalist also draws the cards and buttons small (`LocalSmallOverlay`). In all three:
 
 - The speed is red when faster than the road allows, and said so to a screen reader; the road's limit is its sign. While the cruise control is on, its set speed stands beside the sign.
 - The engine's speed is to the nearest 50. Its bands are the same for every truck, as the PC does not send the engine's own limit (ASSUMPTION: typical for a heavy diesel).
-- Fuel is in litres, with no bar or ring while the size of the tank is not known. It is red while the game's low fuel warning is lit.
+- Fuel is in litres or US gallons, with no bar or ring while the size of the tank is not known. It is red while the game's low fuel warning is lit.
 - Each `TelemetryWidget` can be hidden in Settings; the others take its room. Hiding fuel also hides the low fuel card, but the offers of a stop and the trip warnings under the turn card stay.
 
 **Dashboard.** The screen mode (`ScreenMode`, chosen in Settings) can make the driving screen a dashboard instead: two large gauges, the speed and the engine with the gear, with a map between them (`Dashboard.kt`). On an upright screen the map is over the two. It has colors of its own whatever the theme, and the layout above does not apply to it. Its style (`DashboardStyle`, chosen in Settings) is one of two:

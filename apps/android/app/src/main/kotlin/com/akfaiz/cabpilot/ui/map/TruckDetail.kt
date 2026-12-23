@@ -1,5 +1,11 @@
 package com.akfaiz.cabpilot.ui.map
 
+import com.akfaiz.cabpilot.core.presentation.Display
+import com.akfaiz.cabpilot.core.presentation.pounds
+import com.akfaiz.cabpilot.core.presentation.roadLength
+import com.akfaiz.cabpilot.ui.components.longDistance
+import com.akfaiz.cabpilot.core.domain.UnitSystem
+import com.akfaiz.cabpilot.ui.components.LocalUnits
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -90,12 +96,17 @@ fun JobDetail(job: JobFigures, game: GameKind, fresh: Boolean, onDismiss: () -> 
                 job.from?.let { Words(stringResource(R.string.job_from), it) }
                 job.to?.let { Words(stringResource(R.string.job_to), it) }
             }
-            job.massKg?.let { Figure(stringResource(R.string.job_mass), stringResource(R.string.job_tonnes, "%.1f".format(it / 1000f))) }
+            val units = LocalUnits.current
+            job.massKg?.let {
+                val mass = if (units == UnitSystem.IMPERIAL) stringResource(R.string.job_pounds, "%,d".format(Display.pounds(it)))
+                else stringResource(R.string.job_tonnes, "%.1f".format(it / 1000f))
+                Figure(stringResource(R.string.job_mass), mass)
+            }
             job.dueInMinutes?.let {
                 val left = if (job.late) stringResource(R.string.job_late) else restWordsOf(it)
                 Figure(stringResource(R.string.job_due), left, alert = job.late)
             }
-            job.distanceKm?.let { Figure(stringResource(R.string.job_distance), stringResource(R.string.nav_distance_km, "%,d".format(it))) }
+            job.distanceKm?.let { Figure(stringResource(R.string.job_distance), stringResource(units.longDistance, "%,d".format(Display.roadLength(it, units)))) }
             job.income?.let { Figure(stringResource(R.string.job_income), money(it, game)) }
         }
     }

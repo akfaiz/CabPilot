@@ -40,7 +40,7 @@ import kotlin.math.sin
  * on the map everything is a share of the gauge's size. A gauge that is hidden leaves its place empty.
  */
 
-private val SpeedRing = DialScale(max = 120, step = 20, minorStep = 20, start = 130f, sweep = 280f)
+private fun speedRing(max: Int) = DialScale(max, step = 20, minorStep = 20, start = 130f, sweep = 280f)
 private val RpmRing = DialScale(max = 3000, step = 1000, minorStep = 1000, start = 130f, sweep = 280f)
 private const val SEGMENTS = 48
 
@@ -98,23 +98,25 @@ private fun RingNumbers(scale: DialScale, size: Dp, every: Int, words: (Int) -> 
 @Composable
 fun DashboardSpeed(readings: Readings, size: Dp, fresh: Boolean) {
     val visibility = gaugeVisibility(fresh)
-    val limit = readings.limitKmh.takeIf { readings.shows(TelemetryWidget.SPEED_LIMIT) }
+    val limit = readings.limit.takeIf { readings.shows(TelemetryWidget.SPEED_LIMIT) }
+    val units = LocalUnits.current
+    val ring = speedRing(units.speedDialMax)
     Box(Modifier.size(size)) {
         if (readings.shows(TelemetryWidget.SPEED)) {
             val description = speedDescription(readings)
-            val share by animateFloatAsState(Display.dialValue((readings.speedKmh ?: 0).toFloat(), SpeedRing.max) / SpeedRing.max, tween(220), label = "speedRing")
+            val share by animateFloatAsState(Display.dialValue((readings.speed ?: 0).toFloat(), ring.max) / ring.max, tween(220), label = "speedRing")
             val lit = if (readings.overLimit) AlertRed else Cab.colors.accent
-            val mark = limit?.let { SpeedRing.degrees(Display.dialValue(it.toFloat(), SpeedRing.max)) }
+            val mark = limit?.let { ring.degrees(Display.dialValue(it.toFloat(), ring.max)) }
             val ink = Cab.colors.ink
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = visibility.value }.clearAndSetSemantics { contentDescription = description }) {
                 Canvas(Modifier.fillMaxSize()) {
-                    segments(SpeedRing, share, lit)
+                    segments(ring, share, lit)
                     if (mark != null) ringArc(Color.White, mark - 0.8f, 1.6f, inset = -0.01f, width = 0.11f)
                 }
-                if (size.value >= NUMBERS_FROM_DP) RingNumbers(SpeedRing, size, every = 20) { it.toString() }
+                if (size.value >= NUMBERS_FROM_DP) RingNumbers(ring, size, every = 20) { it.toString() }
                 val words = speedWords(readings)
                 At(0.44f, size) { Text(words, style = dialText(size * (if (words.length > 2) 0.27f else 0.34f), FontWeight.Bold), color = if (readings.overLimit) AlertRed else ink, maxLines = 1, softWrap = false) }
-                At(0.63f, size) { Text(stringResource(R.string.unit_kmh), style = dialText(size * 0.065f), color = Cab.colors.inkQuiet, maxLines = 1, softWrap = false) }
+                At(0.63f, size) { Text(stringResource(units.speedWord), style = dialText(size * 0.065f), color = Cab.colors.inkQuiet, maxLines = 1, softWrap = false) }
             }
         }
         limit?.let { LimitSign(it, size * 0.22f, Modifier.align(Alignment.BottomCenter), visibility) }
@@ -163,13 +165,13 @@ fun DashboardEngine(readings: Readings, size: Dp, fresh: Boolean) {
 @Composable
 fun DashboardFuel(readings: Readings, fresh: Boolean, onOpen: () -> Unit) {
     if (!readings.shows(TelemetryWidget.FUEL)) return
-    val range = readings.fuelRangeKm?.let { stringResource(R.string.nav_distance_km, "%,d".format(it)) }
+    val range = readings.fuelRange?.let { stringResource(LocalUnits.current.longDistance, "%,d".format(it)) }
     FigurePill(fuelWords(readings), range, fuelDescription(readings), alert = readings.lowFuel, fresh = fresh, onClick = onOpen) { ink, size -> EnergyGlyph(readings.electric, ink, size) }
 }
 
 /** The speed the cruise control holds; nothing while it is off. */
 @Composable
 fun DashboardCruise(readings: Readings, fresh: Boolean) {
-    val kmh = readings.cruiseKmh?.takeIf { readings.showsCruise } ?: return
-    FigurePill(kmh.toString(), null, stringResource(R.string.map_cruise_description, kmh.toString()), alert = false, fresh = fresh) { _, size -> CruiseGlyph(Cab.colors.accent, size) }
+    val kmh = readings.cruise?.takeIf { readings.showsCruise } ?: return
+    FigurePill(kmh.toString(), null, stringResource(LocalUnits.current.cruiseDescription, kmh.toString()), alert = false, fresh = fresh) { _, size -> CruiseGlyph(Cab.colors.accent, size) }
 }

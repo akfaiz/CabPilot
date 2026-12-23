@@ -44,7 +44,7 @@ internal fun DigitalSpeed(readings: Readings, size: Dp, visibility: State<Float>
     Dial(size, speedDescription(readings), visibility) {
         // Three digits need the width that two leave over.
         At(0.45f, size) { Text(shown, style = dialText(size * (if (shown.length > 2) 0.41f else 0.5f), FontWeight.Bold), color = ink, maxLines = 1, softWrap = false) }
-        At(0.78f, size) { Text(stringResource(R.string.unit_kmh), style = dialText(size * 0.145f), color = Cab.colors.ink, maxLines = 1, softWrap = false) }
+        At(0.78f, size) { Text(stringResource(LocalUnits.current.speedWord), style = dialText(size * 0.145f), color = Cab.colors.ink, maxLines = 1, softWrap = false) }
     }
 }
 

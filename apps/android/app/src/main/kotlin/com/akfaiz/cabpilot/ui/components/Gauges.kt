@@ -58,20 +58,20 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** What the dials and the pills show, already in the driver's units; null is what the game does not say. */
+/** What the dials and the pills show, already in the driver's units ([LocalUnits]); null is what the game does not say. */
 data class Readings(
-    val speedKmh: Int?,
-    val limitKmh: Int?,
+    val speed: Int?,
+    val limit: Int?,
     val rpm: Int?,
     val gear: String,
     /** The share of the tank that is full. */
     val fuelPercent: Int?,
     /** What is in the tank, for a PC that does not send how much it holds. */
-    val fuelLiters: Int?,
+    val fuel: Int?,
     /** What the tank holds; null from a PC that does not send it. */
-    val fuelCapacityLiters: Int?,
+    val fuelCapacity: Int?,
     /** How far the fuel goes, as the game estimates it. */
-    val fuelRangeKm: Int?,
+    val fuelRange: Int?,
     /** The game's low fuel warning is lit. */
     val lowFuel: Boolean,
     /** The truck is electric: the fuel is its battery, and its liters are kWh. */
@@ -81,9 +81,9 @@ data class Readings(
     /** In-game minutes until the next mandatory break. */
     val breakMinutes: Int?,
     /** The speed the cruise control holds; null while it is off. */
-    val cruiseKmh: Int? = null,
+    val cruise: Int? = null,
     /** The truck's odometer, as the game counts it. */
-    val odometerKm: Int? = null,
+    val odometer: Int? = null,
     /** The dashboard's lamps that are lit. */
     val lamps: List<Lamp> = emptyList(),
     /** Null while nothing is damaged. */
@@ -91,8 +91,8 @@ data class Readings(
     val job: JobFigures? = null,
     /** The lights and brakes the driver works. */
     val signals: Signals = Signals(),
-    /** The coolant's temperature, in degrees Celsius. */
-    val coolantC: Int? = null,
+    /** The coolant's temperature. */
+    val coolant: Int? = null,
     /** What the driver does not want on the map. */
     val hidden: Set<TelemetryWidget> = emptySet(),
 ) {
@@ -104,10 +104,10 @@ data class Readings(
     val showsSleep: Boolean get() = sleepMinutes != null && shows(TelemetryWidget.SLEEP)
 
     /** The set speed stands by the speed, and goes where that goes. */
-    val showsCruise: Boolean get() = cruiseKmh != null && shows(TelemetryWidget.CRUISE) && shows(TelemetryWidget.SPEED)
+    val showsCruise: Boolean get() = cruise != null && shows(TelemetryWidget.CRUISE) && shows(TelemetryWidget.SPEED)
     val showsLamps: Boolean get() = lamps.isNotEmpty() && shows(TelemetryWidget.WARNINGS)
     val showsDamage: Boolean get() = damage != null && shows(TelemetryWidget.DAMAGE)
-    val showsCoolant: Boolean get() = coolantC != null && shows(TelemetryWidget.COOLANT)
+    val showsCoolant: Boolean get() = coolant != null && shows(TelemetryWidget.COOLANT)
     val showsJob: Boolean get() = job != null && shows(TelemetryWidget.JOB)
 
     /** Both times are there and read the same, so one card says both. Anything at or under zero reads alike. */
@@ -117,7 +117,7 @@ data class Readings(
     val restCards: Int get() = if (restsMerged) 1 else listOf(showsBreak, showsSleep).count { it }
 
     /** The truck is faster than the road allows. */
-    val overLimit: Boolean get() = Display.isOverLimit(speedKmh, limitKmh)
+    val overLimit: Boolean get() = Display.isOverLimit(speed, limit)
 }
 
 /** A dial's scale: from 0 at [start] degrees (clockwise from three o'clock) over [sweep] degrees to [max]. */
@@ -125,7 +125,7 @@ internal class DialScale(val max: Int, val step: Int, val minorStep: Int, val st
     fun degrees(value: Float) = start + sweep * value / max
 }
 
-private val SpeedScale = DialScale(max = 120, step = 20, minorStep = 5, start = 152f, sweep = 236f)
+private fun speedScale(max: Int) = DialScale(max, step = 20, minorStep = 5, start = 152f, sweep = 236f)
 private val RpmScale = DialScale(max = 3000, step = 1000, minorStep = 250, start = 165f, sweep = 210f)
 private val FuelScale = DialScale(max = 100, step = 50, minorStep = 25, start = 150f, sweep = 240f)
 
@@ -180,11 +180,11 @@ fun GaugeCluster(readings: Readings, layout: MapLayout, fresh: Boolean, onFuel: 
         val classic = layout == MapLayout.CLASSIC
         val sizes = if (classic) DialSizes else DigitalSizes
         val speed = readings.shows(TelemetryWidget.SPEED)
-        val limit = readings.limitKmh.takeIf { readings.shows(TelemetryWidget.SPEED_LIMIT) }
+        val limit = readings.limit.takeIf { readings.shows(TelemetryWidget.SPEED_LIMIT) }
         val engine = readings.shows(TelemetryWidget.ENGINE)
         val gear = readings.shows(TelemetryWidget.GEAR)
         val fuel = readings.shows(TelemetryWidget.FUEL)
-        val cruise = readings.cruiseKmh.takeIf { readings.showsCruise }
+        val cruise = readings.cruise.takeIf { readings.showsCruise }
         // The signs stand over the speed's shoulders; their room is kept while there is no limit or set speed to show.
         val rise = if (speed && (readings.shows(TelemetryWidget.SPEED_LIMIT) || readings.shows(TelemetryWidget.CRUISE))) sizes.rise else 0.dp
         val others = listOfNotNull(if (speed) sizes.speed else if (limit != null) sizes.sign else null, sizes.fuel.takeIf { fuel })
@@ -223,7 +223,7 @@ fun GaugeCluster(readings: Readings, layout: MapLayout, fresh: Boolean, onFuel: 
 /** The speed the cruise control holds, on a pill beside the limit's [sign]. */
 @Composable
 private fun CruiseSign(kmh: Int, sign: Dp, modifier: Modifier, visibility: State<Float>) {
-    val description = stringResource(R.string.map_cruise_description, kmh.toString())
+    val description = stringResource(LocalUnits.current.cruiseDescription, kmh.toString())
     Panel(modifier.clearAndSetSemantics { contentDescription = description }, shape = CabShapes.pill, elevation = OverlayElevation) {
         Row(
             Modifier.padding(horizontal = sign * 0.2f, vertical = sign * 0.12f).graphicsLayer { alpha = visibility.value },
@@ -257,17 +257,17 @@ internal fun dialText(size: Dp, weight: FontWeight = FontWeight.Medium): TextSty
 }
 
 /** The figure of each reading, and what a screen reader says of it: the same in either layout. */
-internal fun speedWords(readings: Readings): String = readings.speedKmh?.toString() ?: "–"
+internal fun speedWords(readings: Readings): String = readings.speed?.toString() ?: "–"
 
 internal fun rpmWords(readings: Readings): String = readings.rpm?.let { "%,d".format(it) } ?: "–"
 
 @Composable
 internal fun fuelWords(readings: Readings): String =
-    readings.fuelPercent?.let { stringResource(R.string.fuel_percent, it) } ?: readings.fuelLiters?.let { stringResource(if (readings.electric) R.string.battery_kwh else R.string.fuel_liters, it) } ?: "–"
+    readings.fuelPercent?.let { stringResource(R.string.fuel_percent, it) } ?: readings.fuel?.let { stringResource(if (readings.electric) R.string.battery_kwh else LocalUnits.current.volume, it) } ?: "–"
 
 @Composable
 internal fun speedDescription(readings: Readings): String =
-    stringResource(if (readings.overLimit) R.string.map_speed_over_description else R.string.map_speed_description, speedWords(readings))
+    stringResource(if (readings.overLimit) LocalUnits.current.speedOverDescription else LocalUnits.current.speedDescription, speedWords(readings))
 
 @Composable
 internal fun engineDescription(readings: Readings): String =
@@ -278,12 +278,12 @@ internal fun engineDescription(readings: Readings): String =
 @Composable
 internal fun engineAndCoolantDescription(readings: Readings): String = listOfNotNull(
     engineDescription(readings),
-    readings.coolantC?.takeIf { readings.showsCoolant }?.let { stringResource(R.string.map_coolant_description, it.toString()) },
+    readings.coolant?.takeIf { readings.showsCoolant }?.let { stringResource(LocalUnits.current.coolantDescription, it.toString()) },
 ).joinToString()
 
 @Composable
 internal fun fuelDescription(readings: Readings): String {
-    val range = readings.fuelRangeKm?.let { stringResource(R.string.nav_distance_km, "%,d".format(it)) }
+    val range = readings.fuelRange?.let { stringResource(LocalUnits.current.longDistance, "%,d".format(it)) }
     return if (range == null) stringResource(if (readings.electric) R.string.map_battery_description else R.string.map_fuel_description, fuelWords(readings))
     else stringResource(if (readings.electric) R.string.map_battery_range_description else R.string.map_fuel_range_description, fuelWords(readings), range)
 }
@@ -296,13 +296,14 @@ internal fun BoxScope.At(y: Float, dial: Dp, x: Float = 0.5f, content: @Composab
 
 @Composable
 private fun SpeedDial(readings: Readings, size: Dp, visibility: State<Float>) {
-    val speed = readings.speedKmh
+    val speed = readings.speed
+    val scale = speedScale(LocalUnits.current.speedDialMax)
     Dial(size, speedDescription(readings), visibility) {
-        Scale(SpeedScale, size * 0.092f) { it.toString() }
-        if (speed != null) Needle(SpeedScale, speed.toFloat())
+        Scale(scale, size * 0.092f) { it.toString() }
+        if (speed != null) Needle(scale, speed.toFloat())
         val ink = if (readings.overLimit) StatusColors.problem else Cab.colors.ink
         At(0.735f, size) { Text(speedWords(readings), style = dialText(size * 0.205f, FontWeight.Bold), color = ink, maxLines = 1, softWrap = false) }
-        At(0.88f, size) { Text(stringResource(R.string.unit_kmh), style = dialText(size * 0.088f), color = Cab.colors.ink, maxLines = 1, softWrap = false) }
+        At(0.88f, size) { Text(stringResource(LocalUnits.current.speedWord), style = dialText(size * 0.088f), color = Cab.colors.ink, maxLines = 1, softWrap = false) }
     }
 }
 

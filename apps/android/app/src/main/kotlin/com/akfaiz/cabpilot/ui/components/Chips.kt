@@ -51,8 +51,8 @@ internal fun ReadingChips(readings: Readings, fresh: Boolean, tight: Boolean, mo
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         SpeedChip(readings, tight, visibility)
-        readings.cruiseKmh?.takeIf { readings.showsCruise }?.let {
-            Chip(stringResource(R.string.map_cruise_description, it.toString()), tight, visibility) {
+        readings.cruise?.takeIf { readings.showsCruise }?.let {
+            Chip(stringResource(LocalUnits.current.cruiseDescription, it.toString()), tight, visibility) {
                 CruiseGlyph(Cab.colors.accent, 18.dp)
                 Text(it.toString(), style = figure, maxLines = 1, softWrap = false)
             }
@@ -82,7 +82,7 @@ internal fun ReadingChips(readings: Readings, fresh: Boolean, tight: Boolean, mo
 @Composable
 private fun SpeedChip(readings: Readings, tight: Boolean, visibility: State<Float>) {
     val speed = readings.shows(TelemetryWidget.SPEED)
-    val limit = readings.limitKmh.takeIf { readings.shows(TelemetryWidget.SPEED_LIMIT) }
+    val limit = readings.limit.takeIf { readings.shows(TelemetryWidget.SPEED_LIMIT) }
     if (!speed && limit == null) return
     val description = speedDescription(readings)
     val side = if (tight) 8.dp else 12.dp
@@ -100,7 +100,7 @@ private fun SpeedChip(readings: Readings, tight: Boolean, visibility: State<Floa
             ) {
                 val ink = if (readings.overLimit) StatusColors.problem else Cab.colors.ink
                 Text(speedWords(readings), Modifier.alignByBaseline(), style = speedNumber(tight), color = ink, maxLines = 1, softWrap = false)
-                Text(stringResource(R.string.unit_kmh), Modifier.alignByBaseline(), style = CabType.caption, maxLines = 1, softWrap = false)
+                Text(stringResource(LocalUnits.current.speedWord), Modifier.alignByBaseline(), style = CabType.caption, maxLines = 1, softWrap = false)
             }
         }
     }

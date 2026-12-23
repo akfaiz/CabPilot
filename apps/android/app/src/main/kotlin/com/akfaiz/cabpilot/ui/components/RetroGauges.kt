@@ -68,7 +68,7 @@ internal val Chrome = Brush.linearGradient(
     0f to Color(0xFFFBFAF5), 0.48f to Color(0xFF9FA39C), 0.54f to Color(0xFF6C716B), 1f to Color(0xFFD9DBD4),
 )
 
-private val SpeedFace = DialScale(max = 120, step = 20, minorStep = 5, start = 145f, sweep = 250f)
+private fun speedFace(max: Int) = DialScale(max, step = 20, minorStep = 5, start = 145f, sweep = 250f)
 private val RpmFace = DialScale(max = 3000, step = 500, minorStep = 100, start = 145f, sweep = 250f)
 private val FuelFace = DialScale(max = 100, step = 50, minorStep = 25, start = 200f, sweep = 140f)
 
@@ -183,18 +183,20 @@ private fun RetroDial(size: Dp, description: String, visibility: State<Float>, o
 fun RetroSpeed(readings: Readings, size: Dp, fresh: Boolean) {
     if (!readings.shows(TelemetryWidget.SPEED)) return
     val visibility = gaugeVisibility(fresh)
-    val limit = readings.limitKmh.takeIf { readings.shows(TelemetryWidget.SPEED_LIMIT) }
+    val limit = readings.limit.takeIf { readings.shows(TelemetryWidget.SPEED_LIMIT) }
+    val units = LocalUnits.current
+    val face = speedFace(units.speedDialMax)
     RetroDial(size, speedDescription(readings), visibility) {
         RetroScale(
-            SpeedFace, size,
-            mark = limit?.let { Display.dialValue(it.toFloat(), SpeedFace.max) },
-            over = readings.speedKmh?.takeIf { readings.overLimit }?.let { Display.dialValue(it.toFloat(), SpeedFace.max) },
+            face, size,
+            mark = limit?.let { Display.dialValue(it.toFloat(), face.max) },
+            over = readings.speed?.takeIf { readings.overLimit }?.let { Display.dialValue(it.toFloat(), face.max) },
         ) { it.toString() }
-        At(0.62f, size) { Text(stringResource(R.string.unit_kmh), style = dialText(size * 0.052f), color = CreamQuiet, maxLines = 1, softWrap = false) }
+        At(0.62f, size) { Text(stringResource(units.speedWord), style = dialText(size * 0.052f), color = CreamQuiet, maxLines = 1, softWrap = false) }
         At(0.69f, size) {
             Box(Modifier.size(size * (if (readings.overLimit) 0.075f else 0.055f)).background(if (readings.overLimit) LampLit else LampDark, CircleShape).border(size * 0.008f, Color(0xFF8C9088), CircleShape))
         }
-        readings.odometerKm?.let { km ->
+        readings.odometer?.let { km ->
             At(0.775f, size) {
                 Row(
                     Modifier.background(Color.Black, RoundedCornerShape(size * 0.015f)).padding(size * 0.01f),
@@ -208,7 +210,7 @@ fun RetroSpeed(readings: Readings, size: Dp, fresh: Boolean) {
                 }
             }
         }
-        RetroNeedle(SpeedFace, (readings.speedKmh ?: 0).toFloat())
+        RetroNeedle(face, (readings.speed ?: 0).toFloat())
     }
 }
 
@@ -269,7 +271,7 @@ private fun SmallDial(size: Dp, description: String, fresh: Boolean, needle: Flo
 @Composable
 fun RetroFuel(readings: Readings, size: Dp, fresh: Boolean, onOpen: () -> Unit) {
     if (!readings.shows(TelemetryWidget.FUEL)) return
-    val range = readings.fuelRangeKm?.let { stringResource(R.string.nav_distance_km, "%,d".format(it)) }
+    val range = readings.fuelRange?.let { stringResource(LocalUnits.current.longDistance, "%,d".format(it)) }
     SmallDial(
         size, fuelDescription(readings), fresh, readings.fuelPercent?.let { it / 100f }, red = 0f..if (readings.lowFuel) 0.35f else 0.15f,
         figure = fuelWords(readings), words = range, onClick = onOpen,
@@ -300,6 +302,6 @@ private fun RetroRest(times: RestTimes, minutes: Int, most: Int, name: Int, size
 /** The limit's sign, [size] wide: the dial itself only marks it. */
 @Composable
 fun RetroLimit(readings: Readings, size: Dp, fresh: Boolean) {
-    val limit = readings.limitKmh?.takeIf { readings.shows(TelemetryWidget.SPEED_LIMIT) } ?: return
+    val limit = readings.limit?.takeIf { readings.shows(TelemetryWidget.SPEED_LIMIT) } ?: return
     LimitSign(limit, size, Modifier, gaugeVisibility(fresh))
 }

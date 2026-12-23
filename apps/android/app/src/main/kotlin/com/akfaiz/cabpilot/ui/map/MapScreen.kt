@@ -33,8 +33,8 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -69,6 +69,11 @@ import com.akfaiz.cabpilot.core.domain.DestinationSource
 import com.akfaiz.cabpilot.core.domain.GameEvent
 import com.akfaiz.cabpilot.core.domain.GameEventKind
 import com.akfaiz.cabpilot.core.domain.GameKind
+import com.akfaiz.cabpilot.core.domain.UnitsChoice
+import com.akfaiz.cabpilot.core.presentation.roadLength
+import com.akfaiz.cabpilot.core.presentation.speed
+import com.akfaiz.cabpilot.core.presentation.temperature
+import com.akfaiz.cabpilot.core.presentation.volume
 import com.akfaiz.cabpilot.core.domain.LinkState
 import com.akfaiz.cabpilot.core.domain.MAX_VIAS
 import com.akfaiz.cabpilot.core.domain.MapLayout
@@ -164,6 +169,7 @@ fun MapScreen(
     hiddenWidgets: Set<TelemetryWidget>,
     screenMode: ScreenMode,
     dashboardStyle: DashboardStyle,
+    units: UnitsChoice,
     onMaps: () -> Unit,
     onSettings: () -> Unit,
     onSetDestination: (x: Double, z: Double, label: String?) -> Unit,
@@ -240,33 +246,40 @@ fun MapScreen(
     val turn by guidance.state.collectAsStateWithLifecycle()
     var navigating by rememberSaveable { mutableStateOf(false) }
     var voiceOn by rememberSaveable { mutableStateOf(false) }
-    Voice(turn?.spoken, voiceOn)
+    // The units of the game that is running, or before it says, of the game the open map is of.
+    val played = live.snapshot?.game?.takeIf { it != GameKind.UNKNOWN }
+        ?: GameKind.entries.firstOrNull { it.wire == manifest.game } ?: GameKind.UNKNOWN
+    val unitSystem = units.unitsFor(played)
+    Voice(turn?.spoken, voiceOn, unitSystem)
     // A route that cannot be drawn says why, when the game does run this map.
     val routeNotice = if (manifest.matchesMap(live.snapshot)) live.route?.status else null
 
     val vehicle = live.snapshot?.vehicle
+    // How close the camera follows goes by km/h whatever is shown.
     val speedKmh = vehicle?.speedMps?.let { Display.speedKmh(it) }
-    val limitKmh = live.snapshot?.navigation?.speedLimitMps?.takeIf { it > 0f }?.let { Display.speedKmh(it) }
+    val electric = vehicle?.electric == true
+    // A battery is in kWh in either system.
+    val shownVolume = { liters: Float -> liters.roundToInt().let { if (electric) it else Display.volume(it, unitSystem) } }
     val readings = Readings(
-        speedKmh = speedKmh,
-        limitKmh = limitKmh,
+        speed = vehicle?.speedMps?.let { Display.speed(it, unitSystem) },
+        limit = live.snapshot?.navigation?.speedLimitMps?.takeIf { it > 0f }?.let { Display.speed(it, unitSystem) },
         rpm = Display.engineRpm(vehicle?.engineRpm),
         gear = Display.gearLabel(vehicle?.gear).let { if ((vehicle?.gear ?: 0) > 0) "D$it" else it },
         fuelPercent = Display.fuelPercent(vehicle?.fuelLiters, vehicle?.fuelCapacityLiters),
-        fuelLiters = vehicle?.fuelLiters?.roundToInt(),
-        fuelCapacityLiters = vehicle?.fuelCapacityLiters?.takeIf { it > 0f }?.roundToInt(),
-        fuelRangeKm = vehicle?.fuelRangeKm?.takeIf { it > 0f }?.roundToInt(),
+        fuel = vehicle?.fuelLiters?.let(shownVolume),
+        fuelCapacity = vehicle?.fuelCapacityLiters?.takeIf { it > 0f }?.let(shownVolume),
+        fuelRange = vehicle?.fuelRangeKm?.takeIf { it > 0f }?.let { Display.roadLength(it.roundToInt(), unitSystem) },
         lowFuel = vehicle?.fuelWarning == true,
-        electric = vehicle?.electric == true,
+        electric = electric,
         sleepMinutes = vehicle?.restStopMinutes,
         breakMinutes = vehicle?.mandatoryBreakMinutes,
-        cruiseKmh = vehicle?.cruiseControlMps?.let { Display.speedKmh(it) }?.takeIf { it > 0 },
-        odometerKm = vehicle?.odometerKm?.takeIf { it.isFinite() && it >= 0f }?.toInt(),
+        cruise = vehicle?.cruiseControlMps?.let { Display.speed(it, unitSystem) }?.takeIf { it > 0 },
+        odometer = vehicle?.odometerKm?.takeIf { it.isFinite() && it >= 0f }?.let { Display.roadLength(it.toInt(), unitSystem) },
         lamps = Lamp.lit(vehicle),
         damage = DamageFigures.of(live.snapshot?.damage),
         job = JobFigures.of(live.snapshot?.job, live.snapshot?.gameTimeMinutes, live.snapshot?.passengerSatisfaction),
         signals = Signals.of(vehicle),
-        coolantC = vehicle?.waterTemperatureC?.takeIf { it.isFinite() }?.roundToInt(),
+        coolant = vehicle?.waterTemperatureC?.takeIf { it.isFinite() }?.let { Display.temperature(it, unitSystem) },
         hidden = hiddenWidgets,
     )
     val gameKind = live.snapshot?.game ?: GameKind.UNKNOWN
@@ -487,7 +500,7 @@ fun MapScreen(
 
     val style = dashboardStyle.takeIf { dashboard }
     val retro = style == DashboardStyle.RETRO
-    DashboardTheme(style) {
+    DashboardTheme(style, unitSystem) {
         Box(Modifier.fillMaxSize().background(Cab.colors.page)) {
             VectorMapView(
                 pkg = pkg,

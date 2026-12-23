@@ -130,4 +130,5 @@ data class AppSettings(
     val hiddenWidgets: Set<TelemetryWidget> = emptySet(),
     val screenMode: ScreenMode = ScreenMode.MAP,
     val dashboardStyle: DashboardStyle = DashboardStyle.DIGITAL,
+    val units: UnitsChoice = UnitsChoice.GAME,
 )

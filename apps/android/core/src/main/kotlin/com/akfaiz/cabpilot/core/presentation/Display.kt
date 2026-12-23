@@ -42,8 +42,8 @@ object Display {
     /** Whether a camera turned [bearingDegrees] has north at the top, give or take a degree. */
     fun isNorth(bearingDegrees: Float): Boolean = abs((bearingDegrees % 360f + 540f) % 360f - 180f) < 1f
 
-    /** Whether the truck is faster than the road allows, both as shown in km/h; false when either is not known. */
-    fun isOverLimit(speedKmh: Int?, limitKmh: Int?): Boolean = speedKmh != null && limitKmh != null && speedKmh > limitKmh
+    /** Whether the truck is faster than the road allows, both as shown in the same unit; false when either is not known. */
+    fun isOverLimit(speed: Int?, limit: Int?): Boolean = speed != null && limit != null && speed > limit
 
     /** What a picked search result is called as a destination: "Stokes, Lyon", or a city's own name. */
     fun placeLabel(name: String, city: String?): String = if (city == null) name else "$name, $city"

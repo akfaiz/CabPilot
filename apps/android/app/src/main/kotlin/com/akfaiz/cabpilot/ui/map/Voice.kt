@@ -12,6 +12,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import com.akfaiz.cabpilot.R
+import com.akfaiz.cabpilot.core.domain.UnitSystem
+import com.akfaiz.cabpilot.core.presentation.Display
+import com.akfaiz.cabpilot.core.presentation.spokenFeet
 import com.akfaiz.cabpilot.core.domain.guidance.Spoken
 import java.util.Locale
 
@@ -21,7 +24,7 @@ import java.util.Locale
  * device when the speech engine has a voice for it, else in English, so the words and the voice always agree.
  */
 @Composable
-fun Voice(spoken: Spoken?, enabled: Boolean) {
+fun Voice(spoken: Spoken?, enabled: Boolean, units: UnitSystem) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     var engine by remember { mutableStateOf<TextToSpeech?>(null) }
@@ -49,7 +52,12 @@ fun Voice(spoken: Spoken?, enabled: Boolean) {
             spoken,
             string = { id, args -> localized.getString(id, *args.toTypedArray()) },
             inMeters = { meters, what ->
-                localized.resources.getQuantityString(R.plurals.speak_in_meters, meters, meters, what)
+                if (units == UnitSystem.METRIC) {
+                    localized.resources.getQuantityString(R.plurals.speak_in_meters, meters, meters, what)
+                } else {
+                    Display.spokenFeet(meters)?.let { localized.resources.getQuantityString(R.plurals.speak_in_feet, it, it, what) }
+                        ?: localized.getString(R.string.speak_in_half_mile, what)
+                }
             },
         )
         engine?.speak(words, TextToSpeech.QUEUE_FLUSH, null, spoken.key)

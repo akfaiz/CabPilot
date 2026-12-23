@@ -51,9 +51,11 @@
     <string name="status_waiting_game">Menunggu game dimulai</string>
     <string name="repair_pair_again">Pasangkan lagi</string>
     <string name="unit_kmh">km/jam</string>
+    <string name="unit_mph">mph</string>
     <string name="unit_rpm">rpm</string>
     <string name="rpm_scale">×1000</string>
     <string name="fuel_liters">%1$d L</string>
+    <string name="fuel_gallons">%1$s gal</string>
     <string name="fuel_percent">%1$d%%</string>
     <string name="fuel_dial_empty">E</string>
     <string name="fuel_dial_half">½</string>
@@ -69,18 +71,22 @@
     <string name="fuel_detail_title">Bahan bakar</string>
     <string name="fuel_detail_tank">Isi tangki</string>
     <string name="fuel_detail_of">%1$d / %2$d L</string>
+    <string name="fuel_detail_of_gallons">%1$s / %2$s gal</string>
     <string name="fuel_detail_level">Level</string>
     <string name="fuel_detail_range">Perkiraan jarak tempuh</string>
     <string name="fuel_detail_spare">Cukup sampai tujuan, sisa %1$s</string>
     <string name="fuel_detail_short">Habis %1$s sebelum sampai tujuan</string>
     <string name="fuel_detail_consumption">Konsumsi</string>
     <string name="fuel_detail_per_100km">%1$s L/100 km</string>
+    <string name="fuel_detail_mpg">%1$s mpg</string>
+    <string name="fuel_detail_gal_per_100mi">%1$s gal/100 mil</string>
     <string name="unit_battery_low">Baterai menipis</string>
     <string name="battery_kwh">%1$d kWh</string>
     <string name="battery_detail_title">Baterai</string>
     <string name="battery_detail_charge">Isi baterai</string>
     <string name="battery_detail_of">%1$d / %2$d kWh</string>
     <string name="battery_detail_per_km">%1$s kWh/km</string>
+    <string name="battery_detail_per_mi">%1$s kWh/mil</string>
     <string name="adblue_detail_title">AdBlue</string>
     <string name="adblue_detail_low">AdBlue menipis</string>
     <string name="rest_detail_break">Istirahat wajib</string>
@@ -151,6 +157,8 @@
     <string name="nav_title_unknown">Tujuan</string>
     <string name="nav_distance_m">%1$s m</string>
     <string name="nav_distance_km">%1$s km</string>
+    <string name="nav_distance_ft">%1$s kaki</string>
+    <string name="nav_distance_mi">%1$s mil</string>
     <string name="nav_time_min">%1$d mnt</string>
     <string name="nav_time_h_min">%1$d j %2$02d mnt</string>
     <string name="nav_game_time">%1$s waktu game</string>
@@ -240,11 +248,17 @@
     <string name="speak_roundabout_exit_5">di bundaran, ambil jalan keluar kelima</string>
     <string name="speak_roundabout_exit_n">di bundaran, ambil jalan keluar nomor %1$d</string>
     <string name="speak_arrive">Anda akan tiba</string>
+    <plurals name="speak_in_feet">
+        <item quantity="other">Dalam %1$d kaki, %2$s</item>
+    </plurals>
+    <string name="speak_in_half_mile">Dalam setengah mil, %1$s</string>
     <plurals name="speak_in_meters">
         <item quantity="other">Dalam %1$d meter, %2$s</item>
     </plurals>
     <string name="map_speed_description">Kecepatan %1$s kilometer per jam</string>
+    <string name="map_speed_description_mph">Kecepatan %1$s mil per jam</string>
     <string name="map_speed_over_description">Kecepatan %1$s kilometer per jam, melebihi batas</string>
+    <string name="map_speed_over_description_mph">Kecepatan %1$s mil per jam, melebihi batas</string>
     <string name="map_engine_description">Gigi %1$s, %2$s putaran per menit</string>
     <string name="map_rpm_description">%1$s putaran per menit</string>
     <string name="map_gear_description">Gigi %1$s</string>
@@ -274,6 +288,11 @@
     <string name="dashboard_style_retro">Retro</string>
     <string name="settings_layout">Tata letak</string>
     <string name="settings_layout_note">Klasik memakai dial berjarum. Minimalis membuat semuanya kecil.</string>
+    <string name="settings_units">Satuan</string>
+    <string name="settings_units_note">Sesuai gim menampilkan mil di American Truck Simulator dan kilometer di Euro Truck Simulator 2.</string>
+    <string name="units_game">Sesuai gim</string>
+    <string name="units_metric">km</string>
+    <string name="units_imperial">Mil</string>
     <string name="layout_digital">Digital</string>
     <string name="layout_minimalist">Minimalis</string>
     <string name="layout_classic">Klasik</string>
@@ -316,6 +335,7 @@
     <string name="status_pc_busy">PC sibuk dengan perangkat lain. Mencoba lagi…</string>
     <string name="place_preview_drive">%1$s berkendara</string>
     <string name="map_cruise_description">Cruise control di %1$s kilometer per jam</string>
+    <string name="map_cruise_description_mph">Cruise control di %1$s mil per jam</string>
     <string name="nav_find_repair">Cari bengkel</string>
     <string name="lamps_title">Peringatan</string>
     <string name="lamps_description">Peringatan: %1$s</string>
@@ -340,6 +360,7 @@
     <string name="job_to">Ke</string>
     <string name="job_mass">Berat</string>
     <string name="job_tonnes">%1$s t</string>
+    <string name="job_pounds">%1$s lb</string>
     <string name="job_due">Tenggat</string>
     <string name="job_late">Terlambat</string>
     <string name="job_distance">Jarak rencana</string>
@@ -389,7 +410,9 @@
     <string name="signal_engine_brake_mark">E</string>
     <string name="signal_retarder">Retarder di tingkat %1$d</string>
     <string name="coolant_degrees">%1$d °C</string>
+    <string name="coolant_degrees_f">%1$d °F</string>
     <string name="map_coolant_description">suhu air radiator %1$s derajat Celsius</string>
+    <string name="map_coolant_description_f">suhu air radiator %1$s derajat Fahrenheit</string>
     <string name="widget_signals">Sein dan lampu jauh</string>
     <string name="widget_brakes">Engine brake dan retarder</string>
     <string name="widget_brakes_note">E untuk engine brake, angka untuk tingkat retarder</string>

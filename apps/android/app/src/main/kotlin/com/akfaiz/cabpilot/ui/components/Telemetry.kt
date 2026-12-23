@@ -243,7 +243,7 @@ fun TrafficLightPill(distanceM: Double, fresh: Boolean) {
 fun LowFuelPill(readings: Readings, fresh: Boolean, onOpen: () -> Unit, brief: Boolean = false) {
     if (!readings.showsLowFuel) return
     val words = stringResource(if (readings.electric) R.string.unit_battery_low else R.string.unit_fuel_low)
-    val range = readings.fuelRangeKm?.let { stringResource(R.string.nav_distance_km, "%,d".format(it)) }
+    val range = readings.fuelRange?.let { stringResource(LocalUnits.current.longDistance, "%,d".format(it)) }
     FigurePill(range, words.takeUnless { brief && range != null }, listOfNotNull(words, range).joinToString(), alert = true, fresh = fresh, onClick = onOpen) { ink, size -> EnergyGlyph(readings.electric, ink, size) }
 }
 
@@ -449,8 +449,9 @@ private fun ClockFigure(time: String, small: Boolean) {
 
 @Composable
 internal fun distanceWords(meters: Float): String {
-    val text = Display.distance(meters)
-    return stringResource(if (text.kilometres) R.string.nav_distance_km else R.string.nav_distance_m, text.value)
+    val units = LocalUnits.current
+    val text = Display.distance(meters, units)
+    return stringResource(if (text.long) units.longDistance else units.shortDistance, text.value)
 }
 
 /**

@@ -9,6 +9,7 @@ import com.akfaiz.cabpilot.core.domain.MapLayout
 import com.akfaiz.cabpilot.core.domain.ScreenMode
 import com.akfaiz.cabpilot.core.domain.TelemetryWidget
 import com.akfaiz.cabpilot.core.domain.ThemeMode
+import com.akfaiz.cabpilot.core.domain.UnitsChoice
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,6 +33,7 @@ class SettingsRepository(context: Context) {
             hiddenWidgets = TelemetryWidget.fromKeys(prefs.getString(HIDDEN_WIDGETS, null)),
             screenMode = ScreenMode.fromKey(prefs.getString(SCREEN_MODE, null)),
             dashboardStyle = DashboardStyle.fromKey(prefs.getString(DASHBOARD_STYLE, null)),
+            units = UnitsChoice.fromKey(prefs.getString(UNITS, null)),
         )
     }
 
@@ -49,6 +51,7 @@ class SettingsRepository(context: Context) {
             putString(HIDDEN_WIDGETS, TelemetryWidget.toKeys(next.hiddenWidgets))
             putString(SCREEN_MODE, next.screenMode.key)
             putString(DASHBOARD_STYLE, next.dashboardStyle.key)
+            putString(UNITS, next.units.key)
         }
     }
 
@@ -64,6 +67,7 @@ class SettingsRepository(context: Context) {
         private const val HIDDEN_WIDGETS = "hidden_widgets"
         private const val SCREEN_MODE = "screen_mode"
         private const val DASHBOARD_STYLE = "dashboard_style"
+        private const val UNITS = "units"
 
         /** The chosen language, read straight from the file: the window needs it before any view model exists. */
         fun storedLanguage(context: Context): AppLanguage =

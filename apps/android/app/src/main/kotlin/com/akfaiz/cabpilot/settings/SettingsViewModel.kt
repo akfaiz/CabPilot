@@ -8,6 +8,7 @@ import com.akfaiz.cabpilot.core.domain.MapLayout
 import com.akfaiz.cabpilot.core.domain.ScreenMode
 import com.akfaiz.cabpilot.core.domain.TelemetryWidget
 import com.akfaiz.cabpilot.core.domain.ThemeMode
+import com.akfaiz.cabpilot.core.domain.UnitsChoice
 import kotlinx.coroutines.flow.StateFlow
 
 class SettingsViewModel(private val repository: SettingsRepository) : ViewModel() {
@@ -22,6 +23,7 @@ class SettingsViewModel(private val repository: SettingsRepository) : ViewModel(
     fun setLayout(layout: MapLayout) = repository.update { it.copy(layout = layout) }
     fun setScreenMode(mode: ScreenMode) = repository.update { it.copy(screenMode = mode) }
     fun setDashboardStyle(style: DashboardStyle) = repository.update { it.copy(dashboardStyle = style) }
+    fun setUnits(units: UnitsChoice) = repository.update { it.copy(units = units) }
     fun setWidgetShown(widget: TelemetryWidget, shown: Boolean) =
         repository.update { it.copy(hiddenWidgets = if (shown) it.hiddenWidgets - widget else it.hiddenWidgets + widget) }
 }

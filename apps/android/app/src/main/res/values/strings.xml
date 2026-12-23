@@ -65,9 +65,11 @@
     <!-- Pairing lost, and the units of the map's speed card -->
     <string name="repair_pair_again">Pair again</string>
     <string name="unit_kmh">km/h</string>
+    <string name="unit_mph">mph</string>
     <string name="unit_rpm">rpm</string>
     <string name="rpm_scale">×1000</string>
     <string name="fuel_liters">%1$d L</string>
+    <string name="fuel_gallons">%1$s gal</string>
     <string name="fuel_percent">%1$d%%</string>
     <string name="fuel_dial_empty">E</string>
     <string name="fuel_dial_half">½</string>
@@ -83,12 +85,15 @@
     <string name="fuel_detail_title">Fuel</string>
     <string name="fuel_detail_tank">In the tank</string>
     <string name="fuel_detail_of">%1$d / %2$d L</string>
+    <string name="fuel_detail_of_gallons">%1$s / %2$s gal</string>
     <string name="fuel_detail_level">Level</string>
     <string name="fuel_detail_range">Estimated range</string>
     <string name="fuel_detail_spare">Enough to get there, with %1$s to spare</string>
     <string name="fuel_detail_short">Runs out %1$s before you get there</string>
     <string name="fuel_detail_consumption">Average use</string>
     <string name="fuel_detail_per_100km">%1$s L/100 km</string>
+    <string name="fuel_detail_mpg">%1$s mpg</string>
+    <string name="fuel_detail_gal_per_100mi">%1$s gal/100 mi</string>
     <!-- An electric truck, in place of the fuel -->
     <string name="unit_battery_low">Low battery</string>
     <string name="battery_kwh">%1$d kWh</string>
@@ -96,6 +101,7 @@
     <string name="battery_detail_charge">Charge</string>
     <string name="battery_detail_of">%1$d / %2$d kWh</string>
     <string name="battery_detail_per_km">%1$s kWh/km</string>
+    <string name="battery_detail_per_mi">%1$s kWh/mi</string>
     <string name="adblue_detail_title">AdBlue</string>
     <string name="adblue_detail_low">Low AdBlue</string>
     <string name="rest_detail_break">Mandatory break</string>
@@ -170,6 +176,8 @@
     <string name="nav_title_unknown">Destination</string>
     <string name="nav_distance_m">%1$s m</string>
     <string name="nav_distance_km">%1$s km</string>
+    <string name="nav_distance_ft">%1$s ft</string>
+    <string name="nav_distance_mi">%1$s mi</string>
     <string name="nav_time_min">%1$d min</string>
     <string name="nav_time_h_min">%1$d h %2$02d min</string>
     <string name="nav_game_time">%1$s game time</string>
@@ -260,12 +268,19 @@
     <string name="speak_roundabout_exit_5">at the roundabout take the fifth exit</string>
     <string name="speak_roundabout_exit_n">at the roundabout take exit %1$d</string>
     <string name="speak_arrive">you will arrive</string>
+    <plurals name="speak_in_feet">
+        <item quantity="one">In %1$d foot, %2$s</item>
+        <item quantity="other">In %1$d feet, %2$s</item>
+    </plurals>
+    <string name="speak_in_half_mile">In half a mile, %1$s</string>
     <plurals name="speak_in_meters">
         <item quantity="one">In %1$d meter, %2$s</item>
         <item quantity="other">In %1$d meters, %2$s</item>
     </plurals>
     <string name="map_speed_description">Speed %1$s kilometres per hour</string>
+    <string name="map_speed_description_mph">Speed %1$s miles per hour</string>
     <string name="map_speed_over_description">Speed %1$s kilometres per hour, over the limit</string>
+    <string name="map_speed_over_description_mph">Speed %1$s miles per hour, over the limit</string>
     <string name="map_engine_description">Gear %1$s, %2$s revolutions per minute</string>
     <string name="map_rpm_description">%1$s revolutions per minute</string>
     <string name="map_gear_description">Gear %1$s</string>
@@ -297,6 +312,11 @@
     <string name="dashboard_style_retro">Retro</string>
     <string name="settings_layout">Layout</string>
     <string name="settings_layout_note">Classic uses dials with needles. Minimalist keeps everything small.</string>
+    <string name="settings_units">Units</string>
+    <string name="settings_units_note">By game shows miles in American Truck Simulator and kilometres in Euro Truck Simulator 2.</string>
+    <string name="units_game">By game</string>
+    <string name="units_metric">km</string>
+    <string name="units_imperial">Miles</string>
     <string name="layout_digital">Digital</string>
     <string name="layout_minimalist">Minimalist</string>
     <string name="layout_classic">Classic</string>
@@ -339,6 +359,7 @@
     <string name="status_pc_busy">PC busy with other devices. Retrying…</string>
     <string name="place_preview_drive">%1$s drive</string>
     <string name="map_cruise_description">Cruise control at %1$s kilometres per hour</string>
+    <string name="map_cruise_description_mph">Cruise control at %1$s miles per hour</string>
     <string name="nav_find_repair">Find repair shop</string>
     <string name="lamps_title">Warnings</string>
     <string name="lamps_description">Warnings: %1$s</string>
@@ -363,6 +384,7 @@
     <string name="job_to">To</string>
     <string name="job_mass">Weight</string>
     <string name="job_tonnes">%1$s t</string>
+    <string name="job_pounds">%1$s lb</string>
     <string name="job_due">Due in</string>
     <string name="job_late">Late</string>
     <string name="job_distance">Planned distance</string>
@@ -412,7 +434,9 @@
     <string name="signal_engine_brake_mark">E</string>
     <string name="signal_retarder">Retarder at step %1$d</string>
     <string name="coolant_degrees">%1$d °C</string>
+    <string name="coolant_degrees_f">%1$d °F</string>
     <string name="map_coolant_description">coolant at %1$s degrees Celsius</string>
+    <string name="map_coolant_description_f">coolant at %1$s degrees Fahrenheit</string>
     <string name="widget_signals">Blinkers and high beam</string>
     <string name="widget_brakes">Engine brake and retarder</string>
     <string name="widget_brakes_note">E for the engine brake, a number for the retarder’s step</string>

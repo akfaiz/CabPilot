@@ -23,6 +23,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import com.akfaiz.cabpilot.core.domain.DashboardStyle
+import com.akfaiz.cabpilot.core.domain.UnitSystem
+import com.akfaiz.cabpilot.ui.components.LocalUnits
 import com.akfaiz.cabpilot.core.domain.ThemeMode
 
 /** The brand kit's colors (cabpilot-brand-assets/brand/palette.json). */
@@ -163,10 +165,10 @@ private val LocalDashboardColors = staticCompositionLocalOf<CabColors?> { null }
 /**
  * The colors of the dashboard of the given [style], which are its own whatever the theme: it is a truck's instrument
  * panel, not a page. With no style the theme around stays. Both are drawn by the same calls, so turning it on or off
- * keeps what is inside.
+ * keeps what is inside, which reads its figures' [units] here too.
  */
 @Composable
-fun DashboardTheme(style: DashboardStyle?, content: @Composable () -> Unit) {
+fun DashboardTheme(style: DashboardStyle?, units: UnitSystem, content: @Composable () -> Unit) {
     val appDark = LocalDarkTheme.current
     val colors = when (style) {
         null -> Cab.colors
@@ -186,7 +188,9 @@ fun DashboardTheme(style: DashboardStyle?, content: @Composable () -> Unit) {
         SideEffect { view.darkBars(false) }
         DisposableEffect(view) { onDispose { view.darkBars(!appDark) } }
     }
-    CompositionLocalProvider(LocalDarkTheme provides dark, LocalDashboardColors provides colors.takeIf { style != null }) { WithColors(colors, content) }
+    CompositionLocalProvider(LocalDarkTheme provides dark, LocalDashboardColors provides colors.takeIf { style != null }, LocalUnits provides units) {
+        WithColors(colors, content)
+    }
 }
 
 @Composable

@@ -130,10 +130,10 @@ private fun BrakeLamp(signals: Signals, size: Dp, fresh: Boolean, retro: Boolean
 /** The coolant's temperature in words [height] high, in [hot] while its warning is lit. */
 @Composable
 internal fun Coolant(readings: Readings, height: Dp, ink: Color, hot: Color) {
-    val degrees = readings.coolantC?.takeIf { readings.showsCoolant && height >= CoolantSmallest } ?: return
+    val degrees = readings.coolant?.takeIf { readings.showsCoolant && height >= CoolantSmallest } ?: return
     val color = if (Lamp.WATER_TEMPERATURE in readings.lamps) hot else ink
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(height * 0.25f)) {
         LampGlyph(Lamp.WATER_TEMPERATURE, color, height * 1.25f)
-        Text(stringResource(R.string.coolant_degrees, degrees), style = dialText(height, FontWeight.SemiBold), color = color, maxLines = 1, softWrap = false)
+        Text(stringResource(LocalUnits.current.coolant, degrees), style = dialText(height, FontWeight.SemiBold), color = color, maxLines = 1, softWrap = false)
     }
 }

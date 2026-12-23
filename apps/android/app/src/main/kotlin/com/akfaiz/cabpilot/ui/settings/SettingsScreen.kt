@@ -23,6 +23,7 @@ import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.core.domain.AppLanguage
 import com.akfaiz.cabpilot.core.domain.AppSettings
 import com.akfaiz.cabpilot.core.domain.DashboardStyle
+import com.akfaiz.cabpilot.core.domain.UnitsChoice
 import com.akfaiz.cabpilot.core.domain.MapLayout
 import com.akfaiz.cabpilot.core.domain.PairedInfo
 import com.akfaiz.cabpilot.core.domain.ScreenMode
@@ -54,6 +55,7 @@ fun SettingsScreen(
     onLayout: (MapLayout) -> Unit,
     onScreenMode: (ScreenMode) -> Unit,
     onDashboardStyle: (DashboardStyle) -> Unit,
+    onUnits: (UnitsChoice) -> Unit,
     onWidgetShown: (TelemetryWidget, Boolean) -> Unit,
     onKeepScreenOn: (Boolean) -> Unit,
     onHeadingUp: (Boolean) -> Unit,
@@ -98,6 +100,12 @@ fun SettingsScreen(
                             stringResource(R.string.settings_widgets_count, widgets.count { it !in settings.hiddenWidgets }, widgets.size),
                             { choosingWidgets = true },
                         )
+                        RowLine()
+                        SegmentsRow(
+                            stringResource(R.string.settings_units),
+                            stringResource(R.string.settings_units_note),
+                            UnitsChoice.entries, settings.units, onUnits,
+                        ) { stringResource(unitsName(it)) }
                     }
                     SectionTitle(stringResource(R.string.settings_map))
                     RowsCard {
@@ -174,6 +182,12 @@ private fun languageName(language: AppLanguage): Int = when (language) {
 private fun screenModeName(mode: ScreenMode): Int = when (mode) {
     ScreenMode.MAP -> R.string.screen_mode_map
     ScreenMode.DASHBOARD -> R.string.screen_mode_dashboard
+}
+
+private fun unitsName(units: UnitsChoice): Int = when (units) {
+    UnitsChoice.GAME -> R.string.units_game
+    UnitsChoice.METRIC -> R.string.units_metric
+    UnitsChoice.IMPERIAL -> R.string.units_imperial
 }
 
 private fun dashboardStyleName(style: DashboardStyle): Int = when (style) {
