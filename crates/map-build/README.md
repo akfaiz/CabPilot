@@ -34,7 +34,7 @@ How the picture is used (land and coast, placement fitting) is in [map-pipeline.
 | Roundabout | Lane path through a roundabout prefab | Carries `exit`: the exit number it takes (1 is the first after the entry, 0 unknown) |
 | Ring | A piece of a roundabout built out of several junctions and road pieces (below) | Found by shape; a route names the exit |
 | Line | A ferry or train line | Both directions |
-| UTurn | The turn round where a road ends in nothing | 25 s |
+| UTurn | The turn round where a road ends in nothing | 60 s (`map_route::TURN_ROUND_S`), more than a turn over lanes for small vehicles costs |
 
 Rules the builder applies:
 

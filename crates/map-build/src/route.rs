@@ -10,7 +10,7 @@
 //! Where two items meet at a node there is one vertex per direction, so
 //! traffic cannot turn round on the spot; where three or more meet, each pair
 //! is joined by an edge of no length, again never an item with itself. Only
-//! where a road ends in nothing can traffic turn round, at a cost of 25 s.
+//! where a road ends in nothing can traffic turn round, for `map_route::TURN_ROUND_S`.
 //!
 //! Most depots, garages, dealers and repair shops have no lanes, so no edges:
 //! they are kept as yards, their ground and the vertices their gates lead to.
@@ -670,15 +670,7 @@ pub fn build(
             [x] => {
                 let (enter, leave) = (graph.add_vertex(here), graph.add_vertex(here));
                 ports.insert((*x, *uid), (enter, leave));
-                graph.add_edge_of(
-                    EdgeKind::UTurn,
-                    0,
-                    leave,
-                    enter,
-                    vec![here, [here[0] + 0.1, here[1]]],
-                    0.004,
-                    1.0,
-                );
+                graph.add_turn_round(leave, enter);
             }
             list => {
                 for &item in list {

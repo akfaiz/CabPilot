@@ -23,7 +23,7 @@ mod straight;
 pub use format::{FormatError, HEAD_BYTES, MAGIC, peek_source_map_id};
 pub use graph::{
     CoachStop, Crossing, Edge, EdgeKind, GraphBuilder, LineKind, Place, RouteGraph, Stop, StopKind,
-    Yard, polyline_length, simplify, simplify_keeping,
+    TURN_ROUND_S, Yard, polyline_length, simplify, simplify_keeping,
 };
 pub use guide::{Fix, Guide};
 pub use router::{FASTEST_MPS, Fork, Reach, Route, Router, Side, Snap, SnapOptions, Stretch};

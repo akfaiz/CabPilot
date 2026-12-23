@@ -107,7 +107,7 @@ For an electric truck (`vehicle.electric`) the app says battery and kWh in place
 
 ## Time estimate
 
-Time left is the route's total estimated time scaled by the share of its length still ahead (`remaining = time * remaining_m / length_m`). The route time is the sum of edge costs: limit-based speeds from the game's own tables, 20 m/s on lines, 25 s per U-turn, and the [penalties of the edges](../crates/map-build/README.md#what-becomes-an-edge) (so a route over hidden roads or service prefabs reads slower than it drives). It is an estimate of the game's limits, not of real driving speed: bends and junctions are not slowed beyond the junction constant.
+Time left is the route's total estimated time scaled by the share of its length still ahead (`remaining = time * remaining_m / length_m`). The route time is the sum of edge costs: limit-based speeds from the game's own tables, 20 m/s on lines, 60 s per U-turn, and the [penalties of the edges](../crates/map-build/README.md#what-becomes-an-edge) (so a route over hidden roads or service prefabs reads slower than it drives). It is an estimate of the game's limits, not of real driving speed: bends and junctions are not slowed beyond the junction constant.
 
 ## Turn by turn
 

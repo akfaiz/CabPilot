@@ -54,6 +54,12 @@ impl EdgeKind {
     }
 }
 
+/// What turning round where a road ends costs, in seconds. ASSUMPTION: about what
+/// a truck with a trailer needs to turn in a yard. It has to be more than a turn at
+/// a crossing costs over lanes for small vehicles, or a route goes into the yard
+/// beside a crossing and out again instead of turning there.
+pub const TURN_ROUND_S: f32 = 60.0;
+
 /// A directed edge: one way along a road, or one lane path through a junction.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Edge {
@@ -698,6 +704,18 @@ impl GraphBuilder {
             shape,
         ));
         true
+    }
+
+    /// The turn round where a road ends in nothing: from the vertex traffic arrives
+    /// at to the one it leaves from, both at one place, for [`TURN_ROUND_S`].
+    /// `false` and nothing added as for [`add_edge`](Self::add_edge).
+    pub fn add_turn_round(&mut self, from: u32, to: u32) -> bool {
+        let nowhere = vec![[0.0; 2]; 2];
+        let added = self.add_edge_of(EdgeKind::UTurn, 0, from, to, nowhere, 1.0, 1.0);
+        if added && let Some((edge, _)) = self.edges.last_mut() {
+            edge.cost_s = TURN_ROUND_S;
+        }
+        added
     }
 
     pub fn finish(mut self, source_map_id: impl Into<String>) -> RouteGraph {

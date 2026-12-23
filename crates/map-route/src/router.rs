@@ -4,7 +4,7 @@ use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap, HashSet};
 
 use crate::forks::Line;
-use crate::graph::{Crossing, Edge, EdgeKind, LineKind, RouteGraph};
+use crate::graph::{Crossing, Edge, EdgeKind, LineKind, RouteGraph, TURN_ROUND_S};
 use crate::straight::{bend_over, plain_junctions};
 
 /// Side of a cell of the index in meters.
@@ -198,7 +198,12 @@ fn dist(a: [f32; 2], b: [f32; 2]) -> f32 {
 }
 
 impl Router {
-    pub fn new(graph: RouteGraph) -> Self {
+    pub fn new(mut graph: RouteGraph) -> Self {
+        // The file can say 0, and a route would turn round for free.
+        let edges = graph.edges.iter_mut();
+        for edge in edges.filter(|edge| edge.kind == EdgeKind::UTurn) {
+            edge.cost_s = edge.cost_s.max(TURN_ROUND_S);
+        }
         let mut cells: HashMap<(i32, i32), Vec<(u32, u32)>> = HashMap::new();
         for e in 0..graph.edge_count() as u32 {
             let shape = graph.shape(e);

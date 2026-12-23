@@ -43,6 +43,8 @@ The reader checks every count against the bytes left and every index against its
 
 `Router::route(from, to[])` is A* over vertices with the straight-line distance divided by 33.4 m/s (`FASTEST_MPS`) as the heuristic. It is admissible because no edge costs less per meter.
 
+A turn round costs 60 s (`TURN_ROUND_S`), also where the file says less. ASSUMPTION: about what a truck with a trailer needs in a yard.
+
 Where a search starts and ends:
 
 - The start edge counts only the part ahead of the truck, and each target edge only the part before the destination point. A target ahead on the truck's own edge needs no search.

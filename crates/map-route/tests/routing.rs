@@ -1602,3 +1602,73 @@ fn the_junctions_of_the_gates_a_route_leaves_and_enters_by_are_told() {
     let route = router.route(from, &to).expect("a route");
     assert_eq!(route.stretches, []);
 }
+
+/// A road from the south to a crossing, and one on to the west that is reached by a
+/// lane for small vehicles only, at ten times its time. On the other side is a
+/// yard to turn round in. With `far`, not the lane but only a loop of that many
+/// meters leads west.
+fn yard_beside_a_crossing(far: Option<f32>) -> Router {
+    let mut b = GraphBuilder::new();
+    let south = b.add_vertex([0.0, 500.0]);
+    let crossing = b.add_vertex([0.0, 20.0]);
+    let (yard, back) = (b.add_vertex([20.0, 0.0]), b.add_vertex([20.0, 0.0]));
+    let west = b.add_vertex([-20.0, 0.0]);
+    let far_west = b.add_vertex([-500.0, 0.0]);
+    assert!(b.add_edge(south, crossing, vec![[0.0; 2]; 2], SPEED, 1.0));
+    let turn = |b: &mut GraphBuilder, from, to, penalty| {
+        assert!(b.add_edge_of(
+            EdgeKind::Junction,
+            0,
+            from,
+            to,
+            vec![[0.0; 2]; 3],
+            15.0,
+            penalty
+        ));
+    };
+    turn(&mut b, crossing, yard, 1.0);
+    turn(&mut b, back, west, 1.0);
+    assert!(b.add_turn_round(yard, back));
+    match far {
+        None => turn(&mut b, crossing, west, 10.0),
+        Some(m) => {
+            let loop_round = vec![[0.0, 20.0], [0.0, -m / 2.0], [-20.0, 0.0]];
+            assert!(b.add_edge(crossing, west, loop_round, SPEED, 1.0));
+        }
+    }
+    assert!(b.add_edge(west, far_west, vec![[0.0; 2]; 2], SPEED, 1.0));
+    Router::new(b.finish("yard"))
+}
+
+#[test]
+fn a_route_turns_at_the_crossing_rather_than_round_in_the_yard_beside_it() {
+    let turns_round = |far| {
+        let router = yard_beside_a_crossing(far);
+        let from = at(&router, [0.0, 400.0]);
+        let to = router.snap_all([-400.0, 0.0], 3.0, 0.5);
+        let route = router.route(from, &to).expect("a route");
+        let rounds = route.stretches.iter();
+        (
+            rounds.filter(|s| s.kind == EdgeKind::UTurn).count(),
+            route.time_s,
+        )
+    };
+    assert_eq!(turns_round(None).0, 0);
+    // Half a minute more by the road is no reason to turn round, minutes are.
+    assert_eq!(turns_round(Some(300.0)).0, 0);
+    let (rounds, time_s) = turns_round(Some(3000.0));
+    assert_eq!(rounds, 1);
+    assert!(time_s > map_route::TURN_ROUND_S, "{time_s}");
+}
+
+#[test]
+fn turning_round_costs_its_time_whatever_the_file_says() {
+    let mut b = GraphBuilder::new();
+    let (a, c) = (b.add_vertex([0.0, 0.0]), b.add_vertex([0.0, 0.0]));
+    assert!(b.add_edge_of(EdgeKind::UTurn, 0, a, c, vec![[0.0; 2]; 2], 1.0, 1.0));
+    let graph = b.finish("free");
+    assert_eq!(graph.edge(0).cost_s, 0.0);
+    let read = RouteGraph::from_bytes(&graph.to_bytes()).expect("a graph");
+    let router = Router::new(read);
+    assert_eq!(router.graph().edge(0).cost_s, map_route::TURN_ROUND_S);
+}
