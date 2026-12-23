@@ -145,6 +145,6 @@ The desktop builds a PMTiles package and manifest per profile. The route graph s
 - Windows only for the desktop app and the plugin.
 - One service serves both games. Each has its own plugin installation, game folders, profiles and maps; a profile is told apart by game and id, as profile ids repeat across games. Map identity reads the log of the game whose telemetry is running.
 - The in-game GPS route and waypoint cannot be read through the SDK; CabPilot routes are its own and may differ ([navigation.md](navigation.md)).
-- There is no end-user installer. `scripts/build-desktop.ps1` writes `dist/cabpilot-desktop/` with the app and `cabpilot_telemetry.dll`; the two must stay together.
+- The Windows installer is not signed and there is no updater ([Release artifacts](development.md#release-artifacts)). `cabpilot_telemetry.dll` must stay beside the app.
 
 See the [documentation index](README.md) for component guides and specifications.

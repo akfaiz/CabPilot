@@ -9,6 +9,7 @@ How to build, run, check and package CabPilot, and what the developer tools do. 
 | Rust (stable) with `x86_64-pc-windows-msvc` | The workspace uses edition 2024 and `let` chains (stabilized in Rust 1.88). The project's minimum supported Rust version has not been tested. | [Cargo.toml](../Cargo.toml) |
 | Visual Studio Build Tools (MSVC, Windows SDK) | Needed for native Windows builds and the desktop app's icon resource. | [Desktop build script](../apps/desktop/build.rs) |
 | `cargo-deny` | Install with `cargo install cargo-deny`. | [deny.toml](../deny.toml) |
+| NSIS 3 | Only for the Windows installer. Install with `winget install NSIS.NSIS`. | [Installer build script](../scripts/build-installer.ps1) |
 | JDK 17 or newer | `scripts/build-android.ps1` falls back to Android Studio's bundled JDK (`...\Android Studio\jbr`) when `JAVA_HOME` is unset. | [Android build script](../scripts/build-android.ps1) |
 | Android SDK | Install the platform specified by `compileSdk` (including its minor version). Set the SDK path in `apps/android/local.properties` if needed; the file is Git-ignored. | [Android app build file](../apps/android/app/build.gradle.kts) |
 | Gradle | Use the checked-in wrapper. Dependency versions are in the version catalog. | [Gradle wrapper](../apps/android/gradle/wrapper/gradle-wrapper.properties), [version catalog](../apps/android/gradle/libs.versions.toml) |
@@ -34,6 +35,7 @@ Desktop distribution folder (see Release artifacts):
 ```text
 scripts\build-desktop.ps1                # release build and copy to dist\cabpilot-desktop\
 scripts\build-desktop.ps1 -DebugBuild    # debug profile; a console window stays open
+scripts\build-installer.ps1              # the same release build, packed as dist\cabpilot-<version>-setup.exe
 ```
 
 Android, from `apps/android` (use `.\gradlew.bat` instead of `./gradlew` in Windows PowerShell):
@@ -171,13 +173,25 @@ and, for Android changes, from `apps/android`: `./gradlew :core:test :app:testDe
 dist/cabpilot-desktop/
   cabpilot-<version>.exe          # cabpilot-<version>-debug.exe with -DebugBuild
   cabpilot_telemetry.dll          # the in-game plugin; keeps its plain name
+  LICENSE.txt
+  licenses/                       # notices of everything linked into the two files
 ```
 
-The two files must stay together: the app installs the plugin DLL from its own folder into the game, only when the player clicks install. The map builder is inside the exe. The script refuses to run while a copy is running from `dist`. `<version>` is `workspace.package.version` in `Cargo.toml`.
+The exe and the DLL must stay together: the app installs the plugin DLL from its own folder into the game, only when the player clicks install. The map builder is inside the exe. The script refuses to run while a copy is running from `dist`. `<version>` is `workspace.package.version` in `Cargo.toml`. The Visual C++ runtime is linked in (`+crt-static`), as a PC may not have it; this build uses `target/x86_64-pc-windows-msvc`.
+
+`scripts/write-notices.ps1`, which it calls, collects the license files of the linked crates. It stops at a crate that has none: copy upstream's text to `docs/licenses/texts` and name it in the script. The notices of the Rust standard library come from the `rust-docs` component of the toolchain.
+
+`scripts/build-installer.ps1` runs that build and packs it into `dist/cabpilot-<version>-setup.exe` with [NSIS](https://nsis.sourceforge.io) 3 (`winget install NSIS.NSIS`); `-SkipBuild` packs the build that is there. The definition is [`installer/cabpilot.nsi`](../installer/cabpilot.nsi). The installer:
+
+- installs for the current user in `%LOCALAPPDATA%\Programs\CabPilot`, without administrator rights, as `cabpilot.exe` in every version;
+- never touches the game: the app installs the plugin when the player clicks;
+- does not go on while the app runs (a silent run, `/S`, ends with exit code 3);
+- on uninstall, keeps `%LOCALAPPDATA%\CabPilot` (maps, settings, paired devices) unless the player ticks it, and leaves the plugin in the game's folder and says so;
+- is in English and Indonesian, by the language of Windows.
 
 `scripts/build-android.ps1` writes `dist/cabpilot-<versionName>-<variant>-<abi>[-unsigned].apk`, using the `versionName` in [the app build file](../apps/android/app/build.gradle.kts). The release build uses R8. To compare package sizes, build the same release with `-Target universal` and with the device's ABI, then compare the APKs in `dist/`.
 
-There is no installer, updater or signing for the desktop app, and the Android release is built unsigned unless a keystore is supplied.
+There is no updater or signing for the desktop app, so Windows SmartScreen may warn about the installer, and the Android release is built unsigned unless a keystore is supplied.
 
 ## Extending the map
 

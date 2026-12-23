@@ -18,7 +18,7 @@
 CabPilot turns an Android tablet into a second screen for your truck. A Windows app reads the game's telemetry, builds a map from your own game files and works out the route. The tablet shows it all over your home network, with no cloud service and no account.
 
 > [!NOTE]
-> **CabPilot is pre-alpha.** There is no installer yet, so you build it from source. It has been tested on a physical Android tablet during an active job in Euro Truck Simulator 2.
+> **CabPilot is pre-alpha.** There is no published release yet, so you build it from source. It has been tested on a physical Android tablet during an active job in Euro Truck Simulator 2.
 
 ## Features
 
@@ -68,15 +68,15 @@ flowchart LR
 In PowerShell, from the repository root:
 
 ```powershell
-.\scripts\build-desktop.ps1
+.\scripts\build-installer.ps1
 .\scripts\build-android.ps1 -Target arm64-v8a
 ```
 
-Both write to `dist/`.
+Both write to `dist/`. The installer needs [NSIS](https://nsis.sourceforge.io) 3; `build-desktop.ps1` builds the app without one.
 
 ### Set up
 
-1. Open the app in `dist/cabpilot-desktop/`. Keep `cabpilot_telemetry.dll` beside it.
+1. Run `dist/cabpilot-<version>-setup.exe`, or open the app in `dist/cabpilot-desktop/`. Keep `cabpilot_telemetry.dll` beside it.
 2. Follow the checklist on the **Overview** page to install the plugin and build the map of your profile.
 3. Install the debug APK from `dist/` on the tablet.
 4. On the PC, choose **Devices → Add device** and scan the QR code with the tablet.
@@ -95,7 +95,7 @@ Both write to `dist/`.
 
 - **Maps and routes:** read map mods that are unpacked folders, find the gate of the depots that have none yet, and search for landmarks and dealers. See the [known limitations](docs/navigation.md#known-limitations).
 - **Windows app:** remove the plugin and reset a damaged server identity from inside the app.
-- **First release:** a Windows installer, signed builds and verified updates, a signed Android package, license notices in both apps, accessibility and security reviews, and a user guide.
+- **First release:** a signed Windows installer and verified updates, a signed Android package, license notices in the Android app, accessibility and security reviews, and a user guide.
 - **Later:** a layout editor, trip history, and support for Linux, Steam Deck and macOS.
 
 ## Contributing

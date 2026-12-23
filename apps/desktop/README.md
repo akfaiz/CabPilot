@@ -146,4 +146,4 @@ The preview omits points of interest, company logos, 3D buildings, live truck po
 
 ## 9. Build and run
 
-See [Development](../../docs/development.md#run-the-desktop-app) for running from source and [Release artifacts](../../docs/development.md#release-artifacts) for packaging the executable and plugin together. There is no installer or auto-start with Windows.
+See [Development](../../docs/development.md#run-the-desktop-app) for running from source and [Release artifacts](../../docs/development.md#release-artifacts) for the packaged app and its installer. There is no auto-start with Windows.

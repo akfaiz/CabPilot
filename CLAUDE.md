@@ -30,7 +30,7 @@ Android, from `apps/android` (`.\gradlew.bat` in PowerShell):
 ./gradlew :core:test --tests '*GuidanceTest'         # one test class; add --rerun to force a real run
 ```
 
-Distribution builds go to `dist/`: `scripts\build-desktop.ps1` (refuses to run while a copy from `dist` is open) and `scripts\build-android.ps1 -Target arm64-v8a`.
+Distribution builds go to `dist/`: `scripts\build-desktop.ps1` (refuses to run while a copy from `dist` is open), `scripts\build-installer.ps1` (the same build packed with NSIS) and `scripts\build-android.ps1 -Target arm64-v8a`.
 
 To exercise the Android app without the game, run the LAN server with a synthetic drive and map (it prints a pairing link; on an emulator replace the host with `10.0.2.2`):
 

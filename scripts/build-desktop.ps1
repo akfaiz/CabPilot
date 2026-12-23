@@ -3,10 +3,13 @@
   Builds the CabPilot Companion desktop app (release) and copies it to dist/.
 
 .DESCRIPTION
-  Writes dist\cabpilot-desktop\ with cabpilot-<version>.exe and cabpilot_telemetry.dll. The
+  Writes dist\cabpilot-desktop\ with cabpilot-<version>.exe, cabpilot_telemetry.dll and the licenses. The
   folder is emptied first, so it only ever holds the latest build. The map builder is inside the exe (it
   runs itself with --map-build). The companion installs cabpilot_telemetry.dll from its own folder into
   the game, so the two must stay together, and the dll keeps its plain name.
+
+  The Visual C++ runtime is linked into both files, so they run on a PC that does not have it. That build
+  has a target folder of its own (target\x86_64-pc-windows-msvc) and leaves the usual one alone.
 
 .PARAMETER DebugBuild
   Build the debug profile instead (a console window stays open, nothing is optimized).
@@ -18,14 +21,18 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+$target = 'x86_64-pc-windows-msvc'
 $profileDir = if ($DebugBuild) { 'debug' } else { 'release' }
 
 $versionLine = Select-String -Path (Join-Path $root 'Cargo.toml') -Pattern '^\s*version\s*=\s*"([^"]+)"' | Select-Object -First 1
 $version = $versionLine.Matches[0].Groups[1].Value
 
 Push-Location $root
+$flagsName = 'CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS'
+$flagsBefore = [Environment]::GetEnvironmentVariable($flagsName)
 try {
-    $cargoArguments = @('build', '-p', 'cabpilot-desktop', '-p', 'telemetry-plugin')
+    [Environment]::SetEnvironmentVariable($flagsName, "$flagsBefore -C target-feature=+crt-static".Trim())
+    $cargoArguments = @('build', '--locked', '--target', $target, '-p', 'cabpilot-desktop', '-p', 'telemetry-plugin')
     if (-not $DebugBuild) { $cargoArguments += '--release' }
     Write-Host "==> cargo $($cargoArguments -join ' ')"
     # cargo reports progress on stderr; only its exit code says whether it failed.
@@ -34,6 +41,7 @@ try {
     $ErrorActionPreference = 'Stop'
     if ($LASTEXITCODE -ne 0) { throw "cargo failed (exit code $LASTEXITCODE)" }
 } finally {
+    [Environment]::SetEnvironmentVariable($flagsName, $flagsBefore)
     Pop-Location
 }
 
@@ -48,10 +56,19 @@ New-Item -ItemType Directory -Force $out | Out-Null
 $appName = if ($DebugBuild) { "cabpilot-$version-debug.exe" } else { "cabpilot-$version.exe" }
 $files = @{ 'cabpilot.exe' = $appName; 'cabpilot_telemetry.dll' = 'cabpilot_telemetry.dll' }
 foreach ($name in $files.Keys) {
-    $source = Join-Path $root "target\$profileDir\$name"
+    $source = Join-Path $root "target\$target\$profileDir\$name"
     if (-not (Test-Path $source)) { throw "Missing $source after the build" }
     Copy-Item $source (Join-Path $out $files[$name])
 }
 
+$licenses = Join-Path $out 'licenses'
+New-Item -ItemType Directory -Force $licenses | Out-Null
+Copy-Item (Join-Path $root 'LICENSE') (Join-Path $out 'LICENSE.txt')
+& (Join-Path $PSScriptRoot 'write-notices.ps1') -OutFile (Join-Path $licenses 'third-party.txt')
+# The standard library is not a crate of the tree; the toolchain ships its notices.
+$library = Join-Path (& rustc --print sysroot) 'share\doc\rust\COPYRIGHT-library.html'
+if (-not (Test-Path $library)) { throw "Missing $library. Add it with: rustup component add rust-docs" }
+Copy-Item $library (Join-Path $licenses 'rust-standard-library.html')
+
 Write-Host ''
-Get-ChildItem $out | ForEach-Object { Write-Host ('{0}  ({1:N1} MiB)' -f $_.FullName, ($_.Length / 1MB)) }
+Get-ChildItem $out -File -Recurse | ForEach-Object { Write-Host ('{0}  ({1:N1} MiB)' -f $_.FullName, ($_.Length / 1MB)) }
