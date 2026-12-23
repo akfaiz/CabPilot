@@ -50,7 +50,8 @@ data class Spoken(
 /**
  * Guides along the CabPilot route: works out the route's turns ([GuidanceRoute]), says where the
  * truck is along it and which maneuver is next. The PC still decides the route and reroutes when the truck
- * leaves it; this only guides along the route it sent, and says nothing while the truck is off it. Of a route with
+ * leaves it; this only guides along the route it sent, and says nothing while the truck is off it. A truck that has yet
+ * to get to where the route begins, as in a yard, is not off it: it is guided there. Of a route with
  * stops on the way it guides to the first; once there, the PC sends the rest as a route of its own.
  *
  * Call it from one thread (the UI's); [state] is safe to read from anywhere.
@@ -64,6 +65,15 @@ class GuidanceSession {
     private var along: Double? = null
     private var announced: String? = null
     private var announcedStraight: String? = null
+
+    /** What the keys of the announcements begin with: the revision the route first came as. */
+    private var name: Long? = null
+
+    /** The route while the truck has yet to get to it. */
+    private var awaited: FollowedRoute? = null
+
+    /** How far the truck was from where the route begins when it came, if it was not on it. */
+    private var startGapM: Double? = null
 
     /** The route the PC sent, or none. A route already followed (same revision) is left alone. */
     fun setRoute(update: RouteUpdate?) {
@@ -80,8 +90,14 @@ class GuidanceSession {
         revision = update.revision
         route = built
         along = null
-        announced = null
-        announcedStraight = null
+        startGapM = null
+        // The PC can work out the same route again before the truck is on it: what was said of it is not said twice.
+        if (awaited?.isAs(built) != true) {
+            name = update.revision
+            announced = null
+            announcedStraight = null
+        }
+        awaited = built
         _state.value = null
     }
 
@@ -90,6 +106,13 @@ class GuidanceSession {
         val followed = route ?: return
         val pose = snapshot.position ?: return
         if (!pose.x.isFinite() || !pose.z.isFinite()) return
+        if (awaited != null) {
+            val toStart = toStartM(followed, pose.x, pose.z)
+            if (toStart != null) {
+                _state.value = guidanceOf(followed, -toStart)
+                return
+            }
+        }
         val at = followed.locate(pose.x, pose.z, along)
         if (at == null) {
             // Off the route: nothing to say until the PC sends another one (or the truck is back on it).
@@ -97,38 +120,51 @@ class GuidanceSession {
             return
         }
         along = at
-        val (x, z) = followed.pointAt(at)
-        _state.value = guidanceOf(followed, at, hypot(pose.x - x, pose.z - z))
+        _state.value = guidanceOf(followed, at)
+    }
+
+    /**
+     * How far a truck still on its way to the route has to where it begins; null once it is on it, and when it goes
+     * elsewhere. The nearest part of the route says nothing of that: from a yard it can be the road beyond the fence.
+     */
+    private fun toStartM(route: FollowedRoute, x: Double, z: Double): Double? {
+        if (route.offM(x, z) <= REACHED_M) {
+            awaited = null
+            return null
+        }
+        val (startX, startZ) = route.pointAt(0.0)
+        val toStart = hypot(x - startX, z - startZ)
+        val gap = startGapM ?: toStart.takeIf { it <= START_REACH_M }?.also { startGapM = it } ?: return null
+        return toStart.takeIf { it <= gap + ASTRAY_M }
     }
 
     private fun stop() {
         route = null
         revision = null
         along = null
-        announced = null
-        announcedStraight = null
+        startGapM = null
         _state.value = null
     }
 
-    /** What to show and say [at] meters along [route], for a truck [offM] from that place. */
-    private fun guidanceOf(route: FollowedRoute, at: Double, offM: Double): Guidance {
+    /** What to show and say [at] meters along [route]; less than 0 for a truck that far from where it begins. */
+    private fun guidanceOf(route: FollowedRoute, at: Double): Guidance {
         val list = route.maneuvers
         val index = list.indexOfFirst { it.doneM >= at - PASSED_M }.let { if (it < 0) list.lastIndex else it }
         val next = list[index]
-        // A truck in a yard has still to get to the gate where the route begins.
-        val lead = if (at <= 0.0) offM else 0.0
-        val toGo = max(0.0, next.atM - at) + lead
-        val gap = next.atM - (list.getOrNull(index - 1)?.endM ?: 0.0)
-        val remaining = max(0.0, route.totalM - at)
+        val toGo = max(0.0, next.atM - at)
+        // Where the way to it began: the end of the maneuver before, or where the truck was when the route came.
+        val from = list.getOrNull(index - 1)?.endM ?: -(startGapM ?: 0.0)
+        val gap = next.atM - from
+        val remaining = max(0.0, route.totalM - max(0.0, at))
 
         // What is said: at each distance that fits in the stretch, once; a short stretch gets one cue at its end.
         val cue = cueAt(CUES_M, toGo, gap)
-        val key = cue?.let { "$revision/$index/${it.toInt()}" }
+        val key = cue?.let { "$name/$index/${it.toInt()}" }
         // The turns are announced as if there were no crossings on the way. Where both are due the crossing, which is
         // nearer, is said first and the turn with the next snapshot.
         val straight = route.straightsM.indexOfFirst { it >= at - PASSED_M }
             .takeIf { it >= 0 && route.straightsM[it] < next.atM && route.straightsM[it] - at <= STRAIGHT_AHEAD_M }
-        val spoken = straight?.let { straightSpoken(route, it, at, list.getOrNull(index - 1)?.endM ?: 0.0) }
+        val spoken = straight?.let { straightSpoken(route, it, at, from) }
             ?: if (cue != null && key != null && key != announced) {
                 announced = key
                 Spoken(key, next.turn, next.exit, inMeters(cue, gap))
@@ -140,7 +176,7 @@ class GuidanceSession {
             exit = if (straight != null) 0 else next.exit,
             maneuverIndex = index,
             maneuvers = list.size,
-            distanceToManeuverM = straight?.let { max(0.0, route.straightsM[it] - at) + lead } ?: toGo,
+            distanceToManeuverM = straight?.let { max(0.0, route.straightsM[it] - at) } ?: toGo,
             remainingM = remaining,
             remainingS = route.timeS * remaining / route.totalM,
             spoken = spoken,
@@ -158,7 +194,7 @@ class GuidanceSession {
         if (before != null && crossing - before <= SAME_WAY_ON_M) return null
         val gap = crossing - (before ?: from)
         val cue = cueAt(STRAIGHT_CUES_M, max(0.0, crossing - at), gap) ?: return null
-        val key = "$revision/straight $i/${cue.toInt()}"
+        val key = "$name/straight $i/${cue.toInt()}"
         if (key == announcedStraight) return null
         announcedStraight = key
         return Spoken(key, Turn.STRAIGHT, 0, inMeters(cue, gap))
@@ -182,6 +218,15 @@ class GuidanceSession {
 
         /** A crossing this close after the last one is the same way on, and is shown but not said. */
         const val SAME_WAY_ON_M = 200.0
+
+        /** A truck this near the line has got to the route. The road beyond the fence of a yard is farther. */
+        const val REACHED_M = 10.0
+
+        /** A route begins no farther from the truck than this: from more, the truck is somewhere along it. */
+        const val START_REACH_M = 500.0
+
+        /** A truck this much farther from where the route begins than it was goes elsewhere. The PC judges the same. */
+        const val ASTRAY_M = 45.0
 
         /** A maneuver is behind the truck once it is this far past it. */
         const val PASSED_M = 5.0

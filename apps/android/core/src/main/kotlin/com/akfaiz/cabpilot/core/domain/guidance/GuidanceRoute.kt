@@ -127,6 +127,19 @@ class FollowedRoute internal constructor(
         return closest(x, z, 0.0, totalM)?.takeIf { it.second <= ON_ROUTE_M }?.first
     }
 
+    /** How far a place is from the line. */
+    internal fun offM(x: Double, z: Double): Double = closest(x, z, 0.0, totalM)?.second ?: Double.MAX_VALUE
+
+    /** Whether it leads from the same place to the same place over the same length. */
+    internal fun isAs(other: FollowedRoute): Boolean =
+        abs(totalM - other.totalM) <= SAME_M && apart(0.0, other, 0.0) <= SAME_M && apart(totalM, other, other.totalM) <= SAME_M
+
+    private fun apart(at: Double, other: FollowedRoute, otherAt: Double): Double {
+        val (x, z) = pointAt(at)
+        val (otherX, otherZ) = other.pointAt(otherAt)
+        return hypot(x - otherX, z - otherZ)
+    }
+
     /** The nearest point of the route between [from] and [to] meters: how far along it is, and how far away. */
     private fun closest(x: Double, z: Double, from: Double, to: Double): Pair<Double, Double>? {
         var best: Pair<Double, Double>? = null
@@ -145,6 +158,7 @@ class FollowedRoute internal constructor(
     companion object {
         /** A truck farther than this from the route is off it. */
         const val ON_ROUTE_M = 60.0
+        private const val SAME_M = 1.0
         private const val LOOK_BACK_M = 50.0
         private const val LOOK_AHEAD_M = 400.0
     }

@@ -273,6 +273,61 @@ class GuidanceTest {
         assertEquals(Turn.RIGHT, assertNotNull(session.state.value).turn)
     }
 
+    /** Out of a gate at the origin to a road north of the yard, right onto it and right again down past the fence, 150 m east of the gate. */
+    private val pastTheFence = listOf(0.0 to 0.0, 0.0 to -20.0, 10.0 to -30.0, 140.0 to -30.0, 150.0 to -20.0, 150.0 to 400.0)
+
+    private fun pastTheFence(revision: Long) = update(pastTheFence, revision, stretches = listOf(junction(1, 2), junction(3, 4)))
+
+    @Test
+    fun a_truck_deep_in_a_yard_is_guided_to_the_gate_and_not_from_the_road_beyond_the_fence() {
+        val session = GuidanceSession().apply { setRoute(pastTheFence(1)) }
+        val heard = ArrayList<Said>()
+        fun at(x: Double, z: Double): Guidance {
+            session.onSnapshot(snapshot(x, z, 1))
+            return assertNotNull(session.state.value).also { it.spoken?.let { s -> heard.add(Said(s.turn, s.exit, s.inMeters)) } }
+        }
+        val deep = at(-100.0, 200.0)
+        assertEquals(Turn.RIGHT, deep.turn)
+        assertEquals(hypot(100.0, 200.0) + 20.0, deep.distanceToManeuverM, 1.0, "to the gate, and 20 m on to the junction")
+        // 25 m from the road beyond the fence, 160 m from the gate.
+        val beside = at(125.0, 100.0)
+        assertEquals(0, beside.maneuverIndex)
+        assertEquals(hypot(125.0, 100.0) + 20.0, beside.distanceToManeuverM, 1.0)
+        at(0.0, 30.0)
+        assertEquals(listOf(Said(Turn.RIGHT, 0, null)), heard, "once, when it is near")
+        // On the route it is followed as ever.
+        assertEquals(1, at(100.0, -30.0).maneuverIndex)
+        assertNull(at(150.0, 100.0).turn, "the arrival")
+    }
+
+    @Test
+    fun the_same_route_sent_again_before_the_truck_is_on_it_is_not_said_twice() {
+        val session = GuidanceSession().apply { setRoute(pastTheFence(1)) }
+        session.onSnapshot(snapshot(0.0, 40.0, 1))
+        assertNotNull(assertNotNull(session.state.value).spoken)
+        session.setRoute(null)
+        session.setRoute(pastTheFence(2))
+        session.onSnapshot(snapshot(0.0, 35.0, 2))
+        assertNull(assertNotNull(session.state.value).spoken)
+        // Another route is.
+        session.setRoute(update(gates, 3, stretches = listOf(junction(0, 3), junction(4, 7))))
+        session.onSnapshot(snapshot(0.0, 35.0, 3))
+        assertNotNull(assertNotNull(session.state.value).spoken)
+    }
+
+    @Test
+    fun a_truck_that_goes_elsewhere_than_to_the_route_is_not_guided() {
+        val session = GuidanceSession().apply { setRoute(pastTheFence(1)) }
+        session.onSnapshot(snapshot(-100.0, 0.0, 1))
+        assertNotNull(session.state.value)
+        session.onSnapshot(snapshot(-150.0, 0.0, 2))
+        assertNull(session.state.value, "45 m farther than it was")
+        // One that is far from where the route begins is somewhere along it, or not on it.
+        val far = GuidanceSession().apply { setRoute(pastTheFence(1)) }
+        far.onSnapshot(snapshot(-600.0, 0.0, 1))
+        assertNull(far.state.value)
+    }
+
     private fun junction(first: Int, last: Int) = RouteStretch(StretchKind.JUNCTION, first, last)
 
     /** East along z = 0 to a junction at x -10..0, then south: a right turn inside the junction. */
