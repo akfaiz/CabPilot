@@ -193,6 +193,18 @@ pub struct FerryItem {
     pub node: u64,
 }
 
+/// A stop of the game's coaches.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BusStopItem {
+    pub flags: u32,
+    /// Token of the city it serves; 0 for a stop outside of any.
+    pub city: u64,
+    /// Uid of the prefab it belongs to.
+    pub prefab: u64,
+    /// Uid of the node it is placed on.
+    pub node: u64,
+}
+
 /// A cutscene item. The map shows the ones whose low flag byte is 0 as
 /// viewpoints; the others are scripted scenes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -262,6 +274,7 @@ pub enum Detail {
     Trigger(TriggerItem),
     Ferry(FerryItem),
     Cutscene(CutsceneItem),
+    BusStop(BusStopItem),
 }
 
 /// One item of a sector.
@@ -570,7 +583,15 @@ fn size_item(
             });
             base + 0x1D
         }
-        ItemKind::BusStop => base + 0x1D,
+        ItemKind::BusStop => {
+            detail = Detail::BusStop(BusStopItem {
+                flags: r.u32(base)?,
+                city: r.u64(base + 5)?,
+                prefab: r.u64(base + 0x0D)?,
+                node: r.u64(base + 0x15)?,
+            });
+            base + 0x1D
+        }
         ItemKind::MapOverlay => {
             detail = Detail::Overlay(OverlayItem {
                 kind: r.u8(base)? & 0x0F,

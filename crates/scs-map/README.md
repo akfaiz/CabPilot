@@ -125,7 +125,7 @@ Item kinds. "Body" offsets are relative to the body start (flags). `list(n, k)` 
 | 34 | Trigger | action tokens | tags list(8), node list(8), action list (see below); +4 if exactly one node |
 | 35 | FuelPump | walked only | list(8) at 0x15 |
 | 36 | RoadSide | walked only | board list (0x18 each), template text, overrides; layout differs below 906 |
-| 37 | BusStop | walked only (layout not read) | fixed 0x1D |
+| 37 | BusStop | flags (bit 0: a tourist stop), city token at 0x05, prefab item uid at 0x0D, node uid at 0x15 | fixed 0x1D |
 | 38 | TrafficRule | walked only | tags list(8), node list(8), +0x0C |
 | 39 | BezierPatch | walked only | vegetation list at 0xF6, one quad block |
 | 40 | Compound | inner items and nodes | see below |

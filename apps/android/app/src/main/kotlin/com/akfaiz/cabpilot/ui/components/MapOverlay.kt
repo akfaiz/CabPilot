@@ -207,6 +207,9 @@ fun WarningGlyph(color: Color, size: Dp = IconSize) = MapIcon(R.drawable.ic_warn
 fun CargoGlyph(color: Color, size: Dp = IconSize) = MapIcon(R.drawable.ic_package, color, size)
 
 @Composable
+fun CoachGlyph(color: Color, size: Dp = IconSize) = MapIcon(R.drawable.ic_directions_bus, color, size)
+
+@Composable
 fun LampGlyph(lamp: Lamp, color: Color, size: Dp = IconSize) = MapIcon(
     when (lamp) {
         Lamp.PARKING_BRAKE -> R.drawable.ic_parking_brake
@@ -319,7 +322,7 @@ fun RefreshGlyph(color: Color) = MapIcon(R.drawable.ic_refresh, color, 24.dp)
 
 /** A tick: the one that is chosen. */
 @Composable
-fun CheckGlyph(color: Color) = MapIcon(R.drawable.ic_check, color, 24.dp)
+fun CheckGlyph(color: Color, size: Dp = 24.dp) = MapIcon(R.drawable.ic_check, color, size)
 
 /** A wrench: a repair service. */
 @Composable

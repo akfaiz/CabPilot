@@ -7,8 +7,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use cabpilot_protocol::messages::{
-    DestinationSource, GameKind, GameStatus, JobPlaces, Position, RouteProgress, RouteStatus,
-    RouteUpdate, StopKind, StreamMessage, StretchKind, TelemetrySnapshot,
+    CoachJob, CoachStop, DestinationSource, GameKind, GameStatus, JobPlaces, Position,
+    RouteProgress, RouteStatus, RouteUpdate, StopKind, StreamMessage, StretchKind,
+    TelemetrySnapshot,
 };
 use companion_server::navigation::{RouteSource, spawn_stage};
 use companion_server::pairing::AutoApprove;
@@ -41,6 +42,8 @@ impl OneRoad {
         b.add_stop(map_route::StopKind::Fuel, [900.0, 5.0]);
         b.add_stop(map_route::StopKind::Fuel, [1700.0, 5.0]);
         b.add_stop(map_route::StopKind::Garage, [2300.0, 5.0]);
+        b.add_coach_stop(false, token("lyon"), [1500.0, 5.0]);
+        b.add_coach_stop(true, token("viewpoint"), [2900.0, 5.0]);
         b.name_city(token("lyon"), "Lyon");
         b.name_country_of_city(token("lyon"), "France");
         b.name_company(token("tradeaux"), "Tradeaux");
@@ -463,6 +466,62 @@ fn to_tradeaux() -> Option<JobPlaces> {
         destination_company: Some("tradeaux".into()),
         ..JobPlaces::default()
     })
+}
+
+/// A coach job by way of the city's station to a viewpoint, driving to stop `next`.
+fn by_coach(next: u32) -> Option<JobPlaces> {
+    let stop = |kind: &str, id: &str, name: Option<&str>| CoachStop {
+        kind: Some(kind.into()),
+        id: Some(id.into()),
+        name: name.map(str::to_owned),
+        ..CoachStop::default()
+    };
+    Some(JobPlaces {
+        // The stage's city is no place to lead to: its coach station is.
+        destination_city: Some("lyon".into()),
+        coach: Some(CoachJob {
+            stops: vec![
+                stop("city", "nowhere", None),
+                stop("city", "lyon", Some("Lyon")),
+                stop("tourist", "viewpoints.viewpoint", None),
+            ],
+            next,
+        }),
+        ..JobPlaces::default()
+    })
+}
+
+#[tokio::test]
+async fn a_coach_is_led_to_the_next_stop_of_its_job() {
+    let (server, input, token) = started().await;
+    let client = server.client();
+    let mut socket = client.websocket(Some(&token)).await.unwrap();
+    for (next, x, label) in [(1, 1500.0, "Lyon"), (2, 2900.0, "Viewpoint")] {
+        let job = by_coach(next);
+        let mut route = None;
+        for _ in 0..20 {
+            let got = route_message(&mut socket, &input, || {
+                driving(100.0, Some(MAP), job.clone())
+            })
+            .await;
+            let to_stop = got.destination.as_ref().is_some_and(|d| d.x == x);
+            if got.status == RouteStatus::Ready && to_stop {
+                route = Some(got);
+                break;
+            }
+        }
+        let route = route.expect("a route to the stop");
+        let destination = route.destination.unwrap();
+        assert_eq!(destination.source, DestinationSource::Job);
+        assert_eq!(destination.label.as_deref(), Some(label));
+        assert!((route.length_m.unwrap() - (x as f32 - 100.0)).abs() < 20.0);
+    }
+    // A stop the map does not have is led to by nothing.
+    let gone = route_message(&mut socket, &input, || {
+        driving(100.0, Some(MAP), by_coach(0))
+    })
+    .await;
+    assert_eq!(gone.status, RouteStatus::Idle);
 }
 
 /// The next route that is ready and has these stops, by their x.

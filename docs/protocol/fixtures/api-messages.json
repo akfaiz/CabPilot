@@ -338,6 +338,111 @@
       }
     },
     {
+      "name": "snapshot with a coach job",
+      "kind": "snapshot",
+      "json": {
+        "schemaVersion": 1,
+        "sessionId": "000000000000000b",
+        "sequence": 4210,
+        "timestampMs": 1797670000000,
+        "gameStatus": "driving",
+        "game": "ets2",
+        "vehicle": {
+          "electric": false,
+          "speedMps": 22.5,
+          "engineRpm": 1450.0,
+          "gear": -1,
+          "fuelLiters": 370.0,
+          "fuelCapacityLiters": 600.0,
+          "fuelRangeKm": 820.0,
+          "fuelWarning": false,
+          "fuelConsumptionLitersPerKm": 0.375,
+          "fuelWarningFactor": 0.15625,
+          "adblueLiters": 45.0,
+          "adblueCapacityLiters": 80.0,
+          "adblueWarning": false,
+          "adblueConsumptionLitersPerKm": 0.03125,
+          "parkingBrake": true,
+          "airPressureWarning": false,
+          "airPressureEmergency": false,
+          "oilPressureWarning": false,
+          "waterTemperatureWarning": false,
+          "batteryVoltageWarning": false,
+          "waterTemperatureC": 87.5,
+          "leftBlinker": true,
+          "rightBlinker": false,
+          "hazardLights": false,
+          "leftBlinkerLit": false,
+          "rightBlinkerLit": false,
+          "highBeam": true,
+          "engineBrake": false,
+          "retarderLevel": 2,
+          "restStopMinutes": 320,
+          "mandatoryBreakMinutes": 200,
+          "odometerKm": 1906.5,
+          "steering": -0.25,
+          "throttle": 0.5,
+          "brake": 0.0,
+          "clutch": 0.0,
+          "cruiseControlMps": null
+        },
+        "position": {
+          "x": -58396.5,
+          "y": 32.0,
+          "z": -105059.25,
+          "headingRad": 4.71238898038469,
+          "pitchRad": -0.0625,
+          "rollRad": 0.0
+        },
+        "navigation": {
+          "remainingDistanceM": 180000.0,
+          "remainingTimeS": null,
+          "speedLimitMps": 25.0
+        },
+        "job": {
+          "sourceCity": "malmo",
+          "sourceCityName": "Malmö",
+          "destinationCity": "trelleborg",
+          "destinationCityName": "Trelleborg",
+          "deliveryTimeMinutes": 330600,
+          "cargoLoaded": true,
+          "income": 1240,
+          "plannedDistanceKm": 96,
+          "coach": {
+            "stops": [
+              {
+                "kind": "city",
+                "id": "malmo",
+                "name": "Malmö",
+                "departurePlannedMinutes": 330555,
+                "departedMinutes": 330556,
+                "boarding": 23
+              },
+              {
+                "kind": "city",
+                "id": "trelleborg",
+                "name": "Trelleborg",
+                "arrivalPlannedMinutes": 330600,
+                "departurePlannedMinutes": 330620,
+                "boarding": 6,
+                "leaving": 9
+              },
+              {
+                "kind": "tourist",
+                "id": "viewpoints.sckalmar",
+                "name": "Kalmar",
+                "arrivalPlannedMinutes": 330720,
+                "leaving": 20
+              }
+            ],
+            "next": 1
+          }
+        },
+        "gameTimeMinutes": 330570,
+        "passengerSatisfaction": 0.5
+      }
+    },
+    {
       "name": "stream navigation.route ready",
       "kind": "stream",
       "json": {

@@ -21,8 +21,8 @@ use std::collections::{BTreeMap, BinaryHeap, HashMap, HashSet};
 use map_route::{Crossing, EdgeKind, GraphBuilder, LineKind, RouteGraph, StopKind};
 use scs_map::{FerryConnection, Node, NodeLanes, Placement, PrefabDescriptor, road_curve};
 use scs_world::{
-    FacilityKind, Library, PlacedPrefab, Sectors, facilities, place, road_polyline, shape_of,
-    traffic_lights,
+    FacilityKind, Library, PlacedPrefab, Sectors, coach_stops, facilities, place, road_polyline,
+    shape_of, traffic_lights,
 };
 
 use map_tiles::{RoadClass, simplify};
@@ -93,6 +93,8 @@ pub struct RouteStats {
     pub ferry_terminals_on_pier: usize,
     /// Yards without lanes that a road leads to.
     pub yards: usize,
+    /// Coach stations of cities and the stops of tourist jobs.
+    pub coach_stops: usize,
 }
 
 /// Where a ferry or train line starts or ends on the road network.
@@ -921,6 +923,10 @@ pub fn build(
             }
         }
     }
+    for stop in coach_stops(library, sectors) {
+        graph.add_coach_stop(stop.viewpoint, stop.id, stop.position.map(|v| v as f32));
+        stats.coach_stops += 1;
+    }
     for facility in facilities(library, sectors) {
         let kind = match facility.kind {
             FacilityKind::Gas => StopKind::Fuel,
@@ -1326,6 +1332,7 @@ mod yard_tests {
             sectors.nodes.insert(uid, node);
         }
         sectors.prefabs.push(PlacedPrefab {
+            uid: 0,
             token: 1,
             nodes: vec![11],
             origin: 0,

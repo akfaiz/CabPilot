@@ -5,6 +5,7 @@
 //! Built on `scs-vfs` (the mounted archives) and `scs-map` (the formats), and
 //! checked against real files by `map-check`.
 
+pub mod coach_stops;
 pub mod facilities;
 pub mod mounting;
 
@@ -21,6 +22,7 @@ use scs_map::{
 };
 use scs_vfs::Vfs;
 
+pub use coach_stops::{CoachStop, coach_stops};
 pub use facilities::{Facility, FacilityKind, facilities};
 
 pub type Point = [f64; 2];
@@ -44,6 +46,8 @@ pub struct Library {
     pub l10n: HashMap<String, String>,
     /// The photo album: the object (viewpoint or landmark) uid to the key of its name.
     pub album: HashMap<u64, String>,
+    /// The same objects to the token of their item in the album.
+    pub album_items: HashMap<u64, u64>,
     /// The countries, with where their names go.
     pub countries: Vec<CountryDef>,
     /// The speed class of each lane type, by its full name (`traffic_lane.road.motorway`).
@@ -94,6 +98,7 @@ impl Library {
             buildings: HashMap::new(),
             l10n: HashMap::new(),
             album: HashMap::new(),
+            album_items: HashMap::new(),
             countries: Vec::new(),
             lane_classes: HashMap::new(),
             truck_limits: HashMap::new(),
@@ -185,8 +190,9 @@ impl Library {
                 .filter(|f| f == &"viewpoints.sui" || f == &"landmarks.sui")
             {
                 if let Ok(bytes) = vfs.read(&format!("def/photo_album/{file}")) {
-                    for (uid, key) in parse_photo_album(&String::from_utf8_lossy(&bytes)) {
-                        lib.album.entry(uid).or_insert(key);
+                    for object in parse_photo_album(&String::from_utf8_lossy(&bytes)) {
+                        lib.album_items.entry(object.uid).or_insert(object.item);
+                        lib.album.entry(object.uid).or_insert(object.name);
                     }
                 }
             }
@@ -389,6 +395,7 @@ impl Library {
 /// A prefab item as placed on the map.
 #[derive(Clone, Debug)]
 pub struct PlacedPrefab {
+    pub uid: u64,
     pub token: u64,
     pub nodes: Vec<u64>,
     pub origin: u8,
@@ -471,6 +478,20 @@ pub struct PlacedFerry {
     pub position: [f32; 3],
 }
 
+/// A stop of the game's coaches.
+#[derive(Clone, Copy, Debug)]
+pub struct PlacedBusStop {
+    pub uid: u64,
+    pub flags: u32,
+    /// Token of the city it serves; 0 for a stop outside of any.
+    pub city: u64,
+    /// Uid of the prefab it belongs to.
+    pub prefab: u64,
+    pub node: u64,
+    /// World meters (x east, y up, z south).
+    pub position: [f32; 3],
+}
+
 /// A trigger item and where it is.
 #[derive(Clone, Debug)]
 pub struct PlacedTrigger {
@@ -489,6 +510,7 @@ pub struct Sectors {
     pub overlays: Vec<PlacedOverlay>,
     pub triggers: Vec<PlacedTrigger>,
     pub ferries: Vec<PlacedFerry>,
+    pub bus_stops: Vec<PlacedBusStop>,
     /// Where the map marks a viewpoint: the item's uid and its position (world meters, x east, y up, z south).
     pub viewpoints: Vec<(u64, [f32; 3])>,
     pub roads: Vec<(RoadItem, bool, [f32; 3])>,
@@ -510,6 +532,7 @@ impl Sectors {
             overlays: Vec::new(),
             triggers: Vec::new(),
             ferries: Vec::new(),
+            bus_stops: Vec::new(),
             viewpoints: Vec::new(),
             roads: Vec::new(),
             prefabs: Vec::new(),
@@ -539,6 +562,7 @@ impl Sectors {
                         out.roads.push((*r, item.hidden, item.position));
                     }
                     (ItemKind::Prefab, Detail::Prefab(p)) => out.prefabs.push(PlacedPrefab {
+                        uid: item.uid,
                         token: p.prefab,
                         nodes: p.nodes.clone(),
                         origin: p.origin,
@@ -591,6 +615,14 @@ impl Sectors {
                         port: f.port,
                         train: f.train,
                         node: f.node,
+                        position: item.position,
+                    }),
+                    (ItemKind::BusStop, Detail::BusStop(b)) => out.bus_stops.push(PlacedBusStop {
+                        uid: item.uid,
+                        flags: b.flags,
+                        city: b.city,
+                        prefab: b.prefab,
+                        node: b.node,
                         position: item.position,
                     }),
                     (ItemKind::Cutscene, Detail::Cutscene(c)) if c.is_viewpoint() => {
@@ -951,6 +983,7 @@ mod traffic_tests {
                 sectors.nodes.insert(uid, node);
             }
             sectors.prefabs.push(PlacedPrefab {
+                uid: 0,
                 token: 1,
                 nodes: nodes.to_vec(),
                 origin: 0,

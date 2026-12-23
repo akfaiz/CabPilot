@@ -11,13 +11,14 @@ Options anywhere on the line: `--dir X` (default `map/europe`) and `--mod FILE` 
 | `prefabs` | `<game folder>` | Prefab descriptors and where prefabs are placed against the nodes they hang on. |
 | `looks` | `<game folder>` | Road look definitions; every road item's look is found. |
 | `cities` | `<game folder>` | City items and their names. |
+| `bus-stops` | `<game folder> [<x> <z>]` | Bus stop items, whether their nodes and prefabs are known, and with a point the nearest of them. |
 | `companies` | `<game folder>` | The nodes a company item lists. |
 | `countries` | `<game folder>` | Groups map nodes by the country id in their flags against the country labels. |
 | `curves` | `<game folder>` | Prefab navigation curves against the nodes and each other. |
 | `spawns`, `items`, `near` | `<game folder>`; `items <Kind>...`; `near <x> <z> [radius, default 50]` | Layout and placement diagnostics. |
 | `route` | `<graph.cabroute> <recording.cabrec>` | Snaps a recording to the graph; compares graph road speed with the game's reported limit; for a recording that has a job and the game's own navigation values, compares them with the CabPilot route. |
 | `route-sim` | `<graph.cabroute> [--count N] [--seed S] [--save FILE] [--compare FILE]` | Repeatable route quality measurement; exit 1 when a previously found route is lost. See [Route quality check](#route-quality-check-route-sim). |
-| `clip-graph` | `<graph.cabroute> <out.cabroute> <minx,minz,maxx,maxz>` | Writes the part of a route graph inside a box of game meters as a graph of its own for the same map (vertices, edges with both ends inside, places and stops inside, their names, yards with a gate inside). For a small graph to keep as a fixture. |
+| `clip-graph` | `<graph.cabroute> <out.cabroute> <minx,minz,maxx,maxz>` | Writes the part of a route graph inside a box of game meters as a graph of its own for the same map (vertices, edges with both ends inside, places, stops and coach stops inside, their names, yards with a gate inside). For a small graph to keep as a fixture. |
 | `route-cities`, `route-components`, `route-random` | `<graph> <from> <to>`; `<graph>`; `<graph> <count>` | Route between two cities by game id; strongly connected components; routes between random vertices. |
 
 The usage message printed on a bad command lists only part of these; the dispatcher in `tools/map-check/src/main.rs` is complete.

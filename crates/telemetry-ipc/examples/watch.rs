@@ -14,7 +14,10 @@
 use std::time::{Duration, Instant};
 
 use telemetry_ipc::channels::{Bool, Float, Int};
-use telemetry_ipc::details::{EventKind, JobKind, JobNumber, JobRecord, JobText, TruckText};
+use telemetry_ipc::details::{
+    EventKind, JobKind, JobNumber, JobRecord, JobText, StageNumber, StageText, TelemetryDetails,
+    TruckText,
+};
 use telemetry_ipc::frame::{game_kind, game_state, valid};
 use telemetry_ipc::mapping::NamedMapping;
 use telemetry_ipc::{DEFAULT_MAPPING_NAME, FrameReader, TelemetryFrame};
@@ -95,6 +98,33 @@ fn scale_line(frame: &TelemetryFrame, job: &JobRecord) -> String {
     )
 }
 
+/// The coach job, a line for it and one for each of its stages.
+fn bus_lines(details: &TelemetryDetails) -> Vec<String> {
+    let job = &details.jobs[JobKind::Bus as usize];
+    let numbers: Vec<_> = JobNumber::ALL
+        .iter()
+        .filter_map(|&n| job.number(n as usize).map(|v| format!("{n:?}={v}")))
+        .collect();
+    if numbers.is_empty() {
+        return Vec::new();
+    }
+    let market = job.text(JobText::Market as usize);
+    let mut lines = vec![format!("coach job: {market:?} {}", numbers.join(" "))];
+    for (i, stage) in details.stages.iter().enumerate() {
+        let texts = StageText::ALL
+            .iter()
+            .filter_map(|&t| stage.text(t as usize).map(|v| format!("{t:?}={v}")));
+        let numbers = StageNumber::ALL
+            .iter()
+            .filter_map(|&n| stage.number(n as usize).map(|v| format!("{n:?}={v}")));
+        let words: Vec<_> = texts.chain(numbers).collect();
+        if !words.is_empty() {
+            lines.push(format!("  stage {i}: {}", words.join(" ")));
+        }
+    }
+    lines
+}
+
 fn main() {
     let mut reader: Option<FrameReader<NamedMapping>> = None;
     let (mut last_sequence, mut last_generation) = (0u64, 0u64);
@@ -149,6 +179,9 @@ fn main() {
                             details.truck.text(TruckText::Name as usize),
                             job.text(JobText::Cargo as usize),
                         );
+                        for line in bus_lines(&details) {
+                            println!("{line}");
+                        }
                         println!("channels: {}", slotted(&snapshot.frame));
                     }
                     // Every tenth line, about five seconds.

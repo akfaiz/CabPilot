@@ -15,13 +15,17 @@ import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.core.domain.GameEvent
 import com.akfaiz.cabpilot.core.domain.GameEventKind
 import com.akfaiz.cabpilot.core.domain.GameKind
+import com.akfaiz.cabpilot.core.presentation.CoachFigures
 import com.akfaiz.cabpilot.core.presentation.DamageFigures
 import com.akfaiz.cabpilot.core.presentation.JobFigures
 import com.akfaiz.cabpilot.core.presentation.Lamp
 import com.akfaiz.cabpilot.core.presentation.money
 import com.akfaiz.cabpilot.ui.components.ActionButton
 import com.akfaiz.cabpilot.ui.components.CargoGlyph
+import com.akfaiz.cabpilot.ui.components.CheckGlyph
+import com.akfaiz.cabpilot.ui.components.CoachGlyph
 import com.akfaiz.cabpilot.ui.components.LampGlyph
+import com.akfaiz.cabpilot.ui.components.PlaceGlyph
 import com.akfaiz.cabpilot.ui.components.RepairGlyph
 import com.akfaiz.cabpilot.ui.components.Text
 import com.akfaiz.cabpilot.ui.components.WarningGlyph
@@ -69,15 +73,23 @@ fun DamageDetail(damage: DamageFigures, fresh: Boolean, onFindRepair: (() -> Uni
     }
 }
 
-/** What is carried, from where to where, by when and for how much. A figure the PC does not send is left out. */
+/** What is carried, from where to where, by when and for how much; for a coach, its stops and passengers. A figure the PC does not send is left out. */
 @Composable
 fun JobDetail(job: JobFigures, game: GameKind, fresh: Boolean, onDismiss: () -> Unit, right: () -> Int, bottom: () -> Int, modifier: Modifier = Modifier) {
-    DetailCard(stringResource(R.string.job_title), { color, size -> CargoGlyph(color, size) }, onDismiss, right, bottom, modifier) {
+    DetailCard(stringResource(R.string.job_title), { color, size -> if (job.coach != null) CoachGlyph(color, size) else CargoGlyph(color, size) }, onDismiss, right, bottom, modifier) {
         Column(Modifier.dimmedWhenOld(fresh), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (job.toPickUp) Text(stringResource(R.string.job_to_pick_up), style = CabType.note, color = Cab.colors.inkQuiet)
+            val coach = job.coach
+            if (job.toPickUp) Text(stringResource(if (coach != null) R.string.coach_to_pick_up else R.string.job_to_pick_up), style = CabType.note, color = Cab.colors.inkQuiet)
             job.cargo?.let { Words(stringResource(R.string.job_cargo), it) }
-            job.from?.let { Words(stringResource(R.string.job_from), it) }
-            job.to?.let { Words(stringResource(R.string.job_to), it) }
+            if (coach != null) {
+                for (stop in coach.stops) CoachStopLine(stop)
+                coach.onBoard?.let { Figure(stringResource(R.string.coach_on_board), "%,d".format(it)) }
+                coach.satisfactionPercent?.let { Figure(stringResource(R.string.coach_satisfaction), stringResource(R.string.fuel_percent, it)) }
+                coach.departsInMinutes?.let { Figure(stringResource(R.string.coach_departs), restWordsOf(it), alert = it <= 0) }
+            } else {
+                job.from?.let { Words(stringResource(R.string.job_from), it) }
+                job.to?.let { Words(stringResource(R.string.job_to), it) }
+            }
             job.massKg?.let { Figure(stringResource(R.string.job_mass), stringResource(R.string.job_tonnes, "%.1f".format(it / 1000f))) }
             job.dueInMinutes?.let {
                 val left = if (job.late) stringResource(R.string.job_late) else restWordsOf(it)
@@ -85,6 +97,27 @@ fun JobDetail(job: JobFigures, game: GameKind, fresh: Boolean, onDismiss: () -> 
             }
             job.distanceKm?.let { Figure(stringResource(R.string.job_distance), stringResource(R.string.nav_distance_km, "%,d".format(it))) }
             job.income?.let { Figure(stringResource(R.string.job_income), money(it, game)) }
+        }
+    }
+}
+
+/** A stop of a coach job: ticked once it is made, in the accent while it is the next, and who gets on and off there. */
+@Composable
+private fun CoachStopLine(stop: CoachFigures.Stop) {
+    val passengers = listOfNotNull(
+        stop.leaving?.let { stringResource(R.string.coach_leaving, it) },
+        stop.boarding?.let { stringResource(R.string.coach_boarding, it) },
+    ).joinToString()
+    Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        when (stop.place) {
+            CoachFigures.Place.MADE -> CheckGlyph(Cab.colors.inkQuiet, 20.dp)
+            CoachFigures.Place.NEXT -> PlaceGlyph(Cab.colors.accent, 20.dp)
+            CoachFigures.Place.LATER -> PlaceGlyph(Cab.colors.inkQuiet, 20.dp)
+        }
+        Column(Modifier.weight(1f)) {
+            val name = stop.name ?: stringResource(R.string.coach_stop)
+            Text(name, style = CabType.label, color = if (stop.place == CoachFigures.Place.MADE) Cab.colors.inkQuiet else Cab.colors.ink)
+            if (passengers.isNotEmpty()) Text(passengers, style = CabType.note, color = Cab.colors.inkQuiet)
         }
     }
 }

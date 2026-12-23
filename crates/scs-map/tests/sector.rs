@@ -566,6 +566,25 @@ fn a_company_item_gives_its_city_and_company_tokens() {
 /// A service item gives its type (the first byte) and the node it hangs on
 /// (5 bytes in); the node list follows at 0x15.
 #[test]
+fn a_bus_stop_gives_its_city_prefab_and_node() {
+    let mut body = vec![0_u8; 0x1D];
+    body[0] = 1;
+    body[5..13].copy_from_slice(&7_u64.to_le_bytes());
+    body[13..21].copy_from_slice(&8_u64.to_le_bytes());
+    body[21..29].copy_from_slice(&9_u64.to_le_bytes());
+    let parsed = Sector::parse(&sector(&[item(37, 99, &body)], &[], &[])).unwrap();
+    assert_eq!(
+        parsed.items[0].detail,
+        Detail::BusStop(scs_map::BusStopItem {
+            flags: 1,
+            city: 7,
+            prefab: 8,
+            node: 9,
+        })
+    );
+}
+
+#[test]
 fn a_service_item_gives_its_type_and_node() {
     let mut body = vec![4_u8, 0, 0, 0x80, 0x28];
     body.extend(0x1122_3344_5566_7788_u64.to_le_bytes());

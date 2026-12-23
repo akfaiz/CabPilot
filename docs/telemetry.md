@@ -24,7 +24,7 @@ The plugin publishes at the game's frame rate (about 60 per second, measured); t
 
 ## Normalized data model
 
-`TelemetrySnapshot` (`crates/cabpilot-protocol/src/messages.rs`, JSON camelCase): `schemaVersion`, `sessionId`, `sequence`, `timestampMs` (server wall clock, never for staleness), `gameStatus`, `game`, optional `sourceMapId` and `profile` (added by the identity stage), `vehicle`, `position`, `navigation`, optional `gameTimeMinutes` (the game's clock in game minutes), `job`, `route`, `damage` and `events`.
+`TelemetrySnapshot` (`crates/cabpilot-protocol/src/messages.rs`, JSON camelCase): `schemaVersion`, `sessionId`, `sequence`, `timestampMs` (server wall clock, never for staleness), `gameStatus`, `game`, optional `sourceMapId` and `profile` (added by the identity stage), `vehicle`, `position`, `navigation`, optional `gameTimeMinutes` (the game's clock in game minutes), `job`, `passengerSatisfaction`, `route`, `damage` and `events`.
 
 | Group | Fields | Notes |
 |---|---|---|
@@ -33,8 +33,21 @@ The plugin publishes at the game's frame rate (about 60 per second, measured); t
 | `navigation` | `remainingDistanceM`, `remainingTimeS`, `speedLimitMps` | The game's own figures; `null` without a route. The SDK does not expose the in-game route line. |
 | `damage` | `engine`, `transmission`, `cabin`, `chassis`, `wheels`, `trailer`, `cargo` | Shares from 0 (whole) to 1. `trailer` is the worst body, chassis or wheel wear of any coupled trailer. A part is `null` when the game does not tell of it, and `damage` is absent when it tells of none |
 | `events` | a list of `{sequence, kind, amount?, offence?, earnedXp?}` | The last of each kind since the game started, oldest first; absent when there is none. `kind` is `fined`, `tollgate_paid` or `job_delivered` (cargo, car and bus jobs); `amount` is in the game's currency (euros in ETS2, US dollars in ATS); `offence` is the game's id. A receiver tells a new one by a `sequence` greater than any it has seen in that `sessionId` |
-| `job` | `destinationCity`, `destinationCompany`, `sourceCity`, `sourceCompany`, `deliveryTimeMinutes`, `cargoLoaded`, `cargo`, `cargoMassKg`, `income`, `plannedDistanceKm`, `destinationCityName`, `destinationCompanyName`, `sourceCityName`, `sourceCompanyName` | `cargo` and the `...Name` fields are in the game's language; `income` is in the game's currency. The four places are the game's ids (for example `lyon`), decoded from tokens. Absent while the game has not sent its configuration; present and empty when there is no job. `deliveryTimeMinutes` is on the same clock as `gameTimeMinutes`; absent for a job with no deadline. |
+| `job` | `destinationCity`, `destinationCompany`, `sourceCity`, `sourceCompany`, `deliveryTimeMinutes`, `cargoLoaded`, `cargo`, `cargoMassKg`, `income`, `plannedDistanceKm`, `destinationCityName`, `destinationCompanyName`, `sourceCityName`, `sourceCompanyName`, `coach` | `cargo` and the `...Name` fields are in the game's language; `income` is in the game's currency. The four places are the game's ids (for example `lyon`), decoded from tokens. Absent while the game has not sent its configuration; present and empty when there is no job. `deliveryTimeMinutes` is on the same clock as `gameTimeMinutes`; absent for a job with no deadline. For a coach job see [below](#coach-jobs). |
+| `passengerSatisfaction` | | A share from 0 to 1; only during a coach job |
 | `route`, `sourceMapId`, `profile` | | Added downstream; see [navigation.md](navigation.md) |
+
+### Coach jobs
+
+The SDK describes a coach job by its stages, each from one stop to the next (`bus_job` configuration, at most 8 kept). The plugin publishes them as they are; `coach_job` in `companion-server` turns them into a `job` with a `coach` part:
+
+- `coach.stops`: every stop in order, one more than there are stages, each with `kind`, `id`, `name`, `arrivalPlannedMinutes`, `arrivedMinutes`, `departurePlannedMinutes`, `departedMinutes`, `boarding` and `leaving`, all optional. A figure the game sends as 0 is absent. `kind` is `city` for a city's coach station, whose `id` is the city's.
+- `coach.next`: the index of the stop being driven to. It is 0 until the coach has left the first stop, then the end of the current stage.
+- The other fields are about the current stage: `sourceCity`, `destinationCity` and their names, `deliveryTimeMinutes` (when the coach is due at its end), and `cargoLoaded` (false until the coach has left the first stop). `income` and `plannedDistanceKm` are the whole job's. A stop that is not a city's gives a name and no city id.
+
+ASSUMPTION: a stage begins at the stop the one before it ended at, and the game's stage index moves on when the coach is done at a stop. A coach job of one stage between two cities was seen in the running game; one of several stages, or with a tourist stop, was not.
+
+A cargo job wins when the game reports both. A car delivery job (`car_job`) is captured by the plugin and not sent on.
 
 Rules: SI units everywhere (the UI converts to km/h or mph); absent is `null`, never `0`; a stopped engine is not a disconnected game; clients ignore unknown fields. Pitch and roll are converted from turns to radians by multiplying by 2 pi, without wrapping.
 

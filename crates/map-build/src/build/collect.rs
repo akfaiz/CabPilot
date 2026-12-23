@@ -479,6 +479,7 @@ mod tests {
             buildings: Default::default(),
             l10n: Default::default(),
             album: Default::default(),
+            album_items: Default::default(),
             countries: Vec::new(),
             lane_classes: Default::default(),
             truck_limits: Default::default(),

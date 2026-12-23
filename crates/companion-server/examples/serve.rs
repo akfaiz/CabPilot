@@ -7,13 +7,14 @@
 //!                                                  [--synthetic-drive] [--synthetic-map]
 //!                                                  [--real-map DIR --drive-from X,Z --drive-to X,Z
 //!                                                   [--drive-kmh N] [--low-fuel] [--break-soon]
-//!                                                   [--job] [--faults] [--lights]]
+//!                                                   [--job | --coach] [--faults] [--lights]]
 //!
 //! `--real-map DIR` serves the package and route graph found in `DIR` (a map
 //! built by `map-build`, kept in an ignored folder such as `local/`: game data
 //! is never committed) and drives the truck along CabPilot's own route between
 //! two points of the map, in game meters, again and again. It needs `--loopback`.
 //! `--job` gives the truck a made-up cargo job and sets its cruise control.
+//! `--coach` gives it a made-up coach job of three stops instead, the last in Rotterdam.
 //! `--faults` lights warnings, wears parts and has something happen (a fine, a
 //! toll, a delivery) every few seconds. `--lights` works the blinkers, the high
 //! beam, the engine brake and the retarder in turn, and gives the coolant a temperature.
@@ -357,6 +358,55 @@ fn with_job(s: &mut cabpilot_protocol::messages::TelemetrySnapshot, kmh: f32) {
     });
 }
 
+/// A made-up coach job on its second stage, to Rotterdam.
+fn with_coach_job(s: &mut cabpilot_protocol::messages::TelemetrySnapshot) {
+    use cabpilot_protocol::messages::{CoachJob, CoachStop, JobPlaces};
+    let stop = |id: &str, name: &str| CoachStop {
+        kind: Some("city".into()),
+        id: Some(id.into()),
+        name: Some(name.into()),
+        ..CoachStop::default()
+    };
+    s.game_time_minutes = Some(4_000);
+    s.passenger_satisfaction = Some(0.85);
+    s.job = Some(JobPlaces {
+        source_city: Some("brussel".into()),
+        source_city_name: Some("Brussel".into()),
+        destination_city: Some("rotterdam".into()),
+        destination_city_name: Some("Rotterdam".into()),
+        delivery_time_minutes: Some(4_090),
+        cargo_loaded: Some(true),
+        income: Some(2_150),
+        planned_distance_km: Some(312),
+        coach: Some(CoachJob {
+            next: 2,
+            stops: vec![
+                CoachStop {
+                    departure_planned_minutes: Some(3_800),
+                    departed_minutes: Some(3_801),
+                    boarding: Some(31),
+                    ..stop("calais", "Calais")
+                },
+                CoachStop {
+                    arrival_planned_minutes: Some(3_920),
+                    arrived_minutes: Some(3_925),
+                    departure_planned_minutes: Some(3_940),
+                    departed_minutes: Some(3_945),
+                    leaving: Some(9),
+                    boarding: Some(14),
+                    ..stop("brussel", "Brussel")
+                },
+                CoachStop {
+                    arrival_planned_minutes: Some(4_090),
+                    leaving: Some(36),
+                    ..stop("rotterdam", "Rotterdam")
+                },
+            ],
+        }),
+        ..JobPlaces::default()
+    });
+}
+
 /// Warnings, wear and, every few seconds, something that happened.
 fn with_faults(s: &mut cabpilot_protocol::messages::TelemetrySnapshot, sequence: u64) {
     use cabpilot_protocol::messages::{Damage, GameEvent, GameEventKind};
@@ -418,6 +468,7 @@ struct Shown {
     low_fuel: bool,
     break_soon: bool,
     job: bool,
+    coach: bool,
     faults: bool,
     lights: bool,
 }
@@ -478,6 +529,9 @@ fn start_real_drive(drive: RealDrive, kmh: f32, shown: Shown, output: Arc<Teleme
                     });
                     if shown.job {
                         with_job(&mut s, kmh);
+                    }
+                    if shown.coach {
+                        with_coach_job(&mut s);
                     }
                     if shown.faults {
                         with_faults(&mut s, sequence);
@@ -605,6 +659,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             low_fuel: given("--low-fuel"),
             break_soon: given("--break-soon"),
             job: given("--job"),
+            coach: given("--coach"),
             faults: given("--faults"),
             lights: given("--lights"),
         };

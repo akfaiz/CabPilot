@@ -1,5 +1,6 @@
 package com.akfaiz.cabpilot.core.presentation
 
+import com.akfaiz.cabpilot.core.domain.CoachJob
 import com.akfaiz.cabpilot.core.domain.Damage
 import com.akfaiz.cabpilot.core.domain.GameEvent
 import com.akfaiz.cabpilot.core.domain.GameEventKind
@@ -121,15 +122,17 @@ data class JobFigures(
     val dueInMinutes: Long?,
     val income: Long?,
     val distanceKm: Int?,
-    /** The load is still to be picked up. */
+    /** The load, or the passengers of a coach's first stop, are still to be picked up. */
     val toPickUp: Boolean,
+    /** Null for any job but a coach's. */
+    val coach: CoachFigures? = null,
 ) {
     val late: Boolean get() = dueInMinutes != null && dueInMinutes <= 0
 
     companion object {
-        /** Null with no job: none that names a load or a destination. */
-        fun of(job: JobPlaces?, gameTimeMinutes: Long?): JobFigures? {
-            if (job == null || (job.cargo == null && !job.hasDestination)) return null
+        /** Null with no job: none that names a load, a destination or a coach's stops. */
+        fun of(job: JobPlaces?, gameTimeMinutes: Long?, passengerSatisfaction: Float? = null): JobFigures? {
+            if (job == null || (job.cargo == null && !job.hasDestination && job.coach == null)) return null
             // A PC that sends no names still sends the ids.
             fun place(company: String?, city: String?) = listOfNotNull(company, city).joinToString().ifEmpty { null }
             val due = job.deliveryTimeMinutes
@@ -142,6 +145,42 @@ data class JobFigures(
                 income = job.income,
                 distanceKm = job.plannedDistanceKm,
                 toPickUp = job.cargoLoaded == false,
+                coach = job.coach?.let { CoachFigures.of(it, gameTimeMinutes, passengerSatisfaction) },
+            )
+        }
+    }
+}
+
+/** What there is to say of a coach job beside what any job has. */
+data class CoachFigures(
+    val stops: List<Stop>,
+    /** Passengers on the coach, as planned; null when the PC tells of none. */
+    val onBoard: Int?,
+    /** Game minutes until the coach is to leave its first stop; null once it has. */
+    val departsInMinutes: Long?,
+    val satisfactionPercent: Int?,
+) {
+    data class Stop(val name: String?, val place: Place, val boarding: Int?, val leaving: Int?)
+
+    /** Where a stop is on the way: left behind, the one being driven to, or after that. */
+    enum class Place { MADE, NEXT, LATER }
+
+    companion object {
+        fun of(job: CoachJob, gameTimeMinutes: Long?, satisfaction: Float?): CoachFigures {
+            val stops = job.stops.mapIndexed { i, stop ->
+                val place = if (i < job.next) Place.MADE else if (i == job.next) Place.NEXT else Place.LATER
+                Stop(stop.name ?: stop.id, place, stop.boarding, stop.leaving)
+            }
+            // Those of the stop being driven to get off once the coach is there.
+            val made = job.stops.take(job.next.coerceAtLeast(0))
+            val left = made + listOfNotNull(job.stops.getOrNull(job.next)?.takeIf { it.arrivedMinutes != null })
+            val told = job.stops.any { it.boarding != null }
+            val departs = job.stops.firstOrNull()?.departurePlannedMinutes?.takeIf { job.next == 0 }
+            return CoachFigures(
+                stops = stops,
+                onBoard = if (told) (made.sumOf { it.boarding ?: 0 } - left.sumOf { it.leaving ?: 0 }).coerceAtLeast(0) else null,
+                departsInMinutes = if (departs != null && gameTimeMinutes != null) departs - gameTimeMinutes else null,
+                satisfactionPercent = satisfaction?.takeIf { it.isFinite() }?.let { (it.coerceIn(0f, 1f) * 100).roundToInt() },
             )
         }
     }

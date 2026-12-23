@@ -335,7 +335,7 @@ fn the_file_round_trips_and_damage_is_refused() {
         FormatError::NotAGraph
     );
     let mut other_version = bytes.clone();
-    for version in [9, 11] {
+    for version in [10, 12] {
         other_version[8] = version;
         assert_eq!(
             RouteGraph::from_bytes(&other_version),
@@ -469,15 +469,15 @@ fn stops_round_trip_and_an_unknown_kind_is_refused() {
     let bytes = graph.to_bytes();
     assert_eq!(RouteGraph::from_bytes(&bytes), Ok(graph.clone()));
 
-    // The counts of names, crossings, lights, yards and line kinds (none) come after the last stop.
+    // The counts of names, crossings, lights, yards, line kinds and coach stops (none) come after the last stop.
     let mut garage = bytes.clone();
-    garage[bytes.len() - 20 - 9] = 3;
+    garage[bytes.len() - 24 - 9] = 3;
     let read = RouteGraph::from_bytes(&garage).unwrap();
     assert_eq!(read.stops()[1].kind, StopKind::Garage);
     assert_eq!(read.to_bytes(), garage);
 
     let mut unknown = bytes.clone();
-    unknown[bytes.len() - 20 - 9] = 7;
+    unknown[bytes.len() - 24 - 9] = 7;
     assert_eq!(
         RouteGraph::from_bytes(&unknown),
         Err(FormatError::Corrupt("a stop has an unknown kind"))
@@ -486,6 +486,44 @@ fn stops_round_trip_and_an_unknown_kind_is_refused() {
         RouteGraph::from_bytes(&bytes[..bytes.len() - 1]),
         Err(FormatError::Truncated)
     );
+}
+
+#[test]
+fn a_coach_stop_is_found_by_its_city_or_viewpoint_and_survives_the_file() {
+    let mut b = GraphBuilder::new();
+    let (a, c) = (b.add_vertex([0.0, 0.0]), b.add_vertex([10.0, 0.0]));
+    assert!(b.add_edge(a, c, vec![[0.0, 0.0], [10.0, 0.0]], 10.0, 1.0));
+    b.add_place(1, 0, [100.0, 0.0]);
+    b.add_place(2, 0, [200.0, 0.0]);
+    b.add_coach_stop(true, 1, [30.0, 0.0]);
+    b.add_coach_stop(false, 1, [10.0, 0.0]);
+    b.add_coach_stop(false, 3, [f32::NAN, 0.0]);
+    let graph = b.finish("map");
+    assert_eq!(graph.find_coach_stop(false, 1), Some([10.0, 0.0]));
+    assert_eq!(graph.find_coach_stop(true, 1), Some([30.0, 0.0]));
+    let center = graph.find_coach_stop(false, 2);
+    assert_eq!(center, Some([200.0, 0.0]), "no station: the city itself");
+    assert_eq!(
+        graph.find_coach_stop(true, 2),
+        None,
+        "a viewpoint is no city"
+    );
+    assert_eq!(graph.find_coach_stop(false, 3), None);
+    assert_eq!(graph.find_coach_stop(false, 0), None);
+
+    let bytes = graph.to_bytes();
+    assert_eq!(RouteGraph::from_bytes(&bytes), Ok(graph));
+    let mut unknown = bytes.clone();
+    unknown[bytes.len() - 17] = 2;
+    let refused = FormatError::Corrupt("a coach stop is of an unknown thing");
+    assert_eq!(RouteGraph::from_bytes(&unknown), Err(refused));
+    let mut nowhere = bytes.clone();
+    nowhere[bytes.len() - 4..].copy_from_slice(&f32::NAN.to_le_bytes());
+    let refused = FormatError::Corrupt("a coach stop is not a position");
+    assert_eq!(RouteGraph::from_bytes(&nowhere), Err(refused));
+    let mut many = bytes.clone();
+    many[bytes.len() - 2 * 17 - 4..][..4].copy_from_slice(&u32::MAX.to_le_bytes());
+    assert_eq!(RouteGraph::from_bytes(&many), Err(FormatError::Truncated));
 }
 
 /// A long road, and beside it a yard whose gate is on the far side: a road leads from it back to the long one. Another
@@ -535,8 +573,8 @@ fn yards_round_trip_and_damage_to_them_is_refused() {
     let bytes = graph.to_bytes();
     assert_eq!(RouteGraph::from_bytes(&bytes), Ok(graph.clone()));
     // One yard: its count, the counts of its 4 corners and 2 gates, and those.
-    // The count of line kinds (none) comes after.
-    let end = bytes.len() - 4;
+    // The counts of line kinds and coach stops (none) come after.
+    let end = bytes.len() - 8;
     let yard = end - (4 * 8 + 2 * 4) - 2;
     for cut in yard - 4..bytes.len() {
         assert_eq!(
@@ -585,6 +623,8 @@ fn a_clipped_graph_keeps_what_is_inside_and_still_routes() {
     b.add_place(2, 0, [3900.0, 5.0]);
     b.add_stop(StopKind::Fuel, [1500.0, 5.0]);
     b.add_stop(StopKind::Fuel, [3800.0, 5.0]);
+    b.add_coach_stop(false, 1, [600.0, 5.0]);
+    b.add_coach_stop(false, 2, [3700.0, 5.0]);
     b.name_city(1, "Lyon");
     b.name_city(2, "Torino");
     b.name_country_of_city(1, "France");
@@ -597,6 +637,7 @@ fn a_clipped_graph_keeps_what_is_inside_and_still_routes() {
     assert_eq!(part.edge_count(), 4, "two pieces, both ways");
     assert_eq!(part.places().len(), 1);
     assert_eq!(part.stops().len(), 1);
+    assert_eq!(part.coach_stops().len(), 1);
     let near = part.locate([0.0, 0.0]).unwrap();
     assert_eq!((near.city, near.country), ("Lyon", Some("France")));
     assert!(
@@ -1176,10 +1217,11 @@ fn a_ferry_and_a_train_are_told_apart_and_a_line_of_no_known_kind_is_not_guessed
     assert_eq!(lines, [ferry, train]);
     assert_eq!(left, [Some(200.0), Some(150.0), Some(0.0)]);
 
-    // The table is the end of the file: a count and two kinds of 5 bytes. The same graph with none.
-    let table = bytes.len() - 4 - 2 * 5;
+    // The table is a count and two kinds of 5 bytes; the count of coach stops (none) comes after.
+    // The same graph with none.
+    let table = bytes.len() - 4 - 2 * 5 - 4;
     let mut unsaid = bytes[..table].to_vec();
-    unsaid.extend_from_slice(&0_u32.to_le_bytes());
+    unsaid.extend_from_slice(&[0; 8]);
     let (ways, lines, left) = told(RouteGraph::from_bytes(&unsaid).unwrap());
     assert_eq!(ways, [None, None, Some(0.0)], "no line, nothing to ask");
     assert_eq!(lines, [None, None]);
@@ -1300,8 +1342,8 @@ fn the_figures_of_a_line_survive_the_file_and_damaged_ones_are_refused() {
         .collect();
     assert_eq!(kept, [SHORT], "with the edge's new number");
 
-    // The table is a count, then 12 bytes each; the counts of lights, yards and line kinds (none) come after.
-    let table = bytes.len() - 4 - 2 * 12 - 12;
+    // The table is a count, then 12 bytes each; the counts of lights, yards, line kinds and coach stops (none) come after.
+    let table = bytes.len() - 4 - 2 * 12 - 16;
     let damaged = |at: usize, with: [u8; 4]| {
         let mut bytes = bytes.clone();
         bytes[at..at + 4].copy_from_slice(&with);
@@ -1367,8 +1409,8 @@ fn traffic_lights_survive_the_file_and_damaged_ones_are_refused() {
     let part = graph.clipped([1900.0, -10.0], [3100.0, 10.0]);
     assert_eq!(of(&part), [[1]], "with the edge's new number");
 
-    // The table is the end of the file: a count, then 8 bytes each.
-    let table = bytes.len() - 5 * 8 - 12;
+    // The table is a count, then 8 bytes each; the counts of yards, line kinds and coach stops (none) come after.
+    let table = bytes.len() - 5 * 8 - 16;
     let damaged = |at: usize, with: u32| {
         let mut bytes = bytes.clone();
         bytes[at..at + 4].copy_from_slice(&with.to_le_bytes());

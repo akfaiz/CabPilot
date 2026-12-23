@@ -13,6 +13,7 @@
 //! ```
 
 use crate::sii::{quoted, strip_comment};
+use crate::token::string_to_token;
 
 /// The `key[]` / `val[]` pairs of a localization file, in order. Keys and
 /// values are matched by position; a file whose counts differ gives only the
@@ -34,17 +35,31 @@ pub fn parse_localization(text: &str) -> Vec<(String, String)> {
     keys.into_iter().zip(values).collect()
 }
 
-/// The `photo_album_item` blocks of an album file: for each object uid, the
-/// localization key of the item's name.
-pub fn parse_photo_album(text: &str) -> Vec<(u64, String)> {
+/// An object of the map that is in the photo album.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AlbumObject {
+    pub uid: u64,
+    /// Token of the album item (`atgrossglock` for `album.viewpoints.atgrossglock`);
+    /// 0 when its name is not one.
+    pub item: u64,
+    /// The localization key of the item's name.
+    pub name: String,
+}
+
+/// The objects of the `photo_album_item` blocks of an album file.
+pub fn parse_photo_album(text: &str) -> Vec<AlbumObject> {
     let mut out = Vec::new();
     let mut open = false;
+    let mut item = 0;
     let mut key: Option<String> = None;
     let mut uids: Vec<u64> = Vec::new();
     for raw in text.lines() {
         let line = strip_comment(raw).trim();
         if line.starts_with("photo_album_item") {
             open = true;
+            item = (line.trim_end_matches('{').trim_end().rsplit('.').next())
+                .and_then(string_to_token)
+                .unwrap_or(0);
             key = None;
             uids.clear();
             continue;
@@ -65,7 +80,11 @@ pub fn parse_photo_album(text: &str) -> Vec<(u64, String)> {
             }
         } else if line.contains('}') {
             if let Some(key) = key.take() {
-                out.extend(uids.iter().map(|u| (*u, key.clone())));
+                out.extend(uids.iter().map(|&uid| AlbumObject {
+                    uid,
+                    item,
+                    name: key.clone(),
+                }));
             }
             uids.clear();
             open = false;
@@ -92,13 +111,14 @@ mod tests {
 
     #[test]
     fn an_album_item_gives_its_uids_and_name_key() {
-        let text = "photo_album_item : album.viewpoints.x\n{\n\tname: \"@@at_cut_brenner@@\"\n\tdlc_id: base\n\tobjects_uid[]: 0x43F0085871570000\n\tobjects_uid[]: 0x10\n}\n";
+        let text = "photo_album_item : album.viewpoints.atbrenner\n{\n\tname: \"@@at_cut_brenner@@\"\n\tdlc_id: base\n\tobjects_uid[]: 0x43F0085871570000\n\tobjects_uid[]: 0x10\n}\n";
         assert_eq!(
             parse_photo_album(text),
-            [
-                (0x43F0_0858_7157_0000, "at_cut_brenner".into()),
-                (0x10, "at_cut_brenner".into())
-            ]
+            [0x43F0_0858_7157_0000, 0x10].map(|uid| AlbumObject {
+                uid,
+                item: string_to_token("atbrenner").unwrap(),
+                name: "at_cut_brenner".into(),
+            })
         );
     }
 }

@@ -368,6 +368,13 @@
     <string name="job_distance">Planned distance</string>
     <string name="job_income">Pay</string>
     <string name="job_to_pick_up">The load is still to be picked up</string>
+    <string name="coach_to_pick_up">The passengers are still to be picked up</string>
+    <string name="coach_on_board">Passengers on board</string>
+    <string name="coach_satisfaction">Satisfaction</string>
+    <string name="coach_departs">Departs in</string>
+    <string name="coach_boarding">Getting on: %1$d</string>
+    <string name="coach_leaving">Getting off: %1$d</string>
+    <string name="coach_stop">Stop</string>
     <string name="event_fined">Fined %1$s: %2$s</string>
     <string name="event_toll">Toll paid: %1$s</string>
     <string name="event_delivered">Job delivered: %1$s</string>

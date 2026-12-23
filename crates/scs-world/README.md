@@ -68,7 +68,14 @@ Road shields and other road overlays are plain (non-distance-field) textures: `m
 
 Company logos: `material/ui/company/small/<company>.mat`, whose `source : "x.tobj"` names the picture; about 52 companies are variants of a group (for example `batisse_base`, `agrominta_a`) whose material points to the group's one picture, so the logo is found through the material, with `<company>.tobj` as the fallback. The source path must stay inside the logo folder. All 289 distinct companies of base + DLC resolve.
 
-Not read: bus stop item layout (322 items), truck stop and hotel spawn points (types 5 and 8; the game has no map icon for them).
+Not read: truck stop and hotel spawn points (types 5 and 8; the game has no map icon for them).
+
+## Coach stops
+
+`coach_stops` gives the places coach jobs call at, from the bus stop items (322 in base + DLC, each at the node it names). By flag bit 0 an item is one of:
+
+- **A city's coach station** (224): the item holds the city token, and no city has two.
+- **A tourist stop** (98): the item's city is not what tells it apart, so it takes the token of the nearest photo album viewpoint within 200 m. Each found its own, the farthest 112 m away.
 
 ## Agreement with recorded drives
 

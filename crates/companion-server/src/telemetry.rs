@@ -17,13 +17,13 @@ use std::time::{Duration, Instant};
 
 use cabpilot_protocol::SCHEMA_VERSION;
 use cabpilot_protocol::messages::{
-    Damage, GameEvent, GameEventKind, GameKind, GameStatus, GameStatusReport, JobPlaces,
-    Navigation, Position, TelemetrySnapshot, Vehicle,
+    CoachJob, CoachStop, Damage, GameEvent, GameEventKind, GameKind, GameStatus, GameStatusReport,
+    JobPlaces, Navigation, Position, TelemetrySnapshot, Vehicle,
 };
 use telemetry_ipc::channels::{Bool, Float, Int, trailer};
 use telemetry_ipc::details::{
-    EventKind, EventNumber, EventText, JobKind, JobNumber, JobText, TelemetryDetails, TruckNumber,
-    TruckText,
+    EventKind, EventNumber, EventText, JobKind, JobNumber, JobText, STAGES, StageNumber, StageText,
+    TelemetryDetails, TruckNumber, TruckText,
 };
 use telemetry_ipc::frame::{flag, game_kind, game_state, job, valid};
 use telemetry_ipc::region::RegionBacking;
@@ -192,6 +192,11 @@ pub fn snapshot_from_frame(
             // The rest is not in the frame: the source adds it from the job's configuration.
             ..JobPlaces::default()
         }),
+        passenger_satisfaction: frame
+            .channels
+            .float(Float::BusSatisfaction)
+            .and_then(finite)
+            .map(|share| share.clamp(0.0, 1.0)),
         route: None,
         damage: damage(frame),
         events: Vec::new(),
@@ -214,6 +219,7 @@ pub fn disconnected_snapshot(now_ms: u64) -> TelemetrySnapshot {
         navigation: Navigation::default(),
         game_time_minutes: None,
         job: None,
+        passenger_satisfaction: None,
         route: None,
         damage: None,
         events: Vec::new(),
@@ -334,6 +340,80 @@ impl JobTerms {
                 .clone_from(&self.source_company_name);
         }
     }
+}
+
+/// The game's word for a coach stop that is a city's.
+pub(crate) const CITY_STOP: &str = "city";
+
+/// The coach job as a snapshot carries it: its stops, and in the fields of any
+/// other job the stage being driven. `None` when there is none.
+///
+/// The game tells of a coach job by its stages, each from one stop to the next.
+fn coach_job(details: &TelemetryDetails) -> Option<JobPlaces> {
+    let job = &details.jobs[JobKind::Bus as usize];
+    // 0 is how a figure there is none of reads.
+    let whole = |value: Option<f64>| {
+        value
+            .filter(|value| (1.0..=f64::from(u32::MAX)).contains(value))
+            .map(|value| value.round() as u32)
+    };
+    let count = whole(job.number(JobNumber::BusStages as usize))? as usize;
+    // More than are kept is cut short.
+    let stages = &details.stages[..count.min(STAGES)];
+    let stage = job
+        .number(JobNumber::BusStage as usize)
+        .map_or(0, |stage| stage.max(0.0) as usize)
+        .min(stages.len() - 1);
+
+    let mut stops = vec![CoachStop::default(); stages.len() + 1];
+    for (i, record) in stages.iter().enumerate() {
+        let text = |slot: StageText| record.text(slot as usize).map(str::to_owned);
+        let number = |slot: StageNumber| whole(record.number(slot as usize));
+        if i == 0 {
+            stops[0].kind = text(StageText::SourceType);
+            stops[0].id = text(StageText::SourceId);
+            stops[0].name = text(StageText::SourceName);
+        }
+        stops[i].departure_planned_minutes = number(StageNumber::DeparturePlannedMinutes);
+        stops[i].departed_minutes = number(StageNumber::DepartureActualMinutes);
+        stops[i].boarding = number(StageNumber::EnteringPassengers);
+        stops[i + 1] = CoachStop {
+            kind: text(StageText::DestinationType),
+            id: text(StageText::DestinationId),
+            name: text(StageText::DestinationName),
+            arrival_planned_minutes: number(StageNumber::ArrivalPlannedMinutes),
+            arrived_minutes: number(StageNumber::ArrivalActualMinutes),
+            leaving: number(StageNumber::LeavingPassengers),
+            ..CoachStop::default()
+        };
+    }
+    // Only the first stop has to be driven to before a stage can begin: the coach
+    // is at every other one already.
+    let on_board = stage > 0 || stops[0].departed_minutes.is_some();
+    let city = |stop: &CoachStop| {
+        stop.id
+            .clone()
+            .filter(|_| stop.kind.as_deref() == Some(CITY_STOP))
+    };
+    let (from, to) = (&stops[stage], &stops[stage + 1]);
+    Some(JobPlaces {
+        source_city: city(from),
+        source_city_name: from.name.clone(),
+        destination_city: city(to),
+        destination_city_name: to.name.clone(),
+        delivery_time_minutes: to.arrival_planned_minutes,
+        cargo_loaded: Some(on_board),
+        income: job
+            .number(JobNumber::Income as usize)
+            .filter(|value| *value >= 1.0)
+            .map(|value| value as u64),
+        planned_distance_km: whole(job.number(JobNumber::PlannedDistanceKm as usize)),
+        coach: Some(CoachJob {
+            next: if on_board { stage as u32 + 1 } else { 0 },
+            stops,
+        }),
+        ..JobPlaces::default()
+    })
 }
 
 /// The game's trucks whose engine is electric (`type: electric` in its definition),
@@ -618,6 +698,7 @@ where
             // restarted game starts counting its revisions again.
             let mut details_seen: Option<(u64, u64)> = None;
             let mut terms: Option<JobTerms> = None;
+            let mut coach: Option<JobPlaces> = None;
             let mut tanks = TankTerms::default();
             let mut events = Vec::new();
             while !thread_stop.load(Ordering::Acquire) {
@@ -640,6 +721,7 @@ where
                             // Another game says nothing of this one's job.
                             if details_seen.is_some_and(|(seen, _)| seen != generation) {
                                 terms = None;
+                                coach = None;
                                 tanks = TankTerms::default();
                                 events = Vec::new();
                             }
@@ -650,6 +732,7 @@ where
                             {
                                 details_seen = Some((generation, revision));
                                 terms = JobTerms::from_details(&details);
+                                coach = coach_job(&details);
                                 tanks = TankTerms::from_details(&details);
                                 events = events_of(&details);
                                 on_details(&details);
@@ -662,6 +745,12 @@ where
                 if let Some(mut snapshot) = update {
                     if let Some(terms) = &terms {
                         terms.add_to(&mut snapshot);
+                    }
+                    if let Some(coach) = &coach
+                        && snapshot.game_status != GameStatus::Disconnected
+                        && !(snapshot.job.as_ref()).is_some_and(JobPlaces::has_destination)
+                    {
+                        snapshot.job = Some(coach.clone());
                     }
                     tanks.add_to(&mut snapshot);
                     if snapshot.game_status != GameStatus::Disconnected {
@@ -1009,6 +1098,93 @@ mod tests {
         assert_eq!(job.cargo_mass_kg, Some(18_000));
         assert_eq!(job.income, Some(24_500));
         assert_eq!(job.planned_distance_km, None, "none is not zero");
+    }
+
+    /// A line of three stops, `stage` of it being driven.
+    fn coach_line(stage: f64) -> TelemetryDetails {
+        let mut details = TelemetryDetails::default();
+        let job = &mut details.jobs[JobKind::Bus as usize];
+        job.set_number(JobNumber::BusStages as usize, 2.0);
+        job.set_number(JobNumber::BusStage as usize, stage);
+        job.set_number(JobNumber::Income as usize, 610.0);
+        job.set_number(JobNumber::PlannedDistanceKm as usize, 28.0);
+        let stops = [
+            ("city", "malmo", "Malmö"),
+            ("city", "trelleborg", "Trelleborg"),
+            ("tourist", "viewpoints.scmabodalen", "Måbødalen"),
+        ];
+        for (i, record) in details.stages.iter_mut().take(2).enumerate() {
+            let (from, to) = (stops[i], stops[i + 1]);
+            record.set_text(StageText::SourceType as usize, from.0);
+            record.set_text(StageText::SourceId as usize, from.1);
+            record.set_text(StageText::SourceName as usize, from.2);
+            record.set_text(StageText::DestinationType as usize, to.0);
+            record.set_text(StageText::DestinationId as usize, to.1);
+            record.set_text(StageText::DestinationName as usize, to.2);
+            let at = 330_555.0 + 100.0 * i as f64;
+            record.set_number(StageNumber::DeparturePlannedMinutes as usize, at);
+            record.set_number(StageNumber::ArrivalPlannedMinutes as usize, at + 45.0);
+            record.set_number(StageNumber::EnteringPassengers as usize, 23.0);
+            record.set_number(StageNumber::LeavingPassengers as usize, 4.0);
+        }
+        details
+    }
+
+    #[test]
+    fn a_coach_job_is_told_by_its_stops_and_the_stage_being_driven() {
+        let mut details = coach_line(0.0);
+        let waiting = coach_job(&details).unwrap();
+        assert_eq!(waiting.cargo_loaded, Some(false));
+        assert_eq!(waiting.coach.unwrap().next, 0, "first to where it begins");
+
+        details.stages[0].set_number(StageNumber::DepartureActualMinutes as usize, 330_556.0);
+        let job = coach_job(&details).unwrap();
+        assert_eq!(job.source_city.as_deref(), Some("malmo"));
+        assert_eq!(job.destination_city.as_deref(), Some("trelleborg"));
+        assert_eq!(job.destination_city_name.as_deref(), Some("Trelleborg"));
+        assert_eq!(job.delivery_time_minutes, Some(330_600));
+        assert_eq!((job.income, job.planned_distance_km), (Some(610), Some(28)));
+        assert_eq!(job.cargo_loaded, Some(true));
+        let coach = job.coach.unwrap();
+        assert_eq!((coach.stops.len(), coach.next), (3, 1));
+        assert_eq!(coach.stops[0].departed_minutes, Some(330_556));
+        assert_eq!(coach.stops[0].arrival_planned_minutes, None);
+        let middle = &coach.stops[1];
+        assert_eq!((middle.leaving, middle.boarding), (Some(4), Some(23)));
+        assert_eq!(middle.arrival_planned_minutes, Some(330_600));
+        assert_eq!(middle.departure_planned_minutes, Some(330_655));
+        assert_eq!(middle.arrived_minutes, None);
+
+        // A tourist stop is in no city; its name is still told.
+        let last = coach_job(&coach_line(1.0)).unwrap();
+        assert_eq!(last.destination_city, None);
+        assert_eq!(last.destination_city_name.as_deref(), Some("Måbødalen"));
+        assert_eq!(last.coach.unwrap().next, 2);
+    }
+
+    #[test]
+    fn a_coach_job_with_impossible_stages_is_cut_to_what_is_there() {
+        assert_eq!(coach_job(&TelemetryDetails::default()), None);
+        let mut details = coach_line(7.0);
+        assert_eq!(coach_job(&details).unwrap().coach.unwrap().next, 2);
+        let job = &mut details.jobs[JobKind::Bus as usize];
+        job.set_number(JobNumber::BusStages as usize, 1e9);
+        let coach = coach_job(&details).unwrap().coach.unwrap();
+        assert_eq!(coach.stops.len(), STAGES + 1);
+        assert_eq!(coach.next, 8);
+    }
+
+    #[test]
+    fn the_passengers_satisfaction_is_a_share_and_absent_without_them() {
+        let mut frame = driving_frame();
+        let told = |frame: &TelemetryFrame| {
+            snapshot_from_frame(frame, "s", 1, 0, Link::Fresh).passenger_satisfaction
+        };
+        assert_eq!(told(&frame), None);
+        frame.channels.set_float(Float::BusSatisfaction, Some(0.55));
+        assert_eq!(told(&frame), Some(0.55));
+        frame.channels.set_float(Float::BusSatisfaction, Some(1.5));
+        assert_eq!(told(&frame), Some(1.0));
     }
 
     #[test]

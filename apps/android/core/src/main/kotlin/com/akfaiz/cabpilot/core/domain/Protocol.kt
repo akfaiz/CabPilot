@@ -223,9 +223,43 @@ data class JobPlaces(
     val sourceCityName: String? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val sourceCompanyName: String? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    /** Only for a coach job; the fields above are then about the stage from one of its stops to the next. */
+    val coach: CoachJob? = null,
 ) {
     val hasDestination get() = destinationCity != null || destinationCompany != null
 }
+
+/** The line or tour of a coach job: all its [stops] in order, and the index of the one being driven to. */
+@Serializable
+data class CoachJob(val stops: List<CoachStop>, val next: Int)
+
+/** A stop of a coach job. Times are on the game's clock; what is not known, or has not happened yet, is absent. */
+@Serializable
+data class CoachStop(
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    /** What [id] names, in the game's word: `city`, or another for a tourist stop. */
+    val kind: String? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val id: String? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    /** In the game's language. */
+    val name: String? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val arrivalPlannedMinutes: Long? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val arrivedMinutes: Long? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val departurePlannedMinutes: Long? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val departedMinutes: Long? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    /** How many passengers plan to get on. */
+    val boarding: Int? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    /** How many plan to get off. */
+    val leaving: Int? = null,
+)
 
 /** How far the truck is along the CabPilot route (not the game's own GPS), measured on route [revision]. */
 @Serializable
@@ -585,6 +619,9 @@ data class TelemetrySnapshot(
     /** The places of the player's job, when the PC can read them. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val job: JobPlaces? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    /** How satisfied the passengers are, from 0 to 1. Only during a coach job. */
+    val passengerSatisfaction: Float? = null,
     /** Progress along the current route; see [RouteUpdate]. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val route: RouteProgress? = null,

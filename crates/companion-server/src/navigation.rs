@@ -5,7 +5,8 @@
 //! The game's SDK does not say where the in-game GPS leads or draw its line, so
 //! this is the app's own route: it follows the same roads and junction lanes
 //! but may differ from the game's. The job's destination is known by the
-//! names of its company and city, which the graph file can place.
+//! names of its company and city, which the graph file can place; that of a coach
+//! job is the stop being driven to, a city's coach station or a viewpoint.
 //!
 //! [`Navigator::observe`] is called for every snapshot. It is cheap: the one
 //! slow thing, finding a route, runs on its own thread and is picked up on a
@@ -22,9 +23,9 @@ use std::time::SystemTime;
 use std::time::{Duration, Instant};
 
 use cabpilot_protocol::messages::{
-    Destination, DestinationSource, ForkSide, FoundPlace, FoundStop, GameStatus, JobPlaces,
-    MAX_VIAS, RouteFork, RouteProgress, RouteStatus, RouteStretch, RouteUpdate, RouteVia, StopKind,
-    StretchKind, TelemetrySnapshot, Way, Whereabouts,
+    CoachStop, Destination, DestinationSource, ForkSide, FoundPlace, FoundStop, GameStatus,
+    JobPlaces, MAX_VIAS, RouteFork, RouteProgress, RouteStatus, RouteStretch, RouteUpdate,
+    RouteVia, StopKind, StretchKind, TelemetrySnapshot, Way, Whereabouts,
 };
 use map_route::{
     EdgeKind, Guide, LineKind, Reach, Route, RouteGraph, Router, Side, Snap, SnapOptions,
@@ -33,7 +34,7 @@ use map_route::{
 use telemetry_ipc::frame::job;
 use tokio::sync::watch;
 
-use crate::telemetry::JobNames;
+use crate::telemetry::{CITY_STOP, JobNames};
 
 /// Where the router for a map comes from.
 pub trait RouteSource: Send + Sync + fmt::Debug {
@@ -369,23 +370,24 @@ impl fmt::Debug for Navigator {
     }
 }
 
-fn label_of(names: &JobNames, city: Option<&str>, company: Option<&str>) -> Option<String> {
-    // Without a name from the game, the id made readable: `ger_cargo` is not a
-    // name, but it is better than nothing.
-    let pretty = |id: &str| {
-        let mut out = String::new();
-        for (i, word) in id.split('_').filter(|w| !w.is_empty()).enumerate() {
-            if i > 0 {
-                out.push(' ');
-            }
-            let mut chars = word.chars();
-            if let Some(first) = chars.next() {
-                out.extend(first.to_uppercase());
-                out.push_str(chars.as_str());
-            }
+/// Without a name from the game, the id made readable: `ger_cargo` is not a
+/// name, but it is better than nothing.
+fn pretty(id: &str) -> String {
+    let mut out = String::new();
+    for (i, word) in id.split('_').filter(|w| !w.is_empty()).enumerate() {
+        if i > 0 {
+            out.push(' ');
         }
-        out
-    };
+        let mut chars = word.chars();
+        if let Some(first) = chars.next() {
+            out.extend(first.to_uppercase());
+            out.push_str(chars.as_str());
+        }
+    }
+    out
+}
+
+fn label_of(names: &JobNames, city: Option<&str>, company: Option<&str>) -> Option<String> {
     let company = company.map(|id| names.company(id).map_or_else(|| pretty(id), str::to_owned));
     let city = city.map(|id| names.city(id).map_or_else(|| pretty(id), str::to_owned));
     match (company, city) {
@@ -862,6 +864,9 @@ impl Navigator {
         state: &State,
         job: Option<&JobPlaces>,
     ) -> Option<([f32; 2], Option<String>)> {
+        if let Some(coach) = job.and_then(|j| j.coach.as_ref()) {
+            return Self::coach_destination(state, coach.stops.get(coach.next as usize)?);
+        }
         let places = job.filter(|j| j.has_destination())?;
         let token = |name: &Option<String>| name.as_deref().map_or(0, job::token);
         let (city, company) = (
@@ -875,6 +880,17 @@ impl Navigator {
             places.destination_company.as_deref(),
         );
         Some((point, label))
+    }
+
+    /// Where a coach stops. The game names a stop by its city, or a tourist stop
+    /// by its viewpoint.
+    fn coach_destination(state: &State, stop: &CoachStop) -> Option<([f32; 2], Option<String>)> {
+        let id = stop.id.as_deref()?.rsplit('.').next()?;
+        let viewpoint = stop.kind.as_deref() != Some(CITY_STOP);
+        let graph = state.router.as_ref()?.graph();
+        let point = graph.find_coach_stop(viewpoint, job::token(id))?;
+        let label = clean_label(stop.name.as_deref()).unwrap_or_else(|| pretty(id));
+        Some((point, Some(label)))
     }
 
     /// What to tell of `want` before anything is known of the way there.

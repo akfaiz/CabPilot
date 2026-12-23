@@ -238,6 +238,7 @@ fn write_route_graph(
         "  yards without lanes: {} with a way out by a gate",
         stats.yards
     );
+    println!("  coach stops: {}", stats.coach_stops);
     println!(
         "  one-way roads checked against the prefab lanes at their ends: {} of {} agree",
         stats.direction_agreed, stats.direction_checked

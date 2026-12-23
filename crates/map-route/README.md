@@ -20,7 +20,7 @@ cargo test -p map-route
 
 ## File format
 
-Version 10, all little-endian, defined in `crates/map-route/src/format.rs`, in the order of the file. Coordinates are game meters, x east and z south.
+Version 11, all little-endian, defined in `crates/map-route/src/format.rs`, in the order of the file. Coordinates are game meters, x east and z south.
 
 | Part | Content |
 |---|---|
@@ -35,6 +35,7 @@ Version 10, all little-endian, defined in `crates/map-route/src/format.rs`, in t
 | Traffic lights | an edge and the point of its shape where traffic waits |
 | Yards | the corners of the ground, at most 255, and the vertices its gates lead to |
 | Line kinds | the edge of a line, 0 ferry or 1 train, by the `train` flag of the game's terminal |
+| Coach stops | 0 the coach station of a city or 1 a tourist stop; the token of the city or viewpoint; x, z |
 
 The reader checks every count against the bytes left and every index against its table. Any other version is refused: the server answers `no_route_data`, as for a map with no graph, and the desktop asks for the map to be built again.
 

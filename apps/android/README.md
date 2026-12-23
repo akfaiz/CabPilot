@@ -133,7 +133,7 @@ The two gauges are always as large as each other: the side with more over or und
 - low fuel, with the range;
 - the warning lamps that are lit;
 - the worst damage, once a part is damaged by a whole percent (red from 20 %);
-- the job;
+- the job; for a coach job its details list the stops, the passengers on board and how satisfied they are;
 - on a route, the arrival: the time on the tablet's clock, the distance and time left, and the destination, with a button to clear a chosen point;
 - for eight seconds, a fine, a toll or a delivery that happens while the app is connected.
 

@@ -264,7 +264,7 @@ fun MapScreen(
         odometerKm = vehicle?.odometerKm?.takeIf { it.isFinite() && it >= 0f }?.toInt(),
         lamps = Lamp.lit(vehicle),
         damage = DamageFigures.of(live.snapshot?.damage),
-        job = JobFigures.of(live.snapshot?.job, live.snapshot?.gameTimeMinutes),
+        job = JobFigures.of(live.snapshot?.job, live.snapshot?.gameTimeMinutes, live.snapshot?.passengerSatisfaction),
         signals = Signals.of(vehicle),
         coolantC = vehicle?.waterTemperatureC?.takeIf { it.isFinite() }?.roundToInt(),
         hidden = hiddenWidgets,

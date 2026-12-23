@@ -345,6 +345,13 @@
     <string name="job_distance">Jarak rencana</string>
     <string name="job_income">Bayaran</string>
     <string name="job_to_pick_up">Muatan belum diambil</string>
+    <string name="coach_to_pick_up">Penumpang belum dijemput</string>
+    <string name="coach_on_board">Penumpang di dalam</string>
+    <string name="coach_satisfaction">Kepuasan</string>
+    <string name="coach_departs">Berangkat dalam</string>
+    <string name="coach_boarding">Naik: %1$d</string>
+    <string name="coach_leaving">Turun: %1$d</string>
+    <string name="coach_stop">Halte</string>
     <string name="event_fined">Denda %1$s: %2$s</string>
     <string name="event_toll">Bayar tol: %1$s</string>
     <string name="event_delivered">Job selesai: %1$s</string>

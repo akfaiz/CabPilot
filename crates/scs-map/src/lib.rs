@@ -31,7 +31,7 @@ pub use country_def::{CountryDef, parse_country_defs};
 pub use error::MapError;
 pub use ferry_def::{FerryConnection, FerryName, parse_ferry_connection, parse_ferry_name};
 pub use geometry::{SECTOR_SIZE, road_curve, sector_name, sector_of};
-pub use l10n::{parse_localization, parse_photo_album};
+pub use l10n::{AlbumObject, parse_localization, parse_photo_album};
 pub use model_def::{ModelBounds, ModelDef, parse_model_defs};
 pub use prefab::{
     LANE_TYPE_AREA, MapPoint, NavCurve, NodeLanes, Placement, PrefabDescriptor, PrefabNode,
@@ -41,9 +41,10 @@ pub use prefab::{
 pub use prefab_def::{PrefabDef, descriptor_is_roundabout, parse_prefab_defs};
 pub use road_look::{RoadLook, parse_road_looks};
 pub use sector::{
-    CityItem, CompanyItem, CutsceneItem, Detail, FerryItem, Item, ItemKind, MapAreaItem, ModelItem,
-    Node, OLDEST_SUPPORTED_VERSION, OVERLAY_LANDMARK, OVERLAY_PARKING, OVERLAY_ROAD, OverlayItem,
-    PrefabItem, RoadItem, SUPPORTED_VERSION, Sector, ServiceItem, TriggerItem,
+    BusStopItem, CityItem, CompanyItem, CutsceneItem, Detail, FerryItem, Item, ItemKind,
+    MapAreaItem, ModelItem, Node, OLDEST_SUPPORTED_VERSION, OVERLAY_LANDMARK, OVERLAY_PARKING,
+    OVERLAY_ROAD, OverlayItem, PrefabItem, RoadItem, SUPPORTED_VERSION, Sector, ServiceItem,
+    TriggerItem,
 };
 pub use semaphore_def::{SemaphoreProfile, parse_semaphore_profiles};
 pub use speed_limits::{ClassLimit, parse_speed_limits, parse_traffic_lane_classes};

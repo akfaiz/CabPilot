@@ -36,6 +36,9 @@
 //! map-check companies <game folder> [--mod <archive>]... [--dir map/europe]
 //!     what the nodes a company item lists are
 //!
+//! map-check bus-stops <game folder> [<x> <z>] [--mod <archive>]... [--dir map/europe]
+//!     the coach stops of the map, by city; with a point, those around it
+//!
 //! map-check countries <game folder> [--mod <archive>]... [--dir map/europe]
 //!     group the nodes of the map by the country id in their flags, against the country labels
 //!
@@ -46,6 +49,7 @@
 //! A mount here is every archive of the game folder, then the `--mod` files in
 //! order. It proves no map identity; `map-build` mounts a profile's own mods.
 
+mod bus_stops;
 mod cities;
 mod companies;
 mod countries;
@@ -147,6 +151,12 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         ("curves", [game]) => curves::run(game, &options.sources, &options.dir),
         ("spawns", [game]) => spawns::run(game, &options.sources, &options.dir),
         ("cities", [game]) => cities::run(game, &options.sources, &options.dir),
+        ("bus-stops", [game]) => bus_stops::run(game, &options.sources, &options.dir, None),
+        ("bus-stops", [game, x, z]) => {
+            let number = |text: &str| text.parse().map_err(|_| "x and z must be numbers");
+            let around = [number(x)?, number(z)?];
+            bus_stops::run(game, &options.sources, &options.dir, Some(around))
+        }
         ("companies", [game]) => companies::run(game, &options.sources, &options.dir),
         ("countries", [game]) => countries::run(game, &options.sources, &options.dir),
         ("near", [game, x, z]) => near_args(game, &options, x, z, "50"),

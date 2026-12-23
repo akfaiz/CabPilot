@@ -122,7 +122,7 @@ The client may send pings. The server pings every 10 seconds and drops a connect
 
 ### 5.1 The CabPilot route
 
-The game's own GPS route and the waypoint a player puts on the in-game map are **not** readable (the telemetry SDK exposes only the distance, time and speed limit of it). CabPilot therefore works out its own route, which can differ from the game's, on the PC from a route graph built beside the map package (`<package>.cabroute`, never listed as a map). It leads to the destination of the player's job (the plugin reads the job's destination city and company ids) or to a point chosen on a device; **a chosen point wins over the job**.
+The game's own GPS route and the waypoint a player puts on the in-game map are **not** readable (the telemetry SDK exposes only the distance, time and speed limit of it). CabPilot therefore works out its own route, which can differ from the game's, on the PC from a route graph built beside the map package (`<package>.cabroute`, never listed as a map). It leads to the destination of the player's job (the plugin reads the job's destination city and company ids, and the stops of a coach job) or to a point chosen on a device; **a chosen point wins over the job**.
 
 `navigation.route` (and `GET /api/v1/navigation/route`) carries a `RouteUpdate`:
 
@@ -160,7 +160,10 @@ The snapshot also carries `job`, absent when the PC cannot read one:
 
 - `destinationCity?`, `destinationCompany?`, `sourceCity?`, `sourceCompany?`: the game's own ids, such as `lyon`;
 - `destinationCityName?`, `destinationCompanyName?`, `sourceCityName?`, `sourceCompanyName?`: their names in the game's language;
-- `deliveryTimeMinutes?` (read against the snapshot's `gameTimeMinutes`, the game's clock), `cargoLoaded?`, `cargo?`, `cargoMassKg?`, `income?`, `plannedDistanceKm?`.
+- `deliveryTimeMinutes?` (read against the snapshot's `gameTimeMinutes`, the game's clock), `cargoLoaded?`, `cargo?`, `cargoMassKg?`, `income?`, `plannedDistanceKm?`;
+- `coach?`, only for a coach job: `{stops: [...], next}`, its stops in order and the index of the one being driven to. The fields above are then about the current stage. The fields of a stop are in [Coach jobs](../telemetry.md#coach-jobs).
+
+`passengerSatisfaction?`, beside `job`, is a share from 0 to 1.
 
 The other fields of a snapshot, among them `damage` and `events`, are in [the data model](../telemetry.md#normalized-data-model).
 

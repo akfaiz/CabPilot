@@ -1,7 +1,7 @@
 //! The route graph file (`<package>.cabroute`), all numbers little-endian:
 //!
 //! ```text
-//! "CABROUTE"  u32 version (10)  u32 id length, id (UTF-8)
+//! "CABROUTE"  u32 version (11)  u32 id length, id (UTF-8)
 //! u32 vertices  u32 edges  u32 shape points
 //! vertices:      f32 x, f32 z                        each
 //! edges:         u32 from, u32 to, f32 cost, f32 length, u8 kind, u8 exit   each, sorted by from
@@ -20,6 +20,8 @@
 //!                       u32 vertex
 //! u32 line kinds, then each: u32 edge (a ferry or train line, ascending),
 //!                       u8 kind (0 ferry, 1 train)
+//! u32 coach stops, then each: u8 of (0 city, 1 viewpoint), u64 token,
+//!                       f32 x, f32 z
 //! ```
 //!
 //! A file of any other version is refused: the map is built again.
@@ -32,13 +34,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use crate::graph::{
-    Crossing, Edge, EdgeKind, LineKind, MAX_NAME_BYTES, Place, RouteGraph, Stop, StopKind, Yard,
+    CoachStop, Crossing, Edge, EdgeKind, LineKind, MAX_NAME_BYTES, Place, RouteGraph, Stop,
+    StopKind, Yard,
 };
 
 /// The first eight bytes of a graph file.
 pub const MAGIC: &[u8; 8] = b"CABROUTE";
 /// The one version written and read.
-const VERSION: u32 = 10;
+const VERSION: u32 = 11;
 const MAX_ID_BYTES: usize = 512;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -198,6 +201,13 @@ impl RouteGraph {
         for (edge, kind) in &self.line_kinds {
             out.extend_from_slice(&edge.to_le_bytes());
             out.push(kind.to_byte());
+        }
+        out.extend_from_slice(&(self.coach_stops.len() as u32).to_le_bytes());
+        for stop in &self.coach_stops {
+            out.push(u8::from(stop.viewpoint));
+            out.extend_from_slice(&stop.id.to_le_bytes());
+            out.extend_from_slice(&stop.position[0].to_le_bytes());
+            out.extend_from_slice(&stop.position[1].to_le_bytes());
         }
         out
     }
@@ -374,6 +384,31 @@ impl RouteGraph {
                 .ok_or(FormatError::Corrupt("a line has an unknown kind"))?;
             line_kinds.insert(edge, kind);
         }
+        let coach_stop_count = c.u32()? as usize;
+        if coach_stop_count
+            .checked_mul(17)
+            .is_none_or(|n| n > c.left())
+        {
+            return Err(FormatError::Truncated);
+        }
+        let mut coach_stops = Vec::with_capacity(coach_stop_count);
+        for _ in 0..coach_stop_count {
+            let viewpoint = match c.take(1)?[0] {
+                0 => false,
+                1 => true,
+                _ => return Err(FormatError::Corrupt("a coach stop is of an unknown thing")),
+            };
+            let id = u64::from_le_bytes(c.take(8)?.try_into().expect("8 bytes"));
+            let position = [c.f32()?, c.f32()?];
+            if !position.iter().all(|v| v.is_finite()) {
+                return Err(FormatError::Corrupt("a coach stop is not a position"));
+            }
+            coach_stops.push(CoachStop {
+                viewpoint,
+                id,
+                position,
+            });
+        }
         Ok(RouteGraph::from_parts(
             source_map_id,
             vertices,
@@ -389,6 +424,7 @@ impl RouteGraph {
             line_kinds,
             lights,
             yards,
+            coach_stops,
         ))
     }
 }

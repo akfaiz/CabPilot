@@ -1,5 +1,7 @@
 package com.akfaiz.cabpilot.core
 
+import com.akfaiz.cabpilot.core.domain.CoachJob
+import com.akfaiz.cabpilot.core.domain.CoachStop
 import com.akfaiz.cabpilot.core.domain.Damage
 import com.akfaiz.cabpilot.core.domain.GameEvent
 import com.akfaiz.cabpilot.core.domain.GameEventKind
@@ -7,6 +9,7 @@ import com.akfaiz.cabpilot.core.domain.GameKind
 import com.akfaiz.cabpilot.core.domain.JobPlaces
 import com.akfaiz.cabpilot.core.domain.Vehicle
 import com.akfaiz.cabpilot.core.presentation.Blinker
+import com.akfaiz.cabpilot.core.presentation.CoachFigures
 import com.akfaiz.cabpilot.core.presentation.DamageFigures
 import com.akfaiz.cabpilot.core.presentation.DamagePart
 import com.akfaiz.cabpilot.core.presentation.EventNotices
@@ -82,6 +85,35 @@ class TruckStateTest {
         // The game sends an empty job when there is none.
         assertEquals(null, JobFigures.of(JobPlaces(), 0))
         assertEquals(null, JobFigures.of(null, 0))
+    }
+
+    @Test
+    fun a_coach_job_tells_its_stops_and_who_is_on_board() {
+        fun job(next: Int, arrived: Long? = null) = JobPlaces(
+            destinationCityName = "Kalmar", cargoLoaded = next > 0,
+            coach = CoachJob(
+                next = next,
+                stops = listOf(
+                    CoachStop(kind = "city", id = "malmo", name = "Malmö", departurePlannedMinutes = 100, boarding = 23),
+                    CoachStop(kind = "city", id = "trelleborg", arrivedMinutes = arrived, boarding = 6, leaving = 9),
+                    CoachStop(name = "Kalmar", leaving = 20),
+                ),
+            ),
+        )
+        val waiting = JobFigures.of(job(next = 0), gameTimeMinutes = 70, passengerSatisfaction = 0.555f)!!
+        assertTrue(waiting.toPickUp)
+        assertEquals("Kalmar", waiting.to, "a tourist stop has no city id, and is a job all the same")
+        assertEquals(CoachFigures.Place.entries.drop(1) + CoachFigures.Place.LATER, waiting.coach!!.stops.map { it.place })
+        assertEquals(listOf(0, 56), listOf(waiting.coach.onBoard, waiting.coach.satisfactionPercent))
+        assertEquals(30L, waiting.coach.departsInMinutes)
+
+        val driving = JobFigures.of(job(next = 1), 110)!!.coach!!
+        assertEquals("trelleborg", driving.stops[1].name, "an id where there is no name")
+        assertEquals(listOf(23, null), listOf(driving.onBoard, driving.satisfactionPercent))
+        assertEquals(null, driving.departsInMinutes)
+        assertEquals(14, JobFigures.of(job(next = 1, arrived = 150), 151)!!.coach!!.onBoard)
+        assertEquals(20, JobFigures.of(job(next = 2), 170)!!.coach!!.onBoard)
+        assertEquals(null, JobFigures.of(JobPlaces(coach = CoachJob(emptyList(), 5)), 0)!!.coach!!.onBoard)
     }
 
     @Test

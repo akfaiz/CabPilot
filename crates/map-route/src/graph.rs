@@ -171,6 +171,16 @@ pub struct Stop {
     pub position: [f32; 2],
 }
 
+/// Where a coach job can lead to.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CoachStop {
+    /// Whether `id` is a viewpoint's (a tourist job), not a city's.
+    pub viewpoint: bool,
+    /// The game's token of the city or of the viewpoint.
+    pub id: u64,
+    pub position: [f32; 2],
+}
+
 /// A yard without lanes of its own (a depot, garage, dealer or repair shop): the only way out is by a gate.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Yard {
@@ -235,6 +245,7 @@ pub struct RouteGraph {
     pub(crate) lights: BTreeSet<(u32, u32)>,
     /// None for a graph written before they were kept.
     pub(crate) yards: Vec<Yard>,
+    pub(crate) coach_stops: Vec<CoachStop>,
 }
 
 impl RouteGraph {
@@ -260,6 +271,19 @@ impl RouteGraph {
             .iter()
             .find(|p| p.company == 0 && p.city == city)
             .map(|p| p.position)
+    }
+
+    /// Where a coach stops in a city, or at a viewpoint. A city without a coach
+    /// station is led to by its center.
+    pub fn find_coach_stop(&self, viewpoint: bool, id: u64) -> Option<[f32; 2]> {
+        (self.coach_stops.iter())
+            .find(|stop| id != 0 && stop.viewpoint == viewpoint && stop.id == id)
+            .map(|stop| stop.position)
+            .or_else(|| self.find_place(id, 0).filter(|_| !viewpoint))
+    }
+
+    pub fn coach_stops(&self) -> &[CoachStop] {
+        &self.coach_stops
     }
 
     pub fn places(&self) -> &[Place] {
@@ -352,6 +376,9 @@ impl RouteGraph {
             })
             .filter(|yard| !yard.gates.is_empty())
             .collect();
+        let coach_stops = (self.coach_stops.iter().copied())
+            .filter(|stop| inside(stop.position))
+            .collect();
         RouteGraph::from_parts(
             self.source_map_id.clone(),
             vertices,
@@ -367,6 +394,7 @@ impl RouteGraph {
             line_kinds,
             lights,
             yards,
+            coach_stops,
         )
     }
 
@@ -443,6 +471,7 @@ impl RouteGraph {
         line_kinds: BTreeMap<u32, LineKind>,
         lights: BTreeSet<(u32, u32)>,
         yards: Vec<Yard>,
+        coach_stops: Vec<CoachStop>,
     ) -> Self {
         let mut first_edge = vec![0_u32; vertices.len() + 1];
         for edge in &edges {
@@ -467,6 +496,7 @@ impl RouteGraph {
             line_kinds,
             lights,
             yards,
+            coach_stops,
         }
     }
 }
@@ -495,6 +525,7 @@ pub struct GraphBuilder {
     /// By the vertices an edge joins, the points of its shape.
     lights: HashMap<(u32, u32), Vec<u32>>,
     yards: Vec<Yard>,
+    coach_stops: Vec<CoachStop>,
 }
 
 /// `name` trimmed and cut to what is kept; `None` when nothing is left.
@@ -567,6 +598,17 @@ impl GraphBuilder {
     pub fn add_stop(&mut self, kind: StopKind, position: [f32; 2]) {
         if position.iter().all(|v| v.is_finite()) {
             self.stops.push(Stop { kind, position });
+        }
+    }
+
+    /// Where coaches stop in the city `id`, or at the viewpoint `id`.
+    pub fn add_coach_stop(&mut self, viewpoint: bool, id: u64, position: [f32; 2]) {
+        if position.iter().all(|v| v.is_finite()) {
+            self.coach_stops.push(CoachStop {
+                viewpoint,
+                id,
+                position,
+            });
         }
     }
 
@@ -699,6 +741,7 @@ impl GraphBuilder {
             line_kinds,
             lights,
             self.yards,
+            self.coach_stops,
         )
     }
 }

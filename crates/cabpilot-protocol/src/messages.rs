@@ -254,6 +254,50 @@ pub struct JobPlaces {
     pub source_city_name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_company_name: Option<String>,
+    /// Only for a coach job. The fields above are then about the stage being
+    /// driven: from a stop to the next one, where it is due, and whether the
+    /// passengers of the first stop are on board.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coach: Option<CoachJob>,
+}
+
+/// The line or tour of a coach job.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CoachJob {
+    /// All of them in order, from where the job begins to where it ends.
+    pub stops: Vec<CoachStop>,
+    /// The index in `stops` of the one being driven to.
+    pub next: u32,
+}
+
+/// A stop of a coach job. Times are on the game's clock, as `deliveryTimeMinutes`;
+/// what is not known, or has not happened yet, is absent.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CoachStop {
+    /// What `id` names, in the game's word: `city`, or another for a tourist stop.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// In the game's language.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub arrival_planned_minutes: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub arrived_minutes: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub departure_planned_minutes: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub departed_minutes: Option<u32>,
+    /// How many passengers plan to get on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub boarding: Option<u32>,
+    /// How many plan to get off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leaving: Option<u32>,
 }
 
 impl JobPlaces {
@@ -702,6 +746,9 @@ pub struct TelemetrySnapshot {
     /// empty when there is no job.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub job: Option<JobPlaces>,
+    /// How satisfied the passengers are, from 0 to 1. Only during a coach job.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub passenger_satisfaction: Option<f32>,
     /// Progress along the CabPilot route, absent without one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub route: Option<RouteProgress>,
@@ -770,6 +817,7 @@ mod tests {
             navigation: Navigation::default(),
             game_time_minutes: None,
             job: None,
+            passenger_satisfaction: None,
             route: None,
             damage: None,
             events: Vec::new(),

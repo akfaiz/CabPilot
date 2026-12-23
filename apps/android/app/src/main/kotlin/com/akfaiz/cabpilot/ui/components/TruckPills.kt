@@ -46,7 +46,7 @@ fun TruckPills(
         val late = stringResource(R.string.job_late).takeIf { job.late }
         val due = if (jobDue) late ?: job.dueInMinutes?.let { restWords(it.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) } else null
         val description = listOfNotNull(stringResource(R.string.job_title), words, late ?: due?.let { "${stringResource(R.string.job_due)} $it" }).joinToString()
-        FigurePill(due, words.takeUnless { brief || tight }, description, alert = job.late, fresh = fresh, onClick = { onOpen(TruckCard.JOB) }, narrow = tight) { ink, size -> CargoGlyph(ink, size) }
+        FigurePill(due, words.takeUnless { brief || tight }, description, alert = job.late, fresh = fresh, onClick = { onOpen(TruckCard.JOB) }, narrow = tight) { ink, size -> if (job.coach != null) CoachGlyph(ink, size) else CargoGlyph(ink, size) }
     }
 }
 
