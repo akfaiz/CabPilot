@@ -31,8 +31,11 @@ pub enum PluginState {
     /// Not looked at yet.
     #[default]
     Unknown,
-    /// The installation could not be found in Steam or at the chosen path.
+    /// No folder was chosen, and the installation could not be found in Steam.
     GameNotFound,
+    /// The folder chosen in Settings does not hold the game (it may have moved).
+    /// Steam is not searched instead.
+    ChosenFolderInvalid,
     /// The plugin file that ships beside the app is missing.
     BundleMissing,
     /// The game's `plugins` folder has no CabPilot plugin.
@@ -134,7 +137,11 @@ impl PluginInstaller {
             return PluginState::BundleMissing;
         };
         let Some(game) = self.game_dir() else {
-            return PluginState::GameNotFound;
+            return if self.game_dir.is_some() {
+                PluginState::ChosenFolderInvalid
+            } else {
+                PluginState::GameNotFound
+            };
         };
         let installed = plugins_dir(&game).join(PLUGIN_FILE);
         if !installed.exists() {
@@ -397,7 +404,7 @@ mod tests {
                 .with_steam_roots(vec![steam.clone()]);
         assert_eq!(
             invalid.look(),
-            PluginState::GameNotFound,
+            PluginState::ChosenFolderInvalid,
             "an invalid override must not install into a different copy"
         );
 

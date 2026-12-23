@@ -34,7 +34,8 @@ The installer is per game (`PluginInstaller` for ETS2 and one for ATS), with the
 |---|---|
 | Unknown | Not looked at yet |
 | Bundle missing | The DLL beside the app is missing (reinstall CabPilot) |
-| Game not found | No folder of that game found |
+| Game not found | No folder of that game found, and none chosen in Settings |
+| Chosen folder invalid | The folder chosen in Settings does not hold the game; Steam is not searched instead |
 | Not installed | The game's `plugins` folder has no CabPilot plugin |
 | Outdated | A file with the plugin's name exists but its SHA-256 differs from the shipped one (an older build or a damaged file) |
 | Current | Same SHA-256 as the shipped plugin |

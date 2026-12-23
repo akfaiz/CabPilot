@@ -6,7 +6,8 @@ use gpui_kit::SharedString;
 
 use crate::i18n::{Language, tr};
 
-/// The games the Overview speaks of: those installed on this PC, or both when neither is known to be.
+/// The games the Overview speaks of: those installed on this PC or given a folder in Settings, or both when there
+/// is neither.
 pub fn shown_games(status: &AdminStatus) -> Vec<Game> {
     let installed: Vec<_> = Game::ALL
         .into_iter()
@@ -48,6 +49,11 @@ pub fn plugin_text(
         PluginState::GameNotFound => (
             tr!(t, "plugin_game_not_found"),
             tr!(t, "plugin_game_not_found_detail", game = game),
+            None,
+        ),
+        PluginState::ChosenFolderInvalid => (
+            tr!(t, "plugin_folder_invalid"),
+            tr!(t, "plugin_folder_invalid_detail", game = game),
             None,
         ),
         PluginState::BundleMissing => (
@@ -202,6 +208,7 @@ mod tests {
         let states = [
             PluginState::Unknown,
             PluginState::GameNotFound,
+            PluginState::ChosenFolderInvalid,
             PluginState::BundleMissing,
             PluginState::NotInstalled,
             PluginState::Outdated,
@@ -241,6 +248,9 @@ mod tests {
         );
         let both = status(PluginState::Current, PluginState::Outdated);
         assert_eq!(shown_games(&both), Game::ALL);
+        // A chosen folder that no longer holds the game is a thing to fix, whatever the other game's state.
+        let moved = status(PluginState::ChosenFolderInvalid, PluginState::Current);
+        assert_eq!(shown_games(&moved), Game::ALL);
     }
 
     #[test]

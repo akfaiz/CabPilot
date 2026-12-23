@@ -55,6 +55,8 @@
   "plugin_unknown_detail": "CabPilot belum memeriksa instalasi %{game}.",
   "plugin_game_not_found": "Folder gim tidak ditemukan",
   "plugin_game_not_found_detail": "Instal %{game} melalui Steam, atau pilih folder instalasinya di Pengaturan.",
+  "plugin_folder_invalid": "Folder yang dipilih tidak berisi gim",
+  "plugin_folder_invalid_detail": "Pilih lagi folder instalasi %{game} di Pengaturan, atau gunakan lokasi otomatis.",
   "plugin_bundle_missing": "File plugin tidak ditemukan",
   "plugin_bundle_missing_detail": "File cabpilot_telemetry.dll harus berada di folder yang sama dengan aplikasi ini. Instal ulang CabPilot.",
   "plugin_not_installed": "Plugin belum terpasang",

@@ -52,8 +52,8 @@ pub enum ProfileListing {
     Loading,
     #[default]
     Ready,
-    /// The last reading failed; the profiles shown are from an earlier one.
-    Failed(MapBuildProblem),
+    /// The last reading failed for these games; their profiles shown, if any, are from an earlier one.
+    Failed(Vec<(Game, MapBuildProblem)>),
 }
 
 /// Where one game's profiles are.

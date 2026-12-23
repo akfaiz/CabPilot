@@ -812,3 +812,24 @@ async fn with_both_games_installed_each_has_its_own_plugin_line(cx: &mut TestApp
     })
     .unwrap();
 }
+
+#[gpui_kit::test]
+async fn a_chosen_folder_without_the_game_is_told_beside_the_other_game(cx: &mut TestAppContext) {
+    let status = AdminStatus {
+        plugins: Plugins {
+            ets2: PluginState::ChosenFolderInvalid,
+            ats: PluginState::Current,
+        },
+        ..AdminStatus::default()
+    };
+    let (handle, _) = open_overview(cx, status).await;
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        assert_eq!(
+            window.find("plugin-status-ets2").label(),
+            Some("Euro Truck Simulator 2: The chosen folder doesn’t have the game")
+        );
+        assert_eq!(window.find("setup-progress").label(), Some("0 of 3 done"));
+    })
+    .unwrap();
+}

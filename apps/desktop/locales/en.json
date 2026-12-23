@@ -55,6 +55,8 @@
   "plugin_unknown_detail": "CabPilot hasn’t checked the %{game} installation yet.",
   "plugin_game_not_found": "Can’t find the game folder",
   "plugin_game_not_found_detail": "Install %{game} through Steam, or choose its installation folder in Settings.",
+  "plugin_folder_invalid": "The chosen folder doesn’t have the game",
+  "plugin_folder_invalid_detail": "Choose the %{game} installation folder again in Settings, or use the automatic location there.",
   "plugin_bundle_missing": "The plugin file is missing",
   "plugin_bundle_missing_detail": "cabpilot_telemetry.dll must be in the same folder as this app. Reinstall CabPilot.",
   "plugin_not_installed": "Plugin not installed yet",

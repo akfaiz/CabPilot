@@ -652,7 +652,7 @@ fn read_profiles(
     reports.asking = false;
     reports.asked_at = Some(Instant::now());
     let mut before = std::mem::take(&mut reports.found);
-    reports.listing = ProfileListing::Ready;
+    let mut failed = Vec::new();
     for (game, answer) in answers {
         match answer {
             Ok(found) => reports
@@ -662,10 +662,15 @@ fn read_profiles(
                 reports
                     .found
                     .extend(before.extract_if(.., |(of, _)| *of == game));
-                reports.listing = ProfileListing::Failed(problem);
+                failed.push((game, problem));
             }
         }
     }
+    reports.listing = if failed.is_empty() {
+        ProfileListing::Ready
+    } else {
+        ProfileListing::Failed(failed)
+    };
 }
 
 /// The map to build.

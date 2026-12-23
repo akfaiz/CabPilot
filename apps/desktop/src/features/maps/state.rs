@@ -95,25 +95,45 @@ pub(super) fn is_map_of(map: &PublishedMap, game: Game, id: &str) -> bool {
     map.game.as_deref() == Some(game.code()) && map.profile.id == id
 }
 
-/// What stands where the profiles would be: a headline and, maybe, what to do. `None` when there are profiles.
-pub(super) fn no_profiles_note(
-    status: &AdminStatus,
-    t: Language,
-) -> Option<(SharedString, Option<SharedString>)> {
-    if !status.map_profiles.is_empty() {
-        return None;
+/// Something the page says in place of profiles it cannot list.
+pub(super) struct ProfilesNote {
+    pub id: &'static str,
+    pub headline: SharedString,
+    pub detail: Option<SharedString>,
+}
+
+/// Why profiles are not listed: a note for each game whose profiles could not be read and has none to show from an
+/// earlier reading, whatever the other game has; else one note while there are no profiles at all.
+pub(super) fn profiles_notes(status: &AdminStatus, t: Language) -> Vec<ProfilesNote> {
+    let empty = status.map_profiles.is_empty();
+    match &status.profile_listing {
+        ProfileListing::Failed(failed) => failed
+            .iter()
+            .filter(|(game, _)| !status.map_profiles.iter().any(|p| p.game == *game))
+            .map(|(game, problem)| {
+                let problem = t.map_build_problem(problem);
+                ProfilesNote {
+                    id: match game {
+                        Game::Ets2 => "no-profiles-ets2",
+                        Game::Ats => "no-profiles-ats",
+                    },
+                    headline: format!("{}: {}", game.name(), problem.what).into(),
+                    detail: Some(problem.recovery),
+                }
+            })
+            .collect(),
+        ProfileListing::Loading if empty => vec![ProfilesNote {
+            id: "no-profiles",
+            headline: tr!(t, "profiles_loading"),
+            detail: None,
+        }],
+        ProfileListing::Ready if empty => vec![ProfilesNote {
+            id: "no-profiles",
+            headline: tr!(t, "profiles_none", game = &tr!(t, "either_game")),
+            detail: Some(tr!(t, "game_user_dir_help")),
+        }],
+        ProfileListing::Loading | ProfileListing::Ready => Vec::new(),
     }
-    Some(match &status.profile_listing {
-        ProfileListing::Loading => (tr!(t, "profiles_loading"), None),
-        ProfileListing::Ready => (
-            tr!(t, "profiles_none", game = &tr!(t, "either_game")),
-            Some(tr!(t, "game_user_dir_help")),
-        ),
-        ProfileListing::Failed(problem) => {
-            let problem = t.map_build_problem(problem);
-            (problem.what, Some(problem.recovery))
-        }
-    })
 }
 
 /// What the button says on screen and aloud. Only this profile's own map makes it "again".
@@ -243,28 +263,44 @@ mod tests {
     #[test]
     fn without_profiles_the_page_says_whether_it_is_still_looking() {
         let t = Language::English;
-        let note = |listing| {
-            no_profiles_note(
+        let notes = |listing, profiles| {
+            profiles_notes(
                 &AdminStatus {
                     profile_listing: listing,
-                    ..AdminStatus::default()
+                    ..status(profiles)
                 },
                 t,
             )
-            .unwrap()
-            .0
+            .into_iter()
+            .map(|note| note.headline.to_string())
+            .collect::<Vec<_>>()
         };
-        assert_eq!(note(ProfileListing::Loading), tr!(t, "profiles_loading"));
         assert_eq!(
-            note(ProfileListing::Ready),
-            "No game profile found. Open Euro Truck Simulator 2 or American Truck Simulator and load or create a profile."
+            notes(ProfileListing::Loading, vec![]),
+            [tr!(t, "profiles_loading").to_string()]
         );
         assert_eq!(
-            note(ProfileListing::Failed(MapBuildProblem::GameNotFound(
-                Game::Ats
-            ))),
-            "The American Truck Simulator installation was not found."
+            notes(ProfileListing::Ready, vec![]),
+            [
+                "No game profile found. Open Euro Truck Simulator 2 or American Truck Simulator and load or create a profile."
+            ]
         );
-        assert!(no_profiles_note(&status(vec![profile("a", false, None)]), t).is_none());
+        let unreadable = |game| {
+            let detail = "stopped".to_owned();
+            (game, MapBuildProblem::ProfilesUnreadable { detail })
+        };
+        // Each game that failed is named, beside the profiles of one that did not.
+        let both = notes(
+            ProfileListing::Failed(vec![unreadable(Game::Ets2), unreadable(Game::Ats)]),
+            vec![],
+        );
+        assert_eq!(both.len(), 2);
+        let ets2 = || vec![profile("a", false, None)];
+        let ats = notes(ProfileListing::Failed(vec![unreadable(Game::Ats)]), ets2());
+        assert_eq!(ats, both[1..]);
+        assert!(ats[0].starts_with("American Truck Simulator: "));
+        // The profiles of an earlier reading are still listed: nothing to say.
+        assert!(notes(ProfileListing::Failed(vec![unreadable(Game::Ets2)]), ets2()).is_empty());
+        assert!(notes(ProfileListing::Ready, ets2()).is_empty());
     }
 }

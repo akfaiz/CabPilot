@@ -29,7 +29,7 @@ mod preview;
 mod state;
 mod text;
 pub use preview::MapPreview;
-use state::{ProfileRow, is_map_of, is_other_map, no_profiles_note, profile_rows};
+use state::{ProfileRow, is_map_of, is_other_map, profile_rows, profiles_notes};
 use text::{map_build_text, package_line};
 
 /// Where the preview panel is among the page's children, to scroll to it.
@@ -417,29 +417,29 @@ impl Maps {
             .map(|row| self.profile_card(&status, row, cx))
             .collect();
         let others = self.map_rows(&status, |map| is_other_map(&status, map), true, cx);
-        let note = no_profiles_note(&status, t);
+        let notes =
+            profiles_notes(&status, t).into_iter().map(|note| {
+                card(cx).child(
+                    v_flex()
+                        .id(note.id)
+                        .role(Role::Status)
+                        .test_support()
+                        .aria_label(note.headline.clone())
+                        .gap_1()
+                        .child(div().child(note.headline))
+                        .children(note.detail.map(|detail| {
+                            div().text_color(cx.theme().muted_foreground).child(detail)
+                        })),
+                )
+            });
+        let notes: Vec<_> = notes.collect();
         v_flex()
             .gap_3()
             .children(build)
             .when_some(self.map_error.as_ref(), |page, error| {
                 page.child(inline_error("map-build-error", t.command_error(error), cx))
             })
-            .when_some(note, |page, (headline, detail)| {
-                page.child(
-                    card(cx).child(
-                        v_flex()
-                            .id("no-profiles")
-                            .role(Role::Status)
-                            .test_support()
-                            .aria_label(headline.clone())
-                            .gap_1()
-                            .child(div().child(headline))
-                            .children(detail.map(|detail| {
-                                div().text_color(cx.theme().muted_foreground).child(detail)
-                            })),
-                    ),
-                )
-            })
+            .children(notes)
             .children(profiles)
             .when(!others.is_empty(), |page| {
                 page.child(

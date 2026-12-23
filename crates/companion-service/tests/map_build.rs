@@ -1074,3 +1074,50 @@ fn the_two_games_keep_their_profiles_and_maps_apart() {
     assert!(f.maps.join("ats-usa-bbbbbbbbbbbb.pmtiles").exists());
     assert!(ets2.exists());
 }
+
+/// Reads the profiles of every game but the one whose user folder is `broken`.
+#[derive(Debug)]
+struct OneGameFails {
+    inner: Fake,
+    broken: PathBuf,
+}
+
+impl BuildProcess for OneGameFails {
+    fn run(
+        &self,
+        args: &[OsString],
+        line: &mut dyn FnMut(&str),
+        cancel: &AtomicBool,
+    ) -> ProcessEnd {
+        if args.iter().any(|arg| Path::new(arg) == self.broken) {
+            return ProcessEnd::Failed("stopped".to_owned());
+        }
+        self.inner.run(args, line, cancel)
+    }
+}
+
+#[test]
+fn a_game_whose_profiles_cannot_be_read_is_named_beside_the_other() {
+    let f = Fixture::new("one-game-fails");
+    let broken = f.root.join("ats-user");
+    fs::create_dir_all(&broken).unwrap();
+    let mut settings = f.settings();
+    settings.games.push(GameSource {
+        game: Game::Ats,
+        user_dir: broken.clone(),
+        game_dir: None,
+        profile_roots: vec![],
+    });
+    let inner = Fake::new(f.source_id(), write_ok());
+    let builder = MapBuilder::new(settings, Arc::new(OneGameFails { inner, broken }));
+    builder.refresh_profiles();
+    let profiles = builder.profiles();
+    assert!(!profiles.is_empty() && profiles.iter().all(|p| p.game == Game::Ets2));
+    let ProfileListing::Failed(failed) = builder.profile_listing() else {
+        panic!("{:?}", builder.profile_listing());
+    };
+    assert!(matches!(
+        failed.as_slice(),
+        [(Game::Ats, MapBuildProblem::ProfilesUnreadable { .. })]
+    ));
+}
