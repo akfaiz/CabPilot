@@ -188,8 +188,9 @@ fn main() {
                             .filter(|&&kind| details.events[kind as usize].number(0).is_some())
                             .collect();
                         println!(
-                            "details: truck {:?}, cargo {:?}, events {events:?}",
+                            "details: truck {:?} ({:?}), cargo {:?}, events {events:?}",
                             details.truck.text(TruckText::Name as usize),
+                            details.truck.text(TruckText::Id as usize),
                             job.text(JobText::Cargo as usize),
                         );
                         for line in car_line(&details).into_iter().chain(bus_lines(&details)) {

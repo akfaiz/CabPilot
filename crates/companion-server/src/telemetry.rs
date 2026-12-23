@@ -458,13 +458,14 @@ fn coach_job(details: &TelemetryDetails) -> Option<JobPlaces> {
     })
 }
 
-/// The game's trucks whose engine is electric (`type: electric` in its definition),
+/// The trucks of both games whose engine is electric (`type: electric` in its definition),
 /// by the id the game gives a truck. The SDK does not say what a truck runs on, and
 /// a truck of a mod is not known here.
-const ELECTRIC_TRUCKS: [&str; 3] = [
+const ELECTRIC_TRUCKS: [&str; 4] = [
     "vehicle.daf.xf_electric",
     "vehicle.renault.etech_t",
     "vehicle.scania.s_2024e",
+    "vehicle.volvo.vnr_e",
 ];
 
 /// What the truck's configuration says of its tanks, which no frame carries.
@@ -1005,7 +1006,9 @@ mod tests {
             snapshot.vehicle.electric
         };
         assert_eq!(electric(Some("vehicle.scania.s_2024e")), Some(true));
+        assert_eq!(electric(Some("vehicle.volvo.vnr_e")), Some(true));
         assert_eq!(electric(Some("vehicle.scania.s_2016")), Some(false));
+        assert_eq!(electric(Some("vehicle.volvo.vnr")), Some(false));
         assert_eq!(electric(None), None, "the game does not name the truck");
     }
 
