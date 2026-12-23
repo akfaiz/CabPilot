@@ -219,11 +219,12 @@ fun RetroEngine(readings: Readings, size: Dp, fresh: Boolean) {
     val gear = readings.shows(TelemetryWidget.GEAR)
     if (!engine && !gear) return
     val visibility = gaugeVisibility(fresh)
-    val description = if (engine) engineDescription(readings) else stringResource(R.string.map_gear_description, readings.gear)
+    val description = if (engine) engineAndCoolantDescription(readings) else stringResource(R.string.map_gear_description, readings.gear)
     RetroDial(size, description, visibility) {
         if (engine) {
             RetroScale(RpmFace, size, bands = listOf(RpmBest to BestGreen, RpmTooFast to SignRed)) { (it / 100).toString() }
             At(0.62f, size) { Text(stringResource(R.string.rpm_scale_hundreds), style = dialText(size * 0.052f), color = CreamQuiet, maxLines = 1, softWrap = false) }
+            At(0.86f, size) { Coolant(readings, size * 0.068f, CreamQuiet, LampLit) }
             RetroNeedle(RpmFace, (readings.rpm ?: 0).toFloat())
         } else {
             Canvas(Modifier.fillMaxSize()) { rim() }

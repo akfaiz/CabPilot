@@ -130,7 +130,7 @@ fun DashboardEngine(readings: Readings, size: Dp, fresh: Boolean) {
     Box(Modifier.size(size)) {
         if (engine) {
             val rpm = readings.rpm
-            val description = engineDescription(readings)
+            val description = engineAndCoolantDescription(readings)
             val share by animateFloatAsState(Display.dialValue((rpm ?: 0).toFloat(), RpmRing.max) / RpmRing.max, tween(220), label = "rpmRing")
             val lit = if (rpm != null && rpm >= RpmTooFast.start) AlertRed else Cab.colors.accent
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = visibility.value }.clearAndSetSemantics { contentDescription = description }) {
@@ -144,6 +144,7 @@ fun DashboardEngine(readings: Readings, size: Dp, fresh: Boolean) {
                 if (size.value >= NUMBERS_FROM_DP) RingNumbers(RpmRing, size, every = 1000) { (it / 1000).toString() }
                 At(0.44f, size) { Text(rpmWords(readings), style = dialText(size * 0.22f, FontWeight.Bold), color = Cab.colors.ink, maxLines = 1, softWrap = false) }
                 At(0.61f, size) { Text(stringResource(R.string.unit_rpm), style = dialText(size * 0.065f), color = Cab.colors.inkQuiet, maxLines = 1, softWrap = false) }
+                At(0.72f, size) { Coolant(readings, size * 0.075f, Cab.colors.ink, AlertRed) }
             }
         }
         if (gear) {

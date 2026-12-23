@@ -96,7 +96,8 @@ fun SettingsScreen(
                     }
                     SectionTitle(stringResource(R.string.settings_widgets))
                     RowsCard {
-                        for ((index, widget) in TelemetryWidget.entries.withIndex()) {
+                        val drawn = TelemetryWidget.entries.filter { settings.screenMode == ScreenMode.DASHBOARD || !it.dashboardOnly }
+                        for ((index, widget) in drawn.withIndex()) {
                             if (index > 0) RowLine()
                             SwitchRow(stringResource(widgetName(widget)), widgetNote(widget)?.let { stringResource(it) }, widget !in settings.hiddenWidgets, { onWidgetShown(widget, it) })
                         }
@@ -184,6 +185,9 @@ private fun widgetName(widget: TelemetryWidget): Int = when (widget) {
     TelemetryWidget.DAMAGE -> R.string.widget_damage
     TelemetryWidget.JOB -> R.string.widget_job
     TelemetryWidget.EVENTS -> R.string.widget_events
+    TelemetryWidget.SIGNALS -> R.string.widget_signals
+    TelemetryWidget.BRAKES -> R.string.widget_brakes
+    TelemetryWidget.COOLANT -> R.string.widget_coolant
 }
 
 /** What goes with a widget that its name does not say. */
@@ -197,6 +201,9 @@ private fun widgetNote(widget: TelemetryWidget): Int? = when (widget) {
     TelemetryWidget.DAMAGE -> R.string.widget_damage_note
     TelemetryWidget.JOB -> R.string.widget_job_note
     TelemetryWidget.EVENTS -> R.string.widget_events_note
+    TelemetryWidget.SIGNALS -> R.string.widget_signals_note
+    TelemetryWidget.BRAKES -> R.string.widget_brakes_note
+    TelemetryWidget.COOLANT -> R.string.widget_coolant_note
     else -> null
 }
 

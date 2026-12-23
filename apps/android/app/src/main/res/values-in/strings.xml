@@ -371,4 +371,20 @@
     <string name="widget_job_note">Muatan, tujuan, tenggat, dan bayaran.</string>
     <string name="widget_events">Notifikasi kejadian</string>
     <string name="widget_events_note">Pemberitahuan singkat saat kena denda, bayar tol, atau job selesai.</string>
+    <string name="signal_left">Sein kiri menyala</string>
+    <string name="signal_right">Sein kanan menyala</string>
+    <string name="signal_hazard">Lampu hazard menyala</string>
+    <string name="signal_high_beam">Lampu jauh menyala</string>
+    <string name="signal_engine_brake">Engine brake aktif</string>
+    <!-- One letter in the lamp of the engine brake. -->
+    <string name="signal_engine_brake_mark">E</string>
+    <string name="signal_retarder">Retarder di tingkat %1$d</string>
+    <string name="coolant_degrees">%1$d °C</string>
+    <string name="map_coolant_description">suhu air radiator %1$s derajat Celsius</string>
+    <string name="widget_signals">Sein dan lampu jauh</string>
+    <string name="widget_signals_note">Lampu di sudut-sudut gauge.</string>
+    <string name="widget_brakes">Engine brake dan retarder</string>
+    <string name="widget_brakes_note">Satu lampu di dekat gauge mesin: E untuk engine brake, angka untuk tingkat retarder.</string>
+    <string name="widget_coolant">Suhu air radiator</string>
+    <string name="widget_coolant_note">Di gauge mesin; ikut tersembunyi bersamanya.</string>
 </resources>

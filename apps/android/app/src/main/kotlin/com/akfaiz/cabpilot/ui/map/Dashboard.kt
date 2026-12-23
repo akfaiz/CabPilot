@@ -66,8 +66,8 @@ fun DashboardLayout(
     overMapTop: @Composable () -> Unit,
     overMapStart: @Composable () -> Unit,
     overMapEnd: @Composable () -> Unit,
-    speed: @Composable (Dp) -> Unit,
-    engine: @Composable (Dp) -> Unit,
+    speed: @Composable (size: Dp, room: Dp) -> Unit,
+    engine: @Composable (size: Dp, room: Dp) -> Unit,
     truck: @Composable () -> Unit,
     times: @Composable () -> Unit,
     arrival: @Composable () -> Unit,
@@ -105,8 +105,8 @@ fun DashboardLayout(
     val cards: @Composable (Modifier, Alignment.Horizontal, @Composable () -> Unit) -> Unit = { cardsModifier, side, content ->
         FlowRow(cardsModifier, horizontalArrangement = Arrangement.spacedBy(8.dp, side), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
     }
-    val gauge: @Composable (@Composable (Dp) -> Unit) -> Unit = { content ->
-        BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { content(minOf(maxWidth, maxHeight)) }
+    val gauge: @Composable (@Composable (Dp, Dp) -> Unit) -> Unit = { content ->
+        BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { content(minOf(maxWidth, maxHeight), maxWidth) }
     }
     BoxWithConstraints(modifier.fillMaxSize()) {
         val wide = maxWidth > maxHeight

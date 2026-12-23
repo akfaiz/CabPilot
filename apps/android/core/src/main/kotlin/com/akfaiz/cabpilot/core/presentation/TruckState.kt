@@ -38,6 +38,47 @@ enum class Lamp {
     }
 }
 
+/** A blinker: [on] as long as it works, and [lit] in each of its flashes. */
+data class Blinker(val on: Boolean, val lit: Boolean) {
+    companion object {
+        /** Null where the game tells nothing of it. One whose flashes it does not tell is lit as long as it is on. */
+        internal fun of(switched: Boolean?, hazard: Boolean?, lit: Boolean?): Blinker? {
+            if (switched == null && hazard == null && lit == null) return null
+            val on = switched == true || hazard == true || lit == true
+            return Blinker(on, lit ?: on)
+        }
+    }
+}
+
+/** The lights and brakes the driver works; null is what the game does not tell. */
+data class Signals(
+    val left: Blinker? = null,
+    val right: Blinker? = null,
+    val hazard: Boolean = false,
+    val highBeam: Boolean? = null,
+    val engineBrake: Boolean? = null,
+    /** The step the retarder is at; 0 is off. */
+    val retarder: Int? = null,
+) {
+    /** Whether there is a brake of these two to tell of, on or not. */
+    val tellsBrakes: Boolean get() = engineBrake != null || retarder != null
+    val braking: Boolean get() = engineBrake == true || (retarder ?: 0) > 0
+
+    companion object {
+        /** No truck has as many steps: a figure of one digit is all there is room for. */
+        private const val MOST_STEPS = 9L
+
+        fun of(vehicle: Vehicle?): Signals = if (vehicle == null) Signals() else Signals(
+            left = Blinker.of(vehicle.leftBlinker, vehicle.hazardLights, vehicle.leftBlinkerLit),
+            right = Blinker.of(vehicle.rightBlinker, vehicle.hazardLights, vehicle.rightBlinkerLit),
+            hazard = vehicle.hazardLights == true,
+            highBeam = vehicle.highBeam,
+            engineBrake = vehicle.engineBrake,
+            retarder = vehicle.retarderLevel?.coerceIn(0, MOST_STEPS)?.toInt(),
+        )
+    }
+}
+
 enum class DamagePart { ENGINE, TRANSMISSION, CABIN, CHASSIS, WHEELS, TRAILER, CARGO }
 
 /** The damage of each part the game tells of, in percent. */

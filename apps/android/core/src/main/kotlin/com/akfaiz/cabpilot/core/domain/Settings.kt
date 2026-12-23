@@ -94,7 +94,16 @@ enum class TelemetryWidget(val key: String) {
     JOB("job"),
     /** A word when a fine, a toll or a delivery happens. */
     EVENTS("events"),
+    /** The blinkers and the high beam. */
+    SIGNALS("signals"),
+    /** The engine brake and the retarder. */
+    BRAKES("brakes"),
+    /** The coolant's temperature, on the engine's gauge. */
+    COOLANT("coolant"),
     ;
+
+    /** Only the dashboard draws it; the map does not. */
+    val dashboardOnly: Boolean get() = this == SIGNALS || this == BRAKES || this == COOLANT
 
     companion object {
         /** Every widget named in [keys]; one that is not known is left out, so a damaged preference never breaks the app. */

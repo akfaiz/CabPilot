@@ -6,11 +6,13 @@ import com.akfaiz.cabpilot.core.domain.GameEventKind
 import com.akfaiz.cabpilot.core.domain.GameKind
 import com.akfaiz.cabpilot.core.domain.JobPlaces
 import com.akfaiz.cabpilot.core.domain.Vehicle
+import com.akfaiz.cabpilot.core.presentation.Blinker
 import com.akfaiz.cabpilot.core.presentation.DamageFigures
 import com.akfaiz.cabpilot.core.presentation.DamagePart
 import com.akfaiz.cabpilot.core.presentation.EventNotices
 import com.akfaiz.cabpilot.core.presentation.JobFigures
 import com.akfaiz.cabpilot.core.presentation.Lamp
+import com.akfaiz.cabpilot.core.presentation.Signals
 import com.akfaiz.cabpilot.core.presentation.money
 import java.util.Locale
 import kotlin.test.Test
@@ -24,6 +26,31 @@ class TruckStateTest {
         assertEquals(emptyList(), Lamp.lit(null))
         assertEquals(emptyList(), Lamp.lit(Vehicle(parkingBrake = false)))
         assertEquals(listOf(Lamp.PARKING_BRAKE, Lamp.BATTERY, Lamp.ADBLUE), Lamp.lit(Vehicle(adblueWarning = true, batteryVoltageWarning = true, parkingBrake = true)))
+    }
+
+    @Test
+    fun a_blinker_is_on_between_its_flashes_and_with_the_hazard_lights() {
+        assertEquals(Signals(), Signals.of(null))
+        assertEquals(null, Signals.of(Vehicle()).left, "the game does not tell")
+        val turning = Signals.of(Vehicle(leftBlinker = true, leftBlinkerLit = false, rightBlinker = false, rightBlinkerLit = false, hazardLights = false))
+        assertEquals(Blinker(on = true, lit = false), turning.left)
+        assertEquals(Blinker(on = false, lit = false), turning.right)
+        val hazard = Signals.of(Vehicle(leftBlinker = false, rightBlinker = false, hazardLights = true, leftBlinkerLit = true, rightBlinkerLit = true))
+        assertTrue(hazard.hazard)
+        assertEquals(Blinker(on = true, lit = true), hazard.left)
+        assertEquals(hazard.left, hazard.right)
+        assertEquals(Blinker(on = true, lit = true), Signals.of(Vehicle(rightBlinker = true)).right, "no word of the flashes")
+    }
+
+    @Test
+    fun the_engine_brake_and_the_retarder_brake_each_on_its_own() {
+        assertFalse(Signals.of(Vehicle()).tellsBrakes)
+        val off = Signals.of(Vehicle(engineBrake = false, retarderLevel = 0))
+        assertTrue(off.tellsBrakes)
+        assertFalse(off.braking)
+        assertTrue(Signals.of(Vehicle(engineBrake = true, retarderLevel = 0)).braking)
+        assertTrue(Signals.of(Vehicle(retarderLevel = 3)).braking)
+        assertEquals(9, Signals.of(Vehicle(retarderLevel = 4_294_967_295)).retarder)
     }
 
     @Test

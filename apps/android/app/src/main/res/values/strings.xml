@@ -394,4 +394,20 @@
     <string name="widget_job_note">The cargo, where to, the deadline and the pay.</string>
     <string name="widget_events">Event notices</string>
     <string name="widget_events_note">A short notice for a fine, a toll or a delivery.</string>
+    <string name="signal_left">Left blinker on</string>
+    <string name="signal_right">Right blinker on</string>
+    <string name="signal_hazard">Hazard lights on</string>
+    <string name="signal_high_beam">High beam on</string>
+    <string name="signal_engine_brake">Engine brake on</string>
+    <!-- One letter in the lamp of the engine brake. -->
+    <string name="signal_engine_brake_mark">E</string>
+    <string name="signal_retarder">Retarder at step %1$d</string>
+    <string name="coolant_degrees">%1$d °C</string>
+    <string name="map_coolant_description">coolant at %1$s degrees Celsius</string>
+    <string name="widget_signals">Blinkers and high beam</string>
+    <string name="widget_signals_note">The lamps in the corners of the gauges.</string>
+    <string name="widget_brakes">Engine brake and retarder</string>
+    <string name="widget_brakes_note">One lamp by the engine gauge: E for the engine brake, a number for the retarder\'s step.</string>
+    <string name="widget_coolant">Coolant temperature</string>
+    <string name="widget_coolant_note">On the engine gauge; hidden with it.</string>
 </resources>

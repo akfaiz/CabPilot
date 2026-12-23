@@ -89,6 +89,7 @@ import com.akfaiz.cabpilot.core.presentation.MapNotice
 import com.akfaiz.cabpilot.core.presentation.MapRecolor
 import com.akfaiz.cabpilot.core.presentation.PlacePreview
 import com.akfaiz.cabpilot.core.presentation.PreviewSubject
+import com.akfaiz.cabpilot.core.presentation.Signals
 import com.akfaiz.cabpilot.core.presentation.TripWarning
 import com.akfaiz.cabpilot.core.presentation.destinationAt
 import com.akfaiz.cabpilot.core.presentation.noticeFor
@@ -104,6 +105,7 @@ import com.akfaiz.cabpilot.ui.components.DashboardCruise
 import com.akfaiz.cabpilot.ui.components.DashboardEngine
 import com.akfaiz.cabpilot.ui.components.DashboardFuel
 import com.akfaiz.cabpilot.ui.components.DashboardSpeed
+import com.akfaiz.cabpilot.ui.components.EngineLamps
 import com.akfaiz.cabpilot.ui.components.FuelGlyph
 import com.akfaiz.cabpilot.ui.components.GameClock
 import com.akfaiz.cabpilot.ui.components.GaugeCluster
@@ -128,6 +130,7 @@ import com.akfaiz.cabpilot.ui.components.SearchGlyph
 import com.akfaiz.cabpilot.ui.components.SettingsGlyph
 import com.akfaiz.cabpilot.ui.components.SmallOverlayButtonBleed
 import com.akfaiz.cabpilot.ui.components.SmallOverlayButtonSize
+import com.akfaiz.cabpilot.ui.components.SpeedLamps
 import com.akfaiz.cabpilot.ui.components.StatusChip
 import com.akfaiz.cabpilot.ui.components.TrafficLightPill
 import com.akfaiz.cabpilot.ui.components.TruckCard
@@ -257,6 +260,8 @@ fun MapScreen(
         lamps = Lamp.lit(vehicle),
         damage = DamageFigures.of(live.snapshot?.damage),
         job = JobFigures.of(live.snapshot?.job, live.snapshot?.gameTimeMinutes),
+        signals = Signals.of(vehicle),
+        coolantC = vehicle?.waterTemperatureC?.takeIf { it.isFinite() }?.roundToInt(),
         hidden = hiddenWidgets,
     )
     val gameKind = live.snapshot?.game ?: GameKind.UNKNOWN
@@ -720,8 +725,14 @@ fun MapScreen(
                                     }
                                 },
                                 mapRim = Chrome.takeIf { retro },
-                                speed = { if (retro) RetroSpeed(readings, it, fresh) else DashboardSpeed(readings, it, fresh) },
-                                engine = { if (retro) RetroEngine(readings, it, fresh) else DashboardEngine(readings, it, fresh) },
+                                speed = { size, room ->
+                                    if (retro) RetroSpeed(readings, size, fresh) else DashboardSpeed(readings, size, fresh)
+                                    SpeedLamps(readings.signals.takeIf { readings.shows(TelemetryWidget.SIGNALS) }, size, room, fresh, retro)
+                                },
+                                engine = { size, room ->
+                                    if (retro) RetroEngine(readings, size, fresh) else DashboardEngine(readings, size, fresh)
+                                    EngineLamps(readings, size, room, fresh, retro)
+                                },
                                 truck = {
                                     HudScale {
                                         CompositionLocalProvider(LocalSmallOverlay provides smallCards) {

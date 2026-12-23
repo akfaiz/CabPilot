@@ -49,6 +49,7 @@ import com.akfaiz.cabpilot.core.presentation.DamageFigures
 import com.akfaiz.cabpilot.core.presentation.Display
 import com.akfaiz.cabpilot.core.presentation.JobFigures
 import com.akfaiz.cabpilot.core.presentation.Lamp
+import com.akfaiz.cabpilot.core.presentation.Signals
 import com.akfaiz.cabpilot.ui.theme.Cab
 import com.akfaiz.cabpilot.ui.theme.CabShapes
 import com.akfaiz.cabpilot.ui.theme.StatusColors
@@ -88,6 +89,10 @@ data class Readings(
     /** Null while nothing is damaged. */
     val damage: DamageFigures? = null,
     val job: JobFigures? = null,
+    /** The lights and brakes the driver works. */
+    val signals: Signals = Signals(),
+    /** The coolant's temperature, in degrees Celsius. */
+    val coolantC: Int? = null,
     /** What the driver does not want on the map. */
     val hidden: Set<TelemetryWidget> = emptySet(),
 ) {
@@ -102,6 +107,7 @@ data class Readings(
     val showsCruise: Boolean get() = cruiseKmh != null && shows(TelemetryWidget.CRUISE) && shows(TelemetryWidget.SPEED)
     val showsLamps: Boolean get() = lamps.isNotEmpty() && shows(TelemetryWidget.WARNINGS)
     val showsDamage: Boolean get() = damage != null && shows(TelemetryWidget.DAMAGE)
+    val showsCoolant: Boolean get() = coolantC != null && shows(TelemetryWidget.COOLANT)
     val showsJob: Boolean get() = job != null && shows(TelemetryWidget.JOB)
 
     /** Both times are there and read the same, so one card says both. Anything at or under zero reads alike. */
@@ -267,6 +273,13 @@ internal fun speedDescription(readings: Readings): String =
 internal fun engineDescription(readings: Readings): String =
     if (readings.shows(TelemetryWidget.GEAR)) stringResource(R.string.map_engine_description, readings.gear, rpmWords(readings))
     else stringResource(R.string.map_rpm_description, rpmWords(readings))
+
+/** The engine as the dashboard's gauge shows it, with the coolant's temperature. */
+@Composable
+internal fun engineAndCoolantDescription(readings: Readings): String = listOfNotNull(
+    engineDescription(readings),
+    readings.coolantC?.takeIf { readings.showsCoolant }?.let { stringResource(R.string.map_coolant_description, it.toString()) },
+).joinToString()
 
 @Composable
 internal fun fuelDescription(readings: Readings): String {

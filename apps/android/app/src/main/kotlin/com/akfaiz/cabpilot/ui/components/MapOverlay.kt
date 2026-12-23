@@ -221,6 +221,16 @@ fun LampGlyph(lamp: Lamp, color: Color, size: Dp = IconSize) = MapIcon(
     size,
 )
 
+@Composable
+fun BlinkerGlyph(toLeft: Boolean, color: Color, size: Dp = IconSize) = MapIcon(if (toLeft) R.drawable.ic_blinker_left else R.drawable.ic_blinker_right, color, size)
+
+@Composable
+fun HighBeamGlyph(color: Color, size: Dp = IconSize) = MapIcon(R.drawable.ic_high_beam, color, size)
+
+/** The ring of a brake's lamp, with room for a figure in it. */
+@Composable
+fun BrakeRingGlyph(color: Color, size: Dp = IconSize) = MapIcon(R.drawable.ic_brake_ring, color, size)
+
 /** "Go back to the truck". */
 @Composable
 fun RecenterGlyph(color: Color) = MapIcon(R.drawable.ic_my_location, color)
