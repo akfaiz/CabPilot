@@ -102,6 +102,12 @@ private const val OVERVIEW_TOP = 0.05
 private const val OVERVIEW_BOTTOM = 0.18
 
 /**
+ * Zoom levels the first view without a truck is closer than the whole package: a package reaches far past its roads, so
+ * a fit of all of it leaves them small.
+ */
+private const val FIRST_LOOK_ZOOM_IN = 1.0
+
+/**
  * A place to fly to and mark with a pin. A new [tick] flies again, also to a place the camera was already sent to.
  * [rightInsetPx] and [bottomInsetPx] are how much of the right and bottom edges of the map is covered, so the pin
  * lands in what is left. It lands at least [highestPx] down the map, where its popup needs that much over it.
@@ -468,8 +474,8 @@ fun VectorMapView(
         ready.animateCamera(CameraUpdateFactory.newCameraPosition(view), PREVIEW_FLIGHT_MS)
     }
 
-    // First camera: where it was left if the player had taken it from the truck; otherwise the whole package while the
-    // truck is unknown (the truck's own camera is below).
+    // First camera: where it was left if the player had taken it from the truck; otherwise the middle of the package
+    // while the truck is unknown (the truck's own camera is below).
     LaunchedEffect(map, styleVersion) {
         val ready = map ?: return@LaunchedEffect
         if (styleVersion == 0 || placedCamera) return@LaunchedEffect
@@ -481,6 +487,7 @@ fun VectorMapView(
             placedCamera = true
         } else if (marker == null) {
             ready.moveCamera(CameraUpdateFactory.newLatLngBounds(packageBounds(pkg), 48))
+            ready.moveCamera(CameraUpdateFactory.zoomBy(FIRST_LOOK_ZOOM_IN))
             placedCamera = true
         }
     }
