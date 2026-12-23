@@ -6,8 +6,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.TestScope
@@ -304,6 +306,64 @@ class ConnectionManagerTest {
         assertEquals(1, h.attempts.size, "no further attempts")
         h.manager.reset()
         assertEquals(LiveConnection(), h.manager.state.value)
+    }
+
+    @Test
+    fun a_socket_that_fails_because_it_was_stopped_changes_nothing() = runTest {
+        // Stopping closes the socket, and its failure can arrive before the cancellation does.
+        val h = harness {
+            flow {
+                emit(hello())
+                try {
+                    awaitCancellation()
+                } finally {
+                    throw unreachable
+                }
+            }
+        }
+        h.start(this)
+        runCurrent()
+        val before = h.manager.state.value
+        h.manager.stop()
+        runCurrent()
+        assertEquals(before, h.manager.state.value)
+        assertEquals(LinkState.CONNECTED, h.manager.state.value.link)
+        assertEquals(0, h.asked, "a stopped loop does not look for the PC")
+        assertEquals(1, h.attempts.size)
+    }
+
+    @Test
+    fun a_stream_that_ends_because_it_was_stopped_changes_nothing() = runTest {
+        val h = harness {
+            flow {
+                emit(hello())
+                try {
+                    awaitCancellation()
+                } catch (_: CancellationException) {
+                    // The close of the socket ended the stream first.
+                }
+            }
+        }
+        h.start(this)
+        runCurrent()
+        h.manager.stop()
+        runCurrent()
+        assertEquals(LinkState.CONNECTED, h.manager.state.value.link)
+    }
+
+    @Test
+    fun stopping_while_listening_for_the_pc_leaves_the_state_as_it_was() = runTest {
+        val manager = ConnectionManager(
+            lan = { endpoint -> FakeApi(endpoint) { flow { throw unreachable } } },
+            finder = { _, _ -> awaitCancellation() },
+            clockMs = { currentTime },
+        )
+        manager.start(backgroundScope, paired, {}, {})
+        runCurrent()
+        assertEquals(LinkState.CONNECTING, manager.state.value.link)
+        manager.stop()
+        runCurrent()
+        assertEquals(LinkState.CONNECTING, manager.state.value.link)
     }
 
     @Test

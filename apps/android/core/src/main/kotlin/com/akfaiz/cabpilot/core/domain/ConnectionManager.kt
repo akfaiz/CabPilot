@@ -3,7 +3,9 @@ package com.akfaiz.cabpilot.core.domain
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -115,6 +117,8 @@ class ConnectionManager(
                         // The PC may have moved. Ask the network once per round; a new address is
                         // tried at once and saved only after it connects with the pinned key.
                         val found = runCatching { finder.find(paired.serverId, discoveryMs) }.getOrDefault(emptyList())
+                        // Stopped while listening: that was caught too, and nothing may follow it.
+                        ensureActive()
                         if (selector.offer(found)) {
                             round = tryAddresses(paired, selector, onMoved, onRoute) { backoffMs = INITIAL_BACKOFF_MS }
                         }
@@ -189,18 +193,25 @@ class ConnectionManager(
                         is StreamEvent.Unknown -> Unit
                     }
                 }
+                currentCoroutineContext().ensureActive()
                 active = null
                 return Round.Ended
             } catch (error: CancellationException) {
                 active = null
                 throw error
-            } catch (_: LanException.PinMismatch) {
-                // Another machine answers here. Try the other addresses before giving up.
-            } catch (error: LanException.Api) {
-                if (error.isUnauthorized) sawUnauthorized = true else sawUnreachable = true
-                if (error.code == ErrorCode.TOO_MANY_CONNECTIONS) _state.update { it.copy(pcBusy = true) }
-            } catch (_: LanException) {
-                sawUnreachable = true
+            } catch (error: LanException) {
+                // Stopping closes the socket, which can be told as a failure, or as the end of the stream above,
+                // before the cancellation is. A stopped loop changes nothing any more.
+                currentCoroutineContext().ensureActive()
+                when (error) {
+                    // Another machine answers here. Try the other addresses before giving up.
+                    is LanException.PinMismatch -> Unit
+                    is LanException.Api -> {
+                        if (error.isUnauthorized) sawUnauthorized = true else sawUnreachable = true
+                        if (error.code == ErrorCode.TOO_MANY_CONNECTIONS) _state.update { it.copy(pcBusy = true) }
+                    }
+                    else -> sawUnreachable = true
+                }
             }
         }
         return if (sawUnauthorized) Round.Unauthorized else Round.Failed(unreachable = sawUnreachable)
