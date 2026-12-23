@@ -18,6 +18,8 @@ import com.akfaiz.cabpilot.connection.ConnectionViewModel
 import com.akfaiz.cabpilot.connection.NsdServerFinder
 import com.akfaiz.cabpilot.data.CredentialStore
 import com.akfaiz.cabpilot.maps.MapsViewModel
+import com.akfaiz.cabpilot.settings.LicenseCatalog
+import com.akfaiz.cabpilot.settings.LicensesViewModel
 import com.akfaiz.cabpilot.settings.SettingsRepository
 import com.akfaiz.cabpilot.settings.SettingsViewModel
 
@@ -32,6 +34,7 @@ class AppContainer(application: Application) {
     val session = PairedSession(credentials)
     val connections = ConnectionManager(lan, serverFinder, clockMs = { System.nanoTime() / 1_000_000 })
     val settings: SettingsRepository = SettingsRepository(application)
+    private val licenses = LicenseCatalog(application.assets::open)
     private val mapsDirectory = File(application.filesDir, "maps")
 
     fun connectionViewModel() = ConnectionViewModel(
@@ -44,6 +47,8 @@ class AppContainer(application: Application) {
     fun mapsViewModel() = MapsViewModel(mapsDirectory, MapLibrary(mapsDirectory), lan, session, connections)
 
     fun settingsViewModel() = SettingsViewModel(settings)
+
+    fun licensesViewModel() = LicensesViewModel(licenses)
 
     private companion object {
         const val DEVICE_NAME_MAX = 48
@@ -63,4 +68,5 @@ val AppViewModelFactory: ViewModelProvider.Factory = viewModelFactory {
     initializer { container.connectionViewModel() }
     initializer { container.mapsViewModel() }
     initializer { container.settingsViewModel() }
+    initializer { container.licensesViewModel() }
 }

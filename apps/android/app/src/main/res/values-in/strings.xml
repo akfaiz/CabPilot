@@ -332,6 +332,13 @@
     <string name="settings_forget_title">Lupakan PC ini?</string>
     <string name="settings_forget_confirm">Lupakan</string>
     <string name="settings_version">CabPilot %1$s</string>
+    <string name="settings_about">Tentang</string>
+    <string name="settings_about_note">Perangkat lunak bebas dengan GNU General Public License versi 3 atau yang lebih baru</string>
+    <string name="settings_licenses">Lisensi sumber terbuka</string>
+    <string name="settings_licenses_note">Perangkat lunak, ikon, dan font di aplikasi ini</string>
+    <string name="settings_source">Kode sumber</string>
+    <string name="licenses_title">Lisensi</string>
+    <string name="licenses_modules">Pustaka yang disertakan</string>
     <string name="repair_open_maps">Buka peta tersimpan</string>
     <string name="maps_no_space">Ruang di perangkat ini tidak cukup untuk peta.</string>
     <string name="status_pc_busy">PC sibuk dengan perangkat lain. Mencoba lagi…</string>

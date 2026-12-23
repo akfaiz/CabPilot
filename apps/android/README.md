@@ -40,7 +40,7 @@ State order in `AppRoot` decides what the user sees; there is no navigation grap
 | 1 | Opening | startup, while the map last opened is checked: blank, and "Opening…" after 0.4 s |
 | 2 | Confirm pairing | a scanned or opened link is waiting; shows the PC name and address and a Pair button |
 | 3 | Scan | camera preview; reports the first QR text once; never logs it |
-| 4 | Settings | opened from onboarding, the permission screen, the map, or the map library while it is Home |
+| 4 | Settings | opened from onboarding, the permission screen, the map, or the map library while it is Home. Its last section, About, has the version, a link to the source code and the way to Licenses: a list of what is in the app, and the full text of each license ([how it is made](../../docs/development.md#android-licenses)) |
 | 5 | Onboarding | first run (not paired): title, three numbered steps (open Devices on the PC, Add device, scan), "same Wi-Fi" note, Scan button, a "No camera?" section with link and optional PC address fields, and a Settings button so the language can be changed before pairing |
 | 6 | Permission | local-network permission not granted (SDK 37 and later); checked again when the app returns to the foreground |
 | 7 | Pair again | terminal link states: removed on the PC, or the PC's identity changed. No retries |

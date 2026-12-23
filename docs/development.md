@@ -148,7 +148,7 @@ Useful points: Calais `-31140,-5505`, Lille `-26839,-2930`, Brussels `-23504,-35
 
 - **License.** `GPL-3.0-or-later`; see [LICENSE](../LICENSE).
 - **Dependencies.** Follow [deny.toml](../deny.toml) for Rust's license and source policy. Add every shipped dependency to [licenses/README.md](licenses/README.md).
-- **Android licenses.** `:app:checkLicense` fails on a license that is not in `apps/android/app/allowed-licenses.json`.
+- **Android licenses.** `:app:checkLicense` fails on a license that is not in `apps/android/app/allowed-licenses.json`. Every build also fails on a library that [the licenses in the app](#android-licenses) do not cover.
 - **Lints.** Workspace-wide: `unsafe_op_in_unsafe_fn` is denied, `missing_debug_implementations` warns, clippy `all` warns. Android: lint warnings are errors; Kotlin warnings are errors in `:core`.
 - **Language.** User-visible words live in `apps/desktop/locales/` (embedded with `rust-i18n`) and Android's `strings.xml` catalogs. Both apps support English and Indonesian. On Android `StringsTest` fails if the Kotlin code shows words of its own or a translation drifts.
 - **Pinned UI crate.** The desktop UI crate is pinned to an exact version in `apps/desktop/Cargo.toml` (`gpui-kit = "=1.0.0"`); no git dependencies.
@@ -192,6 +192,12 @@ The exe and the DLL must stay together: the app installs the plugin DLL from its
 `scripts/build-android.ps1` writes `dist/cabpilot-<versionName>-<variant>-<abi>[-unsigned].apk`, using the `versionName` in [the app build file](../apps/android/app/build.gradle.kts). The release build uses R8. To compare package sizes, build the same release with `-Target universal` and with the device's ABI, then compare the APKs in `dist/`.
 
 There is no updater or signing for the desktop app, so Windows SmartScreen may warn about the installer, and the Android release is built unsigned unless a keystore is supplied.
+
+## Android licenses
+
+Settings, About, Licenses shows the notices of everything in the APK. The Gradle task `LicenseAssets` ([app build file](../apps/android/app/build.gradle.kts)) packs them into every build from [`licenses.json`](../apps/android/app/licenses.json): each entry has a name, a license, the libraries it covers (`group:module`, or a prefix ending in `*`) and its texts, named from the repository root and mostly in [`docs/licenses/texts`](licenses/texts). The versions come from the resolved libraries of that build. A library that no entry covers fails the build, and so does an entry whose libraries are gone.
+
+What a library bundles is not seen by that check and has an entry of its own: LibYuv in CameraX, the Public Suffix List in OkHttp. The text of MapLibre Native holds those of the C++ libraries in it (`LICENSES.core.md` of its release, without the Markdown marks); renew it when `maplibre` changes version.
 
 ## Extending the map
 

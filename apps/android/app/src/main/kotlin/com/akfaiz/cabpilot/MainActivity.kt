@@ -16,11 +16,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.akfaiz.cabpilot.ui.theme.CabPilotTheme
 import com.akfaiz.cabpilot.connection.ConnectionViewModel
 import com.akfaiz.cabpilot.maps.MapsViewModel
+import com.akfaiz.cabpilot.settings.LicensesViewModel
 import com.akfaiz.cabpilot.settings.SettingsViewModel
 
 class MainActivity : ComponentActivity() {
     private val model: ConnectionViewModel by viewModels { AppViewModelFactory }
     private val settingsModel: SettingsViewModel by viewModels { AppViewModelFactory }
+    private val licensesModel: LicensesViewModel by viewModels { AppViewModelFactory }
     private val mapsModel: MapsViewModel by viewModels { AppViewModelFactory }
 
     /** The language this window's words were made in; a different choice recreates the window. */
@@ -41,7 +43,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val settings by settingsModel.settings.collectAsStateWithLifecycle()
             LaunchedEffect(settings.language) { if (settings.language != appliedLanguage) recreate() }
-            CabPilotTheme(settings.theme) { AppRoot(model, mapsModel, settingsModel, settings, versionName()) }
+            CabPilotTheme(settings.theme) { AppRoot(model, mapsModel, settingsModel, licensesModel, settings, versionName()) }
         }
     }
 

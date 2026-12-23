@@ -95,7 +95,7 @@ Both write to `dist/`. The installer needs [NSIS](https://nsis.sourceforge.io) 3
 
 - **Maps and routes:** read map mods that are unpacked folders, find the gate of the depots that have none yet, and search for landmarks and dealers. See the [known limitations](docs/navigation.md#known-limitations).
 - **Windows app:** remove the plugin and reset a damaged server identity from inside the app.
-- **First release:** a signed Windows installer and verified updates, a signed Android package, license notices in the Android app, accessibility and security reviews, and a user guide.
+- **First release:** a signed Windows installer and verified updates, a signed Android package, accessibility and security reviews, and a user guide.
 - **Later:** a layout editor, trip history, and support for Linux, Steam Deck and macOS.
 
 ## Contributing

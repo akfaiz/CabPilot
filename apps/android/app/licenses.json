@@ -1,0 +1,18 @@
+[
+  { "name": "CabPilot", "license": "GPL-3.0-or-later", "texts": ["LICENSE"] },
+  { "name": "AndroidX", "license": "Apache-2.0", "modules": ["androidx.*"], "texts": ["docs/licenses/texts/apache-2.0.txt"] },
+  { "name": "Checker Framework qualifiers", "license": "MIT", "modules": ["org.checkerframework:checker-qual"], "texts": ["docs/licenses/texts/checker-qual.txt"] },
+  { "name": "Google libraries", "license": "Apache-2.0", "modules": ["com.google.auto.value:*", "com.google.code.findbugs:*", "com.google.code.gson:*", "com.google.dagger:*", "com.google.errorprone:*", "com.google.guava:*", "com.google.j2objc:*"], "texts": ["docs/licenses/texts/apache-2.0.txt"] },
+  { "name": "Inter", "license": "OFL-1.1", "texts": ["apps/android/app/src/main/assets/fonts/LICENSE-Inter-OFL.txt"] },
+  { "name": "Jakarta Dependency Injection", "license": "Apache-2.0", "modules": ["jakarta.inject:*", "javax.inject:*"], "texts": ["docs/licenses/texts/jakarta-inject.txt", "docs/licenses/texts/apache-2.0.txt"] },
+  { "name": "JSpecify", "license": "Apache-2.0", "modules": ["org.jspecify:*"], "texts": ["docs/licenses/texts/apache-2.0.txt"] },
+  { "name": "Kotlin", "license": "Apache-2.0", "modules": ["org.jetbrains:*", "org.jetbrains.kotlin:*", "org.jetbrains.kotlinx:*"], "texts": ["docs/licenses/texts/apache-2.0.txt"] },
+  { "name": "LibYuv (in CameraX)", "license": "BSD-3-Clause", "texts": ["docs/licenses/texts/libyuv.txt"] },
+  { "name": "MapLibre Native", "license": "BSD-2-Clause", "modules": ["org.maplibre.gl:*"], "texts": ["docs/licenses/texts/maplibre-native.txt", "docs/licenses/texts/maplibre-gestures.txt", "docs/licenses/texts/apache-2.0.txt"] },
+  { "name": "Material Icons", "license": "Apache-2.0", "texts": ["docs/licenses/texts/apache-2.0.txt"] },
+  { "name": "Noto Sans", "license": "OFL-1.1", "texts": ["apps/android/app/src/main/assets/glyphs/LICENSE-NotoSans-OFL.txt"] },
+  { "name": "OkHttp and Okio", "license": "Apache-2.0", "modules": ["com.squareup.okhttp3:*", "com.squareup.okio:*"], "texts": ["docs/licenses/texts/apache-2.0.txt"] },
+  { "name": "Public Suffix List (in OkHttp)", "license": "MPL-2.0", "texts": ["docs/licenses/texts/public-suffix-list.txt"] },
+  { "name": "Timber", "license": "Apache-2.0", "modules": ["com.jakewharton.timber:*"], "texts": ["docs/licenses/texts/apache-2.0.txt"] },
+  { "name": "ZXing", "license": "Apache-2.0", "modules": ["com.google.zxing:*"], "texts": ["docs/licenses/texts/apache-2.0.txt"] }
+]

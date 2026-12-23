@@ -1,3 +1,9 @@
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.result.ResolvedComponentResult
+import org.gradle.api.artifacts.result.ResolvedDependencyResult
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -17,6 +23,68 @@ licenseReport {
         com.github.jk1.license.render.InventoryMarkdownReportRenderer(),
         com.github.jk1.license.render.JsonReportRenderer(),
     )
+}
+
+/**
+ * Packs what the licenses screen shows: licenses.json with the modules this build really holds, and the texts it
+ * names. A module that no entry covers, or an entry that covers none, fails the build, so the list cannot go stale.
+ */
+abstract class LicenseAssets : DefaultTask() {
+    @get:Input abstract val rootComponent: Property<ResolvedComponentResult>
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val definition: RegularFileProperty
+    /** The repository: the texts are named from here. Only the named files are read, and they are inputs through [texts]. */
+    @get:Internal abstract val repository: DirectoryProperty
+    @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val texts: ConfigurableFileCollection
+    @get:OutputDirectory abstract val output: DirectoryProperty
+
+    @TaskAction
+    fun pack() {
+        val found = sortedMapOf<String, String>()
+        val seen = mutableSetOf<ResolvedComponentResult>()
+        val waiting = ArrayDeque(listOf(rootComponent.get()))
+        while (waiting.isNotEmpty()) {
+            val component = waiting.removeFirst()
+            if (!seen.add(component)) continue
+            (component.id as? ModuleComponentIdentifier)?.let { found["${it.group}:${it.module}"] = it.version }
+            component.dependencies.filterIsInstance<ResolvedDependencyResult>().forEach { waiting += it.selected }
+        }
+        // A list of versions is not shipped, and the platform half of a multiplatform library is the library.
+        val modules = found.filterKeys { name ->
+            !name.endsWith("-bom") && listOf("-jvm", "-android").none { name.endsWith(it) && name.removeSuffix(it) in found }
+        }
+
+        val folder = output.get().asFile.resolve("licenses").apply { deleteRecursively(); mkdirs() }
+        val left = modules.keys.toMutableSet()
+        @Suppress("UNCHECKED_CAST")
+        val entries = (JsonSlurper().parse(definition.get().asFile) as List<Map<String, Any>>).map { entry ->
+            val patterns = (entry["modules"] as List<String>?).orEmpty()
+            val covered = modules.filterKeys { name -> patterns.any { if (it.endsWith("*")) name.startsWith(it.dropLast(1)) else name == it } }
+            if (patterns.isNotEmpty() && covered.isEmpty()) throw GradleException("licenses.json: nothing in the app is covered by ${entry["name"]}")
+            left -= covered.keys
+            val files = (entry["texts"] as List<String>).map { path ->
+                val source = repository.get().asFile.resolve(path)
+                val name = source.name.removeSuffix(".txt") + ".txt"
+                source.copyTo(folder.resolve(name), overwrite = true)
+                name
+            }
+            mapOf("name" to entry["name"], "license" to entry["license"], "modules" to covered.map { "${it.key} ${it.value}" }, "texts" to files)
+        }
+        if (left.isNotEmpty()) throw GradleException("licenses.json: no entry covers ${left.joinToString()}. Add its license (docs/licenses/README.md).")
+        folder.resolve("index.json").writeText(JsonOutput.toJson(entries))
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        val task = tasks.register<LicenseAssets>("pack${variant.name.replaceFirstChar(Char::uppercase)}Licenses") {
+            rootComponent.set(variant.runtimeConfiguration.incoming.resolutionResult.rootComponent)
+            definition.set(layout.projectDirectory.file("licenses.json"))
+            val root = rootProject.layout.projectDirectory.dir("../..")
+            repository.set(root)
+            texts.from(root.file("LICENSE"), root.dir("docs/licenses/texts"), fileTree("src/main/assets") { include("**/LICENSE-*") })
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(task, LicenseAssets::output)
+    }
 }
 
 // Set by scripts/build-android.ps1: `-Pcabpilot.abi=arm64-v8a` packages only that ABI's native libraries

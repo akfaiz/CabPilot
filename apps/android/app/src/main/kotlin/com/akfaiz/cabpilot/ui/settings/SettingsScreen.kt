@@ -16,8 +16,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.core.domain.AppLanguage
@@ -64,11 +64,13 @@ fun SettingsScreen(
     onLanguage: (AppLanguage) -> Unit,
     /** Leads to the map library; null while there is no map open to come back to, when the library is Home itself. */
     onMaps: (() -> Unit)?,
+    onLicenses: () -> Unit,
     onForget: () -> Unit,
     onBack: () -> Unit,
 ) {
     var confirmingForget by rememberSaveable { mutableStateOf(false) }
     var choosingWidgets by rememberSaveable { mutableStateOf(false) }
+    val browser = LocalUriHandler.current
     val dashboard = settings.screenMode == ScreenMode.DASHBOARD
     val widgets = TelemetryWidget.entries.filter { dashboard || !it.dashboardOnly }
     Page {
@@ -142,10 +144,18 @@ fun SettingsScreen(
                         }
                     }
                 }
-                Text(
-                    stringResource(R.string.settings_version, version), Modifier.fillMaxWidth().padding(top = 8.dp),
-                    style = CabType.note, color = Cab.colors.inkQuiet, textAlign = TextAlign.Center,
-                )
+                SectionTitle(stringResource(R.string.settings_about))
+                RowsCard {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(stringResource(R.string.settings_version, version), style = CabType.heading)
+                        Text(stringResource(R.string.settings_about_note), style = CabType.note, color = Cab.colors.inkQuiet)
+                    }
+                    RowLine()
+                    LinkRow(stringResource(R.string.settings_licenses), stringResource(R.string.settings_licenses_note), onLicenses)
+                    RowLine()
+                    // A device without a browser cannot open it; the address is there to read.
+                    LinkRow(stringResource(R.string.settings_source), SOURCE_CODE.removePrefix("https://"), { runCatching { browser.openUri(SOURCE_CODE) } })
+                }
             }
         }
     }
@@ -162,6 +172,8 @@ fun SettingsScreen(
         )
     }
 }
+
+private const val SOURCE_CODE = "https://github.com/akfaiz/CabPilot"
 
 /** A setting with a few short choices, all in sight under its name. */
 @Composable

@@ -12,6 +12,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,27 +35,36 @@ import com.akfaiz.cabpilot.ui.onboarding.PermissionScreen
 import com.akfaiz.cabpilot.ui.onboarding.RepairScreen
 import com.akfaiz.cabpilot.ui.onboarding.ScanScreen
 import com.akfaiz.cabpilot.ui.permission.rememberLocalNetworkGate
+import com.akfaiz.cabpilot.ui.settings.LicenseScreen
+import com.akfaiz.cabpilot.ui.settings.LicensesScreen
 import com.akfaiz.cabpilot.ui.settings.SettingsScreen
 import com.akfaiz.cabpilot.ui.statusLabel
 import com.akfaiz.cabpilot.connection.ConnectionViewModel
 import com.akfaiz.cabpilot.maps.MapsViewModel
+import com.akfaiz.cabpilot.settings.LicensesViewModel
 import com.akfaiz.cabpilot.settings.SettingsViewModel
 import com.akfaiz.cabpilot.ui.uiText
 
 /**
  * Where the person went, and where [back] leads from there. Home is the open map, or the map library while no map is open.
- * The library is reached from Settings, or straight from a map that does not fit the game.
+ * The library is reached from Settings, or straight from a map that does not fit the game. The licenses are reached from
+ * Settings, and one license from their list.
  */
 private enum class Destination {
-    HOME, SETTINGS, MAPS, MAPS_FROM_SETTINGS;
+    HOME, SETTINGS, MAPS, MAPS_FROM_SETTINGS, LICENSES, LICENSE;
 
-    val back: Destination get() = if (this == MAPS_FROM_SETTINGS) SETTINGS else HOME
+    val back: Destination get() = when (this) {
+        MAPS_FROM_SETTINGS, LICENSES -> SETTINGS
+        LICENSE -> LICENSES
+        HOME, SETTINGS, MAPS -> HOME
+    }
     val isMaps: Boolean get() = this == MAPS || this == MAPS_FROM_SETTINGS
 }
 
 /** Every screen AppRoot can show; [LIBRARY] is the map library as Home, [MAPS] the same on top of an open map. [depth] is how far in from Home it is: a deeper screen slides in, a shallower one slides back. */
 private enum class Screen(val depth: Int) {
     LOADING(0), CONFIRM(1), SCAN(1), ONBOARDING(0), PERMISSION(0), REPAIR(0), LIBRARY(0), MAP(0), SETTINGS(1), MAPS(2),
+    LICENSES(2), LICENSE(3),
 }
 
 /** The last value that was not null: a screen that is fading out still needs what it showed, though the state has moved on. */
@@ -76,6 +86,7 @@ fun AppRoot(
     model: ConnectionViewModel,
     mapsModel: MapsViewModel,
     settingsModel: SettingsViewModel,
+    licensesModel: LicensesViewModel,
     settings: AppSettings,
     version: String,
 ) {
@@ -86,6 +97,9 @@ fun AppRoot(
     var scanning by rememberSaveable { mutableStateOf(false) }
     var destination by rememberSaveable(state.paired?.serverId) { mutableStateOf(Destination.HOME) }
     BackHandler(destination != Destination.HOME) { destination = destination.back }
+    var license by rememberSaveable { mutableStateOf("") }
+    val licenses by licensesModel.state.collectAsStateWithLifecycle()
+    val licensesScroll = rememberLazyListState()
     // Without a pairing that works, the maps already saved here can still be looked at.
     var offline by rememberSaveable(state.paired?.serverId) { mutableStateOf(false) }
     val network = rememberLocalNetworkGate(onDenied = { model.showProblem(uiText(R.string.permission_denied)) })
@@ -121,6 +135,8 @@ fun AppRoot(
         !state.loaded -> Screen.LOADING
         offer != null -> Screen.CONFIRM
         destination == Destination.SETTINGS -> Screen.SETTINGS
+        destination == Destination.LICENSES -> Screen.LICENSES
+        destination == Destination.LICENSE -> Screen.LICENSE
         paired == null && scanning -> Screen.SCAN
         paired == null -> Screen.ONBOARDING
         !network.isGranted -> Screen.PERMISSION
@@ -198,9 +214,21 @@ fun AppRoot(
                 onLanguage = settingsModel::setLanguage,
                 // The library would be Home, or not be shown at all.
                 onMaps = if (maps.opened != null && network.isGranted) ({ destination = Destination.MAPS_FROM_SETTINGS }) else null,
+                onLicenses = { destination = Destination.LICENSES },
                 onForget = forget,
                 onBack = toHome,
             )
+            Screen.LICENSES -> LicensesScreen(
+                state = licenses,
+                scroll = licensesScroll,
+                onLoad = licensesModel::load,
+                onOpen = {
+                    license = it
+                    destination = Destination.LICENSE
+                },
+                onBack = back,
+            )
+            Screen.LICENSE -> LicenseScreen(license, licenses, onLoad = licensesModel::show, onBack = back)
             Screen.REPAIR -> lastPaired?.let { shownPaired ->
                 RepairScreen(
                     shownPaired.displayName,
