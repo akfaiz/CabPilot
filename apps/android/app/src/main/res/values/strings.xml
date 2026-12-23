@@ -284,7 +284,7 @@
     <string name="theme_dark">Dark</string>
     <string name="settings_screen_mode">Screen mode</string>
     <string name="settings_screen_mode_map_note">The map fills the screen, with the readings on it.</string>
-    <string name="settings_screen_mode_dashboard_note">Two large gauges for the speed and the engine, with a small map between them.</string>
+    <string name="settings_screen_mode_dashboard_note">Two large gauges for the speed and the engine, with the map between them.</string>
     <string name="screen_mode_map">Map</string>
     <string name="screen_mode_dashboard">Dashboard</string>
     <string name="rpm_scale_hundreds">rpm × 100</string>

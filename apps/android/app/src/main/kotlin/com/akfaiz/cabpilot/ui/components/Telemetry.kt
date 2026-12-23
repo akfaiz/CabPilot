@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -31,6 +32,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -130,6 +132,58 @@ fun TurnCard(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, f
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The next maneuver in one line, as wide as its room: for the top of the dashboard's map, where the road ahead has to
+ * stay in sight. What to do goes under the distance where the two do not fit beside each other.
+ */
+@Composable
+fun TurnStrip(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, fresh: Boolean = true) {
+    val small = LocalSmallOverlay.current
+    val visibility by animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "turnStripFresh")
+    BoxWithConstraints(modifier) {
+        val stacked = maxWidth < 220.dp * LocalDensity.current.fontScale
+        Panel(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, shape = CabShapes.button, elevation = OverlayElevation) {
+            Row(
+                Modifier.padding(horizontal = if (small) 10.dp else 14.dp, vertical = if (small) 5.dp else 8.dp).alpha(visibility),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(if (small) 8.dp else 12.dp),
+            ) {
+                ManeuverGlyph(turn.turn, turn.exit, Cab.colors.ink, if (small) 28.dp else 36.dp)
+                val words: @Composable (String, Modifier) -> Unit = { text, wordsModifier ->
+                    Text(
+                        text,
+                        wordsModifier,
+                        style = CabType.title.copy(fontWeight = FontWeight.Normal, fontSize = if (small) 14.sp else 16.sp, lineHeight = if (small) 17.sp else 20.sp),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                val distance: @Composable () -> Unit = {
+                    Text(
+                        distanceWords(turn.distanceToManeuverM.toFloat()),
+                        style = TabularNumbers.copy(fontSize = if (small) 22.sp else 28.sp, lineHeight = if (small) 26.sp else 33.sp, fontWeight = FontWeight.Bold),
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+                when {
+                    // The same two cases without a distance as on [TurnCard].
+                    route.arrived && turn.turn == null -> words(stringResource(R.string.nav_arrived), Modifier)
+                    turn.turn?.boards == true && turn.distanceToManeuverM <= 0.0 -> words(maneuverWords(turn.turn, turn.exit), Modifier)
+                    stacked -> Column {
+                        distance()
+                        words(maneuverWords(turn.turn, turn.exit), Modifier)
+                    }
+                    else -> {
+                        distance()
+                        words(maneuverWords(turn.turn, turn.exit), Modifier.weight(1f))
+                    }
                 }
             }
         }
@@ -257,10 +311,11 @@ internal fun restWords(minutes: Int): String = when {
  * truck's progress is known the planned ones stand, said so. There, it says only that and where. A point the player chose can be cleared, while the PC can be
  * asked to ([onClear] is null otherwise). While stops are to be made on the way, the next one stands first with how far it
  * is by the PC's route, and a press ([onStops]) tells of them all; [brief] leaves its
- * name to its picture.
+ * name to its picture. As a [strip] it is low and as wide as its room, the rest beside the time: the next stop then
+ * stands in the place of where the route ends.
  */
 @Composable
-fun ArrivalCard(current: RouteOnMap, fresh: Boolean, onClear: (() -> Unit)?, onStops: () -> Unit, modifier: Modifier = Modifier, brief: Boolean = false) {
+fun ArrivalCard(current: RouteOnMap, fresh: Boolean, onClear: (() -> Unit)?, onStops: () -> Unit, modifier: Modifier = Modifier, brief: Boolean = false, strip: Boolean = false) {
     // Old progress stays, dimmed: without it the arrival would jump back to the whole planned route.
     var lastLive by remember { mutableStateOf(current) }
     if (fresh) lastLive = current
@@ -303,6 +358,53 @@ fun ArrivalCard(current: RouteOnMap, fresh: Boolean, onClear: (() -> Unit)?, onS
     val description = listOfNotNull(nextWords, clock ?: stringResource(R.string.nav_arrived).takeIf { route.arrived }, line.takeIf { route.offRoute }, whole).joinToString()
     val small = LocalSmallOverlay.current
     val lines = if (small) CabType.note else CabType.body
+    val nextStop: @Composable () -> Unit = {
+        if (next != null && nextName != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val ink = Cab.colors.accent
+                StopGlyph(next.kind, ink, if (small) 16.dp else 20.dp)
+                // The name gives way, never how far it is or how many come after it.
+                if (nextNamed || nextBeside == null) Text(nextName, style = if (small) CabType.caption else CabType.label, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (nextBeside != null) Text(nextBeside, style = if (small) CabType.caption else CabType.label, color = ink, maxLines = if (nextLong) 2 else 1, softWrap = nextLong, modifier = if (nextLong) Modifier.weight(1f, fill = false) else Modifier)
+                val more = route.stops.size - 1
+                if (more > 0) Text(stringResource(R.string.nav_more_stops, more), style = CabType.caption, color = Cab.colors.inkQuiet, maxLines = 1, softWrap = false)
+            }
+        }
+    }
+    val clearing = onClear.takeIf { route.source == DestinationSource.USER }
+    val clear: @Composable (Modifier) -> Unit = { clearModifier ->
+        if (clearing != null) GlyphButton(stringResource(R.string.nav_clear_description), clearing, clearModifier) { CloseGlyph(it) }
+    }
+    if (strip) {
+        Panel(modifier, shape = CabShapes.button, elevation = OverlayElevation) {
+            Row(Modifier.pressable(openStops), verticalAlignment = Alignment.CenterVertically) {
+                val side = if (small) 10.dp else 14.dp
+                Row(
+                    // The clear button has room of its own around its cross.
+                    Modifier.weight(1f).padding(start = side, end = if (clearing == null) side else 0.dp).padding(vertical = if (small) 5.dp else 8.dp).alpha(visibility).describedButton(description, openStops),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (route.arrived) {
+                        Text(stringResource(R.string.nav_arrived), style = CabType.label, maxLines = 1)
+                    } else {
+                        Column {
+                            if (planned) Text(stringResource(R.string.nav_planned), style = CabType.note, color = Cab.colors.accent, maxLines = 1)
+                            ClockFigure(arrives ?: "–", small)
+                        }
+                    }
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                        nextStop()
+                        // Where it takes a second line, a figure keeps its unit.
+                        if (line != null) Text(line.replace(FigureAndUnit, "$1\u00A0"), style = CabType.caption, color = Cab.colors.inkQuiet, textAlign = TextAlign.End, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (next == null) Text(place, style = CabType.caption, color = Cab.colors.inkQuiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                clear(Modifier)
+            }
+        }
+        return
+    }
     Panel(modifier, shape = if (small) CabShapes.button else CabShapes.card, elevation = OverlayElevation) {
         Row(Modifier.pressable(openStops), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.SpaceBetween) {
             Column(
@@ -313,18 +415,8 @@ fun ArrivalCard(current: RouteOnMap, fresh: Boolean, onClear: (() -> Unit)?, onS
                     .describedButton(description, openStops),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                if (next != null && nextName != null) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        val ink = Cab.colors.accent
-                        StopGlyph(next.kind, ink, if (small) 16.dp else 20.dp)
-                        // The name gives way, never how far it is or how many come after it.
-                        if (nextNamed || nextBeside == null) Text(nextName, style = if (small) CabType.caption else CabType.label, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                        if (nextBeside != null) Text(nextBeside, style = if (small) CabType.caption else CabType.label, color = ink, maxLines = if (nextLong) 2 else 1, softWrap = nextLong, modifier = if (nextLong) Modifier.weight(1f, fill = false) else Modifier)
-                        val more = route.stops.size - 1
-                        if (more > 0) Text(stringResource(R.string.nav_more_stops, more), style = CabType.caption, color = Cab.colors.inkQuiet, maxLines = 1, softWrap = false)
-                    }
-                    if (nextBelow != null) Text(nextBelow, style = if (small) CabType.caption else CabType.label, color = Cab.colors.accent, maxLines = 2)
-                }
+                nextStop()
+                if (nextBelow != null) Text(nextBelow, style = if (small) CabType.caption else CabType.label, color = Cab.colors.accent, maxLines = 2)
                 if (route.arrived) {
                     Text(stringResource(R.string.nav_arrived), style = CabType.title, maxLines = 2)
                 } else {
@@ -335,10 +427,22 @@ fun ArrivalCard(current: RouteOnMap, fresh: Boolean, onClear: (() -> Unit)?, onS
                 // On a line of its own, as a long name is what gets cut off.
                 Text(place, style = lines, color = Cab.colors.inkQuiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (route.source == DestinationSource.USER && onClear != null) {
-                GlyphButton(stringResource(R.string.nav_clear_description), onClear, if (small) Modifier else Modifier.padding(top = 6.dp, end = 6.dp)) { CloseGlyph(it) }
-            }
+            clear(if (small) Modifier else Modifier.padding(top = 6.dp, end = 6.dp))
         }
+    }
+}
+
+/** A figure and the space before its unit. */
+private val FigureAndUnit = Regex("(\\d) ")
+
+/** A time of day in large figures, its AM or PM, where the device's clock ends with them, smaller. */
+@Composable
+private fun ClockFigure(time: String, small: Boolean) {
+    val figures = time.trimEnd { !it.isDigit() }.ifEmpty { time }
+    val half = time.removePrefix(figures).trim()
+    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(figures, Modifier.alignByBaseline(), style = TabularNumbers.copy(fontSize = if (small) 20.sp else 25.sp, lineHeight = if (small) 24.sp else 30.sp, fontWeight = FontWeight.Bold), maxLines = 1, softWrap = false)
+        if (half.isNotEmpty()) Text(half, Modifier.alignByBaseline(), style = CabType.caption, maxLines = 1, softWrap = false)
     }
 }
 

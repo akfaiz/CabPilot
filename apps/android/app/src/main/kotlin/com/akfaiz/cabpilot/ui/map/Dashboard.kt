@@ -3,14 +3,18 @@ package com.akfaiz.cabpilot.ui.map
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,13 +34,15 @@ import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.akfaiz.cabpilot.ui.theme.Cab
 import kotlin.math.roundToInt
 
-/** The corners of the small map, and the room between the parts of the dashboard. */
+/** The corners of the map, and the room between the parts of the dashboard. */
 private val MapCorner = 22.dp
 private val Gap = 12.dp
 private val RimWidth = 8.dp
@@ -47,19 +53,22 @@ private const val MAP_WEIGHT = 0.95f
 /** The gauges of an upright screen take no more than this share of its height. */
 private const val PORTRAIT_GAUGE_HEIGHT = 0.22f
 
-/** Where the cards leave the map of an upright screen less than [MapLeast], the gauges give way, to no less than this share of their height. */
+/** Where the cards leave the map of an upright screen, with the strips over it, less than [MapLeast], the gauges give way, to no less than this share of their height. */
 private const val PORTRAIT_GAUGE_LEAST = 0.6f
-private val MapLeast = 150.dp
+private val MapLeast = 250.dp
 
 /**
- * The dashboard: two large gauges with a small map between them, or, on an upright screen, the map over the two. The map
+ * The dashboard: two large gauges with a map between them, or, on an upright screen, the map over the two. The map
  * itself is drawn behind this, at the place [onMapPlaced] is told of; here its corners are rounded and what belongs to
- * it lies over it. The two gauges are always as large as each other, whatever the cards under each of them take.
+ * it lies over it, the next [turn] along its top and the [arrival] along its bottom. [onMapCovered] is told how many
+ * pixels of the top and of the bottom those take. The two gauges are always as large as each other, whatever the cards
+ * under each of them take.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DashboardLayout(
     onMapPlaced: (Rect) -> Unit,
+    onMapCovered: (MapCover) -> Unit,
     status: @Composable () -> Unit,
     buttons: @Composable () -> Unit,
     turn: @Composable () -> Unit,
@@ -72,7 +81,7 @@ fun DashboardLayout(
     times: @Composable () -> Unit,
     arrival: @Composable () -> Unit,
     modifier: Modifier = Modifier,
-    /** A rim around the small map; null for none. */
+    /** A rim around the map; null for none. */
     mapRim: Brush? = null,
 ) {
     val map: @Composable (Modifier) -> Unit = { mapModifier ->
@@ -97,9 +106,25 @@ fun DashboardLayout(
                 },
             )
             val inset = if (mapRim == null) 8.dp else RimWidth + 6.dp
-            Box(Modifier.align(Alignment.TopStart).padding(inset)) { overMapTop() }
-            Box(Modifier.align(Alignment.BottomStart).padding(inset)) { overMapStart() }
-            Box(Modifier.align(Alignment.BottomEnd).padding(inset)) { overMapEnd() }
+            val insetPx = with(LocalDensity.current) { inset.roundToPx() }
+            var cover by remember { mutableStateOf(MapCover()) }
+            fun covered(now: MapCover) {
+                cover = now
+                onMapCovered(now)
+            }
+            // What shows nothing has no height, and covers nothing.
+            fun reach(height: Int) = if (height == 0) 0 else height + insetPx
+            Column(Modifier.align(Alignment.TopStart).padding(inset).onSizeChanged { covered(cover.copy(top = reach(it.height))) }) {
+                turn()
+                overMapTop()
+            }
+            Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(inset)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
+                    Box { overMapStart() }
+                    Box { overMapEnd() }
+                }
+                Box(Modifier.onSizeChanged { covered(cover.copy(bottom = reach(it.height))) }) { arrival() }
+            }
         }
     }
     val cards: @Composable (Modifier, Alignment.Horizontal, @Composable () -> Unit) -> Unit = { cardsModifier, side, content ->
@@ -115,9 +140,7 @@ fun DashboardLayout(
             content = {
                 Box { status() }
                 Box { buttons() }
-                Box { turn() }
                 map(Modifier.fillMaxSize())
-                Box { arrival() }
                 Box { gauge(speed) }
                 Box { gauge(engine) }
                 if (wide) {
@@ -135,7 +158,10 @@ fun DashboardLayout(
     }
 }
 
-private enum class Part { STATUS, BUTTONS, TURN, MAP, ARRIVAL, SPEED, ENGINE, TRUCK, TIMES }
+/** How many pixels of the map's top and bottom lie under the cards over it. */
+data class MapCover(val top: Int = 0, val bottom: Int = 0)
+
+private enum class Part { STATUS, BUTTONS, MAP, SPEED, ENGINE, TRUCK, TIMES }
 
 private fun List<Measurable>.part(part: Part) = this[part.ordinal]
 
@@ -150,7 +176,6 @@ private val WideDashboard = MeasurePolicy { parts, constraints ->
     val side = ((width - gap * 2) / (2 + MAP_WEIGHT)).roundToInt()
     val middle = width - gap * 2 - side * 2
     val inSide = Constraints(maxWidth = side, maxHeight = height)
-    val inMiddle = Constraints(maxWidth = middle, maxHeight = height)
     val status = parts.part(Part.STATUS).measure(inSide)
     val buttons = parts.part(Part.BUTTONS).measure(inSide)
     val truck = parts.part(Part.TRUCK).measure(inSide)
@@ -161,23 +186,19 @@ private val WideDashboard = MeasurePolicy { parts, constraints ->
     val inGauge = Constraints.fixed(side, (height - head - foot).coerceAtLeast(0))
     val speed = parts.part(Part.SPEED).measure(inGauge)
     val engine = parts.part(Part.ENGINE).measure(inGauge)
-    val turn = parts.part(Part.TURN).measure(inMiddle)
-    val arrival = parts.part(Part.ARRIVAL).measure(inMiddle)
-    val map = parts.part(Part.MAP).measure(Constraints.fixed(middle, (height - turn.withGap(gap) - arrival.withGap(gap)).coerceAtLeast(0)))
+    val map = parts.part(Part.MAP).measure(Constraints.fixed(middle, height))
     layout(width, height) {
         status.place(0, 0)
         speed.place(0, head)
         truck.place(0, height - truck.height)
-        turn.place(side + gap, 0)
-        map.place(side + gap, turn.withGap(gap))
-        arrival.place(side + gap, height - arrival.height)
+        map.place(side + gap, 0)
         buttons.place(width - buttons.width, 0)
         engine.place(width - side, head)
         times.place(width - times.width, height - times.height)
     }
 }
 
-/** One under the other: the turn, the map, the gauges side by side, all the cards and the arrival. */
+/** One under the other: the map, the gauges side by side and all the cards. */
 private val UprightDashboard = MeasurePolicy { parts, constraints ->
     val gap = Gap.roundToPx()
     val width = constraints.maxWidth
@@ -185,12 +206,10 @@ private val UprightDashboard = MeasurePolicy { parts, constraints ->
     val whole = Constraints(maxWidth = width, maxHeight = height)
     val buttons = parts.part(Part.BUTTONS).measure(whole)
     val status = parts.part(Part.STATUS).measure(Constraints(maxWidth = (width - buttons.width - gap).coerceAtLeast(0), maxHeight = height))
-    val turn = parts.part(Part.TURN).measure(whole)
     val cards = parts.part(Part.TRUCK).measure(whole)
-    val arrival = parts.part(Part.ARRIVAL).measure(whole)
     val head = maxOf(status.withGap(gap), buttons.withGap(gap))
     // For the map and the gauges, with the gap between them.
-    val room = (height - head - turn.withGap(gap) - cards.withGap(gap) - arrival.withGap(gap)).coerceAtLeast(0)
+    val room = (height - head - cards.withGap(gap)).coerceAtLeast(0)
     val half = (width - gap) / 2
     val most = minOf(half, (height * PORTRAIT_GAUGE_HEIGHT).roundToInt())
     val gauges = minOf(most, maxOf(room - gap - MapLeast.roundToPx(), (most * PORTRAIT_GAUGE_LEAST).roundToInt()))
@@ -200,13 +219,10 @@ private val UprightDashboard = MeasurePolicy { parts, constraints ->
     layout(width, height) {
         status.place(0, 0)
         buttons.place(width - buttons.width, 0)
-        turn.place(0, head)
-        val mapTop = head + turn.withGap(gap)
-        map.place(0, mapTop)
-        val gaugesTop = mapTop + map.height + gap
+        map.place(0, head)
+        val gaugesTop = head + map.height + gap
         speed.place(0, gaugesTop)
         engine.place(width - half, gaugesTop)
-        cards.place(0, gaugesTop + gauges + gap)
-        arrival.place(0, height - arrival.height)
+        cards.place(0, height - cards.height)
     }
 }

@@ -31,7 +31,7 @@ enum class AppLanguage(val key: String, val tag: String?) {
 
 /**
  * What the driving screen is: the map over the whole screen with the readings on it, or a dashboard of two large gauges
- * with a small map between them. [key] is what is kept on disk.
+ * with a map between them. [key] is what is kept on disk.
  */
 enum class ScreenMode(val key: String) {
     MAP("map"),

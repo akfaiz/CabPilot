@@ -136,6 +136,7 @@ import com.akfaiz.cabpilot.ui.components.TrafficLightPill
 import com.akfaiz.cabpilot.ui.components.TruckCard
 import com.akfaiz.cabpilot.ui.components.TruckPills
 import com.akfaiz.cabpilot.ui.components.TurnCard
+import com.akfaiz.cabpilot.ui.components.TurnStrip
 import com.akfaiz.cabpilot.ui.components.VoiceGlyph
 import com.akfaiz.cabpilot.ui.statusLabel
 import com.akfaiz.cabpilot.ui.theme.Cab
@@ -197,10 +198,10 @@ fun MapScreen(
     var lookingUp by remember { mutableStateOf(false) }
     // The reading or time left that was pressed, while its details are open.
     var detail by rememberSaveable { mutableStateOf<MapDetail?>(null) }
-    // On the dashboard, the driver asked for the whole map for now.
-    // Where the dashboard has its small map, on the screen.
+    // Where the dashboard has its map, on the screen, and how much of it the cards along its top and bottom cover.
     var dashboardBottomPx by remember { mutableIntStateOf(0) }
     var mapSlot by remember { mutableStateOf<Rect?>(null) }
+    var mapCover by remember { mutableStateOf(MapCover()) }
     // Where the dials and the arrival are: how far up the map they reach, and how much of its middle they leave.
     var gaugesTopPx by remember { mutableIntStateOf(Int.MAX_VALUE) }
     var cardsTopPx by remember { mutableIntStateOf(Int.MAX_VALUE) }
@@ -455,8 +456,8 @@ fun MapScreen(
                 showSecretRoads = showSecretRoads,
                 showTrafficLights = showTrafficLights,
                 followZoom = Display.followZoom(speedKmh, turn?.distanceToManeuverM),
-                bottomInsetPx = if (middleIsFree || dashboard) 0 else bottomInsetPx,
-                topInsetPx = if (middleIsFree || dashboard) 0 else topCardsPx,
+                bottomInsetPx = if (dashboard) mapCover.bottom else if (middleIsFree) 0 else bottomInsetPx,
+                topInsetPx = if (dashboard) mapCover.top else if (middleIsFree) 0 else topCardsPx,
                 rightInsetPx = panelInsetPx,
                 onLongPress = { lon, lat ->
                     // Only on the map the game runs, and only while the PC is there to answer.
@@ -506,7 +507,11 @@ fun MapScreen(
                         ) {
                             val shownTurn = lastTurn
                             val shownRoute = lastRoute
-                            if (shownTurn != null && shownRoute != null) HudScale { TurnCard(shownTurn, shownRoute, fresh = fresh, tight = tightTurn) }
+                            if (shownTurn != null && shownRoute != null) HudScale {
+                                // The room under the strip leaves with it.
+                                if (dashboard) TurnStrip(shownTurn, shownRoute, Modifier.padding(bottom = 8.dp), fresh)
+                                else TurnCard(shownTurn, shownRoute, fresh = fresh, tight = tightTurn)
+                            }
                         }
                     }
                     // How far to the next traffic light on the route. The pill keeps its last distance while it leaves.
@@ -681,7 +686,7 @@ fun MapScreen(
                         gaugesRightPx = (it.positionInRoot().x + it.size.width).roundToInt()
                     }
                     if (dashboard) {
-                        // The small map gets what the cards leave: they are drawn small on an upright or a short screen.
+                        // The gauges and the map get what the cards leave: they are drawn small on an upright or a short screen.
                         val compact = short || !wide
                         // The retro dashboard has small dials where there is room for them, and the cards elsewhere: always on an
                         // upright screen, and on a phone on its side once the truck has cards of its own.
@@ -694,6 +699,7 @@ fun MapScreen(
                         CompositionLocalProvider(LocalDensity provides words) {
                             DashboardLayout(
                                 onMapPlaced = { mapSlot = it },
+                                onMapCovered = { mapCover = it },
                                 modifier = Modifier.onGloballyPositioned { dashboardBottomPx = (it.positionInRoot().y + it.size.height).roundToInt() },
                                 status = {
                                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -703,18 +709,18 @@ fun MapScreen(
                                 },
                                 buttons = places,
                                 turn = { CompositionLocalProvider(LocalSmallOverlay provides compact, turnCard) },
-                                // One thing at a time, over the truck and clear of the buttons. The offers of a stop are not here: the card
+                                // One thing at a time, under the turn and clear of the truck and the buttons. The offers of a stop are not here: the card
                                 // of what runs out opens to the same button.
                                 overMapTop = {
                                     CompositionLocalProvider(LocalSmallOverlay provides compact) {
                                         val first = said().firstOrNull { it.words != null }?.takeUnless { compact && it.lasting && lightM != null }
-                                        Column(Modifier.padding(end = OverlayButtonSize + ButtonGap), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Column(Modifier.padding(end = if (wide) 0.dp else OverlayButtonSize + ButtonGap), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                             lightPill(!compact || first == null)
                                             Banner(first?.words, first?.problem == true, first?.action)
                                         }
                                     }
                                 },
-                                // In the bottom corners of the small map, clear of the truck in its middle.
+                                // In the bottom corners of the map, over the arrival and clear of the truck in the middle.
                                 overMapStart = { CompositionLocalProvider(LocalSmallOverlay provides compact) { Appear(hasRecenter, recenter) } },
                                 overMapEnd = {
                                     CompositionLocalProvider(LocalSmallOverlay provides compact) {
@@ -753,7 +759,7 @@ fun MapScreen(
                                 },
                                 arrival = {
                                     if (route != null) {
-                                        HudScale { CompositionLocalProvider(LocalSmallOverlay provides compact) { ArrivalCard(route, fresh, onClear, openStops, Modifier.fillMaxWidth(), brief = true) } }
+                                        HudScale { CompositionLocalProvider(LocalSmallOverlay provides compact) { ArrivalCard(route, fresh, onClear, openStops, Modifier.fillMaxWidth().padding(top = 8.dp), brief = true, strip = true) } }
                                     }
                                 },
                             )
