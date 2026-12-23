@@ -98,6 +98,19 @@ fn scale_line(frame: &TelemetryFrame, job: &JobRecord) -> String {
     )
 }
 
+/// The car delivery job, if there is one.
+fn car_line(details: &TelemetryDetails) -> Option<String> {
+    let job = &details.jobs[JobKind::Car as usize];
+    let texts = JobText::ALL
+        .iter()
+        .filter_map(|&t| job.text(t as usize).map(|v| format!("{t:?}={v}")));
+    let numbers = JobNumber::ALL
+        .iter()
+        .filter_map(|&n| job.number(n as usize).map(|v| format!("{n:?}={v}")));
+    let words: Vec<_> = texts.chain(numbers).collect();
+    (!words.is_empty()).then(|| format!("car job: {}", words.join(" ")))
+}
+
 /// The coach job, a line for it and one for each of its stages.
 fn bus_lines(details: &TelemetryDetails) -> Vec<String> {
     let job = &details.jobs[JobKind::Bus as usize];
@@ -179,7 +192,7 @@ fn main() {
                             details.truck.text(TruckText::Name as usize),
                             job.text(JobText::Cargo as usize),
                         );
-                        for line in bus_lines(&details) {
+                        for line in car_line(&details).into_iter().chain(bus_lines(&details)) {
                             println!("{line}");
                         }
                         println!("channels: {}", slotted(&snapshot.frame));

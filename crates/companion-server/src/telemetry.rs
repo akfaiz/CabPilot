@@ -22,8 +22,8 @@ use cabpilot_protocol::messages::{
 };
 use telemetry_ipc::channels::{Bool, Float, Int, trailer};
 use telemetry_ipc::details::{
-    EventKind, EventNumber, EventText, JobKind, JobNumber, JobText, STAGES, StageNumber, StageText,
-    TelemetryDetails, TruckNumber, TruckText,
+    EventKind, EventNumber, EventText, JobKind, JobNumber, JobRecord, JobText, STAGES, StageNumber,
+    StageText, TelemetryDetails, TruckNumber, TruckText,
 };
 use telemetry_ipc::frame::{flag, game_kind, game_state, job, valid};
 use telemetry_ipc::region::RegionBacking;
@@ -234,7 +234,7 @@ pub fn status_report(snapshot: &TelemetrySnapshot) -> GameStatusReport {
     }
 }
 
-/// What the game calls the destination of the current cargo job, in its own
+/// What the game calls the destination of the current cargo or car job, in its own
 /// language, each beside the id it belongs to. A snapshot carries only ids, so a
 /// name is used only for the id it came with: a late or old one labels nothing.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -245,7 +245,13 @@ pub struct JobNames {
 
 impl JobNames {
     pub fn from_details(details: &TelemetryDetails) -> Self {
-        let job = &details.jobs[JobKind::Cargo as usize];
+        let cargo = &details.jobs[JobKind::Cargo as usize];
+        // The cargo job wins, as in the snapshot.
+        let job = if places_of(cargo).has_destination() {
+            cargo
+        } else {
+            &details.jobs[JobKind::Car as usize]
+        };
         let pair = |id: JobText, name: JobText| {
             Some((
                 job.text(id as usize)?.to_owned(),
@@ -273,7 +279,35 @@ impl JobNames {
     }
 }
 
-/// What the game's job configuration says of the current cargo job and the frame
+/// The places a job's configuration names, by the game's ids.
+fn places_of(job: &JobRecord) -> JobPlaces {
+    let id = |slot: JobText| job.text(slot as usize).map(str::to_owned);
+    JobPlaces {
+        destination_city: id(JobText::DestinationCityId),
+        destination_company: id(JobText::DestinationCompanyId),
+        source_city: id(JobText::SourceCityId),
+        source_company: id(JobText::SourceCompanyId),
+        ..JobPlaces::default()
+    }
+}
+
+/// The car delivery job as a snapshot carries it. `None` when there is none.
+///
+/// The frame names the places of a cargo job only, so these are all from the
+/// configuration.
+fn car_job(details: &TelemetryDetails) -> Option<JobPlaces> {
+    let job = &details.jobs[JobKind::Car as usize];
+    let mut places = places_of(job);
+    if !places.has_destination() {
+        return None;
+    }
+    if let Some(terms) = JobTerms::of(job) {
+        terms.fill(&mut places);
+    }
+    Some(places)
+}
+
+/// What the game's job configuration says of the current job and the frame
 /// does not, beside the id of the city it goes to: it is used only for that city.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct JobTerms {
@@ -291,8 +325,12 @@ struct JobTerms {
 }
 
 impl JobTerms {
+    /// Of the cargo job, which is the one a frame names.
     fn from_details(details: &TelemetryDetails) -> Option<Self> {
-        let job = &details.jobs[JobKind::Cargo as usize];
+        Self::of(&details.jobs[JobKind::Cargo as usize])
+    }
+
+    fn of(job: &JobRecord) -> Option<Self> {
         let text = |slot: JobText| job.text(slot as usize).map(str::to_owned);
         // 0 and below is how a figure the job does not have reads.
         let whole = |slot: JobNumber| {
@@ -325,20 +363,24 @@ impl JobTerms {
         if let Some(job) = &mut snapshot.job
             && job.destination_city.as_deref() == Some(self.city.as_str())
         {
-            job.delivery_time_minutes = self.delivery_time_minutes;
-            job.cargo_loaded = self.cargo_loaded;
-            job.cargo.clone_from(&self.cargo);
-            job.cargo_mass_kg = self.cargo_mass_kg;
-            job.income = self.income;
-            job.planned_distance_km = self.planned_distance_km;
-            job.destination_city_name
-                .clone_from(&self.destination_city_name);
-            job.destination_company_name
-                .clone_from(&self.destination_company_name);
-            job.source_city_name.clone_from(&self.source_city_name);
-            job.source_company_name
-                .clone_from(&self.source_company_name);
+            self.fill(job);
         }
+    }
+
+    fn fill(&self, job: &mut JobPlaces) {
+        job.delivery_time_minutes = self.delivery_time_minutes;
+        job.cargo_loaded = self.cargo_loaded;
+        job.cargo.clone_from(&self.cargo);
+        job.cargo_mass_kg = self.cargo_mass_kg;
+        job.income = self.income;
+        job.planned_distance_km = self.planned_distance_km;
+        job.destination_city_name
+            .clone_from(&self.destination_city_name);
+        job.destination_company_name
+            .clone_from(&self.destination_company_name);
+        job.source_city_name.clone_from(&self.source_city_name);
+        job.source_company_name
+            .clone_from(&self.source_company_name);
     }
 }
 
@@ -698,7 +740,8 @@ where
             // restarted game starts counting its revisions again.
             let mut details_seen: Option<(u64, u64)> = None;
             let mut terms: Option<JobTerms> = None;
-            let mut coach: Option<JobPlaces> = None;
+            // The coach or car job, which no frame names.
+            let mut other: Option<JobPlaces> = None;
             let mut tanks = TankTerms::default();
             let mut events = Vec::new();
             while !thread_stop.load(Ordering::Acquire) {
@@ -721,7 +764,7 @@ where
                             // Another game says nothing of this one's job.
                             if details_seen.is_some_and(|(seen, _)| seen != generation) {
                                 terms = None;
-                                coach = None;
+                                other = None;
                                 tanks = TankTerms::default();
                                 events = Vec::new();
                             }
@@ -732,7 +775,7 @@ where
                             {
                                 details_seen = Some((generation, revision));
                                 terms = JobTerms::from_details(&details);
-                                coach = coach_job(&details);
+                                other = coach_job(&details).or_else(|| car_job(&details));
                                 tanks = TankTerms::from_details(&details);
                                 events = events_of(&details);
                                 on_details(&details);
@@ -746,11 +789,11 @@ where
                     if let Some(terms) = &terms {
                         terms.add_to(&mut snapshot);
                     }
-                    if let Some(coach) = &coach
+                    if let Some(other) = &other
                         && snapshot.game_status != GameStatus::Disconnected
                         && !(snapshot.job.as_ref()).is_some_and(JobPlaces::has_destination)
                     {
-                        snapshot.job = Some(coach.clone());
+                        snapshot.job = Some(other.clone());
                     }
                     tanks.add_to(&mut snapshot);
                     if snapshot.game_status != GameStatus::Disconnected {
@@ -1098,6 +1141,90 @@ mod tests {
         assert_eq!(job.cargo_mass_kg, Some(18_000));
         assert_eq!(job.income, Some(24_500));
         assert_eq!(job.planned_distance_km, None, "none is not zero");
+    }
+
+    /// As ATS sends it: no load state and no mass.
+    fn car_delivery() -> TelemetryDetails {
+        let mut details = TelemetryDetails::default();
+        let job = &mut details.jobs[JobKind::Car as usize];
+        for (slot, text) in [
+            (JobText::DestinationCityId, "lyon"),
+            (JobText::DestinationCity, "Lyon"),
+            (JobText::DestinationCompanyId, "tradeaux"),
+            (JobText::DestinationCompany, "Tradeaux"),
+            (JobText::SourceCityId, "lyon"),
+            (JobText::SourceCompanyId, "source_co"),
+            (JobText::Cargo, "Documents"),
+        ] {
+            job.set_text(slot as usize, text);
+        }
+        job.set_number(JobNumber::DeliveryTimeMinutes as usize, 197_419.0);
+        job.set_number(JobNumber::Income as usize, 220.0);
+        job.set_number(JobNumber::PlannedDistanceKm as usize, 40.0);
+        details
+    }
+
+    #[test]
+    fn a_car_job_is_told_as_a_cargo_job_is() {
+        assert_eq!(car_job(&TelemetryDetails::default()), None);
+        let mut details = car_delivery();
+        let job = car_job(&details).unwrap();
+        assert_eq!(job.destination_city.as_deref(), Some("lyon"));
+        assert_eq!(job.destination_company.as_deref(), Some("tradeaux"));
+        assert_eq!(job.source_company.as_deref(), Some("source_co"));
+        assert_eq!(job.destination_company_name.as_deref(), Some("Tradeaux"));
+        assert_eq!(job.cargo.as_deref(), Some("Documents"));
+        assert_eq!(job.delivery_time_minutes, Some(197_419));
+        assert_eq!((job.income, job.planned_distance_km), (Some(220), Some(40)));
+        assert_eq!((job.cargo_loaded, job.cargo_mass_kg), (None, None));
+        assert_eq!(job.coach, None);
+        let names = JobNames::from_details(&details);
+        assert_eq!(names.company("tradeaux"), Some("Tradeaux"));
+
+        // A cargo job's names win, as its places do.
+        let cargo = &mut details.jobs[JobKind::Cargo as usize];
+        cargo.set_text(JobText::DestinationCityId as usize, "paris");
+        cargo.set_text(JobText::DestinationCity as usize, "Paris");
+        let names = JobNames::from_details(&details);
+        assert_eq!(names.city("paris"), Some("Paris"));
+        assert_eq!(names.company("tradeaux"), None);
+    }
+
+    #[test]
+    fn the_source_tells_of_a_car_job_until_it_ends_or_there_is_a_cargo_job() {
+        use telemetry_ipc::region::{FrameWriter, HeapRegion};
+
+        let hub = TelemetryHub::new();
+        let mut updates = hub.subscribe();
+        let backing = Arc::new(HeapRegion::new());
+        let mut writer =
+            FrameWriter::initialize(Arc::clone(&backing), 11, valid::SPEED | valid::JOB);
+        let opener_backing = Arc::clone(&backing);
+        let _source = spawn_source(
+            move || FrameReader::open(Arc::clone(&opener_backing)).ok(),
+            Arc::clone(&hub),
+            SourceConfig {
+                poll: Duration::from_millis(5),
+                ..SourceConfig::default()
+            },
+        );
+        let city = |s: &TelemetrySnapshot| s.job.as_ref().and_then(|j| j.destination_city.clone());
+
+        // The frame knows of no job: that is of cargo jobs only.
+        let mut frame = driving_frame();
+        frame.valid |= valid::JOB;
+        writer.publish_details(&car_delivery());
+        writer.publish(&frame, 1);
+        wait_for(&mut updates, |s| city(s).as_deref() == Some("lyon"));
+
+        frame.job[job::DESTINATION_CITY] = job::token("paris");
+        writer.publish(&frame, 2);
+        wait_for(&mut updates, |s| city(s).as_deref() == Some("paris"));
+
+        frame.job = Default::default();
+        writer.publish_details(&TelemetryDetails::default());
+        writer.publish(&frame, 3);
+        wait_for(&mut updates, |s| city(s).is_none());
     }
 
     /// A line of three stops, `stage` of it being driven.

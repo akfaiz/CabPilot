@@ -33,7 +33,7 @@ The plugin publishes at the game's frame rate (about 60 per second, measured); t
 | `navigation` | `remainingDistanceM`, `remainingTimeS`, `speedLimitMps` | The game's own figures; `null` without a route. The SDK does not expose the in-game route line. |
 | `damage` | `engine`, `transmission`, `cabin`, `chassis`, `wheels`, `trailer`, `cargo` | Shares from 0 (whole) to 1. `trailer` is the worst body, chassis or wheel wear of any coupled trailer. A part is `null` when the game does not tell of it, and `damage` is absent when it tells of none |
 | `events` | a list of `{sequence, kind, amount?, offence?, earnedXp?}` | The last of each kind since the game started, oldest first; absent when there is none. `kind` is `fined`, `tollgate_paid` or `job_delivered` (cargo, car and bus jobs); `amount` is in the game's currency (euros in ETS2, US dollars in ATS); `offence` is the game's id. A receiver tells a new one by a `sequence` greater than any it has seen in that `sessionId` |
-| `job` | `destinationCity`, `destinationCompany`, `sourceCity`, `sourceCompany`, `deliveryTimeMinutes`, `cargoLoaded`, `cargo`, `cargoMassKg`, `income`, `plannedDistanceKm`, `destinationCityName`, `destinationCompanyName`, `sourceCityName`, `sourceCompanyName`, `coach` | `cargo` and the `...Name` fields are in the game's language; `income` is in the game's currency. The four places are the game's ids (for example `lyon`), decoded from tokens. Absent while the game has not sent its configuration; present and empty when there is no job. `deliveryTimeMinutes` is on the same clock as `gameTimeMinutes`; absent for a job with no deadline. For a coach job see [below](#coach-jobs). |
+| `job` | `destinationCity`, `destinationCompany`, `sourceCity`, `sourceCompany`, `deliveryTimeMinutes`, `cargoLoaded`, `cargo`, `cargoMassKg`, `income`, `plannedDistanceKm`, `destinationCityName`, `destinationCompanyName`, `sourceCityName`, `sourceCompanyName`, `coach` | `cargo` and the `...Name` fields are in the game's language; `income` is in the game's currency. The four places are the game's ids (for example `lyon`), decoded from tokens. Absent while the game has not sent its configuration; present and empty when there is no job. `deliveryTimeMinutes` is on the same clock as `gameTimeMinutes`; absent for a job with no deadline. For a coach job see [below](#coach-jobs), for a car job [there](#car-jobs). |
 | `passengerSatisfaction` | | A share from 0 to 1; only during a coach job |
 | `route`, `sourceMapId`, `profile` | | Added downstream; see [navigation.md](navigation.md) |
 
@@ -47,7 +47,11 @@ The SDK describes a coach job by its stages, each from one stop to the next (`bu
 
 ASSUMPTION: a stage begins at the stop the one before it ended at, and the game's stage index moves on when the coach is done at a stop. A coach job of one stage between two cities was seen in the running game; one of several stages, or with a tourist stop, was not.
 
-A cargo job wins when the game reports both. A car delivery job (`car_job`) is captured by the plugin and not sent on.
+A cargo job wins when the game reports both.
+
+### Car jobs
+
+A delivery driven with a car (`car_job` configuration) has the same attributes as a cargo job. The frame carries the places of a cargo job only, so `car_job` in `companion-server` makes the whole `job` from the configuration. It has no `coach` part and nothing else that tells it from a cargo job. A cargo job wins over it. Seen in the running game (ATS): the job has no `cargo.loaded` and no `cargo.mass`, so `cargoLoaded` and `cargoMassKg` are absent, and it can lead from one company to another in the same city.
 
 Rules: SI units everywhere (the UI converts to km/h or mph); absent is `null`, never `0`; a stopped engine is not a disconnected game; clients ignore unknown fields. Pitch and roll are converted from turns to radians by multiplying by 2 pi, without wrapping.
 

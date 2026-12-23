@@ -52,7 +52,7 @@ The app shows the parts side by side, the ferries and the trains by name ("2.5 k
 
 The requests are in the [LAN API](protocol/lan-api-v1.md#4-endpoints); how the app offers them is in [Finding a place](../apps/android/README.md#finding-a-place).
 
-- **Job.** The destination company and city come from the snapshot's `job` as game tokens. `find_place(city, company)` returns that company's depot in that city, else the only depot of that company, else the city center; if none, there is no destination and the route stays idle.
+- **Cargo or car job.** The destination company and city come from the snapshot's `job` as game tokens. `find_place(city, company)` returns that company's depot in that city, else the only depot of that company, else the city center; if none, there is no destination and the route stays idle.
 - **Coach job.** The route leads to the stop being driven to (`job.coach.next`), one stop at a time. `find_coach_stop` returns a city's coach station, else the city center, or the stop at a viewpoint for a stop that is not a city's. ASSUMPTION: the id of such a tourist stop ends in the name of its viewpoint in the photo album, as in the game's `def/tourist_bus_stop`; only city stops were seen in the running game. Times are worked out with the speed limits for trucks.
 - **Chosen point.** A device sends a point. It wins over the job and is forgotten on arrival or when the device clears it.
 - **Stops on the way.** A device can add a stop before the destination, the job's or a chosen point, after the stops already there; at most 3 (`MAX_VIAS`). With no destination the last stop is it.
