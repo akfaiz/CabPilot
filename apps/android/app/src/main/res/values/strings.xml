@@ -287,8 +287,6 @@
     <string name="settings_screen_mode_dashboard_note">Two large gauges for the speed and the engine, with a small map between them.</string>
     <string name="screen_mode_map">Map</string>
     <string name="screen_mode_dashboard">Dashboard</string>
-    <string name="map_action_full_map">Show the full map</string>
-    <string name="map_action_dashboard">Show the dashboard</string>
     <string name="rpm_scale_hundreds">rpm × 100</string>
     <string name="settings_dashboard_style">Dashboard style</string>
     <string name="settings_dashboard_style_note">Digital shows lit segments and large figures. Retro shows chrome dials with needles, on a map in the colors of paper.</string>

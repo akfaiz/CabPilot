@@ -264,8 +264,6 @@
     <string name="settings_screen_mode_dashboard_note">Dua gauge besar untuk kecepatan dan mesin, dengan peta kecil di tengah.</string>
     <string name="screen_mode_map">Peta</string>
     <string name="screen_mode_dashboard">Dasbor</string>
-    <string name="map_action_full_map">Tampilkan peta penuh</string>
-    <string name="map_action_dashboard">Tampilkan dasbor</string>
     <string name="rpm_scale_hundreds">rpm × 100</string>
     <string name="settings_dashboard_style">Gaya dasbor</string>
     <string name="settings_dashboard_style_note">Digital menampilkan segmen menyala dan angka besar. Retro menampilkan dial krom berjarum, dengan peta berwarna kertas.</string>

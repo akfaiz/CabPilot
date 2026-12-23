@@ -102,7 +102,6 @@ import com.akfaiz.cabpilot.ui.components.CompassGlyph
 import com.akfaiz.cabpilot.ui.components.DashboardCruise
 import com.akfaiz.cabpilot.ui.components.DashboardEngine
 import com.akfaiz.cabpilot.ui.components.DashboardFuel
-import com.akfaiz.cabpilot.ui.components.DashboardGlyph
 import com.akfaiz.cabpilot.ui.components.DashboardSpeed
 import com.akfaiz.cabpilot.ui.components.FuelGlyph
 import com.akfaiz.cabpilot.ui.components.GameClock
@@ -195,7 +194,6 @@ fun MapScreen(
     // The reading or time left that was pressed, while its details are open.
     var detail by rememberSaveable { mutableStateOf<MapDetail?>(null) }
     // On the dashboard, the driver asked for the whole map for now.
-    var fullMap by rememberSaveable { mutableStateOf(false) }
     // Where the dashboard has its small map, on the screen.
     var mapSlot by remember { mutableStateOf<Rect?>(null) }
     // Where the dials and the arrival are: how far up the map they reach, and how much of its middle they leave.
@@ -414,9 +412,8 @@ fun MapScreen(
     }
 
     // Looking for a place, or at one, needs the whole map: the dashboard comes back once that is done.
-    val dashboard = screenMode == ScreenMode.DASHBOARD && !fullMap && !navigating && preview == null
+    val dashboard = screenMode == ScreenMode.DASHBOARD && !navigating && preview == null
     val slot = mapSlot.takeIf { dashboard }
-    BackHandler(enabled = screenMode == ScreenMode.DASHBOARD && fullMap && !navigating && preview == null && detail == null) { fullMap = false }
 
     val style = dashboardStyle.takeIf { screenMode == ScreenMode.DASHBOARD }
     val retro = style == DashboardStyle.RETRO
@@ -570,9 +567,6 @@ fun MapScreen(
                     val places: @Composable () -> Unit = {
                         Row(Modifier.offset(x = bleed), horizontalArrangement = Arrangement.spacedBy(buttonGap)) {
                             OverlayButton(stringResource(R.string.map_action_navigate), { navigating = true }) { tint -> SearchGlyph(tint) }
-                            if (screenMode == ScreenMode.DASHBOARD) {
-                                OverlayButton(stringResource(if (dashboard) R.string.map_action_full_map else R.string.map_action_dashboard), { fullMap = !fullMap }) { tint -> if (dashboard) MapsGlyph(tint) else DashboardGlyph(tint) }
-                            }
                             OverlayButton(stringResource(R.string.map_action_settings), onSettings) { tint -> SettingsGlyph(tint) }
                         }
                     }
