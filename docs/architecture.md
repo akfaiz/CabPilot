@@ -93,6 +93,7 @@ The desktop process opens no profile and no archive. To identify the running map
 | `crates/map-build` | Map builder and profile reader library (`map-build-core`) embedded in the desktop app. |
 | `tools/map-build` | Standalone `map-build` CLI that calls the same library. |
 | `tools/map-check`, `tools/scs-inspect`, `tools/telemetry-replay` | [Developer tools](development.md#developer-tools) for map checks, archive inspection and recording or replaying drives. |
+| `packaging/windows` | The NSIS definition of the Windows installer and its picture. |
 | `scripts`, `docs` | Distribution builds and documentation, including protocol specifications and shared fixtures. |
 
 Each crate and tool has a README with its modules and the reference that belongs to it alone. [crates/README.md](../crates/README.md) has the dependency diagram.

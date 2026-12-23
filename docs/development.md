@@ -181,7 +181,7 @@ The exe and the DLL must stay together: the app installs the plugin DLL from its
 
 `scripts/write-notices.ps1`, which it calls, collects the license files of the linked crates. It stops at a crate that has none: copy upstream's text to `docs/licenses/texts` and name it in the script. The notices of the Rust standard library come from the `rust-docs` component of the toolchain.
 
-`scripts/build-installer.ps1` runs that build and packs it into `dist/cabpilot-<version>-setup.exe` with [NSIS](https://nsis.sourceforge.io) 3 (`winget install NSIS.NSIS`); `-SkipBuild` packs the build that is there. The definition is [`installer/cabpilot.nsi`](../installer/cabpilot.nsi). The installer:
+`scripts/build-installer.ps1` runs that build and packs it into `dist/cabpilot-<version>-setup.exe` with [NSIS](https://nsis.sourceforge.io) 3 (`winget install NSIS.NSIS`); `-SkipBuild` packs the build that is there. The definition is [`packaging/windows/cabpilot.nsi`](../packaging/windows/cabpilot.nsi). The installer:
 
 - installs for the current user in `%LOCALAPPDATA%\Programs\CabPilot`, without administrator rights, as `cabpilot.exe` in every version;
 - never touches the game: the app installs the plugin when the player clicks;
