@@ -59,30 +59,18 @@ VIAddVersionKey "LegalCopyright" "Copyright (C) Ahmad Faiz, GPL-3.0-or-later"
 !insertmacro MUI_UNPAGE_COMPONENTS
 !insertmacro MUI_UNPAGE_INSTFILES
 
-; The first is the one used where Windows has neither language.
 !insertmacro MUI_LANGUAGE "English"
-!insertmacro MUI_LANGUAGE "Indonesian"
 
 LangString TextLicense ${LANG_ENGLISH} "${APP} is free software. You may use, share and change it under this license."
-LangString TextLicense ${LANG_INDONESIAN} "${APP} adalah perangkat lunak bebas. Anda boleh memakai, membagikan, dan mengubahnya menurut lisensi ini."
-LangString TextFinish ${LANG_ENGLISH} "Follow the checklist on the Overview page to add the plugin to your game and build your map.$\r$\n$\r$\nIf Windows Firewall asks, allow ${APP} on private networks so your tablet can connect."
-LangString TextFinish ${LANG_INDONESIAN} "Ikuti daftar langkah di halaman Ringkasan untuk memasang plugin ke game dan membuat peta.$\r$\n$\r$\nJika Windows Firewall bertanya, izinkan ${APP} di jaringan privat agar tablet dapat tersambung."
+LangString TextFinish ${LANG_ENGLISH} "Follow the checklist on the Overview page to add the plugin to your game and build your map.$\r$\n$\r$\nIf Windows Firewall asks, allow ${APP} on private networks so your tablet or phone can connect."
 LangString TextUninstall ${LANG_ENGLISH} "This removes ${APP} from your PC. If the plugin is in a game, it stays there. To take it out, cancel and choose Remove plugin on the Overview page of ${APP} first, or delete bin\win_x64\plugins\${PLUGIN} in the game's folder later."
-LangString TextUninstall ${LANG_INDONESIAN} "Ini menghapus ${APP} dari PC Anda. Plugin yang terpasang di game tetap ada di sana. Untuk mencopotnya, batalkan dulu lalu pilih Copot plugin di halaman Ringkasan ${APP}, atau nanti hapus bin\win_x64\plugins\${PLUGIN} di folder game."
 LangString TextRunning ${LANG_ENGLISH} "${APP} is running. Quit it from its icon in the notification area, then choose Retry."
-LangString TextRunning ${LANG_INDONESIAN} "${APP} sedang berjalan. Keluar lewat ikonnya di area notifikasi, lalu pilih Coba Lagi."
 LangString TextWindows ${LANG_ENGLISH} "${APP} needs 64-bit Windows 10 or newer."
-LangString TextWindows ${LANG_INDONESIAN} "${APP} membutuhkan Windows 10 64-bit atau yang lebih baru."
 LangString NameShortcut ${LANG_ENGLISH} "Desktop shortcut"
-LangString NameShortcut ${LANG_INDONESIAN} "Pintasan di desktop"
 LangString NameData ${LANG_ENGLISH} "Maps and settings"
-LangString NameData ${LANG_INDONESIAN} "Peta dan pengaturan"
 LangString AboutApp ${LANG_ENGLISH} "The app, the game plugin it installs for you, and the licenses."
-LangString AboutApp ${LANG_INDONESIAN} "Aplikasi, plugin game yang dipasangkannya untuk Anda, dan lisensinya."
 LangString AboutShortcut ${LANG_ENGLISH} "Put a shortcut to ${APP} on the desktop."
-LangString AboutShortcut ${LANG_INDONESIAN} "Taruh pintasan ${APP} di desktop."
-LangString AboutData ${LANG_ENGLISH} "Also delete the maps you built, the settings and the paired devices. Your tablet must be paired again afterwards."
-LangString AboutData ${LANG_INDONESIAN} "Hapus juga peta yang sudah dibuat, pengaturan, dan perangkat yang dipasangkan. Setelah itu tablet harus dipasangkan ulang."
+LangString AboutData ${LANG_ENGLISH} "Also delete the maps you built, the settings and the paired devices. Those devices must be paired again afterwards."
 
 ; Waits until the app is closed: Windows cannot replace a program that runs. A silent run gives up instead.
 !macro WaitUntilClosed UN

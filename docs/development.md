@@ -204,7 +204,7 @@ The exe and the DLL must stay together: the app installs the plugin DLL from its
 - never touches the game: the app installs the plugin when the player clicks;
 - does not go on while the app runs (a silent run, `/S`, ends with exit code 3);
 - on uninstall, keeps `%LOCALAPPDATA%\CabPilot` (maps, settings, paired devices) unless the player ticks it, and leaves the plugin in the game's folder and says how to take it out;
-- is in English and Indonesian, by the language of Windows.
+- is in English only; the app has its own language setting.
 
 `scripts/build-android.ps1` writes `dist/cabpilot-<versionName>-<variant>-<abi>[-unsigned].apk`, using the `versionName` in [the app build file](../apps/android/app/build.gradle.kts). The release build uses R8. To compare package sizes, build the same release with `-Target universal` and with the device's ABI, then compare the APKs in `dist/`.
 

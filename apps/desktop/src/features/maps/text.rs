@@ -286,7 +286,7 @@ mod tests {
         };
         assert_eq!(
             map_build_text(&state("Alex"), t).0,
-            "Map for Alex ready for your tablet"
+            "Map for Alex ready to download"
         );
     }
 
