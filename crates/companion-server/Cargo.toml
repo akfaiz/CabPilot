@@ -46,4 +46,5 @@ x509-parser = "0.18.1"
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 hyper = { version = "1.13.1", features = ["client", "http1"] }
 telemetry-replay.workspace = true
+tokio = { version = "1.54.2", features = ["test-util"] }
 qrcode = { version = "0.15.0", default-features = false }

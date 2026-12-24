@@ -76,6 +76,9 @@ class ConnectionManager(
 
     private var connection: Job? = null
 
+    /** The credential was replaced since the app started; once is enough. */
+    private var renewed = false
+
     /** The connection the stream runs on. Null while not connected. */
     private var active: ActiveLink? = null
 
@@ -97,8 +100,17 @@ class ConnectionManager(
     /**
      * Starts the loop in [scope] unless it is already running. [onMoved] is told the address to keep when the PC
      * answered at a new one, and [onRoute] when the stream delivered a route.
+     *
+     * With [keepToken], the token is replaced by a new one the first time the PC is reached. [keepToken] stores it
+     * and says whether it could; a token that was not stored is not used, and the PC goes on taking the old one.
      */
-    fun start(scope: CoroutineScope, paired: PairedServer, onMoved: (HostPort) -> Unit, onRoute: () -> Unit) {
+    fun start(
+        scope: CoroutineScope,
+        paired: PairedServer,
+        onMoved: (HostPort) -> Unit,
+        onRoute: () -> Unit,
+        keepToken: ((String) -> Boolean)? = null,
+    ) {
         if (connection?.isActive == true) return
         connection = scope.launch {
             val selector = EndpointSelector(paired.serverId, HostPort(paired.host, paired.port))
@@ -109,10 +121,25 @@ class ConnectionManager(
                     publish(null)
                 }
             }
+            var token = paired.token
+            val tokenFor: suspend (LanApi) -> String = { client ->
+                if (keepToken != null && !renewed) {
+                    try {
+                        val fresh = client.refresh(token).token
+                        if (keepToken(fresh)) {
+                            token = fresh
+                            renewed = true
+                        }
+                    } catch (_: LanException.Api) {
+                        // The token in hand still works, or the stream will say that it does not.
+                    }
+                }
+                token
+            }
             try {
                 while (true) {
                     setLink(LinkState.CONNECTING)
-                    var round = tryAddresses(paired, selector, onMoved, onRoute) { backoffMs = INITIAL_BACKOFF_MS }
+                    var round = tryAddresses(paired, selector, tokenFor, onMoved, onRoute) { backoffMs = INITIAL_BACKOFF_MS }
                     if (round is Round.Failed) {
                         // The PC may have moved. Ask the network once per round; a new address is
                         // tried at once and saved only after it connects with the pinned key.
@@ -120,7 +147,7 @@ class ConnectionManager(
                         // Stopped while listening: that was caught too, and nothing may follow it.
                         ensureActive()
                         if (selector.offer(found)) {
-                            round = tryAddresses(paired, selector, onMoved, onRoute) { backoffMs = INITIAL_BACKOFF_MS }
+                            round = tryAddresses(paired, selector, tokenFor, onMoved, onRoute) { backoffMs = INITIAL_BACKOFF_MS }
                         }
                     }
                     when (round) {
@@ -163,6 +190,7 @@ class ConnectionManager(
     private suspend fun tryAddresses(
         paired: PairedServer,
         selector: EndpointSelector,
+        tokenFor: suspend (LanApi) -> String,
         onMoved: (HostPort) -> Unit,
         onRoute: () -> Unit,
         onConnected: () -> Unit,
@@ -173,10 +201,11 @@ class ConnectionManager(
             val client = lan.create(ServerEndpoint(address.host, address.port, paired.pin))
             _state.update { it.copy(pcBusy = false) }
             try {
-                client.stream(paired.token).collect { event ->
+                val token = tokenFor(client)
+                client.stream(token).collect { event ->
                     when (event) {
                         is StreamEvent.Hello -> {
-                            active = ActiveLink(client, paired.token)
+                            active = ActiveLink(client, token)
                             _state.update { it.copy(route = null) }
                             tracker.beginConnection()
                             onConnected()

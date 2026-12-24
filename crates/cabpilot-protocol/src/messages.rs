@@ -80,6 +80,7 @@ pub mod error_code {
     pub const TOO_MANY_DOWNLOADS: &str = "too_many_downloads";
     pub const MAP_CHANGED: &str = "map_changed";
     pub const TOO_MANY_VIAS: &str = "too_many_vias";
+    pub const TOO_MANY_REQUESTS: &str = "too_many_requests";
     pub const INTERNAL: &str = "internal_error";
 }
 

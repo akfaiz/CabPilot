@@ -18,7 +18,7 @@ data class PairedServer(
 
 /**
  * What the screens may know of the paired PC: who it is and where. No key pin and no token, so a screen cannot
- * show, log or pass on a credential. [deviceId] changes with every new credential, which keeps it a good key for
+ * show, log or pass on a credential. [deviceId] changes with every new pairing, which keeps it a good key for
  * "reload when the pairing changed".
  */
 data class PairedInfo(

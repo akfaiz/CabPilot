@@ -237,17 +237,25 @@ class ConnectionViewModel(
     private fun startConnection(paired: PairedServer) = connections.start(
         scope = viewModelScope,
         paired = paired,
-        onMoved = { moved -> remember(paired, moved) },
+        onMoved = { moved -> remember(moved) },
         onRoute = { _state.update { it.copy(live = it.live.copy(routeProblem = null)) } },
+        keepToken = ::keepToken,
     )
 
     /** The PC moved and answered at [moved] with the right key: keep the new address. */
-    private fun remember(paired: PairedServer, moved: HostPort) {
-        val updated = paired.copy(host = moved.host, port = moved.port)
+    private fun remember(moved: HostPort) {
+        // From the session, not from what the connection was started with: the token may have been replaced since.
+        val updated = session.server.value?.copy(host = moved.host, port = moved.port) ?: return
         // A failed write only means we ask the network again next time; the connection is fine.
         if (runCatching { session.moved(updated) }.isSuccess) {
             _state.update { it.copy(paired = updated.info()) }
         }
+    }
+
+    /** Store a replacement for the token. False leaves the old one in use. */
+    private fun keepToken(token: String): Boolean {
+        val paired = session.server.value ?: return false
+        return runCatching { session.renewed(paired.copy(token = token)) }.isSuccess
     }
 
     // ---- navigation ----
@@ -363,6 +371,7 @@ class ConnectionViewModel(
             ErrorCode.PAIRING_DENIED -> uiText(R.string.error_pairing_denied)
             ErrorCode.TOO_MANY_VIAS -> uiText(R.string.nav_stops_full, MAX_VIAS)
             ErrorCode.TOO_MANY_CONNECTIONS -> uiText(R.string.error_too_many_connections)
+            ErrorCode.TOO_MANY_REQUESTS -> uiText(R.string.error_too_many_requests)
             else -> uiText(R.string.error_refused, error.status)
         }
         is LanException.Protocol -> uiText(R.string.error_protocol)

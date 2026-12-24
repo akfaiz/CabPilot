@@ -48,6 +48,7 @@
     <string name="error_pairing_rejected">The code wasn’t accepted. Make a new code on the PC.</string>
     <string name="error_pairing_denied">The PC didn’t approve this device. Try again and choose Allow on the PC.</string>
     <string name="error_too_many_connections">The PC is busy. Try again in a moment.</string>
+    <string name="error_too_many_requests">Too many tries. Wait two minutes, then try again.</string>
     <string name="error_refused">The PC refused the request (%1$d).</string>
     <string name="error_protocol">That doesn’t look like a CabPilot PC.</string>
     <string name="error_generic">Something unexpected went wrong. Try again. If it keeps happening, close CabPilot and open it again.</string>

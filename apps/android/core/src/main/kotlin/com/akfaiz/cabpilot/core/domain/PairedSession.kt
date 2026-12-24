@@ -21,6 +21,9 @@ class PairedSession(private val store: CredentialRepository) {
     /** The PC answered at a new address: keep it. Throws, and changes nothing, if it cannot be stored. */
     fun moved(server: PairedServer) = pair(server)
 
+    /** The PC gave this device a new token: keep it. Throws, and changes nothing, if it cannot be stored. */
+    fun renewed(server: PairedServer) = pair(server)
+
     /** Forget this PC on this device. */
     fun forget() {
         store.clear()

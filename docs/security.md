@@ -42,7 +42,7 @@ The server emits only a few `tracing` events (a refused connection, a failed dev
 2. The QR holds `cabpilot://pair?v=1&id=<server id>&host=<address>&port=<port>&fp=<key pin>&s=<secret>`. The offer lives 120 s (`OFFER_LIFETIME`). The secret is redacted in debug output on both sides. **Copy pairing link** puts the same link on the clipboard, only when pressed, for a device without a camera. Clipboard history or another program may keep it, but it works once, for the same 120 s, and still needs the approval of step 6.
 3. The tablet parses the link with the same strict rules as the PC ([the link](protocol/lan-api-v1.md#2-pairing), with shared fixtures).
 4. The tablet shows the PC name and address and waits for the user to press Pair. A link opened from outside the app is kept in memory and acted on only after the local-network permission and this confirmation.
-5. The tablet connects with the pin from the QR as the only trusted key and POSTs `pair` with the secret and its device name. Rate limiting: a correct secret is consumed immediately; 5 wrong secrets (`MAX_WRONG_ATTEMPTS`) withdraw the offer. The secret is compared in constant time against the verifier.
+5. The tablet connects with the pin from the QR as the only trusted key and POSTs `pair` with the secret and its device name. Rate limiting: a correct secret is consumed immediately; 5 wrong secrets (`MAX_WRONG_ATTEMPTS`) withdraw the offer, and one address may send only 3 (section 4). The secret is compared in constant time against the verifier.
 6. The PC asks the user: "Allow <device name> to pair?" with Deny and Allow. One prompt at a time; a second device is denied. No answer for 60 s (`approval_timeout`) means denied. When the tablet gives up (Cancel or Back while it waits), its connection closes and the prompt goes away with it. Closing the dialog denies the waiting device. Because the secret is consumed at step 5, a denied or timed-out device must start over with a new QR.
 7. On Allow the PC creates a token `cpt_` plus 256 random bits (base64url) and stores only its SHA-256 hex verifier in `devices.json`. The token is returned once, in the pair response. The tablet seals it with an Android Keystore key and stores it with the server id, key pin and addresses.
 8. Limits: 16 paired devices (`MAX_DEVICES`), device name at most 48 characters with control characters stripped (the request allows up to 64 before trimming; empty becomes "Unnamed device"), request body at most 4096 bytes.
@@ -53,7 +53,7 @@ Revoke: Devices page, Remove, confirm. The registry drops the verifier, a broadc
 
 Forget (tablet side): Settings, forget this PC, clears the stored credential. The PC keeps listing the device until the user removes it there.
 
-Token rotation: `POST session/refresh` exists on the server (the previous verifier stays valid until the new token is used once). The Android client implements the call but the app never invokes it, so tokens do not rotate today (open item).
+Token rotation: the first time the app reaches the PC after it starts, it calls `POST session/refresh`, stores the new token and only then uses it. The PC keeps the previous verifier valid until the new token is used once, so a lost answer or a failed write leaves the device paired. A token the tablet could not store is not used.
 
 Key reset: there is no in-app action. If the identity folder is damaged the service refuses to start and tells the user to remove the `identity` folder in CabPilot's data folder and pair devices again; the same applies to a damaged `devices.json`. The server never regenerates a key silently, and never starts with an empty device list when the file is corrupt.
 
@@ -69,7 +69,7 @@ Key reset: there is no in-app action. If the identity folder is damaged the serv
 | Caching | `Cache-Control: no-store` on every response. |
 | Unauthenticated routes | `server/info` and `pair` only. |
 | Discovery | mDNS `_cabpilot._tcp.local.` with TXT `v=1` and `id=<server id>`, announced on the server's own interfaces only. The announcement is a hint: the tablet accepts only a private IPv4 and the paired server id, and the pin is checked on every connect. |
-| No per-IP rate limit | Unauthenticated requests (`server/info`, failed `pair`) are not rate limited per address; the offer lifetime and attempt cap bound pairing only (open). |
+| Limits per address | Without a credential: 30 requests a minute to `server/info` and `pair` together, and 3 wrong pairing secrets in 120 s, so one address cannot withdraw an offer (two can). Over a limit the answer is `429`. Requests with a credential are not counted. At most 1024 addresses are remembered; when all of them are inside their window, a new one is refused. |
 
 Windows Firewall: the first run may show Windows' prompt. The desktop app tells the user to allow CabPilot on private networks. Virtual adapters are eligible if they use private addresses.
 

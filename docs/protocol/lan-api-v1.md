@@ -43,7 +43,7 @@ cabpilot://pair?v=1&id=<serverId>&host=<address>&port=<port>&fp=<pin>&s=<secret>
 | `fp` | The pin, base64url without padding |
 | `s` | One-use pairing secret, base64url, 256 random bits |
 
-Unknown keys are ignored. The port is digits only (1 to 65535). The exact accept and reject rules are the 34 cases in `fixtures/pairing-links.json`, which the Rust and Kotlin parsers both pass. The link holds **no permanent credential**, but for its two minutes it is secret: never log it, never put it in a crash report. The secret is consumed by the first correct attempt, even if the administrator then denies the device, and five wrong attempts withdraw the offer.
+Unknown keys are ignored. The port is digits only (1 to 65535). The exact accept and reject rules are the 34 cases in `fixtures/pairing-links.json`, which the Rust and Kotlin parsers both pass. The link holds **no permanent credential**, but for its two minutes it is secret: never log it, never put it in a crash report. The secret is consumed by the first correct attempt, even if the administrator then denies the device, and five wrong attempts withdraw the offer. One address may make only three of them (section 4).
 
 ## 3. Authentication
 
@@ -57,7 +57,7 @@ Unauthenticated or wrong credentials give `401` with `WWW-Authenticate: Bearer`.
 |---|---|---|---|
 | GET | `/api/v1/server/info` | none | `serverId`, `apiMajor`, `schemaVersion`, `displayName`. Nothing else. |
 | POST | `/api/v1/pair` | secret | Body `{"secret": "...", "deviceName": "..."}`. Returns `{"deviceId", "token"}`. |
-| POST | `/api/v1/session/refresh` | token | Returns a new `{"deviceId", "token"}`. The old token stays valid until the new one is used once, so a lost response does not lock the device out. |
+| POST | `/api/v1/session/refresh` | token | Returns a new `{"deviceId", "token"}`. The old token stays valid until the new one is used once, so a lost response does not lock the device out. The Android app does this once after it starts. |
 | GET | `/api/v1/game/status` | token | `{"status", "game", "sessionId"}` |
 | GET | `/api/v1/telemetry/snapshot` | token | One complete `TelemetrySnapshot` |
 | GET | `/api/v1/stream` | token | WebSocket, see section 5 |
@@ -81,6 +81,8 @@ The id only selects among listed maps and is never used as a path. Known limit: 
 
 Every response has `Cache-Control: no-store`. Request bodies are limited to 4 KiB (`413` beyond that).
 
+The two routes that need no token are limited per address: 30 requests a minute for both together, and 3 wrong pairing secrets in 120 s. Over either, the answer is `429` (`too_many_requests`) and the secret is not looked at; a later request is taken once the window has passed.
+
 Errors are JSON `{"code": "...", "message": "..."}`. Clients switch on `code` and ignore `message`; unknown codes are generic failures.
 
 | `code` | HTTP | Meaning |
@@ -93,6 +95,7 @@ Errors are JSON `{"code": "...", "message": "..."}`. Clients switch on `code` an
 | `too_many_connections` | 503 | Too many open streams (limit 8) |
 | `not_found` | 404 | No such endpoint |
 | `too_many_vias` | 409 | The route has as many stops as it can (3) |
+| `too_many_requests` | 429 | Too many requests without a token from this address; wait |
 | `range_not_satisfiable` | 416 | The `Range` of a package download lies outside the file |
 | `too_many_downloads` | 503 | Too many package downloads at once (limit 4) |
 | `map_changed` | 409 | The package was replaced after it was listed; list the maps again |

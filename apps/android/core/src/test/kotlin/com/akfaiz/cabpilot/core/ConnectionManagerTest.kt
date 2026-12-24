@@ -366,6 +366,75 @@ class ConnectionManagerTest {
         assertEquals(LinkState.CONNECTING, manager.state.value.link)
     }
 
+    /** A PC that gives out "token-2", "token-3"… and notes what each stream was opened with. */
+    private class RenewingPc(private val scope: TestScope, private val onRefresh: () -> Unit = {}) {
+        val streamed = mutableListOf<String>()
+        var issued = 1
+        val manager = ConnectionManager(
+            lan = { endpoint ->
+                val api = FakeApi(endpoint) { flow { emit(StreamEvent.Hello(1, "sid", "dev")) } }
+                object : LanApi by api {
+                    override suspend fun refresh(token: String): Credential {
+                        onRefresh()
+                        return Credential("dev", "token-${++issued}")
+                    }
+
+                    override fun stream(token: String): Flow<StreamEvent> {
+                        streamed += token
+                        return api.stream(token)
+                    }
+                }
+            },
+            finder = { _, _ -> emptyList() },
+            clockMs = { scope.currentTime },
+        )
+    }
+
+    @Test
+    fun the_token_is_replaced_once_and_stored_before_it_is_used() = runTest {
+        val pc = RenewingPc(this)
+        val kept = mutableListOf<String>()
+        pc.manager.start(backgroundScope, paired, {}, {}, keepToken = { assertTrue(pc.streamed.isEmpty()); kept.add(it) })
+        advanceTimeBy(1_500)
+        runCurrent()
+        assertEquals(listOf("token-2"), kept)
+        assertEquals(listOf("token-2", "token-2"), pc.streamed, "the next connection keeps the new one")
+    }
+
+    @Test
+    fun a_token_that_cannot_be_stored_is_not_used_and_is_asked_for_again() = runTest {
+        val pc = RenewingPc(this)
+        pc.manager.start(backgroundScope, paired, {}, {}, keepToken = { false })
+        advanceTimeBy(1_500)
+        runCurrent()
+        assertEquals(listOf("token", "token"), pc.streamed)
+        assertEquals(3, pc.issued)
+    }
+
+    @Test
+    fun a_pc_that_refuses_to_replace_the_token_is_still_listened_to() = runTest {
+        val pc = RenewingPc(this) { throw LanException.Api(404, ErrorCode.NOT_FOUND) }
+        pc.manager.start(backgroundScope, paired, {}, {}, keepToken = { error("nothing to keep") })
+        runCurrent()
+        assertEquals(listOf("token"), pc.streamed)
+    }
+
+    @Test
+    fun a_pc_that_cannot_be_reached_for_a_new_token_is_tried_again() = runTest {
+        var away = true
+        val pc = RenewingPc(this) { if (away) throw unreachable }
+        val kept = mutableListOf<String>()
+        pc.manager.start(backgroundScope, paired, {}, {}, keepToken = { kept.add(it) })
+        runCurrent()
+        assertEquals(emptyList(), pc.streamed)
+        assertEquals(LinkState.WAITING_TO_RETRY, pc.manager.state.value.link)
+        away = false
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertEquals(listOf("token-2"), pc.streamed)
+        assertEquals(listOf("token-2"), kept)
+    }
+
     @Test
     fun a_loop_can_start_again_after_it_was_stopped() = runTest {
         val open = CompletableDeferred<Unit>()

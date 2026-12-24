@@ -18,11 +18,12 @@ use tokio::time::timeout;
 use tokio_rustls::TlsAcceptor;
 use tower::ServiceExt as _;
 
-use crate::api::{AppState, Peer, router};
+use crate::api::{self, AppState, Peer, router};
 use crate::devices::DeviceRegistry;
 use crate::identity::Identity;
+use crate::limit::PeerLimit;
 use crate::maps::MapCatalog;
-use crate::pairing::{Approver, PairingManager};
+use crate::pairing::{Approver, OFFER_LIFETIME, PairingManager};
 use crate::telemetry::TelemetryHub;
 
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
@@ -196,6 +197,11 @@ pub async fn start(options: ServerOptions, services: Services) -> io::Result<Run
         maps: services.maps,
         navigator: services.navigator,
         download_slots: Arc::new(Semaphore::new(options.max_downloads)),
+        anonymous: Arc::new(PeerLimit::new(
+            api::ANONYMOUS_REQUESTS,
+            api::ANONYMOUS_WINDOW,
+        )),
+        wrong_secrets: Arc::new(PeerLimit::new(api::WRONG_SECRETS, OFFER_LIFETIME)),
         approval_timeout: options.approval_timeout,
         stream_slots: Arc::clone(&stream_slots),
     });

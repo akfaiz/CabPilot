@@ -113,7 +113,7 @@ async fn the_qr_link_carries_everything_a_client_needs_and_pairing_works_from_it
 }
 
 #[tokio::test]
-async fn a_pairing_secret_works_once_and_wrong_guesses_withdraw_the_offer() {
+async fn a_pairing_secret_works_once_and_one_address_cannot_guess_on() {
     let server = Harness::start(AutoApprove).await;
     let client = server.client();
 
@@ -127,18 +127,44 @@ async fn a_pairing_secret_works_once_and_wrong_guesses_withdraw_the_offer() {
     assert_eq!(replay.error_code(), "pairing_unavailable");
     assert_eq!(server.registry.list().len(), 1);
 
-    let offer = server.pairing.create_offer();
-    for _ in 0..5 {
+    server.pairing.create_offer();
+    for _ in 0..3 {
         let guess = client.pair("definitely-not-the-secret", "Attacker").await;
         assert_eq!(guess.error_code(), "pairing_rejected");
     }
-    let late = client.pair(&offer.secret, "Honest but late").await;
-    assert_eq!(
-        late.error_code(),
-        "pairing_unavailable",
-        "five wrong guesses closed the offer"
+    let held_back = client.pair("definitely-not-the-secret", "Attacker").await;
+    assert_eq!(held_back.status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(held_back.error_code(), "too_many_requests");
+    assert!(
+        server.pairing.has_open_offer(),
+        "one address cannot withdraw the offer of another"
     );
     assert_eq!(server.registry.list().len(), 1);
+}
+
+#[tokio::test]
+async fn requests_without_a_credential_are_limited_for_each_address() {
+    let server = Harness::start(AutoApprove).await;
+    let (_, token) = server.pair_device("Tablet").await;
+    let client = server.client();
+
+    // Pairing was one of the thirty.
+    for _ in 0..29 {
+        let reply = client.get("/api/v1/server/info", None).await;
+        assert_eq!(reply.status, StatusCode::OK);
+    }
+    let held_back = client.get("/api/v1/server/info", None).await;
+    assert_eq!(held_back.status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(held_back.error_code(), "too_many_requests");
+    assert_eq!(
+        client.pair("anything", "Tablet").await.status,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+    // A paired device is not held back.
+    for _ in 0..40 {
+        let reply = client.get("/api/v1/game/status", Some(&token)).await;
+        assert_eq!(reply.status, StatusCode::OK);
+    }
 }
 
 #[tokio::test]

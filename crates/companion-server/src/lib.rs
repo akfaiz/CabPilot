@@ -2,6 +2,7 @@
 //! paired Android devices read live telemetry.
 //!
 //! * [`identity`]: the long-lived server key, certificate and pin.
+//! * [`limit`]: how often one address may ask without a credential.
 //! * [`devices`]: paired devices and their revocable credentials.
 //! * [`discovery`]: announcing the server with mDNS so clients can find it again.
 //! * [`maps`]: the map packages a device may download.
@@ -14,6 +15,7 @@ pub mod api;
 pub mod devices;
 pub mod discovery;
 pub mod identity;
+pub mod limit;
 pub mod maps;
 pub mod navigation;
 pub mod pairing;

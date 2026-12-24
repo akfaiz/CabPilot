@@ -38,6 +38,7 @@
     <string name="error_pairing_rejected">Kode tidak diterima. Buat kode baru di PC.</string>
     <string name="error_pairing_denied">PC tidak menyetujui perangkat ini. Coba lagi dan pilih Izinkan di PC.</string>
     <string name="error_too_many_connections">PC sedang sibuk. Coba lagi sebentar lagi.</string>
+    <string name="error_too_many_requests">Terlalu banyak percobaan. Tunggu dua menit, lalu coba lagi.</string>
     <string name="error_refused">PC menolak permintaan (%1$d).</string>
     <string name="error_protocol">Itu tidak tampak seperti PC CabPilot.</string>
     <string name="error_generic">Terjadi masalah tak terduga. Coba lagi. Jika terus terjadi, tutup CabPilot lalu buka kembali.</string>

@@ -36,14 +36,23 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore, broadcast};
 use tokio::time::{Instant, MissedTickBehavior, interval, timeout};
 
 use crate::devices::{DeviceError, DeviceRegistry};
+use crate::limit::PeerLimit;
 use crate::maps::{self, MapCatalog, MapEntry, MapSummary, RangeOutcome};
 use crate::navigation::{Navigator, ViaOutcome};
-use crate::pairing::{ApprovalRequest, Approver, PairingManager, RedeemError};
+use crate::pairing::{ApprovalRequest, Approver, MAX_WRONG_ATTEMPTS, PairingManager, RedeemError};
 use crate::telemetry::{TelemetryHub, status_report};
 
 const MAX_BODY_BYTES: usize = 4096;
 const MAX_NAME_CHARS: usize = 64;
 const MAX_SECRET_CHARS: usize = 128;
+/// Requests without a credential one address may make in [`ANONYMOUS_WINDOW`].
+/// A tablet makes two of them to pair.
+pub(crate) const ANONYMOUS_REQUESTS: u32 = 30;
+pub(crate) const ANONYMOUS_WINDOW: Duration = Duration::from_secs(60);
+/// Wrong pairing secrets one address may send in an offer's lifetime. Fewer than
+/// [`MAX_WRONG_ATTEMPTS`], so no single address can withdraw an offer.
+pub(crate) const WRONG_SECRETS: u32 = 3;
+const _: () = assert!(WRONG_SECRETS < MAX_WRONG_ATTEMPTS as u32);
 /// The stream sends at most this often. 20 snapshots per second.
 const STREAM_INTERVAL: Duration = Duration::from_millis(50);
 const PING_EVERY: Duration = Duration::from_secs(10);
@@ -67,6 +76,10 @@ pub struct AppState {
     pub maps: Arc<dyn MapCatalog>,
     pub download_slots: Arc<Semaphore>,
     pub navigator: Arc<Navigator>,
+    /// Requests without a credential, by address.
+    pub anonymous: Arc<PeerLimit>,
+    /// Wrong pairing secrets, by address.
+    pub wrong_secrets: Arc<PeerLimit>,
 }
 
 impl std::fmt::Debug for AppState {
@@ -143,6 +156,14 @@ impl Failure {
         }
     }
 
+    fn too_many_requests() -> Self {
+        Self::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            error_code::TOO_MANY_REQUESTS,
+            "too many requests from this address; wait and try again",
+        )
+    }
+
     fn bad_request(message: impl Into<String>) -> Self {
         Self::new(StatusCode::BAD_REQUEST, error_code::BAD_REQUEST, message)
     }
@@ -208,13 +229,19 @@ impl FromRequestParts<AppState> for Authed {
     }
 }
 
-async fn server_info(State(state): State<AppState>) -> Json<ServerInfo> {
-    Json(ServerInfo {
+async fn server_info(
+    State(state): State<AppState>,
+    axum::Extension(peer): axum::Extension<Peer>,
+) -> Result<Json<ServerInfo>, Failure> {
+    if !state.anonymous.admit(peer.0.ip()) {
+        return Err(Failure::too_many_requests());
+    }
+    Ok(Json(ServerInfo {
         server_id: state.server_id.to_string(),
         api_major: API_MAJOR,
         schema_version: SCHEMA_VERSION,
         display_name: state.display_name.to_string(),
-    })
+    }))
 }
 
 async fn pair(
@@ -222,6 +249,9 @@ async fn pair(
     axum::Extension(peer): axum::Extension<Peer>,
     body: Result<Json<PairRequest>, JsonRejection>,
 ) -> Result<Json<Credential>, Failure> {
+    if !state.anonymous.admit(peer.0.ip()) {
+        return Err(Failure::too_many_requests());
+    }
     let Json(request) = body.map_err(|rejection| {
         if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
             Failure::new(
@@ -243,21 +273,27 @@ async fn pair(
 
     // The secret is consumed here, before the administrator is asked. A device
     // that is denied must start over with a new QR code.
-    state
-        .pairing
-        .redeem(&request.secret)
-        .map_err(|error| match error {
-            RedeemError::Unavailable => Failure::new(
-                StatusCode::FORBIDDEN,
-                error_code::PAIRING_UNAVAILABLE,
-                "pairing is not open; start it on the PC",
-            ),
-            RedeemError::Rejected => Failure::new(
-                StatusCode::FORBIDDEN,
-                error_code::PAIRING_REJECTED,
-                "the pairing code is wrong",
-            ),
-        })?;
+    // Counted before the secret is looked at, so requests sent at once cannot
+    // all get in; only a wrong secret stays counted.
+    if !state.wrong_secrets.admit(peer.0.ip()) {
+        return Err(Failure::too_many_requests());
+    }
+    let redeemed = state.pairing.redeem(&request.secret);
+    if !matches!(redeemed, Err(RedeemError::Rejected)) {
+        state.wrong_secrets.forgive(peer.0.ip());
+    }
+    redeemed.map_err(|error| match error {
+        RedeemError::Unavailable => Failure::new(
+            StatusCode::FORBIDDEN,
+            error_code::PAIRING_UNAVAILABLE,
+            "pairing is not open; start it on the PC",
+        ),
+        RedeemError::Rejected => Failure::new(
+            StatusCode::FORBIDDEN,
+            error_code::PAIRING_REJECTED,
+            "the pairing code is wrong",
+        ),
+    })?;
 
     let approval = ApprovalRequest {
         device_name: request.device_name.trim().to_owned(),

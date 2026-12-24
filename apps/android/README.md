@@ -57,7 +57,7 @@ Status wording (words first, colour second): "No permission to reach the PC", "L
 
 `LinkState`: `CONNECTING`, `CONNECTED`, `WAITING_TO_RETRY`, `NEEDS_REPAIR`, `IDENTITY_CHANGED`.
 
-Reconnect loop:
+Reconnect loop (the first time it reaches the PC after the app starts, it also replaces the token and stores the new one before using it):
 
 - Backoff starts at 1 s and doubles up to a 15 s cap.
 - Each round tries the discovered addresses first, then the stored ones, with the pinned key. If all fail, it listens once for the PC with NSD for 3 s (`DISCOVERY_MS`) before the next round.

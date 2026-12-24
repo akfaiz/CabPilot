@@ -14,6 +14,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
@@ -22,6 +23,9 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assume.assumeTrue
 import com.akfaiz.cabpilot.core.domain.StopKind
 import com.akfaiz.cabpilot.core.domain.AddVia
+import com.akfaiz.cabpilot.core.domain.ConnectionManager
+import com.akfaiz.cabpilot.core.domain.LinkState
+import com.akfaiz.cabpilot.core.domain.PairedServer
 import com.akfaiz.cabpilot.core.data.LanClient
 import com.akfaiz.cabpilot.core.data.MapFiles
 import com.akfaiz.cabpilot.core.data.fileMatchesDigest
@@ -186,6 +190,35 @@ class RustServerTest {
         client.snapshot(refreshed.token)
         val old = assertFailsWith<LanException.Api> { client.snapshot(first.token) }
         assertEquals(401, old.status)
+    }
+
+    @Test
+    fun the_connection_replaces_the_token_and_the_server_retires_the_old_one() = blocking {
+        val client = LanClient(endpoint)
+        val first = client.pair(link.secret, "Kotlin test tablet")
+        val paired = PairedServer(
+            link.serverId, "PC", endpoint.host, endpoint.port, endpoint.pin, first.deviceId, first.token,
+        )
+        val manager = ConnectionManager({ LanClient(it) }, { _, _ -> emptyList() }, { System.nanoTime() / 1_000_000 })
+        var kept: String? = null
+        coroutineScope {
+            manager.start(this, paired, {}, {}, keepToken = { kept = it; true })
+            manager.state.first { it.link == LinkState.CONNECTED }
+            manager.stop()
+        }
+        val fresh = requireNotNull(kept)
+        assertNotEquals(first.token, fresh)
+        client.snapshot(fresh)
+        assertEquals(401, assertFailsWith<LanException.Api> { client.snapshot(first.token) }.status)
+    }
+
+    @Test
+    fun wrong_secrets_from_one_address_are_held_back() = blocking {
+        val client = LanClient(endpoint)
+        repeat(3) { assertEquals(403, assertFailsWith<LanException.Api> { client.pair("not-the-secret", "Stranger") }.status) }
+        val held = assertFailsWith<LanException.Api> { client.pair("not-the-secret", "Stranger") }
+        assertEquals(429, held.status)
+        assertEquals(ErrorCode.TOO_MANY_REQUESTS, held.code)
     }
 
     @Test
