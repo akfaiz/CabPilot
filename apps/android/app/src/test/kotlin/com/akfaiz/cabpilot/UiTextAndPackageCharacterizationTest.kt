@@ -109,7 +109,7 @@ class UiTextAndPackageCharacterizationTest {
     fun the_fixture_archive_really_is_schema_3_pbf() {
         val archive = PmtilesArchive.open(MapFixtures.fixturePackage)
         assertNotNull(archive.text("map_id"))
-        assertEquals("3", archive.text("schema_version"))
+        assertEquals("1", archive.text("schema_version"))
         assertEquals("pbf", archive.text("format"))
     }
 }

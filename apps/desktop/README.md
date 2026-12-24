@@ -87,7 +87,7 @@ From top to bottom: the build's status (only once a build has been started), one
 
 - **Build status:** the step and progress with Cancel while running; afterwards the result, what failed and how to recover, or canceled.
 - **Profile list:** read by the map tool in a child process, so it never holds up the window. While the window is open the profiles are read again every 10 s, so a change to a profile or a mod shows within about that. If a reading fails for a game that has no profiles to show from an earlier one, the page says so for that game, with why and what to do, beside the other game's profiles.
-- **Profile block:** the profile in the game comes first when it is verified. Each has the name, mod count, module (a ProMods map package is recognized by its file name), whether the PC's map is up to date, out of date (the mods or game files changed, or an earlier version of the app made it in another format) or missing, a Build button and its own maps with Preview and Delete.
+- **Profile block:** the profile in the game comes first when it is verified. Each has the name, mod count, module (a ProMods map package is recognized by its file name), whether the PC's map is up to date, out of date (the mods, the game files or the map format changed) or missing, a Build button and its own maps with Preview and Delete.
 - **Build button:** primary only for a profile without a current map that is being played or is the only one. A blocked profile shows why and what to do, and its button is disabled. All Build, Preview and Delete buttons are disabled while a build runs.
 - **Preview** opens under its own map, and the page scrolls just enough to show it. It closes automatically when its map is deleted or replaced or when a build starts, because an open file cannot be deleted on Windows.
 
@@ -145,7 +145,7 @@ Draws, in order:
 2. elevation bands (faded out from zoom 6 to 11) and the flat land (faded in from zoom 10 to 11, from the same `contours` layer);
 3. coast, prefab areas (light, dark, green, other) and building footprints;
 4. routes (ferry and train lines);
-5. roads (casings, roads; secret roads dashed; a package of an earlier revision also holds faint hidden roads, drawn first);
+5. roads (casings, roads; secret roads dashed);
 6. names (countries, then cities, with a halo, collisions resolved in favour of the more important name).
 
 The preview omits points of interest, company logos, 3D buildings, live truck position, navigation routes and the APK's glyph fonts. It does draw ferry and train lines stored in the package.

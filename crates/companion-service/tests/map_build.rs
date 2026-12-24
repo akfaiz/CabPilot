@@ -105,7 +105,7 @@ fn write_package_for(
         format!(r#""profile":{{"id":"{id}","name":"{name}"}},"#)
     });
     let manifest = format!(
-        r#"{{"schemaVersion":3,"mapId":"blake3:{map_id}","sourceMapId":"{source}",{profile}"game":"{game}","module":"{module}",
+        r#"{{"schemaVersion":1,"mapId":"blake3:{map_id}","sourceMapId":"{source}",{profile}"game":"{game}","module":"{module}",
         "layerSchemaRevision":{},"tileCount":42,"packageSize":{},"sha256":"{}","warnings":["3 roads have no traffic lanes"]}}"#,
         map_tiles::LAYER_SCHEMA_REVISION,
         bytes.len(),
@@ -626,34 +626,33 @@ fn the_profile_list_shows_each_profiles_mods_and_whether_its_map_is_current() {
     assert!(matches!(finished(&builder), MapBuildState::Succeeded(_)));
     builder.refresh_profiles();
     let map = builder.profiles().remove(0).map.unwrap();
-    assert!(map.up_to_date && !map.old_format);
+    assert!(map.up_to_date);
     assert_eq!(map.id, format!("blake3:{}", "b".repeat(64)));
 
-    // So it is not when an earlier version of the app made its layers or its route graph.
+    // So it is not when its layers or its route graph are of another version, or the graph is missing.
     let package = f
         .maps
         .join(format!("ets2-europe-{}.pmtiles", &hex('b')[..12]));
     let sidecar = |suffix: &str| PathBuf::from(format!("{}{suffix}", package.display()));
-    let change = |suffix: &str, to: &dyn Fn(Vec<u8>) -> Vec<u8>| {
+    let still_current = |suffix: &str, to: &dyn Fn(Vec<u8>) -> Vec<u8>| {
         let was = fs::read(sidecar(suffix)).unwrap();
         fs::write(sidecar(suffix), to(was.clone())).unwrap();
         builder.refresh_profiles();
         let map = builder.profiles().remove(0).map.unwrap();
         fs::write(sidecar(suffix), was).unwrap();
-        assert_eq!(map.up_to_date, !map.old_format);
-        map.old_format
+        map.up_to_date
     };
-    assert!(!change(".cabroute", &|same| same));
-    assert!(change(".cabroute", &|mut graph| {
-        graph[8] -= 1;
+    assert!(still_current(".cabroute", &|same| same));
+    assert!(!still_current(".cabroute", &|mut graph| {
+        graph[8] += 1;
         graph
     }));
-    assert!(change(".cabroute", &|_| Vec::new()));
-    assert!(change(".manifest.json", &|manifest| {
+    assert!(!still_current(".cabroute", &|_| Vec::new()));
+    assert!(!still_current(".manifest.json", &|manifest| {
         let now = format!("Revision\":{}", map_tiles::LAYER_SCHEMA_REVISION);
         let text = String::from_utf8(manifest).unwrap();
         assert!(text.contains(&now));
-        text.replace(&now, "Revision\":1").into_bytes()
+        text.replace(&now, "Revision\":2").into_bytes()
     }));
 
     // Changing his mods makes that map out of date, before the game is started.
@@ -661,7 +660,7 @@ fn the_profile_list_shows_each_profiles_mods_and_whether_its_map_is_current() {
     builder.refresh_profiles();
     let alex = builder.profiles().remove(0);
     let map = alex.map.unwrap();
-    assert!(!map.up_to_date && !map.old_format);
+    assert!(!map.up_to_date);
 }
 
 #[test]

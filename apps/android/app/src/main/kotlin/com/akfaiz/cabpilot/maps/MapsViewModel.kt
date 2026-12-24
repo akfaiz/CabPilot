@@ -10,6 +10,7 @@ import com.akfaiz.cabpilot.core.domain.LanApi
 import com.akfaiz.cabpilot.core.domain.LanApiFactory
 import com.akfaiz.cabpilot.core.domain.LanException
 import com.akfaiz.cabpilot.core.domain.LocalMap
+import com.akfaiz.cabpilot.core.domain.MAP_SCHEMA_VERSION
 import com.akfaiz.cabpilot.core.data.MapFiles
 import com.akfaiz.cabpilot.core.data.MapLibrary
 import com.akfaiz.cabpilot.core.domain.PairedSession
@@ -148,8 +149,8 @@ class MapsViewModel(
         _state.update { it.copy(problem = null, listFailed = false) }
         listing = viewModelScope.launch {
             try {
-                // Only the version this app can read; a newer server's other kinds are not offered.
-                val maps = client(paired).maps(paired.token).filter { it.schemaVersion == 3 }
+                // Only the version this app can read.
+                val maps = client(paired).maps(paired.token).filter { it.schemaVersion == MAP_SCHEMA_VERSION }
                 _state.update { it.copy(available = maps) }
             } catch (e: CancellationException) {
                 throw e

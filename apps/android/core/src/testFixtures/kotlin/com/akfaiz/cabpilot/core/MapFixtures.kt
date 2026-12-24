@@ -7,6 +7,7 @@ import mockwebserver3.MockResponse
 import mockwebserver3.RecordedRequest
 import com.akfaiz.cabpilot.core.data.PmtilesArchive
 import com.akfaiz.cabpilot.core.domain.AvailableMap
+import com.akfaiz.cabpilot.core.domain.MAP_SCHEMA_VERSION
 import com.akfaiz.cabpilot.core.domain.MercatorProjection
 import com.akfaiz.cabpilot.core.domain.ProfileRef
 import com.akfaiz.cabpilot.core.domain.VectorManifest
@@ -31,7 +32,7 @@ object MapFixtures {
         profile: ProfileRef = ProfileRef("416C6578", "Alex"),
         game: String = "ets2",
     ): VectorManifest = VectorManifest(
-        3, mapId, game, "europe", "base_game", null, "0.1.0", 2,
+        MAP_SCHEMA_VERSION, mapId, game, "europe", "base_game", null, "0.1.0", 2,
         MercatorProjection("cabpilot-mercator-v1", -1024.0, -1024.0, 2048.0),
         VectorTiles("mvt", "gzip", 4096, "xyz", 6, 14), listOf("roads"), 1, bytes.size.toLong(),
         sha256(bytes), listOf("roads"), emptyList(), sourceMapId, profile,
@@ -49,7 +50,7 @@ object MapFixtures {
         )
     }
 
-    fun available(manifest: VectorManifest, schemaVersion: Int = 3) = AvailableMap(
+    fun available(manifest: VectorManifest, schemaVersion: Int = MAP_SCHEMA_VERSION) = AvailableMap(
         manifest.mapId, manifest.game, manifest.module, manifest.packageSize, manifest.sha256,
         manifest.sourceMapId, schemaVersion, manifest.profile,
     )

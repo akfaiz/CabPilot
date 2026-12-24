@@ -137,7 +137,7 @@ class RustServerTest {
         val token = client.pair(link.secret, "Map test tablet").token
         val bytes = ByteArray(300000) { ((it * 7) % 253).toByte() }
         val manifest = VectorManifest(
-            3, "blake3:vector-test", "ets2", "europe", "base_game", null, "0.1.0", 2,
+            1, "blake3:vector-test", "ets2", "europe", "base_game", null, "0.1.0", 2,
             MercatorProjection("cabpilot-mercator-v1", -1024.0, -1024.0, 2048.0),
             VectorTiles("mvt", "gzip", 4096, "xyz", 6, 14), listOf("roads", "prefabs"), 1, bytes.size.toLong(),
             java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it.toInt() and 255) },
@@ -148,7 +148,7 @@ class RustServerTest {
         File(maps, "vector.pmtiles.manifest.json").writeText(ProtocolJson.encodeToString(VectorManifest.serializer(), manifest))
 
         val listed = client.maps(token).single { it.mapId == manifest.mapId }
-        assertEquals(3, listed.schemaVersion)
+        assertEquals(1, listed.schemaVersion)
         assertEquals(manifest.sha256, listed.sha256)
         assertEquals(ProfileRef("416C6578", "Alex"), listed.profile, "the catalog names the profile the map is for")
         val fetched = client.mapManifest(token, listed.mapId)

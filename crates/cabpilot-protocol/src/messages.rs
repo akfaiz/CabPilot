@@ -789,7 +789,7 @@ pub struct TelemetrySnapshot {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub game_time_minutes: Option<u32>,
     /// The places of the player's job. Absent while the game has not said
-    /// (the plugin is older, or no configuration arrived yet); present and
+    /// (no configuration arrived yet); present and
     /// empty when there is no job.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub job: Option<JobPlaces>,

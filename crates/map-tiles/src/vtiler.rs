@@ -63,50 +63,8 @@ pub const BUILDINGS_MIN_ZOOM: u8 = 12;
 /// Name of the layer of labelled places (cities).
 pub const LAYER_PLACES: &str = "places";
 
-/// Bump when a layer, attribute or its meaning changes: it is part of the map identity.
-/// 2: the `prefabs` polygon layer.
-/// 3: the `places` point layer (city names).
-/// 4: the `pois` point layer (gas stations, parking places).
-/// 5: the `logos` point layer (company logos, drawn from the package's images).
-/// 6: the `pois` come from the game's service items; `sleep` replaces `parking`.
-/// 7: the `pois` come from the spawn and trigger points of placed prefabs and from
-///    overlay items (`gas`, `parking`, `service`, `weigh`, `dealer`, `garage`,
-///    `recruitment`, `landmark`); their pictures are the game's own icons, in the
-///    package's images as `facility-<kind>`; road shields are `logos` named
-///    `road-<token>`.
-/// 8: the road class `hidden` (roads the game does not show on its map).
-/// 28: where the game draws the real world, `contours` and `coast` go on past the game's own
-///    picture to the whole world and `places` names its countries; tiles start at zoom 4, and
-///    below zoom 6 they hold only main roads and motorways.
-/// 27: the `places` layer has the cities whose definitions a mod includes from subfolders, the
-///    `freeway` and `divided` lanes of ATS are `motorway` and `main`, and the route graph beside the
-///    package has speed limits given in miles per hour right.
-/// 26: the `logos` layer also holds the crossings with traffic lights (`traffic-light`, from zoom 13).
-/// 25: roads are joined wherever their pieces meet (not only the ones that follow each other), and
-///    below zoom 12 they are simplified by 2 tile units and pieces under 6 units are left out.
-/// 24: the `places` layer names cities as the English localization has them (Copenhagen, not København).
-/// 23: the land the roads add to the game's picture is the cells of roads at its coast only,
-///    so a road over a strait (a bridge) leaves the sea under it.
-/// 22: the land of the game's picture keeps islands that the mainland's roads reach (Zealand, Funen)
-///    where the picture has them, and no longer moves them to a small network of roads near them.
-/// 21: the `contours` layer also holds the land from zoom 11, as flat pieces (elevation 0).
-/// 20: a road over another is cut where it turns back on itself (past 120 degrees).
-/// 19: prefab road shapes are of the class of the roads they join, not `junction`
-///    (which only a prefab with no road at any of its nodes keeps).
-/// 18: a road feature over another road carries `level` = `1` or `2` (see `Line::level`).
-/// 17: no road of class `hidden` is written (revision 8's class, now left out);
-///    hidden roads that are secret are written as secret roads of their own class.
-/// 16: the `coast` line layer (the coast of the land the roads imply, every zoom);
-///    the `contours` bands cover that land and end on its coast.
-/// 15: the `contours` polygon layer (elevation bands, zoom 6 to 10).
-/// 14: a road feature of a secret road carries `secret` = `1`.
-/// 13: the `logos` layer also holds road works and level crossings (pictures drawn by `map-build`).
-/// 12: the `pois` layer carries `name` (dealer brand, viewpoint and landmark name).
-/// 11: the `routes` line layer (ferry and train lines, with `kind` and `name`).
-/// 10: the `buildings` polygon layer (footprints and `height` in meters, from zoom 12).
-/// 9: the `prefabs` layer also holds the game's map areas (rest-area ground,
-///    car parks, green spaces), with the same `color` values.
-pub const LAYER_SCHEMA_REVISION: u32 = 29;
+/// Raise when a layer, an attribute or its meaning changes: it is part of the map identity, so maps are built again.
+pub const LAYER_SCHEMA_REVISION: u32 = 1;
 
 /// Name of the layer of icons (gas stations, places to sleep).
 pub const LAYER_POIS: &str = "pois";

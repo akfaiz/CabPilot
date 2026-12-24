@@ -175,7 +175,7 @@ fn it_is_a_standard_pmtiles_v3_archive_of_gzip_vector_tiles() {
     assert_eq!(layers[0]["id"], "roads");
     assert_eq!(layers[0]["fields"]["class"], "String");
     // CabPilot's own keys.
-    assert_eq!(meta("schema_version"), "3");
+    assert_eq!(meta("schema_version"), "1");
     assert_eq!(meta("map_id"), manifest.map_id);
     assert_eq!(meta("source_map_id"), manifest.source_map_id);
     assert_eq!(meta("profile_id"), "416C6578");
@@ -473,7 +473,7 @@ fn the_shared_fixture_holds_what_the_writer_writes() {
     }
     let package = PmtilesPackage::open(&fixture).unwrap();
     let meta = |name: &str| package.metadata(name).unwrap().unwrap();
-    assert_eq!(meta("schema_version"), "3");
+    assert_eq!(meta("schema_version"), "1");
     assert_eq!(meta("format"), "pbf");
     assert_eq!(meta("profile_id"), "416C6578");
     assert_eq!(meta("profile_name"), "Alex");

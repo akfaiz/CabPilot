@@ -279,9 +279,8 @@ pub struct PublishedMap {
     pub profile: ProfileRef,
     /// The identity of the mods and files it was built from.
     pub source_map_id: String,
-    /// It was built by an earlier version of the app that made maps another way: it may lack routes or details until it
-    /// is built again.
-    pub old_format: bool,
+    /// Its layers and its route graph are there in the version this app makes. Otherwise it has to be built again.
+    pub complete: bool,
 }
 
 /// How long the tool's reading of the profiles is reused. It opens the installation and every profile's mods.
@@ -310,7 +309,7 @@ impl MapListing {
             .list()
             .into_iter()
             .map(|entry| PublishedMap {
-                old_format: is_old_format(&entry),
+                complete: is_complete(&entry),
                 id: entry.summary.map_id,
                 game: entry.summary.game,
                 module: entry.summary.module,
@@ -901,14 +900,14 @@ fn publish(settings: &MapBuildSettings, plan: &Plan) -> Result<MapBuildSummary, 
     })
 }
 
-/// Whether the package's layers or its route graph are of another revision than this version of the app makes.
-fn is_old_format(entry: &companion_server::maps::MapEntry) -> bool {
+/// Whether the package's layers and its route graph are of the version this app makes.
+fn is_complete(entry: &companion_server::maps::MapEntry) -> bool {
     let layers = serde_json::from_slice::<serde_json::Value>(&entry.manifest)
         .ok()
         .and_then(|json| json.get("layerSchemaRevision")?.as_u64());
     let graph = companion_server::navigation::graph_source(&sidecar(&entry.package));
-    layers != Some(u64::from(map_tiles::LAYER_SCHEMA_REVISION))
-        || graph.as_deref() != Some(entry.summary.source_map_id.as_str())
+    layers == Some(u64::from(map_tiles::LAYER_SCHEMA_REVISION))
+        && graph.as_deref() == Some(entry.summary.source_map_id.as_str())
 }
 
 /// The route graph that belongs to a package: `<package>.cabroute` beside it.

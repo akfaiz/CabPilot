@@ -44,18 +44,18 @@ header (127 bytes) | root directory | metadata (JSON) | leaf directories | tile 
 - The header says: version 3, clustered, directories and metadata gzip, tiles gzip, tile type MVT, the zoom range, the bounds in 1e-7 degrees (synthetic longitude and latitude) and the center zoom. Tile ids are the format's own (Hilbert curve; the tiles of lower zooms first). Tiles are addressed by XYZ, with no flipped row.
 - Tile data is clustered in the order of the ids and **identical tiles are stored once** (a run of neighbors with the same bytes is one directory entry). Each tile is a gzip-compressed MVT, extent **4096**. Empty tiles are absent. The root directory and the header fit in the first 16 KiB, with leaf directories if they do not.
 - The metadata is a JSON object: the TileJSON keys `name`, `format` = `pbf`, `bounds` and `center` (synthetic longitude and latitude), `minzoom`, `maxzoom`, `type` = `baselayer`, `version`, `description`, and `vector_layers` (each layer's id and fields, as an array at the top level; every entry carries the package-wide minimum and maximum zoom, the per-layer first zoom is applied by the tiler).
-- CabPilot keys: `schema_version` (3), `map_id`, `source_map_id`, `profile_id`, `profile_name`, `game`, `module`, `parser_version`, `layer_schema_revision`, `projection` (the manifest block, as an object), `capabilities` (an array).
+- CabPilot keys: `schema_version` (1), `map_id`, `source_map_id`, `profile_id`, `profile_name`, `game`, `module`, `parser_version`, `layer_schema_revision`, `projection` (the manifest block, as an object), `capabilities` (an array).
 - **Pictures.** Company logos, facility icons and road shields are PNG files stored by name after the tile data. The metadata key `cabpilot_images` maps each name to `[offset, length]`, the offset counted from the end of the tile data (`tile_data_offset + tile_data_length` in the header). A PMTiles reader that does not know them ignores the bytes. This is the one part of the file that is CabPilot's own convention. The pictures are the game's artwork and exist only in the map file the user builds on their own PC; the styles use them as symbols. A client that does not draw logos can ignore them, and a package without them simply has no logos.
 - Generic PMTiles tools read the file. MapLibre Native (version pinned in `apps/android/gradle/libs.versions.toml`) reads it from the app's own storage as `pmtiles://file:///absolute/path.pmtiles`, offline, with gzip tiles (checked on an emulator).
 - No scripts, SQL or URLs are read from the package.
 
 ## Layers
 
-Each layer is filled only where the game data provides it; an attribute with no data is omitted, never invented. The layer schema revision is **29** (`LAYER_SCHEMA_REVISION`); it goes up whenever the content of a layer changes, and it is part of `mapId`, so installed packages of an older revision are built again.
+Each layer is filled only where the game data provides it; an attribute with no data is omitted, never invented. The layer schema revision is **1** (`LAYER_SCHEMA_REVISION`); it goes up whenever the content of a layer changes, and it is part of `mapId`, so a map of another revision is built again.
 
 | Layer | Geometry | Attributes and content |
 |---|---|---|
-| `roads` | LineString | `class`: `local`, `main`, `motorway` (a prefab road has the class of the road it joins) or `junction` (a prefab road with no road at any of its nodes) (class `hidden`, roads the game does not show on its own map, is no longer written; a package of an earlier revision may hold it, from zoom 12). `secret` = `1` on a road or prefab road the game flags as secret (road flag bit 16, prefab flag bit 5), absent otherwise. `level` = `1` or `2` on a road that passes over another road (by height at their crossing), absent on the ground. Below zoom 6 only `main` and `motorway` |
+| `roads` | LineString | `class`: `local`, `main`, `motorway` (a prefab road has the class of the road it joins) or `junction` (a prefab road with no road at any of its nodes); roads the game does not show on its own map are left out. `secret` = `1` on a road or prefab road the game flags as secret (road flag bit 16, prefab flag bit 5), absent otherwise. `level` = `1` or `2` on a road that passes over another road (by height at their crossing), absent on the ground. Below zoom 6 only `main` and `motorway` |
 | `prefabs` | Polygon (filled, no holes) | `color`: `light`, `dark`, `green`, `other`, the color the game's own map gives the area, from the prefab's color flags. The layer also holds the game's *map area* items (the paved ground of a rest area, car parks, green spaces) with the same values: index 0 (road) is `other`, 1 `light`, 2 `dark`, 3 `green`; hidden and secret areas and the navigation colors (4 to 8) are left out. The meaning of `light` as "paved" is an ASSUMPTION; bit 0 of the flags ("drawn over roads") is not kept |
 | `places` | Point | `name` (UTF-8) and `rank`. Rank `0` is a country name, from the country definition and carried from zoom 6; on a map that goes on to the whole world also the English names of the other countries, all of rank `0` from zoom 4 to 8 on. Ranks `1` to `4` are cities, from the population: 1 from 500,000, 2 from 150,000, 3 from 50,000, else 4. One point per city, at the mean of its city items. A tile carries a place only from its first zoom (rank 1 from 6, 2 from 8, 3 from 10, 4 from 11). Cities with no definition are left out |
 | `contours` | Polygon | `elevation`: the lower limit in meters of a band 25 m high (a string; game heights run from about -75 to 200). Ground colored by height, estimated from the heights of the nodes of roads and prefabs, over the land and up to its coast. In tiles up to zoom 10 the bands are cut finer as the zoom grows (cells of 4000 m up to zoom 7, 2000, 1000 and 500 m at zoom 8, 9 and 10); from zoom 11 the layer holds the land as flat pieces, all `elevation` `0`. The style draws the bands under everything, fading out toward zoom 11, and the flat land from zoom 10 on, fading in; the sea is the style's background |
@@ -71,7 +71,7 @@ Stable game identifiers are kept apart from display labels. Geometry is clipped 
 
 ```json
 {
-  "schemaVersion": 3,
+  "schemaVersion": 1,
   "mapId": "blake3:…",
   "sourceMapId": "blake3:…",
   "profile": { "id": "447269766572", "name": "Driver" },
@@ -80,7 +80,7 @@ Stable game identifiers are kept apart from display labels. Geometry is clipped 
   "buildMode": "profile",
   "gameVersion": null,
   "parserVersion": "0.1.0",
-  "layerSchemaRevision": 29,
+  "layerSchemaRevision": 1,
   "projection": { "type": "cabpilot-mercator-v1", "originX": -93118.0, "originZ": -121962.0,
                   "span": 208896.0, "zPositive": "south", "earthRadiusM": 6378137 },
   "home": { "minX": -80000.0, "minZ": -110000.0, "maxX": 100000.0, "maxZ": 70000.0 },
@@ -97,7 +97,7 @@ Stable game identifiers are kept apart from display labels. Geometry is clipped 
 
 The numbers are an illustration, not a real map. The profile is a made-up example.
 
-- `schemaVersion` is the package format, currently **3**.
+- `schemaVersion` is the package format, currently **1**.
 - `mapId` is the BLAKE3 fingerprint of what produced the map: parser and **layer schema** revisions, profile, projection and zoom range, generator settings (simplification, extent), and the name, size and modification time of every archive in mount order. Opaque to Android. The Android **style is not part of it**: styles ship in the APK and change without a new map.
 - `sourceMapId` (also stored as `metadata.source_map_id`) is the identity of the loaded map inputs, independent of package projection, region, zoom and style. It hashes game, version, module, the ordered archives (name, size, nanosecond modification time, the folder a mod was mounted by) and the folder mods with BLAKE3 and length-framed fields. Required: a manifest without it is not a package.
 - `profile` (required; also stored as `metadata.profile_id` and `metadata.profile_name`) is the game profile the package was built for: `id` is the profile's folder name (its name as upper-case hex of the UTF-8 bytes) and `name` what the player called it. It is a label, not part of `sourceMapId`: two profiles with the same mods draw the same map. It **is** part of `mapId`, so each profile has a package of its own. A client checks that the metadata agrees with the manifest, as for `source_map_id`.
@@ -108,10 +108,10 @@ The numbers are an illustration, not a real map. The profile is a made-up exampl
 
 ## What a client must do
 
-0. Packages are served by three routes of the LAN API ([`lan-api-v1.md`](lan-api-v1.md)). `GET /api/v1/maps` gives each entry a `schemaVersion`; a client that does not know the number **must skip the entry**. The server lists only `.pmtiles` files whose manifest says `schemaVersion` 3.
+0. Packages are served by three routes of the LAN API ([`lan-api-v1.md`](lan-api-v1.md)). `GET /api/v1/maps` gives each entry a `schemaVersion`; a client that does not know the number **must skip the entry**. The server lists only `.pmtiles` files whose manifest says `schemaVersion` 1.
 1. Fetch the manifest, then the package (Range and ETag are the transport's business).
 2. Check size and SHA-256 against the manifest **before** opening; delete a file that fails.
-3. Read the archive's metadata (its header says where; gzip JSON) with our own reader: `schema_version` is 3, `format` is `pbf`, `map_id` equals the manifest's, `source_map_id`, `profile_id` and `profile_name` equal the manifest's. Refuse otherwise. Only then hand the file path to MapLibre.
+3. Read the archive's metadata (its header says where; gzip JSON) with our own reader: `schema_version` is 1, `format` is `pbf`, `map_id` equals the manifest's, `source_map_id`, `profile_id` and `profile_name` equal the manifest's. Refuse otherwise. Only then hand the file path to MapLibre.
 4. Use APK-bundled styles and glyphs and read tiles and map artwork from the verified package. Styles may not declare a sprite or fetch network resources.
 5. During a live session, require the game and `sourceMapId` to match the package before drawing a fresh pose inside its bounds. The snapshot's `sourceMapId` must equal the package's; the package's own `mapId` is never compared. Unknown or mismatched identity hides the truck marker, not the map or the gauges.
 6. Unknown `schemaVersion`: refuse, do not guess.

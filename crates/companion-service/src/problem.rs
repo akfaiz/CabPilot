@@ -109,7 +109,6 @@ pub enum MapIdentityProblem {
     LogNotFound { game: Game, path: PathBuf },
     LogBusy,
     LogUnreadable { detail: String },
-    PluginOutdated,
     PluginMissing,
     OtherSession,
     NoMapLoaded,

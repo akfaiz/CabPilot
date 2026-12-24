@@ -20,7 +20,7 @@ cargo test -p map-route
 
 ## File format
 
-Version 13, all little-endian, defined in `crates/map-route/src/format.rs`, in the order of the file. Coordinates are game meters, x east and z south.
+Version 1, all little-endian, defined in `crates/map-route/src/format.rs`, in the order of the file. Coordinates are game meters, x east and z south.
 
 | Part | Content |
 |---|---|

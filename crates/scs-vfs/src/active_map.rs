@@ -36,8 +36,8 @@ pub struct ActiveMap {
     /// mods load the same map.
     pub profile: Option<Profile>,
     pub base_count: usize,
-    /// IPC generation marker emitted by the plugin. Older logs lack it;
-    /// they can describe an offline build, never prove a live match.
+    /// IPC generation marker emitted by the plugin. A log without it can
+    /// describe an offline build, never prove a live match.
     pub session: Option<String>,
     /// Approximate game start from the publisher's timestamp and log elapsed
     /// time. Refuse archive modifications since startup on the live path.
@@ -425,11 +425,8 @@ pub(crate) fn folder_has_no_map_data(dir: &Path) -> Result<(), String> {
 /// by [`diagnose`] only after the identity has failed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum IdentityIssue {
-    /// The log does not mention the CabPilot plugin at all.
+    /// The log has no session line of the CabPilot plugin.
     PluginMissing,
-    /// The plugin loaded but wrote no session line: a build from before the
-    /// map identity existed.
-    PluginOutdated,
     /// The log belongs to another run of the game than the live session.
     OtherSession,
     /// The log shows no finished map load.
@@ -449,11 +446,7 @@ pub enum IdentityIssue {
 pub fn diagnose(text: &str, log_path: &Path, session: &str) -> Option<IdentityIssue> {
     let e = parse_evidence(text);
     if e.session.is_none() {
-        return Some(if text.contains("loading 'cabpilot_telemetry'") {
-            IdentityIssue::PluginOutdated
-        } else {
-            IdentityIssue::PluginMissing
-        });
+        return Some(IdentityIssue::PluginMissing);
     }
     if e.session != Some(session) {
         return Some(IdentityIssue::OtherSession);
@@ -566,7 +559,7 @@ impl ActiveMap {
             hash.update(&(b.len() as u64).to_le_bytes());
             hash.update(b);
         };
-        part(b"cabpilot-source-map-v2");
+        part(b"cabpilot-source-map-v1");
         part(self.game().code().as_bytes());
         part(self.version.as_bytes());
         part(self.module.as_bytes());

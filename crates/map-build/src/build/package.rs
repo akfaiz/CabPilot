@@ -17,7 +17,7 @@ use std::time::Instant;
 
 /// The version of how the land and the coast are made, in the identity of a
 /// package: raised when the same game files give another coast.
-const COAST_VERSION: u32 = 9;
+const COAST_VERSION: u32 = 1;
 
 /// How high an elevation band is, in meters.
 const CONTOUR_INTERVAL_M: f64 = 25.0;
@@ -386,7 +386,7 @@ fn vector_fingerprint(
     with_world: bool,
 ) -> Result<String, String> {
     let mut f = Fingerprint::new();
-    f.part("package-build-v4-mvt").part(source_map_id);
+    f.part("cabpilot-package-v1").part(source_map_id);
     f.part("profile").part(&profile.id);
     f.part(env!("CARGO_PKG_VERSION"))
         .part(LAYER_SCHEMA_REVISION.to_le_bytes())

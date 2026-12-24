@@ -354,20 +354,20 @@ async fn the_overview_says_why_the_map_is_not_identified(cx: &mut TestAppContext
         window.render_frame(cx);
         for label in [
             "Game map recognized",
-            "The game loaded an old CabPilot plugin that cannot say which map is loaded.",
+            "The game log does not show the CabPilot plugin.",
         ] {
             assert!(window.try_find_by_label(label).is_none());
         }
     })
     .unwrap();
 
-    let problem = MapIdentityState::Problem(MapIdentityProblem::PluginOutdated);
+    let problem = MapIdentityState::Problem(MapIdentityProblem::PluginMissing);
     cx.update_window(handle, |_, window, cx| {
         overview.show(cx, driving(problem));
         window.render_frame(cx);
         assert_eq!(
             window.find("map-identity").label(),
-            Some("The game loaded an old CabPilot plugin that cannot say which map is loaded.")
+            Some("The game log does not show the CabPilot plugin.")
         );
     })
     .unwrap();
@@ -530,7 +530,7 @@ async fn the_plugin_card_installs_and_says_why_a_refusal_happened(cx: &mut TestA
 #[gpui_kit::test]
 async fn a_map_is_deleted_only_after_the_question(cx: &mut TestAppContext) {
     let package = |id: &str, module: &str| PublishedMap {
-        old_format: false,
+        complete: true,
         id: id.into(),
         game: Some("ets2".into()),
         module: Some(module.into()),
@@ -602,7 +602,6 @@ fn profile(
             id: "blake3:x".into(),
             built_ms: 0,
             up_to_date,
-            old_format: false,
         }),
     }
 }
@@ -667,7 +666,7 @@ async fn another_profiles_map_does_not_offer_to_build_again(cx: &mut TestAppCont
             profile("46696E6E", "Finn", false, &["b"], None),
         ],
         map_packages: vec![PublishedMap {
-            old_format: false,
+            complete: true,
             id: "blake3:x".into(),
             game: Some("ets2".into()),
             module: Some("europe".into()),
@@ -703,7 +702,7 @@ async fn another_profiles_map_does_not_offer_to_build_again(cx: &mut TestAppCont
 #[gpui_kit::test]
 async fn each_game_has_its_own_section(cx: &mut TestAppContext) {
     let package = |id: &str, game: Option<&str>, profile: &str| PublishedMap {
-        old_format: false,
+        complete: true,
         id: id.into(),
         game: game.map(Into::into),
         module: None,
@@ -872,7 +871,7 @@ async fn the_setup_steps_show_what_is_done_and_their_buttons_go_where_they_say(
         },
         map_profiles: vec![profile("416C6578", "Alex", true, &["a"], Some(false))],
         map_packages: vec![PublishedMap {
-            old_format: false,
+            complete: true,
             id: "blake3:x".into(),
             game: Some("ets2".into()),
             module: Some("europe".into()),
@@ -951,7 +950,7 @@ async fn after_the_setup_the_other_games_plugin_can_still_be_installed(cx: &mut 
         },
         map_profiles: vec![profile("416C6578", "Alex", true, &["a"], Some(true))],
         map_packages: vec![PublishedMap {
-            old_format: false,
+            complete: true,
             id: "blake3:x".into(),
             game: Some("ets2".into()),
             module: Some("europe".into()),

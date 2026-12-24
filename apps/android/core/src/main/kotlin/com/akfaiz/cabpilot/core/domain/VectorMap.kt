@@ -115,6 +115,9 @@ data class VectorTiles(
     val maxZoom: Int,
 )
 
+/** The one version of the map package this app reads: `schemaVersion` of its manifest. */
+const val MAP_SCHEMA_VERSION = 1
+
 @Serializable
 data class VectorManifest(
     val schemaVersion: Int,
@@ -141,7 +144,7 @@ data class VectorManifest(
     val home: HomeBox? = null,
 ) {
     init {
-        require(schemaVersion == 3) { "unsupported map schema" }
+        require(schemaVersion == MAP_SCHEMA_VERSION) { "unsupported map schema" }
         require(mapId.isNotBlank() && mapId.length <= 200)
         require(sha256.matches(Regex("[0-9a-f]{64}"))) { "invalid package digest" }
         require(packageSize > 0 && tileCount >= 0)

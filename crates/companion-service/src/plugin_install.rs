@@ -363,7 +363,7 @@ mod tests {
     fn an_install_is_checked_and_leaves_no_backup_behind() {
         let f = Fixture::new("install");
         let installer = f.installer();
-        // A backup left by an older version of the app is cleaned up too.
+        // A backup left by an install that was cut off is cleaned up too.
         fs::create_dir_all(plugins_dir(&f.game)).unwrap();
         fs::write(
             plugins_dir(&f.game).join(format!("{PLUGIN_FILE}.bak")),

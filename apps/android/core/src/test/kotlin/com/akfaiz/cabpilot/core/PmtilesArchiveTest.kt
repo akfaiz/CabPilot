@@ -15,7 +15,7 @@ class PmtilesArchiveTest {
     @Test
     fun the_metadata_and_pictures_of_the_archive_the_rust_writer_wrote_are_read() {
         val archive = PmtilesArchive.open(fixture)
-        assertEquals("3", archive.text("schema_version"))
+        assertEquals("1", archive.text("schema_version"))
         assertEquals("pbf", archive.text("format"))
         assertEquals("416C6578", archive.text("profile_id"))
         assertEquals("Alex", archive.text("profile_name"))

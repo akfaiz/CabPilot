@@ -19,7 +19,7 @@ pub const PACKAGE_SUFFIX: &str = ".pmtiles";
 pub const MANIFEST_SUFFIX: &str = ".manifest.json";
 /// The manifest `schemaVersion` of a vector package (`map-package.md`). A
 /// manifest of any other version is not listed.
-pub const SCHEMA_VERSION: u32 = 3;
+pub const SCHEMA_VERSION: u32 = 1;
 
 const MAX_MANIFEST_BYTES: u64 = 64 * 1024;
 const MAX_ID_CHARS: usize = 200;

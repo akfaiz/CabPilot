@@ -182,10 +182,6 @@ impl Language {
                 tr!(self, "map_identity.log_unreadable", detail = detail),
                 tr!(self, "map_identity.check_log_file"),
             ),
-            MapIdentityProblem::PluginOutdated => explain(
-                tr!(self, "map_identity.plugin_outdated"),
-                tr!(self, "map_identity.update_plugin"),
-            ),
             MapIdentityProblem::PluginMissing => explain(
                 tr!(self, "map_identity.plugin_missing"),
                 tr!(self, "map_identity.check_plugin"),

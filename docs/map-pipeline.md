@@ -9,8 +9,8 @@ Related documents: the file format is [protocol/map-package.md](protocol/map-pac
 | Item | Value |
 |---|---|
 | Output | `<name>.pmtiles` (PMTiles v3, gzip MVT, extent 4096) + `<name>.pmtiles.manifest.json` + `<name>.pmtiles.cabroute` (route graph) |
-| Manifest `schemaVersion` / PMTiles metadata `schema_version` | 3 |
-| Layer schema revision (`LAYER_SCHEMA_REVISION`) | 29 |
+| Manifest `schemaVersion` / PMTiles metadata `schema_version` | 1 |
+| Layer schema revision (`LAYER_SCHEMA_REVISION`) | 1 |
 | Projection | `cabpilot-mercator-v1`, synthetic, 1 game meter = 1 Mercator meter, centered on longitude 0, latitude 0 |
 | Zoom range | 6 to 14, or 4 to 14 where the map goes on to [the rest of the world](#the-rest-of-the-world); whole map, no region split |
 | One package per | game profile (its mods and map module) |
@@ -86,8 +86,8 @@ A mod that is an unpacked folder is accepted only if it has no `map` folder, no 
 
 | Identity | Meaning | Hashed | Not hashed |
 |---|---|---|---|
-| `sourceMapId` (`blake3:...`) | "these game files and these mods" | prefix `cabpilot-source-map-v2`, game, game version, module, number of base archives; then per archive in mount order: file name, size, modification time in nanoseconds, mount subfolder (empty for a whole archive); number of mod folders and, for each, its parent folder name and its own name | archive content, paths, bounds, zoom, projection, style, profile |
-| `mapId` (`blake3:...`) | "this exact package build" | `package-build-v4-mvt`, `sourceMapId`, profile id, parser version, layer schema revision, vector schema version, projection type and parameters, zoom range, extent, buffer, simplification tolerance, `--dir`, module, coast mode, `COAST_VERSION`, the version of the world data if it is drawn, `--bounds` if given | archive details directly (they are in `sourceMapId`), the Android style |
+| `sourceMapId` (`blake3:...`) | "these game files and these mods" | prefix `cabpilot-source-map-v1`, game, game version, module, number of base archives; then per archive in mount order: file name, size, modification time in nanoseconds, mount subfolder (empty for a whole archive); number of mod folders and, for each, its parent folder name and its own name | archive content, paths, bounds, zoom, projection, style, profile |
+| `mapId` (`blake3:...`) | "this exact package build" | `cabpilot-package-v1`, `sourceMapId`, profile id, parser version, layer schema revision, vector schema version, projection type and parameters, zoom range, extent, buffer, simplification tolerance, `--dir`, module, coast mode, `COAST_VERSION`, the version of the world data if it is drawn, `--bounds` if given | archive details directly (they are in `sourceMapId`), the Android style |
 
 Rules:
 
@@ -248,5 +248,5 @@ The builder fits the road lines, prefab areas and land into a square with a 64 m
 | Coast | Road-derived coast is rough to a kilometer or two. A picture in a block format other than BC1, BC3 or BC7 falls back to it. Where the picture does not show the real world, land stops at its edge and the coast runs along it. |
 | Rest of the world | Far continents are bent, because the game's map has to stay where its roads are. Its coast is rough to about 250 m of game (5 km of the real world). |
 | Elevation | Estimated; broad bands where roads are few. |
-| Packages | Only `.pmtiles` with `schemaVersion` 3 are listed or read; a package or route graph of an earlier revision is rebuilt, not migrated, and the desktop says so on the profile. |
+| Packages | Only `.pmtiles` with `schemaVersion` 1 are listed or read. There is no migration: a map of another layer revision or route graph version shows as out of date and is built again. |
 | Unpacked mods | An unpacked mod folder that carries map data is refused, not read. |

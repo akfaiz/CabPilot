@@ -129,7 +129,6 @@ fn unreadable_log(game: Game, log: &Path, error: &std::io::Error) -> MapIdentity
 
 fn describe(issue: IdentityIssue) -> MapIdentityProblem {
     match issue {
-        IdentityIssue::PluginOutdated => MapIdentityProblem::PluginOutdated,
         IdentityIssue::PluginMissing => MapIdentityProblem::PluginMissing,
         IdentityIssue::OtherSession => MapIdentityProblem::OtherSession,
         IdentityIssue::NoMapLoaded => MapIdentityProblem::NoMapLoaded,

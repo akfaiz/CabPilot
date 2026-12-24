@@ -135,7 +135,7 @@ fn synthetic_map(dir: &std::path::Path) -> Result<String, Box<dyn std::error::Er
             level: 0,
         })
         .collect();
-    let id = "synthetic-drive-v2".to_owned();
+    let id = "synthetic-drive".to_owned();
     std::fs::create_dir_all(dir)?;
     synthetic_vector_map(dir, &lines, &id)?;
     Ok(id)

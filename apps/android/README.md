@@ -158,7 +158,7 @@ Storage: `<app files>/maps`. Per package: `<sha256>.pmtiles`, `<sha256>.manifest
 | Packages kept | 4 (`maxMaps`), one per game, module, source map and profile id; least recently opened is removed first |
 | Stale partial files | removed after 7 days |
 | Cleanup | on start and after every save; removes unusable manifests, packages and stale partials; leaves file names it does not recognise alone |
-| Manifest | `schemaVersion` 3, tiles `mvt`/`gzip`/`xyz`, extent 256 to 16384, zoom at most 24, sha256 64 hex, map id at most 200 characters |
+| Manifest | `schemaVersion` 1, tiles `mvt`/`gzip`/`xyz`, extent 256 to 16384, zoom at most 24, sha256 64 hex, map id at most 200 characters |
 | Downloads | one at a time (global lock), only on the user's tap, resumable; leaving the Maps screen cancels the transfer and keeps the partial |
 | Open | re-check size and SHA-256 (failure deletes and says "This saved map is damaged and was removed. Download it again."), then read PMTiles metadata and match it to the manifest, then hand to MapLibre |
 

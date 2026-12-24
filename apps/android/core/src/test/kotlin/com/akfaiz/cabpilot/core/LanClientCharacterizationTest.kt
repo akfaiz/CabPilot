@@ -289,7 +289,7 @@ class LanClientCharacterizationTest {
     @Test
     fun a_manifest_of_another_schema_version_is_a_Protocol_error() = blocking {
         val text = ProtocolJson.encodeToString(VectorManifest.serializer(), manifestOf(ByteArray(10)))
-            .replaceFirst("\"schemaVersion\":3", "\"schemaVersion\":2")
+            .replaceFirst("\"schemaVersion\":1", "\"schemaVersion\":2")
         pc.server.enqueue(json(200, text))
         assertFailsWith<LanException.Protocol> { client.mapManifest(token, "blake3:test") }
     }

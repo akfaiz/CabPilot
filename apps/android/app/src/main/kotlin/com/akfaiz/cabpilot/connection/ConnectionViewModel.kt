@@ -319,7 +319,7 @@ class ConnectionViewModel(
 
     /**
      * The city nearest to a point of the map and its country, for the popup over a place. It is extra: a PC that
-     * cannot say (older, no names on its map, not reachable) gives null and the popup goes without.
+     * cannot say (no names on its map, not reachable) gives null and the popup goes without.
      */
     suspend fun whereIs(x: Double, z: Double): Whereabouts? = extra { it.whereIs(x, z) }
 

@@ -193,8 +193,8 @@ class MapsViewModelCharacterizationTest {
     }
 
     @Test
-    fun refresh_keeps_only_maps_of_schema_version_3() {
-        listOnPc(MapFixtures.available(manifest), MapFixtures.available(manifest, schemaVersion = 2).copy(mapId = "old"))
+    fun refresh_keeps_only_maps_of_the_schema_version_it_reads() {
+        listOnPc(MapFixtures.available(manifest), MapFixtures.available(manifest, schemaVersion = 2).copy(mapId = "other"))
         refresh(paired())
         awaitUntil(message = "the list") { state.available != null }
         assertEquals(listOf(manifest.mapId), state.available?.map { it.mapId })

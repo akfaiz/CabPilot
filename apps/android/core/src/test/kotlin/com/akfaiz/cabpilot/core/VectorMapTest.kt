@@ -134,7 +134,7 @@ class VectorMapTest {
 
     private val manifestJson = """
         {
-          "schemaVersion": 3,
+          "schemaVersion": 1,
           "mapId": "blake3:df616eaae212c160a0ed5f220e7e829179c5739d1e058f34ee2335a2a774c562",
           "sourceMapId": "blake3:source",
           "profile": {"id": "416C6578", "name": "Alex"},
@@ -159,13 +159,13 @@ class VectorMapTest {
     fun the_manifest_the_rust_builder_writes_is_read_and_a_wrong_one_is_refused() {
         val json = Json { ignoreUnknownKeys = true }
         val manifest = json.decodeFromString<VectorManifest>(manifestJson)
-        assertEquals(3, manifest.schemaVersion)
+        assertEquals(1, manifest.schemaVersion)
         assertEquals("cabpilot-mercator-v1", manifest.projection.type)
         assertEquals(4096, manifest.tiles.extent)
         assertEquals("blake3:source", manifest.sourceMapId)
         assertEquals(ProfileRef("416C6578", "Alex"), manifest.profile)
         for (bad in listOf(
-            manifestJson.replace("\"schemaVersion\": 3", "\"schemaVersion\": 2"),
+            manifestJson.replace("\"schemaVersion\": 1", "\"schemaVersion\": 2"),
             manifestJson.replace("\"mvt\"", "\"png\""),
             manifestJson.replace("\"xyz\"", "\"tms\""),
             manifestJson.replace("\"gzip\"", "\"none\""),

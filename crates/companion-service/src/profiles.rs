@@ -21,10 +21,8 @@ use crate::problem::MapBuildProblem;
 pub struct ProfileMap {
     pub id: String,
     pub built_ms: u64,
-    /// The package was built from the files the profile's mods are now, in the format this version of the app makes.
+    /// The package was built from the files the profile's mods are now and is [complete](PublishedMap::complete).
     pub up_to_date: bool,
-    /// It is not, because of its format (see [`PublishedMap::old_format`]).
-    pub old_format: bool,
 }
 
 /// One profile, for the desktop's Maps page.
@@ -204,8 +202,7 @@ pub(crate) fn latest_map(
         .map(|m| ProfileMap {
             id: m.id.clone(),
             built_ms: m.built_ms,
-            up_to_date: !m.old_format && source == Some(m.source_map_id.as_str()),
-            old_format: m.old_format,
+            up_to_date: m.complete && source == Some(m.source_map_id.as_str()),
         })
 }
 

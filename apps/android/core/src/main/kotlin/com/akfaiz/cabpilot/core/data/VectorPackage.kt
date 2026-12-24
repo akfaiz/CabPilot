@@ -1,6 +1,7 @@
 package com.akfaiz.cabpilot.core.data
 
 import java.io.File
+import com.akfaiz.cabpilot.core.domain.MAP_SCHEMA_VERSION
 import com.akfaiz.cabpilot.core.domain.VectorManifest
 
 /**
@@ -15,7 +16,7 @@ class VectorPackage private constructor(val manifest: VectorManifest, val file: 
         fun verified(manifest: VectorManifest, file: File): VectorPackage {
             val archive = PmtilesArchive.open(file)
             fun meta(name: String): String? = archive.text(name)
-            check(meta("schema_version") == "3" && meta("format") == "pbf") { "Not a CabPilot vector map package" }
+            check(meta("schema_version") == "$MAP_SCHEMA_VERSION" && meta("format") == "pbf") { "Not a CabPilot vector map package" }
             check(meta("map_id") == manifest.mapId) { "The package is not the map its manifest describes" }
             check(meta("source_map_id") == manifest.sourceMapId) { "The package's map inputs differ from its manifest" }
             check(meta("profile_id") == manifest.profile.id && meta("profile_name") == manifest.profile.name) {

@@ -194,7 +194,6 @@ mod tests {
                 id: "blake3:x".into(),
                 built_ms: 0,
                 up_to_date,
-                old_format: false,
             }),
         }
     }
@@ -276,7 +275,7 @@ mod tests {
     #[test]
     fn a_map_belongs_to_the_game_its_manifest_names() {
         let map = |game: Option<&str>| PublishedMap {
-            old_format: false,
+            complete: true,
             id: "blake3:x".into(),
             game: game.map(Into::into),
             module: None,

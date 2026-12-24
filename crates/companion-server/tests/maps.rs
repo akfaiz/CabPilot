@@ -30,7 +30,7 @@ fn package_bytes(len: usize) -> Vec<u8> {
 
 fn manifest_json(map_id: &str, bytes: &[u8]) -> String {
     serde_json::json!({
-        "schemaVersion": 3,
+        "schemaVersion": 1,
         "mapId": map_id,
         "game": "ets2",
         "module": "europe",
@@ -491,7 +491,7 @@ async fn a_package_is_listed_with_its_schema_version_and_served_byte_for_byte() 
     let maps = reply.json()["maps"].clone();
     assert_eq!(maps.as_array().unwrap().len(), 1, "{}", reply.body);
     assert_eq!(maps[0]["mapId"], "blake3:vector");
-    assert_eq!(maps[0]["schemaVersion"], 3);
+    assert_eq!(maps[0]["schemaVersion"], 1);
     assert_eq!(maps[0]["packageSize"], 150_000);
     assert_eq!(maps[0]["sha256"], hex(&Sha256::digest(&bytes)));
     assert!(!reply.body.contains("pmtiles"), "no file name in the list");
@@ -501,7 +501,7 @@ async fn a_package_is_listed_with_its_schema_version_and_served_byte_for_byte() 
         .get("/api/v1/maps/blake3:vector/manifest", Some(&token))
         .await;
     assert_eq!(reply.status, StatusCode::OK);
-    assert_eq!(reply.json()["schemaVersion"], 3);
+    assert_eq!(reply.json()["schemaVersion"], 1);
     let path = package_path("blake3:vector");
     let reply = client.get(&path, Some(&token)).await;
     assert_eq!(reply.status, StatusCode::OK);
@@ -519,7 +519,7 @@ async fn a_package_is_listed_with_its_schema_version_and_served_byte_for_byte() 
 }
 
 #[tokio::test]
-async fn only_a_version_3_pmtiles_package_is_listed() {
+async fn only_a_pmtiles_package_of_the_one_version_is_listed() {
     let (server, token) = started().await;
     let maps = server.dir.join("maps");
     fs::create_dir_all(&maps).unwrap();
@@ -537,13 +537,12 @@ async fn only_a_version_3_pmtiles_package_is_listed() {
         }
         manifest.to_string()
     };
-    // An older raster package name, an older (MBTiles) or newer or missing version.
+    // Another kind of file, and another or no version.
     for (file, id, version) in [
-        ("old.cabmap", "blake3:old", Some(1)),
-        ("v1.pmtiles", "blake3:v1", Some(1)),
+        ("raw.bin", "blake3:raw", Some(1)),
+        ("v0.pmtiles", "blake3:v0", Some(0)),
         ("nov.pmtiles", "blake3:nov", None),
         ("v2.pmtiles", "blake3:v2", Some(2)),
-        ("v4.pmtiles", "blake3:v4", Some(4)),
     ] {
         fs::write(maps.join(file), &good).unwrap();
         fs::write(
@@ -553,8 +552,8 @@ async fn only_a_version_3_pmtiles_package_is_listed() {
         .unwrap();
     }
     let mut text: serde_json::Value =
-        serde_json::from_str(&with_version("blake3:txt", Some(3))).unwrap();
-    text["schemaVersion"] = "3".into();
+        serde_json::from_str(&with_version("blake3:txt", Some(1))).unwrap();
+    text["schemaVersion"] = "1".into();
     fs::write(maps.join("txt.pmtiles"), &good).unwrap();
     fs::write(maps.join("txt.pmtiles.manifest.json"), text.to_string()).unwrap();
     // A build in progress, and stray side files, are never packages.
@@ -565,16 +564,16 @@ async fn only_a_version_3_pmtiles_package_is_listed() {
     ] {
         fs::write(maps.join(file), b"half").unwrap();
     }
-    // A manifest whose package is another suffix, even with a version 3 manifest.
+    // A manifest whose package is another suffix, even with a good manifest.
     fs::write(
         maps.join("odd.pmtiles.manifest.json"),
-        with_version("blake3:odd", Some(3)),
+        with_version("blake3:odd", Some(1)),
     )
     .unwrap();
     fs::write(maps.join("odd.pmtiles2"), &good).unwrap();
     fs::write(
-        maps.join("old.pmtiles.manifest.json"),
-        with_version("blake3:cab", Some(3)),
+        maps.join("raw.pmtiles.manifest.json"),
+        with_version("blake3:bin", Some(1)),
     )
     .unwrap();
 

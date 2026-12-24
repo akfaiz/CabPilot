@@ -34,8 +34,8 @@ use crate::vtiler::{
     LAYER_PREFABS, LAYER_ROADS, LAYER_ROUTES, LAYER_SCHEMA_REVISION, VectorTile,
 };
 
-/// Version of the package schema and manifest (3: PMTiles; 2 was MBTiles).
-pub const VECTOR_SCHEMA_VERSION: u32 = 3;
+/// Version of the package schema and manifest.
+pub const VECTOR_SCHEMA_VERSION: u32 = 1;
 
 /// One vector layer and its attribute fields (names and types), for the
 /// `vector_layers` entry of the package metadata.

@@ -248,7 +248,7 @@ fn the_identity_has_a_pinned_format() {
         expected.update(&(b.len() as u64).to_le_bytes());
         expected.update(b);
     };
-    part(b"cabpilot-source-map-v2");
+    part(b"cabpilot-source-map-v1");
     part(b"ets2");
     part(b"1.62.4.2");
     part(b"europe");
@@ -391,19 +391,11 @@ fn every_way_the_live_identity_can_fail_has_its_own_reason() {
     let good = f.text(&["a", "b"], Some(&session));
     assert_eq!(diagnose(&good, &f.log, &session), None);
 
-    // No session line: a plugin that was loaded but is too old, or not loaded at all.
+    // No session line: the plugin was not loaded.
     let no_session = f.text(&["a", "b"], None);
     assert_eq!(
         diagnose(&no_session, &f.log, &session),
         Some(IdentityIssue::PluginMissing)
-    );
-    let old_plugin = no_session.replace(
-        "00:00:03.000 : [mods]",
-        "00:00:02.500 : loading 'cabpilot_telemetry' 'C:/game/plugins/cabpilot_telemetry.dll'\n00:00:03.000 : [mods]",
-    );
-    assert_eq!(
-        diagnose(&old_plugin, &f.log, &session),
-        Some(IdentityIssue::PluginOutdated)
     );
 
     assert_eq!(
