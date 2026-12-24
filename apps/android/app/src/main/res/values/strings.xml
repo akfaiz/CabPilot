@@ -129,6 +129,9 @@
     <string name="maps_saved_heading">On this device</string>
     <string name="maps_saved_empty">No maps on this device yet. Download one from your PC below.</string>
     <string name="maps_available_heading">On your PC</string>
+    <string name="maps_game_ets2">Euro Truck Simulator 2</string>
+    <string name="maps_game_ats">American Truck Simulator</string>
+    <string name="maps_game_other">Other maps</string>
     <string name="maps_loading">Loading maps from the PC…</string>
     <string name="maps_pc_unreachable">Can’t reach the PC. Maps on this device still open.</string>
     <string name="maps_none_published">No maps on the PC yet. On the PC, open CabPilot, go to Maps and choose Build map.</string>

@@ -26,14 +26,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.connection.LiveState
 import com.akfaiz.cabpilot.core.domain.AvailableMap
+import com.akfaiz.cabpilot.core.domain.GameKind
 import com.akfaiz.cabpilot.core.domain.LinkState
 import com.akfaiz.cabpilot.core.domain.LocalMap
 import com.akfaiz.cabpilot.core.domain.PairedInfo
 import com.akfaiz.cabpilot.core.domain.ProfileRef
+import com.akfaiz.cabpilot.core.domain.mapsByGame
 import com.akfaiz.cabpilot.maps.MapsUiState
 import com.akfaiz.cabpilot.ui.components.ActionButton
 import com.akfaiz.cabpilot.ui.components.ActionKind
@@ -60,8 +64,8 @@ import kotlinx.coroutines.delay
  * The map library, and Home while no map is open: the line under the title says which PC and how the link is. With no
  * map saved either it is the last step of setting up, and says so.
  * "On this tablet" lists the maps already downloaded, which open without the PC; "On your PC" lists
- * the maps the PC offers that are not here yet and downloads one on request. Downloads are explicit, and
- * leaving cancels a transfer.
+ * the maps the PC offers that are not here yet and downloads one on request. Each list keeps the maps of the two games
+ * apart. Downloads are explicit, and leaving cancels a transfer.
  */
 @Composable
 fun MapsScreen(
@@ -130,53 +134,63 @@ fun MapsScreen(
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         if (settingUp) Note(stringResource(R.string.maps_setup_note)) else SectionTitle(stringResource(R.string.maps_saved_heading))
                         if (state.saved.isEmpty() && !settingUp) Note(stringResource(R.string.maps_saved_empty))
-                        state.saved.forEach { item ->
-                            val manifest = item.manifest
-                            MapCard(
-                                title = stringResource(R.string.map_title_line, manifest.game.uppercase(), manifest.module),
-                                sizeBytes = manifest.packageSize,
-                                profile = manifest.profile,
-                                sourceMapId = manifest.sourceMapId,
-                                live = live,
-                            ) {
-                                // The map already shown is returned to, not opened again.
-                                if (state.opened?.manifest?.sha256 == manifest.sha256) {
-                                    ActionButton(stringResource(R.string.maps_back_to_map), onBackToMap)
-                                    ActionButton(stringResource(R.string.maps_close_map), onCloseMap, kind = ActionKind.QUIET)
-                                } else {
-                                    ActionButton(
-                                        stringResource(if (state.opening == item) R.string.maps_opening else R.string.maps_open),
-                                        onClick = { onOpen(item) },
-                                        enabled = state.opening == null,
-                                    )
+                        val saved = mapsByGame(state.saved) { it.manifest.game }
+                        // A map already saved here is not offered again: it is listed under "On this device", with Open.
+                        val toDownload = state.available?.filter { offered -> state.saved.none { it.manifest.sha256 == offered.sha256 } }
+                        val offered = if (onPairAgain == null) mapsByGame(toDownload.orEmpty()) { it.game } else emptyList()
+                        // The games are named only when there are maps of more than one: each card says its own anyway.
+                        val nameGames = (saved + offered).distinctBy { it.game }.size > 1
+                        saved.forEach { group ->
+                            if (nameGames) GameTitle(group.game)
+                            group.maps.forEach { item ->
+                                val manifest = item.manifest
+                                MapCard(
+                                    title = stringResource(R.string.map_title_line, manifest.game.uppercase(), manifest.module),
+                                    sizeBytes = manifest.packageSize,
+                                    profile = manifest.profile,
+                                    sourceMapId = manifest.sourceMapId,
+                                    live = live,
+                                ) {
+                                    // The map already shown is returned to, not opened again.
+                                    if (state.opened?.manifest?.sha256 == manifest.sha256) {
+                                        ActionButton(stringResource(R.string.maps_back_to_map), onBackToMap)
+                                        ActionButton(stringResource(R.string.maps_close_map), onCloseMap, kind = ActionKind.QUIET)
+                                    } else {
+                                        ActionButton(
+                                            stringResource(if (state.opening == item) R.string.maps_opening else R.string.maps_open),
+                                            onClick = { onOpen(item) },
+                                            enabled = state.opening == null,
+                                        )
+                                    }
+                                    ActionButton(stringResource(R.string.maps_delete), { deleting = item }, kind = ActionKind.QUIET, enabled = state.opening == null)
                                 }
-                                ActionButton(stringResource(R.string.maps_delete), { deleting = item }, kind = ActionKind.QUIET, enabled = state.opening == null)
                             }
                         }
                         if (onPairAgain == null) {
                             SectionTitle(stringResource(R.string.maps_available_heading))
                             val available = state.available
-                            // A map already saved here is not offered again: it is listed above, with Open.
-                            val toDownload = available?.filter { offered -> state.saved.none { it.manifest.sha256 == offered.sha256 } }
                             when {
                                 available == null && state.listFailed -> Note(stringResource(R.string.maps_pc_unreachable))
                                 available == null && state.problem == null -> Note(stringResource(R.string.maps_loading))
                                 available == null -> Unit
                                 available.isEmpty() -> Note(stringResource(R.string.maps_none_published))
                                 toDownload.isNullOrEmpty() -> Note(stringResource(R.string.maps_all_saved))
-                                else -> toDownload.forEach { item ->
-                                    MapCard(
-                                        title = stringResource(
-                                            R.string.map_title_line,
-                                            (item.game ?: stringResource(R.string.map_default_name)).uppercase(),
-                                            item.module ?: stringResource(R.string.map_unknown_region),
-                                        ),
-                                        sizeBytes = item.packageSize,
-                                        profile = item.profile,
-                                        sourceMapId = item.sourceMapId,
-                                        live = live,
-                                    ) {
-                                        ActionButton(stringResource(R.string.maps_download), { onDownload(item) }, enabled = state.opening == null)
+                                else -> offered.forEach { group ->
+                                    if (nameGames) GameTitle(group.game)
+                                    group.maps.forEach { item ->
+                                        MapCard(
+                                            title = stringResource(
+                                                R.string.map_title_line,
+                                                (item.game ?: stringResource(R.string.map_default_name)).uppercase(),
+                                                item.module ?: stringResource(R.string.map_unknown_region),
+                                            ),
+                                            sizeBytes = item.packageSize,
+                                            profile = item.profile,
+                                            sourceMapId = item.sourceMapId,
+                                            live = live,
+                                        ) {
+                                            ActionButton(stringResource(R.string.maps_download), { onDownload(item) }, enabled = state.opening == null)
+                                        }
                                     }
                                 }
                             }
@@ -222,6 +236,17 @@ fun OpeningScreen() {
 @Composable
 private fun Note(text: String) {
     Text(text, color = Cab.colors.inkQuiet)
+}
+
+/** The game whose maps follow, within a section of the list. */
+@Composable
+private fun GameTitle(game: GameKind) {
+    val name = when (game) {
+        GameKind.ETS2 -> R.string.maps_game_ets2
+        GameKind.ATS -> R.string.maps_game_ats
+        GameKind.UNKNOWN -> R.string.maps_game_other
+    }
+    Text(stringResource(name), style = CabType.heading, modifier = Modifier.padding(top = 8.dp).semantics { heading() })
 }
 
 /** One map: what it is, whose profile it is for, whether it fits the game that is running, and what to do with it. */

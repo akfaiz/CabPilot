@@ -112,6 +112,9 @@
     <string name="maps_saved_heading">Di perangkat ini</string>
     <string name="maps_saved_empty">Belum ada peta di perangkat ini. Unduh satu dari PC Anda di bawah.</string>
     <string name="maps_available_heading">Di PC Anda</string>
+    <string name="maps_game_ets2">Euro Truck Simulator 2</string>
+    <string name="maps_game_ats">American Truck Simulator</string>
+    <string name="maps_game_other">Peta lain</string>
     <string name="maps_loading">Memuat peta dari PC…</string>
     <string name="maps_pc_unreachable">PC tidak terjangkau. Peta di perangkat ini tetap bisa dibuka.</string>
     <string name="maps_none_published">Belum ada peta di PC. Di PC, buka CabPilot, masuk ke Peta lalu pilih Buat peta.</string>

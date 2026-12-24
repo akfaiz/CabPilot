@@ -681,6 +681,73 @@ async fn another_profiles_map_does_not_offer_to_build_again(cx: &mut TestAppCont
 }
 
 #[gpui_kit::test]
+async fn each_game_has_its_own_section(cx: &mut TestAppContext) {
+    let package = |id: &str, game: Option<&str>, profile: &str| PublishedMap {
+        old_format: false,
+        id: id.into(),
+        game: game.map(Into::into),
+        module: None,
+        size_bytes: 13_800_000,
+        built_ms: 0,
+        profile: companion_service::ProfileRef {
+            id: profile.into(),
+            name: profile.into(),
+        },
+        source_map_id: "blake3:source".into(),
+    };
+    let ats = companion_service::ProfileStatus {
+        game: Game::Ats,
+        ..profile("416C6578", "Alex", false, &["a"], Some(true))
+    };
+    // The service sorts by name, so the games come mixed.
+    let status = AdminStatus {
+        map_profiles: vec![ats, profile("5A6F", "Zo", false, &["b"], None)],
+        map_packages: vec![
+            package("blake3:ats", Some("ats"), "416C6578"),
+            package("blake3:gone", Some("ets2"), "gone"),
+            package("blake3:unknown", None, "gone"),
+        ],
+        ..AdminStatus::default()
+    };
+    let (handle, maps) = open_maps(cx, status).await;
+
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        let top = |id: &'static str| window.find(id).bounds().origin.y;
+        let order = [
+            "maps-game-ets2",
+            "profile-detail-ets2-5A6F",
+            "map-row-blake3:gone",
+            "maps-game-ats",
+            "profile-detail-ats-416C6578",
+            "map-row-blake3:ats",
+            "map-row-blake3:unknown",
+        ];
+        assert!(
+            order.windows(2).all(|pair| top(pair[0]) < top(pair[1])),
+            "each game's profiles and maps are under its own heading"
+        );
+        assert_eq!(
+            window.find("maps-game-ats").label(),
+            Some("American Truck Simulator")
+        );
+
+        // A game with nothing to show has no heading.
+        maps.show(
+            cx,
+            AdminStatus {
+                map_profiles: vec![profile("5A6F", "Zo", false, &["b"], None)],
+                ..AdminStatus::default()
+            },
+        );
+        window.render_frame(cx);
+        assert!(window.find("maps-game-ets2").visible());
+        assert!(window.try_find("maps-game-ats").is_none());
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
 async fn without_profiles_there_is_nothing_to_build_and_it_says_so(cx: &mut TestAppContext) {
     let api = Arc::new(MapApi::default());
     let (handle, _) = open_maps_with(cx, AdminStatus::default(), Some(api.clone())).await;

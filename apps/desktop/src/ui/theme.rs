@@ -13,6 +13,7 @@ pub const SPACING_LARGE: f32 = 24.0;
 pub const PAGE_PADDING: f32 = 24.0;
 pub const SIDEBAR_WIDTH: f32 = 208.0;
 pub const TITLE_SIZE: f32 = 20.0;
+pub const SECTION_TITLE_SIZE: f32 = 16.0;
 pub const BODY_TEXT: f32 = 14.0;
 /// How round a card is.
 pub const CARD_RADIUS: f32 = 12.0;

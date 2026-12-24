@@ -1,8 +1,9 @@
 //! Maps page: build the map of a game profile for the tablet, watch the build, and delete maps.
 //!
 //! Primary task: get a current map onto the tablet. Each game profile has one block with its state, its Build button
-//! and its own maps, so nothing on screen has to be matched to a choice made elsewhere. The build's progress and
-//! result are above the profiles. Maps whose profile is no longer found are listed last.
+//! and its own maps, so nothing on screen has to be matched to a choice made elsewhere. The blocks are in one section
+//! per game, each ending with the maps whose profile is no longer found. The build's progress and result are above
+//! the sections.
 
 use companion_service::{AdminStatus, CommandError, Game, MapBuildState, PublishedMap};
 use gpui_kit::component::{
@@ -23,13 +24,15 @@ use crate::ui::card::card;
 use crate::ui::feedback::{inline_error, status_text};
 use crate::ui::page::{page_title, scrollable_page};
 use crate::ui::server_problem::server_problem;
-use crate::ui::theme::CONTENT_WIDTH;
+use crate::ui::theme::{CONTENT_WIDTH, SECTION_TITLE_SIZE};
 
 mod preview;
 mod state;
 mod text;
 pub use preview::MapPreview;
-use state::{ProfileRow, is_map_of, is_other_map, profile_rows, profiles_notes};
+use state::{
+    ProfileRow, ProfilesNote, game_of, is_map_of, is_other_map, profile_rows, profiles_notes,
+};
 use text::{map_build_text, package_line};
 
 /// Where the preview panel is among the page's children, to scroll to it.
@@ -271,20 +274,9 @@ impl Maps {
                             .min_w(gpui_kit::rems(12.0))
                             .gap_1()
                             .child(
-                                h_flex()
-                                    .flex_wrap()
-                                    .gap_2()
-                                    .items_baseline()
-                                    .child(
-                                        div()
-                                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                                            .child(row.name),
-                                    )
-                                    .child(
-                                        div()
-                                            .text_color(cx.theme().muted_foreground)
-                                            .child(game.name()),
-                                    ),
+                                div()
+                                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                    .child(row.name),
                             )
                             .child(
                                 div()
@@ -400,7 +392,73 @@ impl Maps {
             .collect()
     }
 
-    /// The build's state, then one block per profile, then any other maps.
+    /// Something said in place of profiles that cannot be listed.
+    fn note_card(note: ProfilesNote, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
+        // Read aloud, it is not seen to be under the game's heading.
+        let spoken = match note.game {
+            Some(game) => format!("{}: {}", game.name(), note.headline).into(),
+            None => note.headline.clone(),
+        };
+        card(cx)
+            .child(
+                v_flex()
+                    .id(note.id)
+                    .role(Role::Status)
+                    .test_support()
+                    .aria_label(spoken)
+                    .gap_1()
+                    .child(div().child(note.headline))
+                    .children(
+                        note.detail.map(|detail| {
+                            div().text_color(cx.theme().muted_foreground).child(detail)
+                        }),
+                    ),
+            )
+            .into_any_element()
+    }
+
+    /// The maps of `game` that belong to no profile on the page, if there are any. Without a game, those whose
+    /// game is not known.
+    fn other_maps(
+        &self,
+        status: &AdminStatus,
+        game: Option<Game>,
+        cx: &mut Context<Self>,
+    ) -> Option<gpui_kit::AnyElement> {
+        let wanted = |map: &PublishedMap| game_of(map) == game && is_other_map(status, map);
+        let maps = self.map_rows(status, wanted, true, cx);
+        (!maps.is_empty()).then(|| {
+            card(cx)
+                .child(
+                    div()
+                        .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                        .child(tr!(i18n::current(cx), "other_maps_heading")),
+                )
+                .children(maps)
+                .into_any_element()
+        })
+    }
+
+    /// One game's name over its `blocks`.
+    fn game_section(game: Game, blocks: Vec<gpui_kit::AnyElement>) -> gpui_kit::AnyElement {
+        v_flex()
+            .gap_3()
+            .child(
+                div()
+                    .id(SharedString::from(format!("maps-game-{}", game.code())))
+                    .role(Role::Heading)
+                    .test_support()
+                    .aria_label(game.name())
+                    .text_size(px(SECTION_TITLE_SIZE))
+                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                    .child(game.name()),
+            )
+            .children(blocks)
+            .into_any_element()
+    }
+
+    /// The build's state, then a section for each game that has something to show: its profiles, one block each, and
+    /// its other maps.
     fn content(&self, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
         let status = self.model.read(cx).status();
         if let Some(problem) = &status.startup_problem {
@@ -412,46 +470,38 @@ impl Maps {
             .building
             .as_ref()
             .map(|(game, id)| (*game, id.as_str()));
-        let profiles: Vec<_> = profile_rows(&status, building, t)
+        let mut rows = profile_rows(&status, building, t);
+        let mut notes = profiles_notes(&status, t);
+        let mut sections = Vec::new();
+        for game in Game::ALL {
+            let mut blocks: Vec<_> = notes
+                .extract_if(.., |note| note.game == Some(game))
+                .map(|note| Self::note_card(note, cx))
+                .collect();
+            blocks.extend(
+                rows.extract_if(.., |row| row.game == game)
+                    .map(|row| self.profile_card(&status, row, cx)),
+            );
+            blocks.extend(self.other_maps(&status, Some(game), cx));
+            if !blocks.is_empty() {
+                sections.push(Self::game_section(game, blocks));
+            }
+        }
+        // What is left is about no single game.
+        let notes: Vec<_> = notes
             .into_iter()
-            .map(|row| self.profile_card(&status, row, cx))
+            .map(|note| Self::note_card(note, cx))
             .collect();
-        let others = self.map_rows(&status, |map| is_other_map(&status, map), true, cx);
-        let notes =
-            profiles_notes(&status, t).into_iter().map(|note| {
-                card(cx).child(
-                    v_flex()
-                        .id(note.id)
-                        .role(Role::Status)
-                        .test_support()
-                        .aria_label(note.headline.clone())
-                        .gap_1()
-                        .child(div().child(note.headline))
-                        .children(note.detail.map(|detail| {
-                            div().text_color(cx.theme().muted_foreground).child(detail)
-                        })),
-                )
-            });
-        let notes: Vec<_> = notes.collect();
+        let unknown = self.other_maps(&status, None, cx);
         v_flex()
-            .gap_3()
+            .gap_6()
             .children(build)
             .when_some(self.map_error.as_ref(), |page, error| {
                 page.child(inline_error("map-build-error", t.command_error(error), cx))
             })
             .children(notes)
-            .children(profiles)
-            .when(!others.is_empty(), |page| {
-                page.child(
-                    card(cx)
-                        .child(
-                            div()
-                                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                                .child(tr!(t, "other_maps_heading")),
-                        )
-                        .children(others),
-                )
-            })
+            .children(sections)
+            .children(unknown)
             .into_any_element()
     }
 }

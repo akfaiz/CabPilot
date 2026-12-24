@@ -1,5 +1,6 @@
-//! What the Maps page shows for a status: one row per profile with its button, the maps of no known profile, and
-//! what to say while there is no profile. Pure, so these rules are tested without a window.
+//! What the Maps page shows for a status: which game each thing belongs to, one row per profile with its button, the
+//! maps of no known profile, and what to say while there is no profile. Pure, so these rules are tested without a
+//! window.
 
 use companion_service::{
     AdminStatus, Game, MapBuildState, ProfileListing, ProfileStatus, PublishedMap,
@@ -90,14 +91,23 @@ pub(super) fn is_other_map(status: &AdminStatus, map: &PublishedMap) -> bool {
         .any(|profile| is_map_of(map, profile.game, &profile.id))
 }
 
+/// The game the map was built for, or none if its manifest names no game known here.
+pub(super) fn game_of(map: &PublishedMap) -> Option<Game> {
+    Game::ALL
+        .into_iter()
+        .find(|game| map.game.as_deref() == Some(game.code()))
+}
+
 /// Whether the map was built for `game`'s profile `id`.
 pub(super) fn is_map_of(map: &PublishedMap, game: Game, id: &str) -> bool {
-    map.game.as_deref() == Some(game.code()) && map.profile.id == id
+    game_of(map) == Some(game) && map.profile.id == id
 }
 
 /// Something the page says in place of profiles it cannot list.
 pub(super) struct ProfilesNote {
     pub id: &'static str,
+    /// The game it is about, whose section it belongs in; none when it is about both.
+    pub game: Option<Game>,
     pub headline: SharedString,
     pub detail: Option<SharedString>,
 }
@@ -113,22 +123,25 @@ pub(super) fn profiles_notes(status: &AdminStatus, t: Language) -> Vec<ProfilesN
             .map(|(game, problem)| {
                 let problem = t.map_build_problem(problem);
                 ProfilesNote {
+                    game: Some(*game),
                     id: match game {
                         Game::Ets2 => "no-profiles-ets2",
                         Game::Ats => "no-profiles-ats",
                     },
-                    headline: format!("{}: {}", game.name(), problem.what).into(),
+                    headline: problem.what,
                     detail: Some(problem.recovery),
                 }
             })
             .collect(),
         ProfileListing::Loading if empty => vec![ProfilesNote {
             id: "no-profiles",
+            game: None,
             headline: tr!(t, "profiles_loading"),
             detail: None,
         }],
         ProfileListing::Ready if empty => vec![ProfilesNote {
             id: "no-profiles",
+            game: None,
             headline: tr!(t, "profiles_none", game = &tr!(t, "either_game")),
             detail: Some(tr!(t, "game_user_dir_help")),
         }],
@@ -261,6 +274,31 @@ mod tests {
     }
 
     #[test]
+    fn a_map_belongs_to_the_game_its_manifest_names() {
+        let map = |game: Option<&str>| PublishedMap {
+            old_format: false,
+            id: "blake3:x".into(),
+            game: game.map(Into::into),
+            module: None,
+            size_bytes: 1,
+            built_ms: 0,
+            profile: companion_service::ProfileRef {
+                id: "a".into(),
+                name: "a".into(),
+            },
+            source_map_id: "blake3:source".into(),
+        };
+        assert_eq!(game_of(&map(Some("ets2"))), Some(Game::Ets2));
+        assert_eq!(game_of(&map(Some("ats"))), Some(Game::Ats));
+        assert_eq!(game_of(&map(Some("other"))), None);
+        assert_eq!(game_of(&map(None)), None);
+        // A profile of the same id in the other game is another profile.
+        let ets2 = status(vec![profile("a", false, None)]);
+        assert!(!is_other_map(&ets2, &map(Some("ets2"))));
+        assert!(is_other_map(&ets2, &map(Some("ats"))));
+    }
+
+    #[test]
     fn without_profiles_the_page_says_whether_it_is_still_looking() {
         let t = Language::English;
         let notes = |listing, profiles| {
@@ -272,18 +310,20 @@ mod tests {
                 t,
             )
             .into_iter()
-            .map(|note| note.headline.to_string())
+            .map(|note| (note.game, note.headline.to_string()))
             .collect::<Vec<_>>()
         };
         assert_eq!(
             notes(ProfileListing::Loading, vec![]),
-            [tr!(t, "profiles_loading").to_string()]
+            [(None, tr!(t, "profiles_loading").to_string())]
         );
         assert_eq!(
             notes(ProfileListing::Ready, vec![]),
-            [
+            [(
+                None,
                 "No game profile found. Open Euro Truck Simulator 2 or American Truck Simulator and load or create a profile."
-            ]
+                    .to_owned()
+            )]
         );
         let unreadable = |game| {
             let detail = "stopped".to_owned();
@@ -298,7 +338,7 @@ mod tests {
         let ets2 = || vec![profile("a", false, None)];
         let ats = notes(ProfileListing::Failed(vec![unreadable(Game::Ats)]), ets2());
         assert_eq!(ats, both[1..]);
-        assert!(ats[0].starts_with("American Truck Simulator: "));
+        assert_eq!(ats[0].0, Some(Game::Ats));
         // The profiles of an earlier reading are still listed: nothing to say.
         assert!(notes(ProfileListing::Failed(vec![unreadable(Game::Ets2)]), ets2()).is_empty());
         assert!(notes(ProfileListing::Ready, ets2()).is_empty());

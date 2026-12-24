@@ -45,7 +45,7 @@ Sidebar (208 px): app name, pages in this order, and Quit at the bottom.
 | Page | Contents |
 |---|---|
 | Overview | setup checklist, game connection, devices connected, server status, map identity |
-| Maps | build, progress, profile picker, maps list, preview |
+| Maps | build progress and result, then a section per game with its profiles (each with its Build button and maps) and its other maps, preview |
 | Devices | server note, paired devices, Add device, Remove |
 | Settings | theme, language, each game's folders, About |
 
