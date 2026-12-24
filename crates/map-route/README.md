@@ -6,7 +6,7 @@ The directed road graph of the game's map: its file format, snapping a position 
 |---|---|
 | `graph`, `rings` | Vertices and edges, and roundabouts built out of several junctions |
 | `format` | The `.cabroute` file |
-| `router`, `forks`, `straight` | Snapping, A*, and the splits and crossings worth telling |
+| `router`, `forks`, `straight`, `lanes` | Snapping, A*, and the splits, crossings and lanes worth telling |
 | `guide` | Where along a route the truck is, and how far is left |
 | `search` | Finding a city or a depot by name |
 
@@ -20,7 +20,7 @@ cargo test -p map-route
 
 ## File format
 
-Version 12, all little-endian, defined in `crates/map-route/src/format.rs`, in the order of the file. Coordinates are game meters, x east and z south.
+Version 13, all little-endian, defined in `crates/map-route/src/format.rs`, in the order of the file. Coordinates are game meters, x east and z south.
 
 | Part | Content |
 |---|---|
@@ -36,6 +36,7 @@ Version 12, all little-endian, defined in `crates/map-route/src/format.rs`, in t
 | Yards | the corners of the ground, at most 255, and the vertices its gates lead to |
 | Line kinds | the edge of a line, 0 ferry or 1 train, by the `train` flag of the game's terminal |
 | Coach stops | 0 the coach station of a city or 1 a tourist stop; the token of the city or viewpoint; x, z |
+| Lanes | a junction edge; how many lanes go in (2 to 8) and come out (1 to 8); for each lane in, from left to right, a byte of the directions its arrow shows and a byte of the lanes this way comes out in, 0 where a truck cannot take it from that lane |
 
 The reader checks every count against the bytes left and every index against its table. Any other version is refused: the server answers `no_route_data`, as for a map with no graph, and the desktop asks for the map to be built again.
 
@@ -51,7 +52,7 @@ Where a search starts and ends:
 - **On a pier** all the ferry and train lines of the terminal lie on one another, so a truck on one of them starts on every line within 10 m, and the search takes the one that leads there, or the end of an incoming one to drive off the pier.
 - **At the mouth of a junction** (the first 5 m), such as the gate of a company, the search starts on every way through it: the truck has taken none yet, so the way it stands does not choose between left and right.
 
-The result is the polyline, its length, its time (the sum of edge costs, penalties included) and `stretches`: where the route runs through anything that is not plain road, in meters along it, with kind and roundabout exit. A bend that the game builds as a junction counts as plain road ([Turn by turn](../../docs/navigation.md#turn-by-turn)). `forks` holds the splits and the crossings gone straight over.
+The result is the polyline, its length, its time (the sum of edge costs, penalties included) and `stretches`: where the route runs through anything that is not plain road, in meters along it, with kind and roundabout exit. A bend that the game builds as a junction counts as plain road ([Turn by turn](../../docs/navigation.md#turn-by-turn)). `forks` holds the splits and the crossings gone straight over, and `lanes` the junctions where only some of the lanes lead on ([Lanes](../../docs/navigation.md#turn-by-turn)).
 
 - A pass over a ring of several items is one roundabout stretch from the turn onto it to the turn off it. Its exit is the number of places with a way off that the route passes, the one it takes included (0 when it ends on the ring).
 - The edge the truck starts on is not a stretch, unless it is a ferry or train line and the truck is on its first half, at the terminal, or a junction or roundabout the truck is in the first 5 m of, such as the one at a gate. The edge a route ends on is one when it is a junction or roundabout driven to its last 5 m.

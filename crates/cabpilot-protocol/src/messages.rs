@@ -461,6 +461,10 @@ pub struct RouteUpdate {
     /// `line`, in order. Only that there is one: the game does not say what it shows.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lights: Vec<u32>,
+    /// The lanes to use where the route comes to a junction that not every lane
+    /// leads on from, in order. None in roundabouts.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lanes: Vec<RouteLanes>,
     /// The stops still to make before the destination, in order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub vias: Vec<RouteVia>,
@@ -507,6 +511,44 @@ pub struct RouteFork {
     pub side: ForkSide,
 }
 
+/// A direction a lane leads in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LaneWay {
+    SharpLeft,
+    Left,
+    SlightLeft,
+    Through,
+    SlightRight,
+    Right,
+    SharpRight,
+    UTurn,
+}
+
+/// One lane into a junction.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RouteLane {
+    /// Where it leads, from left to right; empty when nowhere.
+    pub ways: Vec<LaneWay>,
+    /// Whether the route goes on from it; left out when it does not.
+    #[serde(default, rename = "use", skip_serializing_if = "is_false")]
+    pub used: bool,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
+/// The lanes into a junction, by the index of the point of `line` where it begins.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RouteLanes {
+    pub point: u32,
+    /// From left to right as the driver sees them, 2 to 8.
+    pub lanes: Vec<RouteLane>,
+}
+
 impl RouteUpdate {
     /// No route, at `revision`.
     pub fn idle(revision: u64) -> Self {
@@ -522,6 +564,7 @@ impl RouteUpdate {
             stretches: Vec::new(),
             forks: Vec::new(),
             lights: Vec::new(),
+            lanes: Vec::new(),
             vias: Vec::new(),
         }
     }
@@ -869,6 +912,7 @@ mod tests {
                 time_s: Some(1.0),
                 forks: Vec::new(),
                 lights: Vec::new(),
+                lanes: Vec::new(),
                 vias: Vec::new(),
                 stretches: vec![
                     RouteStretch {

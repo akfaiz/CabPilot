@@ -3,6 +3,8 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use crate::lanes::Lanes;
+
 /// The longest name kept for a place, in bytes.
 pub(crate) const MAX_NAME_BYTES: usize = 128;
 /// The most corners and gates of a yard; each count is a byte in the file.
@@ -250,6 +252,8 @@ pub struct RouteGraph {
     pub(crate) line_kinds: BTreeMap<u32, LineKind>,
     /// Where a driver along an edge waits at a traffic light: the edge and the point of its shape, in order.
     pub(crate) lights: BTreeSet<(u32, u32)>,
+    /// The lanes at the start of junction edges that have more than one, by edge.
+    pub(crate) lanes: BTreeMap<u32, Lanes>,
     /// None for a graph written before they were kept.
     pub(crate) yards: Vec<Yard>,
     pub(crate) coach_stops: Vec<CoachStop>,
@@ -322,7 +326,7 @@ impl RouteGraph {
         }
         let (mut edges, mut shape_start, mut shape_points) = (Vec::new(), vec![0_u32], Vec::new());
         let (mut crossings, mut lights) = (BTreeMap::new(), BTreeSet::new());
-        let mut line_kinds = BTreeMap::new();
+        let (mut line_kinds, mut lanes) = (BTreeMap::new(), BTreeMap::new());
         for (i, edge) in self.edges.iter().enumerate() {
             if !ends_in(edge) {
                 continue;
@@ -340,6 +344,9 @@ impl RouteGraph {
                 self.lights(i as u32)
                     .map(|point| (edges.len() as u32, point)),
             );
+            if let Some(of_edge) = self.lanes(i as u32) {
+                lanes.insert(edges.len() as u32, of_edge.clone());
+            }
             edges.push(Edge {
                 from: renumber[edge.from as usize],
                 to: renumber[edge.to as usize],
@@ -400,6 +407,7 @@ impl RouteGraph {
             crossings,
             line_kinds,
             lights,
+            lanes,
             yards,
             coach_stops,
         )
@@ -448,6 +456,12 @@ impl RouteGraph {
             .map(|&(_, point)| point)
     }
 
+    /// The lanes at the start of edge `e`, a way through a junction with more
+    /// than one; `None` for any other and where they are not known.
+    pub fn lanes(&self, e: u32) -> Option<&Lanes> {
+        self.lanes.get(&e)
+    }
+
     /// The points of edge `e`, from its `from` vertex to its `to` vertex.
     pub fn shape(&self, e: u32) -> &[[f32; 2]] {
         let (a, b) = (
@@ -477,6 +491,7 @@ impl RouteGraph {
         crossings: BTreeMap<u32, Crossing>,
         line_kinds: BTreeMap<u32, LineKind>,
         lights: BTreeSet<(u32, u32)>,
+        lanes: BTreeMap<u32, Lanes>,
         yards: Vec<Yard>,
         coach_stops: Vec<CoachStop>,
     ) -> Self {
@@ -502,6 +517,7 @@ impl RouteGraph {
             crossings,
             line_kinds,
             lights,
+            lanes,
             yards,
             coach_stops,
         }
@@ -531,6 +547,7 @@ pub struct GraphBuilder {
     line_kinds: HashMap<(u32, u32), LineKind>,
     /// By the vertices an edge joins, the points of its shape.
     lights: HashMap<(u32, u32), Vec<u32>>,
+    lanes: HashMap<(u32, u32), Lanes>,
     yards: Vec<Yard>,
     coach_stops: Vec<CoachStop>,
 }
@@ -649,6 +666,13 @@ impl GraphBuilder {
         }
     }
 
+    /// The lanes at the start of the junction edge `from -> to`. Ignored when they are not [possible](Lanes::is_possible).
+    pub fn set_lanes(&mut self, from: u32, to: u32, lanes: Lanes) {
+        if lanes.is_possible() {
+            self.lanes.insert((from, to), lanes);
+        }
+    }
+
     /// Adds the directed edge `from -> to` along `shape` (which should start
     /// near `from` and end near `to`; the endpoints are set to the vertices'
     /// positions). Its cost is the length at `speed_mps`, times `penalty`
@@ -724,7 +748,7 @@ impl GraphBuilder {
         let mut shape_start = Vec::with_capacity(self.edges.len() + 1);
         let mut shape_points = Vec::new();
         let (mut crossings, mut lights) = (BTreeMap::new(), BTreeSet::new());
-        let mut line_kinds = BTreeMap::new();
+        let (mut line_kinds, mut lanes) = (BTreeMap::new(), BTreeMap::new());
         for (edge, shape) in self.edges {
             if edge.kind == EdgeKind::Line {
                 let ends = (edge.from, edge.to);
@@ -734,6 +758,11 @@ impl GraphBuilder {
                 if let Some(kind) = self.line_kinds.get(&ends) {
                     line_kinds.insert(edges.len() as u32, *kind);
                 }
+            }
+            if edge.kind == EdgeKind::Junction
+                && let Some(of_edge) = self.lanes.get(&(edge.from, edge.to))
+            {
+                lanes.insert(edges.len() as u32, of_edge.clone());
             }
             for &point in self.lights.get(&(edge.from, edge.to)).into_iter().flatten() {
                 if (point as usize) < shape.len() {
@@ -759,6 +788,7 @@ impl GraphBuilder {
             crossings,
             line_kinds,
             lights,
+            lanes,
             self.yards,
             self.coach_stops,
         )

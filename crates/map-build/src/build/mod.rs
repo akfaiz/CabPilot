@@ -235,6 +235,10 @@ fn write_route_graph(
         stats.turns_with_lights
     );
     println!(
+        "  {} ways through a junction begin with more than one lane",
+        stats.turns_with_lanes
+    );
+    println!(
         "  road speeds: {} roads at the game's limit for trucks in their country, {} at the speed of their class",
         stats.roads_with_limit, stats.roads_without_limit
     );

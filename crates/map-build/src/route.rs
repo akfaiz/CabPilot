@@ -18,7 +18,7 @@
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap, HashMap, HashSet};
 
-use map_route::{Crossing, EdgeKind, GraphBuilder, LineKind, RouteGraph, StopKind};
+use map_route::{Crossing, EdgeKind, GraphBuilder, Lanes, LineKind, RouteGraph, StopKind};
 use scs_map::{FerryConnection, Node, NodeLanes, Placement, PrefabDescriptor, road_curve};
 use scs_world::{
     FacilityKind, Library, PlacedPrefab, Sectors, coach_stops, facilities, place, road_polyline,
@@ -26,6 +26,8 @@ use scs_world::{
 };
 
 use map_tiles::{RoadClass, simplify};
+
+use crate::lanes::lanes_from;
 
 /// Free-flow speeds in meters per second, for a road whose look, country or
 /// limit table the game files do not give (the limit of a truck is read there
@@ -64,6 +66,8 @@ pub struct RouteStats {
     pub prefab_turns: usize,
     /// Ways through a prefab that have a traffic light.
     pub turns_with_lights: usize,
+    /// Ways through a junction that begin with more than one lane, each with where it leads.
+    pub turns_with_lanes: usize,
     /// Roads whose speed is the game's limit for trucks in their country, and those that fell back to the class speeds.
     /// Roads left out because all their lanes are railway or tramway (counted in `roads_skipped` too).
     pub rails_skipped: usize,
@@ -246,6 +250,8 @@ struct Turn {
     exit: u8,
     /// The points of `shape` where the way waits at a traffic light.
     lights: Vec<u32>,
+    /// The lanes it begins with, where there is more than one. None in a roundabout.
+    lanes: Option<Lanes>,
 }
 
 fn point(p: [f64; 2]) -> [f32; 2] {
@@ -526,6 +532,7 @@ pub fn build(
         let lights = traffic_lights(library, prefab, descriptor);
         let turns = prefab_turns(descriptor, &placement, prefab, &uid_of, roundabout, &lights);
         stats.turns_with_lights += turns.iter().filter(|t| !t.lights.is_empty()).count();
+        stats.turns_with_lanes += turns.iter().filter(|t| t.lanes.is_some()).count();
         stats.roundabouts += usize::from(roundabout && !turns.is_empty());
         stats.roundabout_turns_numbered += turns.iter().filter(|t| t.exit > 0).count();
         if turns.is_empty() {
@@ -739,6 +746,9 @@ pub fn build(
                         turn.penalty,
                     );
                     graph.set_lights(enter, leave, turn.lights);
+                    if let Some(lanes) = turn.lanes {
+                        graph.set_lanes(enter, leave, lanes);
+                    }
                 }
             }
         }
@@ -1016,6 +1026,11 @@ fn prefab_turns(
         }
         let lengths = curves.iter().map(truck_length).collect();
         let (dist, via) = shortest(lengths, curves, from);
+        let mut lanes = if roundabout {
+            Vec::new()
+        } else {
+            lanes_from(curves, &descriptor.node_lanes, k)
+        };
         for (j, to) in descriptor.node_lanes.iter().enumerate() {
             // The cheapest of the lanes that end at node j.
             let Some(&end) = to
@@ -1050,6 +1065,7 @@ fn prefab_turns(
                 },
                 exit: 0,
                 lights,
+                lanes: lanes.get_mut(j).and_then(Option::take),
             });
         }
     }
@@ -1532,6 +1548,7 @@ mod roundabout_tests {
                     kind: EdgeKind::Roundabout,
                     exit: 0,
                     lights: Vec::new(),
+                    lanes: None,
                 });
             }
         }

@@ -491,6 +491,29 @@
         ],
         "lights": [
           1
+        ],
+        "lanes": [
+          {
+            "point": 1,
+            "lanes": [
+              {
+                "ways": [
+                  "left",
+                  "through"
+                ],
+                "use": true
+              },
+              {
+                "ways": [
+                  "through",
+                  "slight_right"
+                ]
+              },
+              {
+                "ways": []
+              }
+            ]
+          }
         ]
       }
     },
@@ -797,6 +820,28 @@
         }
       },
       "expectRoute": true
+    },
+    {
+      "name": "a direction of a lane from a newer server",
+      "kind": "stream",
+      "json": {
+        "type": "navigation.route",
+        "revision": 6,
+        "status": "ready",
+        "line": [0.0, 0.0, 5.0, 5.0],
+        "lanes": [
+          {
+            "point": 1,
+            "lanes": [
+              {
+                "ways": ["through", "loop_the_loop"],
+                "use": true
+              }
+            ]
+          }
+        ]
+      },
+      "expectLaneWays": ["through", "unknown"]
     }
   ]
 }

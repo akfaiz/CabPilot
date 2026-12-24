@@ -5,6 +5,7 @@ use std::collections::{BinaryHeap, HashMap, HashSet};
 
 use crate::forks::Line;
 use crate::graph::{Crossing, Edge, EdgeKind, LineKind, RouteGraph, TURN_ROUND_S};
+use crate::lanes::LaneHint;
 use crate::straight::{bend_over, plain_junctions};
 
 /// Side of a cell of the index in meters.
@@ -61,6 +62,8 @@ pub struct Route {
     pub forks: Vec<Fork>,
     /// Where it comes to a traffic light, in meters along the route, in order.
     pub lights_m: Vec<f32>,
+    /// The lanes to use at the junctions where not every one leads on, in order along the route.
+    pub lanes: Vec<LaneHint>,
 }
 
 impl Route {
@@ -827,6 +830,7 @@ impl Router {
         let mut route = finish(points.clone(), total, &marks, &lights);
         let straights = self.straights(&edges, &points, &ends, &route.lights_m);
         route.forks = with_straights(forks, straights);
+        route.lanes = self.lane_hints(&edges, &points, &ends, &route.stretches);
         Some((route, last))
     }
 
@@ -1069,6 +1073,7 @@ fn finish(
         stretches,
         forks: Vec::new(),
         lights_m,
+        lanes: Vec::new(),
     }
 }
 

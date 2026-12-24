@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use cabpilot_protocol::messages::{
-    CoachJob, CoachStop, DestinationSource, GameKind, GameStatus, JobPlaces, Position,
+    CoachJob, CoachStop, DestinationSource, GameKind, GameStatus, JobPlaces, LaneWay, Position,
     RouteProgress, RouteStatus, RouteUpdate, StopKind, StreamMessage, StretchKind,
     TelemetrySnapshot,
 };
@@ -15,7 +15,7 @@ use companion_server::navigation::{RouteSource, spawn_stage};
 use companion_server::pairing::AutoApprove;
 use companion_server::telemetry::{TelemetryHub, disconnected_snapshot};
 use hyper::StatusCode;
-use map_route::{EdgeKind, GraphBuilder, LineKind, Router};
+use map_route::{EdgeKind, GraphBuilder, Lane, Lanes, LineKind, Router, Way};
 use support::{Harness, Socket, next_message};
 use telemetry_ipc::frame::job::token;
 
@@ -1365,6 +1365,19 @@ impl RoadWithJunctions {
         }
         // Traffic waits at a light before the junction.
         b.set_lights(at[1], at[2], vec![0]);
+        // Its left lane turns off, the right one leads on.
+        let lane = |way: Way, leads_to| Lane {
+            ways: way.bit(),
+            leads_to,
+        };
+        b.set_lanes(
+            at[1],
+            at[2],
+            Lanes {
+                lanes: vec![lane(Way::Left, 0), lane(Way::Through, 1)],
+                leaving: 1,
+            },
+        );
         Arc::new(Self(Arc::new(Router::new(b.finish(MAP)))))
     }
 }
@@ -1413,6 +1426,28 @@ async fn a_route_names_its_junctions_by_the_points_of_the_line_it_sends() {
     );
     let lights: Vec<f32> = ready.lights.iter().map(|&i| x(i)).collect();
     assert_eq!(lights, [1000.0]);
+    let [lanes] = &ready.lanes[..] else {
+        panic!("{:?}", ready.lanes);
+    };
+    assert_eq!(x(lanes.point), 1000.0);
+    let told: Vec<_> = (lanes.lanes.iter())
+        .map(|lane| (&lane.ways[..], lane.used))
+        .collect();
+    assert_eq!(
+        told,
+        [(&[LaneWay::Left][..], false), (&[LaneWay::Through], true)]
+    );
+
+    // By way of a stop the line is made of two, and the place still counts from the start of all of it.
+    let reply = client
+        .post(VIA, Some(&token), r#"{"x":500.0,"z":0.0}"#)
+        .await;
+    assert_eq!(reply.status, StatusCode::NO_CONTENT);
+    let by_way = route_by_way_of(&mut socket, &input, 100.0, None, &[500.0]).await;
+    let [lanes] = &by_way.lanes[..] else {
+        panic!("{:?}", by_way.lanes);
+    };
+    assert_eq!(by_way.line[2 * lanes.point as usize], 1000.0);
 }
 
 #[tokio::test]

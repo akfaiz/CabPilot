@@ -354,6 +354,8 @@ struct PairResult {
     /// straight over.
     forks: usize,
     straights: usize,
+    /// The junctions where the lane to use is named.
+    lanes: usize,
     ms: f64,
 }
 
@@ -406,6 +408,7 @@ fn run_pair(router: &Router, network: &Network, from: [f32; 2], to: [f32; 2]) ->
             .map(|r| (r.length_m, maneuvers(&r.points, &r.stretches))),
         forks: choices.len() - straights,
         straights,
+        lanes: best.as_ref().map_or(0, |r| r.lanes.len()),
         ms: started.elapsed().as_secs_f64() * 1000.0,
     }
 }
@@ -509,12 +512,13 @@ pub fn run(args: &[&String]) -> Result<ExitCode, String> {
     let mut failures: Vec<Failure> = Vec::new();
     let mut stretches: Vec<Stretch> = Vec::new();
     let mut announced: Vec<(f32, usize)> = Vec::new();
-    let (mut forks, mut straights) = (0_usize, 0_usize);
+    let (mut forks, mut straights, mut lanes) = (0_usize, 0_usize, 0_usize);
     for &(from, to) in &chosen {
         let result = run_pair(&router, &network, from, to);
         announced.extend(result.announced);
         forks += result.forks;
         straights += result.straights;
+        lanes += result.lanes;
         millis.push(result.ms as f32);
         outcomes.push(result.outcome);
         failures.extend(result.failure);
@@ -527,6 +531,10 @@ pub fn run(args: &[&String]) -> Result<ExitCode, String> {
         "  splits where a side is named: {:.1} per route, crossings gone straight over: {:.1}",
         forks as f64 / announced.len().max(1) as f64,
         straights as f64 / announced.len().max(1) as f64
+    );
+    println!(
+        "  junctions where the lane is named: {:.1} per route",
+        lanes as f64 / announced.len().max(1) as f64
     );
     census(&router, &network, &router_places);
 

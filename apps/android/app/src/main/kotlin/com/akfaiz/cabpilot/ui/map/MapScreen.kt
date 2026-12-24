@@ -584,7 +584,7 @@ fun MapScreen(
                             if (shownTurn != null && shownRoute != null) HudScale {
                                 // The room under the strip leaves with it.
                                 if (dashboard) TurnStrip(shownTurn, shownRoute, Modifier.padding(bottom = 8.dp), fresh)
-                                else TurnCard(shownTurn, shownRoute, fresh = fresh, tight = tightTurn)
+                                else TurnCard(shownTurn, shownRoute, fresh = fresh, tight = tightTurn, low = short && !wide)
                             }
                         }
                     }

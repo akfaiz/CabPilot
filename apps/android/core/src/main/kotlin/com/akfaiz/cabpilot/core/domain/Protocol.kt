@@ -376,6 +376,37 @@ object ForkSideSerializer : FallbackEnumSerializer<ForkSide>(
 @Serializable
 data class RouteFork(val point: Int, val side: ForkSide)
 
+/** A direction a lane leads in. */
+@Serializable(with = LaneWaySerializer::class)
+enum class LaneWay(val wire: String) {
+    SHARP_LEFT("sharp_left"),
+    LEFT("left"),
+    SLIGHT_LEFT("slight_left"),
+    THROUGH("through"),
+    SLIGHT_RIGHT("slight_right"),
+    RIGHT("right"),
+    SHARP_RIGHT("sharp_right"),
+    UTURN("u_turn"),
+    UNKNOWN("unknown"),
+}
+
+object LaneWaySerializer : FallbackEnumSerializer<LaneWay>(
+    "LaneWay", LaneWay.entries, { it.wire }, LaneWay.UNKNOWN,
+)
+
+/** One lane into a junction: where it leads, from left to right (nothing when nowhere), and whether the route goes on from it. */
+@Serializable
+data class RouteLane(
+    val ways: List<LaneWay> = emptyList(),
+    @SerialName("use")
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val used: Boolean = false,
+)
+
+/** The lanes into a junction, from left to right, by the index of the point of [RouteUpdate.line] where it begins. */
+@Serializable
+data class RouteLanes(val point: Int, val lanes: List<RouteLane> = emptyList())
+
 /**
  * A stretch of [RouteUpdate.line] that is not plain road, by the indices of its first and last point (so it still
  * fits after the line was thinned). [exit] is, for a roundabout, the exit taken (1 is the first after the entry);
@@ -422,6 +453,9 @@ data class RouteUpdate(
      */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val lights: List<Int> = emptyList(),
+    /** The lanes to use where the route comes to a junction that not every lane leads on from, in order. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val lanes: List<RouteLanes> = emptyList(),
     /** The stops still to make before the destination, in order. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val vias: List<RouteVia> = emptyList(),

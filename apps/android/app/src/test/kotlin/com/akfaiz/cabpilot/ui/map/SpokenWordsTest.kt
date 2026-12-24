@@ -1,6 +1,7 @@
 package com.akfaiz.cabpilot.ui.map
 
 import com.akfaiz.cabpilot.R
+import com.akfaiz.cabpilot.core.domain.guidance.LaneChoice
 import com.akfaiz.cabpilot.core.domain.guidance.Spoken
 import com.akfaiz.cabpilot.core.domain.guidance.Turn
 import org.junit.Assert.assertEquals
@@ -24,6 +25,20 @@ class SpokenWordsTest {
             "${R.plurals.speak_in_meters}[300, ${R.string.speak_right}[]]",
             words(said(Turn.RIGHT, inMeters = 300)),
         )
+    }
+
+    @Test
+    fun the_lanes_go_before_the_turn_and_after_the_distance() {
+        val twoRight = said(Turn.RIGHT, inMeters = 300).copy(lanes = LaneChoice(LaneChoice.Side.RIGHT, 2))
+        val then = "${R.string.speak_lanes_then}[${R.string.lanes_right}[2], ${R.string.speak_right}[]]"
+        assertEquals("${R.plurals.speak_in_meters}[300, $then]", words(twoRight))
+        assertEquals(then, words(twoRight.copy(inMeters = null)))
+    }
+
+    @Test
+    fun every_choice_of_lanes_has_its_own_phrase() {
+        val all = LaneChoice.Side.entries.flatMap { side -> listOf(1, 2, 3).map { words(said(Turn.LEFT).copy(lanes = LaneChoice(side, it))) } }
+        assertEquals("$all", all.size, all.toSet().size)
     }
 
     @Test

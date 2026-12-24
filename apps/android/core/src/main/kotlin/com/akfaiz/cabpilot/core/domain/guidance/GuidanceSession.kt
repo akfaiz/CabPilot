@@ -1,5 +1,6 @@
 package com.akfaiz.cabpilot.core.domain.guidance
 
+import com.akfaiz.cabpilot.core.domain.RouteLane
 import com.akfaiz.cabpilot.core.domain.RouteUpdate
 import com.akfaiz.cabpilot.core.domain.TelemetrySnapshot
 import kotlin.math.hypot
@@ -11,8 +12,8 @@ import kotlinx.coroutines.flow.asStateFlow
 /** The next maneuver, as the driver should see it now. */
 data class Guidance(
     /**
-     * The turn that is coming; null when what is coming is the arrival. A crossing to go straight over takes its place
-     * while it is near.
+     * The turn that is coming; null when what is coming is the arrival. A crossing to go straight over, or a junction
+     * where only the lane matters, takes its place while it is near.
      */
     val turn: Turn?,
     /** For a roundabout, the exit to take (1 is the first), 0 when not known. */
@@ -31,6 +32,8 @@ data class Guidance(
     val spoken: Spoken?,
     /** Meters along the route to the next traffic light, once it is near enough to say; null while none is. */
     val distanceToLightM: Double? = null,
+    /** The lanes to choose from there, from left to right, once it is near enough; none when any will do or it is not known. */
+    val lanes: List<RouteLane> = emptyList(),
 )
 
 /**
@@ -45,6 +48,8 @@ data class Spoken(
     val exit: Int,
     /** "In this many meters"; null when the announcement says the maneuver plainly, without a distance. */
     val inMeters: Int?,
+    /** The lanes to use, named in one announcement of each maneuver. */
+    val lanes: LaneChoice? = null,
 )
 
 /**
@@ -167,20 +172,23 @@ class GuidanceSession {
         val spoken = straight?.let { straightSpoken(route, it, at, from) }
             ?: if (cue != null && key != null && key != announced) {
                 announced = key
-                Spoken(key, next.turn, next.exit, inMeters(cue, gap))
+                Spoken(key, next.turn, next.exit, inMeters(cue, gap), lanesAt(CUES_M, cue, gap, next.lanes))
             } else {
                 null
             }
+        // Of the crossings said and the places where only the lane matters the nearest is shown.
+        val shown = route.straights.firstOrNull { it.atM >= at - PASSED_M }?.takeIf { it.atM < next.atM && it.atM - at <= STRAIGHT_AHEAD_M }
         return Guidance(
-            turn = if (straight != null) Turn.STRAIGHT else next.turn,
-            exit = if (straight != null) 0 else next.exit,
+            turn = if (shown != null) shown.turn else next.turn,
+            exit = if (shown != null) 0 else next.exit,
             maneuverIndex = index,
             maneuvers = list.size,
-            distanceToManeuverM = straight?.let { max(0.0, route.straightsM[it] - at) } ?: toGo,
+            distanceToManeuverM = shown?.let { max(0.0, it.atM - at) } ?: toGo,
             remainingM = remaining,
             remainingS = route.timeS * remaining / route.totalM,
             spoken = spoken,
             distanceToLightM = route.lightsM.firstOrNull { it >= at }?.let { it - at }?.takeIf { it <= LIGHT_AHEAD_M },
+            lanes = shown?.lanes ?: next.lanes.takeIf { toGo <= LANES_AHEAD_M }.orEmpty(),
         )
     }
 
@@ -197,12 +205,19 @@ class GuidanceSession {
         val key = "$name/straight $i/${cue.toInt()}"
         if (key == announcedStraight) return null
         announcedStraight = key
-        return Spoken(key, Turn.STRAIGHT, 0, inMeters(cue, gap))
+        val lanes = route.straights.first { it.said && it.atM == crossing }.lanes
+        return Spoken(key, Turn.STRAIGHT, 0, inMeters(cue, gap), lanesAt(STRAIGHT_CUES_M, cue, gap, lanes))
     }
 
     /** The cue that is due [toGo] meters before something, of those that fit in the [gap] before it; a short gap has one, due at once. */
     private fun cueAt(cues: List<Double>, toGo: Double, gap: Double): Double? =
         cues.filter { gap > it }.ifEmpty { listOf(max(gap, NEAR_M)) }.filter { toGo <= it }.minOrNull()
+
+    /** [lanes] in words at the cue that names them: the first from [LANES_CUE_M] on, of those that fit in the [gap]. */
+    private fun lanesAt(cues: List<Double>, cue: Double, gap: Double, lanes: List<RouteLane>): LaneChoice? {
+        val first = cues.filter { gap > it && it <= LANES_CUE_M }.maxOrNull()
+        return if (first == null || cue == first) LaneChoice.of(lanes) else null
+    }
 
     /** The distance a cue names; the last cue of a stretch, and a stretch with no distance to name, name none. */
     private fun inMeters(cue: Double, gap: Double): Int? = if (cue >= gap || cue <= NEAR_M) null else cue.toInt()
@@ -233,5 +248,9 @@ class GuidanceSession {
 
         /** A traffic light is told of from this far before it. */
         const val LIGHT_AHEAD_M = 500.0
+
+        /** The lanes of a maneuver are shown from this far before it, and named from this far. */
+        const val LANES_AHEAD_M = 500.0
+        const val LANES_CUE_M = 300.0
     }
 }

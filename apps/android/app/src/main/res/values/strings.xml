@@ -4,7 +4,7 @@
     translation can reorder them. To add a language, copy this file to values-<code>/strings.xml and translate it;
     StringsTest checks that the arguments still match.
 -->
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">CabPilot</string>
 
     <!-- Shared actions -->
@@ -284,6 +284,17 @@
     <string name="speak_roundabout_exit_5">at the roundabout take the fifth exit</string>
     <string name="speak_roundabout_exit_n">at the roundabout take exit %1$d</string>
     <string name="speak_arrive">you will arrive</string>
+    <!-- Which lanes to use: said before the turn, and read out for the arrows of the lanes. %1$d is how many, 2 or more: one lane has a line of its own. -->
+    <string name="lanes_left_one">use the left lane</string>
+    <string name="lanes_left" tools:ignore="PluralsCandidate">use the %1$d left lanes</string>
+    <string name="lanes_middle_one">use the middle lane</string>
+    <string name="lanes_middle" tools:ignore="PluralsCandidate">use the %1$d middle lanes</string>
+    <string name="lanes_right_one">use the right lane</string>
+    <string name="lanes_right" tools:ignore="PluralsCandidate">use the %1$d right lanes</string>
+    <!-- For a screen reader: %1$s is one or more numbers, %2$d how many lanes there are. -->
+    <string name="lanes_numbered">use lanes %1$s of %2$d, counted from the left</string>
+    <!-- %1$s is one of the lines above, %2$s what to do there, as "turn right". -->
+    <string name="speak_lanes_then">%1$s, then %2$s</string>
     <plurals name="speak_in_feet">
         <item quantity="one">In %1$d foot, %2$s</item>
         <item quantity="other">In %1$d feet, %2$s</item>

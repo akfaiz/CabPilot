@@ -5,9 +5,12 @@ import com.akfaiz.cabpilot.core.domain.DestinationSource
 import com.akfaiz.cabpilot.core.domain.ForkSide
 import com.akfaiz.cabpilot.core.domain.GameKind
 import com.akfaiz.cabpilot.core.domain.GameStatus
+import com.akfaiz.cabpilot.core.domain.LaneWay
 import com.akfaiz.cabpilot.core.domain.Navigation
 import com.akfaiz.cabpilot.core.domain.Position
 import com.akfaiz.cabpilot.core.domain.RouteFork
+import com.akfaiz.cabpilot.core.domain.RouteLane
+import com.akfaiz.cabpilot.core.domain.RouteLanes
 import com.akfaiz.cabpilot.core.domain.RouteStatus
 import com.akfaiz.cabpilot.core.domain.RouteStretch
 import com.akfaiz.cabpilot.core.domain.RouteUpdate
@@ -28,6 +31,7 @@ import kotlin.test.assertTrue
 import com.akfaiz.cabpilot.core.domain.guidance.Guidance
 import com.akfaiz.cabpilot.core.domain.guidance.GuidanceRoute
 import com.akfaiz.cabpilot.core.domain.guidance.GuidanceSession
+import com.akfaiz.cabpilot.core.domain.guidance.LaneChoice
 import com.akfaiz.cabpilot.core.domain.guidance.Maneuver
 import com.akfaiz.cabpilot.core.domain.guidance.Turn
 import com.akfaiz.cabpilot.core.domain.guidance.toFirstVia
@@ -247,6 +251,95 @@ class GuidanceTest {
         val session = GuidanceSession().apply { setRoute(route) }
         session.onSnapshot(snapshot(700.0, 0.0, 1))
         assertEquals(Turn.STRAIGHT to 40.0, assertNotNull(session.state.value).let { it.turn to it.distanceToManeuverM })
+    }
+
+    private fun lane(used: Boolean, vararg ways: LaneWay) = RouteLane(ways.toList(), used)
+
+    /** Two lanes that go on and one that leaves to the right. */
+    private val exitOnTheRight = listOf(lane(true, LaneWay.THROUGH), lane(true, LaneWay.THROUGH), lane(false, LaneWay.SLIGHT_RIGHT))
+    private val turnLeft = listOf(lane(true, LaneWay.LEFT), lane(false, LaneWay.THROUGH), lane(false, LaneWay.THROUGH))
+    private val leftTwo = listOf(lane(true, LaneWay.THROUGH), lane(true, LaneWay.THROUGH), lane(false, LaneWay.RIGHT))
+
+    /** East, past an exit at 1000 m and over a crossing at 2000 m, and left at 3000 m through two junctions 20 m apart. */
+    private val withLanes = update(
+        listOf(0.0 to 0.0, 1_000.0 to 0.0, 2_000.0 to 0.0, 3_000.0 to 0.0, 3_010.0 to 0.0, 3_030.0 to 0.0, 3_040.0 to -10.0, 3_040.0 to -900.0),
+        stretches = listOf(junction(3, 4), junction(5, 6)),
+    ).copy(
+        forks = listOf(RouteFork(2, ForkSide.STRAIGHT)),
+        lanes = listOf(RouteLanes(1, exitOnTheRight), RouteLanes(2, leftTwo), RouteLanes(3, leftTwo), RouteLanes(5, turnLeft)),
+    )
+
+    private data class Shown(val turn: Turn?, val inM: Double, val lanes: List<RouteLane>)
+
+    @Test
+    fun lanes_are_shown_with_the_turn_the_crossing_and_the_exit_passed_they_belong_to() {
+        val session = GuidanceSession().apply { setRoute(withLanes) }
+        fun at(x: Double): Shown {
+            session.onSnapshot(snapshot(x, 0.0, 1))
+            return assertNotNull(session.state.value).let { Shown(it.turn, it.distanceToManeuverM, it.lanes) }
+        }
+        assertEquals(Shown(Turn.LEFT, 2_350.0, emptyList()), at(650.0), "nothing is near")
+        assertEquals(Shown(Turn.STRAIGHT, 250.0, exitOnTheRight), at(750.0))
+        assertEquals(Shown(Turn.LEFT, 1_900.0, emptyList()), at(1_100.0), "past the exit")
+        assertEquals(Shown(Turn.STRAIGHT, 200.0, leftTwo), at(1_800.0))
+        assertEquals(Shown(Turn.LEFT, 600.0, emptyList()), at(2_400.0))
+        // Of the two junctions the turn is made of, the lanes that show the turn.
+        assertEquals(Shown(Turn.LEFT, 450.0, turnLeft), at(2_550.0))
+    }
+
+    @Test
+    fun lanes_are_said_once_for_a_turn_and_a_crossing_and_not_at_an_exit_passed() {
+        val session = GuidanceSession().apply { setRoute(withLanes) }
+        val heard = ArrayList<Triple<Turn?, Int?, LaneChoice?>>()
+        for (x in 0..2_990 step 10) {
+            session.onSnapshot(snapshot(x.toDouble(), 0.0, x.toLong()))
+            session.state.value?.spoken?.let { heard.add(Triple(it.turn, it.inMeters, it.lanes)) }
+        }
+        assertEquals(
+            listOf<Triple<Turn?, Int?, LaneChoice?>>(
+                Triple(Turn.STRAIGHT, 300, LaneChoice(LaneChoice.Side.LEFT, 2)),
+                Triple(Turn.STRAIGHT, null, null),
+                Triple(Turn.LEFT, 800, null),
+                Triple(Turn.LEFT, 300, LaneChoice(LaneChoice.Side.LEFT, 1)),
+                Triple(Turn.LEFT, null, null),
+            ),
+            heard,
+        )
+    }
+
+    @Test
+    fun a_turn_on_a_short_road_names_its_lanes_in_the_one_announcement_it_has() {
+        val line = listOf(0.0 to 0.0, 200.0 to 0.0, 210.0 to -10.0, 210.0 to -600.0)
+        val route = update(line, stretches = listOf(junction(1, 2))).copy(lanes = listOf(RouteLanes(1, turnLeft)))
+        val session = GuidanceSession().apply { setRoute(route) }
+        session.onSnapshot(snapshot(130.0, 0.0, 1))
+        assertEquals(LaneChoice(LaneChoice.Side.LEFT, 1), assertNotNull(session.state.value?.spoken).lanes)
+    }
+
+    @Test
+    fun lanes_that_only_bear_to_one_side_say_so_and_those_of_a_newer_server_do_no_harm() {
+        val right = listOf(lane(false, LaneWay.SLIGHT_LEFT), lane(true, LaneWay.SLIGHT_RIGHT, LaneWay.UNKNOWN))
+        val route = update(listOf(0.0 to 0.0, 1_000.0 to 0.0, 3_000.0 to 0.0)).copy(
+            lanes = listOf(RouteLanes(1, right), RouteLanes(9, right), RouteLanes(2, listOf(lane(false, LaneWay.LEFT)))),
+        )
+        val session = GuidanceSession().apply { setRoute(route) }
+        session.onSnapshot(snapshot(900.0, 0.0, 1))
+        val shown = assertNotNull(session.state.value)
+        assertEquals(Turn.KEEP_RIGHT, shown.turn)
+        assertEquals(listOf(LaneWay.SLIGHT_RIGHT), shown.lanes[1].ways)
+        assertNull(shown.spoken)
+    }
+
+    @Test
+    fun lanes_are_named_by_the_side_they_are_on_when_they_lie_together() {
+        fun choice(vararg used: Boolean) = LaneChoice.of(used.map { lane(it, LaneWay.THROUGH) })
+        assertEquals(LaneChoice(LaneChoice.Side.LEFT, 2), choice(true, true, false))
+        assertEquals(LaneChoice(LaneChoice.Side.RIGHT, 1), choice(false, false, true))
+        assertEquals(LaneChoice(LaneChoice.Side.MIDDLE, 2), choice(false, true, true, false))
+        assertNull(choice(true, false, true))
+        assertNull(choice(true, true))
+        assertNull(choice(false, false))
+        assertNull(choice())
     }
 
     /** Out of a gate at the origin and left onto a road, 500 m along it, and right into another gate, both turns inside the first and last 20 m. */
@@ -529,6 +622,7 @@ class GuidanceTest {
         val whole = update(out + listOf(400.0 to 0.0, -500.0 to 0.0)).copy(
             forks = listOf(RouteFork(1, ForkSide.LEFT), RouteFork(3, ForkSide.RIGHT)),
             lights = listOf(1, 3),
+            lanes = listOf(RouteLanes(1, exitOnTheRight), RouteLanes(2, exitOnTheRight), RouteLanes(3, exitOnTheRight)),
             vias = listOf(RouteVia(1, 1000.0, 4.0, point = 2)),
         )
         val leg = whole.toFirstVia()
@@ -536,6 +630,7 @@ class GuidanceTest {
         assertEquals(1000f, leg.lengthM!!, 0.5f)
         assertEquals(240f, leg.timeS!!, 0.5f, "its share of the 600 s for 2500 m")
         assertEquals(listOf(1), leg.lights)
+        assertEquals(listOf(1), leg.lanes.map { it.point }, "at the stop the way on is another route")
         assertEquals(listOf(RouteFork(1, ForkSide.LEFT)), leg.forks)
 
         val session = GuidanceSession()

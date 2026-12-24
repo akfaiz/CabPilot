@@ -216,6 +216,7 @@ mod tests {
             stretches: Vec::new(),
             forks: Vec::new(),
             lights_m: Vec::new(),
+            lanes: Vec::new(),
         })
     }
 

@@ -15,6 +15,7 @@ mod forks;
 mod format;
 mod graph;
 mod guide;
+mod lanes;
 mod rings;
 mod router;
 mod search;
@@ -26,5 +27,6 @@ pub use graph::{
     TURN_ROUND_S, Yard, polyline_length, simplify, simplify_keeping,
 };
 pub use guide::{Fix, Guide};
+pub use lanes::{Lane, LaneArrow, LaneHint, Lanes, Way};
 pub use router::{FASTEST_MPS, Fork, Reach, Route, Router, Side, Snap, SnapOptions, Stretch};
 pub use search::{Found, Located};

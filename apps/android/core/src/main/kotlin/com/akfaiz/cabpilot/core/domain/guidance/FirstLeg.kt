@@ -26,6 +26,7 @@ fun RouteUpdate.toFirstVia(): RouteUpdate {
         stretches = stretches.filter { it.lastPoint <= end },
         forks = forks.filter { it.point < end },
         lights = lights.filter { it <= end },
+        lanes = lanes.filter { it.point < end },
         vias = emptyList(),
     )
 }

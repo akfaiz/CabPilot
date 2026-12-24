@@ -105,7 +105,7 @@ Time left is the route's total estimated time scaled by the share of its length 
 
 ## Turn by turn
 
-Turns are found in the app (`core/domain/guidance`), from the line and the stretches the PC sent. The PC names only what needs the roads the route does not take: splits and crossings gone straight over, both sent as `forks`.
+Turns are found in the app (`core/domain/guidance`), from the line and the stretches the PC sent. The PC names only what needs the roads the route does not take: splits and crossings gone straight over, both sent as `forks`, and the lanes into a junction, sent as `lanes`.
 
 **Splits** (`crates/map-route/src/forks.rs`). At each vertex with another road out, the two are compared 120 m on. A side is named when they are 12 m or more apart, neither is a turning (35 degrees for the other road, 50 for the route) and the route is not the straighter one by more than 3 degrees, so a motorway exit passed says nothing and one taken does. Where the road parts to both sides, the side is named even so. A branch that comes back to the route, a roundabout, ways off on both sides at once and a split within 100 m of the last one are not splits.
 
@@ -115,6 +115,15 @@ Turns are found in the app (`core/domain/guidance`), from the line and the stret
 - or no light, and a road off to the left and another to the right, each of which goes on for 300 m or more.
 
 So a side road passed on an open road says nothing. In two builds, over 250 routes each, 0.9 (ETS2) and 1.6 (ATS) were named per 10 km, and about 5% of the lights on the way had no split, crossing or turn beside them.
+
+**Lanes** (`crates/map-route/src/lanes.rs`). The graph holds the lanes at the start of each way through a junction ([how they are read](../crates/map-build/README.md#what-becomes-an-edge)). A junction is named when a truck can go on from some of its lanes and not from others.
+
+- Junctions 300 m or less apart are taken together: of the lanes that are right for the first, those are used that come out in a lane that is right for the next. This holds only where as many lanes come out of the first as go into the next; where none is right for both, the first counts alone.
+- Where a road only widens, nothing is shown, but the lanes wanted after it still count for the junction before it.
+- Roundabouts have none.
+- Which lane the truck is in is not known, so the app names the lanes to use and never says to move over.
+
+In two builds, over 300 routes each, 40 to 65 junctions per route had lanes to choose from; most are motorway exits and side lanes the route goes straight past.
 
 **From the graph's stretches:**
 
@@ -129,7 +138,9 @@ So a side road passed on an open road says nothing. In two builds, over 250 rout
 
 **Traffic lights.** The graph holds where each way through a junction waits at a light ([Traffic lights](../crates/scs-map/README.md#traffic-lights)). From 500 m before the next one a card under the turn card shows the distance to it. It says nothing of the color or the time left, which the telemetry does not have, and it is not spoken.
 
-**Announcements.** Cues come at 800, 300 and 80 m before a maneuver, each once, only at distances that fit the stretch since the previous one. A crossing to go straight over has cues at 300 and 80 m, and none when it is within 200 m of the last one, as in the blocks of a city. Where a crossing and a turn are due together the crossing is said first, and the voice finishes one announcement before the next. What is announced is data (`Spoken`: turn, exit, distance); the words are in `strings.xml`.
+**Lanes on the card.** Each lane is an arrow, forked when it leads more than one way. Those to use are bold, the others thin and faint, so it does not rest on color. A maneuver shows its lanes from 500 m before it: those of the first of its junctions whose arrows show the way it goes. Lanes that belong to no maneuver, as beside a motorway exit the route goes past, take the place of the next maneuver on the card from 300 m before, as a crossing does, and are not spoken.
+
+**Announcements.** Cues come at 800, 300 and 80 m before a maneuver, each once, only at distances that fit the stretch since the previous one. A crossing to go straight over has cues at 300 and 80 m, and none when it is within 200 m of the last one, as in the blocks of a city. Where a crossing and a turn are due together the crossing is said first, and the voice finishes one announcement before the next. The lanes are named once for each maneuver, at 300 m or at the first cue after that when the way there is shorter, and only when those to use lie side by side ("use the 2 right lanes"). What is announced is data (`Spoken`: turn, exit, distance, lanes); the words are in `strings.xml`.
 
 **Language and voice.** Voice is off by default and its toggle is session-only. The app asks Android's `TextToSpeech` engine to use the device language; if that voice is unavailable, it uses both English words and the English voice. See the [Android string resources](../apps/android/README.md#9-strings-and-languages).
 
@@ -139,8 +150,9 @@ So a side road passed on an open road says nothing. In two builds, over 250 rout
 - **Places off the main network** (graph pieces a truck cannot enter or leave; cause not confirmed). A route to one ends on the nearest road that can be driven to, and there is none when no such road is within 1.5 km.
 - **Speed limits:** the limit the app shows is the one the game reports; the graph's own limits only set the route's times. Urban limits are not used.
 - **Restrictions** exist only as the lanes a prefab offers and the directions of a road look.
-- **Turns:** a crossing without a light whose side roads are short is not announced; the junction the truck stands in when the route is found is not told, unless it is in the first 5 m of it; a split the PC does not name can read "bear right" where a ramp's prefab bends slightly; no lanes; no street names (the game's roads have none). Where the game gives a job's destination no name, its id is made readable (`ger_cargo` is shown as "Ger Cargo").
+- **Turns:** a crossing without a light whose side roads are short is not announced; the junction the truck stands in when the route is found is not told, unless it is in the first 5 m of it; a split the PC does not name can read "bear right" where a ramp's prefab bends slightly; no street names (the game's roads have none). Where the game gives a job's destination no name, its id is made readable (`ger_cargo` is shown as "Ger Cargo").
+- **Lanes** come from the paths traffic takes through a prefab, not from the markings painted on the road (ASSUMPTION: the two agree; this was not compared by driving). Roundabouts have none, and neither has a junction whose lanes do not lie side by side in the game's files.
 - **The game's figures leave out the detour to a stop**, so with stops on the way the distance and game time beside it are too short; the arrival time, which is CabPilot's, counts them. A stop is made on the road beside it, not at its pump or bay.
 - **Search finds cities and companies only**, not landmarks, dealers or garages (the nearest garages have a button of their own).
 - **Ferries** cost only their sailing time at 20 m/s, so the choice between a ferry and a long road may differ from the game's. When the game goes by road and CabPilot by ferry, and the way by road is the longer, the sleep and fuel warnings come too late. The time by road is judged as one drive, so with a long crossing in the middle the sleep warning can come though the driver rests aboard.
-- **Left-hand traffic** is checked only at roundabouts: in one base-game build every ring in five British cities circulates clockwise and every ring in Paris, Lyon and Berlin the other way. Guidance on British roads was not driven.
+- **Left-hand traffic** is checked only in the graph. Roundabouts: in one base-game build every ring in five British cities circulates clockwise and every ring in Paris, Lyon and Berlin the other way. Lanes: where only an outer lane leaves and the rest go straight on, it is the left one at all 41 such ways in the United Kingdom and the right one at all 545 in France. Guidance on British roads was not driven.

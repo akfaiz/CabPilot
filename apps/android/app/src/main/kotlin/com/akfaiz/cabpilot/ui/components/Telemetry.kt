@@ -79,14 +79,23 @@ internal fun placeWords(route: RouteOnMap): String = route.label ?: stringResour
     },
 )
 
-/** The next maneuver: its arrow, how far to it, and what to do there. */
+/**
+ * The next maneuver: its arrow, how far to it, what to do there and the lanes to do it from. On a [low] screen, where
+ * other things stand right under it, the lanes take the place of the words, so that it grows no taller for them.
+ */
 @Composable
-fun TurnCard(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, fresh: Boolean = true, tight: Boolean = false) {
+fun TurnCard(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, fresh: Boolean = true, tight: Boolean = false, low: Boolean = false) {
     // Its width is its room, up to 440 dp; where that is under 260 dp, or [tight], the card draws smaller.
     BoxWithConstraints(modifier.widthIn(max = 440.dp)) {
         val small = LocalSmallOverlay.current
         // Nor is it ever cut where a short screen leaves less than its two lines take.
-        val compact = !small && (tight || maxWidth < 260.dp || maxHeight < 36.dp + 70.dp * LocalDensity.current.fontScale)
+        val lowLanes = low && turn.lanes.isNotEmpty()
+        val compact = !small && (tight || lowLanes || maxWidth < 260.dp || maxHeight < 36.dp + 70.dp * LocalDensity.current.fontScale)
+        // The lanes say it with the big arrow where there is no height for the words as well.
+        val brief = lowLanes || (turn.lanes.isNotEmpty() && maxHeight < 80.dp + 70.dp * LocalDensity.current.fontScale)
+        val what = maneuverWords(turn.turn, turn.exit)
+        val side = if (small) 14.dp else if (compact) 12.dp else 20.dp
+        val laneSize = minOf(if (small || lowLanes) 28.dp else if (compact) 34.dp else 46.dp, (maxWidth - side * 2) / maxOf(turn.lanes.size, 1))
         // The figures are old once the PC has gone quiet: dimmed as the dials' are, never as if they were current.
         val visibility by animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "turnCardFresh")
         Panel(
@@ -94,45 +103,48 @@ fun TurnCard(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, f
             shape = if (small) CabShapes.button else CabShapes.card,
             elevation = OverlayElevation,
         ) {
-            Row(
-                Modifier.padding(
-                    horizontal = if (small) 14.dp else if (compact) 12.dp else 20.dp,
-                    vertical = if (small) 8.dp else if (compact) 12.dp else 18.dp,
-                ).alpha(visibility),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(if (small) 12.dp else if (compact) 10.dp else 22.dp),
+            Column(
+                Modifier.padding(horizontal = side, vertical = if (small) 8.dp else if (compact) 12.dp else 18.dp).alpha(visibility),
+                verticalArrangement = Arrangement.spacedBy(if (small || compact) 4.dp else 10.dp),
             ) {
-                ManeuverGlyph(turn.turn, turn.exit, Cab.colors.ink, if (small) 32.dp else if (compact) 44.dp else 56.dp)
-                // There, with no turn left to take: a distance would only contradict it.
-                if (route.arrived && turn.turn == null) {
-                    Text(stringResource(R.string.nav_arrived), style = if (small) CabType.title else CabType.screen, maxLines = 2)
-                } else if (turn.turn?.boards == true && turn.distanceToManeuverM <= 0.0) {
-                    // At the terminal or aboard: there is no distance left to drive to it.
-                    Text(maneuverWords(turn.turn, turn.exit), style = CabType.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                } else Column {
-                    // Never wrapped or cut: "13" for 130 m would be wrong, and the unit is part of the figure.
-                    Text(
-                        distanceWords(turn.distanceToManeuverM.toFloat()),
-                        style = TabularNumbers.copy(
-                            fontSize = if (small) 22.sp else if (compact) 32.sp else 38.sp,
-                            lineHeight = if (small) 26.sp else if (compact) 36.sp else 42.sp,
-                            fontWeight = FontWeight.Bold,
-                        ),
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                    // Only what to do. Where the route ends is said with the arrival, not as if it were this exit's sign.
-                    Text(
-                        maneuverWords(turn.turn, turn.exit),
-                        style = CabType.title.copy(
-                            fontWeight = FontWeight.Normal,
-                            fontSize = if (small) 15.sp else if (compact) 17.sp else 22.sp,
-                            lineHeight = if (small) 20.sp else if (compact) 22.sp else 28.sp,
-                        ),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                Row(
+                    if (brief) Modifier.semantics { contentDescription = what } else Modifier,
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(if (small) 12.dp else if (compact) 10.dp else 22.dp),
+                ) {
+                    ManeuverGlyph(turn.turn, turn.exit, Cab.colors.ink, if (small) 32.dp else if (compact) 44.dp else 56.dp)
+                    // There, with no turn left to take: a distance would only contradict it.
+                    if (route.arrived && turn.turn == null) {
+                        Text(stringResource(R.string.nav_arrived), style = if (small) CabType.title else CabType.screen, maxLines = 2)
+                    } else if (turn.turn?.boards == true && turn.distanceToManeuverM <= 0.0) {
+                        // At the terminal or aboard: there is no distance left to drive to it.
+                        Text(maneuverWords(turn.turn, turn.exit), style = CabType.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    } else Column {
+                        // Never wrapped or cut: "13" for 130 m would be wrong, and the unit is part of the figure.
+                        Text(
+                            distanceWords(turn.distanceToManeuverM.toFloat()),
+                            style = TabularNumbers.copy(
+                                fontSize = if (small) 22.sp else if (compact) 32.sp else 38.sp,
+                                lineHeight = if (small) 26.sp else if (compact) 36.sp else 42.sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                        // Only what to do. Where the route ends is said with the arrival, not as if it were this exit's sign.
+                        if (!brief) Text(
+                            what,
+                            style = CabType.title.copy(
+                                fontWeight = FontWeight.Normal,
+                                fontSize = if (small) 15.sp else if (compact) 17.sp else 22.sp,
+                                lineHeight = if (small) 20.sp else if (compact) 22.sp else 28.sp,
+                            ),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
+                if (turn.lanes.isNotEmpty()) LaneArrows(turn.lanes, turn.turn, laneSize)
             }
         }
     }
@@ -149,43 +161,47 @@ fun TurnStrip(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, 
     BoxWithConstraints(modifier) {
         // The number of a roundabout's exit ends the longest of the words: it must not be cut.
         val stacked = maxWidth < (if (small) 220.dp else 260.dp) * LocalDensity.current.fontScale
+        val side = if (small) 10.dp else 12.dp
+        val laneSize = minOf(if (small) 28.dp else 34.dp, (maxWidth - side * 2) / maxOf(turn.lanes.size, 1))
         Panel(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, shape = CabShapes.button, elevation = OverlayElevation) {
-            Row(
-                Modifier.padding(horizontal = if (small) 10.dp else 12.dp, vertical = if (small) 5.dp else 8.dp).alpha(visibility),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(if (small) 8.dp else 10.dp),
-            ) {
-                ManeuverGlyph(turn.turn, turn.exit, Cab.colors.ink, if (small) 28.dp else 36.dp)
-                val words: @Composable (String, Modifier) -> Unit = { text, wordsModifier ->
-                    Text(
-                        text,
-                        wordsModifier,
-                        style = CabType.title.copy(fontWeight = FontWeight.Normal, fontSize = if (small) 14.sp else 15.sp, lineHeight = if (small) 17.sp else 19.sp),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                val distance: @Composable () -> Unit = {
-                    Text(
-                        distanceWords(turn.distanceToManeuverM.toFloat()),
-                        style = TabularNumbers.copy(fontSize = if (small) 22.sp else 28.sp, lineHeight = if (small) 26.sp else 33.sp, fontWeight = FontWeight.Bold),
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
-                when {
-                    // The same two cases without a distance as on [TurnCard].
-                    route.arrived && turn.turn == null -> words(stringResource(R.string.nav_arrived), Modifier)
-                    turn.turn?.boards == true && turn.distanceToManeuverM <= 0.0 -> words(maneuverWords(turn.turn, turn.exit), Modifier)
-                    stacked -> Column {
-                        distance()
-                        words(maneuverWords(turn.turn, turn.exit), Modifier)
+            Column(Modifier.padding(horizontal = side, vertical = if (small) 5.dp else 8.dp).alpha(visibility)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(if (small) 8.dp else 10.dp),
+                ) {
+                    ManeuverGlyph(turn.turn, turn.exit, Cab.colors.ink, if (small) 28.dp else 36.dp)
+                    val words: @Composable (String, Modifier) -> Unit = { text, wordsModifier ->
+                        Text(
+                            text,
+                            wordsModifier,
+                            style = CabType.title.copy(fontWeight = FontWeight.Normal, fontSize = if (small) 14.sp else 15.sp, lineHeight = if (small) 17.sp else 19.sp),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
-                    else -> {
-                        distance()
-                        words(maneuverWords(turn.turn, turn.exit), Modifier.weight(1f))
+                    val distance: @Composable () -> Unit = {
+                        Text(
+                            distanceWords(turn.distanceToManeuverM.toFloat()),
+                            style = TabularNumbers.copy(fontSize = if (small) 22.sp else 28.sp, lineHeight = if (small) 26.sp else 33.sp, fontWeight = FontWeight.Bold),
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                    when {
+                        // The same two cases without a distance as on [TurnCard].
+                        route.arrived && turn.turn == null -> words(stringResource(R.string.nav_arrived), Modifier)
+                        turn.turn?.boards == true && turn.distanceToManeuverM <= 0.0 -> words(maneuverWords(turn.turn, turn.exit), Modifier)
+                        stacked -> Column {
+                            distance()
+                            words(maneuverWords(turn.turn, turn.exit), Modifier)
+                        }
+                        else -> {
+                            distance()
+                            words(maneuverWords(turn.turn, turn.exit), Modifier.weight(1f))
+                        }
                     }
                 }
+                if (turn.lanes.isNotEmpty()) LaneArrows(turn.lanes, turn.turn, laneSize)
             }
         }
     }

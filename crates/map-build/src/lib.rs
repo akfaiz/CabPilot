@@ -27,6 +27,7 @@
 
 mod build;
 mod icons;
+mod lanes;
 mod profiles;
 mod route;
 

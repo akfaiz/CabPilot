@@ -176,6 +176,10 @@ class ApiMessagesFixtureTest {
                     assertEquals(RouteStatus.UNKNOWN, route.status, name)
                     assertEquals(DestinationSource.UNKNOWN, route.destination?.source, name)
                     assertTrue(!route.isReady, name)
+                } else if (expectation.containsKey("expectLaneWays")) {
+                    val route = (decodeStreamEvent(json.toString()) as StreamEvent.Route).route
+                    val ways = expectation.getValue("expectLaneWays").jsonArray.map { it.jsonPrimitive.content }
+                    assertEquals(ways, route.lanes.single().lanes.single().ways.map { it.wire }, name)
                 } else {
                     val event = decodeStreamEvent(json.toString())
                     assertEquals(StreamEvent.Unknown(expectation.getValue("expectUnknownType").jsonPrimitive.content), event, name)

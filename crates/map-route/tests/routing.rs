@@ -1,9 +1,9 @@
 //! Routing on small graphs built by hand, the file format and following a route.
 
 use map_route::{
-    Crossing, EdgeKind, FormatError, GraphBuilder, Guide, HEAD_BYTES, LineKind, MAGIC, Reach,
-    Route, RouteGraph, Router, Side, SnapOptions, StopKind, peek_source_map_id, simplify,
-    simplify_keeping,
+    Crossing, EdgeKind, FormatError, GraphBuilder, Guide, HEAD_BYTES, Lane, Lanes, LineKind, MAGIC,
+    Reach, Route, RouteGraph, Router, Side, SnapOptions, StopKind, Way, peek_source_map_id,
+    simplify, simplify_keeping,
 };
 
 const SPEED: f32 = 10.0;
@@ -335,7 +335,7 @@ fn the_file_round_trips_and_damage_is_refused() {
         FormatError::NotAGraph
     );
     let mut other_version = bytes.clone();
-    for version in [11, 13] {
+    for version in [12, 14] {
         other_version[8] = version;
         assert_eq!(
             RouteGraph::from_bytes(&other_version),
@@ -374,6 +374,7 @@ fn straight_route() -> Route {
         stretches: Vec::new(),
         forks: Vec::new(),
         lights_m: Vec::new(),
+        lanes: Vec::new(),
     }
 }
 
@@ -412,6 +413,7 @@ fn an_empty_route_is_arrived() {
         stretches: Vec::new(),
         forks: Vec::new(),
         lights_m: Vec::new(),
+        lanes: Vec::new(),
     });
     assert!(guide.locate([5.0, 5.0]).arrived);
 }
@@ -469,15 +471,15 @@ fn stops_round_trip_and_an_unknown_kind_is_refused() {
     let bytes = graph.to_bytes();
     assert_eq!(RouteGraph::from_bytes(&bytes), Ok(graph.clone()));
 
-    // The counts of names, crossings, lights, yards, line kinds and coach stops (none) come after the last stop.
+    // The counts of names, crossings, lights, yards, line kinds, coach stops and lanes (none) come after the last stop.
     let mut garage = bytes.clone();
-    garage[bytes.len() - 24 - 9] = 3;
+    garage[bytes.len() - 28 - 9] = 3;
     let read = RouteGraph::from_bytes(&garage).unwrap();
     assert_eq!(read.stops()[1].kind, StopKind::Garage);
     assert_eq!(read.to_bytes(), garage);
 
     let mut unknown = bytes.clone();
-    unknown[bytes.len() - 24 - 9] = 7;
+    unknown[bytes.len() - 28 - 9] = 7;
     assert_eq!(
         RouteGraph::from_bytes(&unknown),
         Err(FormatError::Corrupt("a stop has an unknown kind"))
@@ -513,16 +515,18 @@ fn a_coach_stop_is_found_by_its_city_or_viewpoint_and_survives_the_file() {
 
     let bytes = graph.to_bytes();
     assert_eq!(RouteGraph::from_bytes(&bytes), Ok(graph));
+    // The count of lanes (none) comes after the last stop.
+    let end = bytes.len() - 4;
     let mut unknown = bytes.clone();
-    unknown[bytes.len() - 17] = 2;
+    unknown[end - 17] = 2;
     let refused = FormatError::Corrupt("a coach stop is of an unknown thing");
     assert_eq!(RouteGraph::from_bytes(&unknown), Err(refused));
     let mut nowhere = bytes.clone();
-    nowhere[bytes.len() - 4..].copy_from_slice(&f32::NAN.to_le_bytes());
+    nowhere[end - 4..end].copy_from_slice(&f32::NAN.to_le_bytes());
     let refused = FormatError::Corrupt("a coach stop is not a position");
     assert_eq!(RouteGraph::from_bytes(&nowhere), Err(refused));
     let mut many = bytes.clone();
-    many[bytes.len() - 2 * 17 - 4..][..4].copy_from_slice(&u32::MAX.to_le_bytes());
+    many[end - 2 * 17 - 4..][..4].copy_from_slice(&u32::MAX.to_le_bytes());
     assert_eq!(RouteGraph::from_bytes(&many), Err(FormatError::Truncated));
 }
 
@@ -573,8 +577,8 @@ fn yards_round_trip_and_damage_to_them_is_refused() {
     let bytes = graph.to_bytes();
     assert_eq!(RouteGraph::from_bytes(&bytes), Ok(graph.clone()));
     // One yard: its count, the counts of its 4 corners and 2 gates, and those.
-    // The counts of line kinds and coach stops (none) come after.
-    let end = bytes.len() - 8;
+    // The counts of line kinds, coach stops and lanes (none) come after.
+    let end = bytes.len() - 12;
     let yard = end - (4 * 8 + 2 * 4) - 2;
     for cut in yard - 4..bytes.len() {
         assert_eq!(
@@ -1223,11 +1227,11 @@ fn a_ferry_and_a_train_are_told_apart_and_a_line_of_no_known_kind_is_not_guessed
     assert_eq!(lines, [ferry, train]);
     assert_eq!(left, [Some(200.0), Some(150.0), Some(0.0)]);
 
-    // The table is a count and two kinds of 5 bytes; the count of coach stops (none) comes after.
+    // The table is a count and two kinds of 5 bytes; the counts of coach stops and lanes (none) come after.
     // The same graph with none.
-    let table = bytes.len() - 4 - 2 * 5 - 4;
+    let table = bytes.len() - 4 - 2 * 5 - 8;
     let mut unsaid = bytes[..table].to_vec();
-    unsaid.extend_from_slice(&[0; 8]);
+    unsaid.extend_from_slice(&[0; 12]);
     let (ways, lines, left) = told(RouteGraph::from_bytes(&unsaid).unwrap());
     assert_eq!(ways, [None, None, Some(0.0)], "no line, nothing to ask");
     assert_eq!(lines, [None, None]);
@@ -1348,8 +1352,8 @@ fn the_figures_of_a_line_survive_the_file_and_damaged_ones_are_refused() {
         .collect();
     assert_eq!(kept, [SHORT], "with the edge's new number");
 
-    // The table is a count, then 12 bytes each; the counts of lights, yards, line kinds and coach stops (none) come after.
-    let table = bytes.len() - 4 - 2 * 12 - 16;
+    // The table is a count, then 12 bytes each; the counts of lights, yards, line kinds, coach stops and lanes (none) come after.
+    let table = bytes.len() - 4 - 2 * 12 - 20;
     let damaged = |at: usize, with: [u8; 4]| {
         let mut bytes = bytes.clone();
         bytes[at..at + 4].copy_from_slice(&with);
@@ -1415,8 +1419,8 @@ fn traffic_lights_survive_the_file_and_damaged_ones_are_refused() {
     let part = graph.clipped([1900.0, -10.0], [3100.0, 10.0]);
     assert_eq!(of(&part), [[1]], "with the edge's new number");
 
-    // The table is a count, then 8 bytes each; the counts of yards, line kinds and coach stops (none) come after.
-    let table = bytes.len() - 5 * 8 - 16;
+    // The table is a count, then 8 bytes each; the counts of yards, line kinds, coach stops and lanes (none) come after.
+    let table = bytes.len() - 5 * 8 - 20;
     let damaged = |at: usize, with: u32| {
         let mut bytes = bytes.clone();
         bytes[at..at + 4].copy_from_slice(&with.to_le_bytes());
@@ -1671,4 +1675,166 @@ fn turning_round_costs_its_time_whatever_the_file_says() {
     let read = RouteGraph::from_bytes(&graph.to_bytes()).expect("a graph");
     let router = Router::new(read);
     assert_eq!(router.graph().edge(0).cost_s, map_route::TURN_ROUND_S);
+}
+
+fn lanes(of: &[(u8, u8)], leaving: u8) -> Lanes {
+    let lanes = of.iter().map(|&(ways, leads_to)| Lane { ways, leads_to });
+    Lanes {
+        lanes: lanes.collect(),
+        leaving,
+    }
+}
+
+const ON: u8 = Way::Through as u8;
+const RIGHT: u8 = Way::Right as u8;
+
+/// A road north over junctions of 30 m with the given lanes, `road` meters apart.
+fn over_junctions(kind: EdgeKind, road: f32, junctions: &[Lanes]) -> GraphBuilder {
+    let mut b = GraphBuilder::new();
+    let mut z = 0.0;
+    let mut last = b.add_vertex([0.0, z]);
+    let mut add = |b: &mut GraphBuilder, kind: EdgeKind, length: f32| {
+        let next = b.add_vertex([0.0, z - length]);
+        let shape = vec![[0.0, z], [0.0, z - length]];
+        assert!(b.add_edge_of(kind, 0, last, next, shape, SPEED, 1.0));
+        z -= length;
+        let ends = (last, next);
+        last = next;
+        ends
+    };
+    for of in junctions {
+        add(&mut b, EdgeKind::Road, road);
+        let (from, to) = add(&mut b, kind, 30.0);
+        b.set_lanes(from, to, of.clone());
+    }
+    add(&mut b, EdgeKind::Road, road);
+    b
+}
+
+/// Where the lanes are named, and which are used.
+fn named(b: GraphBuilder, to: f32) -> Vec<(f32, Vec<bool>)> {
+    let route = way(&Router::new(b.finish("lanes")), [0.0, -to]);
+    (route.lanes.iter())
+        .map(|hint| {
+            let used = hint.lanes.iter().map(|lane| lane.used).collect();
+            (hint.at_m.round(), used)
+        })
+        .collect()
+}
+
+#[test]
+fn lanes_are_named_where_not_every_one_leads_on() {
+    let junction = EdgeKind::Junction;
+    let turn = lanes(&[(ON, 0), (ON | RIGHT, 1)], 1);
+    let route = |of: Lanes| named(over_junctions(junction, 500.0, &[of]), 1000.0);
+    // `at_start` is a meter up the road.
+    assert_eq!(route(turn.clone()), [(499.0, vec![false, true])]);
+    let every = lanes(&[(ON, 1), (ON | RIGHT, 2)], 2);
+    let none = lanes(&[(ON, 0), (ON, 0)], 1);
+    assert_eq!(route(every), [], "either lane will do");
+    assert_eq!(route(none), [], "no lane for a truck");
+    // In a roundabout the exit is named, not the lane.
+    for round in [EdgeKind::Ring, EdgeKind::Roundabout] {
+        assert_eq!(
+            named(
+                over_junctions(round, 500.0, std::slice::from_ref(&turn)),
+                1000.0
+            ),
+            []
+        );
+    }
+}
+
+#[test]
+fn a_junction_close_ahead_decides_between_lanes_that_both_lead_on() {
+    let turn = lanes(&[(ON, 0), (ON, 0), (RIGHT, 1)], 1);
+    let both = |leads: [u8; 3], leaving: u8| {
+        lanes(
+            &[(ON, leads[0]), (ON, leads[1]), (ON | RIGHT, leads[2])],
+            leaving,
+        )
+    };
+    let used = |road: f32, first: Lanes, second: &Lanes| {
+        let all = over_junctions(EdgeKind::Junction, road, &[first, second.clone()]);
+        let named = named(all, 3.0 * road);
+        named.into_iter().map(|(_, used)| used).collect::<Vec<_>>()
+    };
+    let last = vec![false, false, true];
+    // Each lane goes on in its own.
+    assert_eq!(
+        used(200.0, both([1, 2, 4], 3), &turn),
+        [last.clone(), last.clone()]
+    );
+    // Shifted by one: the middle lane comes out in the last.
+    assert_eq!(
+        used(200.0, both([2, 4, 0], 3), &turn),
+        [vec![false, true, false], last.clone()]
+    );
+    // Far enough to change lanes, or a road of another width: only what the junction itself asks.
+    assert_eq!(
+        used(400.0, both([1, 2, 4], 3), &turn),
+        std::slice::from_ref(&last)
+    );
+    assert_eq!(
+        used(200.0, both([1, 2, 2], 2), &turn),
+        std::slice::from_ref(&last)
+    );
+    // No lane does for both: those of the first are named.
+    assert_eq!(
+        used(200.0, both([1, 2, 0], 3), &turn),
+        [vec![true, true, false], last.clone()]
+    );
+}
+
+#[test]
+fn a_widening_passes_the_lanes_on_and_is_not_named_itself() {
+    let wider = lanes(&[(ON, 0b001), (ON, 0b110)], 3);
+    let first = lanes(&[(ON, 1), (ON | RIGHT, 2)], 2);
+    let turn = lanes(&[(ON, 0), (ON, 0), (RIGHT, 1)], 1);
+    let all = over_junctions(EdgeKind::Junction, 100.0, &[first, wider, turn]);
+    // The turn is 230 m past the first junction, with the widening between them.
+    assert_eq!(
+        named(all, 450.0),
+        [(99.0, vec![false, true]), (359.0, vec![false, false, true])]
+    );
+}
+
+#[test]
+fn lanes_survive_the_file_and_damaged_ones_are_refused() {
+    let turn = lanes(&[(ON, 0), (ON | RIGHT, 1)], 1);
+    let mut b = over_junctions(EdgeKind::Junction, 500.0, &[turn.clone(), turn.clone()]);
+    b.set_lanes(0, 1, turn.clone()); // a road
+    b.set_lanes(1, 2, lanes(&[(ON, 2), (ON, 0)], 1)); // leads past the last lane: not taken
+    let graph = b.finish("lanes");
+    let bytes = graph.to_bytes();
+    assert_eq!(RouteGraph::from_bytes(&bytes), Ok(graph.clone()));
+    let of = |g: &RouteGraph| -> Vec<Option<Lanes>> {
+        (0..g.edge_count() as u32)
+            .map(|e| g.lanes(e).cloned())
+            .collect()
+    };
+    let some = Some(turn);
+    assert_eq!(of(&graph), [None, some.clone(), None, some.clone(), None]);
+    let part = graph.clipped([-10.0, -1600.0], [10.0, -1000.0]);
+    assert_eq!(of(&part), [some, None], "with the edge's new number");
+
+    // The table is a count, then for each: the edge, two counts and two lanes of two bytes.
+    let table = bytes.len() - 4 - 2 * 10;
+    let damaged = |at: usize, with: u8| {
+        let mut bytes = bytes.clone();
+        bytes[table + at] = with;
+        RouteGraph::from_bytes(&bytes).is_err()
+    };
+    assert!(damaged(0, 3), "one more than there is");
+    assert!(damaged(3, 0xff), "far too many");
+    assert!(damaged(4, 0), "a road");
+    assert!(damaged(4, 99), "no edge");
+    assert!(damaged(8, 1), "one lane");
+    assert!(damaged(8, 9), "too many lanes");
+    assert!(damaged(9, 0), "it leads into no lane");
+    assert!(damaged(9, 9));
+    assert!(damaged(11, 2), "a lane past the last");
+    for cut in 1..=24 {
+        assert!(RouteGraph::from_bytes(&bytes[..bytes.len() - cut]).is_err());
+    }
 }

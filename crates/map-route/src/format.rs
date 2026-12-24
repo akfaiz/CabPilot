@@ -1,7 +1,7 @@
 //! The route graph file (`<package>.cabroute`), all numbers little-endian:
 //!
 //! ```text
-//! "CABROUTE"  u32 version (12)  u32 id length, id (UTF-8)
+//! "CABROUTE"  u32 version (13)  u32 id length, id (UTF-8)
 //! u32 vertices  u32 edges  u32 shape points
 //! vertices:      f32 x, f32 z                        each
 //! edges:         u32 from, u32 to, f32 cost, f32 length, u8 kind, u8 exit   each, sorted by from
@@ -22,6 +22,10 @@
 //!                       u8 kind (0 ferry, 1 train)
 //! u32 coach stops, then each: u8 of (0 city, 1 viewpoint), u64 token,
 //!                       f32 x, f32 z
+//! u32 lanes, then each: u32 edge (a way through a junction, ascending),
+//!                       u8 lanes at its start (2 to 8), u8 lanes at its end,
+//!                       lanes from left to right: u8 directions, u8 lanes it
+//!                       comes out in (see `Lane`)
 //! ```
 //!
 //! A file of any other version is refused: the map is built again.
@@ -37,11 +41,12 @@ use crate::graph::{
     CoachStop, Crossing, Edge, EdgeKind, LineKind, MAX_NAME_BYTES, Place, RouteGraph, Stop,
     StopKind, Yard,
 };
+use crate::lanes::{Lane, Lanes};
 
 /// The first eight bytes of a graph file.
 pub const MAGIC: &[u8; 8] = b"CABROUTE";
 /// The one version written and read.
-const VERSION: u32 = 12;
+const VERSION: u32 = 13;
 const MAX_ID_BYTES: usize = 512;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -208,6 +213,16 @@ impl RouteGraph {
             out.extend_from_slice(&stop.id.to_le_bytes());
             out.extend_from_slice(&stop.position[0].to_le_bytes());
             out.extend_from_slice(&stop.position[1].to_le_bytes());
+        }
+        out.extend_from_slice(&(self.lanes.len() as u32).to_le_bytes());
+        for (edge, lanes) in &self.lanes {
+            out.extend_from_slice(&edge.to_le_bytes());
+            out.push(lanes.lanes.len() as u8);
+            out.push(lanes.leaving);
+            for lane in &lanes.lanes {
+                out.push(lane.ways);
+                out.push(lane.leads_to);
+            }
         }
         out
     }
@@ -409,6 +424,35 @@ impl RouteGraph {
                 position,
             });
         }
+        let lanes_count = c.u32()? as usize;
+        // The smallest: an edge, two counts and two lanes.
+        if lanes_count.checked_mul(10).is_none_or(|n| n > c.left()) {
+            return Err(FormatError::Truncated);
+        }
+        let mut lanes = BTreeMap::new();
+        for _ in 0..lanes_count {
+            let edge = c.u32()?;
+            if edges.get(edge as usize).map(|e| e.kind) != Some(EdgeKind::Junction) {
+                return Err(FormatError::Corrupt("lanes are of no junction"));
+            }
+            let (count, leaving) = (c.take(1)?[0], c.take(1)?[0]);
+            let of_edge = Lanes {
+                lanes: (0..count)
+                    .map(|_| {
+                        let lane = c.take(2)?;
+                        Ok(Lane {
+                            ways: lane[0],
+                            leads_to: lane[1],
+                        })
+                    })
+                    .collect::<Result<_, FormatError>>()?,
+                leaving,
+            };
+            if !of_edge.is_possible() {
+                return Err(FormatError::Corrupt("a junction has impossible lanes"));
+            }
+            lanes.insert(edge, of_edge);
+        }
         Ok(RouteGraph::from_parts(
             source_map_id,
             vertices,
@@ -423,6 +467,7 @@ impl RouteGraph {
             crossings,
             line_kinds,
             lights,
+            lanes,
             yards,
             coach_stops,
         ))

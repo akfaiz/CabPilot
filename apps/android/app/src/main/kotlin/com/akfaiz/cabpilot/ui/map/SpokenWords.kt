@@ -3,6 +3,7 @@ package com.akfaiz.cabpilot.ui.map
 import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.core.domain.guidance.Spoken
 import com.akfaiz.cabpilot.core.domain.guidance.Turn
+import com.akfaiz.cabpilot.ui.components.laneChoiceWords
 
 /**
  * The words of one announcement. [string] turns a string resource and its arguments into text in the language
@@ -39,6 +40,7 @@ internal fun spokenWords(
             else -> string(R.string.speak_roundabout, emptyList())
         }
     }
-    val meters = spoken.inMeters ?: return what
-    return inMeters(meters, what)
+    val whole = spoken.lanes?.let { string(R.string.speak_lanes_then, listOf(laneChoiceWords(it, string), what)) } ?: what
+    val meters = spoken.inMeters ?: return whole
+    return inMeters(meters, whole)
 }
