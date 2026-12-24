@@ -327,9 +327,9 @@ fun TrafficLightGlyph(color: Color, size: Dp = IconSize) = MapIcon(R.drawable.ic
 @Composable
 fun RestGlyph(color: Color, size: Dp = IconSize) = MapIcon(R.drawable.ic_hotel, color, size)
 
-/** A steaming cup: a break from driving. */
+/** A P in a square, as in the game: the mandatory break from driving. */
 @Composable
-fun BreakGlyph(color: Color, size: Dp = IconSize) = MapIcon(R.drawable.ic_coffee, color, size)
+fun BreakGlyph(color: Color, size: Dp = IconSize) = MapIcon(R.drawable.ic_break, color, size)
 
 /** An arrow going round: "ask again". */
 @Composable

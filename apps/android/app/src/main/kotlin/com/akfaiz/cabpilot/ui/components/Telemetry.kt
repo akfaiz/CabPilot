@@ -291,7 +291,7 @@ fun RestPills(readings: Readings, fresh: Boolean, onOpen: (RestTimes) -> Unit, b
     RestPill(both, R.string.unit_break_sleep, R.string.unit_break_sleep_due, fresh, brief, { onOpen(RestTimes.BOTH) }) { ink, size -> RestTimesGlyph(RestTimes.BOTH, ink, size) }
 }
 
-/** A cup for the break, a bed for the sleep, or the two side by side. */
+/** A parking sign for the break, a bed for the sleep, or the two side by side. */
 @Composable
 fun RestTimesGlyph(times: RestTimes, color: Color, size: Dp) {
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
