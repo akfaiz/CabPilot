@@ -490,7 +490,11 @@ impl Window {
                 let mut visit = |n: usize| {
                     if !seen[n] && self.land[n] == kind {
                         seen[n] = true;
-                        members.push(n);
+                        // Only a speck is flipped, so the pixels of anything
+                        // larger are not kept: the sea has hundreds of millions.
+                        if members.len() < SPECK_PIXELS {
+                            members.push(n);
+                        }
                         stack.push(n);
                     }
                 };
@@ -612,6 +616,22 @@ mod tests {
             .unwrap();
         assert!(window.land_at(-9850.0, -9850.0), "the pond is filled");
         assert!(!window.land_at(7000.0, 7000.0), "the lake stays");
+    }
+
+    #[test]
+    fn a_speck_has_fewer_than_speck_pixels() {
+        // Inland ponds of 9 x 7 = 63 pixels and of 8 x 8 = 64.
+        let file = picture(400, 400, |x, z| {
+            let speck = (100..109).contains(&x) && (100..107).contains(&z);
+            let pond = (250..258).contains(&x) && (250..258).contains(&z);
+            !(speck || pond) && x >= 20
+        });
+        let backdrop = Backdrop::from_dds(file, placement()).unwrap();
+        let window = backdrop
+            .window([-15000.0, -15000.0], [15000.0, 15000.0], 0.0)
+            .unwrap();
+        assert!(window.land_at(-9550.0, -9650.0), "63 pixels are filled");
+        assert!(!window.land_at(5450.0, 5450.0), "64 pixels stay");
     }
 
     #[test]

@@ -53,6 +53,19 @@ Stages in code order (`crates/map-build/src/build/`, `run` in `mod.rs`):
 8. **Package.** The writer produces the PMTiles file and the manifest, then the tool re-opens the package as a client would (size and SHA-256 first) and checks the stored tile count.
 9. **Identity re-check.** Before the manifest is written, the source identity is computed again from the profile and files; if it differs from the one taken at the start, the build fails ("the profile's mods or the game files changed during the build"). Reason: a build takes seconds to minutes and must not certify inputs that moved under it.
 
+### Build time and memory
+
+Measured once for each setup with the release `map-build build` on a Ryzen 5 7500F with 32 GB of RAM, for the whole map at zoom 6 to 14. The desktop app runs the same library in a child process; the app's own memory is not counted. Peak RAM is the builder's peak working set and committed is its peak pagefile usage, both as Windows reports them, in GiB.
+
+| Setup | Game version | Sectors | Time | Peak RAM | Committed | Package | Route graph |
+|---|---|---|---|---|---|---|---|
+| ETS2, Grand Utopia (8 mods) | 1.62.4.2 | 342 | 6 s | 0.4 | 0.4 | 4.0 MB | 4.8 MB |
+| ETS2, base game and DLC maps (11 mods, none a map) | 1.62.4.2 | 2,296 | 22 s | 1.8 | 1.8 | 21.7 MB | 49.0 MB |
+| ETS2, ProMods Europe (24 mods) | 1.62.4.2 | 3,068 | 31 s | 2.1 | 2.3 | 29.1 MB | 66.8 MB |
+| ATS, ProMods Canada and a background map (6 mods) | 1.62.3.2 | 1,946 | 49 s | 4.9 | 5.6 | 23.8 MB | 45.1 MB |
+
+Reading the sectors peaks at 1.7 to 1.8 GiB in the three large setups. What goes above that depends mostly on the game's world picture ([Where the land comes from](#where-the-land-comes-from)): 4096 x 4096 px in the base game, 10000 x 10000 px with ProMods Europe and 30000 x 30000 px in the ATS set, which therefore needs the most memory although it has the fewest roads of the three.
+
 ## Inputs: profile, game log, and map identity
 
 ### What comes from where
@@ -170,7 +183,7 @@ The game has neither a coast line nor a height map. It has roads, a world pictur
 - Land and sea: the color of pixel (0, 0) is the sea. For editor-scale images where that corner can contain land, the builder looks for a color within six units per RGB channel of a majority of border samples, including across compressed tiles. It rejects the picture if no such color is found. A pixel further than six units per channel from the sea color is land. Ponds under 64 pixels are painting specks and are filled; real lakes stay as holes.
 - Acceptance: at least 90 percent of the road points must lie on the picture's land after alignment and landmass fitting; otherwise the picture is rejected ("only N percent of the road points are on its land") and the roads are used. This also refuses a picture whose placement units are not what the code assumes.
 - Land of the build: all of the picture's land, including areas far beyond the roads. Geographic pictures get land in the cells (250 m) of the roads that lie at the picture's coast (within 250 m of its land), to account for alignment errors; a road farther out is a bridge and leaves the sea under it (in the base game with the Scandinavia map the Great Belt and the Øresund stay open; the Little Belt is narrower than a cell and closes); editor-scale pictures keep water under bridges. The land grid is 62.5 m where it fits within 40 million cells. The package extent grows to hold the land (about 276 km a side for the base game with 11 DLC maps, compared with 212 km for roads only).
-- Cost: reading the picture takes about a second and up to a few hundred megabytes for a mod's 128 MB DDS (held while read).
+- Cost: reading the picture takes about a second and up to a few hundred megabytes for a mod's 128 MB DDS (held while read). A 30000 x 30000 px picture (an ATS set with a background map mod) takes about 25 seconds and raises the build's peak memory by about 2.7 GiB ([Build time and memory](#build-time-and-memory)).
 - Landmasses that the game draws at another scale (Britain): the picture has one scale (about 1:19) but the game draws Britain's roads at about 1:15, so one placement cannot fit both. After the global alignment, some road networks get a placement of their own.
   - *Networks* are roads that run into each other; ferries and trains do not join them. Networks under 400 lines are fragments; the largest is the mainland.
   - *Which are fitted:* those that are not the largest, have at least 200 road points, have fewer than 97 percent of them on land, and are mostly on a piece of land no larger network is mostly on. Pictures over 80 million pixels are not fitted.
