@@ -3,9 +3,9 @@
 use std::path::{Path, PathBuf};
 
 use map_tiles::{
-    Fingerprint, LayerInfo, MercatorProjection, PackageError, PmtilesPackage, PmtilesWriter,
-    ProfileInfo, TileId, VECTOR_SCHEMA_VERSION, VectorInfo, VectorManifest, VectorTile,
-    manifest_path,
+    Fingerprint, HomeBox, LayerInfo, MercatorProjection, PackageError, PmtilesPackage,
+    PmtilesWriter, ProfileInfo, TileId, VECTOR_SCHEMA_VERSION, VectorInfo, VectorManifest,
+    VectorTile, manifest_path,
 };
 use sha2::{Digest, Sha256};
 
@@ -44,6 +44,7 @@ fn info() -> VectorInfo {
         game_version: Some("1.62.4.2".into()),
         parser_version: "0.1.0".into(),
         projection: MercatorProjection::new(-1024.0, -1024.0, 2048.0).unwrap(),
+        home: None,
         extent: 4096,
         min_zoom: 6,
         max_zoom: 14,
@@ -408,6 +409,44 @@ fn pictures_are_stored_by_name_and_read_back() {
     assert_eq!(package.image("itcc").unwrap(), Some(vec![4, 5]));
     assert_eq!(package.image("other").unwrap(), Some(vec![9]));
     assert_eq!(package.image("missing").unwrap(), None);
+}
+
+#[test]
+fn the_games_part_of_the_map_is_told_when_there_is_more_than_that() {
+    let dir = Dir::new("home");
+    let home = HomeBox {
+        min_x: -500.0,
+        min_z: -400.0,
+        max_x: 300.0,
+        max_z: 200.0,
+    };
+    let written = |name: &str, home: Option<HomeBox>| {
+        let path = dir.path(name);
+        let mut writer = PmtilesWriter::create(&path).unwrap();
+        writer.add_tile(&tile(6, 32, 31, 1)).unwrap();
+        let manifest = writer.finish(&VectorInfo { home, ..info() }).unwrap();
+        let package = PmtilesPackage::open_verified(&path, &manifest).unwrap();
+        (manifest, package.view().unwrap().home)
+    };
+    let (manifest, seen) = written("with.pmtiles", Some(home));
+    assert_eq!((manifest.home, seen), (Some(home), Some(home)));
+    let json = serde_json::to_value(&manifest).unwrap();
+    assert_eq!(json["home"]["minX"], -500.0);
+    assert_eq!(json["home"]["maxZ"], 200.0);
+
+    // Without one the manifest does not name it, and reads as before.
+    let (manifest, seen) = written("without.pmtiles", None);
+    assert_eq!((manifest.home, seen), (None, None));
+    let json = serde_json::to_string(&manifest).unwrap();
+    assert!(!json.contains("home"), "{json}");
+    assert_eq!(VectorManifest::from_json(&json).unwrap(), manifest);
+
+    // One that leaves the map is not used.
+    let outside = HomeBox {
+        max_x: 5000.0,
+        ..home
+    };
+    assert_eq!(written("outside.pmtiles", Some(outside)).1, None);
 }
 
 /// The small archive the Kotlin tests open (`docs/protocol/fixtures/package.pmtiles`): the

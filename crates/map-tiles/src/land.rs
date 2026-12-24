@@ -13,17 +13,43 @@
 //! squares turns into curves (not steps) and into one convex piece of land
 //! for every cell the coast crosses.
 
-use std::collections::HashMap;
+use std::cmp::Reverse;
+use std::collections::{BinaryHeap, HashMap, HashSet};
 
 use crate::backdrop::Window;
 use crate::contour::SECTOR_M;
 use crate::vtiler::Line;
+use crate::world::WorldLand;
 
 /// The side of a land cell in meters (a divisor of the sector).
 pub const LAND_CELL_M: f64 = 250.0;
 
 /// The largest grid, in cells.
 const MAX_CELLS: usize = 40_000_000;
+
+/// How far inside the picture's edge its coast starts to turn into the coast of
+/// the real world, in meters: the two are a little apart, and the coast has no
+/// step where one follows the other.
+const WORLD_BLEND_M: f64 = 8000.0;
+
+/// Built-up ground: this much of it (see [`Built`]) in a cell and the eight round it
+/// makes land of the sea.
+const TOWN: f32 = 4.0;
+/// The most one place counts for, so that it takes some more to make a town of a pier.
+const TOWN_MOST: f32 = 4.0;
+/// How far from a road built-up ground may be to count, in meters.
+const TOWN_ROAD_M: f64 = 500.0;
+
+/// Something built on the ground: a sign that there is land, where the picture has sea.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Built {
+    pub position: [f64; 2],
+    /// How much it tells: 1 for a building, and 1 for each hectare of paved ground.
+    pub weight: f32,
+}
+
+/// A box on the plane, `(low, high)` corners in game meters.
+pub type Box2 = ([f64; 2], [f64; 2]);
 
 /// How the land is estimated from the roads.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -212,14 +238,23 @@ impl Land {
     /// round the roads in case the picture is a little off. The picture goes on
     /// past where the map ends (Africa, Russia), and so does the land. How well the
     /// roads and the picture agree is told in the [`GeoFit`].
+    ///
+    /// A town the picture has in the sea gets ground, by what is `built` there; a bridge
+    /// or a tunnel has next to nothing built along it and stays over the sea.
+    ///
+    /// With a `world` the land does not stop where the picture does, at the edge of
+    /// the box given with it: near it the picture's coast turns into the coast of
+    /// the world, which goes on to the edge of the grid.
     #[must_use]
     pub fn from_backdrop(
         lines: &[Line],
         picture: &Window,
         settings: &LandSettings,
+        world: Option<(&WorldLand, Box2)>,
+        built: &[Built],
     ) -> Option<(Self, GeoFit)> {
         // Which cells of a grid the picture covers with land.
-        let real_at = |origin: [f64; 2], cell: f64, nx: usize, nz: usize| -> Vec<bool> {
+        let pictured = |origin: [f64; 2], cell: f64, nx: usize, nz: usize| -> Vec<bool> {
             let mut mask = Vec::with_capacity(nx * nz);
             for j in 0..nz {
                 let z = origin[1] + (j as f64 + 0.5) * cell;
@@ -242,6 +277,17 @@ impl Land {
             settings.geo_reach,
             Some(picture.bounds()),
         )?;
+        let edge = world.map(|(world, trusted)| {
+            let real = pictured(origin, cell, nx, nz);
+            PictureEdge::new(world, trusted, &real, origin, cell, (nx, nz))
+        });
+        let real_at = |origin: [f64; 2], cell: f64, nx: usize, nz: usize| -> Vec<bool> {
+            let mut mask = pictured(origin, cell, nx, nz);
+            if let Some(edge) = &edge {
+                edge.extend(&mut mask, origin, cell, (nx, nz));
+            }
+            mask
+        };
         let real = real_at(origin, cell, nx, nz);
 
         // Roads off the picture's land: how many cells, and how far.
@@ -260,6 +306,22 @@ impl Land {
             off_land_p95_m: off.get(off.len() * 95 / 100).copied().unwrap_or(0.0),
         };
 
+        // Only the roads at the picture's coast give land round them: a road over the
+        // sea (a bridge) leaves the strait it crosses open. What is built off the coast
+        // gives the rest.
+        let ground = (settings.geo_reach > 0.0).then(|| {
+            let attach = settings.geo_attach / cell;
+            let attached: Vec<bool> = marks
+                .iter()
+                .zip(&from_real)
+                .map(|(m, d)| *m && *d <= attach * attach + 1e-9)
+                .collect();
+            let by_marks = within(&attached, nx, nz, settings.geo_reach / cell);
+            let coast: Vec<bool> = real.iter().zip(&by_marks).map(|(r, m)| *r || *m).collect();
+            let towns = town_ground(&coast, &marks, built, origin, cell, (nx, nz));
+            (by_marks, towns)
+        });
+
         // Do not fill enclosed water: the picture supplies the lakes and sea.
         // The picture is finer than the roads: the island straits of the real world
         // are a fraction of a cell at the scale of the game. As fine as fits.
@@ -274,20 +336,14 @@ impl Land {
         } else {
             real
         };
-        if settings.geo_reach > 0.0 {
-            // Only the roads at the picture's coast give land round them: a road
-            // over the sea (a bridge) leaves the strait it crosses open.
-            let attach = settings.geo_attach / cell;
-            let attached: Vec<bool> = marks
-                .iter()
-                .zip(&from_real)
-                .map(|(m, d)| *m && *d <= attach * attach + 1e-9)
-                .collect();
-            let by_marks = within(&attached, nx, nz, settings.geo_reach / cell);
-            for (j, row) in mask.chunks_exact_mut(nx_fine).enumerate() {
-                for (i, land) in row.iter_mut().enumerate() {
-                    *land |= by_marks[(j / refine) * nx + i / refine];
-                }
+        if let Some((by_marks, towns)) = ground {
+            for (k, land) in mask.iter_mut().enumerate().filter(|(_, land)| !**land) {
+                let (i, j) = (k % nx_fine, k / nx_fine);
+                let at = |n: usize| (n as f64 + 0.5) / refine as f64 - 0.5;
+                *land = by_marks[(j / refine) * nx + i / refine]
+                    || towns
+                        .as_ref()
+                        .is_some_and(|towns| between(towns, (nx, nz), at(i), at(j)) >= 0.5);
             }
         }
         Some((
@@ -300,6 +356,33 @@ impl Land {
             },
             fit,
         ))
+    }
+
+    /// The land of the world in cells of `cell` meters, or `None` if it has none
+    /// or is too big for a grid.
+    #[must_use]
+    pub fn from_world(world: &WorldLand, cell: f64) -> Option<Self> {
+        let (lo, hi) = world.bounds()?;
+        let (origin, cell, nx, nz) = grid_for(lo, hi, cell, 1)?;
+        Some(Self {
+            origin,
+            cell,
+            nx,
+            nz,
+            mask: world.cells(origin, cell, nx, nz),
+        })
+    }
+
+    /// The grid without the sector at its border, `(low, high)` in game meters:
+    /// its corners are sector corners, and land read from a coarser field is not
+    /// bent there by the end of the grid.
+    #[must_use]
+    pub fn inner_box(&self) -> Box2 {
+        let size = [self.nx as f64 * self.cell, self.nz as f64 * self.cell];
+        (
+            self.origin.map(|v| v + SECTOR_M),
+            [0, 1].map(|k| self.origin[k] + size[k] - SECTOR_M),
+        )
     }
 
     /// The box round the land, `(low, high)` in game meters, or `None` with no land.
@@ -434,6 +517,251 @@ impl Land {
             nz,
             values,
             inside,
+            part: None,
+        }
+    }
+}
+
+/// The value at `(x, z)`, in cells from the middle of the first, from the four cells
+/// nearest to it.
+fn between(values: &[f32], (nx, nz): (usize, usize), x: f64, z: f64) -> f32 {
+    let at = |v: f64, n: usize| {
+        let v = v.clamp(0.0, (n - 1) as f64);
+        let low = (v.floor() as usize).min(n.saturating_sub(2));
+        (low, (low + 1).min(n - 1), (v - low as f64) as f32)
+    };
+    let ((i0, i1, u), (j0, j1, w)) = (at(x, nx), at(z, nz));
+    let of = |i: usize, j: usize| values[j * nx + i];
+    (of(i0, j0) * (1.0 - u) + of(i1, j0) * u) * (1.0 - w)
+        + (of(i0, j1) * (1.0 - u) + of(i1, j1) * u) * w
+}
+
+/// The ground of towns that `real` has in the sea, 1 where there is some, or `None`
+/// if there are none. `marks` are the cells that roads cross. The ground grows from the
+/// coast and never cuts the sea in two: a strait or a gulf with a town on it stays open.
+fn town_ground(
+    real: &[bool],
+    marks: &[bool],
+    built: &[Built],
+    origin: [f64; 2],
+    cell: f64,
+    (nx, nz): (usize, usize),
+) -> Option<Vec<f32>> {
+    let mut weight = vec![0.0_f32; nx * nz];
+    for b in built {
+        let [i, j] = [0, 1].map(|k| ((b.position[k] - origin[k]) / cell).floor());
+        if i >= 0.0 && j >= 0.0 && i < nx as f64 && j < nz as f64 {
+            weight[j as usize * nx + i as usize] += b.weight.clamp(0.0, TOWN_MOST);
+        }
+    }
+    let by_road = within(marks, nx, nz, TOWN_ROAD_M / cell);
+    let town: Vec<bool> = (0..nx * nz)
+        .map(|k| {
+            if real[k] || !by_road[k] || !(marks[k] || weight[k] > 0.0) {
+                return false;
+            }
+            let (i, j) = (k % nx, k / nx);
+            let around: f32 = (j.saturating_sub(1)..(j + 2).min(nz))
+                .flat_map(|j| &weight[j * nx + i.saturating_sub(1)..j * nx + (i + 2).min(nx)])
+                .sum();
+            around >= TOWN
+        })
+        .collect();
+    if !town.contains(&true) {
+        return None;
+    }
+    // A cell of ground round it, and no slits of sea in it or between it and the coast.
+    let ground = within(&town, nx, nz, 1.0);
+    let sea_to_be: Vec<bool> = within(
+        &ground
+            .iter()
+            .zip(real)
+            .map(|(g, r)| *g || *r)
+            .collect::<Vec<_>>(),
+        nx,
+        nz,
+        1.0,
+    )
+    .iter()
+    .map(|land| !land)
+    .collect();
+    let sea = within(&sea_to_be, nx, nz, 1.0);
+    let from_town = distance_squared(&town, nx, nz);
+    let wanted: Vec<bool> = (0..nx * nz)
+        .map(|k| !real[k] && (ground[k] || (from_town[k] <= 4.0 && !sea[k])))
+        .collect();
+
+    // Nearest to the town first, each cell next to land there is; then the towns with
+    // no land near, as islands.
+    let mut land = real.to_vec();
+    let mut queue = BinaryHeap::new();
+    let push = |queue: &mut BinaryHeap<_>, land: &[bool], k: usize| {
+        if wanted[k] && !land[k] {
+            queue.push(Reverse((from_town[k] as u32, k)));
+        }
+    };
+    let beside = |k: usize| {
+        let (i, j) = (k % nx, k / nx);
+        [
+            (i > 0).then(|| k - 1),
+            (i + 1 < nx).then(|| k + 1),
+            (j > 0).then(|| k - nx),
+            (j + 1 < nz).then(|| k + nx),
+        ]
+        .into_iter()
+        .flatten()
+    };
+    for k in (0..nx * nz).filter(|k| wanted[*k]) {
+        if beside(k).any(|n| land[n]) {
+            push(&mut queue, &land, k);
+        }
+    }
+    let mut islands = (0..nx * nz).filter(|k| town[*k]);
+    loop {
+        while let Some(Reverse((_, k))) = queue.pop() {
+            if !land[k] && !cuts_sea(&land, (nx, nz), k) {
+                land[k] = true;
+                beside(k).for_each(|n| push(&mut queue, &land, n));
+            }
+        }
+        let Some(k) = islands.find(|k| !land[*k] && !beside(*k).any(|n| land[n])) else {
+            break;
+        };
+        push(&mut queue, &land, k);
+    }
+    Some(
+        land.iter()
+            .zip(real)
+            .map(|(land, real)| f32::from(*land && !real))
+            .collect(),
+    )
+}
+
+/// Whether the sea round the cell `k` falls into parts that only `k` joins.
+fn cuts_sea(land: &[bool], (nx, nz): (usize, usize), k: usize) -> bool {
+    // The eight cells round it in order, sides at the even places.
+    const ROUND: [(i64, i64); 8] = [
+        (1, 0),
+        (1, 1),
+        (0, 1),
+        (-1, 1),
+        (-1, 0),
+        (-1, -1),
+        (0, -1),
+        (1, -1),
+    ];
+    let (i, j) = ((k % nx) as i64, (k / nx) as i64);
+    let sea = ROUND.map(|(di, dj)| {
+        let (i, j) = (i + di, j + dj);
+        i < 0 || j < 0 || i >= nx as i64 || j >= nz as i64 || !land[j as usize * nx + i as usize]
+    });
+    let sides = (0..8).step_by(2).filter(|n| sea[*n]).count();
+    // Sides with sea all the way to the next one are of the same part.
+    let joined = (0..8)
+        .step_by(2)
+        .filter(|n| sea[*n] && sea[n + 1] && sea[(n + 2) % 8])
+        .count();
+    sides > joined + 1
+}
+
+/// Where the picture ends and the land of the world goes on.
+struct PictureEdge<'a> {
+    world: &'a WorldLand,
+    picture: Box2,
+    origin: [f64; 2],
+    cell: f64,
+    nx: usize,
+    nz: usize,
+    /// How far each cell is from the coast in cells, above 0 on land: of the
+    /// picture and of the world, mixed by how near the edge is.
+    depth: Vec<f32>,
+}
+
+impl<'a> PictureEdge<'a> {
+    fn new(
+        world: &'a WorldLand,
+        picture: Box2,
+        pictured: &[bool],
+        origin: [f64; 2],
+        cell: f64,
+        (nx, nz): (usize, usize),
+    ) -> Self {
+        let mut edge = Self {
+            world,
+            picture,
+            origin,
+            cell,
+            nx,
+            nz,
+            depth: Vec::new(),
+        };
+        let real = world.cells(origin, cell, nx, nz);
+        let share: Vec<f64> = (0..nx * nz)
+            .map(|k| edge.world_share(edge.middle(k)))
+            .collect();
+        // Past the edge the picture has the land of the world, or its own land
+        // would seem to have a coast along the edge.
+        let drawn: Vec<bool> = (0..nx * nz)
+            .map(|k| {
+                if share[k] >= 1.0 {
+                    real[k]
+                } else {
+                    pictured[k]
+                }
+            })
+            .collect();
+        let depth = |land: &[bool]| -> Vec<f64> {
+            let sea: Vec<bool> = land.iter().map(|c| !c).collect();
+            distance_squared(&sea, nx, nz)
+                .iter()
+                .zip(distance_squared(land, nx, nz))
+                .map(|(to_sea, to_land)| to_sea.sqrt() - to_land.sqrt())
+                .collect()
+        };
+        let (of_picture, of_world) = (depth(&drawn), depth(&real));
+        edge.depth = (0..nx * nz)
+            .map(|k| (of_picture[k] * (1.0 - share[k]) + of_world[k] * share[k]) as f32)
+            .collect();
+        edge
+    }
+
+    fn middle(&self, k: usize) -> [f64; 2] {
+        [
+            self.origin[0] + ((k % self.nx) as f64 + 0.5) * self.cell,
+            self.origin[1] + ((k / self.nx) as f64 + 0.5) * self.cell,
+        ]
+    }
+
+    /// How much of the coast at a place is the world's: 0 well inside the
+    /// picture, 1 past its edge.
+    fn world_share(&self, p: [f64; 2]) -> f64 {
+        let (lo, hi) = self.picture;
+        let inside = (0..2)
+            .map(|k| (p[k] - lo[k]).min(hi[k] - p[k]))
+            .fold(f64::MAX, f64::min);
+        (1.0 - inside / WORLD_BLEND_M).clamp(0.0, 1.0)
+    }
+
+    /// The mixed depth at a place, from the four cells nearest to it.
+    fn depth_at(&self, p: [f64; 2]) -> f32 {
+        let at = |axis: usize| (p[axis] - self.origin[axis]) / self.cell - 0.5;
+        between(&self.depth, (self.nx, self.nz), at(0), at(1))
+    }
+
+    /// Puts the world into a mask of the picture, on any grid over the same ground.
+    fn extend(&self, mask: &mut [bool], origin: [f64; 2], cell: f64, (nx, nz): (usize, usize)) {
+        let real = self.world.cells(origin, cell, nx, nz);
+        for (k, land) in mask.iter_mut().enumerate() {
+            let p = [
+                origin[0] + ((k % nx) as f64 + 0.5) * cell,
+                origin[1] + ((k / nx) as f64 + 0.5) * cell,
+            ];
+            let share = self.world_share(p);
+            if share >= 1.0 {
+                *land = real[k];
+            } else if share > 0.0 {
+                *land = self.depth_at(p) > 0.0;
+            }
         }
     }
 }
@@ -658,6 +986,17 @@ pub struct LandField {
     nz: usize,
     values: Vec<f32>,
     inside: Vec<bool>,
+    /// The part of it that is drawn, or `None` for all.
+    part: Option<Part>,
+}
+
+/// The cells of a field that lie in a box, or all but those: first column and
+/// row, and the column and row after the last.
+#[derive(Clone, Copy, Debug)]
+struct Part {
+    low: [usize; 2],
+    high: [usize; 2],
+    within: bool,
 }
 
 /// A piece of the coast inside one cell, from where the walk round the cell's
@@ -670,6 +1009,43 @@ struct Cut {
 }
 
 impl LandField {
+    /// Draws only the cells inside the box, or with `within` false only those
+    /// outside it, so that two fields can share the ground with no seam and no
+    /// overlap. The box's corners are to be sector corners. A coast that crosses
+    /// its border is cut there and is an open line.
+    #[must_use]
+    pub fn only(mut self, (lo, hi): Box2, within: bool) -> Self {
+        let most = [self.nx, self.nz];
+        let at = |v: f64, k: usize| {
+            ((v - self.origin[k]) / self.spacing)
+                .round()
+                .clamp(0.0, most[k] as f64) as usize
+        };
+        self.part = Some(Part {
+            low: [at(lo[0], 0), at(lo[1], 1)],
+            high: [at(hi[0], 0), at(hi[1], 1)],
+            within,
+        });
+        self
+    }
+
+    /// Whether the square of `size` cells from the cell `(i, j)` is drawn, or
+    /// `None` if only a part of it is.
+    #[must_use]
+    pub fn draws(&self, i: usize, j: usize, size: usize) -> Option<bool> {
+        let Some(part) = self.part else {
+            return Some(true);
+        };
+        let from = [i, j];
+        if (0..2).all(|k| from[k] >= part.low[k] && from[k] + size <= part.high[k]) {
+            Some(part.within)
+        } else if (0..2).any(|k| from[k] + size <= part.low[k] || from[k] >= part.high[k]) {
+            Some(!part.within)
+        } else {
+            None
+        }
+    }
+
     /// The distance between corners in meters.
     #[must_use]
     pub fn spacing(&self) -> f64 {
@@ -819,14 +1195,18 @@ impl LandField {
     }
 
     /// The coast as closed rings (the first point repeated at the end), every
-    /// one with the land on the same side of its walk.
+    /// one with the land on the same side of its walk. Where only a part of the
+    /// field is drawn, the coast that leaves it is an open line.
     #[must_use]
     pub fn coast(&self) -> Vec<Vec<[f64; 2]>> {
         let mut cuts: Vec<Cut> = Vec::new();
         for j in 0..self.nz {
             for i in 0..self.nx {
                 let land = self.corners(i, j);
-                if land.iter().all(|c| *c) || !land.iter().any(|c| *c) {
+                if land.iter().all(|c| *c)
+                    || !land.iter().any(|c| *c)
+                    || self.draws(i, j, 1) != Some(true)
+                {
                     continue;
                 }
                 if let Some((_, found)) = self.walk(i, j) {
@@ -836,9 +1216,14 @@ impl LandField {
         }
         let by_start: HashMap<u64, usize> =
             cuts.iter().enumerate().map(|(n, c)| (c.from, n)).collect();
+        // The open lines first, each from its start, then the rings.
+        let ends: HashSet<u64> = cuts.iter().map(|c| c.to).collect();
+        let (mut order, closed): (Vec<usize>, Vec<usize>) =
+            (0..cuts.len()).partition(|&n| !ends.contains(&cuts[n].from));
+        order.extend(closed);
         let mut used = vec![false; cuts.len()];
         let mut rings = Vec::new();
-        for first in 0..cuts.len() {
+        for first in order {
             if used[first] {
                 continue;
             }
@@ -859,7 +1244,8 @@ impl LandField {
                     }
                 }
             }
-            if ring.len() >= 4 {
+            let closed = ring.first() == ring.last();
+            if ring.len() >= if closed { 4 } else { 2 } {
                 rings.push(ring);
             }
         }
@@ -1099,7 +1485,8 @@ mod tests {
         );
         let mut lines = loop_of_road(4000.0, 4000.0, 20_000.0, 20_000.0);
         lines.push(road([12_000.0, 12_000.0], [27_000.0, 12_000.0]));
-        let (land, fit) = Land::from_backdrop(&lines, &picture, &LandSettings::default()).unwrap();
+        let (land, fit) =
+            Land::from_backdrop(&lines, &picture, &LandSettings::default(), None, &[]).unwrap();
         // Between the roads and the coast: land, though no road is near.
         assert!(land_at(&land, 3000.0, 12_000.0));
         // Past the coast, away from roads: sea.
@@ -1119,10 +1506,106 @@ mod tests {
                 refine,
                 ..LandSettings::default()
             };
-            let (land, _) = Land::from_backdrop(&lines, &picture, &exact).unwrap();
+            let (land, _) = Land::from_backdrop(&lines, &picture, &exact, None, &[]).unwrap();
             assert!(land_at(&land, 3000.0, 12_000.0));
             assert!(!land_at(&land, 26_000.0, 12_000.0), "water under the road");
         }
+    }
+
+    #[test]
+    fn the_worlds_coast_goes_on_from_the_pictures_with_no_coast_where_they_meet() {
+        use crate::world::{World, WorldPlacement, WorldProjection};
+        // Land south of latitude 50: its coast goes through the picture from west to
+        // east. The picture has it 1.5 km too far south.
+        let projection = WorldProjection::new(WorldPlacement {
+            parallels: [37.0, 65.0],
+            origin: [50.0, 15.0],
+            offset: [0.0; 2],
+            factor: [-1.71570875e-4, 1.729241463e-4],
+        })
+        .unwrap();
+        let square = vec![[0.0, 35.0], [30.0, 35.0], [30.0, 50.0], [0.0, 50.0]];
+        let world = World {
+            land: vec![vec![square]],
+            lakes: vec![],
+            countries: vec![],
+        }
+        .on(&projection);
+        let shifted = world.cells([-20_000.0, -21_500.0], 100.0, 400, 400);
+        let cell = |v: f64| ((v + 20_000.0) / 100.0) as usize;
+        let picture = picture_of(|x, z| shifted[cell(z) * 400 + cell(x)], [0.0, 0.0]);
+        let edge = picture.bounds();
+        let lines = loop_of_road(-10_000.0, 5000.0, 10_000.0, 15_000.0);
+        let settings = LandSettings::default();
+        let (land, _) =
+            Land::from_backdrop(&lines, &picture, &settings, Some((&world, edge)), &[]).unwrap();
+        // The picture's coast in its middle, the world's at its edge and past it.
+        assert!(!land_at(&land, 0.0, 1000.0));
+        assert!(land_at(&land, 0.0, 2000.0));
+        let coast_at = |x: f64| {
+            let lon = 15.0 + x / 3750.0;
+            projection.project(lon, 50.0)
+        };
+        let [x, z] = coast_at(20_500.0);
+        assert!(!land_at(&land, x, z - 400.0) && land_at(&land, x, z + 400.0));
+
+        let whole = Land::from_world(&world, LAND_CELL_M).unwrap();
+        let seam = land.inner_box();
+        let inner = land.field(4).only(seam, true);
+        let outer = whole.field(1).only(seam, false);
+        let (near, far) = (inner.coast(), outer.coast());
+        let open = |lines: &[Vec<[f64; 2]>]| -> Vec<[f64; 2]> {
+            let open = lines.iter().filter(|l| l.first() != l.last());
+            open.flat_map(|l| [l[0], l[l.len() - 1]]).collect()
+        };
+        // One line inside, one outside, and their ends meet on the seam.
+        let (ends, others) = (open(&near), open(&far));
+        assert_eq!((near.len(), far.len()), (1, 1));
+        assert_eq!((ends.len(), others.len()), (2, 2));
+        for end in &ends {
+            let gap = others
+                .iter()
+                .map(|o| (o[0] - end[0]).hypot(o[1] - end[1]))
+                .fold(f64::MAX, f64::min);
+            assert!(gap < LAND_CELL_M, "{end:?} is {gap} m from {others:?}");
+        }
+        // No coast but at the shore, however the grids and the picture end.
+        for p in &near[0] {
+            let z = coast_at(p[0])[1];
+            assert!((-600.0..2100.0).contains(&(p[1] - z)), "{p:?}, not {z}");
+        }
+        // Each keeps to its own ground.
+        let inside = |p: [f64; 2]| (0..2).all(|k| p[k] > seam.0[k] && p[k] < seam.1[k]);
+        for piece in crate::land_pieces(&inner) {
+            assert!(
+                piece
+                    .ring
+                    .iter()
+                    .all(|p| (0..2).all(|k| (seam.0[k]..=seam.1[k]).contains(&p[k])))
+            );
+        }
+        let (mut together, mut middle) = (0.0, [0.0; 2]);
+        for piece in crate::land_pieces(&outer) {
+            for k in 0..2 {
+                middle[k] = piece.ring.iter().map(|p| p[k]).sum::<f64>() / piece.ring.len() as f64;
+            }
+            assert!(!inside(middle), "{:?}", piece.ring);
+            together += area(&piece.ring).abs();
+        }
+        together += crate::land_pieces(&inner)
+            .iter()
+            .map(|p| area(&p.ring).abs())
+            .sum::<f64>();
+        let all: f64 = crate::land_pieces(&whole.field(1))
+            .iter()
+            .map(|p| area(&p.ring).abs())
+            .sum();
+        // The picture has a strip less, 1.5 km by about 30 km.
+        assert!(
+            (20.0e6..60.0e6).contains(&(all - together)),
+            "{}",
+            all - together
+        );
     }
 
     #[test]
@@ -1138,7 +1621,8 @@ mod tests {
         );
         let mut lines = vec![road([6000.0, 12_000.0], [18_000.0, 12_000.0])];
         lines.push(road([13_200.0, 4000.0], [13_200.0, 8000.0]));
-        let (land, _) = Land::from_backdrop(&lines, &picture, &LandSettings::default()).unwrap();
+        let (land, _) =
+            Land::from_backdrop(&lines, &picture, &LandSettings::default(), None, &[]).unwrap();
         assert!(land_at(&land, 8000.0, 12_000.0));
         assert!(
             !land_at(&land, 12_500.0, 12_000.0),
@@ -1148,6 +1632,85 @@ mod tests {
             land_at(&land, 13_200.0, 6000.0),
             "the road that sits 200 m out to sea"
         );
+    }
+
+    #[test]
+    fn a_town_the_picture_has_at_sea_gets_ground_and_a_bridge_does_not() {
+        // Land west of x = 10 km; a road goes 8 km out to sea, to a town at its end.
+        let picture = picture_of(|x, _| (1000.0..10_000.0).contains(&x), [12_000.0, 12_000.0]);
+        let mut lines = loop_of_road(3000.0, 6000.0, 8000.0, 18_000.0);
+        lines.push(road([8000.0, 12_000.0], [18_000.0, 12_000.0]));
+        let town: Vec<Built> = (0..40)
+            .map(|k| Built {
+                position: [
+                    17_000.0 + f64::from(k % 8) * 150.0,
+                    11_600.0 + f64::from(k / 8) * 200.0,
+                ],
+                weight: 1.0,
+            })
+            .collect();
+        // One house on the bridge, and a lot of them with no road near.
+        let mut built = town.clone();
+        built.push(Built {
+            position: [13_000.0, 12_050.0],
+            weight: 1.0,
+        });
+        built.extend(town.iter().map(|b| Built {
+            position: [b.position[0], b.position[1] + 6000.0],
+            ..*b
+        }));
+        let settings = LandSettings::default();
+        let (without, _) = Land::from_backdrop(&lines, &picture, &settings, None, &[]).unwrap();
+        assert!(!land_at(&without, 17_500.0, 12_000.0));
+        let (land, _) = Land::from_backdrop(&lines, &picture, &settings, None, &built).unwrap();
+        for b in &town {
+            assert!(land_at(&land, b.position[0], b.position[1]), "{b:?}");
+        }
+        assert!(!land_at(&land, 13_000.0, 12_000.0), "the bridge");
+        assert!(!land_at(&land, 17_500.0, 18_000.0), "no road there");
+        assert!(!land_at(&land, 17_500.0, 14_000.0), "past the town");
+    }
+
+    #[test]
+    fn a_town_on_a_strait_does_not_close_it() {
+        // A strait 1 km wide at x = 10 to 11 km, with a town on the shore and in it.
+        let picture = picture_of(
+            |x, _| (1000.0..10_000.0).contains(&x) || (11_000.0..20_000.0).contains(&x),
+            [12_000.0, 12_000.0],
+        );
+        let mut lines = loop_of_road(3000.0, 6000.0, 8000.0, 18_000.0);
+        lines.push(road([8000.0, 12_000.0], [10_600.0, 12_000.0]));
+        let built: Vec<Built> = (0..60)
+            .map(|k| Built {
+                position: [
+                    10_100.0 + f64::from(k % 4) * 150.0,
+                    11_500.0 + f64::from(k / 4) * 80.0,
+                ],
+                weight: 1.0,
+            })
+            .collect();
+        let settings = LandSettings::default();
+        let (land, _) = Land::from_backdrop(&lines, &picture, &settings, None, &built).unwrap();
+        assert!(land_at(&land, 10_150.0, 12_000.0), "the town has ground");
+        for z in 0..40 {
+            let z = 10_000.0 + f64::from(z) * 100.0;
+            assert!(
+                (0..20).any(|k| !land_at(&land, 10_025.0 + f64::from(k) * 50.0, z)),
+                "the strait is closed at z = {z}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_cell_that_joins_two_waters_is_not_filled() {
+        // Land above and below the middle: a channel. Land on one side: a shore.
+        let channel = [true, true, true, false, false, false, true, true, true];
+        let shore = [true, true, true, false, false, false, false, false, false];
+        let bay = [true, true, true, true, false, false, true, true, true];
+        assert!(cuts_sea(&channel, (3, 3), 4));
+        assert!(!cuts_sea(&shore, (3, 3), 4));
+        assert!(!cuts_sea(&bay, (3, 3), 4));
+        assert!(!cuts_sea(&[false; 9], (3, 3), 4));
     }
 
     #[test]
@@ -1162,7 +1725,8 @@ mod tests {
             [17_000.0, 17_000.0],
         );
         let lines = loop_of_road(4000.0, 4000.0, 30_000.0, 30_000.0);
-        let (land, _) = Land::from_backdrop(&lines, &picture, &LandSettings::default()).unwrap();
+        let (land, _) =
+            Land::from_backdrop(&lines, &picture, &LandSettings::default(), None, &[]).unwrap();
         assert!(!land_at(&land, 17_000.0, 17_000.0), "the sea in the middle");
         assert!(land_at(&land, 8000.0, 17_000.0), "land round it");
     }
@@ -1191,7 +1755,8 @@ mod tests {
         let window = backdrop
             .window([-5000.0, -5000.0], [5000.0, 5000.0], 1.0e7)
             .unwrap();
-        let (land, fit) = Land::from_backdrop(&lines, &window, &LandSettings::default()).unwrap();
+        let (land, fit) =
+            Land::from_backdrop(&lines, &window, &LandSettings::default(), None, &[]).unwrap();
         assert!(land_at(&land, 0.0, 0.0));
         assert!(
             land_at(&land, 8000.0, 0.0),

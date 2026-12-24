@@ -85,6 +85,7 @@ All tools are read-only on game files. Build once, then run from `target/debug` 
 | [`map-check`](../tools/map-check/README.md) | Checks the parsers, the graph and recorded drives against real files; measures route quality; clips a graph |
 | [`scs-inspect`](../tools/scs-inspect/README.md) | Looks inside a game archive |
 | [`telemetry-replay`](../tools/telemetry-replay/README.md) | Records a drive, describes it, replays it without the game |
+| [`world-data`](../tools/world-data/README.md) | Makes the world map in `map-tiles` from Natural Earth; needed only to change it |
 
 ## Working without the game
 

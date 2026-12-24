@@ -95,6 +95,7 @@ fn write_package(path: &Path) {
             game_version: None,
             parser_version: "0.1.0".into(),
             projection: MercatorProjection::new(-1_000_000.0, -1_000_000.0, 2_000_000.0).unwrap(),
+            home: None,
             extent: 4096,
             min_zoom: 6,
             max_zoom: 8,

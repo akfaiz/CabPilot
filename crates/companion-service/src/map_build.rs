@@ -7,8 +7,8 @@
 //!
 //! Distribution defaults, fixed here and not user settings:
 //!
-//! * the whole map, zoom 6 to 14 (the tool's own defaults: 14 to
-//!   19 MB for the base game or ProMods, so a full download is cheap);
+//! * the whole map at the tool's own zooms (about 37 MB for the base
+//!   game, so a full download is cheap);
 //! * built from the installed game files and the selected profile;
 //! * written to a staging folder, checked, then moved into the folder the
 //!   server lists, package first and manifest second, so a half-published map

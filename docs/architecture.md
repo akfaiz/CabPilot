@@ -94,7 +94,7 @@ The desktop process opens no profile and no archive. To identify the running map
 | `crates/map-tiles`, `crates/map-route` | Map projection, vector tiles and PMTiles; road graph format, snapping and routing. |
 | `crates/map-build` | Map builder and profile reader library (`map-build-core`) embedded in the desktop app. |
 | `tools/map-build` | Standalone `map-build` CLI that calls the same library. |
-| `tools/map-check`, `tools/scs-inspect`, `tools/telemetry-replay` | [Developer tools](development.md#developer-tools) for map checks, archive inspection and recording or replaying drives. |
+| `tools/map-check`, `tools/scs-inspect`, `tools/telemetry-replay`, `tools/world-data` | [Developer tools](development.md#developer-tools) for map checks, archive inspection, recording or replaying drives, and making the world map in `map-tiles`. |
 | `packaging/windows` | The NSIS definition of the Windows installer and its picture. |
 | `packaging/linux` | The container that builds and checks the Linux AppImage. |
 | `scripts`, `docs` | Distribution builds and documentation, including protocol specifications and shared fixtures. |

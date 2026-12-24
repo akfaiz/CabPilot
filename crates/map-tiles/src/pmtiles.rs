@@ -186,6 +186,30 @@ pub struct ProfileInfo {
     pub name: String,
 }
 
+/// The part of the map that is the game's own, in game meters: what a client shows
+/// first when the package goes on far past it.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HomeBox {
+    pub min_x: f64,
+    pub min_z: f64,
+    pub max_x: f64,
+    pub max_z: f64,
+}
+
+impl HomeBox {
+    /// Whether it is a box, and one inside the extent.
+    #[must_use]
+    pub fn is_within(&self, projection: &MercatorProjection) -> bool {
+        self.min_x < self.max_x
+            && self.min_z < self.max_z
+            && self.min_x >= projection.origin_x
+            && self.min_z >= projection.origin_z
+            && self.max_x <= projection.origin_x + projection.span
+            && self.max_z <= projection.origin_z + projection.span
+    }
+}
+
 /// The manifest published beside a package.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -205,6 +229,9 @@ pub struct VectorManifest {
     pub parser_version: String,
     pub layer_schema_revision: u32,
     pub projection: MercatorInfo,
+    /// Absent when the package is no more than the game's own map.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub home: Option<HomeBox>,
     pub tiles: VectorTileInfo,
     pub layers: Vec<String>,
     pub tile_count: u64,
@@ -236,6 +263,8 @@ pub struct VectorInfo {
     pub game_version: Option<String>,
     pub parser_version: String,
     pub projection: MercatorProjection,
+    /// The game's own part of the map, if the package goes on past it.
+    pub home: Option<HomeBox>,
     pub extent: u32,
     pub min_zoom: u8,
     pub max_zoom: u8,
@@ -426,6 +455,7 @@ impl PmtilesWriter {
             parser_version: info.parser_version.clone(),
             layer_schema_revision: LAYER_SCHEMA_REVISION,
             projection: info.projection.info(),
+            home: info.home,
             tiles: VectorTileInfo {
                 format: "mvt".to_owned(),
                 compression: "gzip".to_owned(),
@@ -478,7 +508,7 @@ fn metadata_of(
             })
         })
         .collect();
-    Ok(serde_json::json!({
+    let mut metadata = serde_json::json!({
         "name": format!("CabPilot {} {}", info.game, info.module),
         "format": "pbf",
         "bounds": format!("{min_lon:.8},{min_lat:.8},{max_lon:.8},{max_lat:.8}"),
@@ -504,7 +534,11 @@ fn metadata_of(
         "projection": info.projection.info(),
         "capabilities": info.capabilities,
         IMAGES_KEY: images,
-    }))
+    });
+    if let Some(home) = info.home {
+        metadata["home"] = serde_json::to_value(home)?;
+    }
+    Ok(metadata)
 }
 
 /// One entry of a directory: a run of tiles that share their bytes, or (with
@@ -781,6 +815,8 @@ pub struct PackageView {
     pub max_zoom: u8,
     /// Where the game's square sits on the map plane.
     pub projection: MercatorProjection,
+    /// The game's own part of it, if the package goes on past it.
+    pub home: Option<HomeBox>,
 }
 
 /// A finished package opened for reading (read-only).
@@ -880,10 +916,17 @@ impl PmtilesPackage {
         if self.header.min_zoom > self.header.max_zoom {
             return Err(PackageError::Format("minimum zoom above maximum".into()));
         }
+        // Only where to look first: one that makes no sense is as good as none.
+        let home = self
+            .metadata
+            .get("home")
+            .and_then(|v| serde_json::from_value::<HomeBox>(v.clone()).ok())
+            .filter(|home| home.is_within(&projection.projection));
         Ok(PackageView {
             min_zoom: self.header.min_zoom,
             max_zoom: self.header.max_zoom,
             projection: projection.projection,
+            home,
         })
     }
 

@@ -1279,6 +1279,89 @@ fn the_coast_is_written_as_untagged_lines_that_follow_the_ring() {
 }
 
 #[test]
+fn a_long_coast_is_whole_though_it_is_cut_into_pieces() {
+    // A jagged ring of 1000 corners that no simplification takes away.
+    let mut ring: Vec<[f64; 2]> = (0..1000)
+        .map(|k| {
+            let turn = f64::from(k) / 1000.0 * std::f64::consts::TAU;
+            let r = if k % 2 == 0 { 300.0 } else { 400.0 };
+            [r * turn.cos(), r * turn.sin()]
+        })
+        .collect();
+    ring.push(ring[0]);
+    let length = |points: &[[f64; 2]]| -> f64 {
+        points
+            .windows(2)
+            .map(|p| (p[0][0] - p[1][0]).hypot(p[0][1] - p[1][1]))
+            .sum()
+    };
+    let wanted = length(&ring);
+    let mut found = 0.0;
+    build_zoom_full::<()>(
+        &projection(),
+        &[],
+        &[],
+        &Points {
+            coast: &[ring],
+            ..Points::default()
+        },
+        14,
+        &VectorSettings {
+            buffer: 0,
+            ..VectorSettings::default()
+        },
+        |t: VectorTile| {
+            for layer in decode(&gunzip(&t.data)) {
+                for part in layer.features.iter().flat_map(|f| &f.parts) {
+                    let unit = WORLD_SPAN_M / f64::from(1 << 14) / f64::from(DEFAULT_EXTENT);
+                    let points: Vec<[f64; 2]> = part
+                        .iter()
+                        .map(|p| [f64::from(p[0]) * unit, f64::from(p[1]) * unit])
+                        .collect();
+                    found += length(&points);
+                }
+            }
+            Ok(())
+        },
+    )
+    .unwrap();
+    assert!((found / wanted - 1.0).abs() < 0.01, "{found} of {wanted}");
+}
+
+#[test]
+fn far_out_only_the_bigger_roads_are_drawn() {
+    let road = |z: f64, class: RoadClass| Polyline {
+        points: vec![[-30_000.0, z], [30_000.0, z]],
+        class,
+        secret: false,
+        level: 0,
+    };
+    let roads = [
+        road(0.0, RoadClass::Local),
+        road(9000.0, RoadClass::Main),
+        road(-9000.0, RoadClass::Motorway),
+    ];
+    let square = MercatorProjection::new(-40_000.0, -40_000.0, 80_000.0).unwrap();
+    let classes = |zoom: u8| {
+        let mut found = std::collections::BTreeSet::new();
+        build_zoom::<()>(&square, &roads, zoom, &VectorSettings::default(), |t| {
+            for layer in decode(&gunzip(&t.data)) {
+                for (key, value) in layer.features.into_iter().flat_map(|f| f.tags) {
+                    if key == "class" {
+                        found.insert(value);
+                    }
+                }
+            }
+            Ok(())
+        })
+        .unwrap();
+        found.into_iter().collect::<Vec<_>>()
+    };
+    assert_eq!(classes(5), ["main", "motorway"]);
+    assert_eq!(classes(6), ["local", "main", "motorway"]);
+}
+
+#[test]
 fn pieces_that_meet_anywhere_in_the_list_become_one_road_but_not_at_a_junction() {
     let line = |a: [f64; 2], b: [f64; 2], class: RoadClass| Line {
         a,

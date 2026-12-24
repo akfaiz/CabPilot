@@ -127,15 +127,15 @@ The build runs as a child process of the same executable (`cabpilot --map-build 
 | Delete | manifest first, then package, then sidecar; refused while a build runs |
 | Listing | read again every 3 s in the background, and after a build or a deletion |
 
-Defaults: whole map, zoom 6 to 14. The build reads the target profile's own `profile.sii`; it can differ from the last profile played. See [where build inputs come from](../../docs/map-pipeline.md#what-comes-from-where).
+Defaults: whole map, zoom 6 to 14 (from 4 where it goes on to the whole world). The build reads the target profile's own `profile.sii`; it can differ from the last profile played. See [where build inputs come from](../../docs/map-pipeline.md#what-comes-from-where).
 
 ## 8. Map preview
 
 A check that a package is good, not a driving view. It opens the PMTiles file with the map crate's reader, decodes tiles off the UI thread and paints them with GPUI paths, in the tablet's light or dark style (following the window theme). It sits in a panel (32 rem tall) under the map card titled "Preview of the map for <profile>".
 
-Controls: drag to pan; mouse wheel zoom (a 40 px notch, 240 px per zoom level); double-click zoom; arrow keys pan 96 px; `+` and `-` zoom by 0.5; `0` or Home fits the map. Hint text: "Drag to move. Scroll or press + and - to zoom." A failure reads "The map could not be opened: ...".
+Controls: drag to pan; mouse wheel zoom (a 40 px notch, 240 px per zoom level); double-click zoom; arrow keys pan 96 px; `+` and `-` zoom by 0.5; `0` or Home fits the game's part of the map, which is also the first view; a map that goes on to the whole world is seen by zooming out or dragging. Hint text: "Drag to move. Scroll or press + and - to zoom." A failure reads "The map could not be opened: ...".
 
-Parameters: tiles are 512 px; cache of 160 tiles with least-recently-used eviction; over-scroll 25%; fit uses 90% of the panel; zoom range is the package's minus 1 to plus 2; while a tile loads the nearest parent tile (up to 3 levels up) is drawn; at most 400 labels.
+Parameters: tiles are 512 px; cache of 160 tiles with least-recently-used eviction; over-scroll 25%; fit uses 90% of the panel (on the package's `home`, or all of it without one); zoom range is the package's minus 1 to plus 2, or from the zoom that fits all of it for a map that goes on to the whole world; while a tile loads the nearest parent tile (up to 3 levels up) is drawn; at most 400 labels.
 
 Lines shorter than half a pixel on screen are not drawn. A frame is built on the UI thread whenever the view changes, and a built path cannot be moved, so dragging rebuilds it. In the base game, with a package of the current revision, a frame of the busiest tile of a zoom takes 8 ms at zoom 8, 16 to 17 ms at 9 and 10, 13 ms at 11, 9 ms at 12 and under 3 ms above (release build, 1200 x 700 view; measured by the ignored tests `real_package_*` in `frame.rs`).
 

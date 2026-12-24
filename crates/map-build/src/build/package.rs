@@ -1,23 +1,23 @@
 //! What is drawn, cut into tiles and written as a PMTiles package.
 
-use super::coast::{GameBackdrop, build_land};
+use super::coast::{GameBackdrop, build_land, built_ground, home_box};
 use super::options::Options;
 use super::pictures::Logos;
 use super::report::{Skipped, warnings};
-use super::{DEFAULT_VECTOR_ZOOMS, confirm_source};
+use super::{DEFAULT_VECTOR_ZOOMS, WORLD_MIN_ZOOM, confirm_source};
 use crate::tell;
 use cabpilot_protocol::builder::BuilderEvent;
 use map_tiles::{
-    Area, Building, Fingerprint, LAYER_SCHEMA_REVISION, Land, LandField, LayerInfo, Line,
+    Area, Box2, Building, Fingerprint, LAYER_SCHEMA_REVISION, Land, LandField, LayerInfo, Line,
     MercatorProjection, Place, PmtilesPackage, PmtilesWriter, Poi, Points, ProfileInfo, Route,
-    VectorInfo, VectorSettings, build_zoom_full, chain, contour_bands, land_pieces,
+    VectorInfo, VectorSettings, WORLD_VERSION, build_zoom_full, chain, contour_bands, land_pieces,
 };
 use scs_world::mounting;
 use std::time::Instant;
 
 /// The version of how the land and the coast are made, in the identity of a
 /// package: raised when the same game files give another coast.
-const COAST_VERSION: u32 = 7;
+const COAST_VERSION: u32 = 9;
 
 /// How high an elevation band is, in meters.
 const CONTOUR_INTERVAL_M: f64 = 25.0;
@@ -50,12 +50,40 @@ fn contour_cell(zoom: u8) -> Option<f64> {
     }
 }
 
+/// The land at the spacing of the zoom being built, kept while it stays the same.
+#[derive(Default)]
+struct Fields(Option<(u32, LandField)>);
+
+impl Fields {
+    /// The field of `land` for `zoom`, of which `part` is drawn (see `LandField::only`).
+    fn at(
+        &mut self,
+        zoom: u8,
+        land: Option<&Land>,
+        part: Option<(Box2, bool)>,
+    ) -> Option<&LandField> {
+        let land = land?;
+        let factor = land_factor(zoom, land.cell());
+        if self.0.as_ref().is_none_or(|(made, _)| *made != factor) {
+            let field = land.field(factor);
+            let field = match part {
+                Some((seam, within)) => field.only(seam, within),
+                None => field,
+            };
+            self.0 = Some((factor, field));
+        }
+        self.0.as_ref().map(|(_, field)| field)
+    }
+}
+
 /// What is drawn: road lines, filled areas, city labels, icons and company
 /// logos, in world meters.
 pub(super) struct Drawing<'a> {
     pub(super) lines: &'a [Line],
     pub(super) areas: &'a [Area],
     pub(super) places: &'a [Place],
+    /// The names, in every language there is one, of the countries in `places`.
+    pub(super) countries: &'a [&'a str],
     pub(super) pois: &'a [Poi],
     pub(super) buildings: &'a [Building],
     pub(super) routes: &'a [Route],
@@ -81,6 +109,7 @@ pub(super) fn run_vector(
         lines,
         areas,
         places,
+        countries,
         pois,
         buildings,
         routes,
@@ -89,7 +118,34 @@ pub(super) fn run_vector(
         icons,
         logos,
     } = *drawing;
+    let polylines = chain(lines);
+    // The land the roads imply: the bands lie on it and end at its coast.
+    // It comes first: the picture's land goes on past the roads, and the map's
+    // extent has to hold it.
+    let beyond = options.bounds.is_none();
+    let ground = build_land(
+        options.coast,
+        lines,
+        routes,
+        backdrop,
+        &built_ground(buildings, areas),
+        beyond,
+    )?;
+    let (land, world) = match &ground {
+        Some(ground) => (Some(&ground.land), ground.world.as_ref()),
+        None => (None, None),
+    };
+    let mut places = places.to_vec();
+    if let Some(world) = world {
+        let (dropped, added) = world.name_countries(&mut places, countries, lines);
+        println!("{added} countries of the world named, {dropped} of the game at sea left out");
+    }
     let (default_min, default_max) = DEFAULT_VECTOR_ZOOMS;
+    let default_min = if world.is_some() {
+        WORLD_MIN_ZOOM
+    } else {
+        default_min
+    };
     let (min_zoom, max_zoom) = (
         options.min_zoom.unwrap_or(default_min),
         options.max_zoom.unwrap_or(default_max),
@@ -100,12 +156,15 @@ pub(super) fn run_vector(
             map_tiles::MAX_ZOOM
         ));
     }
-    let polylines = chain(lines);
-    // The land the roads imply: the bands lie on it and end at its coast.
-    // It comes first: the picture's land goes on past the roads, and the map's
-    // extent has to hold it.
-    let land = build_land(options.coast, lines, routes, backdrop)?;
-    let projection = fit_mercator(lines, areas, land.as_ref().and_then(Land::land_bounds))?;
+    let whole = world.map_or(land, |world| Some(&world.land));
+    let projection = fit_mercator(lines, areas, whole.and_then(Land::land_bounds))?;
+    // The game's part always holds its roads, wherever its picture ends.
+    let home = world.map(|world| {
+        let (lo, hi) = world.home;
+        home_box(bounding_box(
+            lines.iter().flat_map(|l| [l.a, l.b]).chain([lo, hi]),
+        ))
+    });
     let settings = VectorSettings::default();
     let (min_lon, min_lat, max_lon, max_lat) = projection.lon_lat_bounds();
     println!(
@@ -126,7 +185,7 @@ pub(super) fn run_vector(
     for (name, png) in icons.iter().chain(&logos.images) {
         writer.add_image(name, png).map_err(|e| e.to_string())?;
     }
-    match &land {
+    match land {
         Some(land) => println!(
             "land: {} cells of {} m ({:.0} km2)",
             land.land_cells(),
@@ -137,27 +196,26 @@ pub(super) fn run_vector(
     }
     let mut contour_pieces = 0;
     let mut coast_lines = 0;
-    let mut fielded: (Option<u32>, Option<LandField>) = (None, None);
+    let mut fields = Fields::default();
+    let mut world_fields = Fields::default();
     for zoom in min_zoom..=max_zoom {
         let at = Instant::now();
-        let factor = land.as_ref().map(|land| land_factor(zoom, land.cell()));
-        if factor != fielded.0 {
-            fielded = (
-                factor,
-                land.as_ref().zip(factor).map(|(land, f)| land.field(f)),
-            );
-        }
-        let field = &fielded.1;
+        let field = fields.at(zoom, land, world.map(|w| (w.seam, true)));
+        let around = world_fields.at(zoom, world.map(|w| &w.land), world.map(|w| (w.seam, false)));
         // Elevation bands only at the low zooms, cut finer as the zoom grows
         // (about three pixels a cell); above them they would only be blocks, so
         // there the layer holds the land in flat pieces: the style draws the sea
         // as the background and needs the land to differ from it.
-        let bands = match (field, contour_cell(zoom)) {
+        let mut bands = match (field, contour_cell(zoom)) {
             (Some(field), Some(cell)) => contour_bands(elevation, field, cell, CONTOUR_INTERVAL_M),
             (Some(field), None) => land_pieces(field),
             _ => Vec::new(),
         };
-        let coast = field.as_ref().map(LandField::coast).unwrap_or_default();
+        let mut coast = field.map(LandField::coast).unwrap_or_default();
+        if let Some(around) = around {
+            bands.extend(land_pieces(around));
+            coast.extend(around.coast());
+        }
         contour_pieces += bands.len();
         coast_lines += coast.len();
         let count = build_zoom_full(
@@ -165,7 +223,7 @@ pub(super) fn run_vector(
             &polylines,
             areas,
             &Points {
-                places,
+                places: &places,
                 pois,
                 logos: &logos.points,
                 buildings,
@@ -229,6 +287,7 @@ pub(super) fn run_vector(
             &settings,
             &source_map_id,
             &profile,
+            world.is_some(),
         )?,
         source_map_id,
         profile,
@@ -244,6 +303,7 @@ pub(super) fn run_vector(
         game_version: mounted.active.as_ref().map(|a| a.version.clone()),
         parser_version: env!("CARGO_PKG_VERSION").to_owned(),
         projection,
+        home,
         extent: settings.extent,
         min_zoom,
         max_zoom,
@@ -323,6 +383,7 @@ fn vector_fingerprint(
     settings: &VectorSettings,
     source_map_id: &str,
     profile: &ProfileInfo,
+    with_world: bool,
 ) -> Result<String, String> {
     let mut f = Fingerprint::new();
     f.part("package-build-v4-mvt").part(source_map_id);
@@ -342,6 +403,9 @@ fn vector_fingerprint(
         .part(&options.module)
         .part(options.coast.name())
         .part(COAST_VERSION.to_le_bytes());
+    if with_world {
+        f.part("world").part(WORLD_VERSION.to_le_bytes());
+    }
     // The archives and mods are in the source identity above.
     if let Some(bounds) = options.bounds {
         for v in bounds {

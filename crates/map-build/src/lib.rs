@@ -21,7 +21,7 @@
 //! reads, `build` and `profiles` print the messages of [`cabpilot_protocol::builder`] for the desktop service.
 //!
 //! Writes the vector PMTiles package and its manifest: zoom 6
-//! to 14 unless `--min-zoom` / `--max-zoom` say otherwise. `--bounds` keeps
+//! (4 where the map goes on to the whole world) to 14 unless `--min-zoom` / `--max-zoom` say otherwise. `--bounds` keeps
 //! only roads and areas that touch the box (game meters, x east, z south);
 //! without it the whole map is built.
 

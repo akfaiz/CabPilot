@@ -11,7 +11,7 @@ map-build identity <game.log.txt>
 map-build profile <profile.sii>
 ```
 
-- `build` needs `--user-dir`, `--profile` and `--profile-file` together; there is no `--mod` option (a profile's mods come from its own `profile.sii`). `<ID>` is the profile's folder name (the hex of its UTF-8 name). Defaults: `--dir map/europe`, `--module europe`, zoom 6 to 14 (maximum allowed 24), whole map when `--bounds` is absent (game meters, x east, z south), `--coast auto`.
+- `build` needs `--user-dir`, `--profile` and `--profile-file` together; there is no `--mod` option (a profile's mods come from its own `profile.sii`). `<ID>` is the profile's folder name (the hex of its UTF-8 name). Defaults: `--dir map/europe`, `--module europe`, zoom 6 to 14, or 4 to 14 for a map that goes on to the whole world (maximum allowed 24), whole map when `--bounds` is absent (game meters, x east, z south), `--coast auto`.
 - Output: `<out>` (PMTiles v3), its manifest `<out>.manifest.json`, and the route graph `<out>.cabroute`. Details in [map-pipeline.md](../../docs/map-pipeline.md) and [navigation.md](../../docs/navigation.md). The build fails if the profile's mods or game files change while it runs.
 - `profiles` is what the service runs to list profiles: it looks only in the `--root` folders and prints one `@cabpilot` message per profile, with profile names and paths in it.
 - `identity` prints the module, archive counts and the `sourceMapId` the game log implies; `profile` lists a profile file's map module and active mods.

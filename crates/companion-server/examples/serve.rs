@@ -267,6 +267,7 @@ fn synthetic_vector_map(
         game_version: None,
         parser_version: "0.1.0".into(),
         projection,
+        home: None,
         extent: settings.extent,
         min_zoom: 6,
         max_zoom: 14,

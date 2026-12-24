@@ -90,29 +90,12 @@ pub fn contour_bands(
     let band_of = |height: f64| (height / interval).floor() as i32;
 
     let mut out = Vec::new();
+    // The band of each cell wholly in one, drawn together with its neighbors below.
+    let mut level: Vec<Option<i32>> = vec![None; nx * nz];
     for j in 0..nz {
-        // The run of cells wholly in one band: (band, first cell, last cell).
-        let mut run: Option<(i32, usize, usize)> = None;
-        let flush = |run: &mut Option<(i32, usize, usize)>, out: &mut Vec<ContourBand>| {
-            if let Some((band, first, last)) = run.take() {
-                let (x0, x1) = (
-                    origin[0] + first as f64 * cell,
-                    origin[0] + (last + 1) as f64 * cell,
-                );
-                let (z0, z1) = (
-                    origin[1] + j as f64 * cell,
-                    origin[1] + (j + 1) as f64 * cell,
-                );
-                out.push(ContourBand {
-                    ring: vec![[x0, z0], [x1, z0], [x1, z1], [x0, z1]],
-                    elevation: (f64::from(band) * interval).round() as i32,
-                });
-            }
-        };
         for i in 0..nx {
             let cover = land.cover(i * per, j * per, per);
-            if cover == Cover::Sea {
-                flush(&mut run, &mut out);
+            if cover == Cover::Sea || land.draws(i * per, j * per, per) != Some(true) {
                 continue;
             }
             let v = [
@@ -124,16 +107,9 @@ pub fn contour_bands(
             if cover == Cover::Land {
                 let bands = v.map(|h| band_of(f64::from(h)));
                 if bands.iter().all(|b| *b == bands[0]) {
-                    match &mut run {
-                        Some((band, _, last)) if *band == bands[0] && *last + 1 == i => *last = i,
-                        _ => {
-                            flush(&mut run, &mut out);
-                            run = Some((bands[0], i, i));
-                        }
-                    }
+                    level[j * nx + i] = Some(bands[0]);
                     continue;
                 }
-                flush(&mut run, &mut out);
                 let at = |k: usize| -> [f64; 3] {
                     let (di, dj) = [(0, 0), (1, 0), (1, 1), (0, 1)][k];
                     [
@@ -149,12 +125,46 @@ pub fn contour_bands(
             }
             // The coast crosses the cell: pieces of the field's spacing, with the
             // height of the cell's corners spread over them, each cut to the land.
-            flush(&mut run, &mut out);
             coast_cell(land, [i, j], per, v.map(f64::from), interval, &mut out);
         }
-        flush(&mut run, &mut out);
     }
+    level_ground(&mut level, nx, |band, from, to| {
+        let at = |cells: [usize; 2]| [0, 1].map(|k| origin[k] + cells[k] as f64 * cell);
+        let ([x0, z0], [x1, z1]) = (at(from), at(to));
+        out.push(ContourBand {
+            ring: vec![[x0, z0], [x1, z0], [x1, z1], [x0, z1]],
+            elevation: (f64::from(band) * interval).round() as i32,
+        });
+    });
     out
+}
+
+/// Takes the cells of `level` as few rectangles of one band each: from the first cell
+/// left as far east as the band goes, then as far south as all of that row does.
+/// Far out a cell is less than a pixel, and a plain made of strips would fade.
+/// `found` gets the band, the first cell, and the column and row after the last.
+fn level_ground(
+    level: &mut [Option<i32>],
+    nx: usize,
+    mut found: impl FnMut(i32, [usize; 2], [usize; 2]),
+) {
+    for first in 0..level.len() {
+        let Some(band) = level[first] else {
+            continue;
+        };
+        let (i, j) = (first % nx, first / nx);
+        let wide = (i..nx)
+            .take_while(|c| level[j * nx + c] == Some(band))
+            .count();
+        let mut end = j;
+        while let Some(row) = level.get_mut(end * nx + i..end * nx + i + wide)
+            && row.iter().all(|c| *c == Some(band))
+        {
+            row.fill(None);
+            end += 1;
+        }
+        found(band, [i, j], [i + wide, end]);
+    }
 }
 
 /// The land of `land` as flat pieces, all of elevation 0, for the zooms with no
@@ -176,9 +186,14 @@ pub fn land_pieces(land: &LandField) -> Vec<ContourBand> {
         }
     }
     while let Some((i, j, size)) = open.pop() {
+        let whole = match land.draws(i, j, size) {
+            Some(true) => true,
+            Some(false) => continue,
+            None => false,
+        };
         match land.cover(i, j, size) {
             Cover::Sea => {}
-            Cover::Land => {
+            Cover::Land if whole => {
                 let (x0, z0) = (
                     origin[0] + i as f64 * spacing,
                     origin[1] + j as f64 * spacing,
@@ -199,7 +214,7 @@ pub fn land_pieces(land: &LandField) -> Vec<ContourBand> {
                     out.push(ContourBand { ring, elevation: 0 });
                 }
             }
-            Cover::Coast => {
+            Cover::Land | Cover::Coast => {
                 let half = size / 2;
                 for (di, dj) in [(0, 0), (half, 0), (0, half), (half, half)] {
                     if i + di < nx && j + dj < nz {
@@ -462,6 +477,28 @@ mod tests {
     /// The land of the sectors that hold a point, at a spacing of `factor` cells.
     fn sectors_of(points: &[[f64; 3]], factor: u32) -> LandField {
         Land::from_sectors(points, 250.0).unwrap().field(factor)
+    }
+
+    #[test]
+    fn level_ground_is_few_rectangles_that_hold_every_cell_once() {
+        // Two bands and a hole:  1 1 1 .
+        //                        1 1 1 2
+        //                        1 . 1 2
+        let (a, b) = (Some(1), Some(2));
+        let cells = [a, a, a, None, a, a, a, b, a, None, a, b];
+        let mut level = cells.to_vec();
+        let mut drawn = vec![None; cells.len()];
+        let mut count = 0;
+        level_ground(&mut level, 4, |band, from, to| {
+            count += 1;
+            for j in from[1]..to[1] {
+                for i in from[0]..to[0] {
+                    assert_eq!(drawn[j * 4 + i].replace(band), None, "drawn twice");
+                }
+            }
+        });
+        assert_eq!(drawn, cells);
+        assert_eq!(count, 4);
     }
 
     #[test]

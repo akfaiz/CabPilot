@@ -18,17 +18,18 @@ mod png;
 mod road;
 mod tile;
 mod vtiler;
+mod world;
 
 pub use backdrop::{Agreement, Backdrop, Landmass, Placement, Window, road_networks};
 pub use contour::{ContourBand, SECTOR_M, contour_bands, land_pieces};
-pub use land::{LAND_CELL_M, Land, LandField, LandSettings};
+pub use land::{Box2, Built, LAND_CELL_M, Land, LandField, LandSettings};
 pub use mercator::{EARTH_RADIUS_M, MercatorInfo, MercatorProjection, WORLD_SPAN_M};
 pub use mvt::{LayerBuilder, TileBuilder, TilePoint};
 pub use mvt_read::{DecodedFeature, DecodedLayer, DecodedTile, GeometryKind, decode_tile};
 pub use package::{Fingerprint, PackageError, manifest_path};
 pub use pmtiles::{
-    LayerInfo, PackageView, PmtilesPackage, PmtilesWriter, ProfileInfo, VECTOR_SCHEMA_VERSION,
-    VectorInfo, VectorManifest, VectorTileInfo,
+    HomeBox, LayerInfo, PackageView, PmtilesPackage, PmtilesWriter, ProfileInfo,
+    VECTOR_SCHEMA_VERSION, VectorInfo, VectorManifest, VectorTileInfo,
 };
 pub use png::encode_rgba as encode_png;
 pub use road::RoadClass;
@@ -39,4 +40,7 @@ pub use vtiler::{
     LAYER_ROUTES, LAYER_SCHEMA_REVISION, Line, MAX_ROAD_LEVEL, Place, Poi, Points, Polyline, Route,
     VectorBuildError, VectorSettings, VectorTile, build_zoom, build_zoom_full,
     build_zoom_with_areas, chain, clip_polygon, clip_polyline, simplify,
+};
+pub use world::{
+    Country, Outline, WORLD_VERSION, World, WorldLand, WorldPlacement, WorldProjection,
 };

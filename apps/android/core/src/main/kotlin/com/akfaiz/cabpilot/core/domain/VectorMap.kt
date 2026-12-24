@@ -69,10 +69,13 @@ data class MercatorProjection(
      * The extent's edges on the synthetic globe. The far edges (`origin + span`) are outside the extent
      * by the half-open rule but are where the map ends, which is what a camera needs.
      */
-    fun lonLatBounds(): LonLatBounds {
+    fun lonLatBounds(): LonLatBounds = lonLatBounds(HomeBox(originX, originZ, originX + span, originZ + span))
+
+    /** The edges of a box inside the extent. */
+    fun lonLatBounds(box: HomeBox): LonLatBounds {
         fun lon(x: Double) = Math.toDegrees((x - centerX) / EARTH_RADIUS_M)
         fun lat(z: Double) = Math.toDegrees(2.0 * atan(exp(-(z - centerZ) / EARTH_RADIUS_M)) - PI / 2)
-        return LonLatBounds(lon(originX), lat(originZ + span), lon(originX + span), lat(originZ))
+        return LonLatBounds(lon(box.minX), lat(box.maxZ), lon(box.maxX), lat(box.minZ))
     }
 
     fun fromLonLat(lon: Double, lat: Double): GamePoint? {
@@ -97,6 +100,10 @@ data class MercatorProjection(
     fun tileOf(x: Double, z: Double, zoom: Int): TileId? =
         tilePosition(x, z, zoom)?.let { TileId(zoom, floor(it.x).toInt(), floor(it.y).toInt()) }
 }
+
+/** The part of the map that is the game's own, in game meters. */
+@Serializable
+data class HomeBox(val minX: Double, val minZ: Double, val maxX: Double, val maxZ: Double)
 
 @Serializable
 data class VectorTiles(
@@ -130,6 +137,8 @@ data class VectorManifest(
     val sourceMapId: String,
     /** The game profile the package was built for. A label for the person and for [chooseSavedMap]. */
     val profile: ProfileRef,
+    /** What to show first when the package goes on far past the game's own map; absent when it does not. */
+    val home: HomeBox? = null,
 ) {
     init {
         require(schemaVersion == 3) { "unsupported map schema" }
@@ -139,6 +148,16 @@ data class VectorManifest(
         require(tiles.format == "mvt" && tiles.compression == "gzip" && tiles.scheme == "xyz") { "unsupported tile format" }
         require(tiles.extent in 256..16384)
         require(tiles.minZoom in 0..MAX_MAP_ZOOM && tiles.maxZoom in tiles.minZoom..MAX_MAP_ZOOM)
+    }
+
+    /** The edges of [home], or of the whole extent without one that makes sense. */
+    fun homeBounds(): LonLatBounds {
+        val end = projection.originX + projection.span to projection.originZ + projection.span
+        val box = home?.takeIf {
+            it.minX < it.maxX && it.minZ < it.maxZ &&
+                it.minX >= projection.originX && it.minZ >= projection.originZ && it.maxX <= end.first && it.maxZ <= end.second
+        }
+        return if (box == null) projection.lonLatBounds() else projection.lonLatBounds(box)
     }
 
     /** The package's ETag on the LAN API: its SHA-256 in quotes. */

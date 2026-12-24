@@ -93,7 +93,7 @@ The app adds the route and its stops, the destination pin and the truck. The rou
 - Follow mode zooms by speed and by the next maneuver: out as the truck goes faster, back to street level as a maneuver comes. A gesture that changes the zoom ends following, and resuming returns to the automatic zoom.
 - Heading-up is tilted, with the truck low on the screen to show the road ahead; north-up is flat. A setting picks the one to start with. The compass button switches between them while following; after the map was moved by hand it only tilts or flattens it, or turns it back to north.
 - Touching the map ends following; the Recenter button resumes.
-- With no marker the first camera is on the middle of the package, one zoom level closer than the whole of it fits.
+- With no marker the first camera is on the middle of the package's `home` (the game's part of the map; the whole package without one), one zoom level closer than all of it fits. Zoomed all the way out, the whole package fits the screen.
 - A long press drops a pin ([Finding a place](#finding-a-place)), only while connected and on the map the game runs.
 
 ### When the truck and route are drawn

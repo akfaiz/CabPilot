@@ -10,9 +10,9 @@ Related documents: the file format is [protocol/map-package.md](protocol/map-pac
 |---|---|
 | Output | `<name>.pmtiles` (PMTiles v3, gzip MVT, extent 4096) + `<name>.pmtiles.manifest.json` + `<name>.pmtiles.cabroute` (route graph) |
 | Manifest `schemaVersion` / PMTiles metadata `schema_version` | 3 |
-| Layer schema revision (`LAYER_SCHEMA_REVISION`) | 27 |
+| Layer schema revision (`LAYER_SCHEMA_REVISION`) | 29 |
 | Projection | `cabpilot-mercator-v1`, synthetic, 1 game meter = 1 Mercator meter, centered on longitude 0, latitude 0 |
-| Zoom range | 6 to 14, whole map, no region split |
+| Zoom range | 6 to 14, or 4 to 14 where the map goes on to [the rest of the world](#the-rest-of-the-world); whole map, no region split |
 | One package per | game profile (its mods and map module) |
 | [Layers](protocol/map-package.md#layers) | `contours`, `coast`, `prefabs`, `buildings`, `routes`, `roads`, `pois`, `logos`, `places` |
 | Drawn by | MapLibre Native 13.8.0 on Android, from styles bundled in the APK; no network |
@@ -31,9 +31,9 @@ flowchart TD
     E --> F[Sectors: .base and .aux of map/module]
     F --> G[Route graph .cabroute]
     F --> H[Geometry: road lines, prefab shapes and areas, map areas, buildings, routes, facilities, logos, shields, heights]
-    H --> I[Land and coast: game's backdrop picture, else road-derived]
+    H --> I[Land and coast: game's backdrop picture and the world past it, else road-derived]
     I --> J[Fit synthetic Mercator extent]
-    J --> K[Per zoom 6..14: simplify, clip, quantize, MVT, gzip]
+    J --> K[Per zoom: simplify, clip, quantize, MVT, gzip]
     K --> L[PMTiles writer + manifest + SHA-256]
     L --> M[Verify as a client would]
     M --> N[Desktop: check identity, publish atomically, replace older package]
@@ -55,16 +55,16 @@ Stages in code order (`crates/map-build/src/build/`, `run` in `mod.rs`):
 
 ### Build time and memory
 
-Measured once for each setup with the release `map-build build` on a Ryzen 5 7500F with 32 GB of RAM, for the whole map at zoom 6 to 14. The desktop app runs the same library in a child process; the app's own memory is not counted. Peak RAM is the builder's peak working set and committed is its peak pagefile usage, both as Windows reports them, in GiB.
+Measured once for each setup with the release `map-build build` on a Ryzen 5 7500F with 32 GB of RAM, for the whole map at its default zooms. [The rest of the world](#the-rest-of-the-world) is about 8 s and 15 MB of the base game's build (a zoom 14 tile for every place on land). The desktop app runs the same library in a child process; the app's own memory is not counted. Peak RAM is the builder's peak working set and committed is its peak pagefile usage, both as Windows reports them, in GiB.
 
 | Setup | Game version | Sectors | Time | Peak RAM | Committed | Package | Route graph |
 |---|---|---|---|---|---|---|---|
 | ETS2, Grand Utopia (8 mods) | 1.62.4.2 | 342 | 6 s | 0.4 | 0.4 | 4.0 MB | 4.8 MB |
-| ETS2, base game and DLC maps (11 mods, none a map) | 1.62.4.2 | 2,296 | 22 s | 1.8 | 1.8 | 21.7 MB | 49.0 MB |
-| ETS2, ProMods Europe (24 mods) | 1.62.4.2 | 3,068 | 31 s | 2.1 | 2.3 | 29.1 MB | 66.8 MB |
-| ATS, ProMods Canada and a background map (6 mods) | 1.62.3.2 | 1,946 | 49 s | 4.9 | 5.6 | 23.8 MB | 45.1 MB |
+| ETS2, base game and DLC maps (11 mods, none a map) | 1.62.4.2 | 2,296 | 33 s | 1.9 | 2.0 | 36.7 MB | 49.0 MB |
+| ETS2, ProMods Europe (24 mods) | 1.62.4.2 | 3,068 | 51 s | 1.8 | 1.8 | 43.1 MB | 66.8 MB |
+| ATS, ProMods Canada and a background map (6 mods) | 1.62.3.2 | 1,946 | 56 s | 1.7 | 1.8 | 38.1 MB | 45.1 MB |
 
-Reading the sectors peaks at 1.7 to 1.8 GiB in the three large setups. What goes above that depends mostly on the game's world picture ([Where the land comes from](#where-the-land-comes-from)): 4096 x 4096 px in the base game, 10000 x 10000 px with ProMods Europe and 30000 x 30000 px in the ATS set, which therefore needs the most memory although it has the fewest roads of the three.
+Reading the sectors peaks at 1.7 to 1.8 GiB in the three large setups; the land and the tiles add little to that. The size of the game's world picture ([Where the land comes from](#where-the-land-comes-from)) shows in the time: 4096 x 4096 px in the base game, 10000 x 10000 px with ProMods Europe and 30000 x 30000 px in the ATS set, which takes the longest although it has the fewest roads of the three.
 
 ## Inputs: profile, game log, and map identity
 
@@ -75,7 +75,8 @@ Reading the sectors peaks at 1.7 to 1.8 GiB in the three large setups. What goes
 | Profile's own `profile.sii` (read-only) | active mods in order, map module, profile name | A profile can be built without having been played on this PC |
 | Game installation and user folder | `version.scs`, base archives and installed DLCs, local and Workshop mods | The desktop finds the installation through Steam or Settings; ZIP mod `base` and installed `dlc_*` subfolders are mounted at the root |
 | Game log (`game.log.txt`) | the live session marker, profile, version and actual mounts | Live verification uses what the running game actually mounted |
-| Mounted archives | everything drawn | Nothing is taken from outside the game's files |
+| Mounted archives | everything drawn where the game's map is | It is the game's own map |
+| World data in the program (Natural Earth, public domain) | land, lakes and country names past the game's picture | The game has none of it; the build stays offline ([The rest of the world](#the-rest-of-the-world)) |
 
 The profile file is parsed under caps (4 MB file, 16 MB text after decompression, at most 1000 mods, names validated); a damaged or unexpected file is an error, never a guess. Nothing is written to a profile.
 
@@ -86,7 +87,7 @@ A mod that is an unpacked folder is accepted only if it has no `map` folder, no 
 | Identity | Meaning | Hashed | Not hashed |
 |---|---|---|---|
 | `sourceMapId` (`blake3:...`) | "these game files and these mods" | prefix `cabpilot-source-map-v2`, game, game version, module, number of base archives; then per archive in mount order: file name, size, modification time in nanoseconds, mount subfolder (empty for a whole archive); number of mod folders and, for each, its parent folder name and its own name | archive content, paths, bounds, zoom, projection, style, profile |
-| `mapId` (`blake3:...`) | "this exact package build" | `package-build-v4-mvt`, `sourceMapId`, profile id, parser version, layer schema revision, vector schema version, projection type and parameters, zoom range, extent, buffer, simplification tolerance, `--dir`, module, coast mode, coast version (7), `--bounds` if given | archive details directly (they are in `sourceMapId`), the Android style |
+| `mapId` (`blake3:...`) | "this exact package build" | `package-build-v4-mvt`, `sourceMapId`, profile id, parser version, layer schema revision, vector schema version, projection type and parameters, zoom range, extent, buffer, simplification tolerance, `--dir`, module, coast mode, coast version (8), the version of the world data if it is drawn, `--bounds` if given | archive details directly (they are in `sourceMapId`), the Android style |
 
 Rules:
 
@@ -157,11 +158,11 @@ All pictures are PNG, stored in the package after the tile data (index in the me
 
 ### Places (`places`)
 
-One point per city at the mean of its city items, `name` the English text of the definition's `city_name_localized` key (else `city_name`, UTF-8; the route graph names the city the same way, so a search for `Copenhagen` finds it) and `rank` as a string. Countries are places of rank `0` (name and position from the country definition), carried from zoom 6. Cities with no definition are left out and counted.
+One point per city at the mean of its city items, `name` the English text of the definition's `city_name_localized` key (else `city_name`, UTF-8; the route graph names the city the same way, so a search for `Copenhagen` finds it) and `rank` as a string. Countries are places of rank `0` (name and position from the country definition), carried from zoom 6. Cities with no definition are left out and counted. Where the map goes on to [the rest of the world](#the-rest-of-the-world), the other countries are places of rank `0` too.
 
 | Rank | Population | First zoom |
 |---|---|---|
-| 0 (country) | n/a | 6 |
+| 0 (country) | n/a | 6; with the rest of the world 5, and 4 to 8 for the countries the game does not have |
 | 1 | 500,000 and up | 6 |
 | 2 | 150,000 and up | 8 |
 | 3 | 50,000 and up | 10 |
@@ -182,14 +183,15 @@ The game has neither a coast line nor a height map. It has roads, a world pictur
 - Alignment: editor-scale pictures keep their declared placement. Geographic pictures can be moved by up to 4000 m (steps of 250 m) to the place where most road points lie on land (smaller move wins on ties).
 - Land and sea: the color of pixel (0, 0) is the sea. For editor-scale images where that corner can contain land, the builder looks for a color within six units per RGB channel of a majority of border samples, including across compressed tiles. It rejects the picture if no such color is found. A pixel further than six units per channel from the sea color is land. Ponds under 64 pixels are painting specks and are filled; real lakes stay as holes.
 - Acceptance: at least 90 percent of the road points must lie on the picture's land after alignment and landmass fitting; otherwise the picture is rejected ("only N percent of the road points are on its land") and the roads are used. This also refuses a picture whose placement units are not what the code assumes.
-- Land of the build: all of the picture's land, including areas far beyond the roads. Geographic pictures get land in the cells (250 m) of the roads that lie at the picture's coast (within 250 m of its land), to account for alignment errors; a road farther out is a bridge and leaves the sea under it (in the base game with the Scandinavia map the Great Belt and the Øresund stay open; the Little Belt is narrower than a cell and closes); editor-scale pictures keep water under bridges. The land grid is 62.5 m where it fits within 40 million cells. The package extent grows to hold the land (about 276 km a side for the base game with 11 DLC maps, compared with 212 km for roads only).
-- Cost: reading the picture takes about a second and up to a few hundred megabytes for a mod's 128 MB DDS (held while read). A 30000 x 30000 px picture (an ATS set with a background map mod) takes about 25 seconds and raises the build's peak memory by about 2.7 GiB ([Build time and memory](#build-time-and-memory)).
+- Land of the build: all of the picture's land, including areas far beyond the roads. Geographic pictures get land in the cells (250 m) of the roads that lie at the picture's coast (within 250 m of its land), to account for alignment errors; a road farther out leaves the sea under it, unless there is a town (below), because it is a bridge or a tunnel (in the base game with the Scandinavia map the Great Belt and the Øresund stay open; the Little Belt is narrower than a cell and closes); editor-scale pictures keep water under bridges. The land grid is 62.5 m where it fits within 40 million cells. The package extent grows to hold the land (about 276 km a side for the base game with 11 DLC maps, compared with 212 km for roads only).
+- Towns at sea: a map may put a town farther off the picture's coast than that (Nuuk and Alat in ProMods Europe). Buildings and paved or green areas tell a town from a bridge, which has next to nothing built along it. Every building counts 1 and every area 1 per hectare, at most 4 each; where a cell and the eight round it come to 4, within 500 m of a road, the cell and the one round it become land, and gaps of a cell or two to the coast are closed. This ground grows from the coast outward and a cell that would cut the sea in two is left out, so a town on a strait or a gulf does not close it. A town with no coast near becomes an island. A pier or a camp with less than that built on it stays over water.
+- Cost: reading the picture takes about a second and up to a few hundred megabytes for a mod's 128 MB DDS (held while read). A 30000 x 30000 px picture (an ATS set with a background map mod) takes about 25 seconds ([Build time and memory](#build-time-and-memory)).
 - Landmasses that the game draws at another scale (Britain): the picture has one scale (about 1:19) but the game draws Britain's roads at about 1:15, so one placement cannot fit both. After the global alignment, some road networks get a placement of their own.
   - *Networks* are roads that run into each other; ferries and trains do not join them. Networks under 400 lines are fragments; the largest is the mainland.
-  - *Which are fitted:* those that are not the largest, have at least 200 road points, have fewer than 97 percent of them on land, and are mostly on a piece of land no larger network is mostly on. Pictures over 80 million pixels are not fitted.
-  - *The placement* is a scale (0.95 to 1.45), a turn (within 3 degrees) and a move (within 15 km) about the middle of their roads. The cost is the mean distance of road points from land (capped at 20 km) plus 300 m per unit of log scale, so no more scale than the roads need is taken. It is kept only if it puts at least 5 more of every 100 road points on land and at least 90 percent in all.
+  - *Which are fitted:* those that are not the largest, have at least 200 road points, have fewer than 97 percent of them on land, and are mostly on a piece of land no larger network is mostly on. Pictures over 120 million pixels are not fitted (10000 x 10000 px, as in ProMods Europe, is; 30000 x 30000 px is not).
+  - *The placement* is a scale (0.95 to 1.45), a turn (within 3 degrees) and a move (within 15 km) about the middle of their roads. The cost is the mean distance of road points from land (capped at 20 km) plus 300 m per unit of log scale, so no more scale than the roads need is taken. The first, coarse search also charges 20 m for each kilometer moved, so that of several coasts that would hold the roads the nearest is taken; if that one does not hold them, the search without the charge decides. A placement is kept only if it puts at least 5 more of every 100 road points on land and at least 90 percent in all.
   - *What moves:* the piece of land the network is on, and the pieces nearest to it that no other network owns (Ireland, Hebrides, Orkneys).
-  - *What never moves:* a piece of land with at least 8 road points of the mainland's network on it (a network keeps a sample of about 4000 points, so that is some thousands of roads), whichever small network is nearest. Without this rule, in the base game with the Scandinavia map, a 426-road fragment at the Great Belt bridge took Zealand 4.5 km to the west and left Copenhagen in the sea.
+  - *What never moves:* a piece of land with at least 8 road points of the mainland's network on it (a network keeps a sample of about 4000 points, so that is some thousands of roads), whichever small network is nearest. Without this rule, in the base game with the Scandinavia map, a 426-road fragment at the Great Belt bridge took Zealand 4.5 km to the west and left Copenhagen in the sea. Nor does land that the picture's edge cuts off, which goes on past it.
   - The build prints each landmass moved with its scale and before/after land share.
 
 **2. Road-derived land (fallback).** Used when there is no readable picture or the roads do not sit on it.
@@ -198,27 +200,41 @@ The game has neither a coast line nor a height map. It has roads, a world pictur
 - The sea is kept open along every ferry line (sea from 3000 m from its ends, 750 m to each side), and ferry lines also seed the flood fill of the sea, so that a narrow strait with roads on both sides (the Channel, about 4 km wide in the game) and a gulf only ferries reach (the Baltic) stay sea.
 - Limits: the coast is the outermost road plus about 750 m, so it is rough to a kilometer or two; a long coast stretch with no road is inferred; where the map ends the land ends in a straight line that the coast layer draws like a shore; a strait narrower than about 3 km (the Bosphorus) is closed; lakes are land.
 
+### The rest of the world
+
+The game's picture ends somewhere (in the base game at North Africa and western Russia). Where that picture shows the real world, the land goes on past it to the whole world, from [Natural Earth](https://www.naturalearthdata.com/) at 1:50 million: land, lakes and country names, 123 KB in the program (`crates/map-tiles/data/world.bin`, made by [`world-data`](../tools/world-data/README.md)). There are no roads, cities, borders or heights out there.
+
+- **When.** All of these hold; otherwise the build prints the reason and the map ends as the picture does:
+  - the land comes from the picture, the picture is not one in editor coordinates, and there is no `--bounds`;
+  - `def/climate.sii` says `map_projection: lambert_conic` and gives its numbers;
+  - at least 90 percent of the picture is land or sea as the real world is there, compared every 1000 m. Measured: 95.2 percent in the base game of ETS2, 97.7 in ATS with a background map mod.
+- **The part that counts.** A picture can be larger than what is painted on it (the ATS background map's land ends in a straight line across South America, with sea past it). Each side is moved in to where the most cells agree, but never nearer than 10 km to the roads. That part is the package's [`home`](protocol/map-package.md#manifest), which the apps show first.
+- **Projection.** The game places the real world with a Lambert conformal conic projection: two standard parallels, an origin, an offset and degrees per game meter, all in `climate.sii` (the keys are spelled `standard_paralel_1` and `_2`; `map_offset` is x, then z, although the comment beside it says the opposite). A cone cannot show the whole world: the far south grows without end and there is a cut opposite the origin. So the game's own projection holds near the origin and turns smoothly into the Lambert azimuthal equal-area projection about the same point, which shows the whole world as one disk, about 1,340 km of game wide. The turn is between 40 and 60 degrees of arc from the origin, between 75 and 140 degrees of longitude, and from 31 degrees north of it to latitude 88. Far continents have the right area and are bent toward the rim.
+- **Where the two coasts meet.** Over the last 8 km inside the edge of the picture's part, the coast is a mix of both (their distances to the coast, weighted), so it has no step.
+- **Two grids.** The picture's land keeps its fine grid; the world has one of 250 m cells. The tiles take the picture's land in a box one sector inside its grid and the world's outside it. A coast is cut at that box and is two open lines there; the fine and the coarse line can be up to a cell apart.
+- **Country names** are Natural Earth's English names, and what it lists as a country. One is left out where the game names the country itself (by key, name or English name) or has a road within 5 km of the label; the game's names stay as the game has them. A country of the game whose label is at sea with no road within 50 km is left out too: it is not a place of the real world (the winter event has one).
+
 ### Coast layer
 
 The land grid is read as a field of coverage (0 to 1) at the corners of a coarser spacing, and the coast is where coverage crosses one half; marching squares turn it into curves (not steps) and into one convex piece of land per cell the coast crosses. The spacing per zoom is a quarter of the elevation cell, but never finer than the grid itself:
 
 | Zoom | Land field spacing |
 |---|---|
-| 6, 7 | 1000 m |
+| up to 7 | 1000 m |
 | 8 | 500 m |
 | 9 | 250 m |
 | 10 | 125 m |
-| 11 to 14 | 62.5 m (with the picture); road-derived land stays at its 250 m cell |
+| 11 to 14 | 62.5 m (with the picture); road-derived land and the rest of the world stay at their 250 m cells |
 
-The `coast` layer holds closed rings as line features with no attributes, simplified for the zoom, at every zoom 6 to 14. The style draws it over the elevation bands.
+The `coast` layer holds closed rings as line features with no attributes, simplified for the zoom, at every zoom. The coast of the world is cut into open lines where it meets that of the picture. The style draws it over the elevation bands.
 
 ### Elevation bands (`contours`)
 
 - Heights are the nodes of roads (both ends) and of prefabs, hidden ones too, with a height from -500 m up to but not including 5000 m (others are placeholders). Game heights are squeezed (the Alps reach about 200 m).
-- Estimate: points are averaged per grid cell; every grid corner takes an inverse-square-distance mean of the nearby cell averages (the first ring of cells with data and the next one); each cell is two triangles with linear height. Triangles are cut at the band limits into convex pieces; a run of cells inside one band is one rectangle. Pieces are clipped to the land (a cell the coast crosses is cut into pieces of the field's spacing), so bands end exactly on the coast and ground with no node takes the heights around it.
-- Where there are no nodes (land the picture draws far beyond the roads) heights near the nodes count up to 12 km away and fade to level ground (0) over the half of that nearest the limit; past it the ground is level. Reason: no hills the game cannot tell of; Africa or Russia are one plain.
+- Estimate: points are averaged per grid cell; every grid corner takes an inverse-square-distance mean of the nearby cell averages (the first ring of cells with data and the next one); each cell is two triangles with linear height. Triangles are cut at the band limits into convex pieces; cells wholly inside one band are joined to rectangles, as large as they go. Pieces are clipped to the land (a cell the coast crosses is cut into pieces of the field's spacing), so bands end exactly on the coast and ground with no node takes the heights around it.
+- Where there are no nodes (land the picture draws far beyond the roads) heights near the nodes count up to 12 km away and fade to level ground (0) over the half of that nearest the limit; past it the ground is level. Reason: no hills the game cannot tell of; Africa or Russia are one plain, and so is the rest of the world, whose land is flat pieces of `elevation` `0` at every zoom.
 - Band height 25 m. `elevation` is the lower limit in meters, written as a string.
-- Tiles of zoom 6 to 10 carry bands, cut finer as the zoom grows so a cell is about three pixels: 4000 m at zoom 6 and 7, 2000 m at 8, 1000 m at 9, 500 m at 10. Above zoom 10 there are no bands (they would be blocks); the layer then holds the land as flat pieces of `elevation` `0`, so that the style can draw the land apart from the sea, which is the background. Land far from the coast is a few large squares (blocks of up to 64 field cells, halved until wholly land or sea) and a cell the coast crosses is one piece clipped to the land.
+- Tiles up to zoom 10 carry bands, cut finer as the zoom grows so a cell is about three pixels: 4000 m up to zoom 7, 2000 m at 8, 1000 m at 9, 500 m at 10. Above zoom 10 there are no bands (they would be blocks); the layer then holds the land as flat pieces of `elevation` `0`, so that the style can draw the land apart from the sea, which is the background. Land far from the coast is a few large squares (blocks of up to 64 field cells, halved until wholly land or sea) and a cell the coast crosses is one piece clipped to the land.
 - Limit: heights between roads are an estimate; in country with few roads the bands are broad. The default following view is above the elevation bands' zoom range.
 
 ## Projection (`cabpilot-mercator-v1`)
@@ -243,7 +259,8 @@ The builder fits the road lines, prefab areas and land into a square with a 64 m
 | City labels | Six city items of three cities have no definition in the mounted archives (cause not found), so they get no label. Names are the English localization where the game has one (393 of 400 cities in the base game with its map DLCs), else the default `city_name`; other languages are not read. The mean of a city's items as label spot is an ASSUMPTION; items of one city can be kilometers apart. |
 | Facilities | Whether the game shows every parking point is unverified; two close points are merged within 25 m, which may join two real ones. Truck-stop and hotel spawn points and bus-stop items are not drawn. |
 | Hidden roads | Not in the tiles, so they cannot be shown; they are still in the route graph, where they cost more. |
-| Coast | Road-derived coast is rough to a kilometer or two. A picture in a block format other than BC1, BC3 or BC7 falls back to it. Land stops at the picture's edge and the coast runs along that edge. |
+| Coast | Road-derived coast is rough to a kilometer or two. A picture in a block format other than BC1, BC3 or BC7 falls back to it. Where the picture does not show the real world, land stops at its edge and the coast runs along it. |
+| Rest of the world | Far continents are bent, because the game's map has to stay where its roads are. Its coast is rough to about 250 m of game (5 km of the real world). |
 | Elevation | Estimated; broad bands where roads are few. |
 | Packages | Only `.pmtiles` with `schemaVersion` 3 are listed or read; a package or route graph of an earlier revision is rebuilt, not migrated, and the desktop says so on the profile. |
 | Unpacked mods | An unpacked mod folder that carries map data is refused, not read. |

@@ -14,7 +14,7 @@ use map_tiles::{PackageView, TileId, WORLD_SPAN_M};
 pub const TILE_PX: f64 = 512.0;
 /// How far past the game's square the view may be moved, as a share of its side.
 const OVERSCROLL: f64 = 0.25;
-/// How much of the window the whole map fills when it is fitted.
+/// How much of the window the game's part of the map fills when it is fitted.
 const FIT_SHARE: f64 = 0.9;
 /// How far beyond the deepest tiles the view may zoom: they are drawn larger.
 const OVERZOOM: f64 = 2.0;
@@ -29,23 +29,37 @@ pub struct Viewport {
     zoom: f64,
     /// The view's size in logical pixels.
     size: [f64; 2],
-    /// The game's square on the plane: west, north, east, south.
+    /// The package's square on the plane: west, north, east, south.
     extent: [f64; 4],
+    /// The game's own part of it, the same way; the square itself when the package
+    /// is no more than that.
+    home: [f64; 4],
+    /// Whether the package goes on past the game's part.
+    beyond: bool,
     min_tile_zoom: u8,
     max_tile_zoom: u8,
 }
 
 impl Viewport {
-    /// A view of `size` logical pixels over the package, showing all of it.
+    /// A view of `size` logical pixels over the package, showing the game's part of it.
     #[must_use]
     pub fn new(size: [f64; 2], package: &PackageView) -> Self {
-        // The game's square is centered on the plane's middle (longitude 0, latitude 0).
-        let half = package.projection.span / WORLD_SPAN_M / 2.0;
+        // The square is centered on the plane's middle (longitude 0, latitude 0).
+        let square = package.projection;
+        let half = square.span / WORLD_SPAN_M / 2.0;
+        let extent = [0.5 - half, 0.5 - half, 0.5 + half, 0.5 + half];
+        let home = package.home.map_or(extent, |home| {
+            let x = |x: f64| extent[0] + (x - square.origin_x) / WORLD_SPAN_M;
+            let z = |z: f64| extent[1] + (z - square.origin_z) / WORLD_SPAN_M;
+            [x(home.min_x), z(home.min_z), x(home.max_x), z(home.max_z)]
+        });
         let mut viewport = Self {
             center: [0.5, 0.5],
             zoom: 0.0,
             size: [size[0].max(1.0), size[1].max(1.0)],
-            extent: [0.5 - half, 0.5 - half, 0.5 + half, 0.5 + half],
+            extent,
+            home,
+            beyond: package.home.is_some(),
             min_tile_zoom: package.min_zoom,
             max_tile_zoom: package.max_zoom,
         };
@@ -69,29 +83,34 @@ impl Viewport {
         TILE_PX * self.zoom.exp2()
     }
 
-    /// The zoom at which the game's square fills most of the view.
-    fn fit_zoom(&self) -> f64 {
-        let side = (self.extent[2] - self.extent[0]).max(f64::MIN_POSITIVE);
-        let pixels = self.size[0].min(self.size[1]) * FIT_SHARE;
-        (pixels / (TILE_PX * side)).log2()
+    /// The zoom at which a box on the plane fills most of the view.
+    fn fit_zoom(&self, part: [f64; 4]) -> f64 {
+        let zoom = |axis: usize| {
+            let side = (part[axis + 2] - part[axis]).max(f64::MIN_POSITIVE);
+            (self.size[axis] * FIT_SHARE / (TILE_PX * side)).log2()
+        };
+        zoom(0).min(zoom(1))
     }
 
     /// The lowest and highest zoom: a little beyond what the package has, and
-    /// never so close that the whole map cannot be seen.
+    /// never so close that the whole map cannot be seen. A map of the whole world has
+    /// nothing round it to see, so it goes no farther out than to fill the view.
     fn zoom_range(&self) -> (f64, f64) {
+        let whole = self.fit_zoom(self.extent);
+        let low = f64::from(self.min_tile_zoom) - UNDERZOOM;
         (
-            (f64::from(self.min_tile_zoom) - UNDERZOOM).min(self.fit_zoom()),
+            if self.beyond { whole } else { low.min(whole) },
             f64::from(self.max_tile_zoom) + OVERZOOM,
         )
     }
 
-    /// Show the whole of the game's square, centered.
+    /// Show the whole of the game's part, centered.
     pub fn fit(&mut self) {
         self.center = [
-            f64::midpoint(self.extent[0], self.extent[2]),
-            f64::midpoint(self.extent[1], self.extent[3]),
+            f64::midpoint(self.home[0], self.home[2]),
+            f64::midpoint(self.home[1], self.home[3]),
         ];
-        self.zoom = self.fit_zoom();
+        self.zoom = self.fit_zoom(self.home);
         self.clamp();
     }
 
@@ -209,7 +228,7 @@ impl Viewport {
 
 #[cfg(test)]
 mod tests {
-    use map_tiles::MercatorProjection;
+    use map_tiles::{HomeBox, MercatorProjection};
 
     use super::*;
 
@@ -218,6 +237,7 @@ mod tests {
             min_zoom: 6,
             max_zoom: 14,
             projection: MercatorProjection::new(-1_000_000.0, -1_000_000.0, 2_000_000.0).unwrap(),
+            home: None,
         }
     }
 
@@ -250,6 +270,36 @@ mod tests {
         assert!(close(corner[0] + far[0], 800.0));
         assert!(close(corner[1] + far[1], 600.0));
         assert!((far[1] - corner[1]) > 600.0 * 0.85);
+    }
+
+    #[test]
+    fn a_map_that_goes_on_past_the_game_opens_on_the_game_and_can_be_seen_whole() {
+        let package = PackageView {
+            home: Some(HomeBox {
+                min_x: 200_000.0,
+                min_z: -600_000.0,
+                max_x: 600_000.0,
+                max_z: -400_000.0,
+            }),
+            ..package()
+        };
+        let mut viewport = Viewport::new([800.0, 600.0], &package);
+        let middle = package
+            .projection
+            .tile_position(400_000.0, -500_000.0, 0)
+            .unwrap();
+        assert!(close(viewport.center[0], middle.0) && close(viewport.center[1], middle.1));
+        let west = viewport.to_screen([viewport.home[0], viewport.home[1]]);
+        let east = viewport.to_screen([viewport.home[2], viewport.home[3]]);
+        // Twice as wide as high: the width decides.
+        assert!((east[0] - west[0] - 800.0 * FIT_SHARE).abs() < 1e-6);
+        assert!((east[1] - west[1] - 400.0 * FIT_SHARE).abs() < 1e-6);
+
+        let first = viewport;
+        viewport.zoom_by_around_center(-100.0);
+        assert!(close(viewport.zoom(), viewport.fit_zoom(viewport.extent)));
+        viewport.fit();
+        assert_eq!(viewport, first);
     }
 
     #[test]
@@ -287,7 +337,7 @@ mod tests {
         assert!(close(viewport.zoom(), 16.0));
         viewport.zoom_by_around_center(-100.0);
         // Out as far as the whole map fits the view, which is farther than the package's own range.
-        assert!(close(viewport.zoom(), viewport.fit_zoom()));
+        assert!(close(viewport.zoom(), viewport.fit_zoom(viewport.extent)));
         assert!(viewport.zoom() < 5.0);
     }
 

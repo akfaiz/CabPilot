@@ -437,6 +437,7 @@ mod tests {
             min_zoom: 6,
             max_zoom: 14,
             projection: MercatorProjection::new(-1_000_000.0, -1_000_000.0, 2_000_000.0).unwrap(),
+            home: None,
         }
     }
 

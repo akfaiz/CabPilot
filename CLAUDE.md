@@ -40,7 +40,7 @@ cargo run -p companion-server --example serve -- --loopback --synthetic-drive --
 
 `RustServerTest` (Kotlin against the real Rust server) is skipped unless `cargo build -p companion-server --example serve` has run first.
 
-Developer tools (`map-build`, `map-check`, `scs-inspect`, `telemetry-replay`) are documented in [docs/development.md](docs/development.md#developer-tools).
+Developer tools (`map-build`, `map-check`, `scs-inspect`, `telemetry-replay`, `world-data`) are documented in [docs/development.md](docs/development.md#developer-tools).
 
 ## Architecture
 

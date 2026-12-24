@@ -32,11 +32,14 @@ const FINE_SHARE: f64 = 0.97;
 const MIN_GAIN: f64 = 0.05;
 const MIN_SHARE: f64 = 0.9;
 /// Pictures of more pixels than this are left alone (the work is held in memory).
-const MAX_PIXELS: usize = 80_000_000;
-/// The farthest a road point counts as off the land, in meters, and what a placement
-/// pays for each unit of the logarithm of its scale, in meters.
+const MAX_PIXELS: usize = 120_000_000;
+/// The farthest a road point counts as off the land, in meters; what a placement pays
+/// for each unit of the logarithm of its scale, in meters; and what it pays for each
+/// meter it moves in the first search: of the coasts that would hold the roads, the
+/// nearest is the right one.
 const FAR_M: f64 = 20_000.0;
 const SCALE_COST_M: f64 = 300.0;
+const MOVE_COST: f64 = 0.02;
 /// How far a placement may differ from the picture's.
 const SCALE_RANGE: (f64, f64) = (0.95, 1.45);
 const TURN_LIMIT: f64 = 3.0 * std::f64::consts::PI / 180.0;
@@ -272,6 +275,10 @@ impl Window {
         }
         let (label, pieces) = self.pieces();
 
+        // Land that the picture's edge cuts off goes on past it, and stays with that.
+        let cut_off =
+            |piece: &Piece| (0..2).any(|k| piece.low[k] == 0 || piece.high[k] + 1 == self.size[k]);
+
         // The piece each network is mostly on is its own, and stays with it; but a
         // piece that the mainland's roads reach is the mainland's. Of the rest, a
         // piece goes with the network that has the road point nearest to its middle.
@@ -311,6 +318,7 @@ impl Window {
                 *w && top_piece[k] != 0
                     && home[top_piece[k] as usize - 1] == k
                     && mainland[top_piece[k] as usize - 1] < MAINLAND_POINTS
+                    && !cut_off(&pieces[top_piece[k] as usize - 1])
             })
             .collect();
         if !wanted.contains(&true) {
@@ -328,7 +336,7 @@ impl Window {
             .iter()
             .enumerate()
             .map(|(idx, piece)| {
-                if mainland[idx] >= MAINLAND_POINTS {
+                if mainland[idx] >= MAINLAND_POINTS || cut_off(piece) {
                     return 0;
                 }
                 if home[idx] != usize::MAX {
@@ -516,13 +524,15 @@ impl Window {
         };
         let cost = |pose: Pose| measure(pose).0;
 
-        // A coarse search of the scale and the move, then a finer one of all four.
-        let mut best = Pose {
+        // A coarse search of the scale and the move: the best placement when a move has
+        // its price, and the best when it has none.
+        let still = Pose {
             scale: 1.0,
             turn: 0.0,
             by: [0.0, 0.0],
         };
-        let mut best_cost = cost(best);
+        let mut near = (still, cost(still));
+        let mut any = near;
         let moves = (MOVE_LIMIT_M / MOVE_STEP_M) as i64;
         let scales = ((SCALE_RANGE.1 - SCALE_RANGE.0) / 0.02).round() as i64;
         for s in 0..=scales {
@@ -533,49 +543,24 @@ impl Window {
                         turn: 0.0,
                         by: [x as f64 * MOVE_STEP_M, z as f64 * MOVE_STEP_M],
                     };
-                    let c = cost(pose);
-                    if c < best_cost {
-                        (best, best_cost) = (pose, c);
+                    let free = cost(pose);
+                    let priced = free + MOVE_COST * pose.by[0].hypot(pose.by[1]);
+                    if priced < near.1 {
+                        near = (pose, priced);
+                    }
+                    if free < any.1 {
+                        any = (pose, free);
                     }
                 }
             }
         }
-        let mut steps = (0.02, 1.0_f64.to_radians(), MOVE_STEP_M);
-        for _ in 0..7 {
-            loop {
-                let mut improved = false;
-                for axis in 0..4 {
-                    for sign in [-1.0, 1.0] {
-                        let mut pose = best;
-                        match axis {
-                            0 => pose.scale += sign * steps.0,
-                            1 => pose.turn += sign * steps.1,
-                            2 => pose.by[0] += sign * steps.2,
-                            _ => pose.by[1] += sign * steps.2,
-                        }
-                        if !(SCALE_RANGE.0..=SCALE_RANGE.1).contains(&pose.scale)
-                            || pose.turn.abs() > TURN_LIMIT
-                            || pose.by.iter().any(|v| v.abs() > MOVE_LIMIT_M)
-                        {
-                            continue;
-                        }
-                        let c = cost(pose);
-                        if c < best_cost - 1e-9 {
-                            (best, best_cost) = (pose, c);
-                            improved = true;
-                        }
-                    }
-                }
-                if !improved {
-                    break;
-                }
-            }
-            steps = (steps.0 / 2.0, steps.1 / 2.0, steps.2 / 2.0);
-        }
-        let after = measure(best).1;
-        if after < share_before + MIN_GAIN || after < MIN_SHARE {
-            return None;
-        }
+        // The nearest one, if it holds the roads; a landmass at another scale (Britain)
+        // may have to move farther than its price allows.
+        let (best, after) = [near.0, any.0].into_iter().find_map(|start| {
+            let pose = finer(start, &cost);
+            let after = measure(pose).1;
+            (after >= share_before + MIN_GAIN && after >= MIN_SHARE).then_some((pose, after))
+        })?;
         Some((
             centre,
             best,
@@ -591,6 +576,45 @@ impl Window {
             },
         ))
     }
+}
+
+/// The placement of the least `cost` that small steps of the scale, the turn and the
+/// move lead to from `best`.
+fn finer(mut best: Pose, cost: &impl Fn(Pose) -> f64) -> Pose {
+    let mut best_cost = cost(best);
+    let mut steps = (0.02, 1.0_f64.to_radians(), MOVE_STEP_M);
+    for _ in 0..7 {
+        loop {
+            let mut improved = false;
+            for axis in 0..4 {
+                for sign in [-1.0, 1.0] {
+                    let mut pose = best;
+                    match axis {
+                        0 => pose.scale += sign * steps.0,
+                        1 => pose.turn += sign * steps.1,
+                        2 => pose.by[0] += sign * steps.2,
+                        _ => pose.by[1] += sign * steps.2,
+                    }
+                    if !(SCALE_RANGE.0..=SCALE_RANGE.1).contains(&pose.scale)
+                        || pose.turn.abs() > TURN_LIMIT
+                        || pose.by.iter().any(|v| v.abs() > MOVE_LIMIT_M)
+                    {
+                        continue;
+                    }
+                    let c = cost(pose);
+                    if c < best_cost - 1e-9 {
+                        (best, best_cost) = (pose, c);
+                        improved = true;
+                    }
+                }
+            }
+            if !improved {
+                break;
+            }
+        }
+        steps = (steps.0 / 2.0, steps.1 / 2.0, steps.2 / 2.0);
+    }
+    best
 }
 
 #[cfg(test)]
@@ -728,5 +752,66 @@ mod tests {
         // The second island stays where the picture has it.
         assert!(window.land_at(-19_000.0, 18_000.0), "stayed");
         assert!(!window.land_at(-19_000.0, 27_000.0), "did not move out");
+    }
+
+    /// A picture of 600 x 600 pixels of 100 m with the mainland in the east and the
+    /// `land` given, by the pixel.
+    fn picture_with(land: impl Fn(i32, i32) -> bool) -> Backdrop {
+        let mut rgba = Vec::new();
+        for z in 0..600 {
+            for x in 0..600 {
+                rgba.extend(if x >= 360 || land(x, z) {
+                    [51, 51, 51, 255]
+                } else {
+                    [156, 156, 155, 255]
+                });
+            }
+        }
+        let placement = Placement {
+            center: [0.0, 0.0],
+            size_m: [60_000.0, 60_000.0],
+        };
+        Backdrop::from_rgba(600, 600, rgba, placement).unwrap()
+    }
+
+    /// The mainland's roads and those of an island town of 3 by 4 km round (x, z).
+    fn mainland_and_town(x: f64, z: f64) -> Vec<Vec<[f64; 2]>> {
+        let mut lines = grid([8_000.0, -25_000.0], [28_000.0, 25_000.0], 500.0);
+        lines.extend(grid(
+            [x - 1500.0, z - 2000.0],
+            [x + 1500.0, z + 2000.0],
+            200.0,
+        ));
+        let networks = road_networks(&lines);
+        assert_eq!(networks.len(), 2);
+        networks
+    }
+
+    #[test]
+    fn a_landmass_moves_to_the_nearest_of_the_places_that_hold_its_roads() {
+        // The island is 10 by 12 km round (-19 km, 0); the town is half off its east
+        // coast. A move of 2 km is enough, and one of 8 km holds the roads as well.
+        let backdrop = picture_with(|x, z| (60..160).contains(&x) && (240..360).contains(&z));
+        let mut window = backdrop
+            .window([-40_000.0, -30_000.0], [30_000.0, 30_000.0], 1.0e7)
+            .unwrap();
+        let networks = mainland_and_town(-14_000.0, 0.0);
+        let fitted = window.fit_landmasses(&networks);
+        assert_eq!(fitted.len(), 1, "{fitted:?}");
+        let moved = fitted[0].moved_m[0].hypot(fitted[0].moved_m[1]);
+        assert!(moved < 3000.0, "{:?}", fitted[0]);
+        assert!(window.on_land(&networks[1]) > 0.9);
+    }
+
+    #[test]
+    fn land_that_the_edge_of_the_picture_cuts_off_stays() {
+        let backdrop = picture_with(|x, z| x < 160 && (240..360).contains(&z));
+        let mut window = backdrop
+            .window([-40_000.0, -30_000.0], [30_000.0, 30_000.0], 1.0e7)
+            .unwrap();
+        let networks = mainland_and_town(-14_000.0, 0.0);
+        assert!(window.on_land(&networks[1]) < 0.9);
+        assert!(window.fit_landmasses(&networks).is_empty());
+        assert!(window.land_at(-14_200.0, 0.0) && !window.land_at(-13_500.0, 0.0));
     }
 }

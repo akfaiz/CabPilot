@@ -179,6 +179,28 @@ class VectorMapTest {
     }
 
     @Test
+    fun the_first_view_is_the_games_part_of_the_map_or_all_of_it_when_none_is_told() {
+        val json = Json { ignoreUnknownKeys = true }
+        fun with(home: String) = json.decodeFromString<VectorManifest>(manifestJson.replace("\"tileCount\"", "$home\"tileCount\""))
+        val whole = with("")
+        assertNull(whole.home)
+        assertEquals(whole.projection.lonLatBounds(), whole.homeBounds())
+
+        val some = with("""\"home\": {\"minX\": -14000.0, \"minZ\": -6000.0, \"maxX\": -12000.0, \"maxZ\": -5000.0}, """.replace("\\", ""))
+        val bounds = some.homeBounds()
+        val corner = assertNotNull(some.projection.toLonLat(-14000.0, -6000.0))
+        assertEquals(corner.lon, bounds.west, 1e-12)
+        assertEquals(corner.lat, bounds.north, 1e-12)
+        assertTrue(bounds.east > bounds.west && bounds.north > bounds.south)
+
+        // One outside the map, or inside out, is as good as none.
+        for (bad in listOf("-99999.0" to "-12000.0", "-12000.0" to "-14000.0")) {
+            val manifest = with("""\"home\": {\"minX\": ${bad.first}, \"minZ\": -6000.0, \"maxX\": ${bad.second}, \"maxZ\": -5000.0}, """.replace("\\", ""))
+            assertEquals(whole.projection.lonLatBounds(), manifest.homeBounds())
+        }
+    }
+
+    @Test
     fun a_manifest_must_name_its_source_and_profile_and_a_snapshot_names_a_profile_only_when_it_knows() {
         val json = Json { ignoreUnknownKeys = true }
         for (missing in listOf(

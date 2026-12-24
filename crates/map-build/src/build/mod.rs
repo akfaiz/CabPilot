@@ -27,6 +27,10 @@ use std::time::Instant;
 /// (a tile at zoom 14 is about 2.4 km wide, one unit about 0.6 m).
 const DEFAULT_VECTOR_ZOOMS: (u8, u8) = (6, 14);
 
+/// The first zoom of a map that goes on to the whole world: a phone held upright
+/// shows about 1,600 km of the map's plane at zoom 4, and the world is about 1,340.
+const WORLD_MIN_ZOOM: u8 = 4;
+
 pub fn run(args: &[String]) -> Result<(), String> {
     let started = Instant::now();
     let options = parse(args)?;
@@ -82,6 +86,17 @@ pub fn run(args: &[String]) -> Result<(), String> {
         rank: 0,
         min_zoom: 6,
     }));
+    let countries: Vec<&str> = library
+        .countries
+        .iter()
+        .flat_map(|c| {
+            [
+                c.name.as_str(),
+                c.key.as_str(),
+                c.display_name(&library.l10n),
+            ]
+        })
+        .collect();
     let mut buildings = collect_buildings(&library, &sectors);
     let mut routes = collect_routes(&library, &sectors);
     println!("{} ferry and train lines", routes.len());
@@ -177,6 +192,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
             lines: &lines,
             areas: &areas,
             places: &places,
+            countries: &countries,
             pois: &pois,
             buildings: &buildings,
             routes: &routes,

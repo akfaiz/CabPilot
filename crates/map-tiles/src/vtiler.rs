@@ -75,6 +75,9 @@ pub const LAYER_PLACES: &str = "places";
 ///    package's images as `facility-<kind>`; road shields are `logos` named
 ///    `road-<token>`.
 /// 8: the road class `hidden` (roads the game does not show on its map).
+/// 28: where the game draws the real world, `contours` and `coast` go on past the game's own
+///    picture to the whole world and `places` names its countries; tiles start at zoom 4, and
+///    below zoom 6 they hold only main roads and motorways.
 /// 27: the `places` layer has the cities whose definitions a mod includes from subfolders, the
 ///    `freeway` and `divided` lanes of ATS are `motorway` and `main`, and the route graph beside the
 ///    package has speed limits given in miles per hour right.
@@ -103,7 +106,7 @@ pub const LAYER_PLACES: &str = "places";
 /// 10: the `buildings` polygon layer (footprints and `height` in meters, from zoom 12).
 /// 9: the `prefabs` layer also holds the game's map areas (rest-area ground,
 ///    car parks, green spaces), with the same `color` values.
-pub const LAYER_SCHEMA_REVISION: u32 = 27;
+pub const LAYER_SCHEMA_REVISION: u32 = 29;
 
 /// Name of the layer of icons (gas stations, places to sleep).
 pub const LAYER_POIS: &str = "pois";
@@ -120,6 +123,12 @@ pub const DEFAULT_EXTENT: u32 = 4096;
 /// Below this zoom the roads are an overview: the style draws every road as a thin
 /// line, and a tile holds the roads of a whole region.
 const OVERVIEW_BELOW_ZOOM: u8 = 12;
+/// Below this zoom, where the map is a small part of the world, a tile holds only
+/// main roads and motorways.
+const LOCAL_ROADS_MIN_ZOOM: u8 = 6;
+/// The most points of a coast line in one piece: a tile is cut from every piece whose
+/// box it touches, and the coast of a continent has a box as big as the map.
+const COAST_PIECE_POINTS: usize = 64;
 /// How far a road may move when simplified in an overview, in tile units (a tile is
 /// drawn 512 px wide, 4096 units: 8 units are a pixel).
 const OVERVIEW_TOLERANCE_UNITS: f64 = 2.0;
@@ -552,6 +561,11 @@ pub fn build_zoom_full<E>(
         if line.class == RoadClass::Hidden {
             continue;
         }
+        if zoom < LOCAL_ROADS_MIN_ZOOM
+            && !matches!(line.class, RoadClass::Main | RoadClass::Motorway)
+        {
+            continue;
+        }
         if line.points.len() < 2 || !line.points.iter().flatten().all(|v| v.is_finite()) {
             continue;
         }
@@ -706,14 +720,18 @@ pub fn build_zoom_full<E>(
                 .map_err(VectorBuildError::Projection)?;
             shape.push([fx, fy]);
         }
-        let Some((x0, x1, y0, y1)) = reach(&shape) else {
-            continue;
-        };
-        let index = coast_shapes.len() as u32;
-        coast_shapes.push(shape);
-        for y in y0..=y1 {
-            for x in x0..=x1 {
-                buckets.entry((y, x)).or_default().coast.push(index);
+        // Pieces that share their end points.
+        for start in (0..shape.len() - 1).step_by(COAST_PIECE_POINTS - 1) {
+            let piece = &shape[start..(start + COAST_PIECE_POINTS).min(shape.len())];
+            let Some((x0, x1, y0, y1)) = reach(piece) else {
+                continue;
+            };
+            let index = coast_shapes.len() as u32;
+            coast_shapes.push(piece.to_vec());
+            for y in y0..=y1 {
+                for x in x0..=x1 {
+                    buckets.entry((y, x)).or_default().coast.push(index);
+                }
             }
         }
     }

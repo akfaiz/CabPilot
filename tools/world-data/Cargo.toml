@@ -1,0 +1,16 @@
+[package]
+name = "world-data"
+description = "Makes the built-in world map of map-tiles from Natural Earth GeoJSON"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+map-tiles.workspace = true
+serde_json = "1.0.157"
+
+[lints]
+workspace = true

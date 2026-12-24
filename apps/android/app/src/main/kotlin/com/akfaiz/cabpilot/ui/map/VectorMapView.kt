@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.ui.UiText
 import com.akfaiz.cabpilot.core.domain.LiveMarker
+import com.akfaiz.cabpilot.core.domain.LonLatBounds
 import com.akfaiz.cabpilot.core.presentation.Display
 import com.akfaiz.cabpilot.core.presentation.MapRecolor
 import com.akfaiz.cabpilot.core.presentation.RouteOnMap
@@ -110,8 +111,8 @@ private const val OVERVIEW_TOP = 0.05
 private const val OVERVIEW_BOTTOM = 0.18
 
 /**
- * Zoom levels the first view without a truck is closer than the whole package: a package reaches far past its roads, so
- * a fit of all of it leaves them small.
+ * Zoom levels the first view without a truck is closer than the game's part of the package: that reaches far past the
+ * roads, so a fit of all of it leaves them small.
  */
 private const val FIRST_LOOK_ZOOM_IN = 1.0
 
@@ -122,10 +123,8 @@ private const val FIRST_LOOK_ZOOM_IN = 1.0
  */
 data class MapFocus(val tick: Int, val lon: Double, val lat: Double, val rightInsetPx: Int = 0, val bottomInsetPx: Int = 0, val highestPx: Int = 0)
 
-private fun packageBounds(pkg: VectorPackage): LatLngBounds {
-    val b = pkg.manifest.projection.lonLatBounds()
-    return LatLngBounds.Builder().include(LatLng(b.south, b.west)).include(LatLng(b.north, b.east)).build()
-}
+private fun LonLatBounds.toCamera(): LatLngBounds =
+    LatLngBounds.Builder().include(LatLng(south, west)).include(LatLng(north, east)).build()
 
 /** [far] up to zoom 8, growing to [near] from zoom 13 on. */
 private fun byZoom(far: Float, near: Float): Expression =
@@ -307,7 +306,7 @@ fun VectorMapView(
     // middle of the screen stays on the package too, so it cannot be dragged out of sight. Again on each new size.
     DisposableEffect(map, mapView, pkg) {
         val ready = map ?: return@DisposableEffect onDispose {}
-        val bounds = packageBounds(pkg)
+        val bounds = manifest.projection.lonLatBounds().toCamera()
         ready.setLatLngBoundsForCameraTarget(bounds)
         fun limit(width: Int, height: Int) {
             if (width == 0 || height == 0) return
@@ -488,8 +487,8 @@ fun VectorMapView(
         ready.animateCamera(CameraUpdateFactory.newCameraPosition(view), PREVIEW_FLIGHT_MS)
     }
 
-    // First camera: where it was left if the player had taken it from the truck; otherwise the middle of the package
-    // while the truck is unknown (the truck's own camera is below).
+    // First camera: where it was left if the player had taken it from the truck; otherwise the game's own part of the
+    // package while the truck is unknown (the truck's own camera is below).
     LaunchedEffect(map, styleVersion) {
         val ready = map ?: return@LaunchedEffect
         if (styleVersion == 0 || placedCamera) return@LaunchedEffect
@@ -500,7 +499,7 @@ fun VectorMapView(
             ready.moveCamera(CameraUpdateFactory.newCameraPosition(view))
             placedCamera = true
         } else if (marker == null) {
-            ready.moveCamera(CameraUpdateFactory.newLatLngBounds(packageBounds(pkg), 48))
+            ready.moveCamera(CameraUpdateFactory.newLatLngBounds(manifest.homeBounds().toCamera(), 48))
             ready.moveCamera(CameraUpdateFactory.zoomBy(FIRST_LOOK_ZOOM_IN))
             placedCamera = true
         }
