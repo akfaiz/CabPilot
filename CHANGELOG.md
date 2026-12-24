@@ -1,0 +1,65 @@
+# Changelog
+
+What changed in CabPilot for the people who use it. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [Unreleased]
+
+There is no published release yet. Everything below will be in the first one.
+
+### Added
+
+**Games and platforms**
+
+- Euro Truck Simulator 2 and American Truck Simulator, each with its own plugin, profiles and maps.
+- Desktop app for Windows, with an installer for the current user that needs no administrator rights, and for Linux as an AppImage, with the game running under Proton.
+- Android app for phones and tablets with Android 8.0 or newer.
+- English and Indonesian in both apps. The Windows installer is in English.
+
+**Telemetry**
+
+- A game plugin on the official SCS Telemetry SDK. The desktop app installs, updates and removes it when you ask.
+- Cargo, car and coach jobs. A coach job leads to one stop after another.
+
+**Driving screen**
+
+- Speed and speed limit, cruise control, engine speed, gear and fuel, over the map in one of three layouts: Digital, Minimalist or Classic.
+- A full dashboard in a Digital or Retro style, also with the blinkers, high beam, brakes and coolant temperature.
+- Cards for the next break and sleep, low fuel, warning lamps, damage and the job, and short notices for fines, tolls and deliveries.
+- Warnings when the delivery deadline, your sleep or the fuel does not reach to the destination.
+- Metric or US units, by the game or as you choose. Electric trucks show battery and kWh.
+- Each reading can be hidden.
+
+**Maps**
+
+- Maps built on your PC from your own game, DLC and the active mods of a profile, and kept on the Android device for offline use.
+- Company logos, road shields, 3D buildings, facilities, ferry and train lines, traffic lights, secret roads and ground colored by height.
+- The rest of the world around the game's map, where the map is of the real world.
+- A preview of each built map in the desktop app.
+- The app opens the map that fits the profile you are playing, and shows the truck only on a map built from the same game files and mods.
+
+**Navigation**
+
+- A route to the job's destination or to a place you choose, by way of up to three stops, with a new route when you leave it.
+- Turn-by-turn directions, on screen and spoken: turns, roundabout exits, which side to keep, crossings to go straight over, ferries and trains.
+- The distance to the next traffic light.
+- Search for a city or company, and the nearest gas stations, rest stops, repair shops and garages.
+- Distances by road, with ferries and trains told apart.
+
+**Pairing and privacy**
+
+- Pairing by QR code or link, with approval on the PC. Devices can be removed at any time.
+- An encrypted connection pinned to your PC, on private networks only. No cloud, no account and no analytics.
+- The device finds the PC again by itself after its address changes.
+
+### Known limitations
+
+- The game's own GPS route cannot be read, so CabPilot's route can differ from it.
+- A job's route ends at the gate of the company's yard, not where the load is left.
+- There is no lane guidance.
+- Map mods that are unpacked folders cannot be read.
+- The Windows installer is not signed, and the app does not update itself.
+- American Truck Simulator has been checked on a few jobs only, and has not been tried on a Steam Deck.
+
+More are listed for [navigation](docs/navigation.md#known-limitations) and [maps](docs/map-pipeline.md#known-limitations-and-open-items).
+
+[Unreleased]: https://github.com/akfaiz/CabPilot/commits/main

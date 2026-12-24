@@ -90,6 +90,7 @@ For Linux, `.\scripts\build-appimage.ps1` builds an AppImage in a container. [Ca
 |---|---|
 | [Documentation index](docs/README.md) | Architecture, app behavior, file formats and protocols |
 | [Development guide](docs/development.md) | Setup, builds, release files and developer tools |
+| [Changelog](CHANGELOG.md) | What each version adds and changes |
 | [Testing](docs/testing.md) | Automated tests, fixtures and recorded checks |
 | [Crates](crates/README.md) | What each Rust crate does and what it depends on |
 

@@ -14,4 +14,4 @@ Thanks for helping. CabPilot is licensed `GPL-3.0-or-later`; by contributing you
 
 Run the checks in [Before a pull request](docs/development.md#before-a-pull-request): formatting, lints, tests and licenses for Rust, and the same for Android when you change the app.
 
-A change that crosses crate boundaries or alters a protocol or file format must update the matching document in the same pull request: the crate's or app's `README.md` for what it alone owns, [docs/](docs/README.md) for what spans several, and [docs/protocol/](docs/protocol/) for the wire and package formats. The docs describe the project as it is; do not add history or superseded decisions.
+A change that crosses crate boundaries or alters a protocol or file format must update the matching document in the same pull request: the crate's or app's `README.md` for what it alone owns, [docs/](docs/README.md) for what spans several, and [docs/protocol/](docs/protocol/) for the wire and package formats. The docs describe the project as it is; do not add history or superseded decisions. A change that users notice also gets a line under **Unreleased** in the [changelog](CHANGELOG.md).

@@ -1,6 +1,6 @@
 # CabPilot documentation
 
-The docs describe the project as it is now. When behavior, a format or a protocol changes, change the matching document in the same pull request. History and discarded decisions belong in git, not here.
+The docs describe the project as it is now. When behavior, a format or a protocol changes, change the matching document in the same pull request. What changed for users goes in the [changelog](../CHANGELOG.md); other history and discarded decisions belong in git, not here.
 
 | Start here if you want to | Read |
 |---|---|
