@@ -36,7 +36,8 @@
     <string name="confirm_waiting">Waiting for you to approve it on the PC…</string>
     <string name="permission_title">Allow access to devices on your network</string>
     <string name="permission_body">Android asks before an app can talk to other devices on your Wi-Fi. CabPilot only talks to your PC, and nothing leaves your home network.</string>
-    <string name="permission_denied">CabPilot needs permission to reach devices on your network. Allow it and try again.</string>
+    <string name="permission_denied">CabPilot needs permission to reach devices on your network. Try again and allow it. If Android no longer asks, allow it for CabPilot in Android’s settings.</string>
+    <string name="permission_open_settings">Open Android settings</string>
     <string name="camera_denied">CabPilot needs the camera to scan the code. Allow it in Android settings, or enter the pairing link instead.</string>
 
     <!-- Problems while connecting -->
@@ -49,7 +50,8 @@
     <string name="error_too_many_connections">The PC is busy. Try again in a moment.</string>
     <string name="error_refused">The PC refused the request (%1$d).</string>
     <string name="error_protocol">That doesn’t look like a CabPilot PC.</string>
-    <string name="error_generic">Something went wrong. Try again.</string>
+    <string name="error_generic">Something unexpected went wrong. Try again. If it keeps happening, close CabPilot and open it again.</string>
+    <string name="error_pairing_not_saved">The PC approved this device, but the pairing couldn’t be saved here. Make a new code on the PC and pair again.</string>
     <string name="error_not_pairing_code">That isn’t a CabPilot pairing code.</string>
     <string name="error_damaged_code">That pairing code is damaged or from a newer version.</string>
 
@@ -62,6 +64,7 @@
     <string name="status_live">Live</string>
     <string name="status_stale">No new data. Showing the last values.</string>
     <string name="status_waiting_game">Waiting for the game to start</string>
+    <string name="status_no_permission">No permission to reach the PC</string>
 
     <!-- Pairing lost, and the units of the map's speed card -->
     <string name="repair_pair_again">Pair again</string>
@@ -149,6 +152,8 @@
     <string name="map_title_line">%1$s · %2$s</string>
     <string name="map_default_name">Map</string>
     <string name="map_unknown_region">Unknown region</string>
+    <string name="region_europe">Europe</string>
+    <string name="region_usa">USA</string>
     <string name="map_size_line">%1$s MB</string>
     <string name="map_profile_line">Profile: %1$s</string>
     <string name="map_profile_playing">Profile: %1$s · playing now</string>
@@ -156,15 +161,19 @@
     <string name="map_source_matches">Matches the map in your game</string>
     <string name="map_source_differs">Built for different mods or game files</string>
     <string name="maps_damaged">This saved map is damaged and was removed. Download it again.</string>
-    <string name="maps_cannot_open">Can’t open the map</string>
-    <string name="maps_cannot_list">Can’t load the list of maps</string>
+    <string name="maps_cannot_open">CabPilot can’t read this map. Delete it, then download it again from your PC.</string>
+    <string name="maps_download_failed">The download stopped or the file arrived damaged. Try again.</string>
+    <string name="maps_cannot_list">Can’t load the list of maps from the PC. Tap Refresh to try again.</string>
+    <string name="maps_need_permission">To see the maps on your PC, allow CabPilot to reach devices on your network.</string>
+    <string name="maps_need_permission_settings">To see the maps on your PC, allow “Nearby devices” for CabPilot in Android’s settings.</string>
+    <string name="maps_allow">Allow access</string>
     <string name="maps_changed">Map changed. Refresh the list before downloading.</string>
 
     <!-- The map screen -->
     <string name="map_notice_unknown">The game’s map isn’t known yet, so your truck is hidden.</string>
     <string name="map_notice_unknown_game">The game’s map isn’t known yet, so your truck is hidden. CabPilot on the PC says why.</string>
     <string name="map_notice_mismatch">This map doesn’t match your game, so your truck is hidden.</string>
-    <string name="map_choose_other">Choose map</string>
+    <string name="map_choose_other">Go to Maps</string>
     <string name="map_notice_waiting">Waiting for your truck’s position…</string>
     <string name="map_notice_outside">Your truck is outside this map.</string>
     <string name="map_cannot_start">Can’t start the map</string>
@@ -297,26 +306,26 @@
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>
-    <string name="settings_maps">Manage maps</string>
+    <string name="settings_maps">Maps</string>
     <string name="settings_maps_note">Choose, download or delete a map</string>
     <string name="settings_driving">Driving screen</string>
-    <string name="settings_map">Map</string>
+    <string name="settings_map">On the map</string>
     <string name="settings_app">App</string>
     <string name="settings_theme">Theme</string>
     <string name="settings_theme_dashboard_note">The dashboard keeps its own colors.</string>
     <string name="theme_system">System</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
-    <string name="settings_screen_mode">Mode</string>
+    <string name="settings_screen_mode">Screen</string>
     <string name="settings_screen_mode_map_note">The map fills the screen, with your driving info on it.</string>
     <string name="settings_screen_mode_dashboard_note">Two large gauges, with the map between them.</string>
     <string name="screen_mode_map">Map</string>
     <string name="screen_mode_dashboard">Dashboard</string>
     <string name="rpm_scale_hundreds">rpm × 100</string>
-    <string name="settings_dashboard_style">Dashboard style</string>
+    <string name="settings_dashboard_style">Dashboard gauges</string>
     <string name="dashboard_style_digital">Digital</string>
     <string name="dashboard_style_retro">Retro</string>
-    <string name="settings_layout">Layout</string>
+    <string name="settings_layout">Map gauges</string>
     <string name="settings_layout_note">Classic uses dials with needles. Minimalist keeps everything small.</string>
     <string name="settings_units">Units</string>
     <string name="settings_units_note">By game shows miles in American Truck Simulator and kilometres in Euro Truck Simulator 2.</string>

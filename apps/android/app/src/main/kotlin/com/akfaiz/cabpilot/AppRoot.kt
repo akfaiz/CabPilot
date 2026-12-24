@@ -102,6 +102,8 @@ fun AppRoot(
     val licensesScroll = rememberLazyListState()
     // Without a pairing that works, the maps already saved here can still be looked at.
     var offline by rememberSaveable(state.paired?.serverId) { mutableStateOf(false) }
+    // Nor do they need the local network permission.
+    var withoutNetwork by rememberSaveable(state.paired?.serverId) { mutableStateOf(false) }
     val network = rememberLocalNetworkGate(onDenied = { model.showProblem(uiText(R.string.permission_denied)) })
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         scanning = granted
@@ -110,6 +112,10 @@ fun AppRoot(
 
     // The live connection runs only while the permission is held and a PC is paired.
     LaunchedEffect(network.isGranted, state.paired?.serverId) { model.setLocalNetworkAllowed(network.isGranted) }
+    // Allowed after all: the refusal is no longer worth a word.
+    LaunchedEffect(network.isGranted) {
+        if (network.isGranted && state.problem == uiText(R.string.permission_denied)) model.showProblem(null)
+    }
     LaunchedEffect(state.hasIncomingLink) { if (state.hasIncomingLink) network.withPermission { model.takeIncomingLink() } }
     // A map that opened (from the library, or when its download finished) is shown, not the library.
     // One that was open already, as after a rotation, leaves the person in the library.
@@ -139,7 +145,7 @@ fun AppRoot(
         destination == Destination.LICENSE -> Screen.LICENSE
         paired == null && scanning -> Screen.SCAN
         paired == null -> Screen.ONBOARDING
-        !network.isGranted -> Screen.PERMISSION
+        !network.isGranted && !withoutNetwork -> Screen.PERMISSION
         terminal && !offline -> Screen.REPAIR
         maps.opened == null -> if (maps.resuming) Screen.LOADING else Screen.LIBRARY
         destination.isMaps -> Screen.MAPS
@@ -149,6 +155,7 @@ fun AppRoot(
     BackHandler(screen == Screen.SCAN) { scanning = false }
     BackHandler(screen == Screen.CONFIRM) { model.cancelOffer() }
     BackHandler(offline && terminal && screen == Screen.LIBRARY) { offline = false }
+    BackHandler(!network.isGranted && screen == Screen.LIBRARY) { withoutNetwork = false }
     val lastOffer = rememberLast(offer)
     val lastPaired = rememberLast(paired)
     val lastMap = rememberLast(maps.opened)
@@ -195,7 +202,13 @@ fun AppRoot(
                 onPaste = { link, host -> network.withPermission { model.submitLink(link, host) } },
                 onSettings = toSettings,
             )
-            Screen.PERMISSION -> PermissionScreen(state, onRequest = { network.withPermission { } }, onSettings = toSettings)
+            Screen.PERMISSION -> PermissionScreen(
+                state,
+                onlyInSettings = network.isOnlyInSettings,
+                onRequest = network::allow,
+                onOpenMaps = if (maps.saved.isEmpty()) null else ({ withoutNetwork = true }),
+                onSettings = toSettings,
+            )
             Screen.SETTINGS -> SettingsScreen(
                 settings = settings,
                 // Only while it fades out: opened again after the PC was forgotten, there is none.
@@ -213,7 +226,7 @@ fun AppRoot(
                 onShowTrafficLights = settingsModel::setShowTrafficLights,
                 onLanguage = settingsModel::setLanguage,
                 // The library would be Home, or not be shown at all.
-                onMaps = if (maps.opened != null && network.isGranted) ({ destination = Destination.MAPS_FROM_SETTINGS }) else null,
+                onMaps = if (maps.opened != null && (network.isGranted || withoutNetwork)) ({ destination = Destination.MAPS_FROM_SETTINGS }) else null,
                 onLicenses = { destination = Destination.LICENSES },
                 onForget = forget,
                 onBack = toHome,
@@ -254,11 +267,14 @@ fun AppRoot(
                     // With a map open the library was reached from somewhere; without one it is Home.
                     onBack = when {
                         shown == Screen.MAPS -> back
+                        !network.isGranted -> ({ withoutNetwork = false })
                         terminal -> ({ offline = false })
                         else -> null
                     },
                     onBackToMap = toHome,
                     onPairAgain = if (terminal) forget else null,
+                    onAllowNetwork = if (network.isGranted) null else network::allow,
+                    onlyInSettings = network.isOnlyInSettings,
                     onSettings = if (shown == Screen.LIBRARY) toSettings else null,
                 )
             }

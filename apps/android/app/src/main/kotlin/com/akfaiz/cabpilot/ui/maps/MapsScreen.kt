@@ -84,12 +84,17 @@ fun MapsScreen(
     onSettings: (() -> Unit)?,
     /** Set when the pairing no longer works: the PC is not asked, and this leads to pairing anew. */
     onPairAgain: (() -> Unit)?,
+    /** Set while Android does not let the app reach the PC, which is not asked then either: this asks for the permission. */
+    onAllowNetwork: (() -> Unit)?,
+    /** Android does not ask any more: [onAllowNetwork] opens its settings. */
+    onlyInSettings: Boolean,
 ) {
+    val canAskPc = onPairAgain == null && onAllowNetwork == null
     // Ask the PC when the library is first shown; leaving cancels a transfer that is still running.
-    LaunchedEffect(paired) { if (onPairAgain == null) onRefresh() }
+    LaunchedEffect(paired, canAskPc) { if (canAskPc) onRefresh() }
     // A PC that could not be reached is asked again once the live link is up.
     val connected = live.link == LinkState.CONNECTED
-    LaunchedEffect(connected) { if (connected && state.listFailed) onRefresh() }
+    LaunchedEffect(connected) { if (connected && canAskPc && state.listFailed) onRefresh() }
     DisposableEffect(Unit) { onDispose { onCancelDownload() } }
     var deleting by remember { mutableStateOf<LocalMap?>(null) }
     val settingUp = onBack == null && state.saved.isEmpty()
@@ -97,9 +102,9 @@ fun MapsScreen(
     Page {
         Column(Modifier.widthIn(max = 640.dp).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ScreenHeader(stringResource(if (settingUp) R.string.maps_setup_title else R.string.maps_title), onBack) {
-                if (onPairAgain == null) {
+                if (canAskPc) {
                     PageButton(stringResource(R.string.maps_refresh), onRefresh, enabled = state.downloading == null) { RefreshGlyph(it) }
-                } else {
+                } else if (onPairAgain != null) {
                     ActionButton(stringResource(R.string.repair_pair_again), onPairAgain)
                 }
                 // Leaving the library stops a transfer, so Settings waits until it is done or cancelled.
@@ -109,7 +114,7 @@ fun MapsScreen(
             }
             val (status, statusColor) = statusLabel(live)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                StatusDot(statusColor, pulsing = live.link == LinkState.CONNECTING || live.link == LinkState.WAITING_TO_RETRY)
+                StatusDot(statusColor, pulsing = live.isTrying)
                 Text(stringResource(R.string.maps_link_line, paired.displayName, status), style = CabType.note)
             }
             Problem(state.problem)
@@ -137,7 +142,7 @@ fun MapsScreen(
                         val saved = mapsByGame(state.saved) { it.manifest.game }
                         // A map already saved here is not offered again: it is listed under "On this device", with Open.
                         val toDownload = state.available?.filter { offered -> state.saved.none { it.manifest.sha256 == offered.sha256 } }
-                        val offered = if (onPairAgain == null) mapsByGame(toDownload.orEmpty()) { it.game } else emptyList()
+                        val offered = if (canAskPc) mapsByGame(toDownload.orEmpty()) { it.game } else emptyList()
                         // The games are named only when there are maps of more than one: each card says its own anyway.
                         val nameGames = (saved + offered).distinctBy { it.game }.size > 1
                         saved.forEach { group ->
@@ -145,7 +150,7 @@ fun MapsScreen(
                             group.maps.forEach { item ->
                                 val manifest = item.manifest
                                 MapCard(
-                                    title = stringResource(R.string.map_title_line, manifest.game.uppercase(), manifest.module),
+                                    title = stringResource(R.string.map_title_line, manifest.game.uppercase(), regionName(manifest.module)),
                                     sizeBytes = manifest.packageSize,
                                     profile = manifest.profile,
                                     sourceMapId = manifest.sourceMapId,
@@ -170,6 +175,13 @@ fun MapsScreen(
                             SectionTitle(stringResource(R.string.maps_available_heading))
                             val available = state.available
                             when {
+                                onAllowNetwork != null -> {
+                                    Note(stringResource(if (onlyInSettings) R.string.maps_need_permission_settings else R.string.maps_need_permission))
+                                    ActionButton(
+                                        stringResource(if (onlyInSettings) R.string.permission_open_settings else R.string.maps_allow),
+                                        onAllowNetwork,
+                                    )
+                                }
                                 available == null && state.listFailed -> Note(stringResource(R.string.maps_pc_unreachable))
                                 available == null && state.problem == null -> Note(stringResource(R.string.maps_loading))
                                 available == null -> Unit
@@ -182,7 +194,7 @@ fun MapsScreen(
                                             title = stringResource(
                                                 R.string.map_title_line,
                                                 (item.game ?: stringResource(R.string.map_default_name)).uppercase(),
-                                                item.module ?: stringResource(R.string.map_unknown_region),
+                                                item.module?.let { regionName(it) } ?: stringResource(R.string.map_unknown_region),
                                             ),
                                             sizeBytes = item.packageSize,
                                             profile = item.profile,
@@ -247,6 +259,14 @@ private fun GameTitle(game: GameKind) {
         GameKind.UNKNOWN -> R.string.maps_game_other
     }
     Text(stringResource(name), style = CabType.heading, modifier = Modifier.padding(top = 8.dp).semantics { heading() })
+}
+
+/** The part of the world a game's map module is, by name. A module of a mod's own goes by what the mod calls it. */
+@Composable
+private fun regionName(module: String): String = when (module) {
+    "europe" -> stringResource(R.string.region_europe)
+    "usa" -> stringResource(R.string.region_usa)
+    else -> module
 }
 
 /** One map: what it is, whose profile it is for, whether it fits the game that is running, and what to do with it. */

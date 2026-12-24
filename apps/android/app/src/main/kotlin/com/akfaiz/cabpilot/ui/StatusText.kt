@@ -18,7 +18,7 @@ fun statusLabel(live: LiveState): Pair<String, Color> {
 }
 
 @Composable
-private fun statusWords(live: LiveState): Pair<Int, Color> = when (live.link) {
+private fun statusWords(live: LiveState): Pair<Int, Color> = if (live.networkBlocked) R.string.status_no_permission to StatusColors.problem else when (live.link) {
     LinkState.NEEDS_REPAIR -> R.string.status_removed to StatusColors.problem
     LinkState.IDENTITY_CHANGED -> R.string.status_identity_changed to StatusColors.problem
     LinkState.CONNECTING -> R.string.status_connecting to StatusColors.offline

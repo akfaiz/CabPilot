@@ -42,14 +42,14 @@ State order in `AppRoot` decides what the user sees; there is no navigation grap
 | 3 | Scan | camera preview; reports the first QR text once; never logs it |
 | 4 | Settings | opened from onboarding, the permission screen, the map, or the map library while it is Home. Its last section, About, has the version, a link to the source code and the way to Licenses: a list of what is in the app, and the full text of each license ([how it is made](../../docs/development.md#android-licenses)) |
 | 5 | Onboarding | first run (not paired): title, three numbered steps (open Devices on the PC, Add device, scan), "same Wi-Fi" note, Scan button, a "No camera?" section with link (copied from the PC's Add device dialog) and optional PC address fields, and a Settings button so the language can be changed before pairing |
-| 6 | Permission | local-network permission not granted (SDK 37 and later); checked again when the app returns to the foreground |
+| 6 | Permission | local-network permission not granted (SDK 37 and later); checked again when the app returns to the foreground. With maps saved on the device, **Open saved maps** goes on without the permission: maps open, nothing is asked of the PC, the status says why, and the library has a button to allow access. Once Android no longer asks, the button on either screen opens the app’s page in Android’s settings |
 | 7 | Pair again | terminal link states: removed on the PC, or the PC's identity changed. No retries |
-| 8 | Maps library | opened from Settings, or with **Choose map** on the notice that the map does not match the game; also Home while paired and no map is open, with the PC name, link state and a Settings button. As Home with no map saved it is the last step of setting up: "Get your map" |
+| 8 | Maps library | opened from Settings, or with **Go to Maps** on the notice that the map does not match the game; also Home while paired and no map is open, with the PC name, link state and a Settings button. As Home with no map saved it is the last step of setting up: "Get your map" |
 | 9 | Map | Home while a map is open |
 
 The app starts on the map last opened (section 6), so the library is seen first only until a map is downloaded; the map itself has no button for it. Back from Settings returns to Home, and back from Maps to where it was opened. Back on the camera or the confirm screen cancels it, also while the PC is being asked: the request then goes from the PC's screen. The screen stays on while paired and no pairing prompt is open, if the setting is on.
 
-Status wording (words first, colour second): "Live", "Game paused", "No new data, showing the last values", "Waiting for the game to start", "Connecting...", "PC not reachable. Retrying...", "This device was removed on the PC. Pair again.", "This PC's identity changed. Pair again to trust it."
+Status wording (words first, colour second): "No permission to reach the PC", "Live", "Game paused", "No new data, showing the last values", "Waiting for the game to start", "Connecting...", "PC not reachable. Retrying...", "This device was removed on the PC. Pair again.", "This PC's identity changed. Pair again to trust it."
 
 ## 4. Connection architecture
 
@@ -109,7 +109,7 @@ Cards, square buttons and round readings float over the map in neutral black on 
 |---|---|
 | Top left | The turn card, under it the distance to the next traffic light on the route, the banners, and the offers of a stop |
 | Top right | The game clock and the status pill, then Navigate and Settings. The pills come first, so their changing widths never move the buttons |
-| Right side | Voice (only when a route is shown), the compass, and Recenter (only after the map was moved by hand). The compass never moves when the other two come and go |
+| Right side | Voice (only when a route is shown), the compass, and Recenter (only after the map was moved by hand). The compass never moves when the other two come and go. On a phone on its side they wait while the search panel is open: the turn, the clock and the status have the room |
 | Bottom left | The readings: speed, engine, fuel |
 | Bottom right | The cards for low fuel, the break and the sleep, over the arrival card |
 
@@ -141,7 +141,7 @@ The two gauges are always as large as each other: the side with more over or und
 
 Pressing one of the first five, or the fuel reading, opens its details in a small card at the bottom right without dimming the map; the close button, Back, a tap on the map or the same card again closes it. Those of the break, the sleep and the fuel say whether what is left reaches the job's destination, and offer a way to a rest place (not while already led to a chosen point) or a gas station; those of the damage offer a way to a repair service.
 
-**Offers.** **Find gas station** appears while the low fuel warning is lit and **Find rest stop** within the last hour before sleep or a break. Both are hidden while the truck is already led to a chosen point or a place is being looked at, and each while a stop of its kind is on the way.
+**Offers.** **Find gas station** appears while the low fuel warning is lit and **Find rest stop** within the last hour before sleep or a break. Both are hidden while the truck is already led to a chosen point or a place is being looked at, and while the panel stands beside the map, which has buttons for the same stops, or where one cannot be drawn whole; and each while a stop of its kind is on the way.
 
 **Fitting the screen.** `MapCorners` measures each corner on its own: the bottom ones first, then each top one in the height its own side leaves. While the panel stands beside the map, the turn and what is under it keep beside the cards at the bottom right. Below 600 dp of width the arrival card takes the whole width under the readings. On a short or narrow screen, or with large text, cards share a row, lose their words or give way, so that the turn card stays whole and no card covers another. Text follows the system size up to a cap (`HudMaxFontScale`), so the largest setting still leaves room for the map. The truck is centered in the part of the map that is left free. When data stops coming, what the cards and readings show is dimmed and their faces stay solid.
 
@@ -186,14 +186,14 @@ Choosing what to open: at the start, while a PC is paired, the map last opened. 
 
 ## 7. Settings
 
-Stored in a private SharedPreferences file `settings`. The page has four groups: the driving screen (mode, its style or layout, and the info shown), the map, the app, and the paired PC. While no PC is paired it offers only Theme and Language: the rest changes the driving screen.
+Stored in a private SharedPreferences file `settings`. The page has four groups: the driving screen (map or dashboard, its gauges, and the info shown), the map, the app, and the paired PC. While no PC is paired it offers only Theme and Language: the rest changes the driving screen.
 
 | Setting | Default | Notes |
 |---|---|---|
 | Theme | System | System, Light, Dark; both from the brand palette (section 8). The dashboard keeps its own colors, and the page says so while it is on |
-| Mode | Map | Map, Dashboard (section 5) |
-| Dashboard style | Digital | Digital, Retro (section 5) |
-| Layout | Digital | Digital, Minimalist, Classic: how the map shows speed, engine and fuel, and how large what floats over it is (section 5) |
+| Screen | Map | Map, Dashboard (section 5) |
+| Dashboard gauges | Digital | Digital, Retro (section 5) |
+| Map gauges | Digital | Digital, Minimalist, Classic: how the map shows speed, engine and fuel, and how large what floats over it is (section 5) |
 | Info shown | All on | a row that says how many are shown and opens a dialog (`WidgetsDialog`) with a switch for each reading of the mode (section 5), grouped, and **Show all**; kept as the hidden ones, `hidden_widgets`, so a new one shows |
 | Keep the screen on | On | applies while paired |
 | Heading-up map | On | the map's starting orientation |

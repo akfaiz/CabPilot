@@ -61,6 +61,8 @@ data class LiveState(
     /** Why the PC did not take the last destination request; cleared by the next request. */
     val routeProblem: UiText? = null,
     val search: PlaceSearchState = PlaceSearchState(),
+    /** Android does not let the app reach the PC: nothing is being tried until the person allows it. */
+    val networkBlocked: Boolean = false,
 ) {
     val link: LinkState get() = connection.link
     val snapshot: TelemetrySnapshot? get() = connection.snapshot
@@ -68,6 +70,9 @@ data class LiveState(
 
     /** The CabPilot route the PC works out; null until the stream has sent it. */
     val route: RouteUpdate? get() = connection.route
+
+    /** Not connected, and working on it. */
+    val isTrying: Boolean get() = !networkBlocked && (link == LinkState.CONNECTING || link == LinkState.WAITING_TO_RETRY)
 
     /** Connected to the PC and the latest data is current: the only state in which a truck may be drawn. */
     val isFresh: Boolean get() = connection.isFresh
@@ -122,6 +127,7 @@ class ConnectionViewModel(
      */
     fun setLocalNetworkAllowed(allowed: Boolean) {
         networkAllowed = allowed
+        _state.update { it.copy(live = it.live.copy(networkBlocked = !allowed)) }
         val paired = session.server.value
         if (allowed && paired != null) startConnection(paired) else connections.stop()
     }
@@ -198,7 +204,12 @@ class ConnectionViewModel(
                     deviceId = credential.deviceId,
                     token = credential.token,
                 )
-                session.pair(paired)
+                try {
+                    session.pair(paired)
+                } catch (error: Exception) {
+                    _state.update { it.copy(busy = false, offer = null, problem = uiText(R.string.error_pairing_not_saved)) }
+                    return@launch
+                }
                 // A connection to the earlier pairing would be left running, and the screen does not ask
                 // again when the same PC is paired anew: end it and start this one here.
                 connections.stop()

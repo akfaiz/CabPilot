@@ -420,7 +420,7 @@ class MapsViewModelCharacterizationTest {
         routes.on("/api/v1/maps/${manifest.mapId}/package") { bad.dispatch(it) }
         download(paired(), MapFixtures.available(manifest))
         awaitUntil(message = "the problem") { state.problem != null && state.downloading == null }
-        assertEquals(uiText(R.string.maps_cannot_open), state.problem)
+        assertEquals(uiText(R.string.maps_download_failed), state.problem)
         assertFalse(File(directory, "${manifest.sha256}.pmtiles").exists())
     }
 

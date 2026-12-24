@@ -226,7 +226,7 @@ class MapsViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(problem = describe(e, R.string.maps_cannot_open)) }
+                _state.update { it.copy(problem = describe(e, R.string.maps_download_failed)) }
             } finally {
                 _state.update { it.copy(downloading = null) }
             }

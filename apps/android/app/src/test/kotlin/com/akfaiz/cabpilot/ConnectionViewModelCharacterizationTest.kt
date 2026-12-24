@@ -384,13 +384,13 @@ class ConnectionViewModelCharacterizationTest {
     }
 
     @Test
-    fun a_pairing_that_cannot_be_stored_ends_the_offer_with_a_generic_problem() {
+    fun a_pairing_that_cannot_be_stored_ends_the_offer_and_says_so() {
         offerFor()
         routes.on("/api/v1/pair") { routes.json(200, """{"deviceId":"d1","token":"issued-token"}""") }
         credentials.failSave = true
         vm.confirmPairing()
         awaitUntil(message = "a problem") { state.problem != null }
-        assertEquals(uiText(R.string.error_generic), state.problem)
+        assertEquals(uiText(R.string.error_pairing_not_saved), state.problem)
         assertNull(state.offer)
         assertNull(state.paired)
         assertNull(credentials.stored)
@@ -564,12 +564,14 @@ class ConnectionViewModelCharacterizationTest {
     }
 
     @Test
-    fun withdrawing_the_permission_stops_the_connection_and_leaves_the_last_link_state_showing() {
+    fun withdrawing_the_permission_stops_the_connection_and_says_that_the_network_is_blocked() {
         streamAnswers({ upgrade { it.send(hello()) } })
         connect()
         awaitUntil(message = "connected") { state.live.link == LinkState.CONNECTED }
+        assertFalse(state.live.networkBlocked)
         vm.setLocalNetworkAllowed(false)
         assertEquals(LinkState.CONNECTED, state.live.link)
+        assertTrue(state.live.networkBlocked)
         // Nothing can be asked of the PC any more.
         vm.setDestination(1.0, 2.0)
         Thread.sleep(200)

@@ -50,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -58,6 +59,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -560,8 +562,9 @@ fun MapScreen(
                     val short = maxHeight < if (wide) ShortHeight else ShortNarrowHeight + ShortNarrowText * hudScale
                     // Too little height, at this text size, for the offers of a stop under the turn: they stand beside it.
                     val offersBeside = maxHeight < ShortHeight * hudScale
-                    // Not while already led to a chosen point or looking at one, and only while the PC can be asked.
-                    val canAsk = live.link == LinkState.CONNECTED && marker != null && preview == null && route?.source != DestinationSource.USER
+                    // Not while already led to a chosen point or looking at one, nor beside the panel, which has buttons for the same
+                    // stops, and only while the PC can be asked.
+                    val canAsk = live.link == LinkState.CONNECTED && marker != null && preview == null && !besidePanel && route?.source != DestinationSource.USER
                     val stops = if (canAsk) Display.stopsToOffer(readings.lowFuel, readings.sleepMinutes, readings.breakMinutes).filterNot { route?.stopsFor(it) == true } else emptyList()
                     // On a small phone with large text the buttons under the turn card would reach its words.
                     val tightTurn = short && !wide && hudScale > 1.1f
@@ -639,13 +642,16 @@ fun MapScreen(
                         // Under the turn, or beside it on a short screen.
                         lightPill(true)
                         for (one in said()) Banner(one.words, one.problem, one.action)
-                        for (kind in stops) {
-                            ActionButton(
-                                stringResource(if (kind == StopKind.FUEL) R.string.nav_find_fuel else R.string.nav_find_rest),
-                                onClick = { lookUp(kind) },
-                                enabled = !lookingUp,
-                                elevated = true,
-                            ) { tint -> if (kind == StopKind.FUEL) FuelGlyph(tint, 22.dp) else RestGlyph(tint, 22.dp) }
+                        // One that does not fit is left out: the cards of the fuel and the rest open to the same search.
+                        if (stops.isNotEmpty()) WhatFits(8.dp) {
+                            for (kind in stops) {
+                                ActionButton(
+                                    stringResource(if (kind == StopKind.FUEL) R.string.nav_find_fuel else R.string.nav_find_rest),
+                                    onClick = { lookUp(kind) },
+                                    enabled = !lookingUp,
+                                    elevated = true,
+                                ) { tint -> if (kind == StopKind.FUEL) FuelGlyph(tint, 22.dp) else RestGlyph(tint, 22.dp) }
+                            }
                         }
                     }
                     val topCards = Modifier.onGloballyPositioned { topCardsPx = (it.positionInRoot().y + it.size.height).roundToInt() }
@@ -657,7 +663,7 @@ fun MapScreen(
                     }
                     val chip: @Composable () -> Unit = {
                         val pill: @Composable () -> Unit = {
-                            StatusChip(status, statusColor, pulsing = live.link == LinkState.CONNECTING || live.link == LinkState.WAITING_TO_RETRY)
+                            StatusChip(status, statusColor, pulsing = live.isTrying)
                         }
                         // Over small buttons the pill has less width: a word larger than the cards' would break in two.
                         if (minimal) HudScale(pill) else pill()
@@ -673,7 +679,7 @@ fun MapScreen(
                             OverlayButton(stringResource(R.string.map_action_settings), onSettings) { tint -> SettingsGlyph(tint) }
                         }
                     }
-                    val cluster: @Composable () -> Unit = {
+                    val cluster: @Composable (Boolean) -> Unit = { oneRow ->
                         if (wide && !besidePanel) {
                             // The chip's words change length, so it goes first: the buttons stay where the thumb finds them.
                             Row(Modifier.offset(y = -bleed), horizontalArrangement = Arrangement.spacedBy(ButtonGap), verticalAlignment = Alignment.CenterVertically) {
@@ -682,8 +688,10 @@ fun MapScreen(
                                 places()
                             }
                         } else {
-                            // Kept narrow, whatever the chip says: the turn card beside it keeps its room.
-                            Column(Modifier.widthIn(max = buttonRun), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(buttonGap)) {
+                            // Kept narrow, whatever the chip says: the turn card beside it keeps its room. Beside the panel it may be
+                            // as wide as the cards under it, which the turn keeps clear of anyway: large text needs that for one row.
+                            val most = if (oneRow || (besidePanel && !offersBeside)) maxOf(buttonRun, PanelClusterWidth) else buttonRun
+                            Column(Modifier.widthIn(max = most), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(buttonGap)) {
                                 // Side by side while both fit over the buttons; a long state goes under the clock.
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     clock()
@@ -745,8 +753,9 @@ fun MapScreen(
                                     Appear(hasVoice, voice)
                                     compass()
                                 }
-                            } else {
-                                // A short screen has no room for a column of buttons above the cards.
+                            } else if (!besidePanel || maxHeight >= buttonSize) {
+                                // A short screen has no room for a column of buttons above the cards. Where the panel leaves
+                                // none for a row either, the buttons wait until it is closed: the state is not to be covered.
                                 Box(Modifier.align(Alignment.BottomEnd).padding(end = clear).overflowUp()) { sideRow() }
                             }
                         }
@@ -849,7 +858,7 @@ fun MapScreen(
                             topLeft = {
                                 BoxWithConstraints {
                                     if (offersBeside) {
-                                        val crowded = (stops.isNotEmpty() || notice != MapNotice.NONE) && maxWidth < TurnAndOffersWidth
+                                        val crowded = (besidePanel || stops.isNotEmpty() || notice != MapNotice.NONE) && maxWidth < TurnAndOffersWidth
                                         Row(topCards, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             CompositionLocalProvider(LocalSmallOverlay provides (minimal || crowded), turnCard)
                                             Column(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(8.dp)) { notices() }
@@ -863,9 +872,11 @@ fun MapScreen(
                                 BoxWithConstraints(contentAlignment = Alignment.TopEnd) {
                                     if (maxHeight < buttonSize * 2 + ShortGap) {
                                         // Not even two rows of buttons: all of them share the one along the top.
+                                        // Beside the panel there is not enough of it: the turn, the clock and the state have it, and
+                                        // the buttons wait until the panel is closed.
                                         Row(Modifier.padding(end = clear), horizontalArrangement = Arrangement.spacedBy(ButtonGap)) {
-                                            Box(Modifier.offset(y = -bleed)) { sideRow() }
-                                            cluster()
+                                            if (!besidePanel) Box(Modifier.offset(y = -bleed)) { sideRow() }
+                                            cluster(besidePanel)
                                         }
                                     } else {
                                         Column(
@@ -873,7 +884,7 @@ fun MapScreen(
                                             verticalArrangement = Arrangement.spacedBy(if (short) ShortGap else 12.dp),
                                             horizontalAlignment = Alignment.End,
                                         ) {
-                                            Box(Modifier.padding(end = clear)) { cluster() }
+                                            Box(Modifier.padding(end = clear)) { cluster(false) }
                                             sideButtons(Modifier.weight(1f))
                                         }
                                     }
@@ -898,7 +909,7 @@ fun MapScreen(
                             // the cards above them, never from their own lines.
                             if (stackTop) {
                                 Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopEnd) { cluster() }
+                                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopEnd) { cluster(false) }
                                     leftColumn(Modifier.fillMaxWidth())
                                     sideButtons(Modifier.weight(1f).fillMaxWidth())
                                 }
@@ -906,7 +917,7 @@ fun MapScreen(
                                 Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     leftColumn(Modifier.weight(1f))
                                     Column(Modifier.fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.End) {
-                                        cluster()
+                                        cluster(false)
                                         sideButtons(Modifier.weight(1f))
                                     }
                                 }
@@ -1073,6 +1084,9 @@ private val DashboardPinRoom = 44.dp
 /** With less width than this, edges included, the popup's buttons no longer fit in a row. */
 private val PopupLeastWidth = 336.dp
 
+/** The clock and the state side by side in large text. */
+private val PanelClusterWidth = 248.dp
+
 /** Between everything that floats and the edge of the screen. */
 private val EdgeMargin = 12.dp
 private val MinimalEdgeMargin = 20.dp
@@ -1080,6 +1094,25 @@ private val MinimalEdgeMargin = 20.dp
 /** Between two buttons side by side, and between two rows of them on a short screen. */
 private val ButtonGap = 8.dp
 private val ShortGap = 4.dp
+
+/** A column of what can be drawn whole in the room there is: what would be cut off, or break in the middle of a word, is not drawn. */
+@Composable
+private fun WhatFits(gap: Dp, content: @Composable () -> Unit) {
+    Layout(content) { measurables, constraints ->
+        var height = 0
+        val placed = measurables.mapNotNull { one ->
+            if (one.minIntrinsicWidth(Constraints.Infinity) > constraints.maxWidth) return@mapNotNull null
+            val placeable = one.measure(Constraints(maxWidth = constraints.maxWidth))
+            val top = if (height == 0) 0 else height + gap.roundToPx()
+            if (top + placeable.height > constraints.maxHeight) return@mapNotNull null
+            height = top + placeable.height
+            placeable to top
+        }
+        layout(placed.maxOfOrNull { it.first.width } ?: 0, height) {
+            placed.forEach { (placeable, top) -> placeable.placeRelative(0, top) }
+        }
+    }
+}
 
 /** The colors of what floats over the map, and whether it is drawn [small]. */
 @Composable

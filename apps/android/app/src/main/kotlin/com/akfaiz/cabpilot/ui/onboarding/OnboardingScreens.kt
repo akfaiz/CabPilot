@@ -232,7 +232,15 @@ fun ConfirmScreen(offer: PairingOffer, state: AppUiState, onConfirm: () -> Unit,
 }
 
 @Composable
-fun PermissionScreen(state: AppUiState, onRequest: () -> Unit, onSettings: () -> Unit) {
+fun PermissionScreen(
+    state: AppUiState,
+    /** Android does not ask any more: [onRequest] opens its settings. */
+    onlyInSettings: Boolean,
+    onRequest: () -> Unit,
+    /** Leads to the maps already on this device, which need no PC; null while there are none. */
+    onOpenMaps: (() -> Unit)?,
+    onSettings: () -> Unit,
+) {
     Page {
         Column(Modifier.widthIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             TopRow(onSettings)
@@ -242,7 +250,14 @@ fun PermissionScreen(state: AppUiState, onRequest: () -> Unit, onSettings: () ->
                 color = Cab.colors.inkQuiet,
             )
             Problem(state.problem)
-            ActionButton(stringResource(R.string.action_continue), onRequest, Modifier.fillMaxWidth())
+            ActionButton(
+                stringResource(if (onlyInSettings) R.string.permission_open_settings else R.string.action_continue),
+                onRequest,
+                Modifier.fillMaxWidth(),
+            )
+            if (onOpenMaps != null) {
+                ActionButton(stringResource(R.string.repair_open_maps), onOpenMaps, Modifier.fillMaxWidth(), kind = ActionKind.QUIET)
+            }
         }
     }
 }
