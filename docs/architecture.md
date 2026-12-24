@@ -1,6 +1,6 @@
 # Architecture
 
-CabPilot is a local-first companion for Euro Truck Simulator 2 (ETS2) and American Truck Simulator (ATS). A plugin inside the game publishes telemetry, a desktop program on the same PC serves it over the LAN and builds maps, and an Android app shows the instruments and a map that follows the truck. American Truck Simulator (ATS) is recognized by the plugin but is not supported end to end (see "Known limits").
+CabPilot is a local-first companion for Euro Truck Simulator 2 (ETS2) and American Truck Simulator (ATS). A plugin inside the game publishes telemetry, a desktop program on the same PC serves it over the LAN and builds maps, and an Android app shows the instruments and a map that follows the truck.
 
 ## 1. Deliverables
 

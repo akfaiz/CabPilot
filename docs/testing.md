@@ -1,6 +1,6 @@
 # Testing
 
-Run the automated suites with synthetic data and shared fixtures. CabPilot has also been tested on a physical Android tablet during an active ETS2 job.
+Run the automated suites with synthetic data and shared fixtures. CabPilot has also been tested on a physical Android tablet during an active ETS2 job. In ATS, the drawn map, coordinates and routes have been checked on a few jobs.
 
 ## Run everything
 
