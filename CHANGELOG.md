@@ -23,7 +23,7 @@ There is no published release yet. Everything below will be in the first one.
 **Driving screen**
 
 - Speed and speed limit, cruise control, engine speed, gear and fuel, over the map in one of three layouts: Digital, Minimalist or Classic.
-- A full dashboard in a Digital or Retro style, also with the blinkers, high beam, brakes and coolant temperature.
+- A full dashboard in a Digital or Retro style, laid out as a truck's: a bar of lamps, two large gauges, small gauges for fuel, AdBlue, brake air, coolant, oil and battery, and a small map between them.
 - Cards for the next break and sleep, low fuel, warning lamps, damage and the job, and short notices for fines, tolls and deliveries.
 - Warnings when the delivery deadline, your sleep or the fuel does not reach to the destination.
 - Metric or US units, by the game or as you choose. Electric trucks show battery and kWh.

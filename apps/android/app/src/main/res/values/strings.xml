@@ -330,7 +330,7 @@
     <string name="theme_dark">Dark</string>
     <string name="settings_screen_mode">Screen</string>
     <string name="settings_screen_mode_map_note">The map fills the screen, with your driving info on it.</string>
-    <string name="settings_screen_mode_dashboard_note">Two large gauges, with the map between them.</string>
+    <string name="settings_screen_mode_dashboard_note">Your truck’s gauges and lamps, with a small map between them.</string>
     <string name="screen_mode_map">Map</string>
     <string name="screen_mode_dashboard">Dashboard</string>
     <string name="rpm_scale_hundreds">rpm × 100</string>
@@ -452,7 +452,7 @@
     <string name="widget_cruise">Cruise control</string>
     <string name="widget_cruise_note">Shown with the speed</string>
     <string name="widget_warnings">Warning lamps</string>
-    <string name="widget_warnings_note">Only while one is lit</string>
+    <string name="widget_warnings_note">Brakes, oil, coolant, battery and AdBlue</string>
     <string name="widget_damage">Damage</string>
     <string name="widget_damage_note">Only once something is damaged</string>
     <string name="widget_job">Job</string>
@@ -467,13 +467,24 @@
     <!-- One letter in the lamp of the engine brake. -->
     <string name="signal_engine_brake_mark">E</string>
     <string name="signal_retarder">Retarder at step %1$d</string>
-    <string name="coolant_degrees">%1$d °C</string>
-    <string name="coolant_degrees_f">%1$d °F</string>
-    <string name="map_coolant_description">coolant at %1$s degrees Celsius</string>
-    <string name="map_coolant_description_f">coolant at %1$s degrees Fahrenheit</string>
-    <string name="widget_signals">Blinkers and high beam</string>
+    <string name="widget_signals">Blinkers and lights</string>
     <string name="widget_brakes">Engine brake and retarder</string>
     <string name="widget_brakes_note">E for the engine brake, a number for the retarder’s step</string>
     <string name="widget_coolant">Coolant temperature</string>
-    <string name="widget_coolant_note">Shown with the engine speed</string>
+    <string name="unit_celsius">°C</string>
+    <string name="unit_fahrenheit">°F</string>
+    <string name="unit_bar">bar</string>
+    <string name="unit_psi">psi</string>
+    <string name="unit_volt">V</string>
+    <string name="widget_signals_note">Also the differential lock and the lift axle</string>
+    <string name="widget_adblue">AdBlue</string>
+    <string name="widget_air_pressure">Brake air pressure</string>
+    <string name="widget_oil_pressure">Oil pressure</string>
+    <string name="widget_battery">Battery voltage</string>
+    <string name="signal_parking_lights">Parking lights on</string>
+    <string name="signal_low_beam">Low beam on</string>
+    <string name="signal_beacon">Beacon on</string>
+    <string name="signal_differential_lock">Differential lock on</string>
+    <string name="signal_lift_axle">Lift axle in use</string>
+    <string name="odometer_description">Odometer: %1$s</string>
 </resources>

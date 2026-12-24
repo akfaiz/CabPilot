@@ -94,18 +94,26 @@ enum class TelemetryWidget(val key: String) {
     JOB("job"),
     /** A word when a fine, a toll or a delivery happens. */
     EVENTS("events"),
-    /** The blinkers and the high beam. */
+    /** The blinkers, the lights and what the driver locks or lifts of the axles. */
     SIGNALS("signals"),
     /** The engine brake and the retarder. */
     BRAKES("brakes"),
-    /** The coolant's temperature, on the engine's gauge. */
+    /** The coolant's temperature. */
     COOLANT("coolant"),
+    ADBLUE("adblue"),
+    /** The air in the brakes' tank. */
+    AIR_PRESSURE("air_pressure"),
+    OIL_PRESSURE("oil_pressure"),
+    /** The battery that starts the truck, not the one an electric truck drives on. */
+    BATTERY("battery"),
     ;
 
     /** Only the dashboard draws it; the map does not. */
-    val dashboardOnly: Boolean get() = this == SIGNALS || this == BRAKES || this == COOLANT
+    val dashboardOnly: Boolean get() = this in DASHBOARD_ONLY
 
     companion object {
+        private val DASHBOARD_ONLY = setOf(SIGNALS, BRAKES, COOLANT, ADBLUE, AIR_PRESSURE, OIL_PRESSURE, BATTERY)
+
         /** Every widget named in [keys]; one that is not known is left out, so a damaged preference never breaks the app. */
         fun fromKeys(keys: String?): Set<TelemetryWidget> = keys.orEmpty().split(',').let { named -> entries.filter { it.key in named }.toSet() }
 

@@ -118,7 +118,7 @@ object StatusColors {
     val live: Color @Composable @ReadOnlyComposable get() = if (LocalDarkTheme.current) Brand.NavigationTeal else Brand.DarkTeal
     val stale: Color @Composable @ReadOnlyComposable get() = if (LocalDarkTheme.current) Color(0xFFF2C46D) else Color(0xFF8A5A00)
     val offline: Color @Composable @ReadOnlyComposable get() = if (LocalDarkTheme.current) Color(0xFF9AA4AD) else Color(0xFF5B6B77)
-    val problem: Color @Composable @ReadOnlyComposable get() = if (LocalDarkTheme.current) Color(0xFFFF9A8F) else Color(0xFFB42318)
+    val problem: Color @Composable @ReadOnlyComposable get() = LocalDashboardColors.current?.danger ?: if (LocalDarkTheme.current) Color(0xFFFF9A8F) else Color(0xFFB42318)
 }
 
 /**
@@ -141,6 +141,11 @@ fun MapOverlayTheme(content: @Composable () -> Unit) {
     }
     WithColors(colors, content)
 }
+
+/** The red of the digital dashboard: its rings, lamps, figures and cards all warn in the same one. */
+val DashboardRed = Color(0xFFFF5A50)
+
+private val DigitalColors = DarkColors.copy(danger = DashboardRed, dangerSoft = Color(0xFF3A1F26))
 
 /** The retro dashboard's: cream plates with dark ink on a sage green panel, and a red for what is picked out. */
 private val RetroColors = CabColors(
@@ -172,7 +177,7 @@ fun DashboardTheme(style: DashboardStyle?, units: UnitSystem, content: @Composab
     val appDark = LocalDarkTheme.current
     val colors = when (style) {
         null -> Cab.colors
-        DashboardStyle.DIGITAL -> DarkColors
+        DashboardStyle.DIGITAL -> DigitalColors
         DashboardStyle.RETRO -> RetroColors
     }
     // Whether what says a state, and the map's own style, are those of a dark or a light surface.

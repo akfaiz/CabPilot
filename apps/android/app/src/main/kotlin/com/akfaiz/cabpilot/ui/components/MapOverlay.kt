@@ -230,6 +230,21 @@ fun BlinkerGlyph(toLeft: Boolean, color: Color, size: Dp = IconSize) = MapIcon(i
 @Composable
 fun HighBeamGlyph(color: Color, size: Dp = IconSize) = MapIcon(R.drawable.ic_high_beam, color, size)
 
+@Composable
+fun LowBeamGlyph(color: Color, size: Dp = IconSize) = MapIcon(R.drawable.ic_low_beam, color, size)
+
+@Composable
+fun ParkingLightsGlyph(color: Color, size: Dp = IconSize) = MapIcon(R.drawable.ic_parking_lights, color, size)
+
+@Composable
+fun BeaconGlyph(color: Color, size: Dp = IconSize) = MapIcon(R.drawable.ic_beacon, color, size)
+
+@Composable
+fun DifferentialLockGlyph(color: Color, size: Dp = IconSize) = MapIcon(R.drawable.ic_differential_lock, color, size)
+
+@Composable
+fun LiftAxleGlyph(color: Color, size: Dp = IconSize) = MapIcon(R.drawable.ic_lift_axle, color, size)
+
 /** The ring of a brake's lamp, with room for a figure in it. */
 @Composable
 fun BrakeRingGlyph(color: Color, size: Dp = IconSize) = MapIcon(R.drawable.ic_brake_ring, color, size)

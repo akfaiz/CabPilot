@@ -32,6 +32,14 @@ class TruckStateTest {
     }
 
     @Test
+    fun a_lamp_keeps_its_place_while_dark_and_locked_brakes_take_that_of_the_air() {
+        assertEquals(emptyList(), Lamp.onDashboard(null))
+        val sound = Vehicle(parkingBrake = false, airPressureWarning = false, airPressureEmergency = false)
+        assertEquals(listOf(Lamp.PARKING_BRAKE, Lamp.AIR_PRESSURE), Lamp.onDashboard(sound))
+        assertEquals(listOf(Lamp.PARKING_BRAKE, Lamp.BRAKES_LOCKED), Lamp.onDashboard(sound.copy(airPressureWarning = true, airPressureEmergency = true)))
+    }
+
+    @Test
     fun a_blinker_is_on_between_its_flashes_and_with_the_hazard_lights() {
         assertEquals(Signals(), Signals.of(null))
         assertEquals(null, Signals.of(Vehicle()).left, "the game does not tell")

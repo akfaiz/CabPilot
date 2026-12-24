@@ -110,14 +110,26 @@ Cards, square buttons and round readings float over the map in neutral black on 
 - Fuel has no bar or ring while the size of the tank is not known, and is red while the game's low fuel warning is lit.
 - Each `TelemetryWidget` can be hidden in Settings; the others take its room. Hiding fuel also hides the low fuel card, but not the offers of a stop and the trip warnings under the turn card.
 
-**Dashboard.** The screen mode (`ScreenMode`) can make the driving screen a dashboard instead (`Dashboard.kt`): two gauges of the same size, the speed and the engine with the gear, with the map between them, or over them on an upright screen. It has colors of its own whatever the theme, and the layout above does not apply. Its style (`DashboardStyle`) is **Digital** (`DashboardGauges.kt`: dark, segmented rings, large figures) or **Retro** (`RetroGauges.kt`: chrome dials with needles, an odometer, and the light map recolored as paper by `MapRecolor` in `:core`). What differs from the map screen:
+**Dashboard.** The screen mode (`ScreenMode`) can make the driving screen a dashboard instead (`Dashboard.kt`), laid out as a truck's. It has colors of its own whatever the theme, and the layout above does not apply. Its style (`DashboardStyle`) is **Digital** (`DashboardGauges.kt`: dark, segmented rings, large figures) or **Retro** (`RetroGauges.kt`: chrome dials with needles, an odometer, and the light map recolored as paper by `MapRecolor` in `:core`).
 
-- The next turn and the arrival are low strips on the map itself (`TurnStrip`, and `ArrivalCard` as a strip); the camera keeps the truck in what they leave clear.
-- Fuel, cruise speed, lamps and damage stand on the left, the times left and the job on the right; on an upright screen they are together. The offer of a stop is not shown by itself: the card of what runs out opens to the same button.
-- Lamps (`Telltales.kt`) stand in the corners the gauges leave free: the blinkers, the high beam and the brakes, the retarder's step or E for the engine brake. They stay dark while off, and are not there when the game does not tell of them. The lamps and the coolant's temperature can be hidden; Settings lists them only in this mode (`TelemetryWidget.dashboardOnly`).
-- The Navigate panel stands where the engine is, or over the map on an upright screen, and a place looked at has a low card in the place of the arrival (`PlaceStrip`).
+| Where | What |
+|---|---|
+| Along the top | The game clock and the status, the bar of lamps, then Navigate and Settings |
+| The sides | Two gauges of the same size: the speed, with the limit, the cruise control's set speed and the odometer, and the engine with the gear |
+| Under the speed | Small gauges for the fuel, the AdBlue and the brakes' air |
+| Under the engine | Small gauges for the coolant's temperature, the oil's pressure and the battery's voltage |
+| Between the gauges | The map, 30 % of the width, and under it the times left, the damage and the job |
+
+An upright screen has the map over the lamps, the two gauges, the small ones in one row and the trip. What differs from the map screen:
+
+- The small gauges are worked out in `:core` (`Instrument`). Red on a scale is where the game says it warns; without that level there is no red. The scales end at 10 bar for the air, 7 bar for the oil and 40 to 120 °C for the coolant; the battery's is that of a 24 V system, or of a 12 V one where the level it warns at (or, without it, the voltage) is below 18 V (ASSUMPTION: these fit the game's trucks). Pressures are in bar or psi. The tanks open the details of the fuel.
+- The lamps (`Telltales.kt`) are the blinkers at the ends, and between them the parking lights, low and high beam, beacon, brakes (the retarder's step or E for the engine brake), differential lock, lift axle and the warnings. They stay dark while off, and are not there when the game does not tell of them. While a warning is lit a press on the bar tells what it is.
+- The next turn and the arrival are low strips on the map itself (`TurnStrip`, and `ArrivalCard` as a strip); the camera keeps the truck in what they leave clear. On a phone on its side, or with large text, Voice and the compass stand with the buttons at the top, as the map is too low for them, and news from the game takes the place of the arrival until it has gone.
+- The offer of a stop is not shown by itself: the gauge or card of what runs out opens to the same button.
+- The lamps and the small gauges can be hidden; Settings lists those the map screen does not have only in this mode (`TelemetryWidget.dashboardOnly`).
+- The Navigate panel stands where the engine is, or over the map on an upright screen. A place looked at has a low card in the place of the arrival (`PlaceStrip`), and the map takes the room of the trip too.
 - The map's view cannot be clipped to a shape, so its round corners are painted over it.
-- The device's text size makes the words beside the gauges at most 1.5 times larger, 1.25 on a phone.
+- The device's text size makes the words beside the gauges at most 1.25 times larger.
 
 **Cards.** Each is there only while there is something to say:
 
@@ -195,7 +207,7 @@ The app draws its own components on Compose's `foundation`; it does not use a Ma
 | `ui/theme/PressShade.kt` | How everything pressed answers: its whole face shades, there is no ripple. It is the default indication, so `clickable` is enough |
 | `ui/components/Kit.kt` | `Text`, `Panel` (a card), `ActionButton` (primary, quiet, danger), `GlyphButton`, `Field`, `SwitchRow`, `Segments`, `ChoiceRow`, `DropdownRow`, `Question` (a dialog), `ProgressBar`, `BusyBar`, `BusyRing` |
 | `ui/components/Page.kt` | The frame of every screen that is not the map: `Page`, `ScreenHeader`, `SectionTitle`, `InfoCard`, `RowsCard`, `PageButton`, `Problem` |
-| `ui/components/MapOverlay.kt`, `Gauges.kt`, `Digital.kt`, `Chips.kt`, `Telemetry.kt`, `LaneArrows.kt`, `DashboardGauges.kt`, `RetroGauges.kt` | What floats over the map: buttons, glyphs, pill and banners; the readings as dials, as figures and as chips; the turn, rest and arrival cards, and the lanes on the turn card |
+| `ui/components/MapOverlay.kt`, `Gauges.kt`, `Digital.kt`, `Chips.kt`, `Telemetry.kt`, `LaneArrows.kt`, `DashboardGauges.kt`, `RetroGauges.kt`, `InstrumentRow.kt`, `Telltales.kt` | What floats over the map: buttons, glyphs, pill and banners; the readings as dials, as figures and as chips; the turn, rest and arrival cards, and the lanes on the turn card |
 
 Teal is for the main action, what is on and the needles. Red is for danger and for what is over a limit, always with words or a sign beside it. A button is at least 48 dp, and 56 dp on the map (48 dp in the minimalist layout, whose faces are smaller than what they answer to).
 

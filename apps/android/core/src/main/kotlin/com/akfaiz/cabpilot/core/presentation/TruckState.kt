@@ -22,19 +22,22 @@ enum class Lamp {
 
     companion object {
         /** Those that are lit, in the order above; one the game does not tell of is not lit. */
-        fun lit(vehicle: Vehicle?): List<Lamp> {
-            if (vehicle == null) return emptyList()
-            return entries.filter {
-                when (it) {
-                    PARKING_BRAKE -> vehicle.parkingBrake
-                    AIR_PRESSURE -> vehicle.airPressureWarning
-                    BRAKES_LOCKED -> vehicle.airPressureEmergency
-                    OIL_PRESSURE -> vehicle.oilPressureWarning
-                    WATER_TEMPERATURE -> vehicle.waterTemperatureWarning
-                    BATTERY -> vehicle.batteryVoltageWarning
-                    ADBLUE -> vehicle.adblueWarning
-                } == true
-            }
+        fun lit(vehicle: Vehicle?): List<Lamp> = entries.filter { vehicle?.tells(it) == true }
+
+        /** Those with a place on the dashboard, lit or not: all the game tells of. The brakes that locked take the place of the air that ran out. */
+        fun onDashboard(vehicle: Vehicle?): List<Lamp> {
+            val instead = if (vehicle?.airPressureEmergency == true) AIR_PRESSURE else BRAKES_LOCKED
+            return entries.filter { it != instead && vehicle?.tells(it) != null }
+        }
+
+        private fun Vehicle.tells(lamp: Lamp): Boolean? = when (lamp) {
+            PARKING_BRAKE -> parkingBrake
+            AIR_PRESSURE -> airPressureWarning
+            BRAKES_LOCKED -> airPressureEmergency
+            OIL_PRESSURE -> oilPressureWarning
+            WATER_TEMPERATURE -> waterTemperatureWarning
+            BATTERY -> batteryVoltageWarning
+            ADBLUE -> adblueWarning
         }
     }
 }
@@ -57,6 +60,11 @@ data class Signals(
     val right: Blinker? = null,
     val hazard: Boolean = false,
     val highBeam: Boolean? = null,
+    val parkingLights: Boolean? = null,
+    val lowBeam: Boolean? = null,
+    val beacon: Boolean? = null,
+    val differentialLock: Boolean? = null,
+    val liftAxle: Boolean? = null,
     val engineBrake: Boolean? = null,
     /** The step the retarder is at; 0 is off. */
     val retarder: Int? = null,
@@ -74,6 +82,11 @@ data class Signals(
             right = Blinker.of(vehicle.rightBlinker, vehicle.hazardLights, vehicle.rightBlinkerLit),
             hazard = vehicle.hazardLights == true,
             highBeam = vehicle.highBeam,
+            parkingLights = vehicle.parkingLights,
+            lowBeam = vehicle.lowBeam,
+            beacon = vehicle.beacon,
+            differentialLock = vehicle.differentialLock,
+            liftAxle = vehicle.liftAxleIndicator,
             engineBrake = vehicle.engineBrake,
             retarder = vehicle.retarderLevel?.coerceIn(0, MOST_STEPS)?.toInt(),
         )

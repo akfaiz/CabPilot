@@ -447,7 +447,7 @@ fn with_faults(s: &mut cabpilot_protocol::messages::TelemetrySnapshot, sequence:
     }
 }
 
-/// The lights and brakes the driver works, each on for some seconds in turn, and the coolant's temperature.
+/// The lights and brakes the driver works, each on for some seconds in turn, and what the small gauges show.
 fn with_lights(s: &mut cabpilot_protocol::messages::TelemetrySnapshot, sequence: u64) {
     // 20 snapshots a second: a step every 4 seconds, a flash every 0.8.
     let step = (sequence / 80) % 5;
@@ -460,11 +460,28 @@ fn with_lights(s: &mut cabpilot_protocol::messages::TelemetrySnapshot, sequence:
     v.left_blinker_lit = Some(flash && (left || hazard));
     v.right_blinker_lit = Some(flash && (right || hazard));
     v.high_beam = Some(step < 3);
+    v.parking_lights = Some(true);
+    v.low_beam = Some(true);
+    v.beacon = Some(step == 3);
+    v.differential_lock = Some(step == 4);
+    v.lift_axle_indicator = Some(step == 4);
     v.engine_brake = Some(step == 1);
     v.retarder_level = Some(if step == 1 { 0 } else { step as u32 });
     // Too hot where its warning is lit.
     let hot = v.water_temperature_warning == Some(true);
     v.water_temperature_c = Some(if hot { 112.0 } else { 87.0 });
+    v.water_temperature_warning_c = Some(105.0);
+    // As low as their warnings say, where those are lit.
+    let low = |warning: Option<bool>, under: f32, usual: f32| {
+        Some(if warning == Some(true) { under } else { usual })
+    };
+    v.air_pressure_kpa = low(v.air_pressure_warning, 400.0, 830.0);
+    v.air_pressure_warning_kpa = Some(448.0);
+    v.oil_pressure_kpa = low(v.oil_pressure_warning, 50.0, 410.0);
+    v.oil_pressure_warning_kpa = Some(69.0);
+    v.battery_volts = low(v.battery_voltage_warning, 21.4, 27.6);
+    v.battery_warning_volts = Some(22.0);
+    v.odometer_km = Some(123_456.0);
 }
 
 /// What the real drive shows beside the driving itself.

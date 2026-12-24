@@ -1,6 +1,7 @@
 package com.akfaiz.cabpilot.ui.map
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -9,6 +10,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
@@ -75,7 +77,6 @@ import com.akfaiz.cabpilot.core.domain.GameKind
 import com.akfaiz.cabpilot.core.domain.UnitsChoice
 import com.akfaiz.cabpilot.core.presentation.roadLength
 import com.akfaiz.cabpilot.core.presentation.speed
-import com.akfaiz.cabpilot.core.presentation.temperature
 import com.akfaiz.cabpilot.core.presentation.volume
 import com.akfaiz.cabpilot.core.domain.LinkState
 import com.akfaiz.cabpilot.core.domain.MAX_VIAS
@@ -91,6 +92,7 @@ import com.akfaiz.cabpilot.core.presentation.DamageFigures
 import com.akfaiz.cabpilot.core.presentation.Display
 import com.akfaiz.cabpilot.core.presentation.EventNotices
 import com.akfaiz.cabpilot.core.presentation.FuelExtras
+import com.akfaiz.cabpilot.core.presentation.Instrument
 import com.akfaiz.cabpilot.core.presentation.JobFigures
 import com.akfaiz.cabpilot.core.presentation.Lamp
 import com.akfaiz.cabpilot.core.presentation.MapNotice
@@ -109,16 +111,15 @@ import com.akfaiz.cabpilot.ui.components.ActionKind
 import com.akfaiz.cabpilot.ui.components.ArrivalCard
 import com.akfaiz.cabpilot.ui.components.Chrome
 import com.akfaiz.cabpilot.ui.components.CompassGlyph
-import com.akfaiz.cabpilot.ui.components.DashboardCruise
 import com.akfaiz.cabpilot.ui.components.DashboardEngine
-import com.akfaiz.cabpilot.ui.components.DashboardFuel
 import com.akfaiz.cabpilot.ui.components.DashboardSpeed
-import com.akfaiz.cabpilot.ui.components.EngineLamps
 import com.akfaiz.cabpilot.ui.components.FuelGlyph
 import com.akfaiz.cabpilot.ui.components.GameClock
 import com.akfaiz.cabpilot.ui.components.GaugeCluster
 import com.akfaiz.cabpilot.ui.components.HudMaxFontScale
 import com.akfaiz.cabpilot.ui.components.HudScale
+import com.akfaiz.cabpilot.ui.components.InstrumentRow
+import com.akfaiz.cabpilot.ui.components.LampBar
 import com.akfaiz.cabpilot.ui.components.LocalSmallOverlay
 import com.akfaiz.cabpilot.ui.components.MapsGlyph
 import com.akfaiz.cabpilot.ui.components.NoticeBanner
@@ -130,15 +131,11 @@ import com.akfaiz.cabpilot.ui.components.RestGlyph
 import com.akfaiz.cabpilot.ui.components.RestPills
 import com.akfaiz.cabpilot.ui.components.RestTimes
 import com.akfaiz.cabpilot.ui.components.RetroEngine
-import com.akfaiz.cabpilot.ui.components.RetroFuel
-import com.akfaiz.cabpilot.ui.components.RetroLimit
-import com.akfaiz.cabpilot.ui.components.RetroRests
 import com.akfaiz.cabpilot.ui.components.RetroSpeed
 import com.akfaiz.cabpilot.ui.components.SearchGlyph
 import com.akfaiz.cabpilot.ui.components.SettingsGlyph
 import com.akfaiz.cabpilot.ui.components.SmallOverlayButtonBleed
 import com.akfaiz.cabpilot.ui.components.SmallOverlayButtonSize
-import com.akfaiz.cabpilot.ui.components.SpeedLamps
 import com.akfaiz.cabpilot.ui.components.StatusChip
 import com.akfaiz.cabpilot.ui.components.TrafficLightPill
 import com.akfaiz.cabpilot.ui.components.TruckCard
@@ -283,7 +280,8 @@ fun MapScreen(
         damage = DamageFigures.of(live.snapshot?.damage),
         job = JobFigures.of(live.snapshot?.job, live.snapshot?.gameTimeMinutes, live.snapshot?.passengerSatisfaction),
         signals = Signals.of(vehicle),
-        coolant = vehicle?.waterTemperatureC?.takeIf { it.isFinite() }?.let { Display.temperature(it, unitSystem) },
+        instruments = Instrument.of(vehicle, unitSystem),
+        lampPlaces = Lamp.onDashboard(vehicle),
         hidden = hiddenWidgets,
     )
     val gameKind = live.snapshot?.game ?: GameKind.UNKNOWN
@@ -633,7 +631,7 @@ fun MapScreen(
                             Said(stopProblem?.asString(), problem = true),
                             Said(live.routeProblem?.asString(), problem = true),
                         ) + GameEventKind.entries.map { kind ->
-                            Said(news.lastOrNull { it.kind == kind }?.takeIf { readings.shows(TelemetryWidget.EVENTS) }?.let { eventWords(it, gameKind) })
+                            Said(news.lastOrNull { it.kind == kind }?.takeIf { readings.shows(TelemetryWidget.EVENTS) }?.let { eventWords(it, gameKind) }, passing = true)
                         } + TripWarning.entries.map { warning ->
                             Said(if (warning in warnings) tripWarningWords(warning, readings.electric) else null, lasting = true)
                         }
@@ -767,15 +765,16 @@ fun MapScreen(
                     }
                     if (dashboard) {
                         // The gauges and the map get what the cards leave: they are drawn small on an upright or a short screen.
-                        val compact = short || !wide
-                        // The retro dashboard has small dials where there is room for them, and the cards elsewhere: always on an
-                        // upright screen, and on a phone on its side once the truck has cards of its own.
-                        val crowded = readings.showsLamps || readings.showsDamage || readings.showsJob
-                        val dials = retro && wide && !(short && crowded)
-                        val dial = minOf(maxHeight * (if (crowded) 0.2f else 0.24f), maxWidth * 0.17f - 8.dp, 140.dp)
-                        val smallCards = compact || readings.showsLamps || (retro && crowded)
+                        val largeText = density.fontScale > 1.15f
+                        val compact = short || !wide || largeText
+                        // The map between the gauges is then too low for buttons under the turn: they stand with the others.
+                        val lowMap = wide && (short || largeText)
                         // The words beside the gauges grow less than elsewhere: every line more is taken from the gauges and the map.
-                        val words = Density(density.density, minOf(density.fontScale, if (compact) DashboardSmallFontScale else HudMaxFontScale))
+                        val words = Density(density.density, minOf(density.fontScale, DashboardFontScale))
+                        // One thing at a time. A place looked at has the rest of the map.
+                        val first = if (preview != null) null else said().firstOrNull { it.words != null }
+                        // News on a low map would cover the truck: it takes the place of the arrival until it has gone.
+                        val below = first?.takeIf { lowMap && it.passing && route != null }
                         CompositionLocalProvider(LocalDensity provides words) {
                             DashboardLayout(
                                 onMapPlaced = { mapSlot = it },
@@ -787,55 +786,55 @@ fun MapScreen(
                                         chip()
                                     }
                                 },
-                                buttons = places,
+                                buttons = {
+                                    // On a phone on its side every bit of height is the gauges'.
+                                    if (lowMap) CompositionLocalProvider(LocalSmallOverlay provides true) {
+                                        Row(Modifier.offset(x = SmallOverlayButtonBleed)) {
+                                            Appear(hasVoice && preview == null, voice)
+                                            Appear(preview == null, compass)
+                                            OverlayButton(stringResource(R.string.map_action_navigate), { navigating = true }) { tint -> SearchGlyph(tint) }
+                                            OverlayButton(stringResource(R.string.map_action_settings), onSettings) { tint -> SettingsGlyph(tint) }
+                                        }
+                                    } else places()
+                                },
+                                lamps = { LampBar(readings, fresh, retro) { openTruck(TruckCard.WARNINGS) } },
                                 turn = { CompositionLocalProvider(LocalSmallOverlay provides compact, turnCard) },
-                                // One thing at a time, under the turn and clear of the truck and the buttons. The offers of a stop are not here: the card
+                                // Under the turn and clear of the truck and the buttons. The offers of a stop are not here: the card
                                 // of what runs out opens to the same button.
                                 overMapTop = {
                                     CompositionLocalProvider(LocalSmallOverlay provides compact) {
-                                        // A place looked at has the rest of the map.
-                                        val looking = preview != null
-                                        val first = said().takeUnless { looking }.orEmpty().firstOrNull { it.words != null }?.takeUnless { compact && it.lasting && lightM != null }
+                                        val top = first?.takeIf { below == null }?.takeUnless { compact && it.lasting && lightM != null }
+                                            // Nor is there room for one under the lanes on a low map.
+                                            ?.takeUnless { lowMap && turn?.lanes?.isNotEmpty() == true }
                                         Column(Modifier.padding(end = if (wide) 0.dp else OverlayButtonSize + ButtonGap), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            lightPill(!looking && (!compact || first == null))
-                                            Banner(first?.words, first?.problem == true, first?.action)
+                                            lightPill(preview == null && (!compact || top == null))
+                                            Banner(top?.words, top?.problem == true, top?.action)
                                         }
                                     }
                                 },
                                 // In the bottom corners of the map, over the arrival and clear of the truck in the middle.
-                                overMapStart = { CompositionLocalProvider(LocalSmallOverlay provides compact) { Appear(hasRecenter && preview == null, recenter) } },
+                                overMapStart = { CompositionLocalProvider(LocalSmallOverlay provides true) { Appear(hasRecenter && preview == null, recenter) } },
                                 overMapEnd = {
-                                    CompositionLocalProvider(LocalSmallOverlay provides compact) {
-                                        Column(verticalArrangement = Arrangement.spacedBy(if (compact) 0.dp else buttonGap)) {
+                                    // The map is small: its buttons are too.
+                                    if (!lowMap) CompositionLocalProvider(LocalSmallOverlay provides true) {
+                                        Column {
                                             Appear(hasVoice && preview == null, voice)
                                             Appear(preview == null, compass)
                                         }
                                     }
                                 },
                                 mapRim = Chrome.takeIf { retro },
-                                speed = { size, room ->
-                                    if (retro) RetroSpeed(readings, size, fresh) else DashboardSpeed(readings, size, fresh)
-                                    SpeedLamps(readings.signals.takeIf { readings.shows(TelemetryWidget.SIGNALS) }, size, room, fresh, retro)
-                                },
-                                engine = { size, room ->
-                                    if (retro) RetroEngine(readings, size, fresh) else DashboardEngine(readings, size, fresh)
-                                    EngineLamps(readings, size, room, fresh, retro)
-                                },
-                                truck = {
-                                    HudScale {
-                                        CompositionLocalProvider(LocalSmallOverlay provides smallCards) {
-                                            if (dials) RetroFuel(readings, dial, fresh, openFuel) else DashboardFuel(readings, fresh, openFuel)
-                                            if (retro) RetroLimit(readings, if (dials) dial * 0.66f else 40.dp, fresh)
-                                            DashboardCruise(readings, fresh)
-                                            TruckPills(readings, fresh, openTruck, cards = listOf(TruckCard.WARNINGS, TruckCard.DAMAGE))
-                                        }
-                                    }
-                                },
-                                times = {
-                                    HudScale {
-                                        CompositionLocalProvider(LocalSmallOverlay provides smallCards) {
-                                            if (dials) RetroRests(readings, dial, fresh, openRest) else RestPills(readings, fresh, openRest, brief = true)
-                                            TruckPills(readings, fresh, openTruck, cards = listOf(TruckCard.JOB), jobDue = true)
+                                speed = { size, room -> if (retro) RetroSpeed(readings, size, room, fresh) else DashboardSpeed(readings, size, fresh) },
+                                engine = { size, _ -> if (retro) RetroEngine(readings, size, fresh) else DashboardEngine(readings, size, fresh) },
+                                instruments = readings.shownInstruments.isNotEmpty(),
+                                speedInstruments = { InstrumentRow(readings, bySpeed = true, retro, fresh, openFuel) },
+                                engineInstruments = { InstrumentRow(readings, bySpeed = false, retro, fresh, openFuel) },
+                                trip = {
+                                    // A place looked at has the room of the trip too.
+                                    if (preview == null) HudScale {
+                                        CompositionLocalProvider(LocalSmallOverlay provides true) {
+                                            RestPills(readings, fresh, openRest, brief = true)
+                                            TruckPills(readings, fresh, openTruck, brief = lowMap, cards = listOf(TruckCard.DAMAGE, TruckCard.JOB), jobDue = true)
                                         }
                                     }
                                 },
@@ -844,7 +843,14 @@ fun MapScreen(
                                     if (looked != null) {
                                         HudScale { PlaceStrip(looked, canNavigate, toPrevious, toNext, lead, stopThere, stopsFull, stopFirst, putDown, brief = short) }
                                     } else if (route != null) {
-                                        HudScale { CompositionLocalProvider(LocalSmallOverlay provides compact) { ArrivalCard(route, fresh, onClear, openStops, Modifier.fillMaxWidth().padding(top = 8.dp), brief = true, strip = true) } }
+                                        HudScale {
+                                            CompositionLocalProvider(LocalSmallOverlay provides compact) {
+                                                AnimatedContent(below?.words, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(140)) }, contentAlignment = Alignment.BottomStart, label = "dashboardNews") { told ->
+                                                    if (told != null) NoticeBanner(told, Modifier.fillMaxWidth().padding(top = 8.dp))
+                                                    else ArrivalCard(route, fresh, onClear, openStops, Modifier.fillMaxWidth().padding(top = 8.dp), brief = true, strip = true)
+                                                }
+                                            }
+                                        }
                                     }
                                 },
                                 searching = navigating,
@@ -1029,7 +1035,7 @@ private enum class MapDetail(val rest: RestTimes?) {
 private const val NEWS_MS = 8_000L
 
 /** Something to say in a [Banner]; [lasting] is what stays true for long, and can wait for what does not. */
-private class Said(val words: String?, val problem: Boolean = false, val lasting: Boolean = false, val action: (@Composable () -> Unit)? = null)
+private class Said(val words: String?, val problem: Boolean = false, val lasting: Boolean = false, val passing: Boolean = false, val action: (@Composable () -> Unit)? = null)
 
 /** A banner that eases in under the status chip, and out again, when there is something to say. */
 @Composable
@@ -1055,8 +1061,8 @@ private val WideWidth = 600.dp
 /** From this width the Navigate panel stands beside the map; below it, over it. */
 private val PanelBesideWidth = 840.dp
 
-/** How much the text size chosen on the device makes of the dashboard's words on a phone. */
-private const val DashboardSmallFontScale = 1.25f
+/** How much the text size chosen on the device makes of the dashboard's words. */
+private const val DashboardFontScale = 1.25f
 
 /** With less height than this between the edges, a wide screen is a phone on its side. */
 private val ShortHeight = 360.dp

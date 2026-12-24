@@ -9,6 +9,8 @@ private const val MILES_PER_KM = 0.621371f
 private const val GALLONS_PER_LITER = 0.264172f
 private const val POUNDS_PER_KG = 2.204623f
 private const val FEET_PER_METER = 3.28084f
+private const val KPA_PER_PSI = 6.894757f
+private const val KPA_PER_BAR = 100f
 
 /** Speed as shown: km/h or mph. */
 fun Display.speed(mps: Float, units: UnitSystem): Int =
@@ -25,6 +27,9 @@ fun Display.volume(liters: Int, units: UnitSystem): Int =
 /** A temperature as shown: degrees Celsius or Fahrenheit. */
 fun Display.temperature(celsius: Float, units: UnitSystem): Int =
     (if (units == UnitSystem.IMPERIAL) celsius * 9f / 5f + 32f else celsius).roundToInt()
+
+/** A pressure as shown: bar or pounds per square inch. */
+fun Display.pressure(kpa: Float, units: UnitSystem): Float = kpa / (if (units == UnitSystem.IMPERIAL) KPA_PER_PSI else KPA_PER_BAR)
 
 /** US miles per gallon for a consumption in liters per 100 km, which is above zero. */
 fun Display.milesPerGallon(litersPer100Km: Float): Float = 100f * MILES_PER_KM / (litersPer100Km * GALLONS_PER_LITER)

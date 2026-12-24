@@ -47,6 +47,7 @@ import com.akfaiz.cabpilot.core.domain.MapLayout
 import com.akfaiz.cabpilot.core.domain.TelemetryWidget
 import com.akfaiz.cabpilot.core.presentation.DamageFigures
 import com.akfaiz.cabpilot.core.presentation.Display
+import com.akfaiz.cabpilot.core.presentation.Instrument
 import com.akfaiz.cabpilot.core.presentation.JobFigures
 import com.akfaiz.cabpilot.core.presentation.Lamp
 import com.akfaiz.cabpilot.core.presentation.Signals
@@ -91,8 +92,10 @@ data class Readings(
     val job: JobFigures? = null,
     /** The lights and brakes the driver works. */
     val signals: Signals = Signals(),
-    /** The coolant's temperature. */
-    val coolant: Int? = null,
+    /** What the dashboard's small gauges show. */
+    val instruments: List<Instrument> = emptyList(),
+    /** The warning lamps that have a place on the dashboard, lit or not. */
+    val lampPlaces: List<Lamp> = emptyList(),
     /** What the driver does not want on the map. */
     val hidden: Set<TelemetryWidget> = emptySet(),
 ) {
@@ -107,7 +110,7 @@ data class Readings(
     val showsCruise: Boolean get() = cruise != null && shows(TelemetryWidget.CRUISE) && shows(TelemetryWidget.SPEED)
     val showsLamps: Boolean get() = lamps.isNotEmpty() && shows(TelemetryWidget.WARNINGS)
     val showsDamage: Boolean get() = damage != null && shows(TelemetryWidget.DAMAGE)
-    val showsCoolant: Boolean get() = coolant != null && shows(TelemetryWidget.COOLANT)
+    val shownInstruments: List<Instrument> get() = instruments.filter { shows(it.kind.widget) }
     val showsJob: Boolean get() = job != null && shows(TelemetryWidget.JOB)
 
     /** Both times are there and read the same, so one card says both. Anything at or under zero reads alike. */
@@ -273,13 +276,6 @@ internal fun speedDescription(readings: Readings): String =
 internal fun engineDescription(readings: Readings): String =
     if (readings.shows(TelemetryWidget.GEAR)) stringResource(R.string.map_engine_description, readings.gear, rpmWords(readings))
     else stringResource(R.string.map_rpm_description, rpmWords(readings))
-
-/** The engine as the dashboard's gauge shows it, with the coolant's temperature. */
-@Composable
-internal fun engineAndCoolantDescription(readings: Readings): String = listOfNotNull(
-    engineDescription(readings),
-    readings.coolant?.takeIf { readings.showsCoolant }?.let { stringResource(LocalUnits.current.coolantDescription, it.toString()) },
-).joinToString()
 
 @Composable
 internal fun fuelDescription(readings: Readings): String {

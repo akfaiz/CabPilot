@@ -1,117 +1,72 @@
 package com.akfaiz.cabpilot.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.dp
 import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.core.domain.TelemetryWidget
 import com.akfaiz.cabpilot.core.presentation.Blinker
 import com.akfaiz.cabpilot.core.presentation.Lamp
 import com.akfaiz.cabpilot.core.presentation.Signals
+import com.akfaiz.cabpilot.ui.theme.CabShapes
+import com.akfaiz.cabpilot.ui.theme.DashboardRed
 
 /*
- * The lamps of the lights and brakes the driver works. They stand in the corners a round gauge leaves free, always in
- * the same place and dark while off, so nothing moves when one is lit. Their colors are those of a real dashboard.
+ * The lamps of the dashboard, in one bar as on a truck: a blinker at each end, and between them the lights, the brakes,
+ * the axles and the warnings. Each keeps its place and is dark while off, so nothing moves when one is lit. Their colors
+ * are those of a real dashboard. One the game does not tell of is not there.
  */
 
 private val SignalGreen = Color(0xFF3BE07C)
 private val BeamBlue = Color(0xFF5AA2FF)
-private val BrakeAmber = Color(0xFFFFB02E)
-private val DarkOnNavy = Color(0xFF1E3A50)
+private val LampAmber = Color(0xFFFFB02E)
+private val DarkOnNavy = Color(0xFF26455E)
 private val DarkOnBlack = Color(0xFF514C44)
-private val LampFace = Color(0xFF1B1A18)
+private val Plate = Color(0xFF1B1A18)
 
-/** A lamp is this share of the gauge, and larger where there is [LampSpare] beside it: as large as clears the circle. */
-private const val LAMP_SIZE = 0.16f
-private const val LAMP_SPARE_SHARE = 0.6f
-private val LampSpare = 12.dp
-private val LampLargest = 48.dp
+private val LampLargest = 32.dp
 
-/** Smaller than this the coolant's temperature cannot be read; its warning has a card of its own. */
-private val CoolantSmallest = 8.dp
+/** Shares of a lamp's size: the room between two, a blinker, and the edge of the retro bar's plate. */
+private const val GAP = 0.36f
+private const val BLINKER = 1.25f
+private const val PLATE_SIDE = 0.5f
+private const val PLATE_HEIGHT = 1.75f
 
-/** One lamp at each upper corner of a gauge [size] wide, in a place [room] wide. */
+/** A place in the bar: [lit] is null while the lamp is dark, and [description] while there is nothing to say of it. */
+private class Telltale(val lit: Color?, val description: String?, val size: Float = 1f, val glyph: @Composable (Color, Dp) -> Unit)
+
 @Composable
-private fun CornerLamps(size: Dp, room: Dp, left: @Composable (Dp) -> Unit, right: @Composable (Dp) -> Unit) {
-    val spare = ((room - size) / 2).coerceAtMost(LampSpare)
-    val lamp = (size * LAMP_SIZE + spare * LAMP_SPARE_SHARE).coerceAtMost(LampLargest)
-    Box(Modifier.size(size + spare * 2, size)) {
-        Box(Modifier.align(Alignment.TopStart)) { left(lamp) }
-        Box(Modifier.align(Alignment.TopEnd)) { right(lamp) }
-    }
+private fun telltale(on: Boolean?, color: Color, description: Int, glyph: @Composable (Color, Dp) -> Unit): Telltale? =
+    if (on == null) null else Telltale(color.takeIf { on }, stringResource(description).takeIf { on }, glyph = glyph)
+
+@Composable
+private fun blinker(blinker: Blinker?, toLeft: Boolean, hazard: Boolean): Telltale? {
+    if (blinker == null) return null
+    val words = stringResource(if (hazard) R.string.signal_hazard else if (toLeft) R.string.signal_left else R.string.signal_right)
+    return Telltale(SignalGreen.takeIf { blinker.lit }, words.takeIf { blinker.on }, BLINKER) { color, size -> BlinkerGlyph(toLeft, color, size) }
 }
 
-/** [description] is what a screen reader says, null while there is nothing to say. */
+/** One lamp for the engine brake and the retarder: the step the retarder is at or, without it, a letter for the engine brake. */
 @Composable
-private fun Telltale(size: Dp, lit: Color?, description: String?, fresh: Boolean, retro: Boolean, glyph: @Composable (Color, Dp) -> Unit) {
-    val visibility = gaugeVisibility(fresh)
-    val said = Modifier.clearAndSetSemantics { if (description != null) contentDescription = description }
-    Box(Modifier.size(size).then(said).graphicsLayer { alpha = visibility.value }, contentAlignment = Alignment.Center) {
-        if (retro) {
-            Box(Modifier.fillMaxSize().background(Chrome, CircleShape).padding(size * 0.07f).background(LampFace, CircleShape))
-            glyph(lit ?: DarkOnBlack, size * 0.68f)
-        } else {
-            glyph(lit ?: DarkOnNavy, size)
-        }
-    }
-}
-
-@Composable
-private fun BlinkerLamp(blinker: Blinker?, toLeft: Boolean, description: String, size: Dp, fresh: Boolean, retro: Boolean) {
-    if (blinker == null) return
-    Telltale(size, SignalGreen.takeIf { blinker.lit }, description.takeIf { blinker.on }, fresh, retro) { color, glyph -> BlinkerGlyph(toLeft, color, glyph) }
-}
-
-/** By the speed: the left blinker and the high beam. With no [signals] there is nothing. */
-@Composable
-fun SpeedLamps(signals: Signals?, size: Dp, room: Dp, fresh: Boolean, retro: Boolean) {
-    if (signals == null) return
-    CornerLamps(
-        size, room,
-        left = { BlinkerLamp(signals.left, toLeft = true, stringResource(if (signals.hazard) R.string.signal_hazard else R.string.signal_left), it, fresh, retro) },
-        right = { lamp ->
-            signals.highBeam?.let { on ->
-                Telltale(lamp, BeamBlue.takeIf { on }, stringResource(R.string.signal_high_beam).takeIf { on }, fresh, retro) { color, glyph -> HighBeamGlyph(color, glyph) }
-            }
-        },
-    )
-}
-
-/** By the engine: its brake with the retarder, and the right blinker. */
-@Composable
-fun EngineLamps(readings: Readings, size: Dp, room: Dp, fresh: Boolean, retro: Boolean) {
-    val signals = readings.signals
-    CornerLamps(
-        size, room,
-        left = { if (signals.tellsBrakes && readings.shows(TelemetryWidget.BRAKES)) BrakeLamp(signals, it, fresh, retro) },
-        right = {
-            if (readings.shows(TelemetryWidget.SIGNALS)) {
-                BlinkerLamp(signals.right, toLeft = false, stringResource(if (signals.hazard) R.string.signal_hazard else R.string.signal_right), it, fresh, retro)
-            }
-        },
-    )
-}
-
-/** One lamp for both: the step the retarder is at or, without it, a letter for the engine brake. */
-@Composable
-private fun BrakeLamp(signals: Signals, size: Dp, fresh: Boolean, retro: Boolean) {
+private fun brake(signals: Signals): Telltale {
     val step = signals.retarder?.takeIf { it > 0 }
     val engine = signals.engineBrake == true
     val description = listOfNotNull(
@@ -119,21 +74,57 @@ private fun BrakeLamp(signals: Signals, size: Dp, fresh: Boolean, retro: Boolean
         step?.let { stringResource(R.string.signal_retarder, it) },
     ).joinToString().ifEmpty { null }
     val mark = step?.toString() ?: stringResource(R.string.signal_engine_brake_mark).takeIf { engine }
-    Telltale(size, BrakeAmber.takeIf { signals.braking }, description, fresh, retro) { color, glyph ->
+    return Telltale(LampAmber.takeIf { signals.braking }, description) { color, size ->
         Box(contentAlignment = Alignment.Center) {
-            BrakeRingGlyph(color, glyph)
-            if (mark != null) Text(mark, style = dialText(glyph * 0.42f, FontWeight.Bold), color = color, maxLines = 1, softWrap = false)
+            BrakeRingGlyph(color, size)
+            if (mark != null) Text(mark, style = dialText(size * 0.42f, FontWeight.Bold), color = color, maxLines = 1, softWrap = false)
         }
     }
 }
 
-/** The coolant's temperature in words [height] high, in [hot] while its warning is lit. */
+/** The bar, as large as its room allows. While a warning is lit a press ([onOpen]) tells what is wrong. */
 @Composable
-internal fun Coolant(readings: Readings, height: Dp, ink: Color, hot: Color) {
-    val degrees = readings.coolant?.takeIf { readings.showsCoolant && height >= CoolantSmallest } ?: return
-    val color = if (Lamp.WATER_TEMPERATURE in readings.lamps) hot else ink
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(height * 0.25f)) {
-        LampGlyph(Lamp.WATER_TEMPERATURE, color, height * 1.25f)
-        Text(stringResource(LocalUnits.current.coolant, degrees), style = dialText(height, FontWeight.SemiBold), color = color, maxLines = 1, softWrap = false)
+fun LampBar(readings: Readings, fresh: Boolean, retro: Boolean, onOpen: () -> Unit) {
+    val signals = readings.signals.takeIf { readings.shows(TelemetryWidget.SIGNALS) } ?: Signals()
+    val left = blinker(signals.left, toLeft = true, signals.hazard)
+    val right = blinker(signals.right, toLeft = false, signals.hazard)
+    val warnings = readings.lampPlaces.takeIf { readings.shows(TelemetryWidget.WARNINGS) }.orEmpty().map { lamp ->
+        val on = lamp in readings.lamps
+        Telltale((if (lamp == Lamp.ADBLUE) LampAmber else DashboardRed).takeIf { on }, stringResource(lampName(lamp)).takeIf { on }) { color, size -> LampGlyph(lamp, color, size) }
+    }
+    val lamps = listOfNotNull(
+        left,
+        telltale(signals.parkingLights, SignalGreen, R.string.signal_parking_lights) { color, size -> ParkingLightsGlyph(color, size) },
+        telltale(signals.lowBeam, SignalGreen, R.string.signal_low_beam) { color, size -> LowBeamGlyph(color, size) },
+        telltale(signals.highBeam, BeamBlue, R.string.signal_high_beam) { color, size -> HighBeamGlyph(color, size) },
+        telltale(signals.beacon, LampAmber, R.string.signal_beacon) { color, size -> BeaconGlyph(color, size) },
+        if (readings.signals.tellsBrakes && readings.shows(TelemetryWidget.BRAKES)) brake(readings.signals) else null,
+        telltale(signals.differentialLock, LampAmber, R.string.signal_differential_lock) { color, size -> DifferentialLockGlyph(color, size) },
+        telltale(signals.liftAxle, LampAmber, R.string.signal_lift_axle) { color, size -> LiftAxleGlyph(color, size) },
+    ) + warnings + listOfNotNull(right)
+    if (lamps.isEmpty()) return
+    val visibility = gaugeVisibility(fresh)
+    val open = onOpen.takeIf { readings.showsLamps }
+    val label = stringResource(R.string.detail_show)
+    BoxWithConstraints {
+        val shares = lamps.fold(GAP * (lamps.size - 1)) { sum, lamp -> sum + lamp.size } + if (retro) PLATE_SIDE * 2 else 0f
+        // A little less than fits: each size is rounded to whole pixels, and the last lamp would pay for all of them.
+        val lamp = minOf(LampLargest, maxWidth / shares - 0.5.dp, maxHeight / (if (retro) PLATE_HEIGHT else BLINKER))
+        val plate = if (retro) Modifier.background(Chrome, CabShapes.inner).padding(2.dp).background(Plate, CabShapes.inner) else Modifier
+        Row(
+            Modifier.clip(CabShapes.inner)
+                .then(if (open == null) Modifier else Modifier.clickable(onClickLabel = label, role = Role.Button, onClick = open))
+                .then(plate)
+                .then(if (retro) Modifier.padding(horizontal = lamp * PLATE_SIDE - 2.dp, vertical = lamp * 0.14f) else Modifier)
+                .graphicsLayer { alpha = visibility.value },
+            horizontalArrangement = Arrangement.spacedBy(lamp * GAP),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            for (one in lamps) {
+                Box(Modifier.size(lamp * one.size).clearAndSetSemantics { one.description?.let { contentDescription = it } }, contentAlignment = Alignment.Center) {
+                    one.glyph(one.lit ?: if (retro) DarkOnBlack else DarkOnNavy, lamp * one.size)
+                }
+            }
+        }
     }
 }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -41,24 +42,29 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceIn
+import androidx.compose.ui.unit.dp
 import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.core.domain.TelemetryWidget
 import com.akfaiz.cabpilot.core.presentation.Display
+import com.akfaiz.cabpilot.core.presentation.Instrument
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
 /*
- * The retro dashboard: dials in chrome rims with black faces and needles, and smaller ones for the fuel and the times
- * left. Their colors are their own, as on an instrument, and everything is a share of the dial's size.
+ * The retro dashboard: dials in chrome rims with black faces and needles, two large and up to six small. Their colors are their own, as on an instrument, and everything is a share of the dial's size.
  */
 
 private val Face = Color(0xFF1B1A18)
 private val Cream = Color(0xFFF3EAD0)
 private val CreamQuiet = Color(0xFFD8CDAF)
-private val NeedleOrange = Color(0xFFE5512A)
+
+/** The needles: neither the red nor the green of a scale, so they are seen over both. A dark edge parts them from the ticks and numbers. */
+private val NeedleWhite = Color(0xFFFFFBF0)
 private val LampDark = Color(0xFF4A1C16)
 private val LampLit = Color(0xFFFF3B30)
+private val CruiseGreen = Color(0xFF7BE0A0)
 
 /** The road's limit on the scale: no other color of the dial, so it is told from the needle over it. */
 private val LimitYellow = Color(0xFFF2C230)
@@ -70,11 +76,12 @@ internal val Chrome = Brush.linearGradient(
 
 private fun speedFace(max: Int) = DialScale(max, step = 20, minorStep = 5, start = 145f, sweep = 250f)
 private val RpmFace = DialScale(max = 3000, step = 500, minorStep = 100, start = 145f, sweep = 250f)
-private val FuelFace = DialScale(max = 100, step = 50, minorStep = 25, start = 200f, sweep = 140f)
+private val SmallFace = DialScale(max = 100, step = 50, minorStep = 25, start = 165f, sweep = 210f)
 
-/** The longest a time left is on its dial, in hours of game time: past it the needle rests at the end. */
-private const val BREAK_MINUTES = 5 * 60
-private const val SLEEP_MINUTES = 11 * 60
+/** A sign in a corner the round dial leaves free is this share of it, and larger where there is [SignSpare] beside it. */
+private const val SIGN_SIZE = 0.15f
+private const val SIGN_SPARE_SHARE = 0.6f
+private val SignSpare = 14.dp
 
 private fun DrawScope.rim() {
     val r = size.width / 2
@@ -155,7 +162,8 @@ private fun RetroNeedle(scale: DialScale, value: Float) {
                 lineTo(w * 0.42f, w * 0.511f)
                 close()
             }
-            drawPath(needle, NeedleOrange)
+            drawPath(needle, Face, style = Stroke(w * 0.016f))
+            drawPath(needle, NeedleWhite)
         }
         drawCircle(Color(0xFF0E0D0C), radius = w * 0.062f)
         drawCircle(Chrome, radius = w * 0.036f)
@@ -178,10 +186,35 @@ private fun RetroDial(size: Dp, description: String, visibility: State<Float>, o
     }
 }
 
+/** The speed's dial in a place [room] wide, with the cruise control's set speed and the road's limit in the corners under it. */
+@Composable
+fun RetroSpeed(readings: Readings, size: Dp, room: Dp, fresh: Boolean) {
+    val spare = ((room - size) / 2).coerceIn(0.dp, SignSpare)
+    val sign = size * SIGN_SIZE + spare * SIGN_SPARE_SHARE
+    Box(Modifier.size(size + spare * 2, size), contentAlignment = Alignment.Center) {
+        if (readings.shows(TelemetryWidget.SPEED)) SpeedFace(readings, size, fresh)
+        readings.cruise?.takeIf { readings.showsCruise }?.let { CruiseBadge(it, sign, Modifier.align(Alignment.BottomStart), fresh) }
+        // The dial itself only marks it.
+        readings.limit?.takeIf { readings.shows(TelemetryWidget.SPEED_LIMIT) }?.let { LimitSign(it, sign, Modifier.align(Alignment.BottomEnd), gaugeVisibility(fresh)) }
+    }
+}
+
+/** The speed the cruise control holds, on a small round face. */
+@Composable
+private fun CruiseBadge(speed: Int, size: Dp, modifier: Modifier, fresh: Boolean) {
+    val visibility = gaugeVisibility(fresh)
+    val description = stringResource(LocalUnits.current.cruiseDescription, speed.toString())
+    Box(modifier.size(size).background(Chrome, CircleShape).padding(size * 0.06f).background(Face, CircleShape).clearAndSetSemantics { contentDescription = description }, contentAlignment = Alignment.Center) {
+        Column(Modifier.graphicsLayer { alpha = visibility.value }, horizontalAlignment = Alignment.CenterHorizontally) {
+            CruiseGlyph(CruiseGreen, size * 0.34f)
+            Text(speed.toString(), style = dialText(size * 0.34f, FontWeight.Bold), color = CruiseGreen, maxLines = 1, softWrap = false)
+        }
+    }
+}
+
 /** The speed on a needle, the road's limit marked on the scale with what is over it in red, a lamp lit then too, and the odometer. */
 @Composable
-fun RetroSpeed(readings: Readings, size: Dp, fresh: Boolean) {
-    if (!readings.shows(TelemetryWidget.SPEED)) return
+private fun SpeedFace(readings: Readings, size: Dp, fresh: Boolean) {
     val visibility = gaugeVisibility(fresh)
     val limit = readings.limit.takeIf { readings.shows(TelemetryWidget.SPEED_LIMIT) }
     val units = LocalUnits.current
@@ -221,18 +254,17 @@ fun RetroEngine(readings: Readings, size: Dp, fresh: Boolean) {
     val gear = readings.shows(TelemetryWidget.GEAR)
     if (!engine && !gear) return
     val visibility = gaugeVisibility(fresh)
-    val description = if (engine) engineAndCoolantDescription(readings) else stringResource(R.string.map_gear_description, readings.gear)
+    val description = if (engine) engineDescription(readings) else stringResource(R.string.map_gear_description, readings.gear)
     RetroDial(size, description, visibility) {
         if (engine) {
             RetroScale(RpmFace, size, bands = listOf(RpmBest to BestGreen, RpmTooFast to SignRed)) { (it / 100).toString() }
             At(0.62f, size) { Text(stringResource(R.string.rpm_scale_hundreds), style = dialText(size * 0.052f), color = CreamQuiet, maxLines = 1, softWrap = false) }
-            At(0.86f, size) { Coolant(readings, size * 0.068f, CreamQuiet, LampLit) }
             RetroNeedle(RpmFace, (readings.rpm ?: 0).toFloat())
         } else {
             Canvas(Modifier.fillMaxSize()) { rim() }
         }
         if (gear) {
-            At(0.74f, size) {
+            At(0.76f, size) {
                 Box(Modifier.background(Cream, RoundedCornerShape(size * 0.025f)).padding(horizontal = size * 0.045f, vertical = size * 0.008f)) {
                     Text(readings.gear, style = dialText(size * 0.11f, FontWeight.Bold), color = Face, maxLines = 1, softWrap = false)
                 }
@@ -241,67 +273,41 @@ fun RetroEngine(readings: Readings, size: Dp, fresh: Boolean) {
     }
 }
 
-/** A small dial: [needle] is how far along its half ring, [red] the stretch to worry about, both from 0 to 1. */
+/** A small dial with its needle: red on its scale is where the game warns, and the picture turns red while it does. */
 @Composable
-private fun SmallDial(size: Dp, description: String, fresh: Boolean, needle: Float?, red: ClosedFloatingPointRange<Float>, figure: String, words: String?, onClick: (() -> Unit)?, glyph: (@Composable () -> Unit)? = null) {
+internal fun RetroInstrument(instrument: Instrument, words: InstrumentWords, size: Dp, electric: Boolean, fresh: Boolean, onClick: (() -> Unit)?) {
     val visibility = gaugeVisibility(fresh)
-    RetroDial(size, description, visibility, onClick) {
+    val shown = animateFloatAsState(instrument.share ?: 0f, tween(220), label = "smallNeedle")
+    RetroDial(size, words.description, visibility, onClick) {
         Canvas(Modifier.fillMaxSize()) {
             rim()
-            val scale = FuelFace
-            faceArc(Color(0xFF45413A), scale, 0f..scale.max.toFloat(), share = 0.34f, width = 0.045f)
-            faceArc(SignRed, scale, red.start * scale.max..red.endInclusive * scale.max, share = 0.34f, width = 0.045f)
+            val scale = SmallFace
+            val whole = scale.max.toFloat()
+            faceArc(Color(0xFF45413A), scale, 0f..whole, share = 0.36f, width = 0.045f)
+            instrument.low?.let { faceArc(SignRed, scale, 0f..it * whole, share = 0.36f, width = 0.045f) }
+            instrument.high?.let { faceArc(SignRed, scale, it * whole..whole, share = 0.36f, width = 0.045f) }
             for (value in 0..scale.max step scale.minorStep) {
                 val degrees = scale.degrees(value.toFloat())
-                drawLine(Cream, point(degrees, 0.38f), point(degrees, 0.3f), strokeWidth = this.size.width * 0.018f)
+                drawLine(Cream, point(degrees, 0.4f), point(degrees, 0.32f), strokeWidth = this.size.width * 0.018f)
             }
-            if (needle != null) {
-                val degrees = scale.degrees(needle.coerceIn(0f, 1f) * scale.max)
-                drawLine(NeedleOrange, center, point(degrees, 0.31f), strokeWidth = this.size.width * 0.028f)
+            if (instrument.share != null) {
+                val degrees = scale.degrees(shown.value * whole)
+                drawLine(Face, center, point(degrees, 0.355f), strokeWidth = this.size.width * 0.06f)
+                drawLine(NeedleWhite, center, point(degrees, 0.34f), strokeWidth = this.size.width * 0.03f)
             }
-            drawCircle(Chrome, radius = this.size.width * 0.055f)
+            drawCircle(Chrome, radius = this.size.width * 0.05f)
         }
-        if (glyph != null) At(0.36f, size) { glyph() }
-        At(0.68f, size) { Text(figure, style = dialText(size * 0.15f, FontWeight.Bold), color = Cream, maxLines = 1, softWrap = false) }
-        if (words != null) At(0.81f, size) { Text(words, style = dialText(size * 0.085f), color = CreamQuiet, maxLines = 1, softWrap = false) }
+        val ink = if (instrument.alert) LampLit else Cream
+        At(0.655f, size) { InstrumentGlyph(instrument.kind, electric, ink, size * 0.16f) }
+        At(0.81f, size) {
+            Row(horizontalArrangement = Arrangement.spacedBy(size * 0.025f)) {
+                Text(words.figure, Modifier.alignByBaseline(), style = dialText(size * 0.15f, FontWeight.Bold), color = ink, maxLines = 1, softWrap = false)
+                // What is longer than a unit, how far the fuel goes, is in the details.
+                val unit = size * 0.095f
+                if (instrument.kind.widget !in Tanks && words.unit != null && unit >= SmallestWords) Text(words.unit, Modifier.alignByBaseline(), style = dialText(unit), color = CreamQuiet, maxLines = 1, softWrap = false)
+            }
+        }
     }
 }
 
-/** The tank on a small dial, with how far it goes; the whole lower half turns to warning while the game's lamp is lit. */
-@Composable
-fun RetroFuel(readings: Readings, size: Dp, fresh: Boolean, onOpen: () -> Unit) {
-    if (!readings.shows(TelemetryWidget.FUEL)) return
-    val range = readings.fuelRange?.let { stringResource(LocalUnits.current.longDistance, "%,d".format(it)) }
-    SmallDial(
-        size, fuelDescription(readings), fresh, readings.fuelPercent?.let { it / 100f }, red = 0f..if (readings.lowFuel) 0.35f else 0.15f,
-        figure = fuelWords(readings), words = range, onClick = onOpen,
-    ) { EnergyGlyph(readings.electric, if (readings.lowFuel) LampLit else Cream, size * 0.13f) }
-}
-
-/** The times left to the break and the sleep, a small dial each or one where they are the same. */
-@Composable
-fun RetroRests(readings: Readings, size: Dp, fresh: Boolean, onOpen: (RestTimes) -> Unit) {
-    if (readings.restsMerged) {
-        readings.breakMinutes?.let { RetroRest(RestTimes.BOTH, it, BREAK_MINUTES, R.string.unit_break_sleep, size, fresh, onOpen) }
-        return
-    }
-    readings.breakMinutes?.takeIf { readings.showsBreak }?.let { RetroRest(RestTimes.BREAK, it, BREAK_MINUTES, R.string.unit_break, size, fresh, onOpen) }
-    readings.sleepMinutes?.takeIf { readings.showsSleep }?.let { RetroRest(RestTimes.SLEEP, it, SLEEP_MINUTES, R.string.unit_sleep, size, fresh, onOpen) }
-}
-
-@Composable
-private fun RetroRest(times: RestTimes, minutes: Int, most: Int, name: Int, size: Dp, fresh: Boolean, onOpen: (RestTimes) -> Unit) {
-    val value = restWords(minutes)
-    val label = stringResource(name)
-    SmallDial(
-        size, "$label $value", fresh, minutes.toFloat() / most, red = 0f..60f / most, figure = value, words = null,
-        onClick = { onOpen(times) },
-    ) { RestTimesGlyph(times, if (Display.restIsDue(minutes)) LampLit else Cream, size * (if (times == RestTimes.BOTH) 0.11f else 0.14f)) }
-}
-
-/** The limit's sign, [size] wide: the dial itself only marks it. */
-@Composable
-fun RetroLimit(readings: Readings, size: Dp, fresh: Boolean) {
-    val limit = readings.limit?.takeIf { readings.shows(TelemetryWidget.SPEED_LIMIT) } ?: return
-    LimitSign(limit, size, Modifier, gaugeVisibility(fresh))
-}
+private val Tanks = setOf(TelemetryWidget.FUEL, TelemetryWidget.ADBLUE)

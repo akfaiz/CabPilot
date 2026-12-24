@@ -89,7 +89,7 @@ private val Groups = listOf(R.string.widgets_driving, R.string.widgets_truck, R.
 
 private fun groupName(widget: TelemetryWidget): Int = when (widget) {
     TelemetryWidget.SPEED, TelemetryWidget.SPEED_LIMIT, TelemetryWidget.CRUISE, TelemetryWidget.ENGINE, TelemetryWidget.GEAR -> R.string.widgets_driving
-    TelemetryWidget.FUEL, TelemetryWidget.COOLANT, TelemetryWidget.SIGNALS, TelemetryWidget.BRAKES, TelemetryWidget.WARNINGS, TelemetryWidget.DAMAGE -> R.string.widgets_truck
+    TelemetryWidget.FUEL, TelemetryWidget.ADBLUE, TelemetryWidget.AIR_PRESSURE, TelemetryWidget.COOLANT, TelemetryWidget.OIL_PRESSURE, TelemetryWidget.BATTERY, TelemetryWidget.SIGNALS, TelemetryWidget.BRAKES, TelemetryWidget.WARNINGS, TelemetryWidget.DAMAGE -> R.string.widgets_truck
     TelemetryWidget.BREAK, TelemetryWidget.SLEEP, TelemetryWidget.GAME_TIME, TelemetryWidget.JOB, TelemetryWidget.EVENTS -> R.string.widgets_trip
 }
 
@@ -110,12 +110,16 @@ private fun widgetName(widget: TelemetryWidget): Int = when (widget) {
     TelemetryWidget.SIGNALS -> R.string.widget_signals
     TelemetryWidget.BRAKES -> R.string.widget_brakes
     TelemetryWidget.COOLANT -> R.string.widget_coolant
+    TelemetryWidget.ADBLUE -> R.string.widget_adblue
+    TelemetryWidget.AIR_PRESSURE -> R.string.widget_air_pressure
+    TelemetryWidget.OIL_PRESSURE -> R.string.widget_oil_pressure
+    TelemetryWidget.BATTERY -> R.string.widget_battery
 }
 
 /** What the name of a widget does not say: when it shows, or what it holds. */
 private fun widgetNote(widget: TelemetryWidget): Int? = when (widget) {
     TelemetryWidget.CRUISE -> R.string.widget_cruise_note
-    TelemetryWidget.COOLANT -> R.string.widget_coolant_note
+    TelemetryWidget.SIGNALS -> R.string.widget_signals_note
     TelemetryWidget.BRAKES -> R.string.widget_brakes_note
     TelemetryWidget.WARNINGS -> R.string.widget_warnings_note
     TelemetryWidget.DAMAGE -> R.string.widget_damage_note

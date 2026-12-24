@@ -81,6 +81,11 @@ fn damage(frame: &TelemetryFrame) -> Option<Damage> {
     (damage != Damage::default()).then_some(damage)
 }
 
+/// The SDK tells pressures in pounds per square inch.
+fn kpa(psi: f32) -> f32 {
+    psi * 6.894_757
+}
+
 /// Convert one frame. `sequence` is the publisher's frame counter.
 pub fn snapshot_from_frame(
     frame: &TelemetryFrame,
@@ -158,12 +163,25 @@ pub fn snapshot_from_frame(
             water_temperature_warning: frame.channels.bool(Bool::WaterTemperatureWarning),
             battery_voltage_warning: frame.channels.bool(Bool::BatteryVoltageWarning),
             water_temperature_c: frame.channels.float(Float::WaterTemperatureC),
+            // The levels the game warns at are in the truck's configuration: the source adds them.
+            water_temperature_warning_c: None,
+            air_pressure_kpa: frame.channels.float(Float::AirPressurePsi).map(kpa),
+            air_pressure_warning_kpa: None,
+            oil_pressure_kpa: frame.channels.float(Float::OilPressurePsi).map(kpa),
+            oil_pressure_warning_kpa: None,
+            battery_volts: frame.channels.float(Float::BatteryVolts),
+            battery_warning_volts: None,
             left_blinker: frame.channels.bool(Bool::LeftBlinker),
             right_blinker: frame.channels.bool(Bool::RightBlinker),
             hazard_lights: frame.channels.bool(Bool::Hazard),
             left_blinker_lit: frame.channels.bool(Bool::LeftBlinkerLight),
             right_blinker_lit: frame.channels.bool(Bool::RightBlinkerLight),
             high_beam: frame.channels.bool(Bool::HighBeam),
+            parking_lights: frame.channels.bool(Bool::ParkingLights),
+            low_beam: frame.channels.bool(Bool::LowBeam),
+            beacon: frame.channels.bool(Bool::Beacon),
+            differential_lock: frame.channels.bool(Bool::DifferentialLock),
+            lift_axle_indicator: frame.channels.bool(Bool::LiftAxleIndicator),
             engine_brake: frame.channels.bool(Bool::EngineBrake),
             retarder_level: frame.channels.int(Int::RetarderLevel),
             rest_stop_minutes: frame
@@ -468,12 +486,16 @@ const ELECTRIC_TRUCKS: [&str; 4] = [
     "vehicle.volvo.vnr_e",
 ];
 
-/// What the truck's configuration says of its tanks, which no frame carries.
+/// What the truck's configuration says of its tanks and of when it warns, which no frame carries.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct TankTerms {
     electric: Option<bool>,
     fuel_warning_factor: Option<f32>,
     adblue_capacity_liters: Option<f32>,
+    air_pressure_warning_kpa: Option<f32>,
+    oil_pressure_warning_kpa: Option<f32>,
+    water_temperature_warning_c: Option<f32>,
+    battery_warning_volts: Option<f32>,
 }
 
 impl TankTerms {
@@ -493,15 +515,24 @@ impl TankTerms {
             fuel_warning_factor: number(TruckNumber::FuelWarningFactor)
                 .filter(|factor| *factor < 1.0),
             adblue_capacity_liters: number(TruckNumber::AdblueCapacityLiters),
+            air_pressure_warning_kpa: number(TruckNumber::AirPressureWarningPsi).map(kpa),
+            oil_pressure_warning_kpa: number(TruckNumber::OilPressureWarningPsi).map(kpa),
+            water_temperature_warning_c: number(TruckNumber::WaterTemperatureWarningC),
+            battery_warning_volts: number(TruckNumber::BatteryVoltageWarning),
         }
     }
 
     fn add_to(&self, snapshot: &mut TelemetrySnapshot) {
         // With no game there is no truck to say it of.
         if snapshot.game_status != GameStatus::Disconnected {
-            snapshot.vehicle.electric = self.electric;
-            snapshot.vehicle.fuel_warning_factor = self.fuel_warning_factor;
-            snapshot.vehicle.adblue_capacity_liters = self.adblue_capacity_liters;
+            let vehicle = &mut snapshot.vehicle;
+            vehicle.electric = self.electric;
+            vehicle.fuel_warning_factor = self.fuel_warning_factor;
+            vehicle.adblue_capacity_liters = self.adblue_capacity_liters;
+            vehicle.air_pressure_warning_kpa = self.air_pressure_warning_kpa;
+            vehicle.oil_pressure_warning_kpa = self.oil_pressure_warning_kpa;
+            vehicle.water_temperature_warning_c = self.water_temperature_warning_c;
+            vehicle.battery_warning_volts = self.battery_warning_volts;
         }
     }
 }
@@ -995,6 +1026,41 @@ mod tests {
     }
 
     #[test]
+    fn pressures_are_told_in_kilopascals_with_the_levels_the_truck_warns_at() {
+        let mut frame = driving_frame();
+        let bare = snapshot_from_frame(&frame, "s", 1, 0, Link::Fresh).vehicle;
+        assert_eq!(bare.air_pressure_kpa, None);
+        assert_eq!(bare.oil_pressure_kpa, None);
+        assert_eq!(bare.battery_volts, None);
+
+        frame.channels.set_float(Float::AirPressurePsi, Some(100.0));
+        frame.channels.set_float(Float::OilPressurePsi, Some(0.0));
+        frame.channels.set_float(Float::BatteryVolts, Some(27.5));
+        let mut details = TelemetryDetails::default();
+        let truck = &mut details.truck;
+        truck.set_number(TruckNumber::AirPressureWarningPsi as usize, 65.0);
+        truck.set_number(TruckNumber::OilPressureWarningPsi as usize, 10.0);
+        truck.set_number(TruckNumber::WaterTemperatureWarningC as usize, 105.0);
+        truck.set_number(TruckNumber::BatteryVoltageWarning as usize, 22.0);
+        let mut snapshot = snapshot_from_frame(&frame, "s", 1, 0, Link::Fresh);
+        TankTerms::from_details(&details).add_to(&mut snapshot);
+
+        let seen = snapshot.vehicle;
+        let near = |value: Option<f32>, expected: f32| (value.unwrap() - expected).abs() < 0.01;
+        assert!(near(seen.air_pressure_kpa, 689.476));
+        assert!(near(seen.air_pressure_warning_kpa, 448.159));
+        assert!(near(seen.oil_pressure_warning_kpa, 68.948));
+        assert_eq!(
+            seen.oil_pressure_kpa,
+            Some(0.0),
+            "no pressure is not absent"
+        );
+        assert_eq!(seen.water_temperature_warning_c, Some(105.0));
+        assert_eq!(seen.battery_volts, Some(27.5));
+        assert_eq!(seen.battery_warning_volts, Some(22.0));
+    }
+
+    #[test]
     fn an_electric_truck_is_known_by_its_id() {
         let electric = |id: Option<&str>| {
             let mut details = TelemetryDetails::default();
@@ -1057,6 +1123,7 @@ mod tests {
         assert_eq!(bare.left_blinker, None);
         assert_eq!(bare.retarder_level, None, "absent is not off");
         assert_eq!(bare.water_temperature_c, None);
+        assert_eq!(bare.low_beam, None);
 
         // The left blinker between two flashes, and everything else its opposite.
         frame.channels.set_bool(Bool::LeftBlinker, Some(true));
@@ -1065,6 +1132,12 @@ mod tests {
         frame.channels.set_bool(Bool::RightBlinkerLight, Some(true));
         frame.channels.set_bool(Bool::Hazard, Some(false));
         frame.channels.set_bool(Bool::HighBeam, Some(true));
+        frame.channels.set_bool(Bool::ParkingLights, Some(true));
+        frame.channels.set_bool(Bool::LowBeam, Some(false));
+        frame.channels.set_bool(Bool::Beacon, Some(true));
+        frame.channels.set_bool(Bool::DifferentialLock, Some(false));
+        frame.channels.set_bool(Bool::LiftAxle, Some(false));
+        frame.channels.set_bool(Bool::LiftAxleIndicator, Some(true));
         frame.channels.set_bool(Bool::EngineBrake, Some(false));
         frame.channels.set_int(Int::RetarderLevel, Some(2));
         frame
@@ -1078,6 +1151,11 @@ mod tests {
         assert_eq!(seen.right_blinker_lit, Some(true));
         assert_eq!(seen.hazard_lights, Some(false));
         assert_eq!(seen.high_beam, Some(true));
+        assert_eq!(seen.parking_lights, Some(true));
+        assert_eq!(seen.low_beam, Some(false));
+        assert_eq!(seen.beacon, Some(true));
+        assert_eq!(seen.differential_lock, Some(false));
+        assert_eq!(seen.lift_axle_indicator, Some(true));
         assert_eq!(seen.engine_brake, Some(false));
         assert_eq!(seen.retarder_level, Some(2));
         assert_eq!(seen.water_temperature_c, Some(87.5));

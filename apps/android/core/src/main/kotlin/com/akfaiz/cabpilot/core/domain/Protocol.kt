@@ -139,6 +139,16 @@ data class Vehicle(
     val batteryVoltageWarning: Boolean? = null,
     /** The coolant's temperature, in degrees Celsius. */
     val waterTemperatureC: Float? = null,
+    /** Above this the game warns of the coolant's temperature. */
+    val waterTemperatureWarningC: Float? = null,
+    /** The air in the brakes' tank. */
+    val airPressureKpa: Float? = null,
+    /** Below this the game warns of the air; so for the oil and the battery. */
+    val airPressureWarningKpa: Float? = null,
+    val oilPressureKpa: Float? = null,
+    val oilPressureWarningKpa: Float? = null,
+    val batteryVolts: Float? = null,
+    val batteryWarningVolts: Float? = null,
     /** The driver has this blinker on: true between the flashes too, and nothing of the hazard lights. */
     val leftBlinker: Boolean? = null,
     val rightBlinker: Boolean? = null,
@@ -147,6 +157,12 @@ data class Vehicle(
     val leftBlinkerLit: Boolean? = null,
     val rightBlinkerLit: Boolean? = null,
     val highBeam: Boolean? = null,
+    val parkingLights: Boolean? = null,
+    val lowBeam: Boolean? = null,
+    val beacon: Boolean? = null,
+    val differentialLock: Boolean? = null,
+    /** The lamp of the truck's lift axle is lit. */
+    val liftAxleIndicator: Boolean? = null,
     val engineBrake: Boolean? = null,
     /** The step the retarder is at; 0 is off. */
     val retarderLevel: Long? = null,

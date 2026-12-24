@@ -303,7 +303,7 @@
     <string name="theme_dark">Gelap</string>
     <string name="settings_screen_mode">Layar</string>
     <string name="settings_screen_mode_map_note">Peta memenuhi layar, dengan info berkendara di atasnya.</string>
-    <string name="settings_screen_mode_dashboard_note">Dua gauge besar, dengan peta di tengah.</string>
+    <string name="settings_screen_mode_dashboard_note">Gauge dan lampu indikator truk, dengan peta kecil di tengah.</string>
     <string name="screen_mode_map">Peta</string>
     <string name="screen_mode_dashboard">Dasbor</string>
     <string name="rpm_scale_hundreds">rpm × 100</string>
@@ -425,7 +425,7 @@
     <string name="widget_cruise">Cruise control</string>
     <string name="widget_cruise_note">Tampil bersama kecepatan</string>
     <string name="widget_warnings">Lampu peringatan</string>
-    <string name="widget_warnings_note">Muncul hanya saat menyala</string>
+    <string name="widget_warnings_note">Rem, oli, air radiator, aki, dan AdBlue</string>
     <string name="widget_damage">Kerusakan</string>
     <string name="widget_damage_note">Muncul hanya jika ada yang rusak</string>
     <string name="widget_job">Job</string>
@@ -440,13 +440,24 @@
     <!-- One letter in the lamp of the engine brake. -->
     <string name="signal_engine_brake_mark">E</string>
     <string name="signal_retarder">Retarder di tingkat %1$d</string>
-    <string name="coolant_degrees">%1$d °C</string>
-    <string name="coolant_degrees_f">%1$d °F</string>
-    <string name="map_coolant_description">suhu air radiator %1$s derajat Celsius</string>
-    <string name="map_coolant_description_f">suhu air radiator %1$s derajat Fahrenheit</string>
-    <string name="widget_signals">Sein dan lampu jauh</string>
+    <string name="widget_signals">Sein dan lampu</string>
     <string name="widget_brakes">Engine brake dan retarder</string>
     <string name="widget_brakes_note">E untuk engine brake, angka untuk tingkat retarder</string>
     <string name="widget_coolant">Suhu air radiator</string>
-    <string name="widget_coolant_note">Tampil bersama putaran mesin</string>
+    <string name="unit_celsius">°C</string>
+    <string name="unit_fahrenheit">°F</string>
+    <string name="unit_bar">bar</string>
+    <string name="unit_psi">psi</string>
+    <string name="unit_volt">V</string>
+    <string name="widget_signals_note">Termasuk pengunci diferensial dan gandar angkat</string>
+    <string name="widget_adblue">AdBlue</string>
+    <string name="widget_air_pressure">Tekanan angin rem</string>
+    <string name="widget_oil_pressure">Tekanan oli</string>
+    <string name="widget_battery">Tegangan aki</string>
+    <string name="signal_parking_lights">Lampu parkir menyala</string>
+    <string name="signal_low_beam">Lampu dekat menyala</string>
+    <string name="signal_beacon">Lampu rotator menyala</string>
+    <string name="signal_differential_lock">Pengunci diferensial aktif</string>
+    <string name="signal_lift_axle">Gandar angkat digunakan</string>
+    <string name="odometer_description">Odometer: %1$s</string>
 </resources>
