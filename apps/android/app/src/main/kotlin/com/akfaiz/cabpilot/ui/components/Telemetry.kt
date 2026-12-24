@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -39,6 +40,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.akfaiz.cabpilot.R
+import com.akfaiz.cabpilot.core.domain.DashboardStyle
 import com.akfaiz.cabpilot.core.domain.DestinationSource
 import com.akfaiz.cabpilot.core.domain.Way
 import com.akfaiz.cabpilot.core.domain.guidance.Guidance
@@ -227,9 +229,17 @@ internal fun Modifier.describedButton(description: String, onClick: (() -> Unit)
 /** [Modifier.clickable] where there is something to do. It goes on the face, so the press is drawn in its shape. */
 internal fun Modifier.pressable(onClick: (() -> Unit)?): Modifier = if (onClick == null) this else clickable(onClick = onClick)
 
+/** The dashboard whose panel the small cards stand on; null over the map. On a panel nothing floats: they are a part of it, in its style. */
+val LocalPanelStyle = staticCompositionLocalOf<DashboardStyle?> { null }
+
 /** A small card with one figure: a picture, the figure and, when it needs saying, what it is about. */
 @Composable
 internal fun FigurePill(figure: String?, words: String?, description: String, alert: Boolean, fresh: Boolean, onClick: (() -> Unit)? = null, narrow: Boolean = false, glyph: @Composable (Color, Dp) -> Unit) {
+    when (LocalPanelStyle.current) {
+        DashboardStyle.MODERN -> return ModernFigure(figure, words, description, alert, fresh, onClick, glyph)
+        DashboardStyle.RETRO -> return RetroFigure(figure, words, description, alert, fresh, onClick, glyph)
+        null -> Unit
+    }
     val small = LocalSmallOverlay.current
     val visibility by animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "pillFresh")
     val ink = if (alert) StatusColors.problem else Cab.colors.ink

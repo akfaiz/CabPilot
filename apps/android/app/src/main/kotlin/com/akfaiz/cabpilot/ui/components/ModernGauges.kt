@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -37,15 +38,19 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.core.domain.TelemetryWidget
 import com.akfaiz.cabpilot.core.presentation.Display
 import com.akfaiz.cabpilot.ui.theme.Cab
 import com.akfaiz.cabpilot.ui.theme.CabShapes
+import com.akfaiz.cabpilot.ui.theme.CabType
 import com.akfaiz.cabpilot.ui.theme.DashboardRed
+import com.akfaiz.cabpilot.ui.theme.TabularNumbers
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -276,5 +281,22 @@ private fun BarRow(bar: ShownInstrument, height: Dp, electric: Boolean, modifier
                 Text(it, Modifier.alignByBaseline(), style = dialText(height * 0.42f).copy(textAlign = TextAlign.End), color = Cab.colors.inkQuiet, maxLines = 1, softWrap = false)
             }
         }
+    }
+}
+
+/** A figure of the trip, straight on the screen like the bars: a quiet picture, the figure, and what it is about. */
+@Composable
+internal fun ModernFigure(figure: String?, words: String?, description: String, alert: Boolean, fresh: Boolean, onClick: (() -> Unit)?, glyph: @Composable (Color, Dp) -> Unit) {
+    val visibility = gaugeVisibility(fresh)
+    Row(
+        Modifier.clip(CabShapes.inner).pressable(onClick).describedButton(description, onClick).heightIn(min = 32.dp).padding(horizontal = 6.dp).graphicsLayer { alpha = visibility.value },
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        glyph(if (alert) DashboardRed else Cab.colors.inkQuiet, 20.dp)
+        if (figure != null) {
+            Text(figure, style = TabularNumbers.copy(fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold), color = if (alert) DashboardRed else Cab.colors.ink, maxLines = 1, softWrap = false)
+        }
+        if (words != null) Text(words, style = CabType.caption, color = if (alert) DashboardRed else Cab.colors.inkQuiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

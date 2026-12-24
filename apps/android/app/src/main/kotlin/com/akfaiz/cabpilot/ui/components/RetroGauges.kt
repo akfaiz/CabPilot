@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -41,13 +42,18 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.core.domain.TelemetryWidget
 import com.akfaiz.cabpilot.core.presentation.Display
 import com.akfaiz.cabpilot.core.presentation.Instrument
+import com.akfaiz.cabpilot.ui.theme.CabShapes
+import com.akfaiz.cabpilot.ui.theme.CabType
+import com.akfaiz.cabpilot.ui.theme.TabularNumbers
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
@@ -322,3 +328,31 @@ internal fun RetroInstrument(instrument: Instrument, words: InstrumentWords, siz
 }
 
 internal val Tanks = setOf(TelemetryWidget.FUEL, TelemetryWidget.ADBLUE)
+
+private val FigureWindow = RoundedCornerShape(4.dp)
+
+/** A figure of the trip on a plate like the dials' faces, in a black window as the odometer's. */
+@Composable
+internal fun RetroFigure(figure: String?, words: String?, description: String, alert: Boolean, fresh: Boolean, onClick: (() -> Unit)?, glyph: @Composable (Color, Dp) -> Unit) {
+    val visibility = gaugeVisibility(fresh)
+    val ink = if (alert) AlertInk else Ink
+    Row(
+        Modifier.background(Chrome, CabShapes.inner).padding(2.dp).clip(CabShapes.inner).background(Brush.verticalGradient(listOf(Face, FaceEdge)))
+            .pressable(onClick).describedButton(description, onClick).heightIn(min = 30.dp).padding(horizontal = 6.dp, vertical = 3.dp).graphicsLayer { alpha = visibility.value },
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        glyph(ink, 20.dp)
+        if (figure != null) {
+            Text(
+                figure,
+                Modifier.background(NeedleBlack, FigureWindow).padding(horizontal = 5.dp, vertical = 1.dp),
+                style = TabularNumbers.copy(fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold),
+                color = if (alert) LampLit else OdometerDigit,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+        if (words != null) Text(words, style = CabType.caption, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}

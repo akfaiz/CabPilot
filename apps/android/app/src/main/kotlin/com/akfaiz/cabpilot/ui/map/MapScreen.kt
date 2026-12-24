@@ -119,6 +119,7 @@ import com.akfaiz.cabpilot.ui.components.HudMaxFontScale
 import com.akfaiz.cabpilot.ui.components.HudScale
 import com.akfaiz.cabpilot.ui.components.InstrumentRow
 import com.akfaiz.cabpilot.ui.components.LampBar
+import com.akfaiz.cabpilot.ui.components.LocalPanelStyle
 import com.akfaiz.cabpilot.ui.components.LocalSmallOverlay
 import com.akfaiz.cabpilot.ui.components.MapsGlyph
 import com.akfaiz.cabpilot.ui.components.ModernEngine
@@ -845,7 +846,7 @@ fun MapScreen(
                                 trip = {
                                     // A place looked at has the room of the trip too.
                                     if (preview == null) HudScale {
-                                        CompositionLocalProvider(LocalSmallOverlay provides true) {
+                                        CompositionLocalProvider(LocalPanelStyle provides dashboardStyle) {
                                             RestPills(readings, fresh, openRest, brief = true)
                                             TruckPills(readings, fresh, openTruck, brief = lowMap, cards = listOf(TruckCard.DAMAGE, TruckCard.JOB), jobDue = true)
                                         }
