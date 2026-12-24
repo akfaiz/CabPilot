@@ -1,11 +1,15 @@
 # The checks of docs/development.md ("Before a pull request"), on a clean machine.
 name: CI
 
+# Not for changes to Markdown alone. The rest of docs/ counts: tests read the protocol fixtures and
+# the license texts there.
 on:
   push:
     branches: [main]
+    paths-ignore: ['**.md']
   pull_request:
     branches: [main]
+    paths-ignore: ['**.md']
   workflow_dispatch:
 
 permissions:
@@ -25,40 +29,46 @@ env:
   CARGO_PROFILE_DEV_DEBUG: 0
 
 jobs:
-  format:
-    name: Format and licenses
+  quality:
+    name: Quality
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt
-      - run: cargo fmt --all --check
+      - name: Install Rust
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component rustfmt
+      - name: Format
+        run: cargo fmt --all --check
       - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
           tool: cargo-deny@0.22.3
-      - run: cargo deny check
+      - name: Licenses and advisories
+        run: cargo deny check
 
   windows:
-    name: Rust on Windows
+    name: Windows
     runs-on: windows-2025
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal --component clippy
+      - name: Install Rust
+        run: rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal --component clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
-      - run: cargo test --locked --workspace --no-fail-fast
+      - name: Lint
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: Test
+        run: cargo test --locked --workspace --no-fail-fast
 
   # The same as `scripts/build-appimage.ps1 -Check`, without building its image: a runner keeps no
   # layers, but it can keep the compiled dependencies. The packages are those of packaging/linux/Dockerfile.
   linux:
-    name: Rust on Linux and the plugin under Wine
+    name: Linux
     runs-on: ubuntu-24.04
     container: docker.io/library/rust:1.100.1-trixie
     timeout-minutes: 60
@@ -71,7 +81,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install the compilers, the libraries and Wine
+      - name: Install packages
         run: |
           apt-get update
           apt-get install -y --no-install-recommends \
@@ -84,11 +94,13 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
-      - run: cargo test --locked --workspace --no-fail-fast
-      - name: The plugin's tests under Wine
+      - name: Lint
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: Test
+        run: cargo test --locked --workspace --no-fail-fast
+      - name: Test the plugin under Wine
         run: cargo test --locked --target x86_64-pc-windows-gnu -p telemetry-ipc -p telemetry-plugin
-      - name: The telemetry link between Wine and Linux
+      - name: Test the telemetry link
         run: sh packaging/linux/test-proton-link.sh
 
   android:
@@ -99,18 +111,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+      - name: Install Rust
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Build the server that the Kotlin client is tested against
+      - name: Build the test server
         run: cargo build --locked -p companion-server --example serve
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 25
           cache: gradle
-      - name: Tests and lint
+      - name: Test and lint
         working-directory: apps/android
         run: sh ./gradlew --continue :core:test :app:testDebugUnitTest :app:lintDebug
       - name: Licenses

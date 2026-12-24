@@ -171,13 +171,13 @@ and, for Android changes, from `apps/android`: `./gradlew :core:test :app:testDe
 
 ### Continuous integration
 
-[`ci.yml`](../.github/workflows/ci.yml) runs on GitHub Actions for every push to `main` and every pull request to it, and by hand from the Actions tab. Its jobs run at the same time:
+[`ci.yml`](../.github/workflows/ci.yml) runs on GitHub Actions for every push to `main` and every pull request to it, and by hand from the Actions tab. A change to Markdown files alone does not start it; the fixtures and license texts in `docs/` do, because tests read them. Its jobs run at the same time:
 
 | Job | What it runs |
 |---|---|
-| Format and licenses | `cargo fmt`, `cargo deny` |
-| Rust on Windows | clippy and all tests |
-| Rust on Linux and the plugin under Wine | what `scripts\build-appimage.ps1 -Check` runs, in the same Debian |
+| Quality | `cargo fmt`, `cargo deny` |
+| Windows | clippy and all Rust tests |
+| Linux | the same on Linux, and the plugin under Wine: what `scripts\build-appimage.ps1 -Check` runs, in the same Debian |
 | Android | tests, lint and licenses, with `RustServerTest` against a server built in the job |
 
 No job has the game, so tests that need its files or a real map skip themselves. The compiler version is set in the workflow, once for all jobs and once in the image of the Linux job; a new package in [the Dockerfile](../packaging/linux/Dockerfile) goes into the workflow too. Actions are pinned to a commit.
