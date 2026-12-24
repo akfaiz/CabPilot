@@ -10,7 +10,7 @@ How to build, run, check and package CabPilot, and what the developer tools do. 
 | Visual Studio Build Tools (MSVC, Windows SDK) | Needed for native Windows builds and the desktop app's icon resource. | [Desktop build script](../apps/desktop/build.rs) |
 | `cargo-deny` | Install with `cargo install cargo-deny`. | [deny.toml](../deny.toml) |
 | NSIS 3 | Only for the Windows installer. Install with `winget install NSIS.NSIS`. | [Installer build script](../scripts/build-installer.ps1) |
-| A container engine | Only for the Linux AppImage and the Linux checks; the build script names the one it calls. The machine needs about 15 GB of disk. | [Dockerfile](../packaging/linux/Dockerfile) |
+| A container engine | Only for the Linux AppImage and the Linux checks; the build script finds the one that is installed. The machine needs about 15 GB of disk. | [Dockerfile](../packaging/linux/Dockerfile) |
 | JDK 17 or newer | `scripts/build-android.ps1` falls back to Android Studio's bundled JDK (`...\Android Studio\jbr`) when `JAVA_HOME` is unset. | [Android build script](../scripts/build-android.ps1) |
 | Android SDK | Install the platform specified by `compileSdk` (including its minor version). Set the SDK path in `apps/android/local.properties` if needed; the file is Git-ignored. | [Android app build file](../apps/android/app/build.gradle.kts) |
 | Gradle | Use the checked-in wrapper. Dependency versions are in the version catalog. | [Gradle wrapper](../apps/android/gradle/wrapper/gradle-wrapper.properties), [version catalog](../apps/android/gradle/libs.versions.toml) |
