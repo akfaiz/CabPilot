@@ -1,6 +1,6 @@
 # Telemetry
 
-How a value gets from the game to a tablet. Overall picture: [architecture.md](architecture.md). Wire contract: [protocol/lan-api-v1.md](protocol/lan-api-v1.md).
+How a value gets from the game to an Android device. Overall picture: [architecture.md](architecture.md). Wire contract: [protocol/lan-api-v1.md](protocol/lan-api-v1.md).
 
 | Step | Documented in |
 |---|---|
@@ -77,7 +77,7 @@ The [shared heading fixture](protocol/fixtures/heading-convention.csv) checks th
 | `stale` | The plugin link went quiet | No new frame for more than 1,000 ms on the desktop's clock. The last state is repeated once with this status. |
 
 - Absent channels are `null` in every state; a paused game is never reported as disconnected, and a pause freeze is a different condition from an IPC failure.
-- On the tablet the same threshold applies on the tablet's own monotonic clock (`TelemetryTracker`, 1,000 ms): the last real values stay on screen, marked stale; the truck is never extrapolated.
+- On the Android device the same threshold applies on that device's own monotonic clock (`TelemetryTracker`, 1,000 ms): the last real values stay on screen, marked stale; the truck is never extrapolated.
 - `AdminStatus` (desktop UI) collapses these to `Disconnected`, `Stale` or `Connected`; `unknown`, `paused` and `driving` all show as connected.
 - While the status is `stale` the reader closes its handle and opens the mapping again every second. A game that is only quiet still holds the mapping, so the status stays `stale`; after the game exits nothing else holds it, the open fails and the status returns to `disconnected`. ASSUMPTION: tested with an in-memory region, not yet with the real mapping and game.
 - On Linux the mapping is a file that the plugin makes under Wine and Wine removes with the game ([Wine and Linux](../crates/telemetry-ipc/README.md#the-shared-region)); the states are the same.

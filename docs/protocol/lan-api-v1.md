@@ -119,7 +119,7 @@ A slow client is not queued: it receives the newest state and skips the ones in 
 
 The client may send pings. The server pings every 10 seconds and drops a connection that stays silent for 30 seconds.
 
-**Staleness** is the client's decision, on the client's own clock: if no new snapshot arrives for about one second, treat the data as stale. Do not compare `timestampMs` with the tablet's clock. When the PC itself notices the game went quiet it sends a snapshot with `gameStatus: "stale"`.
+**Staleness** is the client's decision, on the client's own clock: if no new snapshot arrives for about one second, treat the data as stale. Do not compare `timestampMs` with the Android device's clock. When the PC itself notices the game went quiet it sends a snapshot with `gameStatus: "stale"`.
 
 **Sessions.** `sessionId` changes when the game or plugin restarts. Within one connection, drop a `sequence` that goes backwards in the current session; the same `sequence` is accepted because the PC repeats the last frame with `gameStatus: "stale"` when the game goes quiet.
 

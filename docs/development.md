@@ -73,7 +73,7 @@ cargo run -p cabpilot-desktop            # binary name: cabpilot
 - Development only, behind the `driver` Cargo feature (`cargo run -p cabpilot-desktop --features driver`): `CABPILOT_DATA_DIR` moves the data folder and `CABPILOT_LOOPBACK_ONLY` keeps the service off the network, so a UI test script can click, type and take screenshots. Ordinary builds ignore both variables.
 - The game log read for map identity defaults to `Documents\<game name>\game.log.txt` under the user profile.
 
-To work on the tablet app against a PC without the game, run the example server (see Working without the game).
+To work on the Android app against a PC without the game, run the example server (see Working without the game).
 
 ## Developer tools
 
@@ -97,7 +97,7 @@ All tools are read-only on game files. Build once, then run from `target/debug` 
     --real-map local/fixtures/real-region --drive-from -31140,-5505 --drive-to -20545,-9305
   ```
 
-  `--drive-kmh N` (default 80) sets the speed; `--low-fuel` and `--break-soon` set the game's warnings so the buttons that offer a stop appear; `--job` gives a made-up cargo job and `--coach` a coach job; `--lights` works the blinkers, the high beam, the engine brake and the retarder in turn. It needs `--loopback` and is not combined with the synthetic options. Points are found on the nearest roads within 1.5 km, so a city center from `map-check cities <game folder>` works. The drive reports the package's own `sourceMapId`, so the tablet's Maps screen lists the package as matching the game. The `e2e-android` skill (`.claude/skills/e2e-android/SKILL.md`) drives the whole app against this server on an emulator.
+  `--drive-kmh N` (default 80) sets the speed; `--low-fuel` and `--break-soon` set the game's warnings so the buttons that offer a stop appear; `--job` gives a made-up cargo job and `--coach` a coach job; `--lights` works the blinkers, the high beam, the engine brake and the retarder in turn. It needs `--loopback` and is not combined with the synthetic options. Points are found on the nearest roads within 1.5 km, so a city center from `map-check cities <game folder>` works. The drive reports the package's own `sourceMapId`, so the Android app's Maps screen lists the package as matching the game. The `e2e-android` skill (`.claude/skills/e2e-android/SKILL.md`) drives the whole app against this server on an emulator.
 - **Replay a recording.** `telemetry-replay replay <file.cabrec>` feeds the desktop app (Windows). A replay carries no map identity from the game log (the log has no session marker for it), so the live marker stays hidden behind the identity gate (ASSUMPTION: derived from how the identity is established; see [telemetry.md](telemetry.md) and [map-pipeline.md](map-pipeline.md)). The example server with `--synthetic-map` is the path that shows a marker.
 - **Offline map build.** `map-build build` needs the installation, the game's user folder, and the target profile's `profile.sii`. The profile supplies the module and mod order. The installation supplies the pack-set version and installed DLCs. A complete session-matched game log is required for [live map identity](map-pipeline.md#session-bound-identity-and-the-freshness-gate-live-match).
 - **Fake host for the plugin.** The plugin's tests drive its SDK entry points with a fake host; no game is needed.
@@ -146,7 +146,7 @@ It needs the game installed, its user folder and the two release tools. The buil
    The clipped graph is under 1 MB and routes the same as the full one inside the box. It keeps the manifest's `sourceMapId`, which the package and graph must share.
 5. **Check it.** `cargo test -p map-route --test real_region` (the manifest and graph belong together, cities and countries are named in English, a Calais to Rotterdam route of 10 to 25 km exists, and there are fuel, rest and repair stops and garages), then run the server as above.
 
-Useful points: Calais `-31140,-5505`, Lille `-26839,-2930`, Brussels `-23504,-3583`, Antwerp `-22265,-6197`, Rotterdam `-20545,-9305`. To use another region, change the box in steps 3 and 4 and the points; the tests expect this one. Rebuild after a change of `LAYER_SCHEMA_REVISION` or of the route graph format, or when the tablet no longer accepts the package.
+Useful points: Calais `-31140,-5505`, Lille `-26839,-2930`, Brussels `-23504,-3583`, Antwerp `-22265,-6197`, Rotterdam `-20545,-9305`. To use another region, change the box in steps 3 and 4 and the points; the tests expect this one. Rebuild after a change of `LAYER_SCHEMA_REVISION` or of the route graph format, or when the Android app no longer accepts the package.
 
 ## Conventions
 
@@ -223,12 +223,12 @@ There is no updater or signing for the desktop app, so Windows SmartScreen may w
 
 ## CabPilot on a Steam Deck
 
-Used on a Steam Deck with SteamOS 3.9 and Euro Truck Simulator 2 under Proton 11: the tablet finds the Deck by itself and shows live data. The tray icon works in Desktop Mode, and the text fits the screen in Game Mode. American Truck Simulator has not been tried there.
+Used on a Steam Deck with SteamOS 3.9 and Euro Truck Simulator 2 under Proton 11: the Android app finds the Deck by itself and shows live data. The tray icon works in Desktop Mode, and the text fits the screen in Game Mode. American Truck Simulator has not been tried there.
 
 1. In Desktop Mode copy the AppImage to a folder of its own in the home folder, allow it to run (Properties, Permissions, **Is executable**) and open it.
 2. The game must run under Proton 9 or newer ([why](../crates/telemetry-plugin/README.md#plugin-entry-points-and-ffi-rules)): in Steam, Properties, Compatibility, **Force the use of a specific Steam Play compatibility tool**. Start it once, so that its Documents folder exists, then quit it and restart CabPilot.
 3. Install the plugin on the **Overview** page and build the map with the game closed; a large set of map mods can take several GB of memory ([Build time and memory](map-pipeline.md#build-time-and-memory)).
-4. Pair the tablet.
+4. Pair the Android device.
 
 For Game Mode add the AppImage in Desktop Mode with **Add to Steam** (or Steam, Add a Non-Steam Game). In Game Mode start CabPilot first, press the Steam button and start the game. There is no tray there: closing the window quits CabPilot. If the text is too large or too small, set the launch options of CabPilot in Steam to `GPUI_X11_SCALE_FACTOR=1.5 %command%` with a number that suits you; without it the Deck's screen gets 1.25.
 

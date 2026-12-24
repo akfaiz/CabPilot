@@ -63,7 +63,7 @@ Game connection (with the game’s name once it is known), server status, connec
 2. **Map.** Finished when a current package is available for the profile in the game log (or the only known profile; with several profiles and none in the game log, any of them). The step says which profile is ready. Otherwise the button opens the Maps page.
 3. **Device.** Finished when at least one device is paired; the button opens the Add device dialog.
 
-Once all three are finished, one summary takes the checklist’s place: the profile whose map is ready, how many devices are paired, and a reminder to download the map on the tablet. Under it a game without the plugin can still get it. A step that becomes unfinished again brings the checklist back.
+Once all three are finished, one summary takes the checklist’s place: the profile whose map is ready, how many devices are paired, and a reminder to download the map on the Android device. Under it a game without the plugin can still get it. A step that becomes unfinished again brings the checklist back.
 
 If the companion service fails to start, Overview, Maps and Devices show the reason and recovery guidance in place of data the app couldn’t load.
 
@@ -131,7 +131,7 @@ Defaults: whole map, zoom 6 to 14 (from 4 where it goes on to the whole world). 
 
 ## 8. Map preview
 
-A check that a package is good, not a driving view. It opens the PMTiles file with the map crate's reader, decodes tiles off the UI thread and paints them with GPUI paths, in the tablet's light or dark style (following the window theme). It sits in a panel (32 rem tall) under the map card titled "Preview of the map for <profile>".
+A check that a package is good, not a driving view. It opens the PMTiles file with the map crate's reader, decodes tiles off the UI thread and paints them with GPUI paths, in the Android app's light or dark style (following the window theme). It sits in a panel (32 rem tall) under the map card titled "Preview of the map for <profile>".
 
 Controls: drag to pan; mouse wheel zoom (a 40 px notch, 240 px per zoom level); double-click zoom; arrow keys pan 96 px; `+` and `-` zoom by 0.5; `0` or Home fits the game's part of the map, which is also the first view; a map that goes on to the whole world is seen by zooming out or dragging. Hint text: "Drag to move. Scroll or press + and - to zoom." A failure reads "The map could not be opened: ...".
 

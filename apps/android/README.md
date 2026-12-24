@@ -6,9 +6,9 @@ The Kotlin and Jetpack Compose client shows live telemetry, offline maps and tur
 - [Run on an emulator without the game](../../docs/development.md#working-without-the-game)
 - [Desktop–Android protocol](../../docs/protocol/lan-api-v1.md)
 
-The tablet app pairs with the PC, shows live truck data, and draws the truck on an offline map package that the PC built. Related: [security.md](../../docs/security.md) (pairing, pinning, input limits), [navigation.md](../../docs/navigation.md) (routing and guidance logic), [map-pipeline.md](../../docs/map-pipeline.md) (how the package is built), [telemetry.md](../../docs/telemetry.md), [development.md](../../docs/development.md), [testing.md](../../docs/testing.md), [protocol/lan-api-v1.md](../../docs/protocol/lan-api-v1.md).
+The app pairs with the PC, shows live truck data, and draws the truck on an offline map package that the PC built. Related: [security.md](../../docs/security.md) (pairing, pinning, input limits), [navigation.md](../../docs/navigation.md) (routing and guidance logic), [map-pipeline.md](../../docs/map-pipeline.md) (how the package is built), [telemetry.md](../../docs/telemetry.md), [development.md](../../docs/development.md), [testing.md](../../docs/testing.md), [protocol/lan-api-v1.md](../../docs/protocol/lan-api-v1.md).
 
-The app is designed for a landscape tablet mounted in the truck and also supports portrait.
+The app runs on phones and tablets, in landscape and portrait. It is designed first for a device mounted in the truck in landscape.
 
 ## 1. Modules and toolchain
 
@@ -37,97 +37,87 @@ State order in `AppRoot` decides what the user sees; there is no navigation grap
 
 | Order | Screen | When |
 |---|---|---|
-| 1 | Opening | startup, while the map last opened is checked: blank, and "Opening…" after 0.4 s |
-| 2 | Confirm pairing | a scanned or opened link is waiting; shows the PC name and address and a Pair button |
-| 3 | Scan | camera preview; reports the first QR text once; never logs it |
-| 4 | Settings | opened from onboarding, the permission screen, the map, or the map library while it is Home. Its last section, About, has the version, a link to the source code and the way to Licenses: a list of what is in the app, and the full text of each license ([how it is made](../../docs/development.md#android-licenses)) |
-| 5 | Onboarding | first run (not paired): title, three numbered steps (open Devices on the PC, Add device, scan), "same Wi-Fi" note, Scan button, a "No camera?" section with link (copied from the PC's Add device dialog) and optional PC address fields, and a Settings button so the language can be changed before pairing |
-| 6 | Permission | local-network permission not granted (SDK 37 and later); checked again when the app returns to the foreground. With maps saved on the device, **Open saved maps** goes on without the permission: maps open, nothing is asked of the PC, the status says why, and the library has a button to allow access. Once Android no longer asks, the button on either screen opens the app’s page in Android’s settings |
-| 7 | Pair again | terminal link states: removed on the PC, or the PC's identity changed. No retries |
-| 8 | Maps library | opened from Settings, or with **Go to Maps** on the notice that the map does not match the game; also Home while paired and no map is open, with the PC name, link state and a Settings button. As Home with no map saved it is the last step of setting up: "Get your map" |
+| 1 | Opening | Startup, while the map last opened is checked: blank, and "Opening…" after 0.4 s |
+| 2 | Confirm pairing | A scanned or opened link is waiting; shows the PC's name and address and a Pair button |
+| 3 | Scan | Camera preview; reports the first QR text once and never logs it |
+| 4 | Settings | Opened from onboarding, the permission screen, the map, or the map library while it is Home. Its last section, About, leads to the licenses ([how they are made](../../docs/development.md#android-licenses)) |
+| 5 | Onboarding | Not paired yet: three steps, Scan, and a "No camera?" section that takes a link and an optional PC address |
+| 6 | Permission | Local-network permission not granted (SDK 37 and later); checked again when the app returns to the foreground. **Open saved maps** goes on without it, and nothing is asked of the PC. Once Android no longer asks, the button opens the app's page in Android's settings |
+| 7 | Pair again | Terminal link states: removed on the PC, or the PC's identity changed. No retries |
+| 8 | Maps library | Opened from Settings or from the notice that the map does not match the game; also Home while paired and no map is open |
 | 9 | Map | Home while a map is open |
 
-The app starts on the map last opened (section 6), so the library is seen first only until a map is downloaded; the map itself has no button for it. Back from Settings returns to Home, and back from Maps to where it was opened. Back on the camera or the confirm screen cancels it, also while the PC is being asked: the request then goes from the PC's screen. The screen stays on while paired and no pairing prompt is open, if the setting is on.
-
-Status wording (words first, colour second): "No permission to reach the PC", "Live", "Game paused", "No new data, showing the last values", "Waiting for the game to start", "Connecting...", "PC not reachable. Retrying...", "This device was removed on the PC. Pair again.", "This PC's identity changed. Pair again to trust it."
+The app starts on the map last opened (section 6). Back from Settings returns to Home, and back from Maps to where it was opened. Back on the camera or the confirm screen cancels it, also while the PC is being asked: the request then goes from the PC's screen. The screen stays on while paired and no pairing prompt is open, if the setting is on. The link's state is always said in words, with color second.
 
 ## 4. Connection architecture
 
-`ConnectionManager` (`:core`) runs the connection and exposes `StateFlow<LiveConnection>`; `ConnectionViewModel` adds pairing and turns errors into `UiText`, and exposes one `StateFlow<AppUiState>`. UI is a pure function of that state.
+`ConnectionManager` (`:core`) runs the connection and exposes `StateFlow<LiveConnection>`; `ConnectionViewModel` adds pairing, turns errors into `UiText` and exposes one `StateFlow<AppUiState>`. The UI is a pure function of that state. The protocol is the [LAN API](../../docs/protocol/lan-api-v1.md); what follows is the app's own part.
 
 `LinkState`: `CONNECTING`, `CONNECTED`, `WAITING_TO_RETRY`, `NEEDS_REPAIR`, `IDENTITY_CHANGED`.
 
-Reconnect loop (the first time it reaches the PC after the app starts, it also replaces the token and stores the new one before using it):
-
-- Backoff starts at 1 s and doubles up to a 15 s cap.
-- Each round tries the discovered addresses first, then the stored ones, with the pinned key. If all fail, it listens once for the PC with NSD for 3 s (`DISCOVERY_MS`) before the next round.
-- `401` goes to `NEEDS_REPAIR` and stops. A pin mismatch at one address tries the others; a mismatch on every answering address goes to `IDENTITY_CHANGED` and stops.
-- A new address is saved only after a pinned connection works.
+- **Reconnect.** Backoff starts at 1 s and doubles up to 15 s. Each round tries the discovered addresses first, then the stored ones, with the pinned key; if all fail it listens once for the PC with NSD for 3 s (`DISCOVERY_MS`). A new address is saved only after a pinned connection to it works.
+- **Ends.** `401` goes to `NEEDS_REPAIR` and stops. A pin mismatch at one address tries the others; a mismatch on every answering address goes to `IDENTITY_CHANGED` and stops.
+- **Token.** The first time the app reaches the PC after it starts, it replaces the token and stores the new one before using it.
+- **Stream.** The buffer holds 256 events; a client that falls behind closes and reconnects. `TelemetryTracker` marks data stale after 1000 ms on the device's own monotonic clock and never extrapolates a position. `Freshness` is `LIVE`, `STALE` or `OFFLINE`.
+- **Timeouts.** Connect 10 s, call 20 s (pairing 90 s), WebSocket ping 10 s, download read 30 s with no overall limit.
+- **Discovery.** Android 14 and later use the callback resolver, older versions a queued one.
 - The device name sent at pairing is manufacturer plus model, at most 48 characters.
-
-Stream and freshness:
-
-- The WebSocket delivers Hello, Snapshot, Status, Route, Bye and unknown events (unknown ones are ignored). The buffer holds 256 events; a client that falls behind closes and reconnects.
-- `TelemetryTracker` marks data stale after 1000 ms on the tablet's own monotonic clock, resets its sequence baseline on each new connection, drops lower sequence numbers within a session, and never extrapolates a position. `Freshness` is `LIVE`, `STALE` or `OFFLINE`. A 250 ms ticker republishes freshness.
-- Timeouts: connect 10 s, call 20 s (pairing 90 s), WebSocket ping 10 s, download read timeout 30 s with no overall call limit.
-
-Discovery: Android NSD for `_cabpilot._tcp.`; only entries with TXT `v=1`, a 32-hex id and a private IPv4 are accepted, and only the paired server's id is used. Android 14 and later use the callback resolver, older versions a queued resolver.
 
 ## 5. Map screen
 
 Rendering uses MapLibre Native inside an `AndroidView`, with the MapLibre lifecycle driven from Compose. The style is bundled in the APK (`styles/light.json`, `styles/dark.json`) and follows the app theme. The package is read from local storage through a `pmtiles://file://<absolute path>` source. There is no network access for map drawing and no remote style, tile or glyph URL.
 
-The APK bundles Noto Sans Bold glyphs for ranges 0–1279, 7680–7935 and 8192–8447. The style has no sprite; map artwork comes from the package.
+The APK bundles Noto Sans Bold glyphs for ranges 0–1279, 7680–7935 and 8192–8447. The style has no sprite; map artwork comes from the package's image index as `logo-<name>` images.
 
 The styles define the layers and their order. What is not obvious from them:
 
 - `contours` and `land` draw the same package layer: height bands when zoomed out, flat land closer in. The sea is the background.
 - Roads over other roads have layers of their own (`elevated-*`), above everything on the ground, with a soft shadow.
 - Secret roads are dashed and have layers of their own, so that a setting can hide them.
-
-The app adds the route and its stops, the destination pin and the truck. The route lies over the roads and buildings and under the map's icons and names (`VectorStyle.FIRST_ICON_LAYER`). Facility icons, company logos and road shields come from the package's image index as `logo-<name>` images.
+- The app adds the route and its stops, the destination pin and the truck. The route lies over the roads and buildings and under the map's icons and names (`VectorStyle.FIRST_ICON_LAYER`).
 
 ### Camera
 
 - Minimum zoom is the package's minimum; maximum is a few levels past the package's, by over-zoom. Tilt gestures are disabled.
-- Follow mode zooms by speed and by the next maneuver: out as the truck goes faster, back to street level as a maneuver comes. A gesture that changes the zoom ends following, and resuming returns to the automatic zoom.
+- Follow mode zooms by speed and by the next maneuver: out as the truck goes faster, back to street level as a maneuver comes. Touching the map ends following; the Recenter button resumes it, with the automatic zoom.
 - Heading-up is tilted, with the truck low on the screen to show the road ahead; north-up is flat. A setting picks the one to start with. The compass button switches between them while following; after the map was moved by hand it only tilts or flattens it, or turns it back to north.
-- Touching the map ends following; the Recenter button resumes.
 - With no marker the first camera is on the middle of the package's `home` (the game's part of the map; the whole package without one), one zoom level closer than all of it fits. Zoomed all the way out, the whole package fits the screen.
 - A long press drops a pin ([Finding a place](#finding-a-place)), only while connected and on the map the game runs.
 
 ### When the truck and route are drawn
 
-- A position becomes a marker only if the data is fresh, the game matches, the game's `sourceMapId` equals the package's, the heading is finite and the position is inside the package extent. Otherwise no marker is drawn and a banner explains why: the game's map is unknown, it does not match, the position is still awaited, or the truck is outside this map.
+- A position becomes a marker only if the data is fresh, the game matches, the game's `sourceMapId` equals the package's, the heading is finite and the position is inside the package extent. Otherwise no marker is drawn and a banner explains why.
 - Routes are drawn only when ready and the map matches; progress counts only when the route revision equals the data's and the data is fresh. A notice says when no road leads to the place, or when the map has no route data and must be built again on the PC.
 
 ### What floats over the map
 
-Cards, square buttons and round readings float over the map in neutral black on white (the brand navy in the dark theme), so the middle of the screen stays the map's. The map keeps its own colours.
+Cards, square buttons and round readings float over the map in neutral black on white (the brand navy in the dark theme), so the middle of the screen stays the map's.
 
 | Where | What |
 |---|---|
 | Top left | The turn card, under it the distance to the next traffic light on the route, the banners, and the offers of a stop |
-| Top right | The game clock and the status pill, then Navigate and Settings. The pills come first, so their changing widths never move the buttons |
-| Right side | Voice (only when a route is shown), the compass, and Recenter (only after the map was moved by hand). The compass never moves when the other two come and go. On a phone on its side they wait while the search panel is open: the turn, the clock and the status have the room |
+| Top right | The game clock and the status pill, then Navigate and Settings |
+| Right side | Voice (only when a route is shown), the compass, and Recenter (only after the map was moved by hand) |
 | Bottom left | The readings: speed, engine, fuel |
 | Bottom right | The cards for low fuel, the break and the sleep, over the arrival card |
 
-**Units.** The wire is metric; the screen and the spoken directions are metric (km/h, km, m, L, °C, t) or US (mph, mi, ft, gal, mpg, °F, lb). **Units** in Settings (`UnitsChoice`) is By game by default, which is US while American Truck Simulator runs, or before it says while its map is open, and metric otherwise; km and Miles fix it. A battery stays in kWh. The speed dials end at 120 km/h or 100 mph. `presentation/Units.kt` in `:core` holds the conversions.
+**Units.** The wire is metric; the screen and the spoken directions are metric or US. **Units** in Settings (`UnitsChoice`) is By game by default: US while American Truck Simulator runs, or its map is open before the game is known, and metric otherwise. A battery stays in kWh. The conversions are in `presentation/Units.kt` in `:core`.
 
-**Readings.** The map has three layouts (`MapLayout`, chosen in Settings), which differ in the readings: Digital (`Digital.kt`) shows large figures, Minimalist (`Chips.kt`) small chips, and Classic (`Gauges.kt`) dials with needles. Minimalist also draws the cards and buttons small (`LocalSmallOverlay`). In all three:
+**Readings.** Three layouts (`MapLayout`): Digital (`Digital.kt`) shows large figures, Minimalist (`Chips.kt`) small chips, with the cards and buttons small too (`LocalSmallOverlay`), and Classic (`Gauges.kt`) dials with needles. In all three:
 
-- The speed is red when faster than the road allows, and said so to a screen reader; the road's limit is its sign. While the cruise control is on, its set speed stands beside the sign.
-- The engine's speed is to the nearest 50. Its bands are the same for every truck, as the PC does not send the engine's own limit (ASSUMPTION: typical for a heavy diesel).
-- Fuel is in litres or US gallons, with no bar or ring while the size of the tank is not known. It is red while the game's low fuel warning is lit.
-- Each `TelemetryWidget` can be hidden in Settings; the others take its room. Hiding fuel also hides the low fuel card, but the offers of a stop and the trip warnings under the turn card stay.
+- The speed is red when faster than the road allows, and said so to a screen reader. The road's limit is its sign, with the cruise control's set speed beside it while that is on.
+- The engine's bands are the same for every truck, as the PC does not send the engine's own limit (ASSUMPTION: typical for a heavy diesel).
+- Fuel has no bar or ring while the size of the tank is not known, and is red while the game's low fuel warning is lit.
+- Each `TelemetryWidget` can be hidden in Settings; the others take its room. Hiding fuel also hides the low fuel card, but not the offers of a stop and the trip warnings under the turn card.
 
-**Dashboard.** The screen mode (`ScreenMode`, chosen in Settings) can make the driving screen a dashboard instead: two large gauges, the speed and the engine with the gear, with a map between them (`Dashboard.kt`). On an upright screen the map is over the two. It has colors of its own whatever the theme, and the layout above does not apply to it. Its style (`DashboardStyle`, chosen in Settings) is one of two:
+**Dashboard.** The screen mode (`ScreenMode`) can make the driving screen a dashboard instead (`Dashboard.kt`): two gauges of the same size, the speed and the engine with the gear, with the map between them, or over them on an upright screen. It has colors of its own whatever the theme, and the layout above does not apply. Its style (`DashboardStyle`) is **Digital** (`DashboardGauges.kt`: dark, segmented rings, large figures) or **Retro** (`RetroGauges.kt`: chrome dials with needles, an odometer, and the light map recolored as paper by `MapRecolor` in `:core`). What differs from the map screen:
 
-- **Digital** (`DashboardGauges.kt`) is dark, the map's style included, with segmented rings, large figures and the limit's sign under the speed. Over the limit the ring and the figure are red.
-- **Retro** (`RetroGauges.kt`) has chrome dials with needles, and an odometer. A yellow wedge marks the limit on the speed's scale; over it the stretch from there to the needle is red and a lamp is lit. The fuel and the times left are small dials where there is room; on an upright screen, and on a phone on its side while the truck has cards of its own, they are the cards of the Digital style. The map is the light style recolored as paper (`MapRecolor` in `:core`) inside a chrome rim.
-
-The two gauges are always as large as each other: the side with more over or under its gauge says how large. On an upright screen the gauges give way before the map does. The fuel, the cruise speed, the lamps and the damage stand on the left, the times left and the job, with the time left to deliver it, on the right; on an upright screen they are together. The next turn and the arrival are low strips on the map itself, along its top and its bottom (`TurnStrip`, and `ArrivalCard` as a strip); the camera keeps the truck in what they leave clear. In the corners each round gauge leaves free are lamps (`Telltales.kt`): the left blinker and the high beam by the speed, the brakes and the right blinker by the engine. They stay in place and dark while off, and are not there when the game does not tell of them. The blinkers flash as the truck's do. The brakes' lamp shows the step of the retarder or, without it, E for the engine brake. The coolant's temperature is on the engine's gauge, red while its warning is lit, and left out where the gauge is too small to read it. These three can be hidden in Settings like the other readings; they are listed there only in this mode (`TelemetryWidget.dashboardOnly`), as the map does not draw them. Under the turn only the next traffic light and one notice at a time are shown. The offer of a stop is not: the card of what runs out opens to the same button. The details of a card open over the map, so on a wide screen both gauges stay in sight. The device's text size makes the words beside the gauges at most 1.5 times larger, 1.25 on a phone. While a place is searched for, the Navigate panel stands where the engine is, with the speed and the map still in sight; on an upright screen it lies over the map, the gauges stay, and it closes when something is picked. A place looked at is pinned on the dashboard's map, with what can be done with it on a low card in the place of the arrival (`PlaceStrip`); closing that card takes the map back to the truck. The map's view cannot be clipped to a shape, so its round corners are painted over it.
+- The next turn and the arrival are low strips on the map itself (`TurnStrip`, and `ArrivalCard` as a strip); the camera keeps the truck in what they leave clear.
+- Fuel, cruise speed, lamps and damage stand on the left, the times left and the job on the right; on an upright screen they are together. The offer of a stop is not shown by itself: the card of what runs out opens to the same button.
+- Lamps (`Telltales.kt`) stand in the corners the gauges leave free: the blinkers, the high beam and the brakes, the retarder's step or E for the engine brake. They stay dark while off, and are not there when the game does not tell of them. The lamps and the coolant's temperature can be hidden; Settings lists them only in this mode (`TelemetryWidget.dashboardOnly`).
+- The Navigate panel stands where the engine is, or over the map on an upright screen, and a place looked at has a low card in the place of the arrival (`PlaceStrip`).
+- The map's view cannot be clipped to a shape, so its round corners are painted over it.
+- The device's text size makes the words beside the gauges at most 1.5 times larger, 1.25 on a phone.
 
 **Cards.** Each is there only while there is something to say:
 
@@ -135,37 +125,29 @@ The two gauges are always as large as each other: the side with more over or und
 - low fuel, with the range;
 - the warning lamps that are lit;
 - the worst damage, once a part is damaged by a whole percent (red from 20 %);
-- the job; for a coach job its details list the stops, the passengers on board and how satisfied they are;
-- on a route, the arrival: the time on the tablet's clock, the distance and time left, and the destination, with a button to clear a chosen point;
+- the job, with its stops and passengers for a coach job;
+- on a route, the arrival: the time on the device's clock, the distance and time left ([how they are counted](../../docs/navigation.md#distance-and-time-on-the-panel)), and the destination, with a button to clear a chosen point;
 - for eight seconds, a fine, a toll or a delivery that happens while the app is connected.
 
-Pressing one of the first five, or the fuel reading, opens its details in a small card at the bottom right without dimming the map; the close button, Back, a tap on the map or the same card again closes it. Those of the break, the sleep and the fuel say whether what is left reaches the job's destination, and offer a way to a rest place (not while already led to a chosen point) or a gas station; those of the damage offer a way to a repair service.
+Pressing one of the first five, or the fuel reading, opens its details at the bottom right without dimming the map. Those of the break, the sleep and the fuel say whether what is left reaches the job's destination and offer a way to a rest place (not while already led to a chosen point) or a gas station; those of the damage offer a repair service.
 
-**Offers.** **Find gas station** appears while the low fuel warning is lit and **Find rest stop** within the last hour before sleep or a break. Both are hidden while the truck is already led to a chosen point or a place is being looked at, and while the panel stands beside the map, which has buttons for the same stops, or where one cannot be drawn whole; and each while a stop of its kind is on the way.
+**Offers.** **Find gas station** appears while the low fuel warning is lit and **Find rest stop** within the last hour before sleep or a break. Both are hidden while the truck is already led to a chosen point, a place is being looked at or the panel stands beside the map, and each while a stop of its kind is on the way.
 
-**Fitting the screen.** `MapCorners` measures each corner on its own: the bottom ones first, then each top one in the height its own side leaves. While the panel stands beside the map, the turn and what is under it keep beside the cards at the bottom right. Below 600 dp of width the arrival card takes the whole width under the readings. On a short or narrow screen, or with large text, cards share a row, lose their words or give way, so that the turn card stays whole and no card covers another. Text follows the system size up to a cap (`HudMaxFontScale`), so the largest setting still leaves room for the map. The truck is centered in the part of the map that is left free. When data stops coming, what the cards and readings show is dimmed and their faces stay solid.
+**Fitting the screen.** `MapCorners` measures each corner on its own: the bottom ones first, then each top one in the height its own side leaves. Below 600 dp of width the arrival card takes the whole width under the readings. On a short or narrow screen, or with large text, cards share a row, lose their words or give way, so that the turn card stays whole and no card covers another. Text follows the system size up to a cap (`HudMaxFontScale`). When data stops coming, what the cards and readings show is dimmed and their faces stay solid.
 
-**Stops on the way.** While the truck is led somewhere, the popup over a place also has **Add stop**: the route then goes by way of it, at most three stops in the order they were added (on a PC that can do it). **Navigate here** leads straight to the place and drops the stops. On the way to a job's destination **Add stop** is the highlighted one; **Navigate here** then leaves the job's route only until the place is reached or cleared, and the job's route itself has no clear button. The stops are rings on the route, the next one stands first on the arrival card, and pressing that card lists them with a button to remove each. When no road leads to one, the banner that says so has a button that removes the stop added last.
+**Stops on the way.** While the truck is led somewhere, the popup over a place also has **Add stop**; **Navigate here** leads straight to the place and drops the stops. On the way to a job's destination **Add stop** is the highlighted one, and the job's route itself has no clear button. The next stop stands first on the arrival card, and pressing that card lists them with a button to remove each. When no road leads to one, the banner that says so has a button that removes the stop added last. The rules of stops are in [Destination](../../docs/navigation.md#destination).
 
 ### Finding a place
 
-**Navigate** opens a panel that works with or without a job. On a wide screen it stands down the right edge, beside the map; on a narrower one it takes the whole width and is gone once something is picked. It says so when the PC cannot be asked (not connected, or another map than the game runs). It holds:
+**Navigate** opens a panel that works with or without a job. On a wide screen it stands down the right edge, beside the map; on a narrower one it takes the whole width and is gone once something is picked. It says so when the PC cannot be asked (not connected, or another map than the game runs). It holds a search for a city or company, whose words and results stay until they are cleared or a place is chosen, and under "Find nearby" a button each for gas stations, rest stops, repair shops and garages.
 
-- a search for a city or company: at most 30 results, with the distance by road and, apart from it, by ferry or train. The results take the place of the buttons below. The words and their results stay when the panel is closed and opened again, until the clear button in the field empties both, and the pin of a result with them, or a place is chosen with **Navigate here**;
-- under "Find nearby", a button each for gas stations, rest stops, repair shops and garages.
+Nothing it offers is led to at once. A search result, a nearest-stop button or a long press puts a pin on the map, flies the camera to it and opens a popup above the pin (a low card under the panel while that stands beside the map) with:
 
-Nothing it offers is led to at once. A search result, a nearest-stop button or a long press puts a pin on the map, flies the camera to it and opens a popup above the pin (a low card under the panel while that stands beside the map, which is then too narrow for a popup) with:
+- its name, and its distance by road and by ferry or train;
+- for a pressed point and each nearest stop, where it is: "Near Lyon, France", only the city when the map does not say the country;
+- a **Navigate here** button, which makes it the chosen point, closes the panel and centers the map on the truck again.
 
-- its name;
-- its distance by road and by ferry or train (for a pressed point from `POST /api/v1/navigation/distance`; nothing for a PC that cannot say);
-- for a pressed point and each nearest stop, where it is, from `POST /api/v1/navigation/locate`: "Near Lyon, France", however far off the city is; only the city when the map does not say the country, nothing when the PC cannot say;
-- a **Navigate here** button, which makes it the chosen point, named in the arrival card, closes the panel and centers the map on the truck again.
-
-The nearest stops (the 5 quickest to reach, `POST /api/v1/navigation/stops`) show one at a time, with previous and next buttons that stop at the ends and fly to each. A tap on the map closes the popup of a single place (a pressed point, a search result); the popup of the nearest stops stays until its close button or Back, so a stray tap does not lose the place in the list.
-
-The camera places the pin so that the popup stands clear of the panel, the turn card and the readings.
-
-The [guidance logic](../../docs/navigation.md#turn-by-turn) turns the PC's route stretches into maneuvers and spoken cues.
+What the PC cannot say is left out. The nearest stops show one at a time, with previous and next buttons that fly to each. A tap on the map closes the popup of a single place; that of the nearest stops stays until its close button or Back, so a stray tap does not lose the place in the list. How places are found and ranked is in [Destination](../../docs/navigation.md#destination).
 
 ## 6. Offline map library
 

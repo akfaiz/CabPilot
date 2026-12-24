@@ -5,7 +5,7 @@
 <h1 align="center">CabPilot</h1>
 
 <p align="center">
-  Live instruments, offline maps and turn-by-turn guidance on your Android tablet for Euro Truck Simulator 2 and American Truck Simulator.
+  Live instruments, offline maps and turn-by-turn guidance on your Android phone or tablet for Euro Truck Simulator 2 and American Truck Simulator.
 </p>
 
 <p align="center">
@@ -15,7 +15,7 @@
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
-CabPilot turns an Android tablet into a second screen for your truck. A desktop app for Windows and Linux reads the game's telemetry, builds a map from your own game files and works out the route. The tablet shows it all over your home network, with no cloud service and no account.
+CabPilot turns an Android phone or tablet into a second screen for your truck. A desktop app for Windows and Linux reads the game's telemetry, builds a map from your own game files and works out the route. The Android app shows it all over your home network, with no cloud service and no account.
 
 > [!NOTE]
 > **CabPilot is pre-alpha.** There is no published release yet, so you build it from source. It has been tested on a physical Android tablet during an active job in Euro Truck Simulator 2.
@@ -23,7 +23,7 @@ CabPilot turns an Android tablet into a second screen for your truck. A desktop 
 ## Features
 
 - **Live instruments.** Speed and speed limit, RPM, gear, fuel, and the time left until you must rest, over the map in one of three layouts or on a full dashboard. Units follow the game: miles in ATS, kilometers in ETS2.
-- **A map of your own game.** Built from the base game, your DLC and the active map mods of the profile you choose, in that profile's order, then kept on the tablet for offline use. It has company logos, 3D buildings, ferry and train lines and traffic lights.
+- **A map of your own game.** Built from the base game, your DLC and the active map mods of the profile you choose, in that profile's order, then kept on your Android device for offline use. It has company logos, 3D buildings, ferry and train lines and traffic lights.
 - **Turn-by-turn guidance.** A route to your job's destination or to any place you pick, with up to three stops, spoken directions and roundabout exits.
 - **Places on the way.** Find the nearest gas station, rest stop, repair shop or garage, or search for a city or company.
 - **English and Indonesian**, in both apps.
@@ -53,14 +53,14 @@ flowchart LR
 - **Local only.** No cloud, no account and no analytics. The server listens on private network addresses only.
 - **Your game stays as it is.** No memory scanning or injection, and no changes to game archives, saves or mod order. The plugin is the only thing CabPilot adds to the game's folder, and you can remove it from inside the app.
 - **Your content stays with you.** Maps and logos come from your own installation and are never part of this repository or a release.
-- **Paired devices only.** A tablet joins by QR code, and the connection is encrypted and pinned to your PC. See [Security](docs/security.md).
+- **Paired devices only.** A device joins by QR code, and the connection is encrypted and pinned to your PC. See [Security](docs/security.md).
 
 ## Getting started
 
 ### Requirements
 
 - Windows, with Euro Truck Simulator 2 or American Truck Simulator; or Linux, with the game running through Proton (made for the Steam Deck)
-- An Android tablet or phone with Android 8.0 or newer, on the same network as the PC
+- An Android phone or tablet with Android 8.0 or newer, on the same network as the PC
 - To build: Rust with the MSVC toolchain, Visual Studio Build Tools, JDK 17 or newer and the Android SDK. [Prerequisites](docs/development.md#prerequisites) has the details.
 
 ### Build
@@ -80,9 +80,9 @@ For Linux, `.\scripts\build-appimage.ps1` builds an AppImage in a container. [Ca
 
 1. Run `dist/cabpilot-<version>-setup.exe`, or open the app in `dist/cabpilot-desktop/`. Keep `cabpilot_telemetry.dll` beside it.
 2. Follow the checklist on the **Overview** page to install the plugin and build the map of your profile.
-3. Install the debug APK from `dist/` on the tablet.
-4. On the PC, choose **Devices → Add device** and scan the QR code with the tablet.
-5. Download the map on the tablet, start the game and drive.
+3. Install the debug APK from `dist/` on your phone or tablet.
+4. On the PC, choose **Devices → Add device** and scan the QR code in the Android app.
+5. Download the map on your phone or tablet, start the game and drive.
 
 ## Documentation
 
@@ -100,7 +100,7 @@ In order of priority:
 1. **First release:** GitHub releases with an unsigned Windows installer and an Android package signed with the project's own key (Android installs no unsigned APK), verified updates, and a user guide.
 2. **Guidance:** lane guidance, and a choice between route preferences such as fastest and shortest.
 3. **Maps and routes:** read map mods that are unpacked folders, find the gate of the depots that have none yet, and search for landmarks and dealers. See the [known limitations](docs/navigation.md#known-limitations).
-4. **Later:** accessibility and security reviews, a layout editor, trip history, more interface languages, and support for Linux, Steam Deck and macOS.
+4. **Later:** accessibility and security reviews, a layout editor, trip history, more interface languages, and support for macOS.
 
 ## Contributing
 
