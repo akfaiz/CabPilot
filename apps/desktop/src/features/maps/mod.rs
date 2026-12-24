@@ -7,7 +7,7 @@
 
 use companion_service::{AdminStatus, CommandError, Game, MapBuildState, PublishedMap};
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, IconName,
+    ActiveTheme as _, Disableable as _, ElementExt as _, IconName,
     button::{Button, ButtonVariants as _},
     h_flex,
     progress::Progress,
@@ -15,14 +15,16 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    Entity, Role, ScrollHandle, SharedString, Subscription, TestSupportExt as _, Window, div, px,
+    Bounds, Entity, Pixels, Role, ScrollHandle, SharedString, Subscription, TestSupportExt as _,
+    Window, div, px,
 };
 
 use crate::i18n::{self, tr};
 use crate::model::ServiceModel;
 use crate::ui::card::card;
+use crate::ui::confirm::{Question, confirm};
 use crate::ui::feedback::{inline_error, status_text};
-use crate::ui::page::{page_title, scrollable_page};
+use crate::ui::page::{page_title, scrollable_page, with_scrollbar};
 use crate::ui::server_problem::server_problem;
 use crate::ui::theme::{CONTENT_WIDTH, SECTION_TITLE_SIZE};
 
@@ -35,15 +37,10 @@ use state::{
 };
 use text::{map_build_text, package_line};
 
-/// Where the preview panel is among the page's children, to scroll to it.
-const PREVIEW_CHILD: usize = 2;
-
 pub struct Maps {
     model: Entity<ServiceModel>,
     /// Why the last map action failed.
     map_error: Option<CommandError>,
-    /// The map the administrator is being asked to confirm deleting.
-    confirm_delete: Option<String>,
     /// The profile whose build was last started here (its game and id), so its
     /// block can show that it is building, or offer to try again.
     building: Option<(Game, String)>,
@@ -60,6 +57,8 @@ struct OpenPreview {
     /// The profile it was built for, for the panel's title.
     profile: String,
     view: Entity<MapPreview>,
+    /// It was opened and has not been scrolled to yet.
+    reveal: bool,
 }
 
 impl std::fmt::Debug for Maps {
@@ -74,7 +73,6 @@ impl Maps {
         Self {
             model,
             map_error: None,
-            confirm_delete: None,
             building: None,
             scroll: ScrollHandle::new(),
             preview: None,
@@ -119,9 +117,12 @@ impl Maps {
         let view = cx.new(|cx| MapPreview::open(path, cx));
         let focus = view.read(cx).focus_handle();
         window.focus(&focus, cx);
-        self.preview = Some(OpenPreview { id, profile, view });
-        // The panel is below the list: bring it into view.
-        self.scroll.scroll_to_top_of_item(PREVIEW_CHILD);
+        self.preview = Some(OpenPreview {
+            id,
+            profile,
+            view,
+            reveal: true,
+        });
         cx.notify();
     }
 
@@ -146,13 +147,50 @@ impl Maps {
         cx.notify();
     }
 
-    fn ask_to_delete(&mut self, id: Option<String>, cx: &mut Context<Self>) {
-        self.confirm_delete = id;
-        cx.notify();
+    /// The preview was laid out at `panel`: right after it was opened, scroll as little as shows all of it, or its top
+    /// where the window is too low for that.
+    fn reveal_preview(&mut self, panel: Bounds<Pixels>, cx: &mut Context<Self>) {
+        let Some(open) = self.preview.as_mut().filter(|open| open.reveal) else {
+            return;
+        };
+        open.reveal = false;
+        let page = self.scroll.bounds();
+        let hidden = panel.bottom() - page.bottom();
+        if hidden > px(0.) {
+            let mut offset = self.scroll.offset();
+            offset.y -= hidden.min(panel.top() - page.top());
+            self.scroll.set_offset(offset);
+            cx.notify();
+        }
+    }
+
+    fn ask_to_delete(
+        &mut self,
+        package: &PublishedMap,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let page = cx.entity().downgrade();
+        let id = package.id.clone();
+        let package = package.clone();
+        confirm(
+            window,
+            cx,
+            move |t| {
+                let map = package_line(&package, now_ms(), true, t);
+                Question {
+                    title: tr!(t, "delete_question"),
+                    description: tr!(t, "delete_description", map = &map),
+                    action: tr!(t, "delete"),
+                }
+            },
+            move |_, cx| {
+                let _ = page.update(cx, |page, cx| page.delete_map(&id, cx));
+            },
+        );
     }
 
     fn delete_map(&mut self, id: &str, cx: &mut Context<Self>) {
-        self.confirm_delete = None;
         if self.preview.as_ref().is_some_and(|open| open.id == id) {
             // Let go of the file first: a file that is open cannot be deleted on Windows.
             self.preview = None;
@@ -301,7 +339,7 @@ impl Maps {
     }
 
     /// The maps `wanted` picks, newest first, each with Preview and a Delete
-    /// that asks once more. `name_profile` says whose map each is, for a list
+    /// that asks first, and under the one being looked at its preview. `name_profile` says whose map each is, for a list
     /// that is not already under its profile.
     fn map_rows(
         &self,
@@ -322,57 +360,32 @@ impl Maps {
                 let line = package_line(package, now, true, t);
                 let shown = package_line(package, now, name_profile, t);
                 let id = package.id.clone();
-                let asking = self.confirm_delete.as_deref() == Some(package.id.as_str());
-                let actions = if asking {
-                    let id = id.clone();
-                    h_flex()
-                        .gap_2()
-                        .child(
-                            Button::new(SharedString::from(format!(
-                                "confirm-delete-map-{}",
-                                package.id
-                            )))
-                            .danger()
-                            .label(tr!(t, "delete_it"))
+                let previewing = self
+                    .preview
+                    .as_ref()
+                    .is_some_and(|open| open.id == package.id);
+                let deleted = package.clone();
+                let actions = h_flex()
+                    .gap_2()
+                    .child(
+                        Button::new(SharedString::from(format!("preview-map-{}", package.id)))
+                            .outline()
+                            .label(tr!(t, "preview"))
+                            .disabled(previewing || running)
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.open_preview(id.clone(), window, cx);
+                            })),
+                    )
+                    .child(
+                        Button::new(SharedString::from(format!("delete-map-{}", package.id)))
+                            .ghost()
+                            .label(tr!(t, "delete"))
                             .disabled(running)
-                            .on_click(cx.listener(move |this, _, _, cx| this.delete_map(&id, cx))),
-                        )
-                        .child(
-                            Button::new(SharedString::from(format!("keep-map-{}", package.id)))
-                                .outline()
-                                .label(tr!(t, "keep"))
-                                .on_click(
-                                    cx.listener(|this, _, _, cx| this.ask_to_delete(None, cx)),
-                                ),
-                        )
-                } else {
-                    let preview_id = id.clone();
-                    let previewing = self
-                        .preview
-                        .as_ref()
-                        .is_some_and(|open| open.id == package.id);
-                    h_flex()
-                        .gap_2()
-                        .child(
-                            Button::new(SharedString::from(format!("preview-map-{}", package.id)))
-                                .outline()
-                                .label(tr!(t, "preview"))
-                                .disabled(previewing || running)
-                                .on_click(cx.listener(move |this, _, window, cx| {
-                                    this.open_preview(preview_id.clone(), window, cx);
-                                })),
-                        )
-                        .child(
-                            Button::new(SharedString::from(format!("delete-map-{}", package.id)))
-                                .ghost()
-                                .label(tr!(t, "delete"))
-                                .disabled(running)
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.ask_to_delete(Some(id.clone()), cx);
-                                })),
-                        )
-                };
-                h_flex()
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.ask_to_delete(&deleted, window, cx);
+                            })),
+                    );
+                let row = h_flex()
                     .id(SharedString::from(format!("map-row-{}", package.id)))
                     .role(Role::ListItem)
                     .test_support()
@@ -381,12 +394,12 @@ impl Maps {
                     .gap_3()
                     .items_center()
                     .justify_between()
-                    .child(div().flex_1().min_w(gpui_kit::rems(12.0)).child(if asking {
-                        tr!(t, "delete_question")
-                    } else {
-                        shown
-                    }))
-                    .child(div().flex_none().child(actions))
+                    .child(div().flex_1().min_w(gpui_kit::rems(12.0)).child(shown))
+                    .child(div().flex_none().child(actions));
+                v_flex()
+                    .gap_3()
+                    .child(row)
+                    .children(previewing.then(|| self.preview_panel(cx)).flatten())
                     .into_any_element()
             })
             .collect()
@@ -510,7 +523,7 @@ impl Render for Maps {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = i18n::current(cx);
         let content = self.content(cx);
-        scrollable_page("maps")
+        let page = scrollable_page("maps")
             .track_scroll(&self.scroll)
             .gap_6()
             .bg(cx.theme().background)
@@ -525,23 +538,28 @@ impl Render for Maps {
                             .child(tr!(t, "maps_subtitle")),
                     ),
             )
-            .child(column().child(content))
-            .children(self.preview_panel(cx))
+            .child(column().child(content));
+        with_scrollbar(page, &self.scroll)
     }
 }
 
 impl Maps {
-    /// The panel with the preview of one map, under the map card.
+    /// The preview of one map, under its row.
     fn preview_panel(&self, cx: &mut Context<Self>) -> Option<gpui_kit::AnyElement> {
         let open = self.preview.as_ref()?;
         let t = i18n::current(cx);
         let title = tr!(t, "preview_title", profile = &open.profile);
+        let page = cx.entity().downgrade();
         Some(
-            card(cx)
+            v_flex()
                 .id("map-preview-panel")
-                .w_full()
-                .max_w(px(CONTENT_WIDTH))
-                .flex_none()
+                .gap_3()
+                .on_prepaint(move |panel, window, cx| {
+                    let page = page.clone();
+                    window.defer(cx, move |_, cx| {
+                        let _ = page.update(cx, |page, cx| page.reveal_preview(panel, cx));
+                    });
+                })
                 .child(
                     h_flex()
                         .gap_3()

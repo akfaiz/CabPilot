@@ -7,7 +7,16 @@ use gpui_kit::SharedString;
 use crate::i18n::{Language, tr};
 use crate::time_text::ago;
 
-/// One map on offer: "ETS2 europe for Alex, 13.8 MB, built 5 minutes ago".
+/// The part of the world a game's map module is, by name. A module of a mod's own goes by what the mod calls it.
+fn region(module: &str, t: Language) -> SharedString {
+    match module {
+        "europe" => tr!(t, "region_europe"),
+        "usa" => tr!(t, "region_usa"),
+        other => other.to_owned().into(),
+    }
+}
+
+/// One map on offer: "ETS2 Europe for Alex, 13.8 MB, built 5 minutes ago".
 /// Without `name_profile`, for a list under its profile, the name is left out.
 pub fn package_line(
     package: &PublishedMap,
@@ -22,7 +31,7 @@ pub fn package_line(
     let region = package
         .module
         .as_deref()
-        .map(|m| format!(" {m}"))
+        .map(|module| format!(" {}", region(module, t)))
         .unwrap_or_default();
     let profile = if name_profile {
         tr!(t, "for_profile", name = &package.profile.name)
@@ -41,7 +50,7 @@ pub fn package_line(
 
 /// What is known of a profile, in one line: whether it is in the game, what
 /// it plays with and whether its map is current. "In the game now · 11 mods ·
-/// europe · Map is up to date".
+/// Europe · Map is up to date".
 pub fn profile_detail(profile: &ProfileStatus, t: Language) -> SharedString {
     let mut parts: Vec<SharedString> = Vec::new();
     if profile.active {
@@ -50,10 +59,11 @@ pub fn profile_detail(profile: &ProfileStatus, t: Language) -> SharedString {
     if let Some(mods) = &profile.mods {
         parts.push(t.count("profile_mods_count", mods.mod_count as u64));
         parts.extend(mods.module.as_ref().map(|module| {
+            let region = region(module, t);
             if mods.promods {
-                tr!(t, "module_with_promods", module = module)
+                tr!(t, "module_with_promods", module = &region)
             } else {
-                module.as_str().into()
+                region
             }
         }));
     }
@@ -177,16 +187,16 @@ mod tests {
         let one = [map("europe", 13_758_464, now - 300_000)];
         assert_eq!(
             package_line(&one[0], now, true, t),
-            "ETS2 europe for Alex, 13.8 MB, built 5 minutes ago"
+            "ETS2 Europe for Alex, 13.8 MB, built 5 minutes ago"
         );
         assert_eq!(
             package_line(&one[0], now, false, t),
-            "ETS2 europe, 13.8 MB, built 5 minutes ago"
+            "ETS2 Europe, 13.8 MB, built 5 minutes ago"
         );
         let unbuilt = map("usa", 3_000_000, 0);
         assert_eq!(
             package_line(&unbuilt, now, true, t),
-            "ETS2 usa for Alex, 3.0 MB"
+            "ETS2 USA for Alex, 3.0 MB"
         );
     }
 
@@ -219,25 +229,25 @@ mod tests {
         let detail = |p: &ProfileStatus| profile_detail(p, t).to_string();
         assert_eq!(
             detail(&profile(true, &["a", "b"], Some(true))),
-            "In the game now · 2 mods · europe · Map is up to date"
+            "In the game now · 2 mods · Europe · Map is up to date"
         );
         assert_eq!(
             detail(&profile(false, &["a"], Some(false))),
-            "1 mod · europe · Map is out of date: your mods or game files changed"
+            "1 mod · Europe · Map is out of date: your mods or game files changed"
         );
         let mut old = profile(false, &["a"], Some(false));
         old.map.as_mut().unwrap().old_format = true;
         assert_eq!(
             detail(&old),
-            "1 mod · europe · Map needs rebuilding: an earlier CabPilot version made it"
+            "1 mod · Europe · Map needs rebuilding: an earlier CabPilot version made it"
         );
         assert_eq!(
             detail(&profile(false, &["a"], None)),
-            "1 mod · europe · No map built yet"
+            "1 mod · Europe · No map built yet"
         );
         assert_eq!(
             detail(&profile(false, &["promods"], None)),
-            "1 mod · europe with ProMods · No map built yet"
+            "1 mod · Europe with ProMods · No map built yet"
         );
         // A profile whose file cannot be read says only what is known.
         assert_eq!(detail(&profile(false, &[], None)), "No map built yet");

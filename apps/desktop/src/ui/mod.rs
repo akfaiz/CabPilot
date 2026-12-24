@@ -1,6 +1,7 @@
 //! Shared desktop components, the brand theme and window chrome.
 
 pub(crate) mod card;
+pub(crate) mod confirm;
 pub(crate) mod feedback;
 pub mod icons;
 pub mod logo;

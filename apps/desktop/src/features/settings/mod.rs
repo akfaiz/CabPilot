@@ -11,6 +11,7 @@ use gpui_kit::component::{
     button::{Button, ButtonVariants as _},
     h_flex,
     notification::Notification,
+    radio::{Radio, RadioGroup},
     searchable_list::{SearchableListItem, SearchableVec},
     select::{Select, SelectEvent, SelectState},
     v_flex,
@@ -27,8 +28,9 @@ use crate::settings::{
     self, CloseAction, FolderKind, GameFolder, RunningFolders, Settings, ThemePreference,
 };
 use crate::ui::card::card;
+use crate::ui::confirm::{Question, confirm};
 use crate::ui::feedback::inline_error;
-use crate::ui::page::{page_title, scrollable_page};
+use crate::ui::page::{page_title, scrollable_page, with_scrollbar};
 use crate::ui::plugin::plugin_text;
 use crate::ui::theme::{self, CONTENT_WIDTH, colour, palette};
 
@@ -37,9 +39,7 @@ pub struct SettingsPage {
     _status: Subscription,
     /// What came of the last confirmed click to remove a plugin, and from which game, until the next one.
     removal: Option<(Game, Result<(), CommandError>)>,
-    /// The game whose plugin is about to be removed, once the button was pressed and until it is confirmed.
-    confirm_remove: Option<Game>,
-    /// Each game's Remove button, then Cancel in its place, so the keyboard stays there while it asks.
+    /// Each game's Remove button, to scroll to the one that gets the keyboard.
     remove_focus: [FocusHandle; 2],
     _reveal_remove: [Subscription; 2],
     scroll: ScrollHandle,
@@ -114,7 +114,6 @@ impl SettingsPage {
             model,
             _status: status,
             removal: None,
-            confirm_remove: None,
             remove_focus,
             _reveal_remove: reveal_remove,
             scroll: ScrollHandle::new(),
@@ -255,19 +254,29 @@ impl SettingsPage {
         cx.notify();
     }
 
-    fn ask_to_remove(&mut self, game: Option<Game>, cx: &mut Context<Self>) {
-        self.confirm_remove = game;
-        cx.notify();
+    fn ask_to_remove(&mut self, game: Game, window: &mut Window, cx: &mut Context<Self>) {
+        let page = cx.entity().downgrade();
+        confirm(
+            window,
+            cx,
+            move |t| Question {
+                title: tr!(t, "plugin_remove_title", game = game.name()),
+                description: tr!(t, "plugin_remove_description", game = game.name()),
+                action: tr!(t, "plugin_remove"),
+            },
+            move |_, cx| {
+                let _ = page.update(cx, |page, cx| page.remove_plugin(game, cx));
+            },
+        );
     }
 
     fn remove_plugin(&mut self, game: Game, cx: &mut Context<Self>) {
         let result = self.model.read(cx).api().remove_plugin(game);
         self.removal = Some((game, result));
-        self.confirm_remove = None;
         cx.notify();
     }
 
-    /// Whether the game has the plugin, and the button that takes it out, which asks once more. Installing is a step
+    /// Whether the game has the plugin, and the button that takes it out, which asks first. Installing is a step
     /// of the Overview.
     fn plugin_row(
         &self,
@@ -288,52 +297,21 @@ impl SettingsPage {
         } else {
             plugin_text(game.name(), plugin, t).0
         };
-        let [status_id, error_id, remove_id, confirm_id, keep_id] = match game {
-            Game::Ets2 => [
+        let (status_id, error_id, remove_id, focus) = match game {
+            Game::Ets2 => (
                 "plugin-ets2",
                 "plugin-error-ets2",
                 "remove-plugin-ets2",
-                "confirm-remove-plugin-ets2",
-                "keep-plugin-ets2",
-            ],
-            Game::Ats => [
+                &self.remove_focus[0],
+            ),
+            Game::Ats => (
                 "plugin-ats",
                 "plugin-error-ats",
                 "remove-plugin-ats",
-                "confirm-remove-plugin-ats",
-                "keep-plugin-ats",
-            ],
-        };
-        let focus = match game {
-            Game::Ets2 => &self.remove_focus[0],
-            Game::Ats => &self.remove_focus[1],
+                &self.remove_focus[1],
+            ),
         };
         let installed = matches!(plugin, PluginState::Current | PluginState::Outdated);
-        let buttons = if !installed {
-            Vec::new()
-        } else if self.confirm_remove == Some(game) {
-            vec![
-                Button::new(confirm_id)
-                    .danger()
-                    .label(tr!(t, "plugin_remove_confirm"))
-                    .on_click(cx.listener(move |page, _, _, cx| page.remove_plugin(game, cx))),
-                Button::new(keep_id)
-                    .track_focus(focus)
-                    .outline()
-                    .label(tr!(t, "cancel"))
-                    .on_click(cx.listener(|page, _, _, cx| page.ask_to_remove(None, cx))),
-            ]
-        } else {
-            vec![
-                Button::new(remove_id)
-                    .track_focus(focus)
-                    .outline()
-                    .label(tr!(t, "plugin_remove"))
-                    .on_click(
-                        cx.listener(move |page, _, _, cx| page.ask_to_remove(Some(game), cx)),
-                    ),
-            ]
-        };
         v_flex()
             .gap_1()
             .child(div().child(tr!(t, "plugin_card_title")))
@@ -351,8 +329,18 @@ impl SettingsPage {
                     .and_then(|result| result.as_ref().err())
                     .map(|error| inline_error(error_id, t.command_error(error), cx)),
             )
-            .when(!buttons.is_empty(), |row| {
-                row.child(h_flex().gap_2().flex_wrap().children(buttons))
+            .when(installed, |row| {
+                row.child(
+                    h_flex().child(
+                        Button::new(remove_id)
+                            .track_focus(focus)
+                            .outline()
+                            .label(tr!(t, "plugin_remove"))
+                            .on_click(cx.listener(move |page, _, window, cx| {
+                                page.ask_to_remove(game, window, cx);
+                            })),
+                    ),
+                )
             })
             .into_any_element()
     }
@@ -364,24 +352,17 @@ impl Render for SettingsPage {
         let colors = palette(cx);
         let settings = settings::current(cx);
 
-        let theme_choices = h_flex()
-            .id("theme-choices")
-            .role(Role::RadioGroup)
-            .test_support()
-            .aria_label(tr!(t, "theme_label"))
-            .gap_2()
+        let theme_choices = RadioGroup::horizontal("theme-choices")
+            .selected_index(
+                ThemePreference::ALL
+                    .iter()
+                    .position(|&choice| choice == settings.theme),
+            )
             .children(ThemePreference::ALL.map(|choice| {
-                let chosen = settings.theme == choice;
-                let button = Button::new(format!("theme-{}", choice.key()))
-                    .label(theme_name(choice, t))
-                    .on_click(
-                        cx.listener(move |page, _, window, cx| page.set_theme(choice, window, cx)),
-                    );
-                if chosen {
-                    button.primary()
-                } else {
-                    button.outline()
-                }
+                Radio::new(format!("theme-{}", choice.key())).label(theme_name(choice, t))
+            }))
+            .on_change(cx.listener(|page, &index: &usize, window, cx| {
+                page.set_theme(ThemePreference::ALL[index], window, cx);
             }));
 
         let appearance = card(cx)
@@ -493,29 +474,22 @@ impl Render for SettingsPage {
                 .child(self.plugin_row(&status, game, cx))
         });
 
-        let close_choices = h_flex()
-            .id("close-choices")
-            .role(Role::RadioGroup)
-            .test_support()
-            .aria_label(tr!(t, "close_heading"))
-            .gap_2()
-            .flex_wrap()
+        let close_choices = RadioGroup::vertical("close-choices")
+            .selected_index(
+                CloseAction::ALL
+                    .iter()
+                    .position(|&choice| choice == settings.close),
+            )
             .children(CloseAction::ALL.map(|choice| {
                 let label = match choice {
                     CloseAction::Ask => tr!(t, "close_ask"),
                     CloseAction::Tray => tr!(t, "close_tray"),
                     CloseAction::Quit => tr!(t, "close_quit"),
                 };
-                let button = Button::new(format!("close-{}", choice.key()))
-                    .label(label)
-                    .on_click(cx.listener(move |page, _, window, cx| {
-                        page.set_close_action(choice, window, cx);
-                    }));
-                if settings.close == choice {
-                    button.primary()
-                } else {
-                    button.outline()
-                }
+                Radio::new(format!("close-{}", choice.key())).label(label)
+            }))
+            .on_change(cx.listener(|page, &index: &usize, window, cx| {
+                page.set_close_action(CloseAction::ALL[index], window, cx);
             }));
 
         let closing = card(cx)
@@ -545,7 +519,7 @@ impl Render for SettingsPage {
                 version = env!("CARGO_PKG_VERSION")
             )));
 
-        scrollable_page("settings")
+        let page = scrollable_page("settings")
             .track_scroll(&self.scroll)
             .gap_3()
             .child(
@@ -562,6 +536,7 @@ impl Render for SettingsPage {
             .child(appearance)
             .children(games)
             .child(closing)
-            .child(about)
+            .child(about);
+        with_scrollbar(page, &self.scroll)
     }
 }

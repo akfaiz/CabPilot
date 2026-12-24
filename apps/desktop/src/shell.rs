@@ -12,13 +12,13 @@ use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use companion_service::{AdminApi, DeviceEntry};
-use gpui_kit::component::button::{Button, ButtonVariant, ButtonVariants as _};
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::dialog::{DialogClose, DialogFooter};
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::{ActiveTheme as _, WindowExt as _, h_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Entity, FocusHandle, Subscription, Task, Window, div, px};
+use gpui_kit::{App, Entity, FocusHandle, ScrollHandle, Subscription, Task, Window, div, px};
 
 use crate::features::add_device::AddDevice;
 use crate::features::devices::{DevicesActions, devices_page};
@@ -28,6 +28,8 @@ use crate::features::settings::SettingsPage;
 use crate::i18n::{self, tr};
 use crate::model::ServiceModel;
 use crate::settings::{self, CloseAction};
+use crate::ui::confirm::{Question, confirm};
+use crate::ui::page::with_scrollbar;
 use crate::ui::sidebar::sidebar;
 
 /// How often the shell reads the service's status. Administrative state is
@@ -56,6 +58,7 @@ pub struct Shell {
     overview: Entity<Overview>,
     maps: Entity<Maps>,
     settings: Entity<SettingsPage>,
+    devices_scroll: ScrollHandle,
     add_device: Option<Entity<AddDevice>>,
     tray_available: bool,
     exit_confirmation_open: bool,
@@ -123,6 +126,7 @@ impl Shell {
             overview,
             maps,
             settings,
+            devices_scroll: ScrollHandle::new(),
             add_device: None,
             tray_available,
             exit_confirmation_open: false,
@@ -321,24 +325,22 @@ impl Shell {
 
     fn confirm_revoke(&mut self, device: DeviceEntry, window: &mut Window, cx: &mut Context<Self>) {
         let api = self.model.read(cx).api();
-        window.open_alert_dialog(cx, move |alert, _, cx| {
-            let (api, device) = (Arc::clone(&api), device.clone());
-            let t = i18n::current(cx);
-            alert
-                .title(tr!(t, "revoke_title", name = &device.name))
-                .description(tr!(t, "revoke_description"))
-                .confirm()
-                .cancel_text(tr!(t, "cancel"))
-                .ok_text(tr!(t, "revoke_ok"))
-                .ok_variant(ButtonVariant::Danger)
-                .on_ok(move |_, window, cx| {
-                    if let Err(error) = api.revoke_device(&device.id) {
-                        let text = i18n::current(cx).command_error(&error);
-                        window.push_notification(Notification::error(text), cx);
-                    }
-                    true
-                })
-        });
+        let name = device.name.clone();
+        confirm(
+            window,
+            cx,
+            move |t| Question {
+                title: tr!(t, "revoke_title", name = &name),
+                description: tr!(t, "revoke_description"),
+                action: tr!(t, "revoke_ok"),
+            },
+            move |window, cx| {
+                if let Err(error) = api.revoke_device(&device.id) {
+                    let text = i18n::current(cx).command_error(&error);
+                    window.push_notification(Notification::error(text), cx);
+                }
+            },
+        );
     }
 }
 
@@ -382,7 +384,8 @@ impl Render for Shell {
             Page::Maps => self.maps.clone().into_any_element(),
             Page::Devices => {
                 let status = self.model.read(cx).status();
-                devices_page(&status, unix_ms(), &actions, cx).into_any_element()
+                let page = devices_page(&status, unix_ms(), &actions, &self.devices_scroll, cx);
+                with_scrollbar(page, &self.devices_scroll).into_any_element()
             }
             Page::Settings => self.settings.clone().into_any_element(),
         };

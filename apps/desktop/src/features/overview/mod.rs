@@ -11,9 +11,7 @@ use companion_service::{
 use gpui_kit::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _,
     button::{Button, ButtonVariants as _},
-    h_flex,
-    scroll::{Scrollbar, ScrollbarMode},
-    v_flex,
+    h_flex, v_flex,
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
@@ -24,7 +22,7 @@ use gpui_kit::{
 use crate::i18n::{self, Language, tr};
 use crate::model::ServiceModel;
 use crate::ui::feedback::{inline_error, status_text};
-use crate::ui::page::{page_title, scrollable_page};
+use crate::ui::page::{page_title, scrollable_page, with_scrollbar};
 use crate::ui::plugin::plugin_text;
 use crate::ui::server_problem::server_problem;
 
@@ -609,10 +607,6 @@ impl Render for Overview {
                     ))
             };
         }
-        div()
-            .relative()
-            .size_full()
-            .child(page)
-            .child(Scrollbar::vertical(&self.scroll).mode(ScrollbarMode::Always))
+        with_scrollbar(page, &self.scroll)
     }
 }

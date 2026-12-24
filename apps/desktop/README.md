@@ -85,12 +85,12 @@ From top to bottom: the build's status (only once a build has been started), one
 - **Profile list:** read by the map tool in a child process, so it never holds up the window. While the window is open the profiles are read again every 10 s, so a change to a profile or a mod shows within about that. If a reading fails for a game that has no profiles to show from an earlier one, the page says so for that game, with why and what to do, beside the other game's profiles.
 - **Profile block:** the profile in the game comes first when it is verified. Each has the name, mod count, module (a ProMods map package is recognized by its file name), whether the PC's map is up to date, out of date (the mods or game files changed, or an earlier version of the app made it in another format) or missing, a Build button and its own maps with Preview and Delete.
 - **Build button:** primary only for a profile without a current map that is being played or is the only one. A blocked profile shows why and what to do, and its button is disabled. All Build, Preview and Delete buttons are disabled while a build runs.
-- **Preview** closes automatically when its map is deleted or replaced or when a build starts, because an open file cannot be deleted on Windows.
+- **Preview** opens under its own map, and the page scrolls just enough to show it. It closes automatically when its map is deleted or replaced or when a build starts, because an open file cannot be deleted on Windows.
 
 ### Settings
 
 - **Appearance:** theme (System, Light or Dark; default System) and language (English or Bahasa Indonesia; default English). The language changes the window and tray without a restart.
-- **Games:** a card for Euro Truck Simulator 2 and one for American Truck Simulator, with the game’s folders and its plugin. Each installation folder defaults to Steam library discovery, and each user folder with profiles and mods to Windows Documents. A change applies at the next start; while one is waiting, that game’s card has a button that restarts the app. The plugin is removed here, after a second click.
+- **Games:** a card for Euro Truck Simulator 2 and one for American Truck Simulator, with the game’s folders and its plugin. Each installation folder defaults to Steam library discovery, and each user folder with profiles and mods to Windows Documents. A change applies at the next start; while one is waiting, that game’s card has a button that restarts the app. The plugin is removed here, after a question.
 - **Closing the window:** what the close button does (ask, keep in tray or quit; default ask).
 - **About:** the version, from `CARGO_PKG_VERSION`.
 

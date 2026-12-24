@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Builds the CabPilot Companion desktop app (release) and copies it to dist/.
+  Builds the CabPilot desktop app (release) and copies it to dist/.
 
 .DESCRIPTION
   Writes dist\cabpilot-desktop\ with cabpilot-<version>.exe, cabpilot_telemetry.dll and the licenses. The

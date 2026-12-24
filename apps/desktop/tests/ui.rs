@@ -427,7 +427,7 @@ impl AdminApi for PluginApi {
 }
 
 #[gpui_kit::test]
-async fn a_plugin_is_removed_in_settings_only_after_the_second_click(cx: &mut TestAppContext) {
+async fn a_plugin_is_removed_in_settings_only_after_the_question(cx: &mut TestAppContext) {
     let api = Arc::new(PluginApi::default());
     let status = |ets2| AdminStatus {
         plugins: Plugins {
@@ -453,7 +453,7 @@ async fn a_plugin_is_removed_in_settings_only_after_the_second_click(cx: &mut Te
         window.click("remove-plugin-ets2", cx);
         window.render_frame(cx);
         assert_eq!(*api.removals.lock().unwrap(), 0, "asked once");
-        window.click("keep-plugin-ets2", cx);
+        window.click("cancel", cx);
         window.render_frame(cx);
 
         // Refused while the game runs: the page says why and the plugin can still be removed.
@@ -461,14 +461,14 @@ async fn a_plugin_is_removed_in_settings_only_after_the_second_click(cx: &mut Te
             Some(CommandError::Plugin(PluginProblem::GameRunning(Game::Ets2)));
         window.click("remove-plugin-ets2", cx);
         window.render_frame(cx);
-        window.click("confirm-remove-plugin-ets2", cx);
+        window.click("ok", cx);
         window.render_frame(cx);
         assert_eq!(window.find("plugin-error-ets2").label(), Some(GAME_RUNNING));
 
         *api.refuse.lock().unwrap() = None;
         window.click("remove-plugin-ets2", cx);
         window.render_frame(cx);
-        window.click("confirm-remove-plugin-ets2", cx);
+        window.click("ok", cx);
         settings.show(cx, status(PluginState::NotInstalled));
         window.render_frame(cx);
         assert_eq!(
@@ -528,7 +528,7 @@ async fn the_plugin_card_installs_and_says_why_a_refusal_happened(cx: &mut TestA
 }
 
 #[gpui_kit::test]
-async fn a_map_is_deleted_only_after_the_second_click(cx: &mut TestAppContext) {
+async fn a_map_is_deleted_only_after_the_question(cx: &mut TestAppContext) {
     let package = |id: &str, module: &str| PublishedMap {
         old_format: false,
         id: id.into(),
@@ -556,13 +556,13 @@ async fn a_map_is_deleted_only_after_the_second_click(cx: &mut TestAppContext) {
         window.render_frame(cx);
         assert_eq!(
             window.find("map-row-blake3:old").label(),
-            Some("ETS2 usa for Alex, 13.8 MB")
+            Some("ETS2 USA for Alex, 13.8 MB")
         );
         window.click("delete-map-blake3:old", cx);
         window.render_frame(cx);
         // Asked once; nothing is deleted yet.
         assert!(api.deleted.lock().unwrap().is_empty());
-        window.click("keep-map-blake3:old", cx);
+        window.click("cancel", cx);
         window.render_frame(cx);
         assert!(
             window.find("delete-map-blake3:old").visible(),
@@ -570,7 +570,7 @@ async fn a_map_is_deleted_only_after_the_second_click(cx: &mut TestAppContext) {
         );
         window.click("delete-map-blake3:old", cx);
         window.render_frame(cx);
-        window.click("confirm-delete-map-blake3:old", cx);
+        window.click("ok", cx);
     })
     .unwrap();
     assert_eq!(*api.deleted.lock().unwrap(), ["blake3:old"]);
@@ -630,11 +630,11 @@ async fn each_profile_builds_its_own_map(cx: &mut TestAppContext) {
         window.render_frame(cx);
         assert_eq!(
             window.find("profile-detail-ets2-416C6578").label(),
-            Some("In the game now · 2 mods · europe · Map is up to date")
+            Some("In the game now · 2 mods · Europe · Map is up to date")
         );
         assert_eq!(
             window.find("profile-detail-ets2-5A6F").label(),
-            Some("1 mod · europe · No map built yet")
+            Some("1 mod · Europe · No map built yet")
         );
         window.click("build-map-ets2-5A6F", cx);
     })

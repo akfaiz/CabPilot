@@ -182,6 +182,18 @@ async fn open_maps(
     Entity<Maps>,
     Entity<ServiceModel>,
 ) {
+    open_maps_in(cx, api, 1100.).await
+}
+
+async fn open_maps_in(
+    cx: &mut TestAppContext,
+    api: Arc<PreviewApi>,
+    height: f32,
+) -> (
+    gpui_kit::AnyWindowHandle,
+    Entity<Maps>,
+    Entity<ServiceModel>,
+) {
     cx.update(gpui_kit::init);
     let model = cx.update(|cx| cx.new(|_| ServiceModel::new(api)));
     let (handle, maps) = cx
@@ -191,7 +203,7 @@ async fn open_maps(
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(Bounds::new(
                         Default::default(),
-                        size(px(900.), px(1100.)),
+                        size(px(900.), px(height)),
                     ))),
                     ..Default::default()
                 },
@@ -349,6 +361,34 @@ async fn a_map_that_cannot_be_opened_says_so(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+async fn the_preview_opens_under_its_own_map_and_is_scrolled_into_sight(cx: &mut TestAppContext) {
+    let dir = Dir::new("place");
+    write_package(&dir.path("map.pmtiles"));
+    let api = PreviewApi::new(Some(dir.path("map.pmtiles")));
+    {
+        // The previewed map is the first of many.
+        let mut status = api.status.lock().unwrap();
+        for n in 0..12 {
+            let mut other = status.map_packages[0].clone();
+            other.id = format!("blake3:other{n}");
+            status.map_packages.push(other);
+        }
+    }
+    let (handle, _, _) = open_maps_in(cx, api, 700.).await;
+    open_preview(cx, handle);
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.render_frame(cx);
+        let preview = window.find("map-preview-surface").bounds();
+        assert!(preview.top() >= px(0.), "{preview:?}");
+        assert!(preview.bottom() <= px(700.), "{preview:?}");
+        let next = window.find("map-row-blake3:other0").bounds();
+        assert!(next.top() >= preview.bottom(), "{next:?} {preview:?}");
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
 async fn a_map_that_is_gone_is_not_previewed(cx: &mut TestAppContext) {
     let (handle, maps, _) = open_maps(cx, PreviewApi::new(None)).await;
     cx.update_window(handle, |_, window, cx| {
@@ -383,10 +423,7 @@ async fn deleting_the_map_or_starting_a_build_closes_its_preview(cx: &mut TestAp
     .unwrap();
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
-        window.click(
-            SharedString::from(format!("confirm-delete-map-{MAP_ID}")),
-            cx,
-        );
+        window.click("ok", cx);
     })
     .unwrap();
     assert_eq!(*api.deleted.lock().unwrap(), [MAP_ID]);

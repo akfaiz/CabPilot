@@ -1,6 +1,6 @@
 [package]
 name = "cabpilot-desktop"
-description = "CabPilot Companion: native desktop manager (GPUI UI added in spike S1)"
+description = "CabPilot desktop app for Windows"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
