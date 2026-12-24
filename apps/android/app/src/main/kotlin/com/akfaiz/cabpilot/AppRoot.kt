@@ -224,6 +224,7 @@ fun AppRoot(
                 onHeadingUp = settingsModel::setHeadingUp,
                 onShowSecretRoads = settingsModel::setShowSecretRoads,
                 onShowTrafficLights = settingsModel::setShowTrafficLights,
+                onMapZoom = settingsModel::setMapZoom,
                 onLanguage = settingsModel::setLanguage,
                 // The library would be Home, or not be shown at all.
                 onMaps = if (maps.opened != null && (network.isGranted || withoutNetwork)) ({ destination = Destination.MAPS_FROM_SETTINGS }) else null,
@@ -285,6 +286,7 @@ fun AppRoot(
                     headingUpByDefault = settings.headingUp,
                     showSecretRoads = settings.showSecretRoads,
                     showTrafficLights = settings.showTrafficLights,
+                    mapZoom = settings.mapZoom,
                     layout = settings.layout,
                     screenMode = settings.screenMode,
                     dashboardStyle = settings.dashboardStyle,

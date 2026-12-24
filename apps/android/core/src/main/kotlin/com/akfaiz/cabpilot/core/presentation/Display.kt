@@ -1,8 +1,10 @@
 package com.akfaiz.cabpilot.core.presentation
 
+import com.akfaiz.cabpilot.core.domain.MapZoom
 import com.akfaiz.cabpilot.core.domain.StopKind
 import kotlin.math.abs
 import kotlin.math.floor
+import kotlin.math.log2
 import kotlin.math.roundToInt
 
 /** Why the truck will not get to the job's destination as it is going. */
@@ -31,12 +33,13 @@ object Display {
     /**
      * How close the map follows the truck: the street up to 30 km/h, then further out up to 90 km/h, and back to
      * the street as the next maneuver comes (from 600 m on, fully there at 250 m). Either figure may be unknown;
-     * the speed may be negative, in reverse.
+     * the speed may be negative, in reverse. All of it is drawn at [percent] of its size, as the driver chose.
      */
-    fun followZoom(speedKmh: Int?, toManeuverM: Double?): Double {
+    fun followZoom(speedKmh: Int?, toManeuverM: Double?, percent: Int = MapZoom.DEFAULT): Double {
         val fast = ((abs(speedKmh ?: 0) - 30) / 60.0).coerceIn(0.0, 1.0)
         val near = if (toManeuverM == null || !toManeuverM.isFinite()) 0.0 else ((600.0 - toManeuverM) / 350.0).coerceIn(0.0, 1.0)
-        return STREET_ZOOM - (STREET_ZOOM - OPEN_ROAD_ZOOM) * fast * (1.0 - near)
+        // A zoom level more is twice the size.
+        return STREET_ZOOM - (STREET_ZOOM - OPEN_ROAD_ZOOM) * fast * (1.0 - near) + log2(percent / 100.0)
     }
 
     /** Whether a camera turned [bearingDegrees] has north at the top, give or take a degree. */

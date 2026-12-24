@@ -131,6 +131,17 @@ enum class TelemetryWidget(val key: String) {
     }
 }
 
+/** How large the map is drawn while it follows the truck, in percent: twice as much is twice as large. */
+object MapZoom {
+    const val DEFAULT = 100
+
+    /** What can be chosen: from half to twice the size, with the default in the middle and each step about as large to the eye. */
+    val Steps: List<Int> = listOf(50, 60, 70, 80, 90, DEFAULT, 120, 140, 160, 180, 200)
+
+    /** What is not a step is the default, so a damaged preference never breaks the app. */
+    fun fromStored(percent: Int): Int = percent.takeIf { it in Steps } ?: DEFAULT
+}
+
 /** What the driver chose on this device. */
 data class AppSettings(
     val theme: ThemeMode = ThemeMode.SYSTEM,
@@ -150,6 +161,8 @@ data class AppSettings(
     val screenMode: ScreenMode = ScreenMode.MAP,
     val dashboardStyle: DashboardStyle = DashboardStyle.MODERN,
     val units: UnitsChoice = UnitsChoice.GAME,
+    /** One of [MapZoom.Steps], on the map and the dashboard alike. */
+    val mapZoom: Int = MapZoom.DEFAULT,
 ) {
     /** What the screen as it is now shows. */
     val widgets: Set<TelemetryWidget> get() = if (screenMode == ScreenMode.DASHBOARD) dashboardWidgets else mapWidgets

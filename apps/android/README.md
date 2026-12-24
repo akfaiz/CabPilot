@@ -79,7 +79,7 @@ The styles define the layers and their order. What is not obvious from them:
 ### Camera
 
 - Minimum zoom is the package's minimum; maximum is a few levels past the package's, by over-zoom. Tilt gestures are disabled.
-- Follow mode zooms by speed and by the next maneuver: out as the truck goes faster, back to street level as a maneuver comes. Touching the map ends following; the Recenter button resumes it, with the automatic zoom.
+- Follow mode zooms by speed and by the next maneuver: out as the truck goes faster, back to street level as a maneuver comes. **Map zoom** in Settings draws all of that larger or smaller (`MapZoom`). Touching the map ends following; the Recenter button resumes it, with the automatic zoom.
 - Heading-up is tilted, with the truck low on the screen to show the road ahead; north-up is flat. A setting picks the one to start with. The compass button switches between them while following; after the map was moved by hand it only tilts or flattens it, or turns it back to north.
 - With no marker the first camera is on the middle of the package's `home` (the game's part of the map; the whole package without one), one zoom level closer than all of it fits. Zoomed all the way out, the whole package fits the screen.
 - A long press drops a pin ([Finding a place](#finding-a-place)), only while connected and on the map the game runs.
@@ -191,6 +191,7 @@ Stored in a private SharedPreferences file `settings`. The page has four groups:
 | Map gauges | Digital | Digital, Minimalist, Classic: how the map shows speed, engine and fuel, and how large what floats over it is (section 5) |
 | Info shown | Map: speed, limit, cruise control, fuel, warning lamps, event notices. Dashboard: those, and the engine, gear, coolant, blinkers and lights, engine brake and retarder, sleep and job | a row that says how many are shown and opens a dialog (`WidgetsDialog`) with a switch for each reading of the mode (section 5), grouped, with **Show all** and **Default**; the map and the dashboard each keep their own, as the shown ones in `map_widgets` and `dashboard_widgets`, so a new reading is off for who has kept settings |
 | Keep the screen on | On | applies while paired |
+| Map zoom | 100% | a slider (`SliderRow`) from 50% to 200% in steps, kept in `map_zoom`: how large the map is while it follows the truck, on the map and the dashboard alike |
 | Heading-up map | On | the map's starting orientation |
 | Secret roads | On | the dashed `secret-roads-*` layers; the switch changes their visibility at once, without loading the style again |
 | Traffic lights | On | the `traffic-lights` layer, switched the same way, and the card with the distance to the next light on the route |
@@ -206,7 +207,7 @@ The app draws its own components on Compose's `foundation`; it does not use a Ma
 | `ui/theme/Theme.kt` | `Cab.colors` (page, card, soft, ink, accent, danger and so on, light and dark, from the brand palette: Cab Navy, Navigation Teal, Ice White, Ink, Dark Teal), `CabShapes` (18 dp cards, 14 dp buttons, 10 dp inside them), `StatusColors`, and `MapOverlayTheme`, which makes the light ink and greys neutral over the map |
 | `ui/theme/Type.kt` | `CabType`: seven text sizes in Inter, and `TabularNumbers` for figures that change |
 | `ui/theme/PressShade.kt` | How everything pressed answers: its whole face shades, there is no ripple. It is the default indication, so `clickable` is enough |
-| `ui/components/Kit.kt` | `Text`, `Panel` (a card), `ActionButton` (primary, quiet, danger), `GlyphButton`, `Field`, `SwitchRow`, `Segments`, `ChoiceRow`, `DropdownRow`, `Question` (a dialog), `ProgressBar`, `BusyBar`, `BusyRing` |
+| `ui/components/Kit.kt` | `Text`, `Panel` (a card), `ActionButton` (primary, quiet, danger), `GlyphButton`, `Field`, `SwitchRow`, `SliderRow`, `Segments`, `ChoiceRow`, `DropdownRow`, `Question` (a dialog), `ProgressBar`, `BusyBar`, `BusyRing` |
 | `ui/components/Page.kt` | The frame of every screen that is not the map: `Page`, `ScreenHeader`, `SectionTitle`, `InfoCard`, `RowsCard`, `PageButton`, `Problem` |
 | `ui/components/MapOverlay.kt`, `Gauges.kt`, `Digital.kt`, `Chips.kt`, `Telemetry.kt`, `LaneArrows.kt`, `ModernGauges.kt`, `RetroGauges.kt`, `InstrumentRow.kt`, `Telltales.kt` | What floats over the map: buttons, glyphs, pill and banners; the readings as dials, as figures and as chips; the turn, rest and arrival cards, and the lanes on the turn card |
 

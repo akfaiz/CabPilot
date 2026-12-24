@@ -169,6 +169,8 @@ fun MapScreen(
     headingUpByDefault: Boolean,
     showSecretRoads: Boolean,
     showTrafficLights: Boolean,
+    /** How large the map is while it follows the truck, in percent. */
+    mapZoom: Int,
     layout: MapLayout,
     shownWidgets: Set<TelemetryWidget>,
     screenMode: ScreenMode,
@@ -534,7 +536,7 @@ fun MapScreen(
                 onBearingChange = { bearing = it },
                 showSecretRoads = showSecretRoads,
                 showTrafficLights = showTrafficLights,
-                followZoom = Display.followZoom(speedKmh, turn?.distanceToManeuverM),
+                followZoom = Display.followZoom(speedKmh, turn?.distanceToManeuverM, mapZoom),
                 bottomInsetPx = if (dashboard) mapCover.bottom else if (middleIsFree) 0 else bottomInsetPx,
                 topInsetPx = if (dashboard) mapCover.top else if (middleIsFree) 0 else topCardsPx,
                 rightInsetPx = panelInsetPx,

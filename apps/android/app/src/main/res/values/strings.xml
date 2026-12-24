@@ -370,6 +370,8 @@
     <string name="language_english">English</string>
     <string name="language_indonesian">Bahasa Indonesia</string>
     <string name="settings_keep_awake">Keep the screen on</string>
+    <string name="settings_map_zoom">Map zoom</string>
+    <string name="settings_map_zoom_note">While it follows the truck. Over 100% is closer, under it shows more of the road</string>
     <string name="settings_heading_up">Turn the map with the truck</string>
     <string name="settings_heading_up_note">When off, north is always up</string>
     <string name="settings_secret_roads">Secret roads</string>

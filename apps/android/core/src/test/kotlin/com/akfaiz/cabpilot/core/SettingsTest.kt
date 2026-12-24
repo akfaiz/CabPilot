@@ -7,6 +7,7 @@ import com.akfaiz.cabpilot.core.domain.AppLanguage
 import com.akfaiz.cabpilot.core.domain.AppSettings
 import com.akfaiz.cabpilot.core.domain.DashboardStyle
 import com.akfaiz.cabpilot.core.domain.MapLayout
+import com.akfaiz.cabpilot.core.domain.MapZoom
 import com.akfaiz.cabpilot.core.domain.ScreenMode
 import com.akfaiz.cabpilot.core.domain.TelemetryWidget
 import com.akfaiz.cabpilot.core.domain.ThemeMode
@@ -102,5 +103,14 @@ class SettingsTest {
     @Test
     fun traffic_lights_are_shown_until_the_driver_hides_them() {
         assertTrue(AppSettings().showTrafficLights)
+    }
+
+    @Test
+    fun the_map_zoom_starts_in_the_middle_of_its_steps_and_takes_no_other() {
+        assertEquals(100, AppSettings().mapZoom)
+        assertEquals(MapZoom.DEFAULT, MapZoom.Steps[MapZoom.Steps.size / 2])
+        assertEquals(MapZoom.Steps.sorted(), MapZoom.Steps)
+        assertEquals(140, MapZoom.fromStored(140))
+        for (bad in listOf(0, -50, 101, 100_000)) assertEquals(MapZoom.DEFAULT, MapZoom.fromStored(bad))
     }
 }

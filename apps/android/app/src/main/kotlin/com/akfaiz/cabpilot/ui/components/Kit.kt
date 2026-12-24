@@ -12,6 +12,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -50,6 +52,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,12 +69,18 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
@@ -90,6 +99,7 @@ import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.ui.theme.Cab
 import com.akfaiz.cabpilot.ui.theme.CabShapes
 import com.akfaiz.cabpilot.ui.theme.CabType
+import kotlin.math.roundToInt
 
 /*
  * The app's own components, drawn on Compose's foundation alone: a card, words, buttons, a field, a switch, a choice, a
@@ -337,6 +347,56 @@ fun <T> Segments(options: List<T>, selected: T, onSelect: (T) -> Unit, modifier:
             }
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { for (index in options.indices) segment(index, Modifier.fillMaxWidth()) }
+        }
+    }
+}
+
+private val SliderKnob = 26.dp
+
+/** A setting that is more or less of something: a marker to drag along a track, or to send to where it is pressed. The track is lit between it and [default]. */
+@Composable
+fun <T> SliderRow(title: String, note: String?, steps: List<T>, selected: T, default: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier, words: @Composable (T) -> String) {
+    val colors = Cab.colors
+    val at = steps.indexOf(selected).coerceAtLeast(0)
+    val last = steps.size - 1
+    val value = words(steps[at])
+    val shown = animateFloatAsState(at.toFloat() / last, tween(120), label = "sliderAt")
+    val select by rememberUpdatedState { index: Int -> if (steps[index] != selected) onSelect(steps[index]) }
+    val pick: PointerInputScope.(Float) -> Unit = { x ->
+        val side = SliderKnob.toPx() / 2
+        select(((x - side) / (size.width - side * 2) * last).roundToInt().coerceIn(0, last))
+    }
+    Column(modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        // The slider itself says all of it to a screen reader, but for the note.
+        Row(Modifier.clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text(title, Modifier.weight(1f), style = CabType.heading)
+            Text(value, style = CabType.heading, color = colors.accent, maxLines = 1, softWrap = false)
+        }
+        if (note != null) Text(note, style = CabType.note, color = colors.inkQuiet)
+        Canvas(
+            Modifier.fillMaxWidth().height(48.dp)
+                .semantics {
+                    contentDescription = title
+                    stateDescription = value
+                    progressBarRangeInfo = ProgressBarRangeInfo(at.toFloat(), 0f..last.toFloat(), last - 1)
+                    setProgress { wanted -> select(wanted.roundToInt().coerceIn(0, last)); true }
+                }
+                // Each has its own: the two started together in one would miss the first touch.
+                .pointerInput(last) { detectTapGestures { pick(it.x) } }
+                // Only along the track: a finger that goes up or down scrolls the page.
+                .pointerInput(last) { detectHorizontalDragGestures(onDragStart = { pick(it.x) }) { change, _ -> change.consume(); pick(change.position.x) } },
+        ) {
+            val knob = SliderKnob.toPx()
+            val y = size.height / 2
+            fun x(share: Float) = knob / 2 + (size.width - knob) * share
+            val middle = x(steps.indexOf(default).coerceAtLeast(0).toFloat() / last)
+            val line = 6.dp.toPx()
+            drawLine(colors.line, Offset(x(0f), y), Offset(x(1f), y), line, StrokeCap.Round)
+            drawLine(colors.accent, Offset(middle, y), Offset(x(shown.value), y), line, StrokeCap.Round)
+            drawLine(colors.inkQuiet, Offset(middle, y - knob * 0.42f), Offset(middle, y + knob * 0.42f), 2.dp.toPx(), StrokeCap.Round)
+            val corner = Offset(x(shown.value) - knob / 2, y - knob / 2)
+            drawRoundRect(colors.accent, corner, Size(knob, knob), CornerRadius(knob * 0.34f))
+            drawRoundRect(colors.onAccent, corner + Offset(knob, knob) * 0.34f, Size(knob, knob) * 0.32f, CornerRadius(knob * 0.1f))
         }
     }
 }

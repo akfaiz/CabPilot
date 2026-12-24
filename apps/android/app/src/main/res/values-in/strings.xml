@@ -343,6 +343,8 @@
     <string name="language_english">English</string>
     <string name="language_indonesian">Bahasa Indonesia</string>
     <string name="settings_keep_awake">Layar tetap menyala</string>
+    <string name="settings_map_zoom">Zoom peta</string>
+    <string name="settings_map_zoom_note">Saat mengikuti truk. Di atas 100% lebih dekat, di bawahnya lebih banyak jalan terlihat</string>
     <string name="settings_heading_up">Putar peta mengikuti truk</string>
     <string name="settings_heading_up_note">Jika mati, utara selalu di atas</string>
     <string name="settings_secret_roads">Jalan rahasia</string>

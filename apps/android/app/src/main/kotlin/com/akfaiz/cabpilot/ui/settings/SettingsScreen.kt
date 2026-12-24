@@ -25,6 +25,7 @@ import com.akfaiz.cabpilot.core.domain.AppSettings
 import com.akfaiz.cabpilot.core.domain.DashboardStyle
 import com.akfaiz.cabpilot.core.domain.UnitsChoice
 import com.akfaiz.cabpilot.core.domain.MapLayout
+import com.akfaiz.cabpilot.core.domain.MapZoom
 import com.akfaiz.cabpilot.core.domain.PairedInfo
 import com.akfaiz.cabpilot.core.domain.ScreenMode
 import com.akfaiz.cabpilot.core.domain.TelemetryWidget
@@ -41,6 +42,7 @@ import com.akfaiz.cabpilot.ui.components.RowsCard
 import com.akfaiz.cabpilot.ui.components.ScreenHeader
 import com.akfaiz.cabpilot.ui.components.SectionTitle
 import com.akfaiz.cabpilot.ui.components.Segments
+import com.akfaiz.cabpilot.ui.components.SliderRow
 import com.akfaiz.cabpilot.ui.components.SwitchRow
 import com.akfaiz.cabpilot.ui.components.Text
 import com.akfaiz.cabpilot.ui.theme.Cab
@@ -61,6 +63,7 @@ fun SettingsScreen(
     onHeadingUp: (Boolean) -> Unit,
     onShowSecretRoads: (Boolean) -> Unit,
     onShowTrafficLights: (Boolean) -> Unit,
+    onMapZoom: (Int) -> Unit,
     onLanguage: (AppLanguage) -> Unit,
     /** Leads to the map library; null while there is no map open to come back to, when the library is Home itself. */
     onMaps: (() -> Unit)?,
@@ -111,6 +114,11 @@ fun SettingsScreen(
                     }
                     SectionTitle(stringResource(R.string.settings_map))
                     RowsCard {
+                        SliderRow(
+                            stringResource(R.string.settings_map_zoom), stringResource(R.string.settings_map_zoom_note),
+                            MapZoom.Steps, settings.mapZoom, MapZoom.DEFAULT, onMapZoom,
+                        ) { stringResource(R.string.fuel_percent, it) }
+                        RowLine()
                         SwitchRow(stringResource(R.string.settings_heading_up), stringResource(R.string.settings_heading_up_note), settings.headingUp, onHeadingUp)
                         RowLine()
                         SwitchRow(stringResource(R.string.settings_secret_roads), stringResource(R.string.settings_secret_roads_note), settings.showSecretRoads, onShowSecretRoads)

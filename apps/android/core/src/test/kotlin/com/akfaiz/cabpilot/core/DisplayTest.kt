@@ -195,6 +195,14 @@ class DisplayTest {
     }
 
     @Test
+    fun the_chosen_size_of_the_map_shifts_every_zoom_alike() {
+        assertEquals(Display.STREET_ZOOM + 1, Display.followZoom(0, null, 200), 1e-9)
+        assertEquals(Display.OPEN_ROAD_ZOOM + 1, Display.followZoom(90, null, 200), 1e-9)
+        assertEquals(Display.OPEN_ROAD_ZOOM - 1, Display.followZoom(90, null, 50), 1e-9)
+        assertEquals(Display.followZoom(60, null), Display.followZoom(60, null, 100), 1e-9)
+    }
+
+    @Test
     fun a_found_place_is_called_by_its_name_and_city() {
         assertEquals("Lyon", Display.placeLabel("Lyon", null))
         assertEquals("Stokes, Lyon", Display.placeLabel("Stokes", "Lyon"))
