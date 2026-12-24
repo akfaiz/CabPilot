@@ -1,12 +1,6 @@
 package com.akfaiz.cabpilot.ui.components
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -19,14 +13,19 @@ import com.akfaiz.cabpilot.core.presentation.Instrument
 import com.akfaiz.cabpilot.core.presentation.InstrumentKind
 import com.akfaiz.cabpilot.core.presentation.Lamp
 
-/** The room between two small dials. */
+/** The room between the small gauges of the two sides where they stand in one row, and between two dials. */
 val InstrumentGap = 8.dp
+internal val InFrameGap = 4.dp
 
 /**
  * What the small gauges of a dashboard ask of its layout: how many dials share the width of a large one, and no more
  * than which [share] of the height of a wide screen they take. Those that are not dials say how high they are together.
  */
-data class InstrumentRoom(val inRow: Int, val share: Float, val height: Dp? = null)
+data class InstrumentRoom(val inRow: Int, val share: Float, private val height: Dp? = null) {
+    /** How large each dial is with this [width] for the row, and how high the row then is. */
+    fun dialIn(width: Dp): Dp = (width - RetroFrame * 2 - InFrameGap * (inRow - 1)) / inRow
+    fun heightIn(width: Dp): Dp = height ?: (dialIn(width) + RetroFrame * 2)
+}
 
 /** Null while there are no small gauges: then the large ones have their room. */
 fun instrumentRoom(readings: Readings, style: DashboardStyle): InstrumentRoom? {
@@ -35,7 +34,7 @@ fun instrumentRoom(readings: Readings, style: DashboardStyle): InstrumentRoom? {
     val most = shown.count { it.kind.bySpeed }.let { maxOf(it, shown.size - it) }
     return when (style) {
         DashboardStyle.MODERN -> InstrumentRoom(1, 0.26f, ModernBarHeight * most)
-        // As in an old truck they are nearly instruments of their own: with less than three they are larger.
+        // As in an American truck they are nearly instruments of their own: with less than three they are larger.
         DashboardStyle.RETRO -> InstrumentRoom(most.coerceIn(2, 3), 0.34f)
     }
 }
@@ -57,15 +56,7 @@ fun InstrumentRow(readings: Readings, bySpeed: Boolean, style: DashboardStyle, f
         ShownInstrument(instrument, instrumentWords(instrument, readings), onFuel.takeIf { instrument.kind.widget in Tanks && readings.shows(TelemetryWidget.FUEL) })
     }
     if (style == DashboardStyle.MODERN) return ModernInstruments(shown, readings.electric, fresh)
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val inRow = instrumentRoom(readings, style)?.inRow ?: 1
-        val size = minOf(maxHeight, (maxWidth - InstrumentGap * (inRow - 1)) / inRow)
-        Row(Modifier.fillMaxSize(), Arrangement.spacedBy(InstrumentGap, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-            for (one in shown) {
-                RetroInstrument(one.instrument, one.words, size, readings.electric, fresh, one.onClick)
-            }
-        }
-    }
+    instrumentRoom(readings, style)?.let { RetroInstruments(shown, it, readings.electric, fresh) }
 }
 
 @Composable

@@ -50,7 +50,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.Layout
@@ -110,7 +109,7 @@ import com.akfaiz.cabpilot.ui.asString
 import com.akfaiz.cabpilot.ui.components.ActionButton
 import com.akfaiz.cabpilot.ui.components.ActionKind
 import com.akfaiz.cabpilot.ui.components.ArrivalCard
-import com.akfaiz.cabpilot.ui.components.Chrome
+import com.akfaiz.cabpilot.ui.components.Aluminium
 import com.akfaiz.cabpilot.ui.components.CompassGlyph
 import com.akfaiz.cabpilot.ui.components.FuelGlyph
 import com.akfaiz.cabpilot.ui.components.GameClock
@@ -134,6 +133,7 @@ import com.akfaiz.cabpilot.ui.components.RestPills
 import com.akfaiz.cabpilot.ui.components.RestTimes
 import com.akfaiz.cabpilot.ui.components.RetroEngine
 import com.akfaiz.cabpilot.ui.components.RetroSpeed
+import com.akfaiz.cabpilot.ui.components.RetroTripDisplay
 import com.akfaiz.cabpilot.ui.components.SearchGlyph
 import com.akfaiz.cabpilot.ui.components.SettingsGlyph
 import com.akfaiz.cabpilot.ui.components.SmallOverlayButtonBleed
@@ -146,7 +146,7 @@ import com.akfaiz.cabpilot.ui.components.TurnCard
 import com.akfaiz.cabpilot.ui.components.TurnStrip
 import com.akfaiz.cabpilot.ui.components.VoiceGlyph
 import com.akfaiz.cabpilot.ui.components.instrumentRoom
-import com.akfaiz.cabpilot.ui.components.rememberWood
+import com.akfaiz.cabpilot.ui.components.retroPanel
 import com.akfaiz.cabpilot.ui.statusLabel
 import com.akfaiz.cabpilot.ui.theme.Cab
 import com.akfaiz.cabpilot.ui.theme.DashboardTheme
@@ -512,9 +512,8 @@ fun MapScreen(
 
     val style = dashboardStyle.takeIf { dashboard }
     val retro = style == DashboardStyle.RETRO
-    val wood = rememberWood(screen, shown = retro)
     DashboardTheme(style, unitSystem) {
-        Box(Modifier.fillMaxSize().background(Cab.colors.page).then(if (wood == null) Modifier else Modifier.drawBehind { with(wood) { drawWood() } })) {
+        Box(Modifier.fillMaxSize().background(Cab.colors.page).then(if (retro) Modifier.background(retroPanel(screen.height)) else Modifier)) {
             VectorMapView(
                 pkg = pkg,
                 marker = marker,
@@ -832,8 +831,9 @@ fun MapScreen(
                                         }
                                     }
                                 },
-                                mapRim = Chrome.takeIf { retro },
-                                wood = wood,
+                                mapRim = Aluminium.takeIf { retro },
+                                panel = if (retro) { from -> retroPanel(screen.height, from) } else null,
+                                tripFace = RetroTripDisplay.takeIf { retro },
                                 speed = { size, room ->
                                     if (retro) RetroSpeed(readings, size, room, fresh) else ModernSpeed(readings, size, fresh)
                                 },

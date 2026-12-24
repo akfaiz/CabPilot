@@ -162,18 +162,18 @@ private val ModernColors = CabColors(
     dangerSoft = Color(0xFF3A1F26),
 )
 
-/** The retro dashboard's: black lacquer plates with cream ink on walnut, and amber for what is picked out. The panel's grain is drawn over the page. */
+/** The retro dashboard's: black plates with a metal edge and white ink on graphite, and amber for what is picked out. The panel is shaded over the page. */
 private val RetroColors = CabColors(
-    page = Color(0xFF452919),
-    card = Color(0xFF1D1713),
-    edge = Color(0xFF7D6A55),
-    soft = Color(0xFF2F261F),
-    ink = Color(0xFFF7EFDC),
-    inkQuiet = Color(0xFFC6B79F),
-    line = Color(0xFF4A3D31),
-    accent = Color(0xFFFFB648),
+    page = Color(0xFF26282B),
+    card = Color(0xFF131416),
+    edge = Color(0xFF7C8084),
+    soft = Color(0xFF292B2E),
+    ink = Color(0xFFF4F5F5),
+    inkQuiet = Color(0xFFB4B7BA),
+    line = Color(0xFF3D4044),
+    accent = Color(0xFFFFB02E),
     onAccent = Color(0xFF241703),
-    accentSoft = Color(0xFF4A3413),
+    accentSoft = Color(0xFF43320F),
     onAccentSoft = Color(0xFFFFD999),
     danger = Color(0xFFFF6A5C),
     dangerSoft = Color(0xFF43201A),

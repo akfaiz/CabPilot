@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,7 +20,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -46,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.core.domain.TelemetryWidget
@@ -59,37 +61,49 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /*
- * The retro dashboard, as in a long-nosed American truck: ivory dials with black needles in chrome rims, two large and up
- * to six small. Their colors are their own, as on an instrument, and everything is a share of the dial's size.
+ * The retro dashboard, as in a long-nosed American truck: black dials with white figures and red needles in chrome rims,
+ * two large and up to six small, those in frames of aluminium, on a graphite panel. What is not on a needle is on a small
+ * green display. The colors are its own, as on an instrument, and everything on a dial is a share of its size.
  */
 
-private val Face = Color(0xFFF7F0DD)
-private val Ink = Color(0xFF1F1A15)
-private val InkQuiet = Color(0xFF61574A)
+private val Face = Color(0xFF1B1C1E)
+private val FaceEdge = Color(0xFF0B0B0C)
+private val Ink = Color(0xFFF4F5F5)
+private val InkQuiet = Color(0xFFB4B7BA)
 
-/** The face, darker towards the shade of the rim. */
-private val FaceEdge = Color(0xFFDDCFAE)
-
-/** Neither the red nor the green of a scale, so it is seen over both. An edge of the face's color parts it from the ticks and numbers. */
-private val NeedleBlack = Color(0xFF14110E)
-
-/** The road's limit on the scale: no other color of the dial, so it is told from the needle over it and from what is red past it. */
-private val LimitBlue = Color(0xFF1C62B8)
+/** The needles end short of the scale, so they are told from what is red on it. An edge of the face's color parts them from the numbers. */
+private val NeedleRed = Color(0xFFF5372D)
+private val HubLight = Color(0xFF47494C)
 
 /** The track of a small scale. */
-private val Track = Color(0xFFD3C5A4)
+private val Track = Color(0xFF3D3F42)
 
 /** Words and pictures of what the game warns of. */
-private val AlertInk = Color(0xFFB91C1C)
-private val CruiseGreen = Color(0xFF17703E)
-private val OdometerDigit = Color(0xFFF3EAD0)
+private val AlertInk = Color(0xFFFF6459)
+private val CruiseGreen = Color(0xFF3BE07C)
 private val LampLit = Color(0xFFFF3B30)
 private val LampDark = Color(0xFF4A1C16)
 
-/** Light from the top left on polished metal. */
+/** The displays: their glass, what is lit on it, and what is lit less. */
+private val Glass = Color(0xFF0A120B)
+private val GlassLit = Color(0xFF7BEA62)
+private val GlassQuiet = Color(0xFF5DAE50)
+
+/** Light from the top left on polished metal, which mirrors the dark of the cab too. */
 internal val Chrome = Brush.linearGradient(
-    0f to Color(0xFFFBFAF5), 0.48f to Color(0xFF9FA39C), 0.54f to Color(0xFF6C716B), 1f to Color(0xFFD9DBD4),
+    0f to Color(0xFFFFFFFF), 0.3f to Color(0xFFB4B8BB), 0.5f to Color(0xFF5B5F63), 0.62f to Color(0xFFE4E7E9), 0.8f to Color(0xFF8A8E92), 1f to Color(0xFFDDE0E2),
 )
+private val ChromeRing = Brush.sweepGradient(
+    0f to Color(0xFF8E9296), 0.08f to Color(0xFFE9ECEE), 0.2f to Color(0xFF54585C), 0.36f to Color(0xFFA9ADB0), 0.5f to Color(0xFF6A6E72),
+    0.62f to Color(0xFFFFFFFF), 0.72f to Color(0xFFC4C8CB), 0.86f to Color(0xFF4A4E52), 1f to Color(0xFF8E9296),
+)
+
+/** The dull metal around the map and the small gauges. */
+internal val Aluminium = Brush.linearGradient(0f to Color(0xFFC3C6C8), 0.45f to Color(0xFF8D9194), 1f to Color(0xFFAEB1B4))
+
+/** The panel of a window this [height] in pixels, for a part of the window that begins at [from]. */
+internal fun retroPanel(height: Int, from: Offset = Offset.Zero) =
+    Brush.verticalGradient(0f to Color(0xFF3B3E42), 0.4f to Color(0xFF26282B), 1f to Color(0xFF151618), startY = -from.y, endY = height - from.y)
 
 private fun speedFace(max: Int) = DialScale(max, step = 20, minorStep = 5, start = 145f, sweep = 250f)
 private val RpmFace = DialScale(max = 3000, step = 500, minorStep = 100, start = 145f, sweep = 250f)
@@ -104,9 +118,9 @@ private fun DrawScope.rim() {
     val r = size.width / 2
     // The shadow stays inside the dial: a dimmed dial is drawn as a layer, which is cut at its bounds.
     drawCircle(Color(0x66000000), r * 0.975f, center + Offset(0f, r * 0.02f))
-    drawCircle(Chrome, r * 0.98f)
-    drawCircle(Color(0xFF54584F), r * 0.89f)
-    drawCircle(Brush.radialGradient(0.7f to Face, 1f to FaceEdge, radius = r * 0.87f), r * 0.87f)
+    drawCircle(ChromeRing, r * 0.98f)
+    drawCircle(Color(0xFF050506), r * 0.885f)
+    drawCircle(Brush.radialGradient(0.3f to Face, 1f to FaceEdge, radius = r * 0.87f), r * 0.87f)
 }
 
 private fun DrawScope.point(degrees: Float, share: Float): Offset {
@@ -158,14 +172,23 @@ private fun DialFace(scale: DialScale, size: Dp, bands: List<Pair<ClosedFloating
                     val major = value % scale.step == 0
                     drawLine(Ink, point(degrees, 0.42f), point(degrees, if (major) 0.36f else 0.39f), strokeWidth = this.size.width * (if (major) 0.015f else 0.007f))
                 }
-                if (wedge != null) drawPath(wedge, LimitBlue)
+                if (wedge != null) drawPath(wedge, LimitYellow)
                 for ((text, topLeft) in labels) drawText(text, color = Ink, topLeft = topLeft)
             }
         },
     )
 }
 
-/** The needle: it glides to each new reading, with a short tail past the hub. */
+/** The black cap the needle turns on, lit from above. */
+private fun DrawScope.hub(radius: Float) {
+    drawCircle(Color(0xFF050506), radius * 1.06f)
+    drawCircle(Brush.linearGradient(listOf(HubLight, Color(0xFF111213)), center - Offset(radius, radius), center + Offset(radius, radius) * 0.6f), radius)
+}
+
+/** Where the needle of a large dial ends, from the left of the dial: under the ticks. */
+private const val NEEDLE_END = 0.855f
+
+/** The needle: it glides to each new reading. */
 @Composable
 private fun Needle(scale: DialScale, value: Float) {
     val shown = animateFloatAsState(Display.dialValue(value, scale.max), tween(220), label = "dialNeedle")
@@ -173,17 +196,16 @@ private fun Needle(scale: DialScale, value: Float) {
         val w = size.width
         rotate(scale.degrees(shown.value)) {
             val needle = Path().apply {
-                moveTo(w * 0.42f, w * 0.489f)
-                lineTo(w * 0.89f, w * 0.496f)
-                lineTo(w * 0.89f, w * 0.504f)
-                lineTo(w * 0.42f, w * 0.511f)
+                moveTo(w * 0.5f, w * 0.487f)
+                lineTo(w * NEEDLE_END, w * 0.495f)
+                lineTo(w * NEEDLE_END, w * 0.505f)
+                lineTo(w * 0.5f, w * 0.513f)
                 close()
             }
             drawPath(needle, Face, style = Stroke(w * 0.016f))
-            drawPath(needle, NeedleBlack)
+            drawPath(needle, NeedleRed)
         }
-        drawCircle(Color(0xFF0E0D0C), radius = w * 0.062f)
-        drawCircle(Chrome, radius = w * 0.036f)
+        hub(w * 0.075f)
     }
 }
 
@@ -247,20 +269,18 @@ private fun SpeedFace(readings: Readings, size: Dp, fresh: Boolean) {
             Box(Modifier.size(size * (if (readings.overLimit) 0.075f else 0.055f)).background(if (readings.overLimit) LampLit else LampDark, CircleShape).border(size * 0.008f, Color(0xFF8C9088), CircleShape))
         }
         readings.odometer?.let { km ->
-            At(0.775f, size) {
-                Row(
-                    Modifier.background(Color.Black, RoundedCornerShape(size * 0.015f)).padding(size * 0.01f),
-                    horizontalArrangement = Arrangement.spacedBy(size * 0.005f),
-                ) {
-                    for (digit in "%06d".format(km % 1_000_000)) {
-                        Box(Modifier.size(size * 0.052f, size * 0.082f).background(Color(0xFF2B2926), RoundedCornerShape(size * 0.008f)), contentAlignment = Alignment.Center) {
-                            Text(digit.toString(), style = dialText(size * 0.058f, FontWeight.SemiBold), color = OdometerDigit)
-                        }
-                    }
-                }
-            }
+            At(0.785f, size) { DisplayWindow((km % 1_000_000).toString(), size * 0.07f) }
         }
         Needle(face, (readings.speed ?: 0).toFloat())
+    }
+}
+
+/** A small green display with one figure, as high as [figure] and its edge. */
+@Composable
+private fun DisplayWindow(words: String, figure: Dp) {
+    val shape = RoundedCornerShape(figure * 0.2f)
+    Box(Modifier.background(Glass, shape).border(figure * 0.07f, Track, shape).padding(horizontal = figure * 0.4f, vertical = figure * 0.1f)) {
+        Text(words, style = dialText(figure, FontWeight.Bold), color = GlassLit, maxLines = 1, softWrap = false)
     }
 }
 
@@ -282,9 +302,7 @@ fun RetroEngine(readings: Readings, size: Dp, fresh: Boolean) {
         }
         if (gear) {
             At(0.76f, size) {
-                Box(Modifier.background(Ink, RoundedCornerShape(size * 0.025f)).padding(horizontal = size * 0.045f, vertical = size * 0.008f)) {
-                    Text(readings.gear, style = dialText(size * 0.11f, FontWeight.Bold), color = Face, maxLines = 1, softWrap = false)
-                }
+                DisplayWindow(readings.gear, size * 0.11f)
             }
         }
     }
@@ -309,10 +327,10 @@ internal fun RetroInstrument(instrument: Instrument, words: InstrumentWords, siz
             }
             if (instrument.share != null) {
                 val degrees = scale.degrees(shown.value * whole)
-                drawLine(Face, center, point(degrees, 0.355f), strokeWidth = this.size.width * 0.06f)
-                drawLine(NeedleBlack, center, point(degrees, 0.34f), strokeWidth = this.size.width * 0.03f)
+                drawLine(Face, center, point(degrees, 0.325f), strokeWidth = this.size.width * 0.06f)
+                drawLine(NeedleRed, center, point(degrees, 0.315f), strokeWidth = this.size.width * 0.03f)
             }
-            drawCircle(Chrome, radius = this.size.width * 0.05f)
+            hub(this.size.width * 0.07f)
         }
         val ink = if (instrument.alert) AlertInk else Ink
         At(0.655f, size) { InstrumentGlyph(instrument.kind, electric, ink, size * 0.16f) }
@@ -320,7 +338,7 @@ internal fun RetroInstrument(instrument: Instrument, words: InstrumentWords, siz
             Row(horizontalArrangement = Arrangement.spacedBy(size * 0.025f)) {
                 Text(words.figure, Modifier.alignByBaseline(), style = dialText(size * 0.15f, FontWeight.Bold), color = ink, maxLines = 1, softWrap = false)
                 // What is longer than a unit, how far the fuel goes, is in the details.
-                val unit = size * 0.095f
+                val unit = size * 0.105f
                 if (instrument.kind.widget !in Tanks && words.unit != null && unit >= SmallestWords) Text(words.unit, Modifier.alignByBaseline(), style = dialText(unit), color = InkQuiet, maxLines = 1, softWrap = false)
             }
         }
@@ -329,30 +347,52 @@ internal fun RetroInstrument(instrument: Instrument, words: InstrumentWords, siz
 
 internal val Tanks = setOf(TelemetryWidget.FUEL, TelemetryWidget.ADBLUE)
 
-private val FigureWindow = RoundedCornerShape(4.dp)
+/** What the frame around the small dials takes on each side: the metal, and the room inside it. */
+private val FrameMetal = 3.dp
+private val FrameRoom = 3.dp
+internal val RetroFrame = FrameMetal + FrameRoom
 
-/** A figure of the trip on a plate like the dials' faces, in a black window as the odometer's. */
+/** The small dials side by side in a frame of aluminium, as the rows of them in an American truck. */
+@Composable
+internal fun RetroInstruments(instruments: List<ShownInstrument>, room: InstrumentRoom, electric: Boolean, fresh: Boolean) {
+    if (instruments.isEmpty()) return
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        val size = minOf(maxHeight - RetroFrame * 2, room.dialIn(maxWidth))
+        Row(
+            Modifier.background(Aluminium, CabShapes.button).padding(FrameMetal).background(FaceEdge, FrameInside).padding(FrameRoom),
+            horizontalArrangement = Arrangement.spacedBy(InFrameGap),
+        ) {
+            for (one in instruments) RetroInstrument(one.instrument, one.words, size, electric, fresh, one.onClick)
+        }
+    }
+}
+
+private val FrameInside = RoundedCornerShape(11.dp)
+private val GlassShape = RoundedCornerShape(8.dp)
+
+/** The display the trip's figures share. Without any it is not there: what is empty stays without height. */
+internal val RetroTripDisplay = Modifier.background(Aluminium, CabShapes.inner).paddingUnlessEmpty(2.dp, 2.dp).background(Glass, GlassShape).paddingUnlessEmpty(4.dp, 2.dp)
+
+private fun Modifier.paddingUnlessEmpty(horizontal: Dp, vertical: Dp) = layout { measurable, constraints ->
+    val x = horizontal.roundToPx()
+    val y = vertical.roundToPx()
+    val inside = measurable.measure(constraints.offset(-x * 2, -y * 2))
+    if (inside.height == 0) layout(inside.width + x * 2, 0) {} else layout(inside.width + x * 2, inside.height + y * 2) { inside.place(x, y) }
+}
+
+/** A figure of the trip, lit on the display. */
 @Composable
 internal fun RetroFigure(figure: String?, words: String?, description: String, alert: Boolean, fresh: Boolean, onClick: (() -> Unit)?, glyph: @Composable (Color, Dp) -> Unit) {
     val visibility = gaugeVisibility(fresh)
-    val ink = if (alert) AlertInk else Ink
     Row(
-        Modifier.background(Chrome, CabShapes.inner).padding(2.dp).clip(CabShapes.inner).background(Brush.verticalGradient(listOf(Face, FaceEdge)))
-            .pressable(onClick).describedButton(description, onClick).heightIn(min = 30.dp).padding(horizontal = 6.dp, vertical = 3.dp).graphicsLayer { alpha = visibility.value },
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        Modifier.clip(GlassShape).pressable(onClick).describedButton(description, onClick).heightIn(min = 32.dp).padding(horizontal = 6.dp).graphicsLayer { alpha = visibility.value },
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        glyph(ink, 20.dp)
+        glyph(if (alert) AlertInk else GlassQuiet, 20.dp)
         if (figure != null) {
-            Text(
-                figure,
-                Modifier.background(NeedleBlack, FigureWindow).padding(horizontal = 5.dp, vertical = 1.dp),
-                style = TabularNumbers.copy(fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold),
-                color = if (alert) LampLit else OdometerDigit,
-                maxLines = 1,
-                softWrap = false,
-            )
+            Text(figure, style = TabularNumbers.copy(fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold), color = if (alert) AlertInk else GlassLit, maxLines = 1, softWrap = false)
         }
-        if (words != null) Text(words, style = CabType.caption, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (words != null) Text(words, style = CabType.caption, color = if (alert) AlertInk else GlassQuiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

@@ -37,8 +37,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasurePolicy
@@ -54,7 +54,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.akfaiz.cabpilot.ui.components.InstrumentGap
 import com.akfaiz.cabpilot.ui.components.InstrumentRoom
-import com.akfaiz.cabpilot.ui.components.Wood
 import com.akfaiz.cabpilot.ui.theme.Cab
 import kotlin.math.roundToInt
 
@@ -117,8 +116,10 @@ fun DashboardLayout(
     modifier: Modifier = Modifier,
     /** A rim around the map; null for none. */
     mapRim: Brush? = null,
-    /** What the dashboard is made of, where that is more than a color. */
-    wood: Wood? = null,
+    /** The panel behind everything, as it is from a place in the window on; null where it is the color of the page. */
+    panel: ((Offset) -> Brush)? = null,
+    /** What the trip's figures stand on together; null where each stands by itself. */
+    tripFace: Modifier? = null,
 ) {
     val map: @Composable (Modifier) -> Unit = { mapModifier ->
         val page = Cab.colors.page
@@ -133,8 +134,9 @@ fun DashboardLayout(
                         addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(MapCorner.toPx())))
                     }
                     val rim = RimWidth.toPx()
+                    val behind = panel?.invoke(place) ?: SolidColor(page)
                     onDrawBehind {
-                        if (wood == null) drawPath(corners, page) else clipPath(corners) { with(wood) { drawWood(place) } }
+                        drawPath(corners, behind)
                         if (mapRim != null) {
                             val inner = Size(size.width - rim, size.height - rim)
                             drawRoundRect(mapRim, Offset(rim / 2, rim / 2), inner, CornerRadius(MapCorner.toPx() - rim / 2), style = Stroke(rim))
@@ -191,8 +193,9 @@ fun DashboardLayout(
                 Box { speedInstruments() }
                 Box { engineInstruments() }
                 FlowRow(
+                    tripFace ?: Modifier,
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (tripFace == null) 8.dp else 0.dp),
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) { trip() }
             },
@@ -213,7 +216,7 @@ private fun Placeable.withGap(gap: Int) = if (height == 0) 0 else height + gap
 
 /** How high the small gauges are under a large one of [width], in no more than [most]. */
 private fun Density.heightOf(instruments: InstrumentRoom, width: Int, most: Float) =
-    minOf(instruments.height?.roundToPx() ?: ((width - InstrumentGap.roundToPx() * (instruments.inRow - 1)) / instruments.inRow), most.roundToInt()).coerceAtLeast(0)
+    minOf(instruments.heightIn(width.toDp()).roundToPx(), most.roundToInt()).coerceAtLeast(0)
 
 /** The lamps along the top; under them a side for each large gauge with its small ones, and the map between, over the trip. */
 private fun wideDashboard(instruments: InstrumentRoom?, searching: Boolean, keyboard: WindowInsets) = MeasurePolicy { parts, constraints ->

@@ -40,8 +40,8 @@ private val SignalGreen = Color(0xFF3BE07C)
 private val BeamBlue = Color(0xFF5AA2FF)
 private val LampAmber = Color(0xFFFFB02E)
 private val DarkOnScreen = Color(0xFF343D47)
-private val DarkOnBlack = Color(0xFF514C44)
-private val Plate = Color(0xFF1B1A18)
+private val DarkOnBlack = Color(0xFF4B4D50)
+private val Plate = Color(0xFF111213)
 
 private val LampLargest = 32.dp
 
