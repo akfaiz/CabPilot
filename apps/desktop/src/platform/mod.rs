@@ -1,6 +1,6 @@
-//! Narrow platform seams for the desktop shell: single-instance handling and
-//! the notification-area (tray) icon. Windows is the only validated platform in
-//! spike S1; other targets compile with documented fallbacks.
+//! Narrow platform seams for the desktop shell: single-instance handling, the
+//! notification-area (tray) icon, the games' folders and how the app starts
+//! again. Windows and Linux are supported; other targets compile with fallbacks.
 
 pub mod single_instance;
 pub mod tray;
@@ -49,9 +49,34 @@ pub fn default_game_user_dir(game: Game) -> Option<PathBuf> {
     documents.map(|dir| dir.join(game.name()))
 }
 
+/// The games run under Proton, which has a Documents folder of its own.
 #[cfg(not(windows))]
-pub fn default_game_user_dir(_: Game) -> Option<PathBuf> {
-    None
+pub fn default_game_user_dir(game: Game) -> Option<PathBuf> {
+    companion_service::paths::default_game_user_dir(game)
+}
+
+/// The program to run to start this app again. In an AppImage the executable is
+/// in a mount that goes away with this process, so it is the AppImage itself.
+pub fn program_to_restart() -> std::io::Result<PathBuf> {
+    let exe = std::env::current_exe()?;
+    let var = |name| std::env::var_os(name).map(PathBuf::from);
+    Ok(restart_target(exe, var("APPDIR"), var("APPIMAGE")))
+}
+
+/// `APPIMAGE` counts only if this executable is in its mount: a program started
+/// from another AppImage, such as a terminal, inherits both variables.
+fn restart_target(exe: PathBuf, mount: Option<PathBuf>, image: Option<PathBuf>) -> PathBuf {
+    match (mount, image) {
+        (Some(mount), Some(image)) if exe.starts_with(&mount) => image,
+        _ => exe,
+    }
+}
+
+/// Let a map build during a drive give way to the game. On Windows the service
+/// sets the priority when it starts the builder.
+pub fn lower_priority() {
+    #[cfg(target_os = "linux")]
+    let _ = rustix::process::nice(10);
 }
 
 static QUIT_REQUESTED: AtomicBool = AtomicBool::new(false);
@@ -77,4 +102,29 @@ pub fn request_quit() {
 /// Whether a quit was asked for since the last call.
 pub fn take_quit_request() -> bool {
     QUIT_REQUESTED.swap(false, Ordering::AcqRel)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_appimage_starts_again_as_the_appimage() {
+        let path = |text: &str| Some(PathBuf::from(text));
+        let exe = PathBuf::from("/tmp/.mount_Cab/usr/bin/cabpilot");
+        let image = path("/home/x/CabPilot.AppImage");
+        assert_eq!(
+            Some(restart_target(
+                exe.clone(),
+                path("/tmp/.mount_Cab"),
+                image.clone()
+            )),
+            image
+        );
+        assert_eq!(
+            restart_target(exe.clone(), path("/tmp/.mount_Term"), image),
+            exe
+        );
+        assert_eq!(restart_target(exe.clone(), None, None), exe);
+    }
 }

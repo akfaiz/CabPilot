@@ -3,28 +3,39 @@
   Writes the license notices of everything inside the desktop app and the plugin.
 
 .DESCRIPTION
-  Lists the crates that are linked into cabpilot.exe and cabpilot_telemetry.dll (cargo tree, without build
+  Lists the crates that are linked into the app and cabpilot_telemetry.dll (cargo tree, without build
   tools and procedural macros) and writes one text file with the license files each crate ships. The few
   crates that ship none take their text from docs\licenses\texts, where upstream's was copied to. A crate with
   neither stops the script, so a new dependency cannot be released without its notice.
 
 .PARAMETER OutFile
   The text file to write.
+
+.PARAMETER Target
+  The system the app is built for: windows (the default) or linux. The plugin is a Windows DLL for both.
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][string]$OutFile
+    [Parameter(Mandatory)][string]$OutFile,
+    [ValidateSet('windows', 'linux')][string]$Target = 'windows'
 )
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $texts = Join-Path $root 'docs\licenses\texts'
+$linux = $Target -eq 'linux'
+$app = if ($linux) { 'cabpilot' } else { 'cabpilot.exe' }
+$appTarget = if ($linux) { 'x86_64-unknown-linux-gnu' } else { 'x86_64-pc-windows-msvc' }
+$pluginTarget = if ($linux) { 'x86_64-pc-windows-gnu' } else { 'x86_64-pc-windows-msvc' }
 
 # Crates whose package holds no license file, and the file in docs\licenses\texts that has it.
 $withoutFile = @{
     'accesskit' = 'accesskit.txt'; 'accesskit_consumer' = 'accesskit.txt'; 'accesskit_windows' = 'accesskit.txt'
     'bcdec_rs' = 'bcdec_rs.txt'; 'gdeflate-sys' = 'gdeflate-sys.txt'; 'gpui-kit' = 'gpui-kit.txt'
     'lyon_geom' = 'lyon.txt'; 'lyon_path' = 'lyon.txt'; 'mac' = 'apache-2.0.txt'; 'profiling' = 'profiling.txt'
+    'accesskit_atspi_common' = 'accesskit.txt'; 'accesskit_unix' = 'accesskit.txt'; 'harfrust' = 'harfrust.txt'
+    'pathfinder_geometry' = 'pathfinder.txt'; 'pathfinder_simd' = 'pathfinder.txt'; 'spirv' = 'apache-2.0.txt'
+    'zed-xim-ctext' = 'xim-rs.txt'; 'zed-xim-parser' = 'xim-rs.txt'
     'rust-i18n-support' = 'rust-i18n.txt'; 'seahash' = 'seahash.txt'; 'svg_fmt' = 'svg_fmt.txt'; 'taffy' = 'taffy.txt'
 }
 # What is in the programs and is not a crate of its own.
@@ -33,6 +44,9 @@ $others = @(
     @{ Name = 'CityHash 1.0.3 (Google)'; License = 'MIT'; File = 'docs\licenses\texts\cityhash.txt' }
     @{ Name = 'Lucide icons'; License = 'ISC AND MIT'; File = 'apps\desktop\assets\ui\LICENSE-LUCIDE' }
 )
+if ($linux) {
+    $others += @{ Name = 'AppImage type 2 runtime 20251108'; License = 'MIT, with musl, libfuse (LGPL-2.1), squashfuse, zstd, zlib and mimalloc'; File = 'docs\licenses\texts\appimage-runtime.txt' }
+}
 
 function Read-Text([string]$Path) {
     ([IO.File]::ReadAllText($Path) -replace "`r`n?", "`n").Trim()
@@ -42,9 +56,14 @@ Push-Location $root
 try {
     # cargo writes progress to stderr; only its exit code says whether it failed.
     $ErrorActionPreference = 'Continue'
-    $tree = & cargo tree --locked -p cabpilot-desktop -p telemetry-plugin -e 'normal,no-proc-macro' --target x86_64-pc-windows-msvc --prefix none -f '{p}|{l}|{r}'
+    $tree = foreach ($part in @(@('cabpilot-desktop', $appTarget), @('telemetry-plugin', $pluginTarget))) {
+        # The crates of another system are not here until they are asked for.
+        & cargo fetch --locked --target $part[1]
+        if ($LASTEXITCODE -ne 0) { throw "cargo fetch failed (exit code $LASTEXITCODE)" }
+        & cargo tree --locked -p $part[0] -e 'normal,no-proc-macro' --target $part[1] --prefix none -f '{p}|{l}|{r}'
+        if ($LASTEXITCODE -ne 0) { throw "cargo tree failed (exit code $LASTEXITCODE)" }
+    }
     $ErrorActionPreference = 'Stop'
-    if ($LASTEXITCODE -ne 0) { throw "cargo tree failed (exit code $LASTEXITCODE)" }
 } finally {
     Pop-Location
 }
@@ -92,7 +111,7 @@ $line = '=' * 78
 $out = New-Object Text.StringBuilder
 [void]$out.AppendLine("CabPilot is free software under the GNU General Public License v3.0 or later (see LICENSE.txt).")
 [void]$out.AppendLine("Its source code is at https://github.com/akfaiz/CabPilot").AppendLine()
-[void]$out.AppendLine("cabpilot.exe and cabpilot_telemetry.dll contain the software below, each under its own license.")
+[void]$out.AppendLine("$app and cabpilot_telemetry.dll contain the software below, each under its own license.")
 [void]$out.AppendLine("The notices of the Rust standard library are in rust-standard-library.html.").AppendLine()
 foreach ($component in $components) { [void]$out.AppendLine("  $component") }
 foreach ($notice in $byText.Values) {

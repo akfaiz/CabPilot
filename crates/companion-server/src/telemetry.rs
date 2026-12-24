@@ -812,8 +812,8 @@ where
     }
 }
 
-#[cfg(windows)]
-/// Attach read-only to the plugin's named shared memory.
+/// Attach read-only to the plugin's shared memory.
+#[cfg(any(windows, target_os = "linux"))]
 pub fn open_game_mapping() -> Option<FrameReader<telemetry_ipc::mapping::NamedMapping>> {
     let mapping =
         telemetry_ipc::mapping::NamedMapping::open_read_only(telemetry_ipc::DEFAULT_MAPPING_NAME)

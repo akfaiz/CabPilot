@@ -9,7 +9,7 @@
 mod api;
 mod approval;
 mod map_build;
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "linux", test))]
 mod map_identity;
 pub mod map_progress;
 pub mod paths;

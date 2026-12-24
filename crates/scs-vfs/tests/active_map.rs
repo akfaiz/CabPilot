@@ -611,3 +611,46 @@ fn a_dlc_aware_mod_only_mounts_parts_present_in_the_installation() {
     let observed = active_map(&live, &f.log, None).unwrap();
     assert_eq!(plan.source_id().unwrap(), observed.source_id().unwrap());
 }
+
+/// Under Proton the game logs Windows paths. They are the same files, seen
+/// through the drive links of the prefix the log is in.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_log_written_under_proton_names_the_same_map() {
+    use std::os::unix::fs::symlink;
+
+    let f = Fixture::new();
+    let prefix = f.root.join("steamapps/compatdata/227300/pfx");
+    let user = prefix.join("drive_c/users/steamuser/Documents/Euro Truck Simulator 2");
+    fs::create_dir_all(&user).unwrap();
+    fs::rename(f.root.join("mod"), user.join("mod")).unwrap();
+    fs::create_dir_all(prefix.join("dosdevices")).unwrap();
+    symlink("../drive_c", prefix.join("dosdevices/c:")).unwrap();
+    symlink("/", prefix.join("dosdevices/z:")).unwrap();
+    let log = user.join("game.log.txt");
+
+    let session = recent_session();
+    let root = f.root.to_str().unwrap();
+    let native = f
+        .text(&["a", "b"], Some(&session))
+        .replace(&format!("{root}/mod/"), &format!("{}/mod/", user.display()));
+    let wine = f
+        .text(&["a", "b"], Some(&session))
+        .replace(
+            &format!("{root}/mod/"),
+            "C:/users/steamuser/Documents/Euro Truck Simulator 2/mod/",
+        )
+        .replace(&format!("device {root}"), &format!("device Z:{root}"));
+    assert!(wine.contains("device Z:/") && wine.contains("device C:/"));
+
+    let map = active_map(&wine, &log, None).unwrap();
+    assert_eq!(
+        map.archives,
+        active_map(&native, &log, None).unwrap().archives
+    );
+    assert_eq!(map.game_dir, fs::canonicalize(&f.game).unwrap());
+    assert!(map.live_source_id(&session).is_ok());
+
+    // A drive the prefix does not have names no file.
+    assert!(active_map(&wine.replace("device Z:", "device Q:"), &log, None).is_err());
+}

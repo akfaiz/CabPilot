@@ -145,7 +145,7 @@ fn describe(issue: IdentityIssue) -> MapIdentityProblem {
 /// One worker polls the log only while there is a live pose. A second task
 /// forwards each source snapshot, and republishes on identity change without
 /// inventing a new frame sequence. Both stop with the service's runtime.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub(crate) fn spawn(
     runtime: &tokio::runtime::Runtime,
     input: Arc<TelemetryHub>,

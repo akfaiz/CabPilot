@@ -136,7 +136,7 @@ pub struct CompanionService {
     runtime: Option<Runtime>,
     stop: watch::Sender<bool>,
     supervisor: Mutex<Option<tokio::task::JoinHandle<()>>>,
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     _source: Option<companion_server::telemetry::SourceHandle>,
 }
 
@@ -217,7 +217,7 @@ impl CompanionService {
             config,
         });
 
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         let source = shared.config.game_telemetry.then(|| {
             // The game's frames, then who is playing (the identity), then the
             // route from there to the destination, then the server's hub.
@@ -279,7 +279,7 @@ impl CompanionService {
             runtime: Some(runtime),
             stop,
             supervisor: Mutex::new(Some(supervisor)),
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "linux"))]
             _source: source,
         })
     }

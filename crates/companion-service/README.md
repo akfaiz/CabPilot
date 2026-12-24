@@ -11,7 +11,7 @@ What the desktop app does, without its UI. `CompanionService` owns the LAN serve
 | `map_identity` | Attaches the identity of the running game's map to the telemetry |
 | `profiles` | The game profiles, their mods and their maps |
 | `plugin_install` | The [plugin installer](#plugin-installer) |
-| `paths` | Where the service keeps its data |
+| `paths` | Where the service keeps its data, and where Steam and the games are |
 
 `AdminApi` calls are synchronous and quick, so they are safe on the UI thread. Pairing approval, plugin install, map build and revocation exist only there, not on the LAN API. The runtime model is in [Architecture](../../docs/architecture.md#6-desktop-runtime-model).
 
@@ -40,7 +40,9 @@ The installer is per game (`PluginInstaller` for ETS2 and one for ATS), with the
 | Outdated | A file with the plugin's name exists but its SHA-256 differs from the shipped one (an older build or a damaged file) |
 | Current | Same SHA-256 as the shipped plugin |
 
-**Finding the game** (no registry access): the folder chosen in Settings, or the Steam folders under `%ProgramFiles(x86)%` and `%ProgramFiles%` and every library listed in `libraryfolders.vdf`. A folder counts only if it contains the game's program (`bin/win_x64/eurotrucks2.exe` or `amtrucks.exe`) and `base.scs`. Target: `<game>/bin/win_x64/plugins/cabpilot_telemetry.dll`.
+**Finding the game** (no registry access): the folder chosen in Settings, or the Steam folders under `%ProgramFiles(x86)%` and `%ProgramFiles%` (on Linux `~/.local/share/Steam`, `~/.steam/steam`, `~/.steam/root` and the folder of Steam's Flatpak) and every library listed in `libraryfolders.vdf`, such as one on an SD card. A folder counts only if it contains the game's program (`bin/win_x64/eurotrucks2.exe` or `amtrucks.exe`) and `base.scs`. Target: `<game>/bin/win_x64/plugins/cabpilot_telemetry.dll`.
+
+On Linux only the Windows build of a game counts, as it runs under Proton. Its user folder is then in the prefix Proton keeps for it: `<library>/steamapps/compatdata/<app id>/pfx/drive_c/users/steamuser/Documents/<game>`.
 
 **Install or update** (the same action repairs an outdated or damaged file):
 
@@ -61,7 +63,7 @@ Tests: the states, an install that is re-checked and leaves no backup, refusal w
 
 One job builds for either game. Profiles are read from each game that has a user folder, and a profile is named by game and id, since ids (the name in hex) repeat across games.
 
-The desktop service starts its own executable with `--map-build`. `profiles --user-dir <dir> --root <profiles folder> [--game-dir <dir>] [--only <ID>]` reads each profile and the mods it names and answers, per profile, with what a build of it needs (module, mods, `sourceMapId`, profile file) or why it cannot be built. Before a build the service asks again for that one profile, then runs `build` to mount archives, read map data and build the package. On Windows the child has no console window and runs at below-normal priority so a build during a drive does not make the game stutter.
+The desktop service starts its own executable with `--map-build`. `profiles --user-dir <dir> --root <profiles folder> [--game-dir <dir>] [--only <ID>]` reads each profile and the mods it names and answers, per profile, with what a build of it needs (module, mods, `sourceMapId`, profile file) or why it cannot be built. Before a build the service asks again for that one profile, then runs `build` to mount archives, read map data and build the package. The child has no console window and runs at a lower priority (on Linux it lowers its own) so a build during a drive does not make the game stutter.
 
 **States** (`MapBuildState`): `Idle`, `Running(phase)`, `Succeeded(game, tiles, size, mods, warnings, replaced, profile)`, `Failed(problem)`, `Canceled`. Phases `Starting`, `Reading`, `Tiling`, `Publishing` come from the tool's messages and only move forward. One job at a time; starting while one runs is refused. A failure is a value that the desktop puts into words with what to do about it.
 

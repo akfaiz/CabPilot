@@ -105,7 +105,7 @@ CabPilot's boundaries are described in [security.md](security.md). Neither of th
 
 | | CabPilot | Truck Dash | Truck Nav |
 |---|---|---|---|
-| PC | Windows | Windows; Linux through Proton | Windows; a macOS build workflow; Linux through a community branch |
+| PC | Windows; Linux with the game under Proton (not yet tried on a Steam Deck) | Windows; Linux through Proton | Windows; a macOS build workflow; Linux through a community branch |
 | Viewing device | Android 8.0 or newer | Any browser; Android 7 or newer for the native app | Any browser; Android 7 or newer; an iOS build workflow |
 | License | GPL-3.0-or-later | AGPL-3.0 (map builder GPL-3.0-or-later, plugin MIT; name, logo and map data excluded) | GPL-3.0 |
 

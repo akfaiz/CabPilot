@@ -5,19 +5,61 @@
 //! reader from corrupting what the game publishes. The default security
 //! descriptor applies: access is limited to the creating user (plus the
 //! administrators and the system), which is who runs the game.
+//!
+//! Under Wine (the game on Linux, through Proton) a named mapping exists only
+//! inside Wine. There the publisher backs it with a file in the Linux side's
+//! `/dev/shm`, so a native program can map the same memory. The name works as
+//! before for programs in the same Wine prefix.
 
+use std::fs::{File, OpenOptions};
 use std::io;
+use std::os::windows::fs::OpenOptionsExt as _;
+use std::os::windows::io::AsRawHandle as _;
 use std::ptr::null;
 
 use windows_sys::Win32::Foundation::{
-    CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HANDLE, INVALID_HANDLE_VALUE,
+    CloseHandle, ERROR_ALREADY_EXISTS, GENERIC_READ, GENERIC_WRITE, GetLastError, HANDLE,
+    INVALID_HANDLE_VALUE,
 };
+use windows_sys::Win32::Storage::FileSystem::{
+    DELETE, FILE_FLAG_DELETE_ON_CLOSE, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
+};
+use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
 use windows_sys::Win32::System::Memory::{
     CreateFileMappingW, FILE_MAP_ALL_ACCESS, FILE_MAP_READ, MEMORY_MAPPED_VIEW_ADDRESS,
     MapViewOfFile, OpenFileMappingW, PAGE_READWRITE, UnmapViewOfFile,
 };
 
 use crate::region::{REGION_SIZE, Region, RegionBacking};
+use crate::{HOST_DIR, host_file_name};
+
+/// Whether this process runs under Wine, by the export Wine documents for it.
+fn under_wine() -> bool {
+    let ntdll = wide("ntdll.dll");
+    // SAFETY: both names are NUL-terminated and outlive the calls; ntdll is
+    // loaded in every process and never unloaded.
+    unsafe {
+        let module = GetModuleHandleW(ntdll.as_ptr());
+        !module.is_null() && GetProcAddress(module, c"wine_get_version".as_ptr().cast()).is_some()
+    }
+}
+
+/// The file behind the mapping `name` on the Linux side. Wine removes it when
+/// its last handle closes, also when the game crashes, so a reader does not
+/// find it once the game is gone.
+fn create_host_file(name: &str) -> io::Result<File> {
+    let file = host_file_name(name)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "unusable mapping name"))?;
+    // Wine's Z: drive is the root of the Linux file system.
+    OpenOptions::new()
+        .access_mode(GENERIC_READ | GENERIC_WRITE | DELETE)
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
+        .custom_flags(FILE_FLAG_DELETE_ON_CLOSE)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(format!("Z:{HOST_DIR}/{file}"))
+}
 
 fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain(Some(0)).collect()
@@ -31,6 +73,9 @@ pub struct NamedMapping {
     /// True if this call created the mapping (as opposed to opening an
     /// existing one, for example after the companion created it first).
     created: bool,
+    /// Under Wine: the file behind the mapping, held open because closing it
+    /// deletes it, or why there is none.
+    host_file: Option<io::Result<File>>,
 }
 
 // SAFETY: the mapping is plain process-wide memory addressed through atomics;
@@ -45,13 +90,40 @@ unsafe impl Sync for NamedMapping {}
 impl NamedMapping {
     /// Create the mapping read-write, or open the existing one read-write when
     /// it already exists (for example a restarted publisher).
+    ///
+    /// Under Wine it is also a file for programs on the Linux side. If that
+    /// file cannot be made the mapping still works inside Wine; see
+    /// [`Self::host_error`].
     pub fn create(name: &str) -> io::Result<Self> {
+        let mut host_file = under_wine().then(|| create_host_file(name));
+        let backed = match &host_file {
+            Some(Ok(file)) => match Self::create_over(file.as_raw_handle(), name) {
+                Ok(mapping) => Some(mapping),
+                Err(error) => {
+                    host_file = Some(Err(error));
+                    None
+                }
+            },
+            _ => None,
+        };
+        let mut mapping = match backed {
+            Some(mapping) => mapping,
+            None => Self::create_over(INVALID_HANDLE_VALUE, name)?,
+        };
+        mapping.host_file = host_file;
+        Ok(mapping)
+    }
+
+    /// Create or open the mapping over `file`, or over memory for
+    /// `INVALID_HANDLE_VALUE`.
+    fn create_over(file: HANDLE, name: &str) -> io::Result<Self> {
         let wide_name = wide(name);
-        // SAFETY: `wide_name` is NUL-terminated and outlives the call; a null
-        // security descriptor selects the default per-user access control.
+        // SAFETY: `file` is an open handle or the documented placeholder;
+        // `wide_name` is NUL-terminated and outlives the call; a null security
+        // descriptor selects the default per-user access control.
         let handle = unsafe {
             CreateFileMappingW(
-                INVALID_HANDLE_VALUE,
+                file,
                 null(),
                 PAGE_READWRITE,
                 0,
@@ -92,7 +164,14 @@ impl NamedMapping {
             handle,
             view: view.Value.cast::<u8>(),
             created,
+            host_file: None,
         })
+    }
+
+    /// Why a program on the Linux side cannot see this mapping, when the game
+    /// runs under Wine. `None` if it can, and on Windows.
+    pub fn host_error(&self) -> Option<&io::Error> {
+        self.host_file.as_ref()?.as_ref().err()
     }
 
     /// Whether this call created the mapping.

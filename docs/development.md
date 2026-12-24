@@ -10,12 +10,13 @@ How to build, run, check and package CabPilot, and what the developer tools do. 
 | Visual Studio Build Tools (MSVC, Windows SDK) | Needed for native Windows builds and the desktop app's icon resource. | [Desktop build script](../apps/desktop/build.rs) |
 | `cargo-deny` | Install with `cargo install cargo-deny`. | [deny.toml](../deny.toml) |
 | NSIS 3 | Only for the Windows installer. Install with `winget install NSIS.NSIS`. | [Installer build script](../scripts/build-installer.ps1) |
+| A container engine | Only for the Linux AppImage and the Linux checks; the build script names the one it calls. The machine needs about 15 GB of disk. | [Dockerfile](../packaging/linux/Dockerfile) |
 | JDK 17 or newer | `scripts/build-android.ps1` falls back to Android Studio's bundled JDK (`...\Android Studio\jbr`) when `JAVA_HOME` is unset. | [Android build script](../scripts/build-android.ps1) |
 | Android SDK | Install the platform specified by `compileSdk` (including its minor version). Set the SDK path in `apps/android/local.properties` if needed; the file is Git-ignored. | [Android app build file](../apps/android/app/build.gradle.kts) |
 | Gradle | Use the checked-in wrapper. Dependency versions are in the version catalog. | [Gradle wrapper](../apps/android/gradle/wrapper/gradle-wrapper.properties), [version catalog](../apps/android/gradle/libs.versions.toml) |
 | ETS2 or ATS with the CabPilot plugin | Only for live checks. Everything else works with recordings and synthetic data. | |
 
-Windows is the validated platform for the desktop app, the plugin and the shared-memory link (`telemetry-ipc` uses a Windows named mapping; the plugin is a Windows DLL). Building the desktop app on Linux or macOS is unverified. The Android app builds with Gradle on any host that has the SDK (only Windows was used).
+Windows is the validated platform for the desktop app, the plugin and the shared-memory link (`telemetry-ipc` uses a Windows named mapping; the plugin is a Windows DLL). The desktop app is also built, linted and tested for Linux, in a container ([Linux](#linux)); macOS is unverified. The Android app builds with Gradle on any host that has the SDK (only Windows was used).
 
 See [Architecture](architecture.md#5-crates-apps-and-tools) for where each component lives. Run the checks below locally; the repository has no CI configuration.
 
@@ -36,6 +37,8 @@ Desktop distribution folder (see Release artifacts):
 scripts\build-desktop.ps1                # release build and copy to dist\cabpilot-desktop\
 scripts\build-desktop.ps1 -DebugBuild    # debug profile; a console window stays open
 scripts\build-installer.ps1              # the same release build, packed as dist\cabpilot-<version>-setup.exe
+scripts\build-appimage.ps1               # the Linux app, as dist\CabPilot-<version>-x86_64.AppImage
+scripts\build-appimage.ps1 -Check        # clippy and tests on Linux, and the plugin's tests under Wine
 ```
 
 Android, from `apps/android` (use `.\gradlew.bat` instead of `./gradlew` in Windows PowerShell):
@@ -191,7 +194,31 @@ The exe and the DLL must stay together: the app installs the plugin DLL from its
 
 `scripts/build-android.ps1` writes `dist/cabpilot-<versionName>-<variant>-<abi>[-unsigned].apk`, using the `versionName` in [the app build file](../apps/android/app/build.gradle.kts). The release build uses R8. To compare package sizes, build the same release with `-Target universal` and with the device's ABI, then compare the APKs in `dist/`.
 
+### Linux
+
+`scripts/build-appimage.ps1` writes `dist/CabPilot-<version>-x86_64.AppImage`. It collects the notices, then runs the stages of [`packaging/linux/Dockerfile`](../packaging/linux/Dockerfile) in containers:
+
+- the app is built on Debian 13 and needs glibc 2.39 or newer (read from the finished file). ASSUMPTION: SteamOS 3.7 and newer have it;
+- the plugin is built with MinGW as a Windows DLL, as the game under Proton loads it, and sits beside the app in the AppImage;
+- `make-appimage.sh` bundles `libxkbcommon`, `libxkbcommon-x11` and `libxcb-xkb` and stops if the app links a library nobody has decided about;
+- the [AppImage runtime](https://github.com/AppImage/type2-runtime) is pinned by its SHA-256 and does not need libfuse2.
+
+Only the paths in `Dockerfile.dockerignore` enter the container. `-Check` runs clippy and all tests on Linux, the tests of `telemetry-ipc` and `telemetry-plugin` under Wine, and [`test-proton-link.sh`](../packaging/linux/test-proton-link.sh), in which a Linux program reads what a Windows one publishes under Wine.
+
 There is no updater or signing for the desktop app, so Windows SmartScreen may warn about the installer, and the Android release is built unsigned unless a keystore is supplied.
+
+## CabPilot on a Steam Deck
+
+ASSUMPTION: these steps follow from the code and from tests on a PC; they have not been carried out on a Steam Deck.
+
+1. In Desktop Mode copy the AppImage to a folder of its own in the home folder, allow it to run (Properties, Permissions, **Is executable**) and open it.
+2. The game must run under Proton 9 or newer ([why](../crates/telemetry-plugin/README.md#plugin-entry-points-and-ffi-rules)): in Steam, Properties, Compatibility, **Force the use of a specific Steam Play compatibility tool**. Start it once, so that its Documents folder exists, then quit it and restart CabPilot.
+3. Install the plugin on the **Overview** page and build the map with the game closed; a large set of map mods can take several GB of memory ([Build time and memory](map-pipeline.md#build-time-and-memory)).
+4. Pair the tablet.
+
+For Game Mode add the AppImage in Desktop Mode with **Add to Steam** (or Steam, Add a Non-Steam Game). In Game Mode start CabPilot first, press the Steam button and start the game. There is no tray there: closing the window quits CabPilot.
+
+If CabPilot does not see the game, look in the game's `game.log.txt` for `[CabPilot]` lines, and in Desktop Mode for the file `/dev/shm/CabPilot.Telemetry.v1` while the game runs.
 
 ## Android licenses
 

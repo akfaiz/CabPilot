@@ -18,7 +18,7 @@ The desktop app [installs it](../companion-service/README.md#plugin-installer). 
 
 ## Plugin entry points and FFI rules
 
-`crates/telemetry-plugin` builds `cabpilot_telemetry.dll` (`cdylib` named `cabpilot_telemetry`, plus an `rlib` for tests). The plugin code is Windows only; the shipped build is x64 (the installer targets `bin/win_x64`).
+`crates/telemetry-plugin` builds `cabpilot_telemetry.dll` (`cdylib` named `cabpilot_telemetry`, plus an `rlib` for tests). The plugin code is Windows only; the shipped build is x64 (the installer targets `bin/win_x64`). The Linux package ships the same DLL, built with MinGW, for the game under Proton. Rust's standard library imports `bcryptprimitives.dll`, which Wine 8.0 does not have, so the plugin does not load there. ASSUMPTION: Proton 9 and newer have it.
 
 | Rule | Detail |
 |---|---|
@@ -33,7 +33,7 @@ The desktop app [installs it](../companion-service/README.md#plugin-installer). 
 
 ### Init sequence
 
-1. Create the named mapping (`Local\CabPilot.Telemetry.v1`); on failure log an error and return `SCS_RESULT_GENERIC_ERROR`.
+1. Create the named mapping (`Local\CabPilot.Telemetry.v1`); on failure log an error and return `SCS_RESULT_GENERIC_ERROR`. Under Wine the mapping is also a file for Linux programs ([Wine and Linux](../telemetry-ipc/README.md#the-shared-region)); without it, log a warning and go on.
 2. Register the 138 channels ([Registered channels](#registered-channels)). A refused channel is logged as a warning and left out of the capabilities; the plugin still starts.
 3. Create the writer with a new `generation` (nanoseconds since the Unix epoch) and the capability bitmask.
 4. Register the events `frame_start`, `frame_end`, `paused` and `started`. A failure here is fatal: the plugin drops its state and returns `SCS_RESULT_GENERIC_ERROR`.

@@ -7,11 +7,12 @@ The versioned shared-memory layout between the plugin in the game and its reader
 | `frame`, `channels` | The payload published every frame, and its channels without a field of their own |
 | `details` | Configurations and gameplay events, written when they change |
 | `region` | The header, the seqlock, `FrameWriter` and `FrameReader` |
-| `mapping` | The named file mapping (Windows) |
+| `mapping` | The named file mapping (Windows), and the file behind it when the game runs under Wine (Linux) |
 
 ```sh
 cargo test -p telemetry-ipc
 cargo run -p telemetry-ipc --example watch    # print what the plugin publishes, read-only
+cargo run -p telemetry-ipc --example publish  # stand in for the plugin: a truck at 90 km/h (Windows)
 ```
 
 ## The shared region
@@ -70,5 +71,14 @@ cargo run -p telemetry-ipc --example watch    # print what the plugin publishes,
 | Plugin | Creates the mapping `PAGE_READWRITE` and maps it with all access. It is the only writer. |
 | Companion and tools | `OpenFileMappingW` with `FILE_MAP_READ` and map read-only, so the OS, not just convention, stops a reader from altering what the game publishes. A reader that cannot open the mapping retries (every second in the desktop). |
 | Security | Default security descriptor (the creating user, administrators and the system). Game and companion are assumed to run as the same user. Mixed elevation (one elevated, one not) is untested. |
+
+**Wine and Linux** (`mapping.rs` on the publisher's side, `mapping_linux.rs` on the reader's): a named mapping exists only inside Wine, where a Linux program cannot open it. When the plugin finds itself under Wine (`ntdll` exports `wine_get_version`), it backs the same named mapping with the file `/dev/shm/CabPilot.Telemetry.v1`, opened as `Z:/dev/shm/...`. The layout and the protocol are the same, and the file is memory (tmpfs), never on the disk.
+
+| Point | Behaviour |
+|---|---|
+| Lifetime | The file is opened with `FILE_FLAG_DELETE_ON_CLOSE`: Wine removes it when the game's last handle closes, also after a crash. A restarted game makes a new file, which the reader finds when it opens the mapping again. If Wine's own server is killed the file stays until the next start of the game or of the PC, and the link shows as `stale`. |
+| Reader | Maps the file read-only. It refuses a symlink, anything but a regular file, a file of another user and a file smaller than the region. |
+| Without the file | If it cannot be made, the plugin writes a warning to the game log and uses the mapping without it, which only programs in the same Wine prefix see. |
+| Checked | Between Debian's Wine 10 and a Linux reader, including a killed publisher (`packaging/linux/test-proton-link.sh`). ASSUMPTION: Proton's container shares the host's `/dev/shm` with the game; not yet tried on a Steam Deck. |
 
 Tests: a 1-writer, 3-reader stress test (200,000 publishes) proves no torn read and a monotonic sequence; layout tests pin every offset; named-mapping tests cover read-only open, re-initialization by a second publisher and validation of a never-initialized region.

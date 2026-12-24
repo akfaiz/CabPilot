@@ -1,6 +1,6 @@
 # Desktop app
 
-The Windows app runs the companion service (LAN server, telemetry reader, map builder, plugin installer) and gives the player a small window to set it up. Related: [architecture.md](../../docs/architecture.md), [security.md](../../docs/security.md), [map-pipeline.md](../../docs/map-pipeline.md), [telemetry.md](../../docs/telemetry.md), [development.md](../../docs/development.md), [testing.md](../../docs/testing.md).
+The desktop app for Windows and Linux runs the companion service (LAN server, telemetry reader, map builder, plugin installer) and gives the player a small window to set it up. Related: [architecture.md](../../docs/architecture.md), [security.md](../../docs/security.md), [map-pipeline.md](../../docs/map-pipeline.md), [telemetry.md](../../docs/telemetry.md), [development.md](../../docs/development.md), [testing.md](../../docs/testing.md).
 
 Layout: binary `cabpilot` and library `cabpilot-desktop` in `apps/desktop`. The UI holds no server logic; it talks to the service through the `AdminApi` trait in `crates/companion-service`.
 
@@ -10,13 +10,13 @@ The app uses GPUI Kit for the UI and `tray-icon` for the notification area. Depe
 
 The service runs on its own Tokio runtime with 2 worker threads, separate from the UI thread.
 
-Windows is the only supported platform. The non-Windows single-instance stub always reports "primary" and is not validated.
+It runs on Windows and on Linux (x86_64, Wayland or X11, Vulkan), where the game is the Windows build under Proton. On Linux it has been run on a virtual display only, with a stand-in for the game under Wine in another container. ASSUMPTION: it works on a Steam Deck; see [CabPilot on a Steam Deck](../../docs/development.md#cabpilot-on-a-steam-deck).
 
 ## 2. Start-up flow
 
 1. If the first argument is `--map-build`, the process runs the [map build job](#7-map-build-from-the-desktop) and exits before the UI and service start.
-2. Acquire the single-instance guard (Windows named mutex and event, name `CabPilot`). If another instance exists, ask it to show its window and exit (observed about 100 ms). If the guard itself fails, continue with a warning.
-3. Resolve the data folder: `%LOCALAPPDATA%\CabPilot` (a driver build may override it).
+2. Acquire the single-instance guard (name `CabPilot`: on Windows a named mutex and event, on Linux an abstract socket with the user's id in its name). If another instance exists, ask it to show its window and exit (observed about 100 ms). If the guard itself fails, continue with a warning.
+3. Resolve the data folder: `%LOCALAPPDATA%\CabPilot`, on Linux `$XDG_DATA_HOME/cabpilot` or `~/.local/share/cabpilot` (a driver build may override it).
 4. Load `desktop-settings.txt` (section 6).
 5. Start the service. If it fails (damaged identity or device file, no private network, port in use), the app still opens with a placeholder service and the Overview and Devices pages say why and what to do. The service reports the reason as a value (`ServerProblem`); the words are the desktop catalogue's.
 6. Start GPUI with an explicit quit mode, then language, theme, tray and the main window.
@@ -31,12 +31,14 @@ Data folder contents: `identity/`, `devices.json`, `maps/`, `maps-build/` (stagi
 
 | Element | Behaviour |
 |---|---|
-| Icon | the same `apps/desktop/assets/cabpilot.ico` embedded in the Windows executable; Windows selects the tray size |
+| Icon | the same `apps/desktop/assets/cabpilot.ico` embedded in the Windows executable; Windows selects the tray size. On Linux `assets/icons/app-128.png` |
 | Tooltip | the app name |
 | Left click, double click | open the window (the menu does not show on left click) |
 | Menu | "Open CabPilot"; a live, read-only game-status line; separator; "Quit" |
 
 The game-status line follows Overview even while the window is closed to the tray.
+
+On Linux the icon is a StatusNotifierItem on D-Bus. A desktop that shows none (`IsStatusNotifierHostRegistered` is false or nobody answers), such as the Steam Deck's Game Mode, counts as no tray: the app does not offer to stay in it, and closing the window quits.
 
 ## 4. Window, pages and sidebar
 
@@ -90,7 +92,7 @@ From top to bottom: the build's status (only once a build has been started), one
 ### Settings
 
 - **Appearance:** theme (System, Light or Dark; default System) and language (English or Bahasa Indonesia; default English). The language changes the window and tray without a restart.
-- **Games:** a card for Euro Truck Simulator 2 and one for American Truck Simulator, with the game’s folders and its plugin. Each installation folder defaults to Steam library discovery, and each user folder with profiles and mods to Windows Documents. A change applies at the next start; while one is waiting, that game’s card has a button that restarts the app. The plugin is removed here, after a question.
+- **Games:** a card for Euro Truck Simulator 2 and one for American Truck Simulator, with the game’s folders and its plugin. Each installation folder defaults to Steam library discovery, and each user folder with profiles and mods to Windows Documents, or on Linux to the Documents folder in the game's Proton prefix. A change applies at the next start; while one is waiting, that game’s card has a button that restarts the app. The plugin is removed here, after a question.
 - **Closing the window:** what the close button does (ask, keep in tray or quit; default ask).
 - **About:** the version, from `CARGO_PKG_VERSION`.
 
@@ -102,7 +104,7 @@ The Overview step and the Settings page use the installer in `companion-service`
 
 `desktop-settings.txt` in the data folder has `theme=system|light|dark`, `language=en|id`, and optional `game_dir`, `game_user_dir` (ETS2), `ats_dir` and `ats_user_dir` (ATS) values, each `<key>=<absolute path>`. A missing file gives defaults, unknown lines are ignored, and a save writes a temporary file and renames it, so a crash cannot leave a half-written file.
 
-`rust-i18n` embeds `apps/desktop/locales/en.json` and `id.json` in the executable. Views read the language from the GPUI app context and pass it to the translation lookup. English is the fallback. The locale files use `%{name}` placeholders for values like profile names; tests check that both files have the same keys and placeholders. `companion-service` reports typed problems and refused commands, which the desktop translates. Technical details from the system or parser are shown as provided.
+`rust-i18n` embeds `apps/desktop/locales/en.json` and `id.json` in the executable. Views read the language from the GPUI app context and pass it to the translation lookup. English is the fallback. A text that names Windows has a second key ending in `_linux` (`i18n::system_key`). The locale files use `%{name}` placeholders for values like profile names; tests check that both files have the same keys and placeholders. `companion-service` reports typed problems and refused commands, which the desktop translates. Technical details from the system or parser are shown as provided.
 
 Theme: `apps/desktop/src/ui/theme.rs` holds a light and a dark palette applied over the GPUI Kit theme, plus shared sizes (page padding 24, card padding 16, card radius 12, spacing 12, content width 680, sidebar 208). Brand colours: Cab Navy and Ice White for surfaces, Navigation Teal for live state and the main action, a darker teal where the accent carries words on a light page. The title bar follows the theme (Windows DWM). The QR is the one deliberate exception.
 
@@ -113,8 +115,8 @@ The build runs as a child process of the same executable (`cabpilot --map-build 
 | Aspect | Behaviour |
 |---|---|
 | Launch | arguments: game installation and user folders, staging output path, map directory and module, profile id, profile file |
-| Window | none (`CREATE_NO_WINDOW`) |
-| Priority | below normal, so the game and the rest of the PC stay smooth |
+| Window | none (on Windows `CREATE_NO_WINDOW`) |
+| Priority | below normal (on Linux a niceness of 10), so the game and the rest of the PC stay smooth |
 | Output | standard output is read line by line; lines that start with `@cabpilot ` carry a JSON message (profile read, build step), the rest is for people; standard error is capped at 16 KiB |
 | Cancel | the flag is polled every 100 ms; the child is killed, state becomes Canceled, nothing is published |
 | Staging | `maps-build/` is cleared before and removed after each build; it must not be inside `maps/` |
@@ -148,4 +150,4 @@ The preview omits points of interest, company logos, 3D buildings, live truck po
 
 ## 9. Build and run
 
-See [Development](../../docs/development.md#run-the-desktop-app) for running from source and [Release artifacts](../../docs/development.md#release-artifacts) for the packaged app and its installer. There is no auto-start with Windows.
+See [Development](../../docs/development.md#run-the-desktop-app) for running from source and [Release artifacts](../../docs/development.md#release-artifacts) for the packaged app and its installer. There is no auto-start with the system. In an AppImage a restart from Settings starts the AppImage again, not the executable in its mount.

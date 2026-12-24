@@ -4,8 +4,9 @@
 //! * [`details`]: configurations and gameplay events, written when they change.
 //! * [`region`]: the header, seqlock protocol, [`FrameWriter`] and
 //!   [`FrameReader`]. Safe to use over any [`RegionBacking`].
-//! * `mapping` (Windows): a named file mapping that backs a region across
-//!   processes.
+//! * `mapping` (Windows and Linux): backs a region across processes. On Windows
+//!   a named file mapping; under Wine that mapping is also a file, which the
+//!   companion maps on Linux.
 //!
 //! Nothing here holds a lock the game could wait on, allocates in the publish
 //! path, or stores a pointer in shared memory.
@@ -14,6 +15,9 @@ pub mod channels;
 pub mod details;
 pub mod frame;
 #[cfg(windows)]
+pub mod mapping;
+#[cfg(target_os = "linux")]
+#[path = "mapping_linux.rs"]
 pub mod mapping;
 pub mod region;
 
@@ -27,3 +31,20 @@ pub use region::{
 /// Default name of the mapping. `Local\` keeps it inside the user's session,
 /// where the game and the companion both run.
 pub const DEFAULT_MAPPING_NAME: &str = "Local\\CabPilot.Telemetry.v1";
+
+/// Where the plugin puts the mapping's file when the game runs under Wine: the
+/// Linux side's shared memory, which both sides can reach.
+#[cfg(any(windows, target_os = "linux"))]
+const HOST_DIR: &str = "/dev/shm";
+
+/// The file in [`HOST_DIR`] of the mapping called `name`: the name without its
+/// namespace. `None` if that is not a plain file name.
+#[cfg(any(windows, target_os = "linux"))]
+fn host_file_name(name: &str) -> Option<&str> {
+    let file = name.strip_prefix("Local\\").unwrap_or(name);
+    (file.starts_with(|c: char| c.is_ascii_alphanumeric())
+        && file
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_')))
+    .then_some(file)
+}

@@ -349,7 +349,10 @@ impl AddDevice {
             );
         }
 
-        steps = steps.child(self.muted(tr!(t, "firewall_hint"), cx).text_sm());
+        steps = steps.child(
+            self.muted(tr!(t, crate::i18n::system_key("firewall_hint")), cx)
+                .text_sm(),
+        );
 
         v_flex()
             .gap_4()

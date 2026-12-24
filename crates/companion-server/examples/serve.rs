@@ -709,7 +709,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         })
     });
     let _feeder = synthetic.then(|| SyntheticDrive::start(source_hub));
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     let _source = (!synthetic && real_map.is_none())
         .then(|| spawn_source(open_game_mapping, Arc::clone(&hub), SourceConfig::default()));
 

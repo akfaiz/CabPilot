@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-CabPilot is a local-first companion for Euro Truck Simulator 2 and American Truck Simulator: an in-game telemetry plugin (Rust DLL), a Windows desktop app (Rust, GPUI) that serves telemetry and builds maps, and an Android client (Kotlin, Compose, MapLibre). Pre-alpha; there is no CI, so run the checks locally.
+CabPilot is a local-first companion for Euro Truck Simulator 2 and American Truck Simulator: an in-game telemetry plugin (Rust DLL), a Windows and Linux desktop app (Rust, GPUI) that serves telemetry and builds maps, and an Android client (Kotlin, Compose, MapLibre). Pre-alpha; there is no CI, so run the checks locally.
 
 ## Commands
 
@@ -30,7 +30,7 @@ Android, from `apps/android` (`.\gradlew.bat` in PowerShell):
 ./gradlew :core:test --tests '*GuidanceTest'         # one test class; add --rerun to force a real run
 ```
 
-Distribution builds go to `dist/`: `scripts\build-desktop.ps1` (refuses to run while a copy from `dist` is open), `scripts\build-installer.ps1` (the same build packed with NSIS) and `scripts\build-android.ps1 -Target arm64-v8a`.
+Distribution builds go to `dist/`: `scripts\build-desktop.ps1` (refuses to run while a copy from `dist` is open), `scripts\build-installer.ps1` (the same build packed with NSIS), `scripts\build-appimage.ps1` (Linux AppImage, built in a container; `-Check` runs clippy and the tests on Linux and the plugin's tests under Wine) and `scripts\build-android.ps1 -Target arm64-v8a`.
 
 To exercise the Android app without the game, run the LAN server with a synthetic drive and map (it prints a pairing link; on an emulator replace the host with `10.0.2.2`):
 
@@ -69,6 +69,7 @@ Adding or changing a map layer touches `map-build`, `map-tiles/src/vtiler.rs` (b
 - Official SCS Telemetry SDK only: no memory scanning or injection, and never modify game files, saves or mod order (installing CabPilot's own plugin is the one exception).
 - Never commit game archives, mod files, extracted maps, textures, recordings or secrets; fixtures are synthetic. No personal data (profile names, account ids, user names in paths) or pairing links and tokens in code, tests, docs or logs.
 - New dependencies must be GPLv3-compatible and, if shipped, listed with exact version and license in [docs/licenses/README.md](docs/licenses/README.md). `gpui-kit` stays pinned exactly; no git dependencies.
+- On Linux the game is the Windows build under Proton: the plugin stays a Windows DLL and shares memory through a file in `/dev/shm`. Check Linux-only code (`cfg(target_os = "linux")`) with `build-appimage.ps1 -Check`; a Windows build does not compile it.
 - User-visible text goes in the catalogs: `apps/desktop/locales` (`en.json`, `id.json`) and Android `strings.xml`, both in English and Indonesian (on Android `StringsTest` rejects literals and drift).
 - Android `*CharacterizationTest` files record current behaviour, quirks included ([TESTING.md](apps/android/TESTING.md)). A refactor must not change them; change behaviour and test together on purpose.
 - Lint warnings are errors on Android, as are Kotlin warnings in `:core`.

@@ -28,7 +28,7 @@ impl Language {
         match problem {
             ServerProblem::DataFolderMissing => explain(
                 tr!(self, "server.missing_folder"),
-                tr!(self, "server.use_windows_account"),
+                tr!(self, super::system_key("server.use_windows_account")),
             ),
             ServerProblem::IdentityDamaged { data_dir } => in_data_folder(
                 tr!(self, "server.identity_damaged"),
@@ -58,7 +58,7 @@ impl Language {
                 tr!(self, "server.close_other_program"),
             ),
             ServerProblem::PortDenied { port } => explain(
-                tr!(self, "server.port_denied", port = port),
+                tr!(self, super::system_key("server.port_denied"), port = port),
                 tr!(self, "server.check_security_software"),
             ),
             ServerProblem::NetworkStartFailed { detail } => explain(
@@ -280,13 +280,13 @@ impl Language {
                 dir,
             } => tr!(
                 self,
-                "plugin.remove_denied",
+                super::system_key("plugin.remove_denied"),
                 dir = dir.display(),
                 PLUGIN_FILE = PLUGIN_FILE,
             ),
             PluginProblem::Denied { step, dir } => tr!(
                 self,
-                "plugin.denied",
+                super::system_key("plugin.denied"),
                 action = doing(step),
                 dir = dir.display(),
                 PLUGIN_FILE = PLUGIN_FILE,

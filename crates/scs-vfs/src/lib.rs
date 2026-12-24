@@ -18,6 +18,7 @@ use scs_archive::{Archive, ArchiveError, DirListing, Limits};
 pub mod active_map;
 mod game;
 mod installation;
+mod logged_path;
 mod mods;
 mod profile;
 mod profile_sii;

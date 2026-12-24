@@ -16,7 +16,7 @@
 
 use std::fmt;
 use std::fs;
-use std::io;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -95,11 +95,33 @@ fn crypto(error: impl fmt::Display) -> IdentityError {
     IdentityError::Crypto(error.to_string())
 }
 
-/// Write `bytes` so that readers see either the old file or the new one.
+/// Write `bytes` so that readers see either the old file or the new one. On
+/// Unix only this user can read the file, from the moment it exists.
 fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let temporary = path.with_extension("tmp");
-    fs::write(&temporary, bytes)?;
+    // The mode counts only for a new file, so one left behind must not be used.
+    match fs::remove_file(&temporary) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options.open(&temporary)?.write_all(bytes)?;
     fs::rename(&temporary, path)
+}
+
+/// The identity's folder, which on Unix only this user can enter.
+fn create_private_dir(directory: &Path) -> io::Result<()> {
+    let mut builder = fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    {
+        // Applies to missing parents too; they are CabPilot's own data folder.
+        std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    }
+    builder.create(directory)
 }
 
 impl Identity {
@@ -108,7 +130,7 @@ impl Identity {
         directory: &Path,
         protector: &dyn KeyProtector,
     ) -> Result<Self, IdentityError> {
-        fs::create_dir_all(directory)?;
+        create_private_dir(directory)?;
         let paths = Paths::new(directory);
         if paths.id.exists() {
             Self::load(&paths, protector)
@@ -388,6 +410,19 @@ mod tests {
         assert!(text.contains("fingerprint"));
         assert!(!text.contains("key_der"));
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn only_the_user_can_read_the_identity() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let root = temp_dir("mode");
+        let dir = root.join("identity");
+        Identity::load_or_create(&dir, &Unprotected).unwrap();
+        let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&dir), 0o700);
+        assert_eq!(mode(&dir.join(KEY_FILE)), 0o600);
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[cfg(windows)]

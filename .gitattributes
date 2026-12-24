@@ -1,0 +1,2 @@
+# Read by a Linux container, whatever the checkout's line endings are.
+packaging/linux/** text eol=lf

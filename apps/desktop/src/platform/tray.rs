@@ -5,6 +5,10 @@
 //! events from that loop to handlers; the handlers only forward a small
 //! [`TrayCommand`] over a channel, and the application drains it from a GPUI
 //! task. No UI work happens inside the handlers.
+//!
+//! On Linux the icon is a D-Bus service (StatusNotifierItem) with a thread of
+//! its own. A desktop without a tray, such as the Steam Deck's Game Mode, would
+//! take it and show nothing, so the desktop is asked first.
 
 use std::fmt;
 use std::sync::Arc;
@@ -68,6 +72,8 @@ impl fmt::Debug for Tray {
 impl Tray {
     /// Create the tray icon. Call on the main (message loop) thread.
     pub fn new(language: Language, game: Option<GameConnection>) -> Result<Self, TrayError> {
+        #[cfg(target_os = "linux")]
+        desktop_has_tray()?;
         let icon = load_icon()?;
         let (sender, commands) = mpsc::channel();
 
@@ -165,11 +171,44 @@ fn load_icon() -> Result<Icon, TrayError> {
         .map_err(|error| TrayError::Icon(error.to_string()))
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 fn load_icon() -> Result<Icon, TrayError> {
-    Err(TrayError::Icon(
-        "the tray icon is a Windows resource".into(),
-    ))
+    const ICON: &[u8] = include_bytes!("../../assets/icons/app-128.png");
+    let failed = |error: png::DecodingError| TrayError::Icon(error.to_string());
+    let mut reader = png::Decoder::new(std::io::Cursor::new(ICON))
+        .read_info()
+        .map_err(failed)?;
+    let size = reader.output_buffer_size().unwrap_or(0);
+    let mut pixels = vec![0; size];
+    let info = reader.next_frame(&mut pixels).map_err(failed)?;
+    // Refuses pixels that are not four bytes each.
+    Icon::from_rgba(pixels, info.width, info.height)
+        .map_err(|error| TrayError::Icon(error.to_string()))
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+fn load_icon() -> Result<Icon, TrayError> {
+    Err(TrayError::Icon("no tray icon on this system".into()))
+}
+
+/// Whether the desktop shows tray icons at all.
+#[cfg(target_os = "linux")]
+fn desktop_has_tray() -> Result<(), TrayError> {
+    let host = || -> zbus::Result<bool> {
+        let session = zbus::blocking::Connection::session()?;
+        zbus::blocking::Proxy::new(
+            &session,
+            "org.kde.StatusNotifierWatcher",
+            "/StatusNotifierWatcher",
+            "org.kde.StatusNotifierWatcher",
+        )?
+        .get_property("IsStatusNotifierHostRegistered")
+    };
+    match host() {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(TrayError::Build("the desktop has no tray".into())),
+        Err(error) => Err(TrayError::Build(error.to_string())),
+    }
 }
 
 #[cfg(all(test, windows))]
@@ -180,5 +219,13 @@ mod tests {
     fn icon_image_is_valid() {
         let icon = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/cabpilot.ico");
         Icon::from_path(icon, None).expect("Windows can load the checked-in icon");
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    #[test]
+    fn icon_image_is_valid() {
+        super::load_icon().expect("the checked-in icon is RGBA");
     }
 }

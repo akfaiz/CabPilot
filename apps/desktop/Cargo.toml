@@ -1,6 +1,6 @@
 [package]
 name = "cabpilot-desktop"
-description = "CabPilot desktop app for Windows"
+description = "CabPilot desktop app for Windows and Linux"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -28,8 +28,8 @@ qrcode = { version = "0.15.0", default-features = false }
 gpui-kit = "=1.0.0"
 # Compile the desktop translation files into the executable (also used by GPUI Kit).
 rust-i18n = "4.2"
-# Notification-area icon (MIT OR Apache-2.0). Validated on Windows only.
-tray-icon = "0.28"
+# Notification-area icon (MIT OR Apache-2.0). On Linux it speaks D-Bus itself (ksni) instead of loading GTK.
+tray-icon = { version = "0.28", default-features = false, features = ["ksni"] }
 
 [target.'cfg(windows)'.dependencies]
 # Named mutex and event for the single-instance guard; already in the tree via GPUI.
@@ -44,6 +44,14 @@ windows-sys = { version = "0.61", features = [
 
 # The window's handle, to tell Windows its title bar should be dark (ui/title_bar.rs). Already in the tree through GPUI.
 raw-window-handle = "0.6"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Decodes the tray icon; already in the tree through tray-icon.
+png = "0.18"
+# Lowers the map builder's priority; already in the tree through GPUI.
+rustix = { version = "1.1", features = ["process"] }
+# Asks the desktop whether it has a tray; already in the tree through GPUI and tray-icon.
+zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
 
 [build-dependencies]
 # Compiles the icon resource into the executable (MIT); already in the tree through GPUI.

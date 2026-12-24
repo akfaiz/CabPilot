@@ -388,6 +388,13 @@ pub unsafe fn init_with_mapping(
             return SCS_RESULT_GENERIC_ERROR;
         }
     };
+    if let Some(error) = mapping.host_error() {
+        log(
+            sink,
+            1,
+            &format!("[CabPilot] shared memory is not visible outside Wine: {error}"),
+        );
+    }
 
     let mut registered = Vec::with_capacity(CHANNEL_TABLE.len());
     let (mut taken, mut asked) = (0_usize, 0_usize);

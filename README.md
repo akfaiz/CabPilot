@@ -15,7 +15,7 @@
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
-CabPilot turns an Android tablet into a second screen for your truck. A Windows app reads the game's telemetry, builds a map from your own game files and works out the route. The tablet shows it all over your home network, with no cloud service and no account.
+CabPilot turns an Android tablet into a second screen for your truck. A desktop app for Windows and Linux reads the game's telemetry, builds a map from your own game files and works out the route. The tablet shows it all over your home network, with no cloud service and no account.
 
 > [!NOTE]
 > **CabPilot is pre-alpha.** There is no published release yet, so you build it from source. It has been tested on a physical Android tablet during an active job in Euro Truck Simulator 2.
@@ -35,7 +35,7 @@ The game's own GPS route is not available to other programs, so CabPilot's route
 ```mermaid
 flowchart LR
     game["ETS2 / ATS"] --> plugin["Telemetry plugin"]
-    plugin -->|shared memory| desktop["Windows app"]
+    plugin -->|shared memory| desktop["Desktop app"]
     files["Game, DLC and mod files"] -->|read only| desktop
     desktop -->|local network, encrypted| android["Android app"]
 ```
@@ -43,7 +43,7 @@ flowchart LR
 | Part | Role |
 |---|---|
 | [Telemetry plugin](crates/telemetry-plugin) | A small Rust library the game loads through the official SCS Telemetry SDK. It copies the truck's data to shared memory and does nothing else inside the game. |
-| [Windows app](apps/desktop) | Installs the plugin when you ask it to, builds the maps, finds routes, pairs devices and serves them. It can stay in the tray. Written in Rust with GPUI. |
+| [Desktop app](apps/desktop) | Installs the plugin when you ask it to, builds the maps, finds routes, pairs devices and serves them. It can stay in the tray. Written in Rust with GPUI. |
 | [Android app](apps/android) | Shows the instruments, the map and the guidance. It never touches the game's folders. Written in Kotlin with Jetpack Compose and MapLibre. |
 
 [Architecture](docs/architecture.md) describes the parts in detail.
@@ -59,7 +59,7 @@ flowchart LR
 
 ### Requirements
 
-- Windows, with Euro Truck Simulator 2 or American Truck Simulator
+- Windows, with Euro Truck Simulator 2 or American Truck Simulator; or Linux, with the game running through Proton (made for the Steam Deck, not yet tried on one)
 - An Android tablet or phone with Android 8.0 or newer, on the same network as the PC
 - To build: Rust with the MSVC toolchain, Visual Studio Build Tools, JDK 17 or newer and the Android SDK. [Prerequisites](docs/development.md#prerequisites) has the details.
 
@@ -73,6 +73,8 @@ In PowerShell, from the repository root:
 ```
 
 Both write to `dist/`. The installer needs [NSIS](https://nsis.sourceforge.io) 3; `build-desktop.ps1` builds the app without one.
+
+For Linux, `.\scripts\build-appimage.ps1` builds an AppImage in a container. [CabPilot on a Steam Deck](docs/development.md#cabpilot-on-a-steam-deck) has the setup.
 
 ### Set up
 

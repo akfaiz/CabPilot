@@ -379,7 +379,7 @@ impl Render for SettingsPage {
                     .child(
                         div()
                             .text_color(cx.theme().muted_foreground)
-                            .child(tr!(t, "theme_note")),
+                            .child(tr!(t, crate::i18n::system_key("theme_note"))),
                     )
                     .child(div().pt_2().child(theme_choices)),
             )
@@ -417,7 +417,7 @@ impl Render for SettingsPage {
                         FolderKind::UserData => (
                             "user-dir",
                             tr!(t, "game_user_dir_heading"),
-                            tr!(t, "game_user_dir_automatic"),
+                            tr!(t, crate::i18n::system_key("game_user_dir_automatic")),
                         ),
                     };
                     let id = format!("{}-{id}", game.code());

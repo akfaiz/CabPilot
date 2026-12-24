@@ -9,7 +9,7 @@ telemetry-replay info   <file.cabrec>
 telemetry-replay replay <file.cabrec> [--speed X] [--loop] [--name MAPPING]
 ```
 
-- `record` samples the latest frame in the plugin's shared memory (`Local\CabPilot.Telemetry.v1` unless `--name` is given). It counts gaps in the sequence; without `--seconds` it stops on Enter. Windows only; the game must be running with the plugin.
+- `record` samples the latest frame in the plugin's shared memory (`Local\CabPilot.Telemetry.v1` unless `--name` is given). It counts gaps in the sequence; without `--seconds` it stops on Enter. Windows and Linux; the game must be running with the plugin.
 - `synth` writes a deterministic synthetic drive (`--seconds` 10 to 3600, default 60). Works without the game and on any OS.
 - `info` prints frames, duration, rate, gaps, driving and paused counts, top speed and channel coverage; it warns about a file cut off mid-record.
 - `replay` publishes a recording into the mapping as if the game were running (`--speed` default 1.0, `--loop`). It refuses to start when a publisher already exists for that name (use `--name` for a separate mapping). Windows only.

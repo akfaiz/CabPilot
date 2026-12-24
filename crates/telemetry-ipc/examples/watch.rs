@@ -9,7 +9,7 @@
 //! Every few seconds it also prints a `scale:` line with the figures whose units
 //! differ (game time and distance against real ones), to compare with what the
 //! game's own dashboard and route advisor show at that moment.
-#![cfg(windows)]
+#![cfg(any(windows, target_os = "linux"))]
 
 use std::time::{Duration, Instant};
 

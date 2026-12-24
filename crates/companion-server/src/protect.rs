@@ -1,8 +1,9 @@
 //! Protecting the server's private key at rest.
 //!
 //! On Windows the key is sealed with DPAPI for the current user, so a copy of
-//! the file on another account or machine is useless. The trait keeps the
-//! rest of the server independent of the platform.
+//! the file on another account or machine is useless. On Linux the key is kept
+//! as it is, in a file only the user can read, like an SSH key. The trait keeps
+//! the rest of the server independent of the platform.
 
 use std::io;
 
@@ -11,8 +12,8 @@ pub trait KeyProtector: Send + Sync {
     fn unprotect(&self, sealed: &[u8]) -> io::Result<Vec<u8>>;
 }
 
-/// Stores the key unprotected. For tests and platforms without a protector;
-/// the desktop app must not use it on Windows.
+/// Stores the key as it is, protected by the file's permissions only. For Linux
+/// and tests; the desktop app must not use it on Windows.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Unprotected;
 

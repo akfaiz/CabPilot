@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=CabPilot
+Comment=Second screen for Euro Truck Simulator 2 and American Truck Simulator
+Comment[id]=Layar kedua untuk Euro Truck Simulator 2 dan American Truck Simulator
+Exec=cabpilot
+Icon=cabpilot
+Categories=Game;
+Terminal=false
+StartupWMClass=cabpilot

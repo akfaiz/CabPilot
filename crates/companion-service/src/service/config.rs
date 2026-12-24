@@ -115,7 +115,7 @@ impl ServiceConfig {
         self
     }
 
-    /// Read the game's shared memory (Windows only). Off for tests that publish by hand.
+    /// Read the game's shared memory (Windows and Linux). Off for tests that publish by hand.
     pub fn game_telemetry(mut self, on: bool) -> Self {
         self.game_telemetry = on;
         self

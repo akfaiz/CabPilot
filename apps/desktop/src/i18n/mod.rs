@@ -58,6 +58,16 @@ impl Language {
 
 impl Global for Language {}
 
+/// The key of a text that differs by system: Linux has its own (`..._linux`)
+/// where the Windows one is about Windows.
+pub(crate) fn system_key(key: &str) -> String {
+    if cfg!(windows) {
+        key.to_owned()
+    } else {
+        format!("{key}_linux")
+    }
+}
+
 /// The language in force. English if none was chosen.
 pub fn current(cx: &App) -> Language {
     cx.try_global::<Language>().copied().unwrap_or_default()

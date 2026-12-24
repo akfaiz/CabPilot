@@ -15,9 +15,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use telemetry_replay::{
-    RecordingReader, RecordingWriter, record, replay, summarize, synthetic_drive,
-};
+use telemetry_replay::{RecordingReader, RecordingWriter, record, summarize, synthetic_drive};
 
 const USAGE: &str = "usage:
   telemetry-replay record <file.cabrec> [--seconds N] [--name MAPPING]
@@ -146,7 +144,7 @@ fn cmd_record(args: &[String]) -> Result<(), String> {
         })
         .transpose()?;
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     let reader = {
         use telemetry_ipc::mapping::NamedMapping;
         use telemetry_ipc::{DEFAULT_MAPPING_NAME, FrameReader};
@@ -157,15 +155,18 @@ fn cmd_record(args: &[String]) -> Result<(), String> {
         FrameReader::open(mapping)
             .map_err(|error| format!("shared memory is not ready: {error:?}"))?
     };
-    #[cfg(not(windows))]
-    return Err("recording from the game is only supported on Windows".into());
+    #[cfg(not(any(windows, target_os = "linux")))]
+    return Err("recording from the game is only supported on Windows and Linux".into());
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     {
         // Poll at about 1 ms instead of Windows' default 15.6 ms so a 60 fps
         // publisher is seen frame by frame.
         // SAFETY: plain system call; undone with `timeEndPeriod` below.
-        unsafe { windows_sys::Win32::Media::timeBeginPeriod(1) };
+        #[cfg(windows)]
+        unsafe {
+            windows_sys::Win32::Media::timeBeginPeriod(1)
+        };
 
         let out = File::create(path).map_err(|error| format!("cannot create {path}: {error}"))?;
         let stop = Arc::new(AtomicBool::new(false));
@@ -188,7 +189,10 @@ fn cmd_record(args: &[String]) -> Result<(), String> {
             std::thread::sleep(Duration::from_millis(1));
         });
         // SAFETY: matches the `timeBeginPeriod(1)` above.
-        unsafe { windows_sys::Win32::Media::timeEndPeriod(1) };
+        #[cfg(windows)]
+        unsafe {
+            windows_sys::Win32::Media::timeEndPeriod(1)
+        };
 
         let stats = result.map_err(|error| format!("recording failed: {error}"))?;
         println!(
@@ -230,6 +234,7 @@ fn cmd_replay(args: &[String]) -> Result<(), String> {
     {
         use telemetry_ipc::mapping::NamedMapping;
         use telemetry_ipc::{DEFAULT_MAPPING_NAME, FrameWriter};
+        use telemetry_replay::replay;
 
         let name = name.unwrap_or(DEFAULT_MAPPING_NAME);
         if NamedMapping::open_read_only(name).is_ok() {

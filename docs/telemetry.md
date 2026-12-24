@@ -80,11 +80,12 @@ The [shared heading fixture](protocol/fixtures/heading-convention.csv) checks th
 - On the tablet the same threshold applies on the tablet's own monotonic clock (`TelemetryTracker`, 1,000 ms): the last real values stay on screen, marked stale; the truck is never extrapolated.
 - `AdminStatus` (desktop UI) collapses these to `Disconnected`, `Stale` or `Connected`; `unknown`, `paused` and `driving` all show as connected.
 - While the status is `stale` the reader closes its handle and opens the mapping again every second. A game that is only quiet still holds the mapping, so the status stays `stale`; after the game exits nothing else holds it, the open fails and the status returns to `disconnected`. ASSUMPTION: tested with an in-memory region, not yet with the real mapping and game.
+- On Linux the mapping is a file that the plugin makes under Wine and Wine removes with the game ([Wine and Linux](../crates/telemetry-ipc/README.md#the-shared-region)); the states are the same.
 - If the mapping does not exist yet (game not started, or plugin not installed), the desktop keeps retrying every second and reports `disconnected`.
 
 ## Recordings and replay (`tools/telemetry-replay`)
 
-The recorder polls the shared-memory link read-only. The region holds only the newest frame, so the recorder can miss frames and counts the gaps. The replay publishes into the same kind of mapping, which lets the service and Android app receive telemetry without the game. `map-check drive` and `map-check route` also read recordings directly.
+The recorder polls the shared-memory link read-only. The region holds only the newest frame, so the recorder can miss frames and counts the gaps. The replay needs Windows and publishes into the same kind of mapping, which lets the service and Android app receive telemetry without the game. `map-check drive` and `map-check route` also read recordings directly.
 
 See the [.cabrec specification](../tools/telemetry-replay/README.md#recording-format-cabrec-version-1) and [telemetry-replay commands](../tools/telemetry-replay/README.md).
 

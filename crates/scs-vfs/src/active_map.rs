@@ -7,6 +7,7 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
+use crate::logged_path::logged_path;
 use crate::profile::selected_in;
 use crate::{
     ActiveMod, Game, ModSource, Profile, Resolution, parse_game_log, resolve_mods, workshop_folder,
@@ -254,28 +255,29 @@ fn parse_evidence(text: &str) -> Evidence<'_> {
 /// The game folder and its base archives, as the log's mounts name them.
 fn base_archives(
     mounts: &[&str],
+    log_path: &Path,
     game_dir: Option<&Path>,
 ) -> Result<(PathBuf, Vec<MapArchive>), String> {
+    let mounts: Vec<PathBuf> = mounts.iter().map(|p| logged_path(p, log_path)).collect();
     // The base/core list must include the three map-bearing base archives.
     for required in REQUIRED_BASE {
         if !mounts
             .iter()
-            .any(|p| Path::new(p).file_name().is_some_and(|n| n == required))
+            .any(|p| p.file_name().is_some_and(|n| n == required))
         {
             return Err("incomplete base archive mounts".into());
         }
     }
     let inferred = mounts
         .iter()
-        .map(Path::new)
         .find(|p| p.file_name().is_some_and(|n| n == "base_map.scs"))
-        .and_then(Path::parent)
+        .and_then(|p| p.parent())
         .ok_or("missing base map archive")?;
     let game_dir =
         fs::canonicalize(game_dir.unwrap_or(inferred)).map_err(|_| "game folder unavailable")?;
     let mut base = Vec::new();
-    for path in mounts {
-        let path = archive_path(Path::new(path))?;
+    for path in &mounts {
+        let path = archive_path(path)?;
         if path.parent() != Some(game_dir.as_path()) || base.contains(&path) {
             return Err("base archive mount does not match the installation".into());
         }
@@ -326,7 +328,7 @@ pub fn active_map(
         return Err("mod mounts include repeated, missing or extra archives".into());
     }
     let version = log.game_version.ok_or("missing game version")?;
-    let (game_dir, mut archives) = base_archives(&e.base, game_dir)?;
+    let (game_dir, mut archives) = base_archives(&e.base, log_path, game_dir)?;
     let base_count = archives.len();
     let local = log_path
         .parent()
@@ -337,12 +339,13 @@ pub fn active_map(
     let resolved = resolve_mods(&log.mods, Some(&version), &local, &workshop);
     let mut folder_mods = Vec::new();
     for (m, logged) in resolved.iter().zip(e.mods) {
+        let mounted = logged_path(logged.path, log_path);
         let path = match &m.resolution {
             Resolution::File(path) => path,
             // An unpacked mod (a Workshop sound pack, say) is accepted only
             // if it cannot change what the map builder reads.
             Resolution::Folder(dir) => {
-                let same = fs::canonicalize(dir).ok() == fs::canonicalize(logged.path).ok();
+                let same = fs::canonicalize(dir).ok() == fs::canonicalize(&mounted).ok();
                 if !logged.subdirs.is_empty() || !same {
                     return Err("mod order or resolved folder differs from the game log".into());
                 }
@@ -355,8 +358,7 @@ pub fn active_map(
             }
         };
         let path = archive_path(path)?;
-        if path != archive_path(Path::new(logged.path))? || archives.iter().any(|a| a.path == path)
-        {
+        if path != archive_path(&mounted)? || archives.iter().any(|a| a.path == path) {
             return Err("mod order or resolved archive differs from the game log".into());
         }
         if logged.subdirs.is_empty() {
@@ -397,13 +399,14 @@ pub(crate) fn folder_has_no_map_data(dir: &Path) -> Result<(), String> {
         return Err(UNREADABLE.into());
     }
     for entry in fs::read_dir(dir).map_err(|_| UNREADABLE)? {
-        let name = entry.map_err(|_| UNREADABLE)?.file_name();
+        let entry = entry.map_err(|_| UNREADABLE)?;
+        let name = entry.file_name();
         let name = name.to_str().ok_or(UNREADABLE)?.to_ascii_lowercase();
         if name == "map" || name.starts_with("prefab") {
             return Err(HAS_MAP.into());
         }
         if name == "def" {
-            for inner in fs::read_dir(dir.join(&name)).map_err(|_| UNREADABLE)? {
+            for inner in fs::read_dir(entry.path()).map_err(|_| UNREADABLE)? {
                 let inner = inner.map_err(|_| UNREADABLE)?.file_name();
                 if inner
                     .to_str()
@@ -474,9 +477,9 @@ fn mod_issue(e: &Evidence<'_>, log: &crate::GameLog, log_path: &Path) -> Option<
     let game_dir = e
         .base
         .iter()
-        .map(Path::new)
-        .find(|p| p.file_name().is_some_and(|n| n == "base_map.scs"))?
-        .parent()?;
+        .map(|p| logged_path(p, log_path))
+        .find(|p| p.file_name().is_some_and(|n| n == "base_map.scs"))?;
+    let game_dir = game_dir.parent()?;
     let local = log_path.parent()?.join("mod");
     let workshop = workshop_folder(game_dir).unwrap_or_else(|| game_dir.join("no-workshop"));
     for m in resolve_mods(&log.mods, log.game_version.as_deref(), &local, &workshop) {

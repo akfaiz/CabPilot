@@ -20,7 +20,7 @@ Summary: no account, no cloud, no analytics. The PC listens only on private-netw
 | Path disclosure through the API | Information disclosure | A map id only selects among catalog entries; it is never joined to a path. Internal errors never expose their cause. |
 | Credential leaking from the tablet (backup, logs) | Secrets management | Sealed storage, no backup, no token in logs or URLs (section 5). |
 
-Out of scope (ASSUMPTION: accepted for a single-user home setup): malware running as the same Windows user (it can read the PC data folder and call DPAPI as that user), a rooted tablet, and an attacker who is already on the PC.
+Out of scope (ASSUMPTION: accepted for a single-user home setup): malware running as the same user of the PC (it can read the PC data folder and, on Windows, call DPAPI as that user), a rooted tablet, and an attacker who is already on the PC.
 
 ## 2. What CabPilot never does
 
@@ -29,7 +29,7 @@ Out of scope (ASSUMPTION: accepted for a single-user home setup): malware runnin
 | No memory scanning, no injection into the game process. Telemetry comes only from the official SCS Telemetry SDK plugin. | Anti-cheat and stability; the plugin is the supported interface. |
 | No modification of game archives, saves, profiles or load order. `profile.sii` is opened read-only and only the profile name, map module and active mod list are taken from it. | The game's data is the player's. |
 | No writes outside CabPilot's own data folder, except the explicit, user-triggered install and removal of its plugin in the game's `bin/win_x64/plugins` folder. | Least privilege; the install is visible and reversible (section 8). |
-| The companion opens the telemetry shared memory read-only (`FILE_MAP_READ`). | The PC app cannot corrupt what the game publishes. |
+| The companion opens the telemetry shared memory read-only (`FILE_MAP_READ`; on Linux a read-only `mmap`). | The PC app cannot corrupt what the game publishes. |
 | No analytics, ads, accounts or cloud calls. The Android app has no endpoint other than the paired PC. | Privacy; nothing leaves the home network. |
 | Secrets never appear in logs or URLs. Tokens travel in the `Authorization` header only; the pairing link is never logged and is held in memory only. | Secrets management. |
 | No admin endpoint exists on the LAN server. Pairing approval, revoke and plugin install are in-process calls from the desktop UI. | A tablet can never change what the PC trusts. |
@@ -73,6 +73,10 @@ Key reset: there is no in-app action. If the identity folder is damaged the serv
 
 Windows Firewall: the first run may show Windows' prompt. The desktop app tells the user to allow CabPilot on private networks. Virtual adapters are eligible if they use private addresses.
 
+Telemetry on Linux: the game's shared memory is a file in `/dev/shm`, which is open to every account of the PC. CabPilot takes only a regular file that belongs to its own user. Wine makes the file with the user's default permissions (0644 in the test container), so other accounts on the same PC can read the truck's position and speed while the game runs. A Steam Deck has one account.
+
+Linux firewall: CabPilot opens no port in one. SteamOS is assumed to have none active (ASSUMPTION); elsewhere allow TCP on the port and mDNS (UDP 5353) in the home network.
+
 ## 5. Transport security and credentials
 
 | Item | Value |
@@ -82,7 +86,7 @@ Windows Firewall: the first run may show Windows' prompt. The desktop app tells 
 | Pin | SHA-256 of the certificate's SubjectPublicKeyInfo, base64url, 43 characters. The pin is of the key, so it is the identity; the certificate dates are irrelevant. |
 | Server id | 128 random bits as 32 hex characters. |
 | Identity files (PC) | `identity/server.key` (PKCS#8, sealed), `server.crt`, `server.id` (written last; marks a complete identity). Written atomically. A complete but inconsistent identity (key does not match certificate) is an error. |
-| Key at rest (PC) | Windows DPAPI, per user, with an extra entropy constant. This is an obstacle, not a boundary against code running as the same user. An unprotected store exists for tests only. |
+| Key at rest (PC) | Windows DPAPI, per user, with an extra entropy constant. This is an obstacle, not a boundary against code running as the same user. On Linux the key is stored as it is, like an SSH key: the file is readable by its user only (mode 0600) in a folder only that user can enter (0700). |
 | Crypto provider | `ring`. It has no post-quantum key exchange and is marked deprecated in the crate. Accepted for a pinned session on a private network (ASSUMPTION: revisit if the provider changes). |
 | Tablet trust | `PinnedTrust` trusts exactly one key: it compares the SHA-256 of the leaf public key in constant time, accepts no issuers, and the hostname verifier re-checks the pin on the session's peer certificate (it is not a trust-all verifier). OkHttp uses `ConnectionSpec.MODERN_TLS`, follows no redirects and does not retry on connection failure. |
 | Credential at rest (tablet) | AES-256-GCM, non-exportable key in AndroidKeystore (alias `cabpilot.pairing.v1`, 12-byte IV, 128-bit tag), ciphertext in a private SharedPreferences file. A missing or damaged key clears the credential (the app becomes unpaired); it never falls back to plaintext. |
@@ -103,7 +107,7 @@ Credential exposure rule: if a token, pairing link or private key is ever pasted
 | Map package file | Must be a regular file (symlinks refused) of exactly the manifest's `packageSize`; the size is re-checked when a download starts (`409 map_changed` on mismatch). The digest is not recomputed per request; the client verifies it. |
 | Archives (`scs-archive`) | Read-only. Defaults: 4,000,000 entries, 256 MiB directory table, 512 MiB per entry, 4,000,000 files walked. HashFS v1/v2 and ZIP (stored, deflate); anything else is an error, not skipped. The reader is chosen by magic bytes, not extension. Entry names are never used to build a file path. |
 | `profile.sii` | At most 4 MiB on disk and 16 MiB after decompression, 1000 mods, 512 bytes per entry; profile names at most 40 characters, at most 64 profiles; binary `BSII` is refused. The game's fixed container key is public knowledge and is part of the source (`scs-vfs`); it is not a secret and is not repeated here. |
-| `game.log.txt` | At most 32 MiB read. |
+| `game.log.txt` | At most 32 MiB read. Under Proton its paths are looked up through the drive links of the game's own prefix, then checked like any other. |
 | Workshop `versions.sii` | At most 64 KiB read. |
 | Plugin file | At most 16 MiB; must be a regular file (no symlink). |
 | Map build child | Profiles and archives are opened only in this process, never in the desktop process. Standard error capped at 16 KiB; warnings capped at 20 entries of 200 characters. |

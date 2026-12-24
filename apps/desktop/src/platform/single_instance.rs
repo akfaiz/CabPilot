@@ -1,11 +1,12 @@
 //! Single-instance guard with a local activation signal.
 //!
-//! The first process owns a per-user named mutex and listens on a named event.
-//! A later launch signals that event and exits, so repeated launches restore
-//! the existing window instead of starting a second service.
+//! On Windows the first process owns a per-user named mutex and listens on a
+//! named event. On Linux it listens on a per-user abstract socket, which has no
+//! file and is free again as soon as the process ends. A later launch signals
+//! the first and exits, so repeated launches restore the existing window instead
+//! of starting a second service.
 //!
-//! Windows only. Other targets always report `Primary` and never receive an
-//! activation; they are not validated.
+//! Other targets always report `Primary` and never receive an activation.
 
 use std::sync::mpsc::Receiver;
 
@@ -24,7 +25,10 @@ pub const APP_NAME: &str = "CabPilot";
 #[cfg(windows)]
 pub use windows_impl::{PrimaryInstance, acquire_named};
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+pub use linux_impl::{PrimaryInstance, acquire_named};
+
+#[cfg(not(any(windows, target_os = "linux")))]
 pub use fallback_impl::{PrimaryInstance, acquire_named};
 
 /// Become the single instance for the real application.
@@ -171,48 +175,87 @@ mod windows_impl {
             }
         }
     }
+}
 
-    #[cfg(test)]
-    mod tests {
-        use super::*;
-        use std::time::{Duration, Instant};
+#[cfg(target_os = "linux")]
+mod linux_impl {
+    use std::io;
+    use std::os::linux::net::SocketAddrExt as _;
+    use std::os::unix::fs::MetadataExt as _;
+    use std::os::unix::net::{SocketAddr, UnixListener, UnixStream};
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::mpsc::{self, Receiver};
+    use std::thread::JoinHandle;
 
-        fn unique_name(tag: &str) -> String {
-            format!("CabPilot.Test.{tag}.{}", std::process::id())
+    use super::Acquired;
+
+    #[derive(Debug)]
+    pub struct PrimaryInstance {
+        address: SocketAddr,
+        stop: Arc<AtomicBool>,
+        listener: Option<JoinHandle<()>>,
+        activations: Receiver<()>,
+    }
+
+    impl PrimaryInstance {
+        pub(super) fn receiver(&self) -> &Receiver<()> {
+            &self.activations
         }
+    }
 
-        #[test]
-        fn second_acquire_is_secondary_and_activates_primary() {
-            let name = unique_name("activate");
-            let Acquired::Primary(primary) = acquire_named(&name).unwrap() else {
-                panic!("first acquire must be primary");
-            };
-            assert!(matches!(acquire_named(&name).unwrap(), Acquired::Secondary));
-
-            let deadline = Instant::now() + Duration::from_secs(3);
-            let mut seen = 0;
-            while seen == 0 && Instant::now() < deadline {
-                seen += primary.take_activations();
-                std::thread::sleep(Duration::from_millis(10));
+    /// Try to become the single instance for `name`. A connection is the whole
+    /// message: it asks for the window and carries nothing.
+    pub fn acquire_named(name: &str) -> io::Result<Acquired> {
+        let user = std::fs::metadata("/proc/self")?.uid();
+        let address = SocketAddr::from_abstract_name(format!("{name}.{user}"))?;
+        let socket = match UnixListener::bind_addr(&address) {
+            Ok(socket) => socket,
+            Err(error) if error.kind() == io::ErrorKind::AddrInUse => {
+                UnixStream::connect_addr(&address)?;
+                return Ok(Acquired::Secondary);
             }
-            assert_eq!(seen, 1, "primary should receive one activation");
-        }
+            Err(error) => return Err(error),
+        };
 
-        #[test]
-        fn name_is_free_again_after_primary_drops() {
-            let name = unique_name("release");
-            let first = acquire_named(&name).unwrap();
-            assert!(matches!(first, Acquired::Primary(_)));
-            drop(first);
-            assert!(matches!(
-                acquire_named(&name).unwrap(),
-                Acquired::Primary(_)
-            ));
+        let stop = Arc::new(AtomicBool::new(false));
+        let stopped = Arc::clone(&stop);
+        let (sender, activations) = mpsc::channel();
+        let listener = std::thread::Builder::new()
+            .name("cabpilot-activation".into())
+            .spawn(move || {
+                for connection in socket.incoming() {
+                    if stopped.load(Ordering::Acquire)
+                        || connection.is_err()
+                        || sender.send(()).is_err()
+                    {
+                        break;
+                    }
+                }
+            })?;
+
+        Ok(Acquired::Primary(PrimaryInstance {
+            address,
+            stop,
+            listener: Some(listener),
+            activations,
+        }))
+    }
+
+    impl Drop for PrimaryInstance {
+        fn drop(&mut self) {
+            self.stop.store(true, Ordering::Release);
+            // Wakes the listener, which then sees `stop`. If nothing answers it
+            // has already ended.
+            let _ = UnixStream::connect_addr(&self.address);
+            if let Some(listener) = self.listener.take() {
+                let _ = listener.join();
+            }
         }
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 mod fallback_impl {
     use std::io;
     use std::sync::mpsc::{self, Receiver, Sender};
@@ -231,12 +274,51 @@ mod fallback_impl {
         }
     }
 
-    /// Not validated off Windows: always reports `Primary`.
+    /// Always reports `Primary`.
     pub fn acquire_named(_name: &str) -> io::Result<Acquired> {
         let (sender, activations) = mpsc::channel();
         Ok(Acquired::Primary(PrimaryInstance {
             activations,
             _sender: sender,
         }))
+    }
+}
+
+#[cfg(all(test, any(windows, target_os = "linux")))]
+mod tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    fn unique_name(tag: &str) -> String {
+        format!("CabPilot.Test.{tag}.{}", std::process::id())
+    }
+
+    #[test]
+    fn second_acquire_is_secondary_and_activates_primary() {
+        let name = unique_name("activate");
+        let Acquired::Primary(primary) = acquire_named(&name).unwrap() else {
+            panic!("first acquire must be primary");
+        };
+        assert!(matches!(acquire_named(&name).unwrap(), Acquired::Secondary));
+
+        let deadline = Instant::now() + Duration::from_secs(3);
+        let mut seen = 0;
+        while seen == 0 && Instant::now() < deadline {
+            seen += primary.take_activations();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(seen, 1, "primary should receive one activation");
+    }
+
+    #[test]
+    fn name_is_free_again_after_primary_drops() {
+        let name = unique_name("release");
+        let first = acquire_named(&name).unwrap();
+        assert!(matches!(first, Acquired::Primary(_)));
+        drop(first);
+        assert!(matches!(
+            acquire_named(&name).unwrap(),
+            Acquired::Primary(_)
+        ));
     }
 }

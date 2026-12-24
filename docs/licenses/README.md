@@ -8,7 +8,12 @@ One row per external component that is reused, bundled or ported. Record the exa
 | GPUI Kit (bundles GPUI 0.3.0) | =1.0.0 | Apache-2.0 (crate metadata); whole tree passes `cargo deny check licenses` | Desktop UI | yes (2026-12-19) | Pinned in `apps/desktop/Cargo.toml` |
 | rust-i18n | 4.2.4 | MIT, Copyright (c) 2021 Longbridge | Desktop locale loading and formatting; also used by GPUI Kit | Crate LICENSE read | Include the notice with desktop releases |
 | Lucide icons | 1.43.0, from `gpui-kit-assets` 1.0.0 | ISC; Feather-derived icons also carry MIT notices | Sidebar and quit icons, and the icons of the GPUI Kit components, embedded in the desktop executable | Notices checked in [LICENSE-LUCIDE](../../apps/desktop/assets/ui/LICENSE-LUCIDE) | Include the notices with desktop releases |
-| tray-icon | 0.28 | MIT OR Apache-2.0 | Tray icon and menu | yes (2026-12-19) | Windows validated only |
+| tray-icon | 0.28.0 | MIT OR Apache-2.0 | Tray icon and menu | yes (2026-12-19) | Built without its GTK backend |
+| ksni | 0.3.9 | Unlicense (public domain dedication; `UNLICENSE` in the crate read) | The tray icon on Linux, used by `tray-icon` | yes (2026-12-24) | Shipped in the Linux app; GPLv3-compatible |
+| memmap2, png, rustix, zbus | memmap2 0.9.12, png 0.18.1, rustix 1.1.6, zbus 5.19.0 | MIT OR Apache-2.0; MIT OR Apache-2.0; Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT; MIT (crate metadata) | Linux: the plugin's shared file, the tray picture, the map builder's priority, asking for a tray | crate license fields read (2026-12-24); allowlist check | Shipped in the Linux app; in the tree through GPUI already |
+| AppImage type 2 runtime | 20251108 | MIT; statically linked with musl (MIT), libfuse 3.15.0 (LGPL-2.1), squashfuse 0.5.2 (BSD-2-Clause), zstd (BSD-3-Clause), zlib, mimalloc (MIT) | The start of the AppImage file; mounts and runs the rest | LICENSE and build script of that release read (2026-12-24) | A separate program in the same file. Texts in [appimage-runtime.txt](texts/appimage-runtime.txt). ASSUMPTION: its zstd, zlib and mimalloc are the versions of Alpine 3.21 |
+| libxkbcommon, libxkbcommon-x11, libxcb-xkb | Debian 13 (1.7.0, 1.7.0, 1.17.0) | MIT (Debian's copyright files) | Keyboard layouts on Linux; bundled in the AppImage | Debian's copyright files, copied in by the build | Ship the copyright files with the AppImage |
+| MinGW-w64 runtime | Debian 13 (12.0.0) | Permissive, several (Debian's copyright file) | Start-up code in the plugin DLL of the Linux package | Debian's copyright file, copied in by the build | Ship the copyright file with the AppImage |
 | windows-sys | 0.61 | MIT OR Apache-2.0 | Single-instance mutex and event | yes (2026-12-19) | Already in the tree via GPUI |
 | axum, hyper, hyper-util, tower, tokio, tracing | axum 0.8.9, hyper 1.13, hyper-util 0.1.22, tower 0.5, tokio 1.54, tracing 0.1 | MIT | LAN API server | allowlist check only | Passes `cargo deny check licenses` (2026-12-19); license texts not individually read |
 | rustls, tokio-rustls, rcgen | 0.23.49, 0.26.6, 0.14.12 | Apache-2.0 / ISC / MIT (crate metadata) | TLS and the self-signed server certificate | allowlist check only | As above |
@@ -48,4 +53,5 @@ One row per external component that is reused, bundled or ported. Record the exa
 The notices above must reach the user.
 
 - **Desktop:** `scripts/build-desktop.ps1` writes them to the `licenses` folder beside the executable, and the installer installs that folder. Texts that a crate does not ship are kept in [texts](texts), copied from its repository (2026-12-23).
+- **Linux:** `scripts/build-appimage.ps1` puts them in `usr/share/doc/cabpilot` of the AppImage (`--appimage-extract` unpacks it).
 - **Android:** Settings, About, Licenses shows them in the app ([how it is made](../development.md#android-licenses)).

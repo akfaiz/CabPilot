@@ -1,0 +1,18 @@
+# Only what the image needs. Game files, maps, recordings and secrets stay out by default.
+*
+!Cargo.toml
+!Cargo.lock
+!LICENSE
+!PLUGIN-EXCEPTION.txt
+!crates
+!tools
+!apps/desktop
+!docs/protocol/fixtures
+!packaging/linux
+!target/appimage-licenses
+**/*.scs
+**/*.mbd
+**/*.cabrec
+**/*.pem
+**/*.key
+**/.env

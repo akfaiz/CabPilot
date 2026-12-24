@@ -19,7 +19,9 @@ use std::time::Duration;
 use cabpilot_desktop::i18n;
 use cabpilot_desktop::platform::single_instance::{self, Acquired};
 use cabpilot_desktop::platform::tray::{Tray, TrayCommand};
-use cabpilot_desktop::platform::{restart_requested, take_quit_request};
+use cabpilot_desktop::platform::{
+    lower_priority, program_to_restart, restart_requested, take_quit_request,
+};
 use cabpilot_desktop::settings::{
     self, FolderKind, GameFolder, RunningFolders, Settings, SettingsDir,
 };
@@ -42,6 +44,7 @@ fn main() -> std::process::ExitCode {
     // must be the first thing: no window, no single-instance guard, no service.
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().map(String::as_str) == Some(companion_service::MAP_BUILD_FLAG) {
+        lower_priority();
         return map_build_core::main_with_args(&args[1..]);
     }
     run_app();
@@ -134,8 +137,8 @@ fn run_app() {
                         // Withdraw the network announcement so devices see the PC leave at once.
                         api.shutdown();
                         if restart_requested()
-                            && let Err(error) =
-                                std::env::current_exe().and_then(|exe| Command::new(exe).spawn())
+                            && let Err(error) = program_to_restart()
+                                .and_then(|program| Command::new(program).spawn())
                         {
                             eprintln!("cabpilot: could not start again ({error})");
                         }
@@ -219,6 +222,8 @@ fn show_main_window(cx: &mut App, api: &Arc<dyn AdminApi>, tray_available: bool)
             title: Some(i18n::current(cx).app_name()),
             ..Default::default()
         }),
+        // Ties the window to cabpilot.desktop, which has its icon.
+        app_id: cfg!(target_os = "linux").then(|| "cabpilot".to_owned()),
         ..Default::default()
     };
 
