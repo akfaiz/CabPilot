@@ -308,7 +308,7 @@
     <string name="screen_mode_dashboard">Dasbor</string>
     <string name="rpm_scale_hundreds">rpm × 100</string>
     <string name="settings_dashboard_style">Gauge di dasbor</string>
-    <string name="dashboard_style_digital">Digital</string>
+    <string name="dashboard_style_modern">Modern</string>
     <string name="dashboard_style_retro">Retro</string>
     <string name="settings_layout">Gauge di peta</string>
     <string name="settings_layout_note">Klasik memakai dial berjarum. Minimalis membuat semuanya kecil.</string>

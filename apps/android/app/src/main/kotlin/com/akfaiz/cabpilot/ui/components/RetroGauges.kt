@@ -66,8 +66,8 @@ private val LampDark = Color(0xFF4A1C16)
 private val LampLit = Color(0xFFFF3B30)
 private val CruiseGreen = Color(0xFF7BE0A0)
 
-/** The road's limit on the scale: no other color of the dial, so it is told from the needle over it. */
-private val LimitYellow = Color(0xFFF2C230)
+/** The road's limit on the scale: no other color of a dial, so it is told from the needle over it and from what is red past it. */
+internal val LimitYellow = Color(0xFFF2C230)
 
 /** Light from the top left on polished metal. */
 internal val Chrome = Brush.linearGradient(
@@ -310,4 +310,4 @@ internal fun RetroInstrument(instrument: Instrument, words: InstrumentWords, siz
     }
 }
 
-private val Tanks = setOf(TelemetryWidget.FUEL, TelemetryWidget.ADBLUE)
+internal val Tanks = setOf(TelemetryWidget.FUEL, TelemetryWidget.ADBLUE)

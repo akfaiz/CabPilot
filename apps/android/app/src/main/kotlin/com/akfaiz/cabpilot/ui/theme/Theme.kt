@@ -142,10 +142,25 @@ fun MapOverlayTheme(content: @Composable () -> Unit) {
     WithColors(colors, content)
 }
 
-/** The red of the digital dashboard: its rings, lamps, figures and cards all warn in the same one. */
+/** The red of the modern dashboard, and of the lamps of both: the rings, lamps, figures and cards all warn in the same one. */
 val DashboardRed = Color(0xFFFF5A50)
 
-private val DigitalColors = DarkColors.copy(danger = DashboardRed, dangerSoft = Color(0xFF3A1F26))
+/** The modern dashboard's: white and one ice blue on black, as a screen behind the wheel. */
+private val ModernColors = CabColors(
+    page = Color(0xFF07090C),
+    card = Color(0xFF13171C),
+    edge = Color(0xFF2C343D),
+    soft = Color(0xFF1D232A),
+    ink = Color(0xFFF4F8FB),
+    inkQuiet = Color(0xFF9DAAB6),
+    line = Color(0xFF2C343D),
+    accent = Color(0xFF7CC8FF),
+    onAccent = Color(0xFF06121C),
+    accentSoft = Color(0xFF17324A),
+    onAccentSoft = Color(0xFFB5DFFF),
+    danger = DashboardRed,
+    dangerSoft = Color(0xFF3A1F26),
+)
 
 /** The retro dashboard's: cream plates with dark ink on a sage green panel, and a red for what is picked out. */
 private val RetroColors = CabColors(
@@ -177,13 +192,13 @@ fun DashboardTheme(style: DashboardStyle?, units: UnitSystem, content: @Composab
     val appDark = LocalDarkTheme.current
     val colors = when (style) {
         null -> Cab.colors
-        DashboardStyle.DIGITAL -> DigitalColors
+        DashboardStyle.MODERN -> ModernColors
         DashboardStyle.RETRO -> RetroColors
     }
     // Whether what says a state, and the map's own style, are those of a dark or a light surface.
     val dark = when (style) {
         null -> appDark
-        DashboardStyle.DIGITAL -> true
+        DashboardStyle.MODERN -> true
         DashboardStyle.RETRO -> false
     }
     val view = LocalView.current

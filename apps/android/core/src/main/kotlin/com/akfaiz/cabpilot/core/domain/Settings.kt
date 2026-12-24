@@ -46,13 +46,13 @@ enum class ScreenMode(val key: String) {
 
 /** How the dashboard looks. [key] is what is kept on disk. */
 enum class DashboardStyle(val key: String) {
-    DIGITAL("digital"),
+    MODERN("modern"),
     RETRO("retro"),
     ;
 
     companion object {
         /** An unknown or missing key means the default, so a damaged preference never breaks the app. */
-        fun fromKey(key: String?): DashboardStyle = entries.firstOrNull { it.key == key } ?: DIGITAL
+        fun fromKey(key: String?): DashboardStyle = entries.firstOrNull { it.key == key } ?: MODERN
     }
 }
 
@@ -148,7 +148,7 @@ data class AppSettings(
     val mapWidgets: Set<TelemetryWidget> = TelemetryWidget.MapDefaults,
     val dashboardWidgets: Set<TelemetryWidget> = TelemetryWidget.DashboardDefaults,
     val screenMode: ScreenMode = ScreenMode.MAP,
-    val dashboardStyle: DashboardStyle = DashboardStyle.DIGITAL,
+    val dashboardStyle: DashboardStyle = DashboardStyle.MODERN,
     val units: UnitsChoice = UnitsChoice.GAME,
 ) {
     /** What the screen as it is now shows. */

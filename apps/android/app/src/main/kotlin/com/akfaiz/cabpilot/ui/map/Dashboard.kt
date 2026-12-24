@@ -74,6 +74,9 @@ private val LampsUprightHeight = 40.dp
 /** The gauges of an upright screen take no more than this share of its height. */
 private const val PORTRAIT_GAUGE_HEIGHT = 0.24f
 
+/** Small gauges that are not dials take no more than this share of the height of an upright screen. */
+private const val PORTRAIT_INSTRUMENT_HEIGHT = 0.11f
+
 /** Where the cards leave the map of an upright screen, with the strips over it, less than [MapLeast], the gauges give way, to no less than this share of their height. */
 private const val PORTRAIT_GAUGE_LEAST = 0.6f
 private val MapLeast = 220.dp
@@ -112,6 +115,8 @@ fun DashboardLayout(
     searching: Boolean,
     search: @Composable (narrow: Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    /** How high the small gauges want to be together, where they are not dials; null for the size of a dial. */
+    instrumentsHeight: Dp? = null,
     /** A rim around the map; null for none. */
     mapRim: Brush? = null,
 ) {
@@ -164,7 +169,7 @@ fun DashboardLayout(
     BoxWithConstraints(modifier.fillMaxSize()) {
         val wide = maxWidth > maxHeight
         val keyboard = WindowInsets.ime.exclude(WindowInsets.systemBars)
-        val policy = remember(wide, instruments, searching, keyboard) { if (wide) wideDashboard(instruments, searching, keyboard) else uprightDashboard(instruments, searching, keyboard) }
+        val policy = remember(wide, instruments, instrumentsHeight, searching, keyboard) { if (wide) wideDashboard(instruments, instrumentsHeight, searching, keyboard) else uprightDashboard(instruments, instrumentsHeight, searching, keyboard) }
         Layout(
             // One box for each part, in the order of [Part]: a part that shows nothing takes no room, nor a gap.
             content = {
@@ -209,7 +214,7 @@ private fun Placeable.withGap(gap: Int) = if (height == 0) 0 else height + gap
 private fun Density.instrumentIn(width: Int) = (width - InstrumentGap.roundToPx() * (INSTRUMENTS_IN_ROW - 1)) / INSTRUMENTS_IN_ROW
 
 /** The lamps along the top; under them a side for each large gauge with its small ones, and the map between, over the trip. */
-private fun wideDashboard(instruments: Boolean, searching: Boolean, keyboard: WindowInsets) = MeasurePolicy { parts, constraints ->
+private fun wideDashboard(instruments: Boolean, instrumentsHeight: Dp?, searching: Boolean, keyboard: WindowInsets) = MeasurePolicy { parts, constraints ->
     val gap = Gap.roundToPx()
     val width = constraints.maxWidth
     val height = constraints.maxHeight
@@ -225,7 +230,7 @@ private fun wideDashboard(instruments: Boolean, searching: Boolean, keyboard: Wi
     val row = (head - gap).coerceAtLeast(0)
     val room = (height - head).coerceAtLeast(0)
 
-    val small = if (instruments) minOf(instrumentIn(side), (room * INSTRUMENT_HEIGHT).roundToInt()).coerceAtLeast(0) else 0
+    val small = if (instruments) minOf(instrumentsHeight?.roundToPx() ?: instrumentIn(side), (room * INSTRUMENT_HEIGHT).roundToInt()).coerceAtLeast(0) else 0
     val inSmall = Constraints.fixed(side, small)
     val speedSmall = parts.part(Part.SPEED_INSTRUMENTS).measure(inSmall)
     val engineSmall = parts.part(Part.ENGINE_INSTRUMENTS).measure(inSmall)
@@ -253,7 +258,7 @@ private fun wideDashboard(instruments: Boolean, searching: Boolean, keyboard: Wi
 }
 
 /** One under the other: the map, the lamps, the gauges side by side with all the small ones in a row, and the trip. */
-private fun uprightDashboard(instruments: Boolean, searching: Boolean, keyboard: WindowInsets) = MeasurePolicy { parts, constraints ->
+private fun uprightDashboard(instruments: Boolean, instrumentsHeight: Dp?, searching: Boolean, keyboard: WindowInsets) = MeasurePolicy { parts, constraints ->
     val gap = Gap.roundToPx()
     val width = constraints.maxWidth
     val height = constraints.maxHeight
@@ -264,7 +269,7 @@ private fun uprightDashboard(instruments: Boolean, searching: Boolean, keyboard:
     val trip = parts.part(Part.TRIP).measure(Constraints(minWidth = width, maxWidth = width, maxHeight = height))
     val head = maxOf(status.withGap(gap), buttons.withGap(gap))
     val half = (width - InstrumentGap.roundToPx()) / 2
-    val small = if (instruments) instrumentIn(half).coerceAtLeast(0) else 0
+    val small = if (instruments) (instrumentsHeight?.let { minOf(it.roundToPx(), (height * PORTRAIT_INSTRUMENT_HEIGHT).roundToInt()) } ?: instrumentIn(half)).coerceAtLeast(0) else 0
     val speedSmall = parts.part(Part.SPEED_INSTRUMENTS).measure(Constraints.fixed(half, small))
     val engineSmall = parts.part(Part.ENGINE_INSTRUMENTS).measure(Constraints.fixed(half, small))
     // For the map and the gauges, with the gap between them.

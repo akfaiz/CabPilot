@@ -5,6 +5,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import com.akfaiz.cabpilot.core.domain.AppLanguage
 import com.akfaiz.cabpilot.core.domain.AppSettings
+import com.akfaiz.cabpilot.core.domain.DashboardStyle
 import com.akfaiz.cabpilot.core.domain.MapLayout
 import com.akfaiz.cabpilot.core.domain.ScreenMode
 import com.akfaiz.cabpilot.core.domain.TelemetryWidget
@@ -36,6 +37,14 @@ class SettingsTest {
         assertEquals(MapLayout.DIGITAL, MapLayout.fromKey("neon"))
         assertEquals(MapLayout.entries.size, MapLayout.entries.map { it.key }.toSet().size)
         assertEquals(MapLayout.DIGITAL, AppSettings().layout)
+    }
+
+    @Test
+    fun a_dashboard_style_is_found_by_its_key_and_anything_else_means_the_default() {
+        for (style in DashboardStyle.entries) assertEquals(style, DashboardStyle.fromKey(style.key))
+        assertEquals(DashboardStyle.MODERN, DashboardStyle.fromKey(null))
+        assertEquals(DashboardStyle.MODERN, DashboardStyle.fromKey("neon"))
+        assertEquals(DashboardStyle.entries.size, DashboardStyle.entries.map { it.key }.toSet().size)
     }
 
     @Test

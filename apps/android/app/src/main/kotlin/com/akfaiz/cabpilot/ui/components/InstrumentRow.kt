@@ -12,34 +12,39 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.akfaiz.cabpilot.R
+import com.akfaiz.cabpilot.core.domain.DashboardStyle
 import com.akfaiz.cabpilot.core.domain.TelemetryWidget
 import com.akfaiz.cabpilot.core.domain.UnitSystem
 import com.akfaiz.cabpilot.core.presentation.Instrument
 import com.akfaiz.cabpilot.core.presentation.InstrumentKind
 import com.akfaiz.cabpilot.core.presentation.Lamp
 
-/** The room between two small gauges, and how many share the width of a large one. */
+/** The room between two small dials, and how many share the width of a large one. */
 val InstrumentGap = 8.dp
 const val INSTRUMENTS_IN_ROW = 3
 
 /** What a small gauge says: its figure, the unit or whatever else stands under it, and all of it for a screen reader. */
 internal class InstrumentWords(val figure: String, val unit: String?, val description: String)
 
+/** A small gauge with its words, and what a press on it does. */
+internal class ShownInstrument(val instrument: Instrument, val words: InstrumentWords, val onClick: (() -> Unit)?)
+
 /**
  * The small gauges that stand under the speed or, not [bySpeed], under the engine. Each is as large as if the row were
- * full. The tanks' open the details of the fuel ([onFuel]).
+ * full; the modern [style] has bars instead. The tanks' open the details of the fuel ([onFuel]).
  */
 @Composable
-fun InstrumentRow(readings: Readings, bySpeed: Boolean, retro: Boolean, fresh: Boolean, onFuel: () -> Unit) {
+fun InstrumentRow(readings: Readings, bySpeed: Boolean, style: DashboardStyle, fresh: Boolean, onFuel: () -> Unit) {
+    val shown = readings.shownInstruments.filter { it.kind.bySpeed == bySpeed }.map { instrument ->
+        // The AdBlue is told of in the fuel's details, which are hidden with it.
+        ShownInstrument(instrument, instrumentWords(instrument, readings), onFuel.takeIf { instrument.kind.widget in Tanks && readings.shows(TelemetryWidget.FUEL) })
+    }
+    if (style == DashboardStyle.MODERN) return ModernInstruments(shown, readings.electric, fresh)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val size = minOf(maxHeight, (maxWidth - InstrumentGap * (INSTRUMENTS_IN_ROW - 1)) / INSTRUMENTS_IN_ROW)
         Row(Modifier.fillMaxSize(), Arrangement.spacedBy(InstrumentGap, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-            for (instrument in readings.shownInstruments.filter { it.kind.bySpeed == bySpeed }) {
-                val tank = instrument.kind == InstrumentKind.FUEL || instrument.kind == InstrumentKind.ADBLUE
-                // The AdBlue is told of in the fuel's details, which are hidden with it.
-                val onClick = onFuel.takeIf { tank && readings.shows(TelemetryWidget.FUEL) }
-                val words = instrumentWords(instrument, readings)
-                if (retro) RetroInstrument(instrument, words, size, readings.electric, fresh, onClick) else DigitalInstrument(instrument, words, size, readings.electric, fresh, onClick)
+            for (one in shown) {
+                RetroInstrument(one.instrument, one.words, size, readings.electric, fresh, one.onClick)
             }
         }
     }

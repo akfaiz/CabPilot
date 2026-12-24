@@ -335,7 +335,7 @@
     <string name="screen_mode_dashboard">Dashboard</string>
     <string name="rpm_scale_hundreds">rpm × 100</string>
     <string name="settings_dashboard_style">Dashboard gauges</string>
-    <string name="dashboard_style_digital">Digital</string>
+    <string name="dashboard_style_modern">Modern</string>
     <string name="dashboard_style_retro">Retro</string>
     <string name="settings_layout">Map gauges</string>
     <string name="settings_layout_note">Classic uses dials with needles. Minimalist keeps everything small.</string>

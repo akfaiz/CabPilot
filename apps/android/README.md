@@ -110,7 +110,7 @@ Cards, square buttons and round readings float over the map in neutral black on 
 - Fuel has no bar or ring while the size of the tank is not known, and is red while the game's low fuel warning is lit.
 - Each `TelemetryWidget` can be shown or hidden in Settings; the others take the room of a hidden one. Hiding fuel also hides the low fuel card, but not the offers of a stop and the trip warnings under the turn card.
 
-**Dashboard.** The screen mode (`ScreenMode`) can make the driving screen a dashboard instead (`Dashboard.kt`), laid out as a truck's. It has colors of its own whatever the theme, and the layout above does not apply. Its style (`DashboardStyle`) is **Digital** (`DashboardGauges.kt`: dark, segmented rings, large figures) or **Retro** (`RetroGauges.kt`: chrome dials with needles, an odometer, and the light map recolored as paper by `MapRecolor` in `:core`).
+**Dashboard.** The screen mode (`ScreenMode`) can make the driving screen a dashboard instead (`Dashboard.kt`), laid out as a truck's. It has colors of its own whatever the theme, and the layout above does not apply. Its style (`DashboardStyle`) is **Modern** (`ModernGauges.kt`: black, large figures in thin scales with a short pointer and a trail of light, bars for the small gauges, and the dark map in grays) or **Retro** (`RetroGauges.kt`: chrome dials with needles, an odometer, and the light map as paper). Both maps are the app's own styles with other colors (`MapRecolor` in `:core`).
 
 | Where | What |
 |---|---|
@@ -186,7 +186,7 @@ Stored in a private SharedPreferences file `settings`. The page has four groups:
 |---|---|---|
 | Theme | System | System, Light, Dark; both from the brand palette (section 8). The dashboard keeps its own colors, and the page says so while it is on |
 | Screen | Map | Map, Dashboard (section 5) |
-| Dashboard gauges | Digital | Digital, Retro (section 5) |
+| Dashboard gauges | Modern | Modern, Retro (section 5) |
 | Map gauges | Digital | Digital, Minimalist, Classic: how the map shows speed, engine and fuel, and how large what floats over it is (section 5) |
 | Info shown | Map: speed, limit, cruise control, fuel, warning lamps, event notices. Dashboard: those, and the engine, gear, coolant, blinkers and lights, engine brake and retarder, sleep and job | a row that says how many are shown and opens a dialog (`WidgetsDialog`) with a switch for each reading of the mode (section 5), grouped, with **Show all** and **Default**; the map and the dashboard each keep their own, as the shown ones in `map_widgets` and `dashboard_widgets`, so a new reading is off for who has kept settings |
 | Keep the screen on | On | applies while paired |
@@ -207,7 +207,7 @@ The app draws its own components on Compose's `foundation`; it does not use a Ma
 | `ui/theme/PressShade.kt` | How everything pressed answers: its whole face shades, there is no ripple. It is the default indication, so `clickable` is enough |
 | `ui/components/Kit.kt` | `Text`, `Panel` (a card), `ActionButton` (primary, quiet, danger), `GlyphButton`, `Field`, `SwitchRow`, `Segments`, `ChoiceRow`, `DropdownRow`, `Question` (a dialog), `ProgressBar`, `BusyBar`, `BusyRing` |
 | `ui/components/Page.kt` | The frame of every screen that is not the map: `Page`, `ScreenHeader`, `SectionTitle`, `InfoCard`, `RowsCard`, `PageButton`, `Problem` |
-| `ui/components/MapOverlay.kt`, `Gauges.kt`, `Digital.kt`, `Chips.kt`, `Telemetry.kt`, `LaneArrows.kt`, `DashboardGauges.kt`, `RetroGauges.kt`, `InstrumentRow.kt`, `Telltales.kt` | What floats over the map: buttons, glyphs, pill and banners; the readings as dials, as figures and as chips; the turn, rest and arrival cards, and the lanes on the turn card |
+| `ui/components/MapOverlay.kt`, `Gauges.kt`, `Digital.kt`, `Chips.kt`, `Telemetry.kt`, `LaneArrows.kt`, `ModernGauges.kt`, `RetroGauges.kt`, `InstrumentRow.kt`, `Telltales.kt` | What floats over the map: buttons, glyphs, pill and banners; the readings as dials, as figures and as chips; the turn, rest and arrival cards, and the lanes on the turn card |
 
 Teal is for the main action, what is on and the needles. Red is for danger and for what is over a limit, always with words or a sign beside it. A button is at least 48 dp, and 56 dp on the map (48 dp in the minimalist layout, whose faces are smaller than what they answer to).
 

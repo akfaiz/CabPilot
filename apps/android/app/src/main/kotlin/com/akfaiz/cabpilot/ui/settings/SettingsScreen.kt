@@ -203,7 +203,7 @@ private fun unitsName(units: UnitsChoice): Int = when (units) {
 }
 
 private fun dashboardStyleName(style: DashboardStyle): Int = when (style) {
-    DashboardStyle.DIGITAL -> R.string.dashboard_style_digital
+    DashboardStyle.MODERN -> R.string.dashboard_style_modern
     DashboardStyle.RETRO -> R.string.dashboard_style_retro
 }
 

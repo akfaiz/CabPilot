@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.akfaiz.cabpilot.R
+import com.akfaiz.cabpilot.core.domain.DashboardStyle
 import com.akfaiz.cabpilot.core.domain.TelemetryWidget
 import com.akfaiz.cabpilot.core.presentation.Blinker
 import com.akfaiz.cabpilot.core.presentation.Lamp
@@ -38,7 +39,7 @@ import com.akfaiz.cabpilot.ui.theme.DashboardRed
 private val SignalGreen = Color(0xFF3BE07C)
 private val BeamBlue = Color(0xFF5AA2FF)
 private val LampAmber = Color(0xFFFFB02E)
-private val DarkOnNavy = Color(0xFF26455E)
+private val DarkOnScreen = Color(0xFF343D47)
 private val DarkOnBlack = Color(0xFF514C44)
 private val Plate = Color(0xFF1B1A18)
 
@@ -84,7 +85,12 @@ private fun brake(signals: Signals): Telltale {
 
 /** The bar, as large as its room allows. While a warning is lit a press ([onOpen]) tells what is wrong. */
 @Composable
-fun LampBar(readings: Readings, fresh: Boolean, retro: Boolean, onOpen: () -> Unit) {
+fun LampBar(readings: Readings, fresh: Boolean, style: DashboardStyle, onOpen: () -> Unit) {
+    val retro = style == DashboardStyle.RETRO
+    val dark = when (style) {
+        DashboardStyle.MODERN -> DarkOnScreen
+        DashboardStyle.RETRO -> DarkOnBlack
+    }
     val signals = readings.signals.takeIf { readings.shows(TelemetryWidget.SIGNALS) } ?: Signals()
     val left = blinker(signals.left, toLeft = true, signals.hazard)
     val right = blinker(signals.right, toLeft = false, signals.hazard)
@@ -122,7 +128,7 @@ fun LampBar(readings: Readings, fresh: Boolean, retro: Boolean, onOpen: () -> Un
         ) {
             for (one in lamps) {
                 Box(Modifier.size(lamp * one.size).clearAndSetSemantics { one.description?.let { contentDescription = it } }, contentAlignment = Alignment.Center) {
-                    one.glyph(one.lit ?: if (retro) DarkOnBlack else DarkOnNavy, lamp * one.size)
+                    one.glyph(one.lit ?: dark, lamp * one.size)
                 }
             }
         }

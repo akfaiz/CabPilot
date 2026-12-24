@@ -111,8 +111,6 @@ import com.akfaiz.cabpilot.ui.components.ActionKind
 import com.akfaiz.cabpilot.ui.components.ArrivalCard
 import com.akfaiz.cabpilot.ui.components.Chrome
 import com.akfaiz.cabpilot.ui.components.CompassGlyph
-import com.akfaiz.cabpilot.ui.components.DashboardEngine
-import com.akfaiz.cabpilot.ui.components.DashboardSpeed
 import com.akfaiz.cabpilot.ui.components.FuelGlyph
 import com.akfaiz.cabpilot.ui.components.GameClock
 import com.akfaiz.cabpilot.ui.components.GaugeCluster
@@ -120,6 +118,9 @@ import com.akfaiz.cabpilot.ui.components.HudMaxFontScale
 import com.akfaiz.cabpilot.ui.components.HudScale
 import com.akfaiz.cabpilot.ui.components.InstrumentRow
 import com.akfaiz.cabpilot.ui.components.LampBar
+import com.akfaiz.cabpilot.ui.components.ModernBarHeight
+import com.akfaiz.cabpilot.ui.components.ModernEngine
+import com.akfaiz.cabpilot.ui.components.ModernSpeed
 import com.akfaiz.cabpilot.ui.components.LocalSmallOverlay
 import com.akfaiz.cabpilot.ui.components.MapsGlyph
 import com.akfaiz.cabpilot.ui.components.NoticeBanner
@@ -522,7 +523,11 @@ fun MapScreen(
                     with(density) { Modifier.offset { IntOffset(slot.left.roundToInt(), slot.top.roundToInt()) }.size(slot.width.toDp(), slot.height.toDp()) }
                 },
                 route = route,
-                recolor = MapRecolor.RETRO.takeIf { retro },
+                recolor = when (style) {
+                    DashboardStyle.RETRO -> MapRecolor.RETRO
+                    DashboardStyle.MODERN -> MapRecolor.MODERN
+                    null -> null
+                },
                 onBearingChange = { bearing = it },
                 showSecretRoads = showSecretRoads,
                 showTrafficLights = showTrafficLights,
@@ -797,7 +802,7 @@ fun MapScreen(
                                         }
                                     } else places()
                                 },
-                                lamps = { LampBar(readings, fresh, retro) { openTruck(TruckCard.WARNINGS) } },
+                                lamps = { LampBar(readings, fresh, dashboardStyle) { openTruck(TruckCard.WARNINGS) } },
                                 turn = { CompositionLocalProvider(LocalSmallOverlay provides compact, turnCard) },
                                 // Under the turn and clear of the truck and the buttons. The offers of a stop are not here: the card
                                 // of what runs out opens to the same button.
@@ -824,11 +829,23 @@ fun MapScreen(
                                     }
                                 },
                                 mapRim = Chrome.takeIf { retro },
-                                speed = { size, room -> if (retro) RetroSpeed(readings, size, room, fresh) else DashboardSpeed(readings, size, fresh) },
-                                engine = { size, _ -> if (retro) RetroEngine(readings, size, fresh) else DashboardEngine(readings, size, fresh) },
+                                speed = { size, room ->
+                                    when (dashboardStyle) {
+                                        DashboardStyle.MODERN -> ModernSpeed(readings, size, fresh)
+                                        DashboardStyle.RETRO -> RetroSpeed(readings, size, room, fresh)
+                                    }
+                                },
+                                engine = { size, _ ->
+                                    when (dashboardStyle) {
+                                        DashboardStyle.MODERN -> ModernEngine(readings, size, fresh)
+                                        DashboardStyle.RETRO -> RetroEngine(readings, size, fresh)
+                                    }
+                                },
                                 instruments = readings.shownInstruments.isNotEmpty(),
-                                speedInstruments = { InstrumentRow(readings, bySpeed = true, retro, fresh, openFuel) },
-                                engineInstruments = { InstrumentRow(readings, bySpeed = false, retro, fresh, openFuel) },
+                                // As many bars as the side with the most has, so both gauges are over the same height.
+                                instrumentsHeight = readings.shownInstruments.takeIf { style == DashboardStyle.MODERN }?.let { shown -> ModernBarHeight * shown.count { it.kind.bySpeed }.let { maxOf(it, shown.size - it) } },
+                                speedInstruments = { InstrumentRow(readings, bySpeed = true, dashboardStyle, fresh, openFuel) },
+                                engineInstruments = { InstrumentRow(readings, bySpeed = false, dashboardStyle, fresh, openFuel) },
                                 trip = {
                                     // A place looked at has the room of the trip too.
                                     if (preview == null) HudScale {
