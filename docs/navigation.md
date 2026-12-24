@@ -8,7 +8,7 @@ Related: wire format in [protocol/lan-api-v1.md](protocol/lan-api-v1.md) (endpoi
 
 | Part | Where | What it does |
 |---|---|---|
-| Graph builder | `crates/map-build/src/route.rs` | Turns roads, prefab lanes and ferry/train lines into a directed graph; writes `<package>.pmtiles.cabroute` ([what becomes an edge](../crates/map-build/README.md#what-becomes-an-edge)) |
+| Graph builder | `crates/map-build/src/route/` | Turns roads, prefab lanes and ferry/train lines into a directed graph; writes `<package>.pmtiles.cabroute` ([what becomes an edge](../crates/map-build/README.md#what-becomes-an-edge)) |
 | Graph, file format, router | `crates/map-route` (std only) | `RouteGraph`, snapping, A*, `Guide` (progress along a route) ([file format](../crates/map-route/README.md#file-format), [routing](../crates/map-route/README.md#routing)) |
 | Speed limits | `crates/scs-map/src/speed_limits.rs` | Parses the game's lane speed classes and per-country limits |
 | Navigator | `crates/companion-server/src/navigation.rs` | Per snapshot: loads the graph, picks the destination, searches on a thread, follows and reroutes, fills `route` into snapshots |
