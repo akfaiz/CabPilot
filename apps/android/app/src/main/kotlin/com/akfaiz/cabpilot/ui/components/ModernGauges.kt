@@ -61,6 +61,9 @@ private val RpmRing = DialScale(max = 3000, step = 1000, minorStep = 250, start 
 /** How high one bar of the small gauges is, with the room to the next. */
 val ModernBarHeight = 30.dp
 
+/** The road's limit on the scale: seen on the blue, and on the red past it. */
+private val LimitYellow = Color(0xFFF2C230)
+
 private const val RIM = 0.012f
 private const val TRAIL_WIDTH = 0.055f
 

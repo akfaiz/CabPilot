@@ -53,21 +53,32 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /*
- * The retro dashboard: dials in chrome rims with black faces and needles, two large and up to six small. Their colors are their own, as on an instrument, and everything is a share of the dial's size.
+ * The retro dashboard, as in a long-nosed American truck: ivory dials with black needles in chrome rims, two large and up
+ * to six small. Their colors are their own, as on an instrument, and everything is a share of the dial's size.
  */
 
-private val Face = Color(0xFF1B1A18)
-private val Cream = Color(0xFFF3EAD0)
-private val CreamQuiet = Color(0xFFD8CDAF)
+private val Face = Color(0xFFF7F0DD)
+private val Ink = Color(0xFF1F1A15)
+private val InkQuiet = Color(0xFF61574A)
 
-/** The needles: neither the red nor the green of a scale, so they are seen over both. A dark edge parts them from the ticks and numbers. */
-private val NeedleWhite = Color(0xFFFFFBF0)
-private val LampDark = Color(0xFF4A1C16)
+/** The face, darker towards the shade of the rim. */
+private val FaceEdge = Color(0xFFDDCFAE)
+
+/** Neither the red nor the green of a scale, so it is seen over both. An edge of the face's color parts it from the ticks and numbers. */
+private val NeedleBlack = Color(0xFF14110E)
+
+/** The road's limit on the scale: no other color of the dial, so it is told from the needle over it and from what is red past it. */
+private val LimitBlue = Color(0xFF1C62B8)
+
+/** The track of a small scale. */
+private val Track = Color(0xFFD3C5A4)
+
+/** Words and pictures of what the game warns of. */
+private val AlertInk = Color(0xFFB91C1C)
+private val CruiseGreen = Color(0xFF17703E)
+private val OdometerDigit = Color(0xFFF3EAD0)
 private val LampLit = Color(0xFFFF3B30)
-private val CruiseGreen = Color(0xFF7BE0A0)
-
-/** The road's limit on the scale: no other color of a dial, so it is told from the needle over it and from what is red past it. */
-internal val LimitYellow = Color(0xFFF2C230)
+private val LampDark = Color(0xFF4A1C16)
 
 /** Light from the top left on polished metal. */
 internal val Chrome = Brush.linearGradient(
@@ -89,7 +100,7 @@ private fun DrawScope.rim() {
     drawCircle(Color(0x66000000), r * 0.975f, center + Offset(0f, r * 0.02f))
     drawCircle(Chrome, r * 0.98f)
     drawCircle(Color(0xFF54584F), r * 0.89f)
-    drawCircle(Face, r * 0.87f)
+    drawCircle(Brush.radialGradient(0.7f to Face, 1f to FaceEdge, radius = r * 0.87f), r * 0.87f)
 }
 
 private fun DrawScope.point(degrees: Float, share: Float): Offset {
@@ -107,7 +118,7 @@ private fun DrawScope.faceArc(color: Color, scale: DialScale, range: ClosedFloat
 
 /** The face with its ticks and numbers, a [mark] at its edge, and the stretch from it to [over] in red. The words are laid out once per size, not with each new reading. */
 @Composable
-private fun RetroScale(scale: DialScale, size: Dp, bands: List<Pair<ClosedFloatingPointRange<Float>, Color>> = emptyList(), mark: Float? = null, over: Float? = null, words: (Int) -> String) {
+private fun DialFace(scale: DialScale, size: Dp, bands: List<Pair<ClosedFloatingPointRange<Float>, Color>> = emptyList(), mark: Float? = null, over: Float? = null, words: (Int) -> String) {
     val measurer = rememberTextMeasurer(cacheSize = 16)
     val style = dialText(size * 0.078f, FontWeight.SemiBold)
     Box(
@@ -139,10 +150,10 @@ private fun RetroScale(scale: DialScale, size: Dp, bands: List<Pair<ClosedFloati
                 for (value in 0..scale.max step scale.minorStep) {
                     val degrees = scale.degrees(value.toFloat())
                     val major = value % scale.step == 0
-                    drawLine(Cream, point(degrees, 0.42f), point(degrees, if (major) 0.36f else 0.39f), strokeWidth = this.size.width * (if (major) 0.015f else 0.007f))
+                    drawLine(Ink, point(degrees, 0.42f), point(degrees, if (major) 0.36f else 0.39f), strokeWidth = this.size.width * (if (major) 0.015f else 0.007f))
                 }
-                if (wedge != null) drawPath(wedge, LimitYellow)
-                for ((text, topLeft) in labels) drawText(text, color = Cream, topLeft = topLeft)
+                if (wedge != null) drawPath(wedge, LimitBlue)
+                for ((text, topLeft) in labels) drawText(text, color = Ink, topLeft = topLeft)
             }
         },
     )
@@ -150,8 +161,8 @@ private fun RetroScale(scale: DialScale, size: Dp, bands: List<Pair<ClosedFloati
 
 /** The needle: it glides to each new reading, with a short tail past the hub. */
 @Composable
-private fun RetroNeedle(scale: DialScale, value: Float) {
-    val shown = animateFloatAsState(Display.dialValue(value, scale.max), tween(220), label = "retroNeedle")
+private fun Needle(scale: DialScale, value: Float) {
+    val shown = animateFloatAsState(Display.dialValue(value, scale.max), tween(220), label = "dialNeedle")
     Canvas(Modifier.fillMaxSize()) {
         val w = size.width
         rotate(scale.degrees(shown.value)) {
@@ -163,7 +174,7 @@ private fun RetroNeedle(scale: DialScale, value: Float) {
                 close()
             }
             drawPath(needle, Face, style = Stroke(w * 0.016f))
-            drawPath(needle, NeedleWhite)
+            drawPath(needle, NeedleBlack)
         }
         drawCircle(Color(0xFF0E0D0C), radius = w * 0.062f)
         drawCircle(Chrome, radius = w * 0.036f)
@@ -172,7 +183,7 @@ private fun RetroNeedle(scale: DialScale, value: Float) {
 
 /** A dial that says [description] to a screen reader, dimmed by [visibility] where the figures are old. */
 @Composable
-private fun RetroDial(size: Dp, description: String, visibility: State<Float>, onClick: (() -> Unit)? = null, content: @Composable BoxScope.() -> Unit) {
+private fun Dial(size: Dp, description: String, visibility: State<Float>, onClick: (() -> Unit)? = null, content: @Composable BoxScope.() -> Unit) {
     val said = Modifier.clearAndSetSemantics {
         contentDescription = description
         if (onClick != null) {
@@ -219,13 +230,13 @@ private fun SpeedFace(readings: Readings, size: Dp, fresh: Boolean) {
     val limit = readings.limit.takeIf { readings.shows(TelemetryWidget.SPEED_LIMIT) }
     val units = LocalUnits.current
     val face = speedFace(units.speedDialMax)
-    RetroDial(size, speedDescription(readings), visibility) {
-        RetroScale(
+    Dial(size, speedDescription(readings), visibility) {
+        DialFace(
             face, size,
             mark = limit?.let { Display.dialValue(it.toFloat(), face.max) },
             over = readings.speed?.takeIf { readings.overLimit }?.let { Display.dialValue(it.toFloat(), face.max) },
         ) { it.toString() }
-        At(0.62f, size) { Text(stringResource(units.speedWord), style = dialText(size * 0.052f), color = CreamQuiet, maxLines = 1, softWrap = false) }
+        At(0.62f, size) { Text(stringResource(units.speedWord), style = dialText(size * 0.052f), color = InkQuiet, maxLines = 1, softWrap = false) }
         At(0.69f, size) {
             Box(Modifier.size(size * (if (readings.overLimit) 0.075f else 0.055f)).background(if (readings.overLimit) LampLit else LampDark, CircleShape).border(size * 0.008f, Color(0xFF8C9088), CircleShape))
         }
@@ -237,13 +248,13 @@ private fun SpeedFace(readings: Readings, size: Dp, fresh: Boolean) {
                 ) {
                     for (digit in "%06d".format(km % 1_000_000)) {
                         Box(Modifier.size(size * 0.052f, size * 0.082f).background(Color(0xFF2B2926), RoundedCornerShape(size * 0.008f)), contentAlignment = Alignment.Center) {
-                            Text(digit.toString(), style = dialText(size * 0.058f, FontWeight.SemiBold), color = Cream)
+                            Text(digit.toString(), style = dialText(size * 0.058f, FontWeight.SemiBold), color = OdometerDigit)
                         }
                     }
                 }
             }
         }
-        RetroNeedle(face, (readings.speed ?: 0).toFloat())
+        Needle(face, (readings.speed ?: 0).toFloat())
     }
 }
 
@@ -255,17 +266,17 @@ fun RetroEngine(readings: Readings, size: Dp, fresh: Boolean) {
     if (!engine && !gear) return
     val visibility = gaugeVisibility(fresh)
     val description = if (engine) engineDescription(readings) else stringResource(R.string.map_gear_description, readings.gear)
-    RetroDial(size, description, visibility) {
+    Dial(size, description, visibility) {
         if (engine) {
-            RetroScale(RpmFace, size, bands = listOf(RpmBest to BestGreen, RpmTooFast to SignRed)) { (it / 100).toString() }
-            At(0.62f, size) { Text(stringResource(R.string.rpm_scale_hundreds), style = dialText(size * 0.052f), color = CreamQuiet, maxLines = 1, softWrap = false) }
-            RetroNeedle(RpmFace, (readings.rpm ?: 0).toFloat())
+            DialFace(RpmFace, size, bands = listOf(RpmBest to BestGreen, RpmTooFast to SignRed)) { (it / 100).toString() }
+            At(0.62f, size) { Text(stringResource(R.string.rpm_scale_hundreds), style = dialText(size * 0.052f), color = InkQuiet, maxLines = 1, softWrap = false) }
+            Needle(RpmFace, (readings.rpm ?: 0).toFloat())
         } else {
             Canvas(Modifier.fillMaxSize()) { rim() }
         }
         if (gear) {
             At(0.76f, size) {
-                Box(Modifier.background(Cream, RoundedCornerShape(size * 0.025f)).padding(horizontal = size * 0.045f, vertical = size * 0.008f)) {
+                Box(Modifier.background(Ink, RoundedCornerShape(size * 0.025f)).padding(horizontal = size * 0.045f, vertical = size * 0.008f)) {
                     Text(readings.gear, style = dialText(size * 0.11f, FontWeight.Bold), color = Face, maxLines = 1, softWrap = false)
                 }
             }
@@ -278,33 +289,33 @@ fun RetroEngine(readings: Readings, size: Dp, fresh: Boolean) {
 internal fun RetroInstrument(instrument: Instrument, words: InstrumentWords, size: Dp, electric: Boolean, fresh: Boolean, onClick: (() -> Unit)?) {
     val visibility = gaugeVisibility(fresh)
     val shown = animateFloatAsState(instrument.share ?: 0f, tween(220), label = "smallNeedle")
-    RetroDial(size, words.description, visibility, onClick) {
+    Dial(size, words.description, visibility, onClick) {
         Canvas(Modifier.fillMaxSize()) {
             rim()
             val scale = SmallFace
             val whole = scale.max.toFloat()
-            faceArc(Color(0xFF45413A), scale, 0f..whole, share = 0.36f, width = 0.045f)
+            faceArc(Track, scale, 0f..whole, share = 0.36f, width = 0.045f)
             instrument.low?.let { faceArc(SignRed, scale, 0f..it * whole, share = 0.36f, width = 0.045f) }
             instrument.high?.let { faceArc(SignRed, scale, it * whole..whole, share = 0.36f, width = 0.045f) }
             for (value in 0..scale.max step scale.minorStep) {
                 val degrees = scale.degrees(value.toFloat())
-                drawLine(Cream, point(degrees, 0.4f), point(degrees, 0.32f), strokeWidth = this.size.width * 0.018f)
+                drawLine(Ink, point(degrees, 0.4f), point(degrees, 0.32f), strokeWidth = this.size.width * 0.018f)
             }
             if (instrument.share != null) {
                 val degrees = scale.degrees(shown.value * whole)
                 drawLine(Face, center, point(degrees, 0.355f), strokeWidth = this.size.width * 0.06f)
-                drawLine(NeedleWhite, center, point(degrees, 0.34f), strokeWidth = this.size.width * 0.03f)
+                drawLine(NeedleBlack, center, point(degrees, 0.34f), strokeWidth = this.size.width * 0.03f)
             }
             drawCircle(Chrome, radius = this.size.width * 0.05f)
         }
-        val ink = if (instrument.alert) LampLit else Cream
+        val ink = if (instrument.alert) AlertInk else Ink
         At(0.655f, size) { InstrumentGlyph(instrument.kind, electric, ink, size * 0.16f) }
         At(0.81f, size) {
             Row(horizontalArrangement = Arrangement.spacedBy(size * 0.025f)) {
                 Text(words.figure, Modifier.alignByBaseline(), style = dialText(size * 0.15f, FontWeight.Bold), color = ink, maxLines = 1, softWrap = false)
                 // What is longer than a unit, how far the fuel goes, is in the details.
                 val unit = size * 0.095f
-                if (instrument.kind.widget !in Tanks && words.unit != null && unit >= SmallestWords) Text(words.unit, Modifier.alignByBaseline(), style = dialText(unit), color = CreamQuiet, maxLines = 1, softWrap = false)
+                if (instrument.kind.widget !in Tanks && words.unit != null && unit >= SmallestWords) Text(words.unit, Modifier.alignByBaseline(), style = dialText(unit), color = InkQuiet, maxLines = 1, softWrap = false)
             }
         }
     }

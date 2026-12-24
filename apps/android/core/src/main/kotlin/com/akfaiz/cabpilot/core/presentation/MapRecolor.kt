@@ -34,39 +34,6 @@ class MapRecolor(private val colors: Map<String, String>, private val lines: Reg
     }
 
     companion object {
-        /** The light style as a printed road map of old: paper land, amber main roads. The roads are nearly as light as the land, so their edges are dark. */
-        val RETRO = MapRecolor(
-            colors = mapOf(
-                "#c9dfee" to "#a9c6c4",
-                "#e9efe1" to "#ebe0c2",
-                "#ffffff" to "#fff9e8",
-                "#90a2ae" to "#7a6430",
-                "#707e88" to "#6b5526",
-                "#7f97a8" to "#b08f4a",
-                "#7f9fb6" to "#7fa5a3",
-                "#b9dcc4" to "#c2cb9c",
-                "#c6e3c3" to "#cbd0a2",
-                "#dbebbf" to "#d8d7a8",
-                "#eeeec0" to "#e6dba8",
-                "#e6dcb4" to "#dfcf9e",
-                "#dccbab" to "#d3bc8e",
-                "#cfb79a" to "#c4a67c",
-                "#dbe6ee" to "#e4d7b4",
-                "#cddce7" to "#dccda6",
-                "#d2e6dd" to "#d6d6ac",
-                "#e0eaf1" to "#e6dabb",
-                "#d3dfe8" to "#d9cba6",
-                "#c3d2de" to "#cfbf98",
-                "#6f9ab5" to "#9c7f3c",
-                "#3f6784" to "#6b4f1e",
-                "#4d6a80" to "#5c4a2c",
-                "#1b2a37" to "#33291a",
-                "#e8edf0" to "#f6efd9",
-            ),
-            lines = Regex("(elevated-)?roads-(main|motorway)(-\\d+)?"),
-            lineColor = "#f0c565",
-        )
-
         /** The dark style without its blue and green: charcoal land and gray roads on black, so the route is the only color. */
         val MODERN = MapRecolor(
             colors = mapOf(
@@ -97,6 +64,39 @@ class MapRecolor(private val colors: Map<String, String>, private val lines: Reg
             ),
             lines = Regex("(elevated-)?roads-(main|motorway)(-\\d+)?"),
             lineColor = "#525c66",
+        )
+
+        /** The dark style at the end of a warm day: brown land and tan roads, for an amber route. */
+        val RETRO = MapRecolor(
+            colors = mapOf(
+                "#0a1621" to "#16100c",
+                "#192d29" to "#241b14",
+                "#12332e" to "#291f16",
+                "#17402f" to "#2e2318",
+                "#2c4a2a" to "#34281b",
+                "#4a512a" to "#3a2d1e",
+                "#5a4d2a" to "#403120",
+                "#5c4429" to "#463522",
+                "#5a3d26" to "#4b3925",
+                "#4d7088" to "#7a634a",
+                "#14293c" to "#32261b",
+                "#0f2233" to "#2b2017",
+                "#10302c" to "#2a2417",
+                "#122638" to "#2e2319",
+                "#1b3248" to "#3d2f22",
+                "#24425c" to "#4b3a2a",
+                "#4f86a8" to "#8b7357",
+                "#7790a5" to "#a08a6e",
+                "#5c768e" to "#78634b",
+                "#3a5066" to "#574634",
+                "#8094a7" to "#9c866a",
+                "#e6edf3" to "#f7efdc",
+                "#0d1c2a" to "#16100c",
+                "#8db6d0" to "#d3bd9b",
+                "#7e9db5" to "#ad987c",
+            ),
+            lines = Regex("(elevated-)?roads-(main|motorway)(-\\d+)?"),
+            lineColor = "#7a634a",
         )
     }
 }

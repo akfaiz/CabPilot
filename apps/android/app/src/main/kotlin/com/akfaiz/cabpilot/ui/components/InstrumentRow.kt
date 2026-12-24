@@ -19,9 +19,26 @@ import com.akfaiz.cabpilot.core.presentation.Instrument
 import com.akfaiz.cabpilot.core.presentation.InstrumentKind
 import com.akfaiz.cabpilot.core.presentation.Lamp
 
-/** The room between two small dials, and how many share the width of a large one. */
+/** The room between two small dials. */
 val InstrumentGap = 8.dp
-const val INSTRUMENTS_IN_ROW = 3
+
+/**
+ * What the small gauges of a dashboard ask of its layout: how many dials share the width of a large one, and no more
+ * than which [share] of the height of a wide screen they take. Those that are not dials say how high they are together.
+ */
+data class InstrumentRoom(val inRow: Int, val share: Float, val height: Dp? = null)
+
+/** Null while there are no small gauges: then the large ones have their room. */
+fun instrumentRoom(readings: Readings, style: DashboardStyle): InstrumentRoom? {
+    val shown = readings.shownInstruments.ifEmpty { return null }
+    // The side with the most counts for both, so the two large gauges are as large as each other.
+    val most = shown.count { it.kind.bySpeed }.let { maxOf(it, shown.size - it) }
+    return when (style) {
+        DashboardStyle.MODERN -> InstrumentRoom(1, 0.26f, ModernBarHeight * most)
+        // As in an old truck they are nearly instruments of their own: with less than three they are larger.
+        DashboardStyle.RETRO -> InstrumentRoom(most.coerceIn(2, 3), 0.34f)
+    }
+}
 
 /** What a small gauge says: its figure, the unit or whatever else stands under it, and all of it for a screen reader. */
 internal class InstrumentWords(val figure: String, val unit: String?, val description: String)
@@ -30,8 +47,8 @@ internal class InstrumentWords(val figure: String, val unit: String?, val descri
 internal class ShownInstrument(val instrument: Instrument, val words: InstrumentWords, val onClick: (() -> Unit)?)
 
 /**
- * The small gauges that stand under the speed or, not [bySpeed], under the engine. Each is as large as if the row were
- * full; the modern [style] has bars instead. The tanks' open the details of the fuel ([onFuel]).
+ * The small gauges that stand under the speed or, not [bySpeed], under the engine: dials, or bars in the modern [style].
+ * The tanks' open the details of the fuel ([onFuel]).
  */
 @Composable
 fun InstrumentRow(readings: Readings, bySpeed: Boolean, style: DashboardStyle, fresh: Boolean, onFuel: () -> Unit) {
@@ -41,7 +58,8 @@ fun InstrumentRow(readings: Readings, bySpeed: Boolean, style: DashboardStyle, f
     }
     if (style == DashboardStyle.MODERN) return ModernInstruments(shown, readings.electric, fresh)
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val size = minOf(maxHeight, (maxWidth - InstrumentGap * (INSTRUMENTS_IN_ROW - 1)) / INSTRUMENTS_IN_ROW)
+        val inRow = instrumentRoom(readings, style)?.inRow ?: 1
+        val size = minOf(maxHeight, (maxWidth - InstrumentGap * (inRow - 1)) / inRow)
         Row(Modifier.fillMaxSize(), Arrangement.spacedBy(InstrumentGap, Alignment.CenterHorizontally), Alignment.CenterVertically) {
             for (one in shown) {
                 RetroInstrument(one.instrument, one.words, size, readings.electric, fresh, one.onClick)

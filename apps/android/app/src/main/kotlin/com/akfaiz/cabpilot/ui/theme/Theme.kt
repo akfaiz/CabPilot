@@ -162,21 +162,21 @@ private val ModernColors = CabColors(
     dangerSoft = Color(0xFF3A1F26),
 )
 
-/** The retro dashboard's: cream plates with dark ink on a sage green panel, and a red for what is picked out. */
+/** The retro dashboard's: black lacquer plates with cream ink on walnut, and amber for what is picked out. The panel's grain is drawn over the page. */
 private val RetroColors = CabColors(
-    page = Color(0xFF56705F),
-    card = Color(0xFFF3EAD0),
-    edge = Color(0xFF2B382F),
-    soft = Color(0xFFE6DBBB),
-    ink = Color(0xFF22201C),
-    inkQuiet = Color(0xFF575044),
-    line = Color(0xFFCDBF99),
-    accent = Color(0xFFB5381A),
-    onAccent = Color(0xFFFFF6E0),
-    accentSoft = Color(0xFFEAD7B0),
-    onAccentSoft = Color(0xFF7A2410),
-    danger = Color(0xFFA3231A),
-    dangerSoft = Color(0xFFF2D3C4),
+    page = Color(0xFF452919),
+    card = Color(0xFF1D1713),
+    edge = Color(0xFF7D6A55),
+    soft = Color(0xFF2F261F),
+    ink = Color(0xFFF7EFDC),
+    inkQuiet = Color(0xFFC6B79F),
+    line = Color(0xFF4A3D31),
+    accent = Color(0xFFFFB648),
+    onAccent = Color(0xFF241703),
+    accentSoft = Color(0xFF4A3413),
+    onAccentSoft = Color(0xFFFFD999),
+    danger = Color(0xFFFF6A5C),
+    dangerSoft = Color(0xFF43201A),
 )
 
 /** The dashboard's colors while it is shown; what floats on the map then takes them too. */
@@ -195,12 +195,8 @@ fun DashboardTheme(style: DashboardStyle?, units: UnitSystem, content: @Composab
         DashboardStyle.MODERN -> ModernColors
         DashboardStyle.RETRO -> RetroColors
     }
-    // Whether what says a state, and the map's own style, are those of a dark or a light surface.
-    val dark = when (style) {
-        null -> appDark
-        DashboardStyle.MODERN -> true
-        DashboardStyle.RETRO -> false
-    }
+    // What says a state, and the map's own style, are those of a dark surface: both panels are.
+    val dark = style != null || appDark
     val view = LocalView.current
     if (style != null && !view.isInEditMode) {
         // Both panels are dark enough for light icons. Said again with each composition: the app's theme says otherwise

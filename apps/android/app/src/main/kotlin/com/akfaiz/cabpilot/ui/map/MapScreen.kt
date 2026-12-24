@@ -50,6 +50,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.Layout
@@ -118,11 +119,10 @@ import com.akfaiz.cabpilot.ui.components.HudMaxFontScale
 import com.akfaiz.cabpilot.ui.components.HudScale
 import com.akfaiz.cabpilot.ui.components.InstrumentRow
 import com.akfaiz.cabpilot.ui.components.LampBar
-import com.akfaiz.cabpilot.ui.components.ModernBarHeight
-import com.akfaiz.cabpilot.ui.components.ModernEngine
-import com.akfaiz.cabpilot.ui.components.ModernSpeed
 import com.akfaiz.cabpilot.ui.components.LocalSmallOverlay
 import com.akfaiz.cabpilot.ui.components.MapsGlyph
+import com.akfaiz.cabpilot.ui.components.ModernEngine
+import com.akfaiz.cabpilot.ui.components.ModernSpeed
 import com.akfaiz.cabpilot.ui.components.NoticeBanner
 import com.akfaiz.cabpilot.ui.components.OverlayButton
 import com.akfaiz.cabpilot.ui.components.OverlayButtonSize
@@ -144,6 +144,8 @@ import com.akfaiz.cabpilot.ui.components.TruckPills
 import com.akfaiz.cabpilot.ui.components.TurnCard
 import com.akfaiz.cabpilot.ui.components.TurnStrip
 import com.akfaiz.cabpilot.ui.components.VoiceGlyph
+import com.akfaiz.cabpilot.ui.components.instrumentRoom
+import com.akfaiz.cabpilot.ui.components.rememberWood
 import com.akfaiz.cabpilot.ui.statusLabel
 import com.akfaiz.cabpilot.ui.theme.Cab
 import com.akfaiz.cabpilot.ui.theme.DashboardTheme
@@ -509,8 +511,9 @@ fun MapScreen(
 
     val style = dashboardStyle.takeIf { dashboard }
     val retro = style == DashboardStyle.RETRO
+    val wood = rememberWood(screen, shown = retro)
     DashboardTheme(style, unitSystem) {
-        Box(Modifier.fillMaxSize().background(Cab.colors.page)) {
+        Box(Modifier.fillMaxSize().background(Cab.colors.page).then(if (wood == null) Modifier else Modifier.drawBehind { with(wood) { drawWood() } })) {
             VectorMapView(
                 pkg = pkg,
                 marker = marker,
@@ -829,21 +832,14 @@ fun MapScreen(
                                     }
                                 },
                                 mapRim = Chrome.takeIf { retro },
+                                wood = wood,
                                 speed = { size, room ->
-                                    when (dashboardStyle) {
-                                        DashboardStyle.MODERN -> ModernSpeed(readings, size, fresh)
-                                        DashboardStyle.RETRO -> RetroSpeed(readings, size, room, fresh)
-                                    }
+                                    if (retro) RetroSpeed(readings, size, room, fresh) else ModernSpeed(readings, size, fresh)
                                 },
                                 engine = { size, _ ->
-                                    when (dashboardStyle) {
-                                        DashboardStyle.MODERN -> ModernEngine(readings, size, fresh)
-                                        DashboardStyle.RETRO -> RetroEngine(readings, size, fresh)
-                                    }
+                                    if (retro) RetroEngine(readings, size, fresh) else ModernEngine(readings, size, fresh)
                                 },
-                                instruments = readings.shownInstruments.isNotEmpty(),
-                                // As many bars as the side with the most has, so both gauges are over the same height.
-                                instrumentsHeight = readings.shownInstruments.takeIf { style == DashboardStyle.MODERN }?.let { shown -> ModernBarHeight * shown.count { it.kind.bySpeed }.let { maxOf(it, shown.size - it) } },
+                                instruments = instrumentRoom(readings, dashboardStyle),
                                 speedInstruments = { InstrumentRow(readings, bySpeed = true, dashboardStyle, fresh, openFuel) },
                                 engineInstruments = { InstrumentRow(readings, bySpeed = false, dashboardStyle, fresh, openFuel) },
                                 trip = {
