@@ -350,10 +350,11 @@
     <string name="settings_widgets">Info shown</string>
     <string name="settings_widgets_count">Showing %1$d of %2$d</string>
     <string name="settings_widgets_all">Show all</string>
+    <string name="settings_widgets_defaults">Default</string>
     <string name="widgets_driving">Driving</string>
     <string name="widgets_truck">Truck</string>
     <string name="widgets_trip">Time and job</string>
-    <string name="settings_widgets_note">The app still offers a gas station or a rest stop when you need one, even if you hide the reading.</string>
+    <string name="settings_widgets_note">The map and the dashboard each keep their own choice. The app still offers a gas station or a rest stop when you need one, even if you hide the reading.</string>
     <string name="widget_speed">Speed</string>
     <string name="widget_speed_limit">Speed limit</string>
     <string name="widget_engine">Engine speed</string>

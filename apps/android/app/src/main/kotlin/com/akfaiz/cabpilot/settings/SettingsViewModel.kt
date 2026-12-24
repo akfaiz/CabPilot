@@ -24,6 +24,8 @@ class SettingsViewModel(private val repository: SettingsRepository) : ViewModel(
     fun setScreenMode(mode: ScreenMode) = repository.update { it.copy(screenMode = mode) }
     fun setDashboardStyle(style: DashboardStyle) = repository.update { it.copy(dashboardStyle = style) }
     fun setUnits(units: UnitsChoice) = repository.update { it.copy(units = units) }
+
+    /** On the screen as it is now: the map and the dashboard each have their own. */
     fun setWidgetShown(widget: TelemetryWidget, shown: Boolean) =
-        repository.update { it.copy(hiddenWidgets = if (shown) it.hiddenWidgets - widget else it.hiddenWidgets + widget) }
+        repository.update { it.withWidgets(if (shown) it.widgets + widget else it.widgets - widget) }
 }

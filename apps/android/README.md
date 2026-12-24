@@ -108,7 +108,7 @@ Cards, square buttons and round readings float over the map in neutral black on 
 - The speed is red when faster than the road allows, and said so to a screen reader. The road's limit is its sign, with the cruise control's set speed beside it while that is on.
 - The engine's bands are the same for every truck, as the PC does not send the engine's own limit (ASSUMPTION: typical for a heavy diesel).
 - Fuel has no bar or ring while the size of the tank is not known, and is red while the game's low fuel warning is lit.
-- Each `TelemetryWidget` can be hidden in Settings; the others take its room. Hiding fuel also hides the low fuel card, but not the offers of a stop and the trip warnings under the turn card.
+- Each `TelemetryWidget` can be shown or hidden in Settings; the others take the room of a hidden one. Hiding fuel also hides the low fuel card, but not the offers of a stop and the trip warnings under the turn card.
 
 **Dashboard.** The screen mode (`ScreenMode`) can make the driving screen a dashboard instead (`Dashboard.kt`), laid out as a truck's. It has colors of its own whatever the theme, and the layout above does not apply. Its style (`DashboardStyle`) is **Digital** (`DashboardGauges.kt`: dark, segmented rings, large figures) or **Retro** (`RetroGauges.kt`: chrome dials with needles, an odometer, and the light map recolored as paper by `MapRecolor` in `:core`).
 
@@ -126,7 +126,7 @@ An upright screen has the map over the lamps, the two gauges, the small ones in 
 - The lamps (`Telltales.kt`) are the blinkers at the ends, and between them the parking lights, low and high beam, beacon, brakes (the retarder's step or E for the engine brake), differential lock, lift axle and the warnings. They stay dark while off, and are not there when the game does not tell of them. While a warning is lit a press on the bar tells what it is.
 - The next turn and the arrival are low strips on the map itself (`TurnStrip`, and `ArrivalCard` as a strip); the camera keeps the truck in what they leave clear. On a phone on its side, or with large text, Voice and the compass stand with the buttons at the top, as the map is too low for them, and news from the game takes the place of the arrival until it has gone.
 - The offer of a stop is not shown by itself: the gauge or card of what runs out opens to the same button.
-- The lamps and the small gauges can be hidden; Settings lists those the map screen does not have only in this mode (`TelemetryWidget.dashboardOnly`).
+- What it shows is chosen apart from the map's (`AppSettings.widgets`), the lamps and the small gauges too; Settings lists those the map screen does not have only in this mode (`TelemetryWidget.dashboardOnly`).
 - The Navigate panel stands where the engine is, or over the map on an upright screen. A place looked at has a low card in the place of the arrival (`PlaceStrip`), and the map takes the room of the trip too.
 - The map's view cannot be clipped to a shape, so its round corners are painted over it.
 - The device's text size makes the words beside the gauges at most 1.25 times larger.
@@ -188,7 +188,7 @@ Stored in a private SharedPreferences file `settings`. The page has four groups:
 | Screen | Map | Map, Dashboard (section 5) |
 | Dashboard gauges | Digital | Digital, Retro (section 5) |
 | Map gauges | Digital | Digital, Minimalist, Classic: how the map shows speed, engine and fuel, and how large what floats over it is (section 5) |
-| Info shown | All on | a row that says how many are shown and opens a dialog (`WidgetsDialog`) with a switch for each reading of the mode (section 5), grouped, and **Show all**; kept as the hidden ones, `hidden_widgets`, so a new one shows |
+| Info shown | Map: speed, limit, cruise control, fuel, warning lamps, event notices. Dashboard: those, and the engine, gear, coolant, blinkers and lights, engine brake and retarder, sleep and job | a row that says how many are shown and opens a dialog (`WidgetsDialog`) with a switch for each reading of the mode (section 5), grouped, with **Show all** and **Default**; the map and the dashboard each keep their own, as the shown ones in `map_widgets` and `dashboard_widgets`, so a new reading is off for who has kept settings |
 | Keep the screen on | On | applies while paired |
 | Heading-up map | On | the map's starting orientation |
 | Secret roads | On | the dashed `secret-roads-*` layers; the switch changes their visibility at once, without loading the style again |

@@ -72,7 +72,7 @@ enum class MapLayout(val key: String) {
     }
 }
 
-/** One thing the truck tells that is drawn on the map, and that the driver can hide. [key] is what is kept on disk. */
+/** One thing the truck tells that is drawn on the map or the dashboard, and that the driver can show or hide on each. [key] is what is kept on disk. */
 enum class TelemetryWidget(val key: String) {
     SPEED("speed"),
     SPEED_LIMIT("speed_limit"),
@@ -114,6 +114,16 @@ enum class TelemetryWidget(val key: String) {
     companion object {
         private val DASHBOARD_ONLY = setOf(SIGNALS, BRAKES, COOLANT, ADBLUE, AIR_PRESSURE, OIL_PRESSURE, BATTERY)
 
+        /** What the map shows until the driver chooses: how fast, how much fuel, and what is only there when it happens. The rest of the screen is the road's. */
+        val MapDefaults: Set<TelemetryWidget> = setOf(SPEED, SPEED_LIMIT, CRUISE, FUEL, WARNINGS, EVENTS)
+
+        /** What the dashboard shows until the driver chooses: a truck's two large gauges with one small one under each, the lamps, the sleep and the job. */
+        val DashboardDefaults: Set<TelemetryWidget> =
+            setOf(SPEED, SPEED_LIMIT, CRUISE, ENGINE, GEAR, FUEL, COOLANT, SIGNALS, BRAKES, WARNINGS, SLEEP, JOB, EVENTS)
+
+        /** What [mode] shows until the driver chooses. */
+        fun defaults(mode: ScreenMode): Set<TelemetryWidget> = if (mode == ScreenMode.DASHBOARD) DashboardDefaults else MapDefaults
+
         /** Every widget named in [keys]; one that is not known is left out, so a damaged preference never breaks the app. */
         fun fromKeys(keys: String?): Set<TelemetryWidget> = keys.orEmpty().split(',').let { named -> entries.filter { it.key in named }.toSet() }
 
@@ -134,9 +144,17 @@ data class AppSettings(
     /** Traffic lights are marked on the map, and the distance to the next one on the route is shown. */
     val showTrafficLights: Boolean = true,
     val layout: MapLayout = MapLayout.DIGITAL,
-    /** Kept as what is hidden, so a widget that is new to the app shows until it is hidden too. */
-    val hiddenWidgets: Set<TelemetryWidget> = emptySet(),
+    /** What the map shows, and what the dashboard does: each has its own, as they have not the same room. */
+    val mapWidgets: Set<TelemetryWidget> = TelemetryWidget.MapDefaults,
+    val dashboardWidgets: Set<TelemetryWidget> = TelemetryWidget.DashboardDefaults,
     val screenMode: ScreenMode = ScreenMode.MAP,
     val dashboardStyle: DashboardStyle = DashboardStyle.DIGITAL,
     val units: UnitsChoice = UnitsChoice.GAME,
-)
+) {
+    /** What the screen as it is now shows. */
+    val widgets: Set<TelemetryWidget> get() = if (screenMode == ScreenMode.DASHBOARD) dashboardWidgets else mapWidgets
+
+    /** The same settings with [widgets] shown on the screen as it is now; the other one keeps its own. */
+    fun withWidgets(widgets: Set<TelemetryWidget>): AppSettings =
+        if (screenMode == ScreenMode.DASHBOARD) copy(dashboardWidgets = widgets) else copy(mapWidgets = widgets)
+}

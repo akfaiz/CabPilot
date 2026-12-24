@@ -97,9 +97,9 @@ data class Readings(
     /** The warning lamps that have a place on the dashboard, lit or not. */
     val lampPlaces: List<Lamp> = emptyList(),
     /** What the driver does not want on the map. */
-    val hidden: Set<TelemetryWidget> = emptySet(),
+    val shown: Set<TelemetryWidget> = TelemetryWidget.entries.toSet(),
 ) {
-    fun shows(widget: TelemetryWidget): Boolean = widget !in hidden
+    fun shows(widget: TelemetryWidget): Boolean = widget in shown
 
     /** Whether each card beside the readings is there: the game tells it, and the driver did not hide it. */
     val showsLowFuel: Boolean get() = lowFuel && shows(TelemetryWidget.FUEL)

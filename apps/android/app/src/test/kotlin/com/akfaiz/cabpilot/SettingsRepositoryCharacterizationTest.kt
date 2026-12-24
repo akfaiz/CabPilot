@@ -30,10 +30,10 @@ class SettingsRepositoryCharacterizationTest {
     }
 
     @Test
-    fun it_reads_the_eleven_keys_from_the_preferences_file_named_settings() {
-        app.prefs("settings").edit().putString("theme", "dark").putBoolean("keep_screen_on", false).putBoolean("heading_up", false).putString("language", "id").putBoolean("show_secret_roads", false).putBoolean("show_traffic_lights", false).putString("layout", "classic").putString("hidden_widgets", "gear,fuel").putString("screen_mode", "dashboard").putString("dashboard_style", "retro").putString("units", "imperial").apply()
+    fun it_reads_the_twelve_keys_from_the_preferences_file_named_settings() {
+        app.prefs("settings").edit().putString("theme", "dark").putBoolean("keep_screen_on", false).putBoolean("heading_up", false).putString("language", "id").putBoolean("show_secret_roads", false).putBoolean("show_traffic_lights", false).putString("layout", "classic").putString("map_widgets", "").putString("dashboard_widgets", "gear,fuel").putString("screen_mode", "dashboard").putString("dashboard_style", "retro").putString("units", "imperial").apply()
         assertEquals(
-            AppSettings(ThemeMode.DARK, keepScreenOn = false, headingUp = false, language = AppLanguage.INDONESIAN, showSecretRoads = false, showTrafficLights = false, layout = MapLayout.CLASSIC, hiddenWidgets = setOf(TelemetryWidget.GEAR, TelemetryWidget.FUEL), screenMode = ScreenMode.DASHBOARD, dashboardStyle = DashboardStyle.RETRO, units = UnitsChoice.IMPERIAL),
+            AppSettings(ThemeMode.DARK, keepScreenOn = false, headingUp = false, language = AppLanguage.INDONESIAN, showSecretRoads = false, showTrafficLights = false, layout = MapLayout.CLASSIC, mapWidgets = emptySet(), dashboardWidgets = setOf(TelemetryWidget.GEAR, TelemetryWidget.FUEL), screenMode = ScreenMode.DASHBOARD, dashboardStyle = DashboardStyle.RETRO, units = UnitsChoice.IMPERIAL),
             SettingsRepository(app).settings.value,
         )
     }
@@ -63,13 +63,13 @@ class SettingsRepositoryCharacterizationTest {
     }
 
     @Test
-    fun an_update_changes_the_flow_at_once_and_writes_all_eleven_keys_with_apply_not_commit() {
+    fun an_update_changes_the_flow_at_once_and_writes_all_twelve_keys_with_apply_not_commit() {
         val prefs = app.prefs("settings")
         val repository = SettingsRepository(app)
         repository.update { it.copy(theme = ThemeMode.LIGHT) }
         assertEquals(ThemeMode.LIGHT, repository.settings.value.theme)
         assertEquals(
-            mapOf("theme" to "light", "keep_screen_on" to true, "heading_up" to true, "language" to "system", "show_secret_roads" to true, "show_traffic_lights" to true, "layout" to "digital", "hidden_widgets" to "", "screen_mode" to "map", "dashboard_style" to "digital", "units" to "game"),
+            mapOf("theme" to "light", "keep_screen_on" to true, "heading_up" to true, "language" to "system", "show_secret_roads" to true, "show_traffic_lights" to true, "layout" to "digital", "map_widgets" to "speed,speed_limit,fuel,cruise,warnings,events", "dashboard_widgets" to "speed,speed_limit,engine,gear,fuel,sleep,cruise,warnings,job,events,signals,brakes,coolant", "screen_mode" to "map", "dashboard_style" to "digital", "units" to "game"),
             prefs.values,
         )
         assertEquals(1, prefs.applies)
@@ -80,12 +80,12 @@ class SettingsRepositoryCharacterizationTest {
     fun every_setting_is_written_under_its_own_key() {
         val prefs = app.prefs("settings")
         val repository = SettingsRepository(app)
-        repository.update { AppSettings(ThemeMode.DARK, keepScreenOn = false, headingUp = false, language = AppLanguage.ENGLISH, showSecretRoads = false, showTrafficLights = false, layout = MapLayout.CLASSIC, hiddenWidgets = setOf(TelemetryWidget.GEAR, TelemetryWidget.FUEL), screenMode = ScreenMode.DASHBOARD, dashboardStyle = DashboardStyle.RETRO, units = UnitsChoice.METRIC) }
+        repository.update { AppSettings(ThemeMode.DARK, keepScreenOn = false, headingUp = false, language = AppLanguage.ENGLISH, showSecretRoads = false, showTrafficLights = false, layout = MapLayout.CLASSIC, mapWidgets = emptySet(), dashboardWidgets = setOf(TelemetryWidget.GEAR, TelemetryWidget.FUEL), screenMode = ScreenMode.DASHBOARD, dashboardStyle = DashboardStyle.RETRO, units = UnitsChoice.METRIC) }
         assertEquals(
-            mapOf("theme" to "dark", "keep_screen_on" to false, "heading_up" to false, "language" to "en", "show_secret_roads" to false, "show_traffic_lights" to false, "layout" to "classic", "hidden_widgets" to "gear,fuel", "screen_mode" to "dashboard", "dashboard_style" to "retro", "units" to "metric"),
+            mapOf("theme" to "dark", "keep_screen_on" to false, "heading_up" to false, "language" to "en", "show_secret_roads" to false, "show_traffic_lights" to false, "layout" to "classic", "map_widgets" to "", "dashboard_widgets" to "gear,fuel", "screen_mode" to "dashboard", "dashboard_style" to "retro", "units" to "metric"),
             prefs.values,
         )
-        assertEquals(AppSettings(ThemeMode.DARK, false, false, AppLanguage.ENGLISH, false, false, MapLayout.CLASSIC, setOf(TelemetryWidget.GEAR, TelemetryWidget.FUEL), ScreenMode.DASHBOARD, DashboardStyle.RETRO, UnitsChoice.METRIC), SettingsRepository(app).settings.value)
+        assertEquals(AppSettings(ThemeMode.DARK, false, false, AppLanguage.ENGLISH, false, false, MapLayout.CLASSIC, emptySet(), setOf(TelemetryWidget.GEAR, TelemetryWidget.FUEL), ScreenMode.DASHBOARD, DashboardStyle.RETRO, UnitsChoice.METRIC), SettingsRepository(app).settings.value)
     }
 
     @Test
@@ -125,17 +125,20 @@ class SettingsRepositoryCharacterizationTest {
         viewModel.setLayout(MapLayout.CLASSIC)
         viewModel.setWidgetShown(TelemetryWidget.FUEL, false)
         viewModel.setWidgetShown(TelemetryWidget.SPEED, false)
-        viewModel.setWidgetShown(TelemetryWidget.GEAR, false)
+        viewModel.setWidgetShown(TelemetryWidget.GEAR, true)
         viewModel.setWidgetShown(TelemetryWidget.SPEED, true)
+        viewModel.setScreenMode(ScreenMode.DASHBOARD)
+        viewModel.setWidgetShown(TelemetryWidget.JOB, false)
+        viewModel.setScreenMode(ScreenMode.MAP)
         assertEquals(
-            AppSettings(ThemeMode.DARK, keepScreenOn = false, headingUp = false, language = AppLanguage.INDONESIAN, showSecretRoads = false, showTrafficLights = false, layout = MapLayout.CLASSIC, hiddenWidgets = setOf(TelemetryWidget.GEAR, TelemetryWidget.FUEL)),
+            AppSettings(ThemeMode.DARK, keepScreenOn = false, headingUp = false, language = AppLanguage.INDONESIAN, showSecretRoads = false, showTrafficLights = false, layout = MapLayout.CLASSIC, mapWidgets = TelemetryWidget.MapDefaults - TelemetryWidget.FUEL + TelemetryWidget.GEAR, dashboardWidgets = TelemetryWidget.DashboardDefaults - TelemetryWidget.JOB),
             viewModel.settings.value,
         )
         viewModel.setKeepScreenOn(true)
         assertTrue(viewModel.settings.value.keepScreenOn)
         assertFalse(viewModel.settings.value.headingUp)
         assertEquals(
-            mapOf("theme" to "dark", "keep_screen_on" to true, "heading_up" to false, "language" to "id", "show_secret_roads" to false, "show_traffic_lights" to false, "layout" to "classic", "hidden_widgets" to "gear,fuel", "screen_mode" to "map", "dashboard_style" to "digital", "units" to "game"),
+            mapOf("theme" to "dark", "keep_screen_on" to true, "heading_up" to false, "language" to "id", "show_secret_roads" to false, "show_traffic_lights" to false, "layout" to "classic", "map_widgets" to "speed,speed_limit,gear,cruise,warnings,events", "dashboard_widgets" to "speed,speed_limit,engine,gear,fuel,sleep,cruise,warnings,events,signals,brakes,coolant", "screen_mode" to "map", "dashboard_style" to "digital", "units" to "game"),
             app.prefs("settings").values,
         )
     }

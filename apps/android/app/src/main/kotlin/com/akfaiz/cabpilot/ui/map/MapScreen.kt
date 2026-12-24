@@ -166,7 +166,7 @@ fun MapScreen(
     showSecretRoads: Boolean,
     showTrafficLights: Boolean,
     layout: MapLayout,
-    hiddenWidgets: Set<TelemetryWidget>,
+    shownWidgets: Set<TelemetryWidget>,
     screenMode: ScreenMode,
     dashboardStyle: DashboardStyle,
     units: UnitsChoice,
@@ -282,7 +282,7 @@ fun MapScreen(
         signals = Signals.of(vehicle),
         instruments = Instrument.of(vehicle, unitSystem),
         lampPlaces = Lamp.onDashboard(vehicle),
-        hidden = hiddenWidgets,
+        shown = shownWidgets,
     )
     val gameKind = live.snapshot?.game ?: GameKind.UNKNOWN
     // What has just happened, said for a while: only what the PC tells of while it is being listened to.

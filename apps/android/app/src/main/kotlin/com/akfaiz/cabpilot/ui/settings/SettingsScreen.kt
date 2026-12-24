@@ -99,7 +99,7 @@ fun SettingsScreen(
                         RowLine()
                         LinkRow(
                             stringResource(R.string.settings_widgets),
-                            stringResource(R.string.settings_widgets_count, widgets.count { it !in settings.hiddenWidgets }, widgets.size),
+                            stringResource(R.string.settings_widgets_count, widgets.count { it in settings.widgets }, widgets.size),
                             { choosingWidgets = true },
                         )
                         RowLine()
@@ -160,7 +160,7 @@ fun SettingsScreen(
         }
     }
     if (choosingWidgets) {
-        WidgetsDialog(widgets, settings.hiddenWidgets, onWidgetShown, onDismiss = { choosingWidgets = false })
+        WidgetsDialog(widgets, settings.widgets, TelemetryWidget.defaults(settings.screenMode), onWidgetShown, onDismiss = { choosingWidgets = false })
     }
     if (confirmingForget) {
         Question(

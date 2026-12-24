@@ -289,7 +289,7 @@ fun AppRoot(
                     screenMode = settings.screenMode,
                     dashboardStyle = settings.dashboardStyle,
                     units = settings.units,
-                    hiddenWidgets = settings.hiddenWidgets,
+                    shownWidgets = settings.widgets,
                     onMaps = { destination = Destination.MAPS },
                     onSettings = toSettings,
                     onSetDestination = model::setDestination,

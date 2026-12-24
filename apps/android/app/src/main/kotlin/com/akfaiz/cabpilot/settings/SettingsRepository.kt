@@ -30,7 +30,9 @@ class SettingsRepository(context: Context) {
             showSecretRoads = prefs.getBoolean(SHOW_SECRET_ROADS, defaults.showSecretRoads),
             showTrafficLights = prefs.getBoolean(SHOW_TRAFFIC_LIGHTS, defaults.showTrafficLights),
             layout = MapLayout.fromKey(prefs.getString(LAYOUT, null)),
-            hiddenWidgets = TelemetryWidget.fromKeys(prefs.getString(HIDDEN_WIDGETS, null)),
+            // Nothing kept is the default; an empty list is a driver who hid them all.
+            mapWidgets = prefs.getString(MAP_WIDGETS, null)?.let(TelemetryWidget::fromKeys) ?: defaults.mapWidgets,
+            dashboardWidgets = prefs.getString(DASHBOARD_WIDGETS, null)?.let(TelemetryWidget::fromKeys) ?: defaults.dashboardWidgets,
             screenMode = ScreenMode.fromKey(prefs.getString(SCREEN_MODE, null)),
             dashboardStyle = DashboardStyle.fromKey(prefs.getString(DASHBOARD_STYLE, null)),
             units = UnitsChoice.fromKey(prefs.getString(UNITS, null)),
@@ -48,7 +50,8 @@ class SettingsRepository(context: Context) {
             putBoolean(SHOW_SECRET_ROADS, next.showSecretRoads)
             putBoolean(SHOW_TRAFFIC_LIGHTS, next.showTrafficLights)
             putString(LAYOUT, next.layout.key)
-            putString(HIDDEN_WIDGETS, TelemetryWidget.toKeys(next.hiddenWidgets))
+            putString(MAP_WIDGETS, TelemetryWidget.toKeys(next.mapWidgets))
+            putString(DASHBOARD_WIDGETS, TelemetryWidget.toKeys(next.dashboardWidgets))
             putString(SCREEN_MODE, next.screenMode.key)
             putString(DASHBOARD_STYLE, next.dashboardStyle.key)
             putString(UNITS, next.units.key)
@@ -64,7 +67,8 @@ class SettingsRepository(context: Context) {
         private const val SHOW_SECRET_ROADS = "show_secret_roads"
         private const val SHOW_TRAFFIC_LIGHTS = "show_traffic_lights"
         private const val LAYOUT = "layout"
-        private const val HIDDEN_WIDGETS = "hidden_widgets"
+        private const val MAP_WIDGETS = "map_widgets"
+        private const val DASHBOARD_WIDGETS = "dashboard_widgets"
         private const val SCREEN_MODE = "screen_mode"
         private const val DASHBOARD_STYLE = "dashboard_style"
         private const val UNITS = "units"

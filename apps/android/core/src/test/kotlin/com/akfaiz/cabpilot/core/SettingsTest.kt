@@ -6,6 +6,7 @@ import kotlin.test.assertTrue
 import com.akfaiz.cabpilot.core.domain.AppLanguage
 import com.akfaiz.cabpilot.core.domain.AppSettings
 import com.akfaiz.cabpilot.core.domain.MapLayout
+import com.akfaiz.cabpilot.core.domain.ScreenMode
 import com.akfaiz.cabpilot.core.domain.TelemetryWidget
 import com.akfaiz.cabpilot.core.domain.ThemeMode
 
@@ -38,8 +39,29 @@ class SettingsTest {
     }
 
     @Test
-    fun every_widget_shows_until_it_is_hidden_and_hidden_ones_survive_the_disk() {
-        assertEquals(emptySet(), AppSettings().hiddenWidgets)
+    fun the_map_and_the_dashboard_start_with_what_each_needs() {
+        val settings = AppSettings()
+        assertEquals(TelemetryWidget.MapDefaults, settings.widgets)
+        assertEquals(TelemetryWidget.DashboardDefaults, settings.copy(screenMode = ScreenMode.DASHBOARD).widgets)
+        for (mode in ScreenMode.entries) assertEquals(TelemetryWidget.defaults(mode), settings.copy(screenMode = mode).widgets)
+        assertTrue(TelemetryWidget.MapDefaults.none { it.dashboardOnly })
+        // Neither starts with everything.
+        assertTrue(TelemetryWidget.DashboardDefaults.size < TelemetryWidget.entries.size)
+        assertTrue(TelemetryWidget.MapDefaults.size < TelemetryWidget.entries.count { !it.dashboardOnly })
+    }
+
+    @Test
+    fun what_one_screen_shows_does_not_change_the_other() {
+        val map = AppSettings().withWidgets(setOf(TelemetryWidget.GEAR))
+        assertEquals(setOf(TelemetryWidget.GEAR), map.mapWidgets)
+        assertEquals(TelemetryWidget.DashboardDefaults, map.dashboardWidgets)
+        val both = map.copy(screenMode = ScreenMode.DASHBOARD).withWidgets(emptySet())
+        assertEquals(setOf(TelemetryWidget.GEAR), both.mapWidgets)
+        assertEquals(emptySet(), both.widgets)
+    }
+
+    @Test
+    fun widgets_survive_the_disk() {
         for (widget in TelemetryWidget.entries) assertEquals(setOf(widget), TelemetryWidget.fromKeys(widget.key))
         val all = TelemetryWidget.entries.toSet()
         assertEquals(all, TelemetryWidget.fromKeys(TelemetryWidget.toKeys(all)))
@@ -48,7 +70,7 @@ class SettingsTest {
     }
 
     @Test
-    fun unknown_or_missing_widget_keys_hide_nothing() {
+    fun unknown_or_missing_widget_keys_name_nothing() {
         assertEquals(emptySet(), TelemetryWidget.fromKeys(null))
         assertEquals(emptySet(), TelemetryWidget.fromKeys(""))
         assertEquals(setOf(TelemetryWidget.FUEL), TelemetryWidget.fromKeys("turbo,fuel,"))

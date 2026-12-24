@@ -323,10 +323,11 @@
     <string name="settings_widgets">Info yang ditampilkan</string>
     <string name="settings_widgets_count">%1$d dari %2$d ditampilkan</string>
     <string name="settings_widgets_all">Tampilkan semua</string>
+    <string name="settings_widgets_defaults">Bawaan</string>
     <string name="widgets_driving">Berkendara</string>
     <string name="widgets_truck">Truk</string>
     <string name="widgets_trip">Waktu dan job</string>
-    <string name="settings_widgets_note">Aplikasi tetap menawarkan SPBU atau tempat istirahat saat dibutuhkan, meskipun infonya disembunyikan.</string>
+    <string name="settings_widgets_note">Peta dan dasbor punya pilihannya masing-masing. Aplikasi tetap menawarkan SPBU atau tempat istirahat saat dibutuhkan, meskipun infonya disembunyikan.</string>
     <string name="widget_speed">Kecepatan</string>
     <string name="widget_speed_limit">Batas kecepatan</string>
     <string name="widget_engine">Putaran mesin</string>

@@ -27,7 +27,7 @@ There is no published release yet. Everything below will be in the first one.
 - Cards for the next break and sleep, low fuel, warning lamps, damage and the job, and short notices for fines, tolls and deliveries.
 - Warnings when the delivery deadline, your sleep or the fuel does not reach to the destination.
 - Metric or US units, by the game or as you choose. Electric trucks show battery and kWh.
-- Each reading can be hidden.
+- Each reading can be shown or hidden, on the map and on the dashboard apart; each starts with only what it needs.
 
 **Maps**
 
