@@ -18,7 +18,7 @@ The desktop app [installs it](../companion-service/README.md#plugin-installer). 
 
 ## Plugin entry points and FFI rules
 
-`crates/telemetry-plugin` builds `cabpilot_telemetry.dll` (`cdylib` named `cabpilot_telemetry`, plus an `rlib` for tests). The plugin code is Windows only; the shipped build is x64 (the installer targets `bin/win_x64`). The Linux package ships the same DLL, built with MinGW, for the game under Proton. Rust's standard library imports `bcryptprimitives.dll`, which Wine 8.0 does not have, so the plugin does not load there. ASSUMPTION: Proton 9 and newer have it.
+`crates/telemetry-plugin` builds `cabpilot_telemetry.dll` (`cdylib` named `cabpilot_telemetry`, plus an `rlib` for tests). The plugin code is Windows only; the shipped build is x64 (the installer targets `bin/win_x64`). The Linux package ships the same DLL, built with MinGW, for the game under Proton. Rust's standard library imports `bcryptprimitives.dll`, which Wine 8.0 does not have, so the plugin does not load there. It loads under Proton 11. ASSUMPTION: Proton 9 and 10 have it too.
 
 | Rule | Detail |
 |---|---|

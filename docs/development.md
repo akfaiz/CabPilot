@@ -198,7 +198,7 @@ The exe and the DLL must stay together: the app installs the plugin DLL from its
 
 `scripts/build-appimage.ps1` writes `dist/CabPilot-<version>-x86_64.AppImage`. It collects the notices, then runs the stages of [`packaging/linux/Dockerfile`](../packaging/linux/Dockerfile) in containers:
 
-- the app is built on Debian 13 and needs glibc 2.39 or newer (read from the finished file). ASSUMPTION: SteamOS 3.7 and newer have it;
+- the app is built on Debian 13 and needs glibc 2.39 or newer (read from the finished file). It runs on SteamOS 3.9; an older SteamOS has not been tried;
 - the plugin is built with MinGW as a Windows DLL, as the game under Proton loads it, and sits beside the app in the AppImage;
 - `make-appimage.sh` bundles `libxkbcommon`, `libxkbcommon-x11` and `libxcb-xkb` and stops if the app links a library nobody has decided about;
 - the [AppImage runtime](https://github.com/AppImage/type2-runtime) is pinned by its SHA-256 and does not need libfuse2.
@@ -209,7 +209,7 @@ There is no updater or signing for the desktop app, so Windows SmartScreen may w
 
 ## CabPilot on a Steam Deck
 
-ASSUMPTION: these steps follow from the code and from tests on a PC; they have not been carried out on a Steam Deck.
+Used on a Steam Deck with SteamOS 3.9 and Euro Truck Simulator 2 under Proton 11: the tablet finds the Deck by itself and shows live data. The tray icon works in Desktop Mode, and the text fits the screen in Game Mode. American Truck Simulator has not been tried there.
 
 1. In Desktop Mode copy the AppImage to a folder of its own in the home folder, allow it to run (Properties, Permissions, **Is executable**) and open it.
 2. The game must run under Proton 9 or newer ([why](../crates/telemetry-plugin/README.md#plugin-entry-points-and-ffi-rules)): in Steam, Properties, Compatibility, **Force the use of a specific Steam Play compatibility tool**. Start it once, so that its Documents folder exists, then quit it and restart CabPilot.

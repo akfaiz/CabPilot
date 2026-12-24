@@ -79,6 +79,6 @@ cargo run -p telemetry-ipc --example publish  # stand in for the plugin: a truck
 | Lifetime | The file is opened with `FILE_FLAG_DELETE_ON_CLOSE`: Wine removes it when the game's last handle closes, also after a crash. A restarted game makes a new file, which the reader finds when it opens the mapping again. If Wine's own server is killed the file stays until the next start of the game or of the PC, and the link shows as `stale`. |
 | Reader | Maps the file read-only. It refuses a symlink, anything but a regular file, a file of another user and a file smaller than the region. |
 | Without the file | If it cannot be made, the plugin writes a warning to the game log and uses the mapping without it, which only programs in the same Wine prefix see. |
-| Checked | Between Debian's Wine 10 and a Linux reader, including a killed publisher (`packaging/linux/test-proton-link.sh`). ASSUMPTION: Proton's container shares the host's `/dev/shm` with the game; not yet tried on a Steam Deck. |
+| Checked | Between Debian's Wine 10 and a Linux reader, including a killed publisher (`packaging/linux/test-proton-link.sh`). On a Steam Deck (SteamOS 3.9) with Euro Truck Simulator 2 under Proton 11, whose container shares the host's `/dev/shm`. |
 
 Tests: a 1-writer, 3-reader stress test (200,000 publishes) proves no torn read and a monotonic sequence; layout tests pin every offset; named-mapping tests cover read-only open, re-initialization by a second publisher and validation of a never-initialized region.

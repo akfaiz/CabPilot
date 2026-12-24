@@ -75,7 +75,7 @@ Windows Firewall: the first run may show Windows' prompt. The desktop app tells 
 
 Telemetry on Linux: the game's shared memory is a file in `/dev/shm`, which is open to every account of the PC. CabPilot takes only a regular file that belongs to its own user. Wine makes the file with the user's default permissions (0644 in the test container), so other accounts on the same PC can read the truck's position and speed while the game runs. A Steam Deck has one account.
 
-Linux firewall: CabPilot opens no port in one. SteamOS is assumed to have none active (ASSUMPTION); elsewhere allow TCP on the port and mDNS (UDP 5353) in the home network.
+Linux firewall: CabPilot opens no port in one. On SteamOS 3.9 a tablet finds the Deck and connects without any setting; elsewhere allow TCP on the port and mDNS (UDP 5353) in the home network.
 
 ## 5. Transport security and credentials
 

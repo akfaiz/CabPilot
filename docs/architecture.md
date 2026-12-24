@@ -146,7 +146,7 @@ The desktop builds a PMTiles package and manifest per profile. The route graph s
 
 ## 10. Known limits
 
-- Windows and Linux (x86_64) only for the desktop app. On Linux only the games' Windows builds under Proton are supported, not their Linux builds, and it has not been tried on a Steam Deck.
+- Windows and Linux (x86_64) only for the desktop app. On Linux only the games' Windows builds under Proton are supported, not their Linux builds.
 - One service serves both games. Each has its own plugin installation, game folders, profiles and maps; a profile is told apart by game and id, as profile ids repeat across games. Map identity reads the log of the game whose telemetry is running.
 - The in-game GPS route and waypoint cannot be read through the SDK; CabPilot routes are its own and may differ ([navigation.md](navigation.md)).
 - The Windows installer is not signed and there is no updater ([Release artifacts](development.md#release-artifacts)). `cabpilot_telemetry.dll` must stay beside the app.

@@ -59,7 +59,7 @@ flowchart LR
 
 ### Requirements
 
-- Windows, with Euro Truck Simulator 2 or American Truck Simulator; or Linux, with the game running through Proton (made for the Steam Deck, not yet tried on one)
+- Windows, with Euro Truck Simulator 2 or American Truck Simulator; or Linux, with the game running through Proton (made for the Steam Deck)
 - An Android tablet or phone with Android 8.0 or newer, on the same network as the PC
 - To build: Rust with the MSVC toolchain, Visual Studio Build Tools, JDK 17 or newer and the Android SDK. [Prerequisites](docs/development.md#prerequisites) has the details.
 

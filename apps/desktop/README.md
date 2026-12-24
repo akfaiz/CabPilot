@@ -10,7 +10,7 @@ The app uses GPUI Kit for the UI and `tray-icon` for the notification area. Depe
 
 The service runs on its own Tokio runtime with 2 worker threads, separate from the UI thread.
 
-It runs on Windows and on Linux (x86_64, Wayland or X11, Vulkan), where the game is the Windows build under Proton. On Linux it has been run on a virtual display only, with a stand-in for the game under Wine in another container. ASSUMPTION: it works on a Steam Deck; see [CabPilot on a Steam Deck](../../docs/development.md#cabpilot-on-a-steam-deck).
+It runs on Windows and on Linux (x86_64, Wayland or X11, Vulkan), where the game is the Windows build under Proton. On Linux it has been run on a Steam Deck, and on a virtual display with a stand-in for the game under Wine in another container; see [CabPilot on a Steam Deck](../../docs/development.md#cabpilot-on-a-steam-deck).
 
 ## 2. Start-up flow
 
