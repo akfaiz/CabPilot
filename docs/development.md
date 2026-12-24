@@ -18,7 +18,7 @@ How to build, run, check and package CabPilot, and what the developer tools do. 
 
 Windows is the validated platform for the desktop app, the plugin and the shared-memory link (`telemetry-ipc` uses a Windows named mapping; the plugin is a Windows DLL). The desktop app is also built, linted and tested for Linux, in a container ([Linux](#linux)); macOS is unverified. The Android app builds with Gradle on any host that has the SDK (only Windows was used).
 
-See [Architecture](architecture.md#5-crates-apps-and-tools) for where each component lives. Run the checks below locally; the repository has no CI configuration.
+See [Architecture](architecture.md#5-crates-apps-and-tools) for where each component lives. Run the checks below locally before you push; [CI](#continuous-integration) runs them again.
 
 ## Build
 
@@ -101,7 +101,7 @@ All tools are read-only on game files. Build once, then run from `target/debug` 
 - **Replay a recording.** `telemetry-replay replay <file.cabrec>` feeds the desktop app (Windows). A replay carries no map identity from the game log (the log has no session marker for it), so the live marker stays hidden behind the identity gate (ASSUMPTION: derived from how the identity is established; see [telemetry.md](telemetry.md) and [map-pipeline.md](map-pipeline.md)). The example server with `--synthetic-map` is the path that shows a marker.
 - **Offline map build.** `map-build build` needs the installation, the game's user folder, and the target profile's `profile.sii`. The profile supplies the module and mod order. The installation supplies the pack-set version and installed DLCs. A complete session-matched game log is required for [live map identity](map-pipeline.md#session-bound-identity-and-the-freshness-gate-live-match).
 - **Fake host for the plugin.** The plugin's tests drive its SDK entry points with a fake host; no game is needed.
-- **Cross-language check.** `./gradlew :core:test` includes a test that starts the Rust example server (`cargo build -p companion-server --example serve` first; the test is skipped, with a message, when `target/debug/examples/serve.exe` is missing).
+- **Cross-language check.** `./gradlew :core:test` includes a test that starts the Rust example server (`cargo build -p companion-server --example serve` first; the test is skipped, with a message, when `target/debug/examples/serve`, `serve.exe` on Windows, is missing).
 - `cargo run -p companion-server --example announce` and `cargo run -p telemetry-ipc --example watch` are small helpers for mDNS announcement and for watching the shared memory (not documented further here; read the files for their arguments).
 
 ### Building the real map region
@@ -168,6 +168,19 @@ cargo deny check                    # `cargo deny check licenses` works offline
 ```
 
 and, for Android changes, from `apps/android`: `./gradlew :core:test :app:testDebugUnitTest :app:lintDebug` and `./gradlew :app:checkLicense --no-configuration-cache`.
+
+### Continuous integration
+
+[`ci.yml`](../.github/workflows/ci.yml) runs on GitHub Actions for every push to `main` and every pull request to it, and by hand from the Actions tab. Its jobs run at the same time:
+
+| Job | What it runs |
+|---|---|
+| Format and licenses | `cargo fmt`, `cargo deny` |
+| Rust on Windows | clippy and all tests |
+| Rust on Linux and the plugin under Wine | what `scripts\build-appimage.ps1 -Check` runs, in the same Debian |
+| Android | tests, lint and licenses, with `RustServerTest` against a server built in the job |
+
+No job has the game, so tests that need its files or a real map skip themselves. The compiler version is set in the workflow, once for all jobs and once in the image of the Linux job; a new package in [the Dockerfile](../packaging/linux/Dockerfile) goes into the workflow too. Actions are pinned to a commit.
 
 ## Release artifacts
 

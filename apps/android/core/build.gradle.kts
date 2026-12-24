@@ -37,7 +37,8 @@ tasks.test {
     // Shared fixtures live next to the protocol docs so Rust and Kotlin read the same files.
     systemProperty("cabpilot.fixtures", rootDir.resolve("../../docs/protocol/fixtures").canonicalPath)
     // Optional: the Rust `serve` example, for the cross-language end-to-end test.
-    systemProperty("cabpilot.serveExe", rootDir.resolve("../../target/debug/examples/serve.exe").canonicalPath)
+    val serve = if (System.getProperty("os.name").startsWith("Windows")) "serve.exe" else "serve"
+    systemProperty("cabpilot.serveExe", rootDir.resolve("../../target/debug/examples/$serve").canonicalPath)
     inputs.dir(rootDir.resolve("../../docs/protocol/fixtures"))
     testLogging {
         events("failed", "skipped")

@@ -57,7 +57,7 @@ object MapFixtures {
 
 /** Serves one package the way the PC does: 200 for the whole file, 206 for `Range: bytes=N-`, with the ETag. */
 class PackageDispatcher(private val bytes: ByteArray, private val etag: String) : Dispatcher() {
-    val requests = mutableListOf<RecordedRequest>()
+    val requests = java.util.concurrent.CopyOnWriteArrayList<RecordedRequest>()
     var corruptFrom: Int? = null
     var ignoreRange = false
     var wrongEtag = false
@@ -84,7 +84,7 @@ class PackageDispatcher(private val bytes: ByteArray, private val etag: String) 
 /** A PC that answers by path: [on] registers a handler for an exact encoded path; anything else is 404 with an api error. */
 class RoutedDispatcher : Dispatcher() {
     private val handlers = HashMap<String, (RecordedRequest) -> MockResponse>()
-    val requests = java.util.Collections.synchronizedList(mutableListOf<RecordedRequest>())
+    val requests = java.util.concurrent.CopyOnWriteArrayList<RecordedRequest>()
 
     fun on(path: String, handler: (RecordedRequest) -> MockResponse) {
         handlers[path] = handler
