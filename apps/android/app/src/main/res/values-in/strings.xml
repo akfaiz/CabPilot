@@ -157,8 +157,8 @@
     <string name="map_choose_other">Buka Peta</string>
     <string name="map_notice_waiting">Menunggu posisi truk Anda…</string>
     <string name="map_notice_outside">Truk Anda berada di luar peta ini.</string>
-    <string name="map_cannot_start">Tidak bisa memulai peta</string>
-    <string name="map_cannot_style">Tidak bisa memuat gaya peta</string>
+    <string name="map_cannot_start">Tampilan peta tidak bisa dimulai. Tutup CabPilot lalu buka kembali.</string>
+    <string name="map_cannot_style">Peta ini tidak bisa digambar. Tutup CabPilot lalu buka kembali. Jika tidak membantu, hapus peta ini di halaman Peta, lalu unduh lagi.</string>
     <string name="map_action_recenter">Pusatkan ke truk</string>
     <string name="map_action_north_up">Utara di atas</string>
     <string name="map_action_heading_up">Arah di atas</string>

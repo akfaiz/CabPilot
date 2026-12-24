@@ -1,9 +1,11 @@
 package com.akfaiz.cabpilot.ui.map
 
+import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.util.Log
 import android.view.View
 import androidx.compose.foundation.layout.fillMaxSize
 import com.akfaiz.cabpilot.R
@@ -64,6 +66,12 @@ import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 import kotlin.coroutines.resume
 import kotlin.math.roundToInt
+
+/** What the driver is not shown. The rule against [Log] is for apps with Timber, which this one does not have. */
+@SuppressLint("LogNotTimber")
+private fun logProblem(error: Exception) {
+    Log.w("CabPilotMap", error)
+}
 
 private const val TRUCK_IMAGE = "truck-arrow"
 private const val TRUCK_SOURCE = "truck"
@@ -289,7 +297,10 @@ fun VectorMapView(
             }
             map = ready
         } catch (e: CancellationException) { throw e }
-        catch (e: Exception) { currentProblem(e.message?.let(UiText::Raw) ?: uiText(R.string.map_cannot_start)) }
+        catch (e: Exception) {
+            logProblem(e)
+            currentProblem(uiText(R.string.map_cannot_start))
+        }
     }
 
     // Zoomed all the way out, the whole package fills the screen and no further: not a stamp in an empty page. The
@@ -405,7 +416,10 @@ fun VectorMapView(
                 styleVersion++
             }
         } catch (e: CancellationException) { throw e }
-        catch (e: Exception) { currentProblem(e.message?.let(UiText::Raw) ?: uiText(R.string.map_cannot_style)) }
+        catch (e: Exception) {
+            logProblem(e)
+            currentProblem(uiText(R.string.map_cannot_style))
+        }
     }
 
     // Secret roads and traffic lights are shown or hidden by their layers' visibility: on each new style (it comes from the template) and

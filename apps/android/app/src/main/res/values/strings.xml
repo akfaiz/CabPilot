@@ -176,8 +176,8 @@
     <string name="map_choose_other">Go to Maps</string>
     <string name="map_notice_waiting">Waiting for your truck’s position…</string>
     <string name="map_notice_outside">Your truck is outside this map.</string>
-    <string name="map_cannot_start">Can’t start the map</string>
-    <string name="map_cannot_style">Can’t load the map style</string>
+    <string name="map_cannot_start">The map view couldn’t start. Close CabPilot and open it again.</string>
+    <string name="map_cannot_style">This map couldn’t be drawn. Close CabPilot and open it again. If that doesn’t help, delete the map in Maps and download it again.</string>
     <string name="map_action_recenter">Center on truck</string>
     <string name="map_action_north_up">North up</string>
     <string name="map_action_heading_up">Heading up</string>

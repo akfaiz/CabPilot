@@ -222,7 +222,7 @@ Teal is for the main action, what is on and the needles. Red is for danger and f
 - The UI strings are in `res/values/strings.xml` (English) and `res/values-in/strings.xml` (Indonesian), including the plural used for spoken distances.
 - ViewModels hold `UiText` (resource id or raw text) so the language follows the device without recreating state.
 - `StringsTest` enforces: no empty text, numbered format arguments only, every translation has the same names, arguments and plurals, and no user-facing words typed in Kotlin sources.
-- Not in the catalogue: error text that comes from `:core` or the network library (raw text), and gear and compass letters.
+- Not in the catalogue: gear and compass letters. The technical text of an error is never shown; one from the map view goes to the Android log.
 - The Indonesian text has not been read through by a native speaker (ASSUMPTION: wording needs review).
 - The same strings drive spoken guidance, so a missing translation would also be heard.
 
