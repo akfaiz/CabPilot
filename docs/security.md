@@ -125,7 +125,7 @@ The installer copies the bundled `cabpilot_telemetry.dll` into the game's plugin
 - The source is the DLL beside the running executable; it must be a regular file of at most 16 MiB. Nothing is downloaded.
 - It is refused while the game runs.
 - The new file's SHA-256 is checked before and after it is moved into place, and a failure puts the old file back.
-- The Remove plugin button deletes that file, and what an interrupted install left beside it (`.new`, `.bak`), after a second click. It too is refused while the game runs, and touches no other file.
+- The Remove plugin button in Settings deletes that file, and what an interrupted install left beside it (`.new`, `.bak`), after a second click. It too is refused while the game runs, and touches no other file.
 
 How the game is found, the states and the steps are in [Plugin installer](../crates/companion-service/README.md#plugin-installer).
 

@@ -1,4 +1,4 @@
-//! UI integration tests for the Overview and Maps screens: real components in a headless
+//! UI integration tests for the Overview, Maps and Settings screens: real components in a headless
 //! window, driven through native input events.
 
 use std::net::Ipv4Addr;
@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use cabpilot_desktop::features::maps::Maps;
 use cabpilot_desktop::features::overview::{Overview, OverviewEvent};
+use cabpilot_desktop::features::settings::SettingsPage;
 use cabpilot_desktop::model::ServiceModel;
 use companion_service::{
     AdminApi, AdminStatus, CommandError, Game, GameConnection, MapBuildPhase, MapBuildProblem,
@@ -14,8 +15,8 @@ use companion_service::{
 };
 use gpui_kit::test::{TestQueryExt as _, TestWindowExt};
 use gpui_kit::{
-    App, AppContext, Bounds, Context, Entity, Render, TestAppContext, WindowBounds, WindowOptions,
-    px, size,
+    App, AppContext, Bounds, Context, Entity, Render, TestAppContext, Window, WindowBounds,
+    WindowOptions, px, size,
 };
 
 /// The service behind a screen: a status the test changes, and the commands of `commands`.
@@ -85,7 +86,7 @@ async fn open_screen<V: Render>(
     cx: &mut TestAppContext,
     status: AdminStatus,
     commands: Arc<dyn AdminApi>,
-    build: impl FnOnce(Entity<ServiceModel>, &mut Context<V>) -> V + 'static,
+    build: impl FnOnce(Entity<ServiceModel>, &mut Window, &mut Context<V>) -> V + 'static,
 ) -> (gpui_kit::AnyWindowHandle, Screen<V>) {
     cx.update(gpui_kit::init);
     let status = Arc::new(Mutex::new(status));
@@ -107,7 +108,7 @@ async fn open_screen<V: Render>(
                     ..Default::default()
                 },
                 cx,
-                move |_, cx| cx.new(|cx| build(model, cx)),
+                move |window, cx| cx.new(|cx| build(model, window, cx)),
             )
         })
         .await
@@ -135,7 +136,7 @@ async fn open_overview_with(
     api: Option<Arc<dyn AdminApi>>,
 ) -> (gpui_kit::AnyWindowHandle, Screen<Overview>) {
     let api = api.unwrap_or_else(|| Arc::new(MapApi::default()));
-    open_screen(cx, status, api, Overview::new).await
+    open_screen(cx, status, api, |model, _, cx| Overview::new(model, cx)).await
 }
 
 async fn open_maps(
@@ -151,7 +152,7 @@ async fn open_maps_with(
     api: Option<Arc<dyn AdminApi>>,
 ) -> (gpui_kit::AnyWindowHandle, Screen<Maps>) {
     let api = api.unwrap_or_else(|| Arc::new(MapApi::default()));
-    open_screen(cx, status, api, Maps::new).await
+    open_screen(cx, status, api, |model, _, cx| Maps::new(model, cx)).await
 }
 
 #[gpui_kit::test]
@@ -173,10 +174,23 @@ async fn shows_connected_state(cx: &mut TestAppContext) {
         game: GameConnection::Connected,
         ..AdminStatus::default()
     };
-    let (handle, _) = open_overview(cx, status).await;
+    let (handle, overview) = open_overview(cx, status).await;
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
         assert_eq!(window.find("game-status").label(), Some("Game connected"));
+        overview.show(
+            cx,
+            AdminStatus {
+                game: GameConnection::Connected,
+                connected_game: Some(Game::Ats),
+                ..AdminStatus::default()
+            },
+        );
+        window.render_frame(cx);
+        assert_eq!(
+            window.find("game-status").label(),
+            Some("American Truck Simulator connected")
+        );
     })
     .unwrap();
 }
@@ -372,7 +386,7 @@ async fn the_overview_says_why_the_map_is_not_identified(cx: &mut TestAppContext
 const GAME_RUNNING: &str =
     "Close Euro Truck Simulator 2 first: the game keeps its plugin files open while it runs.";
 
-/// Records the plugin installs and removals the Overview asks for.
+/// Records the plugin installs the Overview asks for, and the removals of Settings.
 #[derive(Default)]
 struct PluginApi {
     installs: Mutex<u32>,
@@ -413,7 +427,7 @@ impl AdminApi for PluginApi {
 }
 
 #[gpui_kit::test]
-async fn a_plugin_is_removed_only_after_the_second_click(cx: &mut TestAppContext) {
+async fn a_plugin_is_removed_in_settings_only_after_the_second_click(cx: &mut TestAppContext) {
     let api = Arc::new(PluginApi::default());
     let status = |ets2| AdminStatus {
         plugins: Plugins {
@@ -422,8 +436,13 @@ async fn a_plugin_is_removed_only_after_the_second_click(cx: &mut TestAppContext
         },
         ..AdminStatus::default()
     };
-    let (handle, overview) =
-        open_overview_with(cx, status(PluginState::Current), Some(api.clone())).await;
+    let (handle, settings) = open_screen(
+        cx,
+        status(PluginState::Current),
+        api.clone(),
+        SettingsPage::new,
+    )
+    .await;
 
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
@@ -437,7 +456,7 @@ async fn a_plugin_is_removed_only_after_the_second_click(cx: &mut TestAppContext
         window.click("keep-plugin-ets2", cx);
         window.render_frame(cx);
 
-        // Refused while the game runs: the card says why and the plugin can still be removed.
+        // Refused while the game runs: the page says why and the plugin can still be removed.
         *api.refuse.lock().unwrap() =
             Some(CommandError::Plugin(PluginProblem::GameRunning(Game::Ets2)));
         window.click("remove-plugin-ets2", cx);
@@ -450,13 +469,14 @@ async fn a_plugin_is_removed_only_after_the_second_click(cx: &mut TestAppContext
         window.click("remove-plugin-ets2", cx);
         window.render_frame(cx);
         window.click("confirm-remove-plugin-ets2", cx);
-        overview.show(cx, status(PluginState::NotInstalled));
+        settings.show(cx, status(PluginState::NotInstalled));
         window.render_frame(cx);
         assert_eq!(
-            window.find("plugin-status-ets2").label(),
-            Some("Euro Truck Simulator 2: Plugin removed")
+            window.find("plugin-ets2").label(),
+            Some(
+                "Euro Truck Simulator 2 no longer sends your truck’s data. You can install the plugin again on the Overview page."
+            )
         );
-        assert!(window.find("install-plugin-ets2").visible());
         assert!(window.try_find("remove-plugin-ets2").is_none());
     })
     .unwrap();
@@ -903,16 +923,82 @@ async fn the_setup_steps_show_what_is_done_and_their_buttons_go_where_they_say(
     cx.update_window(handle, |_, window, cx| {
         overview.show(cx, done);
         window.render_frame(cx);
-        assert_eq!(window.find("setup-progress").label(), Some("3 of 3 done"));
         assert_eq!(
-            window.find("map-step").label(),
-            Some("Map for Alex ready for your tablet")
+            window.find("setup-done").label(),
+            Some("Everything is set up")
         );
-        assert_eq!(window.find("device-step").label(), Some("1 device paired"));
-        assert!(window.try_find("open-maps").is_none());
-        assert!(window.try_find("setup-add-device").is_none());
+        for gone in [
+            "setup-progress",
+            "plugin-status-ets2",
+            "map-step",
+            "device-step",
+            "open-maps",
+            "setup-add-device",
+        ] {
+            assert!(window.try_find(gone).is_none(), "{gone}");
+        }
     })
     .unwrap();
+}
+
+#[gpui_kit::test]
+async fn after_the_setup_the_other_games_plugin_can_still_be_installed(cx: &mut TestAppContext) {
+    let api = Arc::new(PluginApi::default());
+    let status = |ets2| AdminStatus {
+        plugins: Plugins {
+            ets2,
+            ats: PluginState::Current,
+        },
+        map_profiles: vec![profile("416C6578", "Alex", true, &["a"], Some(true))],
+        map_packages: vec![PublishedMap {
+            old_format: false,
+            id: "blake3:x".into(),
+            game: Some("ets2".into()),
+            module: Some("europe".into()),
+            size_bytes: 1,
+            built_ms: 0,
+            profile: companion_service::ProfileRef {
+                id: "416C6578".into(),
+                name: "Alex".into(),
+            },
+            source_map_id: "blake3:source".into(),
+        }],
+        devices: vec![companion_service::DeviceEntry {
+            id: "d1".into(),
+            name: "Tablet".into(),
+            paired_at_ms: 0,
+            last_seen_ms: 0,
+            connected: false,
+        }],
+        ..AdminStatus::default()
+    };
+    let (handle, overview) =
+        open_overview_with(cx, status(PluginState::NotInstalled), Some(api.clone())).await;
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        assert!(window.find("setup-done").visible());
+        assert!(
+            window.try_find("plugin-status-ats").is_none(),
+            "nothing to do"
+        );
+        window.click("install-plugin-ets2", cx);
+        overview.show(cx, status(PluginState::Current));
+        window.render_frame(cx);
+        assert!(window.find("setup-done").visible());
+        assert_eq!(
+            window.find("plugin-status-ets2").label(),
+            Some("Euro Truck Simulator 2: Plugin installed")
+        );
+        assert!(window.try_find("install-plugin-ets2").is_none());
+
+        // An outdated plugin brings the steps back.
+        overview.show(cx, status(PluginState::Outdated));
+        window.render_frame(cx);
+        assert_eq!(window.find("setup-progress").label(), Some("2 of 3 done"));
+        assert!(window.find("install-plugin-ets2").visible());
+    })
+    .unwrap();
+    assert_eq!(*api.installs.lock().unwrap(), 1);
 }
 
 #[gpui_kit::test]
@@ -936,8 +1022,8 @@ async fn with_both_games_installed_each_has_its_own_plugin_line(cx: &mut TestApp
             Some("American Truck Simulator: Plugin not installed yet")
         );
         assert!(window.find("install-plugin-ats").visible());
-        // One game still needs it, so the step is not done.
-        assert_eq!(window.find("setup-progress").label(), Some("0 of 3 done"));
+        // One game is enough: the other may never be played.
+        assert_eq!(window.find("setup-progress").label(), Some("1 of 3 done"));
     })
     .unwrap();
 }

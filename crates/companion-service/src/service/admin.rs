@@ -57,8 +57,11 @@ impl AdminApi for CompanionService {
         }
 
         let telemetry = shared.hub.current();
+        let game = self.game_connection().unwrap_or_default();
         AdminStatus {
-            game: self.game_connection().unwrap_or_default(),
+            game,
+            connected_game: game_of(telemetry.game)
+                .filter(|_| game != GameConnection::Disconnected),
             server: live.server.clone(),
             startup_problem: None,
             discovery: live.discovery.clone(),

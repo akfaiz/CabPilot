@@ -76,6 +76,15 @@ impl RunningFolders {
     pub fn of(settings: &Settings) -> Self {
         Self(GameFolder::ALL.map(|folder| folder.path(settings).clone()))
     }
+
+    /// Whether `settings` has another folder for `game` than the running service, which reads them at start only.
+    #[must_use]
+    pub fn differ(&self, settings: &Settings, game: Game) -> bool {
+        GameFolder::ALL
+            .iter()
+            .zip(&self.0)
+            .any(|(folder, running)| folder.game == game && folder.path(settings) != running)
+    }
 }
 
 impl gpui_kit::Global for RunningFolders {}
@@ -254,6 +263,21 @@ pub fn store(settings: &Settings, cx: &gpui_kit::App) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_changed_folder_waits_for_a_restart_in_its_own_game_only() {
+        let mut settings = Settings::default();
+        let running = RunningFolders::of(&settings);
+        assert!(
+            !Game::ALL
+                .iter()
+                .any(|&game| running.differ(&settings, game))
+        );
+        GameFolder::new(Game::Ets2, FolderKind::UserData)
+            .set(&mut settings, Some(PathBuf::from("C:/elsewhere")));
+        assert!(running.differ(&settings, Game::Ets2));
+        assert!(!running.differ(&settings, Game::Ats));
+    }
 
     #[test]
     fn a_missing_or_unreadable_file_means_the_defaults() {

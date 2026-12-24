@@ -8,6 +8,8 @@ use std::fmt;
 use std::net::{IpAddr, Ipv4Addr};
 use std::time::Instant;
 
+use scs_vfs::Game;
+
 use crate::problem::{MapIdentityProblem, ServerProblem};
 
 /// How the game plugin connection currently looks to the administrator.
@@ -165,6 +167,8 @@ pub(crate) type IdentityProblemSlot = std::sync::Arc<std::sync::Mutex<Option<Map
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AdminStatus {
     pub game: GameConnection,
+    /// Which game that connection is or was last with. None while disconnected, and for a game that says no name.
+    pub connected_game: Option<Game>,
     pub server: ServerState,
     /// The service itself could not start. Its game, map and device data are unavailable.
     pub startup_problem: Option<ServerProblem>,

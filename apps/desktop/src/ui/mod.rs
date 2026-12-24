@@ -5,6 +5,7 @@ pub(crate) mod feedback;
 pub mod icons;
 pub mod logo;
 pub(crate) mod page;
+pub(crate) mod plugin;
 pub mod server_problem;
 pub mod sidebar;
 pub mod theme;

@@ -1,8 +1,9 @@
 //! Overview screen: the administrator's first look at game and server state.
 //!
 //! Primary task: see whether the game plugin is talking to the companion and
-//! what to do next. The desktop never renders live driving data, only this
-//! small administrative status.
+//! what to do next. The setup steps are here while one of them is unfinished,
+//! with one of them standing out; then one line takes their place. The desktop
+//! never renders live driving data, only this small administrative status.
 
 use companion_service::{
     AdminStatus, CommandError, Game, GameConnection, MapIdentityState, PluginState, ServerState,
@@ -16,7 +17,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    Entity, EventEmitter, FocusHandle, Role, ScrollHandle, SharedString, Subscription,
+    App, Entity, EventEmitter, FocusHandle, Role, ScrollHandle, SharedString, Subscription,
     TestSupportExt as _, Window, div, px,
 };
 
@@ -24,10 +25,14 @@ use crate::i18n::{self, Language, tr};
 use crate::model::ServiceModel;
 use crate::ui::feedback::{inline_error, status_text};
 use crate::ui::page::{page_title, scrollable_page};
+use crate::ui::plugin::plugin_text;
 use crate::ui::server_problem::server_problem;
 
 mod text;
-use text::{device_step_text, games_name, map_step_text, plugin_text, shown_games};
+use text::{
+    Step, device_step_text, games_name, games_with_plugin, map_step_text, plugin_needed,
+    shown_games,
+};
 
 /// What the setup steps' buttons ask for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,22 +43,14 @@ pub enum OverviewEvent {
 
 pub struct Overview {
     model: Entity<ServiceModel>,
-    /// What came of the last click to install or remove a plugin, and for which game, until the next click.
-    plugin_result: Option<(Game, PluginChange, Result<(), CommandError>)>,
-    /// The game whose plugin is about to be removed, once the button was pressed and until it is confirmed.
-    confirm_remove: Option<Game>,
+    /// What came of the last click to install a plugin, and for which game, until the next click.
+    plugin_result: Option<(Game, Result<(), CommandError>)>,
     scroll: ScrollHandle,
     focus: Option<OverviewFocus>,
     _status: Subscription,
 }
 
 impl EventEmitter<OverviewEvent> for Overview {}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum PluginChange {
-    Install,
-    Remove,
-}
 
 struct OverviewFocus {
     page: FocusHandle,
@@ -74,7 +71,6 @@ impl Overview {
         Self {
             model,
             plugin_result: None,
-            confirm_remove: None,
             scroll: ScrollHandle::new(),
             focus: None,
             _status: status,
@@ -83,20 +79,7 @@ impl Overview {
 
     fn install_plugin(&mut self, game: Game, cx: &mut Context<Self>) {
         let result = self.model.read(cx).api().install_plugin(game);
-        self.plugin_result = Some((game, PluginChange::Install, result));
-        self.confirm_remove = None;
-        cx.notify();
-    }
-
-    fn ask_to_remove(&mut self, game: Option<Game>, cx: &mut Context<Self>) {
-        self.confirm_remove = game;
-        cx.notify();
-    }
-
-    fn remove_plugin(&mut self, game: Game, cx: &mut Context<Self>) {
-        let result = self.model.read(cx).api().remove_plugin(game);
-        self.plugin_result = Some((game, PluginChange::Remove, result));
-        self.confirm_remove = None;
+        self.plugin_result = Some((game, result));
         cx.notify();
     }
 
@@ -108,18 +91,17 @@ impl Overview {
         }
     }
 
-    fn connection_summary(
-        status: &AdminStatus,
-        t: Language,
-    ) -> (IconName, SharedString, SharedString) {
+    /// The connection's icon with its colour, headline and explanation.
+    fn connection_summary(status: &AdminStatus, cx: &App) -> (Icon, SharedString, SharedString) {
+        let t = i18n::current(cx);
         match status.game {
             GameConnection::Disconnected => (
-                IconName::CircleX,
+                // A game that is not running is no fault.
+                Icon::new(IconName::Info).text_color(cx.theme().muted_foreground),
                 tr!(t, "game_not_connected"),
                 // Telling someone to install what they installed is the worst advice: say so only when it is true.
                 {
                     let games = shown_games(status);
-                    let game = games_name(&games, t);
                     let needs_plugin = games.iter().all(|game| {
                         matches!(
                             status.plugins.get(*game),
@@ -127,20 +109,28 @@ impl Overview {
                         )
                     });
                     if needs_plugin {
+                        let game = games_name(&games, t);
                         tr!(t, "game_not_connected_install_detail", game = &game)
                     } else {
+                        // Starting a game without the plugin would connect nothing.
+                        let ready = games_with_plugin(status);
+                        let games = if ready.is_empty() { games } else { ready };
+                        let game = games_name(&games, t);
                         tr!(t, "game_not_connected_detail", game = &game)
                     }
                 },
             ),
             GameConnection::Stale => (
-                IconName::CircleAlert,
+                Icon::new(IconName::CircleAlert).text_color(cx.theme().warning),
                 tr!(t, "game_stale"),
                 tr!(t, "game_stale_detail"),
             ),
             GameConnection::Connected => (
-                IconName::CircleCheck,
-                tr!(t, "game_connected"),
+                Icon::new(IconName::CircleCheck).text_color(cx.theme().success),
+                status.connected_game.map_or_else(
+                    || tr!(t, "game_connected"),
+                    |game| tr!(t, "game_connected_named", game = game.name()),
+                ),
                 tr!(t, "game_connected_detail"),
             ),
         }
@@ -177,9 +167,9 @@ impl Overview {
                 .role(Role::Status)
                 .test_support()
                 .aria_label(headline.clone())
-                .gap_3()
+                .gap_2()
                 .items_start()
-                .child(Icon::new(icon).text_color(color))
+                .child(div().pt(px(5.0)).child(Icon::new(icon).text_color(color)))
                 .child(
                     v_flex()
                         .flex_1()
@@ -197,17 +187,13 @@ impl Overview {
     /// One setup step: a marker (a tick when done, its number when not), what it is, what state it is in and what
     /// to do about it. `body` carries the state's words and the button.
     fn step(
-        &self,
         number: usize,
         done: bool,
         body: impl IntoElement,
         cx: &mut Context<Self>,
     ) -> gpui_kit::AnyElement {
         let marker = if done {
-            Icon::new(IconName::CircleCheck)
-                .large()
-                .text_color(cx.theme().success)
-                .into_any_element()
+            Self::tick(cx)
         } else {
             div()
                 .size(px(24.0))
@@ -223,6 +209,21 @@ impl Overview {
                 .child(number.to_string())
                 .into_any_element()
         };
+        Self::row(marker, body, cx)
+    }
+
+    fn tick(cx: &mut Context<Self>) -> gpui_kit::AnyElement {
+        Icon::new(IconName::CircleCheck)
+            .large()
+            .text_color(cx.theme().success)
+            .into_any_element()
+    }
+
+    fn row(
+        marker: gpui_kit::AnyElement,
+        body: impl IntoElement,
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::AnyElement {
         h_flex()
             .border_t_1()
             .border_color(cx.theme().border)
@@ -235,18 +236,28 @@ impl Overview {
             .into_any_element()
     }
 
+    /// A step's button: the one that stands out belongs to the next thing to do.
+    fn step_button(id: &'static str, label: SharedString, next: bool) -> Button {
+        let button = Button::new(id).label(label);
+        if next {
+            button.primary()
+        } else {
+            button.outline()
+        }
+    }
+
     /// Step 1, the game plugin: whether each installed game has the one that ships with this app, and buttons to
-    /// install, update or remove it.
+    /// install or update it. It is removed in Settings.
     fn plugin_step(
         &self,
         status: &AdminStatus,
+        next: bool,
         focus: &[FocusHandle; 2],
         cx: &mut Context<Self>,
     ) -> gpui_kit::AnyElement {
         let t = i18n::current(cx);
         let games = shown_games(status);
         let states: Vec<_> = games.iter().map(|game| status.plugins.get(*game)).collect();
-        let done = states.iter().all(|state| *state == PluginState::Current);
         // Neither game known: one line for both, with nothing to install.
         let neither = states
             .iter()
@@ -257,48 +268,47 @@ impl Overview {
         } else {
             let lines: Vec<_> = games
                 .iter()
-                .map(|&game| self.plugin_line(status, game, games.len() > 1, focus, cx))
+                .map(|&game| self.plugin_line(status, game, next, focus, cx))
                 .collect();
             v_flex().gap_4().children(lines)
         };
-        self.step(1, done, body, cx)
+        Self::step(1, Step::Plugin.done(status, t), body, cx)
     }
 
-    /// One game's plugin, in words and with its buttons. `named` puts the game before the headline.
+    /// One game's plugin, in words and with its button. The game's name comes first when both games are shown.
     fn plugin_line(
         &self,
         status: &AdminStatus,
         game: Game,
-        named: bool,
+        next: bool,
         focus: &[FocusHandle; 2],
         cx: &mut Context<Self>,
     ) -> gpui_kit::AnyElement {
         let t = i18n::current(cx);
         let plugin = status.plugins.get(game);
+        let needed = plugin_needed(status, game);
         let (headline, detail, action) = plugin_text(game.name(), plugin, t);
         let result = self
             .plugin_result
             .as_ref()
-            .filter(|(of, ..)| *of == game)
-            .map(|(_, change, result)| (*change, result));
-        let changed_now = |change| matches!(result, Some((of, Ok(()))) if of == change);
+            .filter(|(of, _)| *of == game)
+            .map(|(_, result)| result);
         // A finished step is one line; the longer explanation is for a step that still needs something.
-        let done = plugin == PluginState::Current;
-        let (headline, detail): (SharedString, Option<SharedString>) =
-            if done && changed_now(PluginChange::Install) {
-                (
-                    tr!(t, "plugin_current"),
-                    Some(tr!(t, "plugin_installed_now_detail", game = game.name())),
-                )
-            } else if plugin == PluginState::NotInstalled && changed_now(PluginChange::Remove) {
-                (
-                    tr!(t, "plugin_removed"),
-                    Some(tr!(t, "plugin_removed_detail", game = game.name())),
-                )
-            } else {
-                (headline, (!done).then_some(detail))
-            };
-        let headline = if named {
+        let detail = match plugin {
+            PluginState::Current => matches!(result, Some(Ok(())))
+                .then(|| tr!(t, "plugin_installed_now_detail", game = game.name())),
+            PluginState::NotInstalled if !needed => {
+                Some(tr!(t, "plugin_optional_detail", game = game.name()))
+            }
+            // Neither game has it: the line above has just explained it.
+            PluginState::NotInstalled
+                if game == Game::Ats && status.plugins.ets2 == PluginState::NotInstalled =>
+            {
+                None
+            }
+            _ => Some(detail),
+        };
+        let headline = if shown_games(status).len() > 1 {
             format!("{}: {headline}", game.name()).into()
         } else {
             headline
@@ -321,158 +331,133 @@ impl Overview {
             .gap_3()
             .child(status_text(status_id, headline, detail, cx))
             .when_some(
-                result.and_then(|(_, result)| result.as_ref().err()),
+                result.and_then(|result| result.as_ref().err()),
                 |body, error| body.child(inline_error(error_id, t.command_error(error), cx)),
             )
-            .child(
-                h_flex()
-                    .gap_3()
-                    .flex_wrap()
-                    .when_some(action, |row, label| {
-                        row.child(
-                            Button::new(button_id)
-                                .track_focus(focus)
-                                .primary()
-                                .label(label)
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.install_plugin(game, cx);
-                                })),
-                        )
-                    })
-                    .when(
-                        matches!(plugin, PluginState::Current | PluginState::Outdated),
-                        |row| row.children(self.remove_buttons(game, cx)),
-                    ),
-            )
-            .into_any_element()
-    }
-
-    /// Removing asks once more, in place, as deleting a map does.
-    fn remove_buttons(&self, game: Game, cx: &mut Context<Self>) -> Vec<Button> {
-        let t = i18n::current(cx);
-        let (remove_id, confirm_id, keep_id) = match game {
-            Game::Ets2 => (
-                "remove-plugin-ets2",
-                "confirm-remove-plugin-ets2",
-                "keep-plugin-ets2",
-            ),
-            Game::Ats => (
-                "remove-plugin-ats",
-                "confirm-remove-plugin-ats",
-                "keep-plugin-ats",
-            ),
-        };
-        if self.confirm_remove == Some(game) {
-            vec![
-                Button::new(confirm_id)
-                    .danger()
-                    .label(tr!(t, "plugin_remove_confirm"))
-                    .on_click(cx.listener(move |this, _, _, cx| this.remove_plugin(game, cx))),
-                Button::new(keep_id)
-                    .outline()
-                    .label(tr!(t, "cancel"))
-                    .on_click(cx.listener(|this, _, _, cx| this.ask_to_remove(None, cx))),
-            ]
-        } else {
-            vec![
-                Button::new(remove_id)
-                    .outline()
-                    .label(tr!(t, "plugin_remove"))
-                    .on_click(
-                        cx.listener(move |this, _, _, cx| this.ask_to_remove(Some(game), cx)),
-                    ),
-            ]
-        }
-    }
-
-    /// Step 2, a map on offer for the tablet; the button goes to the Maps page, where it is built.
-    fn map_step(
-        &self,
-        focus: &FocusHandle,
-        (headline, detail, ready): (SharedString, SharedString, bool),
-        cx: &mut Context<Self>,
-    ) -> gpui_kit::AnyElement {
-        let t = i18n::current(cx);
-        let body = self.step_body(
-            "map-step",
-            headline,
-            Some(detail),
-            (!ready).then_some((
-                "open-maps",
-                tr!(t, "setup_map_action"),
-                OverviewEvent::OpenMaps,
-                focus,
-            )),
-            cx,
-        );
-        self.step(2, ready, body, cx)
-    }
-
-    /// Step 3, a paired device; the button opens the Add device dialog.
-    fn device_step(
-        &self,
-        count: usize,
-        focus: &FocusHandle,
-        cx: &mut Context<Self>,
-    ) -> gpui_kit::AnyElement {
-        let t = i18n::current(cx);
-        let (headline, detail) = device_step_text(count, t);
-        let body = self.step_body(
-            "device-step",
-            headline,
-            (count == 0).then_some(detail),
-            (count == 0).then_some((
-                "setup-add-device",
-                tr!(t, "add_device_button"),
-                OverviewEvent::AddDevice,
-                focus,
-            )),
-            cx,
-        );
-        self.step(3, count > 0, body, cx)
-    }
-
-    /// A step's state in words, and its button when there is something to do.
-    fn step_body(
-        &self,
-        id: &'static str,
-        headline: SharedString,
-        detail: Option<SharedString>,
-        action: Option<(&'static str, SharedString, OverviewEvent, &FocusHandle)>,
-        cx: &mut Context<Self>,
-    ) -> gpui_kit::AnyElement {
-        v_flex()
-            .gap_3()
-            .child(status_text(id, headline, detail, cx))
-            .when_some(action, |body, (button_id, label, event, focus)| {
+            .when_some(action, |body, label| {
                 body.child(
                     h_flex().child(
-                        Button::new(button_id)
+                        Self::step_button(button_id, label, next && needed)
                             .track_focus(focus)
-                            .primary()
-                            .label(label)
-                            .on_click(cx.listener(move |_, _, _, cx| cx.emit(event))),
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.install_plugin(game, cx);
+                            })),
                     ),
                 )
             })
             .into_any_element()
     }
 
-    fn setup_heading(
+    /// Step 2, a map on offer for the tablet; the button goes to the Maps page, where it is built.
+    fn map_step(
         status: &AdminStatus,
-        map_ready: bool,
+        next: bool,
+        focus: &FocusHandle,
         cx: &mut Context<Self>,
     ) -> gpui_kit::AnyElement {
         let t = i18n::current(cx);
-        let done = [
-            shown_games(status)
-                .iter()
-                .all(|game| status.plugins.get(*game) == PluginState::Current),
-            map_ready,
-            !status.devices.is_empty(),
-        ];
-        let finished = done.iter().filter(|done| **done).count();
-        let progress = tr!(t, "setup_progress", done = finished, total = done.len());
+        let (headline, detail, ready) = map_step_text(status, t);
+        let button = (!ready).then(|| {
+            Self::step_button("open-maps", tr!(t, "setup_map_action"), next)
+                .track_focus(focus)
+                .on_click(cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::OpenMaps)))
+        });
+        let body = Self::step_body("map-step", headline, detail, button, cx);
+        Self::step(2, ready, body, cx)
+    }
+
+    /// Step 3, a paired device; the button opens the Add device dialog.
+    fn device_step(
+        status: &AdminStatus,
+        next: bool,
+        focus: &FocusHandle,
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::AnyElement {
+        let t = i18n::current(cx);
+        let count = status.devices.len();
+        let (headline, detail) = device_step_text(count, t);
+        let button = (count == 0).then(|| {
+            Self::step_button("setup-add-device", tr!(t, "add_device_button"), next)
+                .track_focus(focus)
+                .on_click(cx.listener(|_, _, _, cx| cx.emit(OverviewEvent::AddDevice)))
+        });
+        let body = Self::step_body("device-step", headline, detail, button, cx);
+        Self::step(3, count > 0, body, cx)
+    }
+
+    /// A step's state in words, and its button when there is something to do.
+    fn step_body(
+        id: &'static str,
+        headline: SharedString,
+        detail: Option<SharedString>,
+        button: Option<Button>,
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::AnyElement {
+        v_flex()
+            .gap_3()
+            .child(status_text(id, headline, detail, cx))
+            .children(button.map(|button| h_flex().child(button)))
+            .into_any_element()
+    }
+
+    /// What takes the steps' place once all are done: which map and how many devices, and the one thing this PC
+    /// cannot see, whether the tablet has that map.
+    fn finished(status: &AdminStatus, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
+        let t = i18n::current(cx);
+        let (map, ..) = map_step_text(status, t);
+        let (devices, _) = device_step_text(status.devices.len(), t);
+        let body = v_flex()
+            .gap_1()
+            .child(status_text(
+                "setup-done",
+                tr!(t, "setup_done"),
+                Some(format!("{map} · {devices}").into()),
+                cx,
+            ))
+            .child(
+                div()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(tr!(t, "setup_map_ready_detail")),
+            );
+        let tick = Self::tick(cx);
+        Self::row(tick, body, cx)
+    }
+
+    /// Once the setup is done, the plugin of a game is spoken of only if it can still be had, or was installed just
+    /// now.
+    fn plugin_offers(
+        &self,
+        status: &AdminStatus,
+        focus: &[FocusHandle; 2],
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::AnyElement {
+        let lines: Vec<_> = shown_games(status)
+            .into_iter()
+            .filter(|game| {
+                status.plugins.get(*game) == PluginState::NotInstalled
+                    || self
+                        .plugin_result
+                        .as_ref()
+                        .is_some_and(|(of, _)| of == game)
+            })
+            .map(|game| self.plugin_line(status, game, false, focus, cx))
+            .collect();
+        // In line with the words of the row above, past its tick.
+        v_flex()
+            .pl(px(36.0))
+            .gap_4()
+            .children(lines)
+            .into_any_element()
+    }
+
+    fn setup_heading(finished: usize, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
+        let t = i18n::current(cx);
+        let progress = tr!(
+            t,
+            "setup_progress",
+            done = finished,
+            total = Step::ALL.len()
+        );
         h_flex()
             .id("setup")
             .gap_3()
@@ -499,36 +484,34 @@ impl Overview {
 
     fn status_summary(status: &AdminStatus, cx: &mut Context<Self>) -> impl IntoElement {
         let t = i18n::current(cx);
-        let (icon, headline, detail) = Self::connection_summary(status, t);
+        let (icon, headline, detail) = Self::connection_summary(status, cx);
+        let mut server = Self::server_summary(status, t);
+        if status.server_running() {
+            let devices = tr!(t, "devices_connected", n = status.connected_devices);
+            server = format!("{server} · {devices}").into();
+        }
         v_flex()
             .gap_1()
             .child(
                 h_flex()
-                    .gap_x_4()
-                    .flex_wrap()
-                    .items_center()
+                    .id("game-status")
+                    .role(Role::Status)
+                    .test_support()
+                    .aria_label(&headline)
+                    .gap_2()
+                    .child(icon)
                     .child(
-                        h_flex()
-                            .id("game-status")
-                            .role(Role::Status)
-                            .test_support()
-                            .aria_label(&headline)
-                            .gap_2()
-                            .child(Icon::new(icon))
-                            .child(
-                                div()
-                                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                                    .child(headline),
-                            ),
-                    )
-                    .child(div().child(tr!(t, "devices_connected", n = status.connected_devices))),
+                        div()
+                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                            .child(headline),
+                    ),
             )
             .child(div().text_color(cx.theme().muted_foreground).child(detail))
             .child(
                 div()
                     .id("server-summary")
                     .text_color(cx.theme().muted_foreground)
-                    .child(Self::server_summary(status, t)),
+                    .child(server),
             )
             .children(match &status.server {
                 ServerState::Failed(problem) => {
@@ -547,7 +530,7 @@ impl Render for Overview {
             let reveal = std::array::from_fn(|index| {
                 cx.on_focus(&steps[index], window, move |this, _, cx| {
                     // The heading and the checklist header precede the three step rows; the first two buttons are
-                    // both in the first row.
+                    // both in the first row. After the setup they are in the third item, too.
                     this.scroll.scroll_to_item(index.max(1) + 1);
                     cx.notify();
                 })
@@ -605,12 +588,26 @@ impl Render for Overview {
                     }),
             );
         if status.startup_problem.is_none() {
-            let map_state = map_step_text(&status, t);
-            page = page
-                .child(Self::setup_heading(&status, map_state.2, cx))
-                .child(self.plugin_step(&status, &[ets2, ats], cx))
-                .child(self.map_step(&map, map_state, cx))
-                .child(self.device_step(status.devices.len(), &device, cx));
+            let plugins = [ets2, ats];
+            let finished = Step::ALL
+                .into_iter()
+                .filter(|step| step.done(&status, t))
+                .count();
+            page = if finished == Step::ALL.len() {
+                page.child(Self::finished(&status, cx))
+                    .child(self.plugin_offers(&status, &plugins, cx))
+            } else {
+                let next = Step::next(&status, t);
+                page.child(Self::setup_heading(finished, cx))
+                    .child(self.plugin_step(&status, next == Some(Step::Plugin), &plugins, cx))
+                    .child(Self::map_step(&status, next == Some(Step::Map), &map, cx))
+                    .child(Self::device_step(
+                        &status,
+                        next == Some(Step::Device),
+                        &device,
+                        cx,
+                    ))
+            };
         }
         div()
             .relative()

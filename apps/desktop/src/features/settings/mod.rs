@@ -1,11 +1,11 @@
-//! The Settings page: how the app looks on this PC and where the game is.
+//! The Settings page: how the app looks on this PC, where each game is, and taking the plugin out of it.
 //!
 //! The settings in force are one global ([`settings::current`]); this view reads them, and changes and saves them on
 //! a click. The folder picker and its checks are here too.
 
 use std::path::PathBuf;
 
-use companion_service::Game;
+use companion_service::{AdminStatus, CommandError, Game, PluginState};
 use gpui_kit::component::{
     ActiveTheme as _, IndexPath, WindowExt as _,
     button::{Button, ButtonVariants as _},
@@ -22,14 +22,26 @@ use gpui_kit::{
 };
 
 use crate::i18n::{self, Language, tr};
+use crate::model::ServiceModel;
 use crate::settings::{
     self, CloseAction, FolderKind, GameFolder, RunningFolders, Settings, ThemePreference,
 };
 use crate::ui::card::card;
+use crate::ui::feedback::inline_error;
 use crate::ui::page::{page_title, scrollable_page};
+use crate::ui::plugin::plugin_text;
 use crate::ui::theme::{self, CONTENT_WIDTH, colour, palette};
 
 pub struct SettingsPage {
+    model: Entity<ServiceModel>,
+    _status: Subscription,
+    /// What came of the last confirmed click to remove a plugin, and from which game, until the next one.
+    removal: Option<(Game, Result<(), CommandError>)>,
+    /// The game whose plugin is about to be removed, once the button was pressed and until it is confirmed.
+    confirm_remove: Option<Game>,
+    /// Each game's Remove button, then Cancel in its place, so the keyboard stays there while it asks.
+    remove_focus: [FocusHandle; 2],
+    _reveal_remove: [Subscription; 2],
     scroll: ScrollHandle,
     language_select: Entity<SelectState<SearchableVec<Language>>>,
     _language_selection: Subscription,
@@ -65,7 +77,8 @@ fn theme_name(choice: ThemePreference, t: Language) -> SharedString {
 }
 
 impl SettingsPage {
-    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(model: Entity<ServiceModel>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let status = cx.observe(&model, |_, _, cx| cx.notify());
         let language = settings::current(cx).language;
         let selected = Language::ALL
             .iter()
@@ -90,7 +103,20 @@ impl SettingsPage {
                 cx.notify();
             })
         });
+        let remove_focus = std::array::from_fn(|_| cx.focus_handle());
+        let reveal_remove = std::array::from_fn(|index| {
+            cx.on_focus(&remove_focus[index], window, move |page, _, cx| {
+                page.scroll.scroll_to_item(2 + index);
+                cx.notify();
+            })
+        });
         Self {
+            model,
+            _status: status,
+            removal: None,
+            confirm_remove: None,
+            remove_focus,
+            _reveal_remove: reveal_remove,
             scroll: ScrollHandle::new(),
             language_select,
             _language_selection: language_selection,
@@ -228,6 +254,108 @@ impl SettingsPage {
         window.push_notification(Notification::info(tr!(t, "game_dir_restart")), cx);
         cx.notify();
     }
+
+    fn ask_to_remove(&mut self, game: Option<Game>, cx: &mut Context<Self>) {
+        self.confirm_remove = game;
+        cx.notify();
+    }
+
+    fn remove_plugin(&mut self, game: Game, cx: &mut Context<Self>) {
+        let result = self.model.read(cx).api().remove_plugin(game);
+        self.removal = Some((game, result));
+        self.confirm_remove = None;
+        cx.notify();
+    }
+
+    /// Whether the game has the plugin, and the button that takes it out, which asks once more. Installing is a step
+    /// of the Overview.
+    fn plugin_row(
+        &self,
+        status: &AdminStatus,
+        game: Game,
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::AnyElement {
+        let t = i18n::current(cx);
+        let plugin = status.plugins.get(game);
+        let result = self
+            .removal
+            .as_ref()
+            .filter(|(of, _)| *of == game)
+            .map(|(_, result)| result);
+        let removed = plugin == PluginState::NotInstalled && matches!(result, Some(Ok(())));
+        let state = if removed {
+            tr!(t, "plugin_removed_detail", game = game.name())
+        } else {
+            plugin_text(game.name(), plugin, t).0
+        };
+        let [status_id, error_id, remove_id, confirm_id, keep_id] = match game {
+            Game::Ets2 => [
+                "plugin-ets2",
+                "plugin-error-ets2",
+                "remove-plugin-ets2",
+                "confirm-remove-plugin-ets2",
+                "keep-plugin-ets2",
+            ],
+            Game::Ats => [
+                "plugin-ats",
+                "plugin-error-ats",
+                "remove-plugin-ats",
+                "confirm-remove-plugin-ats",
+                "keep-plugin-ats",
+            ],
+        };
+        let focus = match game {
+            Game::Ets2 => &self.remove_focus[0],
+            Game::Ats => &self.remove_focus[1],
+        };
+        let installed = matches!(plugin, PluginState::Current | PluginState::Outdated);
+        let buttons = if !installed {
+            Vec::new()
+        } else if self.confirm_remove == Some(game) {
+            vec![
+                Button::new(confirm_id)
+                    .danger()
+                    .label(tr!(t, "plugin_remove_confirm"))
+                    .on_click(cx.listener(move |page, _, _, cx| page.remove_plugin(game, cx))),
+                Button::new(keep_id)
+                    .track_focus(focus)
+                    .outline()
+                    .label(tr!(t, "cancel"))
+                    .on_click(cx.listener(|page, _, _, cx| page.ask_to_remove(None, cx))),
+            ]
+        } else {
+            vec![
+                Button::new(remove_id)
+                    .track_focus(focus)
+                    .outline()
+                    .label(tr!(t, "plugin_remove"))
+                    .on_click(
+                        cx.listener(move |page, _, _, cx| page.ask_to_remove(Some(game), cx)),
+                    ),
+            ]
+        };
+        v_flex()
+            .gap_1()
+            .child(div().child(tr!(t, "plugin_card_title")))
+            .child(
+                div()
+                    .id(status_id)
+                    .role(Role::Status)
+                    .test_support()
+                    .aria_label(state.clone())
+                    .text_color(colour(palette(cx).quiet))
+                    .child(state),
+            )
+            .children(
+                result
+                    .and_then(|result| result.as_ref().err())
+                    .map(|error| inline_error(error_id, t.command_error(error), cx)),
+            )
+            .when(!buttons.is_empty(), |row| {
+                row.child(h_flex().gap_2().flex_wrap().children(buttons))
+            })
+            .into_any_element()
+    }
 }
 
 impl Render for SettingsPage {
@@ -288,12 +416,12 @@ impl Render for SettingsPage {
                     ),
             );
 
-        // The service reads the folders at start only, so a change waits for one.
-        let restart_due = cx
-            .try_global::<RunningFolders>()
-            .is_some_and(|running| *running != RunningFolders::of(&settings));
-
-        let game_folders = Game::ALL.map(|game| {
+        let status = self.model.read(cx).status();
+        let games = Game::ALL.map(|game| {
+            // The service reads the folders at start only, so a change waits for one.
+            let restart_due = cx
+                .try_global::<RunningFolders>()
+                .is_some_and(|running| running.differ(&settings, game));
             let rows = GameFolder::ALL
                 .into_iter()
                 .enumerate()
@@ -350,31 +478,20 @@ impl Render for SettingsPage {
                 });
             card(cx)
                 .max_w(px(CONTENT_WIDTH))
-                .child(div().font_weight(FontWeight::SEMIBOLD).child(tr!(
-                    t,
-                    "game_dirs_heading",
-                    game = game.name()
-                )))
+                .child(div().font_weight(FontWeight::SEMIBOLD).child(game.name()))
                 .children(rows.collect::<Vec<_>>())
+                .when(restart_due, |card| {
+                    card.child(div().child(tr!(t, "game_dir_restart"))).child(
+                        h_flex().child(
+                            Button::new(format!("restart-app-{}", game.code()))
+                                .primary()
+                                .label(tr!(t, "restart_button"))
+                                .on_click(|_, _, _| crate::platform::request_restart()),
+                        ),
+                    )
+                })
+                .child(self.plugin_row(&status, game, cx))
         });
-        // Under the last game's card: what a change needs.
-        let [ets2_folders, ats_folders] = game_folders;
-        let ats_folders = ats_folders
-            .child(
-                div()
-                    .text_color(colour(colors.quiet))
-                    .child(tr!(t, "game_dir_restart")),
-            )
-            .when(restart_due, |card| {
-                card.child(
-                    h_flex().child(
-                        Button::new("restart-app")
-                            .primary()
-                            .label(tr!(t, "restart_button"))
-                            .on_click(|_, _, _| crate::platform::request_restart()),
-                    ),
-                )
-            });
 
         let close_choices = h_flex()
             .id("close-choices")
@@ -443,8 +560,7 @@ impl Render for SettingsPage {
                     ),
             )
             .child(appearance)
-            .child(ets2_folders)
-            .child(ats_folders)
+            .children(games)
             .child(closing)
             .child(about)
     }

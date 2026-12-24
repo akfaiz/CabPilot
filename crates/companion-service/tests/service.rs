@@ -15,8 +15,8 @@ use base64::Engine as _;
 use cabpilot_protocol::pairing_uri::PairingUri;
 use companion_server::tls::BindPolicy;
 use companion_service::{
-    AdminApi, AdminStatus, CompanionService, PairingEnd, PairingState, ServerProblem, ServerState,
-    ServiceConfig,
+    AdminApi, AdminStatus, CompanionService, Game, PairingEnd, PairingState, ServerProblem,
+    ServerState, ServiceConfig,
 };
 use hyper::StatusCode;
 use support::Client;
@@ -334,14 +334,17 @@ fn the_status_follows_the_game_connection() {
     let dir = TempDir::new("game");
     let service = CompanionService::start(config(&dir)).unwrap();
     assert_eq!(service.status().game, GameConnection::Disconnected);
+    assert_eq!(service.status().connected_game, None);
     assert_eq!(
         service.game_connection(),
         Some(GameConnection::Disconnected)
     );
     let mut snapshot = (*service.hub().current()).clone();
     snapshot.game_status = GameStatus::Driving;
+    snapshot.game = cabpilot_protocol::messages::GameKind::Ats;
     service.hub().publish(snapshot.clone());
     assert_eq!(service.status().game, GameConnection::Connected);
+    assert_eq!(service.status().connected_game, Some(Game::Ats));
     assert_eq!(service.game_connection(), Some(GameConnection::Connected));
     snapshot.game_status = GameStatus::Stale;
     service.hub().publish(snapshot);

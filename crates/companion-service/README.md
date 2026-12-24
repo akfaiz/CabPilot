@@ -24,7 +24,7 @@ Use a scratch `--data-dir` with `build_map`.
 
 ## Plugin installer
 
-The desktop app ships `cabpilot_telemetry.dll` beside its own executable (`scripts/build-desktop.ps1` puts it there; the name must not change). The app never downloads a plugin. The Overview page shows the state and a button; nothing is written until the administrator presses it.
+The desktop app ships `cabpilot_telemetry.dll` beside its own executable (`scripts/build-desktop.ps1` puts it there; the name must not change). The app never downloads a plugin. The Overview page shows the state and the install button, and Settings the remove button; nothing is written until the administrator presses one.
 
 The installer is per game (`PluginInstaller` for ETS2 and one for ATS), with the same plugin DLL for both.
 

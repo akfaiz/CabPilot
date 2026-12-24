@@ -83,7 +83,7 @@ impl Shell {
         let model = cx.new(|_| ServiceModel::new(api));
         let overview = cx.new(|cx| Overview::new(model.clone(), cx));
         let maps = cx.new(|cx| Maps::new(model.clone(), cx));
-        let settings = cx.new(|cx| SettingsPage::new(window, cx));
+        let settings = cx.new(|cx| SettingsPage::new(model.clone(), window, cx));
         let shell = cx.entity().downgrade();
         window.on_window_should_close(cx, move |window, cx| {
             shell

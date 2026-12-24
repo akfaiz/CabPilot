@@ -44,7 +44,7 @@ Sidebar (208 px): app name, pages in this order, and Quit at the bottom.
 
 | Page | Contents |
 |---|---|
-| Overview | setup checklist, game connection, devices connected, server status, map identity |
+| Overview | game connection, devices connected, server status, map identity, and the setup checklist until it is finished |
 | Maps | build progress and result, then a section per game with its profiles (each with its Build button and maps) and its other maps, preview |
 | Devices | server note, paired devices, Add device, Remove |
 | Settings | theme, language, each game's folders, About |
@@ -53,11 +53,13 @@ There is no Logs page and no Games page. The shell has the service status re-rea
 
 ### Overview
 
-Game connection, connected device count, server status and map identity appear above the setup checklist:
+Game connection (with the game’s name once it is known), server status, connected device count and map identity appear above the setup checklist. Only the button of the next step stands out: the first unfinished step that has one.
 
-1. **Plugin.** The state is one of unknown, game not found, bundled plugin missing, not installed, outdated, current. The button is shown only for not installed and outdated.
-2. **Map.** Finished when a current package is available for the profile in the game log (or the only known profile; with several profiles and none in the game log, any of them). The step says which profile is ready and reminds the player to download its map on the tablet. Otherwise the button opens the Maps page.
+1. **Plugin.** The state is one of unknown, game not found, chosen folder without the game, bundled plugin missing, not installed, outdated, current. The button is shown only for not installed and outdated. One game with the current plugin finishes the step if the other merely has none; an outdated plugin or a wrong folder in either game keeps it open.
+2. **Map.** Finished when a current package is available for the profile in the game log (or the only known profile; with several profiles and none in the game log, any of them). The step says which profile is ready. Otherwise the button opens the Maps page.
 3. **Device.** Finished when at least one device is paired; the button opens the Add device dialog.
+
+Once all three are finished, one summary takes the checklist’s place: the profile whose map is ready, how many devices are paired, and a reminder to download the map on the tablet. Under it a game without the plugin can still get it. A step that becomes unfinished again brings the checklist back.
 
 If the companion service fails to start, Overview, Maps and Devices show the reason and recovery guidance in place of data the app couldn’t load.
 
@@ -88,13 +90,13 @@ From top to bottom: the build's status (only once a build has been started), one
 ### Settings
 
 - **Appearance:** theme (System, Light or Dark; default System) and language (English or Bahasa Indonesia; default English). The language changes the window and tray without a restart.
-- **Game folders:** a card for Euro Truck Simulator 2 and one for American Truck Simulator. Each installation folder defaults to Steam library discovery, and each user folder with profiles and mods to Windows Documents. A change applies at the next start; while one is waiting, a button restarts the app.
+- **Games:** a card for Euro Truck Simulator 2 and one for American Truck Simulator, with the game’s folders and its plugin. Each installation folder defaults to Steam library discovery, and each user folder with profiles and mods to Windows Documents. A change applies at the next start; while one is waiting, that game’s card has a button that restarts the app. The plugin is removed here, after a second click.
 - **Closing the window:** what the close button does (ask, keep in tray or quit; default ask).
 - **About:** the version, from `CARGO_PKG_VERSION`.
 
-## 5. Plugin card
+## 5. Plugin installation
 
-The Overview step uses the installer in `companion-service` ([how it works](../../crates/companion-service/README.md#plugin-installer)). It uses the configured game installation or finds it through Steam libraries, refuses while the game runs, copies atomically with SHA-256 checks and rolls back on failure. A failure message names the folder when Windows denies access. The state and the maps folder are read again every 3 s on a background thread, and at once after an install, a removal, a build or a deletion, so reading the status never touches the disk. The plugin comes from the DLL beside the running executable. The card has a line and its buttons for each game found on the PC: Install or Update when there is something to do, and Remove, which asks once more, when a plugin is there; the step is done when every one of them has the current plugin. With neither game found, it says so once.
+The Overview step and the Settings page use the installer in `companion-service` ([how it works](../../crates/companion-service/README.md#plugin-installer)). The installer uses the configured game installation or finds it through Steam libraries, refuses while the game runs, copies atomically with SHA-256 checks and rolls back on failure. A failure message names the folder when Windows denies access. The state and the maps folder are read again every 3 s on a background thread, and at once after an install, a removal, a build or a deletion, so reading the status never touches the disk. The plugin comes from the DLL beside the running executable. The Overview has a line for each game found on the PC, with Install or Update when there is something to do; with neither game found, it says so once. Settings has Remove when a plugin is there.
 
 ## 6. Settings file, wording and theme
 
