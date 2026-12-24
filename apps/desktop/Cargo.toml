@@ -50,6 +50,8 @@ raw-window-handle = "0.6"
 png = "0.18"
 # Lowers the map builder's priority; already in the tree through GPUI.
 rustix = { version = "1.1", features = ["process"] }
+# Asks the X server whether this is the Steam Deck's Game Mode; already in the tree through GPUI.
+x11rb = "0.13"
 # Asks the desktop whether it has a tray; already in the tree through GPUI and tray-icon.
 zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
 

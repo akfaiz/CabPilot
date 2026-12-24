@@ -1,7 +1,8 @@
 //! Narrow platform seams for the desktop shell: single-instance handling, the
-//! notification-area (tray) icon, the games' folders and how the app starts
-//! again. Windows and Linux are supported; other targets compile with fallbacks.
+//! notification-area (tray) icon, the games' folders, the Steam Deck's Game Mode
+//! and how the app starts again. Windows and Linux are supported; other targets compile with fallbacks.
 
+pub mod game_mode;
 pub mod single_instance;
 pub mod tray;
 

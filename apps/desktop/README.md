@@ -42,6 +42,8 @@ On Linux the icon is a StatusNotifierItem on D-Bus. A desktop that shows none (`
 
 ## 4. Window, pages and sidebar
 
+The window opens at 780 x 560. In Game Mode (gamescope marks its X servers with the root window property `GAMESCOPE_XWAYLAND_SERVER_ID`) it takes the whole screen, and the scale is set so that 1024 x 640 layout pixels fit: 1.25 on the Deck's own screen. GPUI's own choice there is about 2, from the screen's size in millimeters. `GPUI_X11_SCALE_FACTOR`, if set, decides instead (`platform/game_mode.rs`).
+
 Sidebar (208 px): app name, pages in this order, and Quit at the bottom.
 
 | Page | Contents |

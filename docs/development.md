@@ -216,7 +216,7 @@ ASSUMPTION: these steps follow from the code and from tests on a PC; they have n
 3. Install the plugin on the **Overview** page and build the map with the game closed; a large set of map mods can take several GB of memory ([Build time and memory](map-pipeline.md#build-time-and-memory)).
 4. Pair the tablet.
 
-For Game Mode add the AppImage in Desktop Mode with **Add to Steam** (or Steam, Add a Non-Steam Game). In Game Mode start CabPilot first, press the Steam button and start the game. There is no tray there: closing the window quits CabPilot.
+For Game Mode add the AppImage in Desktop Mode with **Add to Steam** (or Steam, Add a Non-Steam Game). In Game Mode start CabPilot first, press the Steam button and start the game. There is no tray there: closing the window quits CabPilot. If the text is too large or too small, set the launch options of CabPilot in Steam to `GPUI_X11_SCALE_FACTOR=1.5 %command%` with a number that suits you; without it the Deck's screen gets 1.25.
 
 If CabPilot does not see the game, look in the game's `game.log.txt` for `[CabPilot]` lines, and in Desktop Mode for the file `/dev/shm/CabPilot.Telemetry.v1` while the game runs.
 

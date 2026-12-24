@@ -17,6 +17,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use cabpilot_desktop::i18n;
+use cabpilot_desktop::platform::game_mode;
 use cabpilot_desktop::platform::single_instance::{self, Acquired};
 use cabpilot_desktop::platform::tray::{Tray, TrayCommand};
 use cabpilot_desktop::platform::{
@@ -52,6 +53,8 @@ fn main() -> std::process::ExitCode {
 }
 
 fn run_app() {
+    // First, because it may only run while there is one thread.
+    let game_mode = game_mode::prepare();
     let instance = match single_instance::acquire() {
         Ok(Acquired::Primary(instance)) => Some(instance),
         Ok(Acquired::Secondary) => return, // the running instance was asked to show itself
@@ -92,7 +95,7 @@ fn run_app() {
             };
             let tray_available = tray.is_some();
 
-            show_main_window(cx, &api, tray_available);
+            show_main_window(cx, &api, tray_available, game_mode);
 
             cx.on_window_closed(move |cx, _window_id| {
                 if !tray_available && cx.windows().is_empty() {
@@ -147,7 +150,9 @@ fn run_app() {
                     }
                     if open {
                         let api = Arc::clone(&api);
-                        cx.update(move |cx| show_main_window(cx, &api, tray_available));
+                        cx.update(move |cx| {
+                            show_main_window(cx, &api, tray_available, game_mode);
+                        });
                     }
                 }
             })
@@ -208,13 +213,18 @@ fn start_service(
 }
 
 /// Focus the main window if it exists, otherwise create it.
-fn show_main_window(cx: &mut App, api: &Arc<dyn AdminApi>, tray_available: bool) {
+fn show_main_window(cx: &mut App, api: &Arc<dyn AdminApi>, tray_available: bool, game_mode: bool) {
     if let Some(handle) = cx.windows().first().copied() {
         let _ = handle.update(cx, |_, window, _| window.activate_window());
         return;
     }
 
-    let bounds = Bounds::centered(None, size(px(780.), px(560.)), cx);
+    let bounds = if game_mode {
+        // gamescope stretches a smaller window over the screen, which blurs it.
+        Bounds::maximized(None, cx)
+    } else {
+        Bounds::centered(None, size(px(780.), px(560.)), cx)
+    };
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         window_min_size: Some(size(px(640.), px(480.))),
