@@ -6,7 +6,7 @@ The directed road graph of the game's map: its file format, snapping a position 
 |---|---|
 | `graph`, `rings` | Vertices and edges, and roundabouts built out of several junctions |
 | `format` | The `.cabroute` file |
-| `router`, `forks`, `straight`, `lanes` | Snapping, A*, and the splits, crossings and lanes worth telling |
+| `router`, `forks`, `straight`, `lanes`, `round_lanes` | Snapping, A*, and the splits, crossings and lanes worth telling |
 | `guide` | Where along a route the truck is, and how far is left |
 | `search` | Finding a city or a depot by name |
 
@@ -36,7 +36,7 @@ Version 13, all little-endian, defined in `crates/map-route/src/format.rs`, in t
 | Yards | the corners of the ground, at most 255, and the vertices its gates lead to |
 | Line kinds | the edge of a line, 0 ferry or 1 train, by the `train` flag of the game's terminal |
 | Coach stops | 0 the coach station of a city or 1 a tourist stop; the token of the city or viewpoint; x, z |
-| Lanes | a junction edge; how many lanes go in (2 to 8) and come out (1 to 8); for each lane in, from left to right, a byte of the directions its arrow shows and a byte of the lanes this way comes out in, 0 where a truck cannot take it from that lane |
+| Lanes | an edge through a junction or roundabout; how many lanes go in (2 to 8, or 1 on a piece of a `Ring`, where it says which lane it comes out in) and come out (1 to 8); for each lane in, from left to right, a byte of the directions its arrow shows and a byte of the lanes this way comes out in, 0 where a truck cannot take it from that lane |
 
 The reader checks every count against the bytes left and every index against its table. Any other version is refused: the server answers `no_route_data`, as for a map with no graph, and the desktop asks for the map to be built again.
 

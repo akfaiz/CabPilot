@@ -41,7 +41,7 @@ There is no published release yet. Everything below will be in the first one.
 
 - A route to the job's destination or to a place you choose, by way of up to three stops, with a new route when you leave it.
 - Turn-by-turn directions, on screen and spoken: turns, roundabout exits, which side to keep, crossings to go straight over, ferries and trains.
-- The lanes to use before a turn, a split or an exit you go past, as arrows on the turn card and once in the spoken directions.
+- The lanes to use before a turn, a roundabout, a split or an exit you go past, as arrows on the turn card and once in the spoken directions.
 - The distance to the next traffic light.
 - Search for a city or company, and the nearest gas stations, rest stops, repair shops and garages.
 - Distances by road, with ferries and trains told apart.
@@ -56,7 +56,7 @@ There is no published release yet. Everything below will be in the first one.
 
 - The game's own GPS route cannot be read, so CabPilot's route can differ from it.
 - A job's route ends at the gate of the company's yard, not where the load is left.
-- Roundabouts have no lane guidance, and the app cannot tell which lane your truck is in.
+- Lane guidance names the lanes to use, but cannot tell which lane your truck is in.
 - Map mods that are unpacked folders cannot be read.
 - The Windows installer is not signed, and the app does not update itself.
 - American Truck Simulator has been checked on a few jobs only, and has not been tried on a Steam Deck.

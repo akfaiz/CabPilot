@@ -68,8 +68,10 @@ enum class Turn {
 /**
  * Something to do [atM] meters along the route: a turn, or (`turn` null) the arrival at its end. For a roundabout,
  * [exit] is the exit to take (1 is the first after the entry), 0 when the PC does not know it. It is done at [doneM]:
- * for a ferry or train that is over the water, as the way to the ship is part of its line. The road goes on at [endM].
- * [lanes] are those to choose from, from left to right; none when any will do or the PC does not know.
+ * for a ferry or train that is over the water, as the way to the ship is part of its line, and for a junction or
+ * roundabout where the truck is through it. The road goes on at [endM].
+ * [lanes] are those to choose from, from left to right; none when any will do or the PC does not know. [arrow] is the one
+ * of their arrows that shows the way through a roundabout, which the [turn] does not say.
  */
 class Maneuver(
     val atM: Double,
@@ -78,15 +80,19 @@ class Maneuver(
     val doneM: Double = atM,
     val endM: Double = atM,
     val lanes: List<RouteLane> = emptyList(),
+    val arrow: LaneWay? = null,
+    /** How far the road turns over a roundabout, in degrees, positive to the right. */
+    private val degrees: Double? = null,
 ) {
-    internal fun with(lanes: List<RouteLane>) = Maneuver(atM, turn, exit, doneM, endM, lanes)
+    internal fun with(lanes: List<RouteLane>) =
+        Maneuver(atM, turn, exit, doneM, endM, lanes, degrees?.let { arrowFor(it, lanes) }, degrees)
 }
 
 /**
  * A crossing to go straight on over, [atM] meters along the route, or ([said] false) a place where only the lane matters,
- * as beside a motorway exit: that is shown and not said.
+ * as beside a motorway exit: that is shown and not said. The truck is through it at [doneM].
  */
-internal class Straight(val atM: Double, val turn: Turn, val lanes: List<RouteLane>, val said: Boolean)
+internal class Straight(val atM: Double, val doneM: Double, val turn: Turn, val lanes: List<RouteLane>, val said: Boolean)
 
 /**
  * The route the PC sent, with its turns. The line is in game meters (x east, z south). The PC says which stretches of
@@ -217,11 +223,11 @@ object GuidanceRoute {
         val shell = FollowedRoute(xs.toDoubleArray(), zs.toDoubleArray(), along, emptyList(), 0.0)
         val rows = route.lanes.filter { it.point in along.indices && it.lanes.any(RouteLane::used) }
             .map { row -> LaneRow(along[row.point], row.lanes.map { it.copy(ways = it.ways - LaneWay.UNKNOWN) }) }
-        val maneuvers = withForks(shell, atStretches(shell, route.stretches), route.forks).map { it.with(lanesFor(it, rows)) } +
+        val maneuvers = withForks(shell, atStretches(shell, route.stretches), route.forks, route.stretches).map { it.with(lanesFor(it, rows)) } +
             Maneuver(total, null)
         val seconds = route.timeS?.toDouble()?.takeIf { it.isFinite() && it > 0 } ?: (total / DEFAULT_MPS)
         val lights = route.lights.filter { it in along.indices }.map { along[it] }.sorted()
-        return FollowedRoute(xs.toDoubleArray(), zs.toDoubleArray(), along, maneuvers, seconds, lights, straights(shell, maneuvers, route.forks, rows))
+        return FollowedRoute(xs.toDoubleArray(), zs.toDoubleArray(), along, maneuvers, seconds, lights, straights(shell, maneuvers, route.forks, rows) { throughJunction(shell, route.stretches, it) })
     }
 
     private const val DEFAULT_MPS = 13.0
@@ -293,31 +299,41 @@ object GuidanceRoute {
                 spans.add(span)
             }
         }
+        /** How far the road turns from before [span] to after it. */
+        fun turned(span: Span): Double {
+            val start = max(span.floor, span.from - APPROACH_M)
+            val end = min(span.ceiling, span.to + APPROACH_M)
+            // Right after or before an opposite turn, or at an end of the route, there is no road to look at, only
+            // the junction's own end.
+            val before = if (span.from - start < MIN_APPROACH_M) {
+                entryBearing(shell, span.from, span.to)
+            } else {
+                bearing(shell.pointAt(max(0.0, start)), shell.pointAt(span.from))
+            }
+            val after = if (end - span.to < MIN_APPROACH_M) {
+                exitBearing(shell, span.from, span.to)
+            } else {
+                bearing(shell.pointAt(span.to), shell.pointAt(min(total, end)))
+            }
+            return signedDifference(before, after)
+        }
         val turns = ArrayList<Maneuver>()
         for (span in spans) {
             // The turn out of a yard and the one into it are at the very ends, and a route worked out at the terminal
             // begins with the ferry. The place to turn round is not told so near them.
             if (span.kind == StretchKind.U_TURN && (span.from < GRAPH_FROM_ENDS_M || span.from > total - GRAPH_FROM_ENDS_M)) continue
             when (span.kind) {
-                StretchKind.ROUNDABOUT -> turns.add(Maneuver(span.from, Turn.ROUNDABOUT, span.exit))
+                StretchKind.ROUNDABOUT -> {
+                    val off = throughAt(shell, span.from, span.to)
+                    turns.add(Maneuver(span.from, Turn.ROUNDABOUT, span.exit, doneM = off, endM = off, degrees = turned(span)))
+                }
                 StretchKind.U_TURN -> turns.add(Maneuver(span.from, Turn.UTURN))
                 StretchKind.JUNCTION -> {
-                    val start = max(span.floor, span.from - APPROACH_M)
-                    val end = min(span.ceiling, span.to + APPROACH_M)
-                    // Right after or before an opposite turn, or at an end of the route, there is no road to look at, only
-                    // the junction's own end.
-                    val before = if (span.from - start < MIN_APPROACH_M) {
-                        entryBearing(shell, span.from, span.to)
-                    } else {
-                        bearing(shell.pointAt(max(0.0, start)), shell.pointAt(span.from))
+                    val degrees = turned(span)
+                    if (abs(degrees) >= JUNCTION_MIN_DEGREES) {
+                        val through = throughAt(shell, span.from, min(span.to, span.from + MERGE_SPAN_M))
+                        turns.add(Maneuver(span.from, Turn.of(degrees), doneM = through, endM = through))
                     }
-                    val after = if (end - span.to < MIN_APPROACH_M) {
-                        exitBearing(shell, span.from, span.to)
-                    } else {
-                        bearing(shell.pointAt(span.to), shell.pointAt(min(total, end)))
-                    }
-                    val degrees = signedDifference(before, after)
-                    if (abs(degrees) >= JUNCTION_MIN_DEGREES) turns.add(Maneuver(span.from, Turn.of(degrees)))
                 }
                 // The game puts the truck from one end to the other, so past the middle of the last line it is over.
                 StretchKind.LINE -> turns.add(Maneuver(span.from, span.boards, doneM = (span.lastFrom + span.to) / 2, endM = span.to))
@@ -325,6 +341,21 @@ object GuidanceRoute {
             }
         }
         return turns
+    }
+
+    /** Where the truck is through what lies between [from] and [to]. Where the route ends there the arrival still comes next. */
+    private fun throughAt(shell: FollowedRoute, from: Double, to: Double): Double = max(from, min(to, shell.totalM - APPROACH_M))
+
+    /**
+     * Where the truck is through the junction of [stretches] that [at] is in, or [at] itself where there is none. Of an
+     * interchange built as one junction only the beginning counts: what comes next is to be seen in time.
+     */
+    private fun throughJunction(shell: FollowedRoute, stretches: List<RouteStretch>, at: Double): Double {
+        val end = stretches
+            .filter { it.kind == StretchKind.JUNCTION && it.firstPoint in 0 until shell.pointCount && it.lastPoint in it.firstPoint until shell.pointCount }
+            .firstOrNull { shell.alongAt(it.firstPoint) <= at + SAME_PLACE_M && shell.alongAt(it.lastPoint) > at }
+            ?.let { shell.alongAt(it.lastPoint) } ?: return at
+        return throughAt(shell, at, min(end, at + MERGE_SPAN_M))
     }
 
     private fun entryBearing(shell: FollowedRoute, from: Double, to: Double): Double =
@@ -343,7 +374,7 @@ object GuidanceRoute {
     /**
      * [turns] with the splits the PC named added, in order. A split beside a turn says nothing the turn does not.
      */
-    private fun withForks(shell: FollowedRoute, turns: List<Maneuver>, forks: List<RouteFork>): List<Maneuver> {
+    private fun withForks(shell: FollowedRoute, turns: List<Maneuver>, forks: List<RouteFork>, stretches: List<RouteStretch>): List<Maneuver> {
         val all = ArrayList(turns)
         for (fork in forks) {
             if (fork.point !in 0 until shell.pointCount) continue
@@ -354,19 +385,24 @@ object GuidanceRoute {
                 ForkSide.RIGHT -> Turn.KEEP_RIGHT
                 ForkSide.STRAIGHT, ForkSide.UNKNOWN -> continue
             }
-            if (all.none { abs(it.atM - at) < MIN_BETWEEN_TURNS_M }) all.add(Maneuver(at, turn))
+            if (all.none { abs(it.atM - at) < MIN_BETWEEN_TURNS_M }) {
+                val through = throughJunction(shell, stretches, at)
+                all.add(Maneuver(at, turn, doneM = through, endM = through))
+            }
         }
         return all.sortedBy { it.atM }
     }
 
     /**
      * The lanes to be in for [maneuver]: of the junctions that make it up those of the first whose arrows show the way
-     * it goes, else of the first, else of one close before it, where the lanes are already chosen.
+     * it goes, else of the first, else of one close before it, where the lanes are already chosen. A roundabout has those
+     * it is entered by.
      */
     private fun lanesFor(maneuver: Maneuver, rows: List<LaneRow>): List<RouteLane> {
         val turn = maneuver.turn ?: return emptyList()
-        if (turn == Turn.ROUNDABOUT || turn.boards) return emptyList()
-        val own = rows.filter { it.atM >= maneuver.atM - SAME_PLACE_M && it.atM <= maneuver.atM + MERGE_SPAN_M }
+        if (turn.boards) return emptyList()
+        val spanM = if (turn == Turn.ROUNDABOUT) SAME_PLACE_M else MERGE_SPAN_M
+        val own = rows.filter { it.atM >= maneuver.atM - SAME_PLACE_M && it.atM <= maneuver.atM + spanM }
         val row = own.firstOrNull { it.shows(turn) } ?: own.firstOrNull()
             ?: rows.lastOrNull { it.atM < maneuver.atM && it.atM > maneuver.atM - STRAIGHT_BEFORE_TURN_M }
         return row?.lanes.orEmpty()
@@ -376,21 +412,31 @@ object GuidanceRoute {
      * The crossings of [forks] to go straight over with their lanes, and the other junctions of [rows], without those
      * beside one of the [maneuvers].
      */
-    private fun straights(shell: FollowedRoute, maneuvers: List<Maneuver>, forks: List<RouteFork>, rows: List<LaneRow>): List<Straight> {
+    private fun straights(
+        shell: FollowedRoute,
+        maneuvers: List<Maneuver>,
+        forks: List<RouteFork>,
+        rows: List<LaneRow>,
+        throughAt: (Double) -> Double,
+    ): List<Straight> {
         val crossings = forks.filter { it.side == ForkSide.STRAIGHT && it.point in 0 until shell.pointCount }.map { fork ->
             val at = shell.alongAt(fork.point)
-            Straight(at, Turn.STRAIGHT, rows.lastOrNull { it.isAt(at) }?.lanes.orEmpty(), said = true)
+            Straight(at, throughAt(at), Turn.STRAIGHT, rows.lastOrNull { it.isAt(at) }?.lanes.orEmpty(), said = true)
         }
-        val others = rows.filter { row -> crossings.none { row.isAt(it.atM) } }.map { Straight(it.atM, it.turn(), it.lanes, said = false) }
+        val others = rows.filter { row -> crossings.none { row.isAt(it.atM) } }.map { Straight(it.atM, throughAt(it.atM), it.turn(), it.lanes, said = false) }
         return (crossings + others).filter { place ->
             val at = place.atM
-            at >= GRAPH_FROM_ENDS_M && maneuvers.none { at > it.atM - STRAIGHT_BEFORE_TURN_M && at < it.endM + MIN_BETWEEN_TURNS_M }
+            at >= GRAPH_FROM_ENDS_M && maneuvers.none { at > it.atM - STRAIGHT_BEFORE_TURN_M && at < clearOf(it) }
         }.sortedBy { it.atM }.fold(emptyList()) { kept, place ->
             // The second of two junctions this close leaves no time to change lanes.
             val last = kept.lastOrNull()
             if (!place.said && last != null && place.atM - last.atM < MERGE_SPAN_M) kept else kept + place
         }
     }
+
+    /** From where on a crossing behind [maneuver] is one of its own. */
+    private fun clearOf(maneuver: Maneuver): Double =
+        if (maneuver.turn?.boards == true) maneuver.endM + MIN_BETWEEN_TURNS_M else max(maneuver.endM, maneuver.atM + MIN_BETWEEN_TURNS_M)
 
     /** Whether these are the lanes into the crossing [crossingM] meters along: that is where its light is, which can be well inside it. */
     private fun LaneRow.isAt(crossingM: Double) = atM >= crossingM - MERGE_SPAN_M && atM <= crossingM + SAME_PLACE_M

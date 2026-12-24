@@ -235,7 +235,7 @@ fn write_route_graph(
         stats.turns_with_lights
     );
     println!(
-        "  {} ways through a junction begin with more than one lane",
+        "  {} ways through a junction or roundabout begin with more than one lane",
         stats.turns_with_lanes
     );
     println!(

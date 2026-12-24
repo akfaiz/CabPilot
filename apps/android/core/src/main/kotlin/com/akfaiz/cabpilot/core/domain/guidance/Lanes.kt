@@ -2,6 +2,7 @@ package com.akfaiz.cabpilot.core.domain.guidance
 
 import com.akfaiz.cabpilot.core.domain.LaneWay
 import com.akfaiz.cabpilot.core.domain.RouteLane
+import kotlin.math.abs
 
 /** The lanes into a junction [atM] meters along the route, from left to right. */
 internal class LaneRow(val atM: Double, val lanes: List<RouteLane>)
@@ -37,6 +38,28 @@ fun LaneWay.isFor(turn: Turn?): Boolean = when (turn) {
     Turn.STRAIGHT -> this == LaneWay.THROUGH
     Turn.ROUNDABOUT, Turn.FERRY, Turn.TRAIN, Turn.CROSSING, null -> false
 }
+
+/** Of the arrows that all lanes to use have, the one nearest to a road that turns [degrees]. */
+internal fun arrowFor(degrees: Double, lanes: List<RouteLane>): LaneWay? = lanes.filter { it.used }
+    .map { it.ways.toSet() }
+    .reduceOrNull { all, ways -> all intersect ways }
+    ?.minByOrNull { way ->
+        val off = abs(degrees - way.degrees)
+        minOf(off, 360 - off)
+    }
+
+/** The middle of the turns the PC names so. */
+private val LaneWay.degrees: Double
+    get() = when (this) {
+        LaneWay.SHARP_LEFT -> -135.0
+        LaneWay.LEFT -> -85.0
+        LaneWay.SLIGHT_LEFT -> -45.0
+        LaneWay.THROUGH, LaneWay.UNKNOWN -> 0.0
+        LaneWay.SLIGHT_RIGHT -> 45.0
+        LaneWay.RIGHT -> 85.0
+        LaneWay.SHARP_RIGHT -> 135.0
+        LaneWay.UTURN -> 180.0
+    }
 
 /** Whether an arrow on a lane to use shows the way [turn] goes. */
 internal fun LaneRow.shows(turn: Turn): Boolean = lanes.any { lane -> lane.used && lane.ways.any { it.isFor(turn) } }

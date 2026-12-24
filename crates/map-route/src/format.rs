@@ -22,8 +22,8 @@
 //!                       u8 kind (0 ferry, 1 train)
 //! u32 coach stops, then each: u8 of (0 city, 1 viewpoint), u64 token,
 //!                       f32 x, f32 z
-//! u32 lanes, then each: u32 edge (a way through a junction, ascending),
-//!                       u8 lanes at its start (2 to 8), u8 lanes at its end,
+//! u32 lanes, then each: u32 edge (a way through a junction or roundabout, ascending),
+//!                       u8 lanes at its start (2 to 8, or 1 on a ring), u8 lanes at its end,
 //!                       lanes from left to right: u8 directions, u8 lanes it
 //!                       comes out in (see `Lane`)
 //! ```
@@ -39,7 +39,7 @@ use std::fmt;
 
 use crate::graph::{
     CoachStop, Crossing, Edge, EdgeKind, LineKind, MAX_NAME_BYTES, Place, RouteGraph, Stop,
-    StopKind, Yard,
+    StopKind, Yard, least_lanes,
 };
 use crate::lanes::{Lane, Lanes};
 
@@ -425,17 +425,18 @@ impl RouteGraph {
             });
         }
         let lanes_count = c.u32()? as usize;
-        // The smallest: an edge, two counts and two lanes.
-        if lanes_count.checked_mul(10).is_none_or(|n| n > c.left()) {
+        // The smallest: an edge, two counts and a lane.
+        if lanes_count.checked_mul(8).is_none_or(|n| n > c.left()) {
             return Err(FormatError::Truncated);
         }
         let mut lanes = BTreeMap::new();
         for _ in 0..lanes_count {
             let edge = c.u32()?;
-            if edges.get(edge as usize).map(|e| e.kind) != Some(EdgeKind::Junction) {
+            let (count, leaving) = (c.take(1)?[0], c.take(1)?[0]);
+            let least = edges.get(edge as usize).map(|e| least_lanes(e.kind));
+            if least.is_none_or(|least| usize::from(count) < least) {
                 return Err(FormatError::Corrupt("lanes are of no junction"));
             }
-            let (count, leaving) = (c.take(1)?[0], c.take(1)?[0]);
             let of_edge = Lanes {
                 lanes: (0..count)
                     .map(|_| {

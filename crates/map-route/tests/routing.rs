@@ -1733,16 +1733,8 @@ fn lanes_are_named_where_not_every_one_leads_on() {
     let none = lanes(&[(ON, 0), (ON, 0)], 1);
     assert_eq!(route(every), [], "either lane will do");
     assert_eq!(route(none), [], "no lane for a truck");
-    // In a roundabout the exit is named, not the lane.
-    for round in [EdgeKind::Ring, EdgeKind::Roundabout] {
-        assert_eq!(
-            named(
-                over_junctions(round, 500.0, std::slice::from_ref(&turn)),
-                1000.0
-            ),
-            []
-        );
-    }
+    let round = over_junctions(EdgeKind::Roundabout, 500.0, &[turn]);
+    assert_eq!(named(round, 1000.0), [(499.0, vec![false, true])]);
 }
 
 #[test]
@@ -1779,6 +1771,20 @@ fn a_junction_close_ahead_decides_between_lanes_that_both_lead_on() {
         used(200.0, both([1, 2, 2], 2), &turn),
         std::slice::from_ref(&last)
     );
+    // Round a roundabout there is time to change them.
+    let mut round = over_junctions(EdgeKind::Roundabout, 200.0, &[both([1, 2, 4], 3)]);
+    let end = round.vertex_count() as u32 - 1;
+    let mut on = |kind, length: f32| {
+        let last = round.vertex_count() as u32 - 1;
+        let at = round.vertex_position(last);
+        let next = round.add_vertex([0.0, at[1] - length]);
+        let shape = vec![at, [0.0, at[1] - length]];
+        assert!(round.add_edge_of(kind, 0, last, next, shape, SPEED, 1.0));
+    };
+    on(EdgeKind::Junction, 30.0);
+    on(EdgeKind::Road, 200.0);
+    round.set_lanes(end, end + 1, turn.clone());
+    assert_eq!(named(round, 600.0), [(429.0, last.clone())]);
     // No lane does for both: those of the first are named.
     assert_eq!(
         used(200.0, both([1, 2, 0], 3), &turn),
@@ -1797,6 +1803,91 @@ fn a_widening_passes_the_lanes_on_and_is_not_named_itself() {
         named(all, 450.0),
         [(99.0, vec![false, true]), (359.0, vec![false, false, true])]
     );
+}
+
+/// [`ring_of_pieces`] with two lanes in and round, numbered from the left, which is the inner side of an anticlockwise
+/// ring. The outer lane leads off at every arm and on, the inner one only on, except at the arm at 270 degrees, where
+/// both lead off. `on` is where the two lanes into the ring come out.
+fn ring_with_lanes(on: [u8; 2]) -> GraphBuilder {
+    let mut b = ring_of_pieces(false);
+    for arm in 0..4 {
+        let (leave, join) = (arm * 2, arm * 2 + 1);
+        let (off, enter) = (8 + arm * 4, 9 + arm * 4);
+        let last = arm == 3;
+        b.set_lanes(leave, join, lanes(&[(ON, 1), (ON, 2)], 2));
+        b.set_lanes(
+            leave,
+            off,
+            lanes(
+                &[(RIGHT, u8::from(last)), (RIGHT, if last { 2 } else { 1 })],
+                1 + u8::from(last),
+            ),
+        );
+        b.set_lanes(enter, join, lanes(&[(RIGHT, on[0]), (RIGHT, on[1])], 2));
+    }
+    assert_eq!(b.mark_rings(), 1);
+    b
+}
+
+/// The lanes named from the arm at 0 degrees to the one at `arm`: where, their arrows and which are used.
+fn round_to(b: GraphBuilder, arm: f32) -> Vec<(Vec<Way>, bool)> {
+    let router = Router::new(b.finish("lanes"));
+    let from = (router.snap(round(80.0, 35.0), SnapOptions::anywhere(5.0))).unwrap();
+    let to = router.snap_all(round(80.0, arm + 10.0), 5.0, 1.0);
+    let route = router.route(from, &to).unwrap();
+    let Some(hint) = route.lanes.first() else {
+        return Vec::new();
+    };
+    assert_eq!(route.lanes.len(), 1, "none on the way round or off it");
+    assert!((hint.at_m - route.stretches[0].from_m).abs() < 0.1);
+    (hint.lanes.iter())
+        .map(|lane| (Way::all_in(lane.ways).collect(), lane.used))
+        .collect()
+}
+
+#[test]
+fn a_ring_of_pieces_tells_which_lane_to_enter_it_by() {
+    use Way::{Left, SharpRight, Through};
+    let each = || ring_with_lanes([1, 2]);
+    // Off at the first two arms only from the outer lane, and at the third from both. The arrows show every arm a
+    // lane leads to without going round again.
+    let first = round_to(each(), 90.0);
+    let used = |lanes: &[(Vec<Way>, bool)]| lanes.iter().map(|lane| lane.1).collect::<Vec<_>>();
+    assert_eq!(used(&first), [false, true]);
+    assert_eq!(used(&round_to(each(), 180.0)), [false, true]);
+    assert_eq!(round_to(each(), 270.0), [], "either lane will do");
+    // The first arm is a turn of 115 degrees to the right, the next 25 and the last 65 to the left.
+    assert_eq!(first[0].0, [Left]);
+    assert!(
+        first[1].0.contains(&Through) && first[1].0.contains(&SharpRight),
+        "{first:?}"
+    );
+    // A lane that does not lead onto the ring.
+    assert_eq!(
+        used(&round_to(ring_with_lanes([0, 1]), 270.0)),
+        [false, true]
+    );
+
+    // Where the lanes of two pieces do not fit nothing is told.
+    let mut b = ring_of_pieces(false);
+    b.set_lanes(9, 1, lanes(&[(RIGHT, 1), (RIGHT, 2)], 2));
+    for arm in 0..4 {
+        b.set_lanes(arm * 2, arm * 2 + 1, lanes(&[(ON, 1)], 1));
+    }
+    assert_eq!(b.mark_rings(), 1);
+    assert_eq!(round_to(b, 180.0), []);
+}
+
+#[test]
+fn a_single_lane_is_kept_only_on_a_ring() {
+    let one = lanes(&[(ON, 1)], 1);
+    let kept = |kind| {
+        let graph = over_junctions(kind, 500.0, std::slice::from_ref(&one)).finish("lanes");
+        assert_eq!(RouteGraph::from_bytes(&graph.to_bytes()), Ok(graph.clone()));
+        graph.lanes(1).is_some()
+    };
+    assert!(kept(EdgeKind::Ring));
+    assert!(!kept(EdgeKind::Junction) && !kept(EdgeKind::Roundabout));
 }
 
 #[test]

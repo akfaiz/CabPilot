@@ -66,7 +66,7 @@ pub struct RouteStats {
     pub prefab_turns: usize,
     /// Ways through a prefab that have a traffic light.
     pub turns_with_lights: usize,
-    /// Ways through a junction that begin with more than one lane, each with where it leads.
+    /// Ways through a junction or roundabout that begin with more than one lane, each with where it leads.
     pub turns_with_lanes: usize,
     /// Roads whose speed is the game's limit for trucks in their country, and those that fell back to the class speeds.
     /// Roads left out because all their lanes are railway or tramway (counted in `roads_skipped` too).
@@ -532,7 +532,9 @@ pub fn build(
         let lights = traffic_lights(library, prefab, descriptor);
         let turns = prefab_turns(descriptor, &placement, prefab, &uid_of, roundabout, &lights);
         stats.turns_with_lights += turns.iter().filter(|t| !t.lights.is_empty()).count();
-        stats.turns_with_lanes += turns.iter().filter(|t| t.lanes.is_some()).count();
+        stats.turns_with_lanes += (turns.iter())
+            .filter(|t| t.lanes.as_ref().is_some_and(|l| l.lanes.len() > 1))
+            .count();
         stats.roundabouts += usize::from(roundabout && !turns.is_empty());
         stats.roundabout_turns_numbered += turns.iter().filter(|t| t.exit > 0).count();
         if turns.is_empty() {
@@ -1026,11 +1028,7 @@ fn prefab_turns(
         }
         let lengths = curves.iter().map(truck_length).collect();
         let (dist, via) = shortest(lengths, curves, from);
-        let mut lanes = if roundabout {
-            Vec::new()
-        } else {
-            lanes_from(curves, &descriptor.node_lanes, k)
-        };
+        let mut lanes = lanes_from(curves, &descriptor.node_lanes, k, roundabout);
         for (j, to) in descriptor.node_lanes.iter().enumerate() {
             // The cheapest of the lanes that end at node j.
             let Some(&end) = to

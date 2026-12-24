@@ -1,5 +1,6 @@
 package com.akfaiz.cabpilot.core.domain.guidance
 
+import com.akfaiz.cabpilot.core.domain.LaneWay
 import com.akfaiz.cabpilot.core.domain.RouteLane
 import com.akfaiz.cabpilot.core.domain.RouteUpdate
 import com.akfaiz.cabpilot.core.domain.TelemetrySnapshot
@@ -24,7 +25,7 @@ data class Guidance(
      */
     val maneuverIndex: Int,
     val maneuvers: Int,
-    /** Meters along the route to it; 0 from a ferry's or train's terminal until the truck is over. */
+    /** Meters along the route to it, on a roundabout to its exit; 0 from a ferry's or train's terminal until the truck is over. */
     val distanceToManeuverM: Double,
     val remainingM: Double,
     val remainingS: Double,
@@ -34,6 +35,8 @@ data class Guidance(
     val distanceToLightM: Double? = null,
     /** The lanes to choose from there, from left to right, once it is near enough; none when any will do or it is not known. */
     val lanes: List<RouteLane> = emptyList(),
+    /** Which of their arrows shows the way through a roundabout; null for anything else, where [turn] says it. */
+    val arrow: LaneWay? = null,
 )
 
 /**
@@ -177,18 +180,23 @@ class GuidanceSession {
                 null
             }
         // Of the crossings said and the places where only the lane matters the nearest is shown.
-        val shown = route.straights.firstOrNull { it.atM >= at - PASSED_M }?.takeIf { it.atM < next.atM && it.atM - at <= STRAIGHT_AHEAD_M }
+        val shown = route.straights.firstOrNull { it.doneM >= at - PASSED_M }?.takeIf { it.atM < next.atM && it.atM - at <= STRAIGHT_AHEAD_M }
         return Guidance(
             turn = if (shown != null) shown.turn else next.turn,
             exit = if (shown != null) 0 else next.exit,
             maneuverIndex = index,
             maneuvers = list.size,
-            distanceToManeuverM = shown?.let { max(0.0, it.atM - at) } ?: toGo,
+            distanceToManeuverM = when {
+                shown != null -> max(0.0, shown.atM - at)
+                next.turn == Turn.ROUNDABOUT && at > next.atM -> max(0.0, next.doneM - at)
+                else -> toGo
+            },
             remainingM = remaining,
             remainingS = route.timeS * remaining / route.totalM,
             spoken = spoken,
             distanceToLightM = route.lightsM.firstOrNull { it >= at }?.let { it - at }?.takeIf { it <= LIGHT_AHEAD_M },
             lanes = shown?.lanes ?: next.lanes.takeIf { toGo <= LANES_AHEAD_M }.orEmpty(),
+            arrow = if (shown == null) next.arrow else null,
         )
     }
 

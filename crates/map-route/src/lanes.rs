@@ -3,11 +3,21 @@
 
 use crate::forks::Line;
 use crate::graph::EdgeKind;
-use crate::router::{Router, Stretch};
+use crate::router::Router;
 
 /// Junctions closer than this leave no time to change lanes between them: the
 /// lanes of the first are those that also serve the next.
 const NEXT_M: f32 = 300.0;
+
+/// A way out that turns less than this goes straight on. The app draws the line
+/// between a turn and a bend at the same angles.
+const STRAIGHT_DEG: f64 = 30.0;
+const TURN_DEG: f64 = 60.0;
+const SHARP_DEG: f64 = 110.0;
+const BACK_DEG: f64 = 160.0;
+/// Where the road parts in two and both bend at least this much, to either side,
+/// neither is the way straight on.
+const PARTS_DEG: f64 = 4.0;
 
 /// A direction an arrow painted on a lane can show. The value is its bit in
 /// [`Lane::ways`].
@@ -45,6 +55,54 @@ impl Way {
     pub fn all_in(ways: u8) -> impl Iterator<Item = Way> {
         Self::ALL.into_iter().filter(move |w| ways & w.bit() != 0)
     }
+
+    /// The direction of each way out: by how far it turns, and of ways that all go
+    /// more or less straight on by which side of the others they are on. `turns` has
+    /// for each how far the road turns, and how far off that and its place together are.
+    pub fn of_exits(turns: &[(f64, f64)]) -> Vec<Way> {
+        let ahead = |t: &(f64, f64)| t.0.abs() < STRAIGHT_DEG;
+        let straightest = (turns.iter().filter(|t| ahead(t)))
+            .map(|t| t.1)
+            .min_by(|a, b| a.abs().total_cmp(&b.abs()))
+            .unwrap_or(0.0);
+        let parts = straightest.abs() >= PARTS_DEG
+            && (turns.iter())
+                .any(|t| ahead(t) && t.1.abs() >= PARTS_DEG && (t.1 > 0.0) != (straightest > 0.0));
+        let side = |off: f64| {
+            if off > 0.0 {
+                Way::SlightRight
+            } else {
+                Way::SlightLeft
+            }
+        };
+        turns
+            .iter()
+            .map(|t| {
+                let (size, right) = (t.0.abs(), t.0 > 0.0);
+                if ahead(t) {
+                    if parts {
+                        side(t.1)
+                    } else if t.1 == straightest {
+                        Way::Through
+                    } else {
+                        side(t.1 - straightest)
+                    }
+                } else if size < TURN_DEG {
+                    side(t.0)
+                } else if size < SHARP_DEG {
+                    if right { Way::Right } else { Way::Left }
+                } else if size < BACK_DEG {
+                    if right {
+                        Way::SharpRight
+                    } else {
+                        Way::SharpLeft
+                    }
+                } else {
+                    Way::UTurn
+                }
+            })
+            .collect()
+    }
 }
 
 /// One lane into a junction, for a truck on one way through it.
@@ -57,8 +115,8 @@ pub struct Lane {
     pub leads_to: u8,
 }
 
-/// The lanes at the start of a junction edge, from left to right as the driver
-/// sees them.
+/// The lanes at the start of a way through a junction or roundabout, from left
+/// to right as the driver sees them.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Lanes {
     pub lanes: Vec<Lane>,
@@ -70,9 +128,9 @@ impl Lanes {
     /// The most lanes of a way in or out: a prefab node has no more slots.
     pub const MAX: usize = 8;
 
-    /// Whether the counts and the bits agree, for 2 to [`Self::MAX`] lanes.
+    /// Whether the counts and the bits agree, for 1 to [`Self::MAX`] lanes.
     pub fn is_possible(&self) -> bool {
-        (2..=Self::MAX).contains(&self.lanes.len())
+        (1..=Self::MAX).contains(&self.lanes.len())
             && (1..=Self::MAX).contains(&usize::from(self.leaving))
             && (self.lanes.iter()).all(|lane| u16::from(lane.leads_to) < 1 << self.leaving)
     }
@@ -107,21 +165,59 @@ struct Wanted {
 
 impl Router {
     /// The lanes to use on a route made of `edges`, whose edge `k` ends at point
-    /// `ends_at[k]` of `points`. None inside a roundabout of `stretches`.
+    /// `ends_at[k]` of `points`. A roundabout has them where it is entered.
     pub(crate) fn lane_hints(
         &self,
         edges: &[u32],
         points: &[[f32; 2]],
         ends_at: &[usize],
-        stretches: &[Stretch],
     ) -> Vec<LaneHint> {
         let g = self.graph();
         let along = Line::new(points).along;
         let mut hints = Vec::new();
         let mut wanted: Option<Wanted> = None;
         // From the end, as what comes next decides between lanes that are all right.
-        for k in (1..edges.len()).rev() {
+        let mut before = edges.len();
+        while before > 1 {
+            before -= 1;
+            let k = before;
+            if self.is_ring(edges[k]) {
+                // One maneuver, from the turn onto the ring to the one off it.
+                let Some(first) = edges[..k].iter().rposition(|&e| !self.is_ring(e)) else {
+                    break;
+                };
+                let onto = edges[..=first].iter().rposition(|&e| !self.is_joint(e));
+                let off = edges[k..]
+                    .iter()
+                    .find(|&&e| !self.is_ring(e) && !self.is_joint(e));
+                wanted = None;
+                before = onto.unwrap_or(0);
+                if let (Some(onto @ 1..), Some(&off)) = (onto, off)
+                    && let Some(lanes) =
+                        self.round_lanes(&points[..=ends_at[onto - 1]], edges[onto], off)
+                {
+                    let at_m = along[ends_at[onto - 1]];
+                    let used = (lanes.iter().enumerate())
+                        .fold(0_u8, |bits, (i, lane)| bits | u8::from(lane.used) << i);
+                    if used != 0 && lanes.iter().any(|lane| !lane.used) {
+                        wanted = Some(Wanted {
+                            of: lanes.len(),
+                            lanes: used,
+                            at_m,
+                        });
+                        hints.push(LaneHint { at_m, lanes });
+                    }
+                }
+                continue;
+            }
             if g.edge(edges[k]).kind == EdgeKind::Road {
+                continue;
+            }
+            // The way off a ring: by then the lane is chosen.
+            if (edges[..k].iter().rev().find(|&&e| !self.is_joint(e)))
+                .is_some_and(|&e| self.is_ring(e))
+            {
+                wanted = None;
                 continue;
             }
             let (from, to) = (along[ends_at[k - 1]], along[ends_at[k]]);
@@ -136,8 +232,10 @@ impl Router {
             };
             let every = bits(&|_| true);
             let able = bits(&|lane| lane.leads_to != 0);
-            let next = wanted
-                .take()
+            // On the way round a roundabout there is time for what comes after it.
+            let round = g.edge(edges[k]).kind == EdgeKind::Roundabout;
+            let next = (wanted.take())
+                .filter(|_| !round)
                 .filter(|w| w.of == usize::from(lanes.leaving) && w.at_m - to <= NEXT_M);
             let also = next
                 .as_ref()
@@ -158,11 +256,7 @@ impl Router {
             });
             // Lanes that all lead one way, as where a road widens, are no choice to show.
             let ways = lanes.lanes.iter().fold(0, |ways, lane| ways | lane.ways);
-            let round = |s: &Stretch| {
-                matches!(s.kind, EdgeKind::Roundabout | EdgeKind::Ring)
-                    && (s.from_m - 1.0..=s.to_m + 1.0).contains(&from)
-            };
-            if (able == every && ways.count_ones() < 2) || stretches.iter().any(round) {
+            if able == every && ways.count_ones() < 2 {
                 continue;
             }
             hints.push(LaneHint {

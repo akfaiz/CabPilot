@@ -830,7 +830,7 @@ impl Router {
         let mut route = finish(points.clone(), total, &marks, &lights);
         let straights = self.straights(&edges, &points, &ends, &route.lights_m);
         route.forks = with_straights(forks, straights);
-        route.lanes = self.lane_hints(&edges, &points, &ends, &route.stretches);
+        route.lanes = self.lane_hints(&edges, &points, &ends);
         Some((route, last))
     }
 

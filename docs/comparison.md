@@ -43,7 +43,7 @@ CabPilot's boundaries are described in [security.md](security.md).
 | Route to the job and to a chosen place, with reroute | Yes | Yes | Yes |
 | Stops on the way | Up to 3 | Yes | Yes |
 | Spoken directions | Device text-to-speech, English and Indonesian | Yes, with a choice of voice | Recorded English clips |
-| Lane guidance | Yes, not in roundabouts | Yes | No |
+| Lane guidance | Yes | Yes | No |
 | Route preference | None | Fastest or shortest | Best, shortest or scenic |
 | Follow the in-game GPS | No | Optional, by reading the latest save | No |
 | Interface languages | English, Indonesian | 8 | 10 |

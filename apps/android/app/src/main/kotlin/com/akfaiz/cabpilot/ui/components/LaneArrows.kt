@@ -30,17 +30,18 @@ import kotlin.math.sin
 
 /**
  * The lanes to choose from, as the arrows painted on them: one to use is solid and bold, another faint and thin, so
- * they differ by more than their color. Of a lane to use that leads several ways the one the route takes stands out.
+ * they differ by more than their color. Of a lane to use that leads several ways the one the
+ * route takes stands out: [arrow], or those for [turn].
  */
 @Composable
-internal fun LaneArrows(lanes: List<RouteLane>, turn: Turn?, lane: Dp, modifier: Modifier = Modifier) {
+internal fun LaneArrows(lanes: List<RouteLane>, turn: Turn?, arrow: LaneWay?, lane: Dp, modifier: Modifier = Modifier) {
     val words = laneWords(lanes) { id, args -> stringResource(id, *args.toTypedArray()) }
     val ink = Cab.colors.ink
     Row(modifier.semantics { contentDescription = words }, horizontalArrangement = Arrangement.Start, verticalAlignment = Alignment.Bottom) {
         for (one in lanes) {
             Canvas(Modifier.size(lane)) {
                 val ways = one.ways.ifEmpty { listOf(LaneWay.THROUGH) }
-                val taken = ways.filter { one.used && it.isFor(turn) }.ifEmpty { ways.takeIf { one.used }.orEmpty() }
+                val taken = ways.filter { one.used && if (arrow != null) it == arrow else it.isFor(turn) }.ifEmpty { ways.takeIf { one.used }.orEmpty() }
                 // The way taken last, over the others.
                 for (way in ways - taken.toSet()) laneArrow(way, ways.size > 1, ink.copy(alpha = OtherAlpha), bold = false)
                 for (way in taken) laneArrow(way, ways.size > 1, ink, bold = true)

@@ -23,6 +23,7 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
+import kotlin.math.roundToInt
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -502,6 +503,110 @@ class GuidanceTest {
         }
         assertEquals(Said(Turn.ROUNDABOUT, 2, 800), heard.first())
         assertEquals(2, session.state.value!!.exit)
+    }
+
+    @Test
+    fun a_roundabout_shows_and_names_the_lanes_it_is_entered_by() {
+        val line = listOf(-900.0 to 0.0, -20.0 to 0.0, 20.0 to 0.0, 50.0 to 0.0, 600.0 to 0.0)
+        // Those of a junction right behind it are not for the roundabout.
+        val route = update(line, stretches = listOf(RouteStretch(StretchKind.ROUNDABOUT, 1, 2, exit = 3)))
+            .copy(lanes = listOf(RouteLanes(1, turnLeft), RouteLanes(3, exitOnTheRight)))
+        val built = assertNotNull(GuidanceRoute.build(route))
+        assertEquals(turnLeft, built.maneuvers[0].lanes)
+        assertEquals(emptyList(), assertNotNull(GuidanceRoute.build(route.copy(lanes = route.lanes.drop(1)))).maneuvers[0].lanes)
+        val session = GuidanceSession()
+        session.setRoute(route)
+        val heard = ArrayList<LaneChoice?>()
+        for ((sequence, x) in (-900..-30 step 10).withIndex()) {
+            session.onSnapshot(snapshot(x.toDouble(), 0.0, sequence.toLong()))
+            session.state.value?.spoken?.let { heard.add(it.lanes) }
+        }
+        assertEquals(listOf(null, LaneChoice(LaneChoice.Side.LEFT, 1), null), heard)
+        assertEquals(turnLeft, session.state.value!!.lanes)
+    }
+
+    @Test
+    fun a_roundabout_stays_next_until_the_truck_is_off_it() {
+        // Entered at 500 m and left at 600 m, with a turn 200 m behind it.
+        val line = listOf(0.0 to 0.0, 500.0 to 0.0, 600.0 to 0.0, 800.0 to 0.0, 830.0 to 30.0, 830.0 to 600.0)
+        val route = update(line, stretches = listOf(RouteStretch(StretchKind.ROUNDABOUT, 1, 2, exit = 2), junction(3, 4)))
+        val session = GuidanceSession()
+        session.setRoute(route)
+        val spoken = ArrayList<Pair<Int, Turn?>>()
+        fun at(x: Int): Triple<Turn?, Int, Int> {
+            session.onSnapshot(snapshot(x.toDouble(), 0.0, x.toLong()))
+            val now = assertNotNull(session.state.value)
+            now.spoken?.let { spoken.add(x to it.turn) }
+            return Triple(now.turn, now.exit, now.distanceToManeuverM.roundToInt())
+        }
+        val seen = (450..620 step 10).associateWith(::at)
+        assertEquals(Triple(Turn.ROUNDABOUT, 2, 50), seen[450])
+        assertEquals(Triple(Turn.ROUNDABOUT, 2, 0), seen[500])
+        assertEquals(Triple(Turn.ROUNDABOUT, 2, 90), seen[510], "on it the way to the exit")
+        assertEquals(Triple(Turn.ROUNDABOUT, 2, 0), seen[600])
+        assertEquals(Triple(Turn.RIGHT, 0, 190), seen[610])
+        assertEquals(listOf(450 to Turn.ROUNDABOUT), spoken.filter { it.first <= 600 }, "nothing is said on it")
+        // A route that ends right behind a roundabout still comes to its end.
+        session.setRoute(update(line.take(3) + (610.0 to 0.0), stretches = listOf(RouteStretch(StretchKind.ROUNDABOUT, 1, 2))).copy(revision = 99))
+        assertEquals(null, at(609).first)
+    }
+
+    @Test
+    fun a_junction_stays_next_until_the_truck_is_through_it() {
+        /** What the card says at each of [xs] on a road east, with [route]. */
+        fun turns(route: RouteUpdate, xs: IntProgression): Map<Int, Pair<Turn?, Int>> {
+            val session = GuidanceSession()
+            session.setRoute(route)
+            return xs.associateWith { x ->
+                session.onSnapshot(snapshot(x.toDouble(), 0.0, x.toLong()))
+                assertNotNull(session.state.value).let { it.turn to it.distanceToManeuverM.roundToInt() }
+            }
+        }
+        // A turn of 45 degrees over 40 m, seen on the part of it that still runs east; then a crossing gone straight over
+        // and a split, each a junction of 40 m; and an interchange of 300 m, of which only the beginning counts.
+        val turn = update(
+            listOf(0.0 to 0.0, 500.0 to 0.0, 530.0 to 0.0, 540.0 to 10.0, 900.0 to 370.0),
+            stretches = listOf(junction(1, 3)),
+        )
+        val turned = turns(turn, 490..530 step 10)
+        assertEquals(Turn.SLIGHT_RIGHT to 10, turned[490])
+        assertEquals(Turn.SLIGHT_RIGHT to 0, turned[530], "still in it")
+
+        val line = listOf(0.0 to 0.0, 500.0 to 0.0, 540.0 to 0.0, 800.0 to 0.0, 1100.0 to 0.0, 2000.0 to 0.0)
+        for (side in listOf(ForkSide.STRAIGHT, ForkSide.LEFT)) {
+            val named = if (side == ForkSide.LEFT) Turn.KEEP_LEFT else Turn.STRAIGHT
+            val route = update(line, stretches = listOf(junction(1, 2), junction(3, 4)))
+                .copy(forks = listOf(RouteFork(1, side), RouteFork(3, side)))
+            val seen = turns(route, 490..900 step 10)
+            assertEquals(named to 0, seen[540])
+            assertEquals(named to 250, seen[550], "the next one")
+            assertEquals(named to 0, seen[860])
+            assertEquals(null to 1130, seen[870], "not to the end of the interchange")
+        }
+    }
+
+    @Test
+    fun of_the_arrows_of_a_roundabout_the_one_the_route_takes_is_known() {
+        val every = listOf(
+            lane(false, LaneWay.LEFT),
+            lane(true, LaneWay.SHARP_LEFT, LaneWay.LEFT, LaneWay.THROUGH),
+            lane(true, LaneWay.LEFT, LaneWay.THROUGH, LaneWay.RIGHT),
+        )
+        fun arrow(vararg way: Pair<Double, Double>, lanes: List<RouteLane> = every): LaneWay? {
+            val line = listOf(-900.0 to 0.0, -20.0 to 0.0, *way)
+            val route = update(line, stretches = listOf(RouteStretch(StretchKind.ROUNDABOUT, 1, 2, exit = 2)))
+            val session = GuidanceSession()
+            session.setRoute(route.copy(lanes = listOf(RouteLanes(1, lanes))))
+            session.onSnapshot(snapshot(-200.0, 0.0, 1))
+            return assertNotNull(session.state.value).arrow
+        }
+        assertEquals(LaneWay.LEFT, arrow(0.0 to -20.0, 0.0 to -600.0))
+        assertEquals(LaneWay.THROUGH, arrow(20.0 to 0.0, 600.0 to 0.0))
+        // A road that bends as much as a slight turn, where there is no such arrow; and one to the right, which only one
+        // of the lanes to use has.
+        assertEquals(LaneWay.THROUGH, arrow(20.0 to -10.0, 600.0 to -390.0))
+        assertEquals(LaneWay.THROUGH, arrow(0.0 to 20.0, 0.0 to 600.0))
+        assertEquals(null, arrow(20.0 to 0.0, 600.0 to 0.0, lanes = emptyList()))
     }
 
     @Test

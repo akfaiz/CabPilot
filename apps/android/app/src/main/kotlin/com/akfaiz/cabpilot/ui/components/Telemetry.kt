@@ -144,7 +144,7 @@ fun TurnCard(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, f
                         )
                     }
                 }
-                if (turn.lanes.isNotEmpty()) LaneArrows(turn.lanes, turn.turn, laneSize)
+                if (turn.lanes.isNotEmpty()) LaneArrows(turn.lanes, turn.turn, turn.arrow, laneSize)
             }
         }
     }
@@ -201,7 +201,7 @@ fun TurnStrip(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, 
                         }
                     }
                 }
-                if (turn.lanes.isNotEmpty()) LaneArrows(turn.lanes, turn.turn, laneSize)
+                if (turn.lanes.isNotEmpty()) LaneArrows(turn.lanes, turn.turn, turn.arrow, laneSize)
             }
         }
     }

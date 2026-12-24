@@ -17,6 +17,7 @@ mod graph;
 mod guide;
 mod lanes;
 mod rings;
+mod round_lanes;
 mod router;
 mod search;
 mod straight;
@@ -28,5 +29,6 @@ pub use graph::{
 };
 pub use guide::{Fix, Guide};
 pub use lanes::{Lane, LaneArrow, LaneHint, Lanes, Way};
+pub use round_lanes::AGAIN;
 pub use router::{FASTEST_MPS, Fork, Reach, Route, Router, Side, Snap, SnapOptions, Stretch};
 pub use search::{Found, Located};

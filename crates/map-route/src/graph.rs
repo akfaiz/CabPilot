@@ -252,7 +252,7 @@ pub struct RouteGraph {
     pub(crate) line_kinds: BTreeMap<u32, LineKind>,
     /// Where a driver along an edge waits at a traffic light: the edge and the point of its shape, in order.
     pub(crate) lights: BTreeSet<(u32, u32)>,
-    /// The lanes at the start of junction edges that have more than one, by edge.
+    /// The lanes at the start of ways through a junction or roundabout, by edge (see [`least_lanes`]).
     pub(crate) lanes: BTreeMap<u32, Lanes>,
     /// None for a graph written before they were kept.
     pub(crate) yards: Vec<Yard>,
@@ -456,8 +456,9 @@ impl RouteGraph {
             .map(|&(_, point)| point)
     }
 
-    /// The lanes at the start of edge `e`, a way through a junction with more
-    /// than one; `None` for any other and where they are not known.
+    /// The lanes at the start of edge `e`, a way through a junction or
+    /// roundabout with more than one, or a piece of a ring with any; `None` for
+    /// any other and where they are not known.
     pub fn lanes(&self, e: u32) -> Option<&Lanes> {
         self.lanes.get(&e)
     }
@@ -560,6 +561,15 @@ fn kept_name(name: &str) -> Option<String> {
         end -= 1;
     }
     (end > 0).then(|| name[..end].to_owned())
+}
+
+/// The fewest lanes kept for an edge: one is no choice, but on a ring it says which lane it comes out in.
+pub(crate) fn least_lanes(kind: EdgeKind) -> usize {
+    match kind {
+        EdgeKind::Junction | EdgeKind::Roundabout => 2,
+        EdgeKind::Ring => 1,
+        EdgeKind::Road | EdgeKind::Line | EdgeKind::UTurn => usize::MAX,
+    }
 }
 
 impl GraphBuilder {
@@ -666,7 +676,8 @@ impl GraphBuilder {
         }
     }
 
-    /// The lanes at the start of the junction edge `from -> to`. Ignored when they are not [possible](Lanes::is_possible).
+    /// The lanes at the start of the edge `from -> to` through a junction or roundabout. Ignored when they are not
+    /// [possible](Lanes::is_possible); a single lane is kept only on a ring.
     pub fn set_lanes(&mut self, from: u32, to: u32, lanes: Lanes) {
         if lanes.is_possible() {
             self.lanes.insert((from, to), lanes);
@@ -759,8 +770,8 @@ impl GraphBuilder {
                     line_kinds.insert(edges.len() as u32, *kind);
                 }
             }
-            if edge.kind == EdgeKind::Junction
-                && let Some(of_edge) = self.lanes.get(&(edge.from, edge.to))
+            if let Some(of_edge) = self.lanes.get(&(edge.from, edge.to))
+                && of_edge.lanes.len() >= least_lanes(edge.kind)
             {
                 lanes.insert(edges.len() as u32, of_edge.clone());
             }
