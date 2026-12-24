@@ -124,7 +124,7 @@ pub fn run(graph_path: &str, recording: &str) -> Result<ExitCode, String> {
     }
     let at = Instant::now();
     let route = router
-        .route(from, &to)
+        .route(from, &to, map_route::RouteMode::Best)
         .ok_or("no route from the start of the drive to its end")?;
     println!(
         "route start to end: {:.1} km, {:.0} min estimated, {} points, computed in {:.0} ms",
@@ -179,7 +179,7 @@ pub fn run(graph_path: &str, recording: &str) -> Result<ExitCode, String> {
         );
         let to = router.snap_all(b.p, 30.0, 2.0);
         if let (Some(from), false) = (from, to.is_empty())
-            && let Some(route) = router.route(from, &to)
+            && let Some(route) = router.route(from, &to, map_route::RouteMode::Best)
         {
             {
                 legs += 1;
@@ -248,7 +248,7 @@ pub fn random(graph_path: &str, count: usize) -> Result<ExitCode, String> {
             continue;
         }
         let at = Instant::now();
-        let route = router.route(from, &to);
+        let route = router.route(from, &to, map_route::RouteMode::Best);
         let ms = at.elapsed().as_secs_f64() * 1000.0;
         match route {
             Some(r) => {
@@ -479,7 +479,7 @@ pub fn between(graph_path: &str, from: &str, to: &str) -> Result<ExitCode, Strin
     let started = Instant::now();
     let mut best: Option<map_route::Route> = None;
     for start in starts.into_iter().take(60) {
-        if let Some(route) = router.route(start, &ends)
+        if let Some(route) = router.route(start, &ends, map_route::RouteMode::Best)
             && best.as_ref().is_none_or(|b| route.time_s < b.time_s)
         {
             best = Some(route);
@@ -610,7 +610,7 @@ fn against_the_game(router: &Router, samples: &[Sample], job: Option<[u64; 4]>) 
             println!("  at {q}% of the drive: not on a road");
             continue;
         };
-        let Some(route) = router.route(from, &to) else {
+        let Some(route) = router.route(from, &to, map_route::RouteMode::Best) else {
             println!("  at {q}% of the drive: no route to the destination");
             continue;
         };

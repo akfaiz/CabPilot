@@ -1,10 +1,11 @@
 //! The route graph file (`<package>.cabroute`), all numbers little-endian:
 //!
 //! ```text
-//! "CABROUTE"  u32 version (1)  u32 id length, id (UTF-8)
+//! "CABROUTE"  u32 version (2)  u32 id length, id (UTF-8)
 //! u32 vertices  u32 edges  u32 shape points
 //! vertices:      f32 x, f32 z                        each
-//! edges:         u32 from, u32 to, f32 cost, f32 length, u8 kind, u8 exit   each, sorted by from
+//! edges:         u32 from, u32 to, f32 cost, f32 length, f32 penalty, u8 road class
+//!                (0 unknown, 1 local, 2 divided, 3 highway), u8 kind, u8 exit   each, sorted by from
 //! shape starts:  u32 x (edges + 1)
 //! shape points:  f32 x, f32 z                        each
 //! u32 places, then each: u64 city token, u64 company token (0 for a city), f32 x, f32 z
@@ -38,15 +39,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use crate::graph::{
-    CoachStop, Crossing, Edge, EdgeKind, LineKind, MAX_NAME_BYTES, Place, RouteGraph, Stop,
-    StopKind, Yard, least_lanes,
+    CoachStop, Crossing, Edge, EdgeKind, LineKind, MAX_NAME_BYTES, Place, RoadClass, RouteGraph,
+    Stop, StopKind, Yard, least_lanes,
 };
 use crate::lanes::{Lane, Lanes};
 
 /// The first eight bytes of a graph file.
 pub const MAGIC: &[u8; 8] = b"CABROUTE";
 /// The one version written and read.
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
+/// The size of an edge in the file.
+const EDGE_BYTES: usize = 23;
 const MAX_ID_BYTES: usize = 512;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -123,7 +126,7 @@ impl RouteGraph {
         let mut out = Vec::with_capacity(
             64 + id.len()
                 + self.vertices.len() * 8
-                + self.edges.len() * 18
+                + self.edges.len() * EDGE_BYTES
                 + self.shape_points.len() * 8,
         );
         out.extend_from_slice(MAGIC);
@@ -142,6 +145,8 @@ impl RouteGraph {
             out.extend_from_slice(&e.to.to_le_bytes());
             out.extend_from_slice(&e.cost_s.to_le_bytes());
             out.extend_from_slice(&e.length_m.to_le_bytes());
+            out.extend_from_slice(&e.penalty.to_le_bytes());
+            out.push(e.class.to_byte());
             out.push(e.kind.to_byte());
             out.push(e.exit);
         }
@@ -244,11 +249,11 @@ impl RouteGraph {
             .map_err(|_| FormatError::Corrupt("the map id is not text"))?;
         let (vertex_count, edge_count, point_count) =
             (c.u32()? as usize, c.u32()? as usize, c.u32()? as usize);
-        // 8 bytes per vertex and point, 18 per edge, 4 per shape start.
+        // 8 bytes per vertex and point, `EDGE_BYTES` per edge, 4 per shape start.
         // The places follow, checked below once their count is read.
         let need = vertex_count
             .checked_mul(8)
-            .and_then(|n| n.checked_add(edge_count.checked_mul(18)?))
+            .and_then(|n| n.checked_add(edge_count.checked_mul(EDGE_BYTES)?))
             .and_then(|n| n.checked_add(edge_count.checked_add(1)?.checked_mul(4)?))
             .and_then(|n| n.checked_add(point_count.checked_mul(8)?))
             .ok_or(FormatError::Truncated)?;
@@ -266,6 +271,9 @@ impl RouteGraph {
                 to: c.u32()?,
                 cost_s: c.f32()?,
                 length_m: c.f32()?,
+                penalty: c.f32()?,
+                class: RoadClass::from_byte(c.take(1)?[0])
+                    .ok_or(FormatError::Corrupt("an edge is of an unknown class"))?,
                 kind: EdgeKind::from_byte(c.take(1)?[0])
                     .ok_or(FormatError::Corrupt("an edge has an unknown kind"))?,
                 exit: c.take(1)?[0],
@@ -496,6 +504,9 @@ fn validate(
         if !(e.cost_s.is_finite() && e.cost_s >= 0.0 && e.length_m.is_finite() && e.length_m >= 0.0)
         {
             return Err(FormatError::Corrupt("an edge has an impossible cost"));
+        }
+        if !(e.penalty.is_finite() && e.penalty >= 1.0) {
+            return Err(FormatError::Corrupt("an edge has an impossible penalty"));
         }
     }
     let mut previous = 0;

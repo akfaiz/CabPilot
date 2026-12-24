@@ -418,6 +418,27 @@ pub enum RouteStatus {
     NoRouteData,
 }
 
+/// What a route should be, as the "Navigation mode" of the game's own options. One for all devices:
+/// there is one route.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NavigationMode {
+    /// Quick without being much longer for it, and with few traffic lights.
+    #[default]
+    Best,
+    /// The fewest meters.
+    Shortest,
+    /// Off the highways, wherever there is another way.
+    SmallRoads,
+}
+
+/// `PUT /api/v1/navigation/mode`: what routes should be from now on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SetNavigationMode {
+    pub mode: NavigationMode,
+}
+
 /// What a stretch of the route is, when it is not plain road.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -463,6 +484,8 @@ pub struct RouteUpdate {
     /// Grows with every change; progress carries the revision it belongs to.
     pub revision: u64,
     pub status: RouteStatus,
+    /// The mode routes are looked for in, also while there is none.
+    pub mode: NavigationMode,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub destination: Option<Destination>,
     /// The route as `x0, z0, x1, z1, ...` in world meters; empty unless `ready`.
@@ -585,6 +608,7 @@ impl RouteUpdate {
         Self {
             revision,
             status: RouteStatus::Idle,
+            mode: NavigationMode::default(),
             destination: None,
             line: Vec::new(),
             length_m: None,
@@ -929,6 +953,7 @@ mod tests {
             StreamMessage::Route(Box::new(RouteUpdate {
                 revision: 3,
                 status: RouteStatus::Ready,
+                mode: NavigationMode::Shortest,
                 destination: Some(Destination {
                     x: 10.5,
                     z: -20.0,
@@ -1132,6 +1157,7 @@ mod tests {
                 "gameStatus" => check::<GameStatusReport>(name, json),
                 "snapshot" => check::<TelemetrySnapshot>(name, json),
                 "stream" => check::<StreamMessage>(name, json),
+                "setNavigationMode" => check::<SetNavigationMode>(name, json),
                 other => panic!("unknown fixture kind {other}"),
             }
         }

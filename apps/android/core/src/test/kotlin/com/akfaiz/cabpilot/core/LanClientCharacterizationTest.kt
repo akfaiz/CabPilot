@@ -30,6 +30,7 @@ import com.akfaiz.cabpilot.core.domain.ErrorCode
 import com.akfaiz.cabpilot.core.domain.GameStatus
 import com.akfaiz.cabpilot.core.domain.LanApi
 import com.akfaiz.cabpilot.core.domain.LanException
+import com.akfaiz.cabpilot.core.domain.NavigationMode
 import com.akfaiz.cabpilot.core.domain.ProtocolJson
 import com.akfaiz.cabpilot.core.domain.RouteStatus
 import com.akfaiz.cabpilot.core.domain.ServerEndpoint
@@ -137,6 +138,17 @@ class LanClientCharacterizationTest {
         assertEquals("PUT", request.method)
         assertEquals("/api/v1/navigation/destination", request.url.encodedPath)
         assertEquals("""{"x":12.5,"z":-3.0}""", request.body?.utf8())
+        assertEquals("Bearer $token", request.headers["Authorization"])
+    }
+
+    @Test
+    fun set_navigation_mode_puts_its_wire_name_with_the_token() = blocking {
+        pc.server.enqueue(MockResponse.Builder().code(204).build())
+        client.setNavigationMode(token, NavigationMode.SMALL_ROADS)
+        val request = next()
+        assertEquals("PUT", request.method)
+        assertEquals("/api/v1/navigation/mode", request.url.encodedPath)
+        assertEquals("""{"mode":"small_roads"}""", request.body?.utf8())
         assertEquals("Bearer $token", request.headers["Authorization"])
     }
 

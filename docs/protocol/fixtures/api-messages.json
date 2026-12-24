@@ -503,12 +503,20 @@
       }
     },
     {
+      "name": "the body that chooses a navigation mode",
+      "kind": "setNavigationMode",
+      "json": {
+        "mode": "small_roads"
+      }
+    },
+    {
       "name": "stream navigation.route ready",
       "kind": "stream",
       "json": {
         "type": "navigation.route",
         "revision": 3,
         "status": "ready",
+        "mode": "small_roads",
         "destination": {
           "x": 10.5,
           "z": -20.0,
@@ -584,6 +592,7 @@
         "type": "navigation.route",
         "revision": 8,
         "status": "ready",
+        "mode": "shortest",
         "destination": {
           "x": 40.0,
           "z": 0.0,
@@ -636,6 +645,7 @@
         "type": "navigation.route",
         "revision": 4,
         "status": "idle",
+        "mode": "best",
         "line": []
       }
     },
@@ -646,6 +656,7 @@
         "type": "navigation.route",
         "revision": 5,
         "status": "no_route",
+        "mode": "best",
         "destination": {
           "x": -3.0,
           "z": 4.0,
@@ -896,6 +907,7 @@
         "type": "navigation.route",
         "revision": 6,
         "status": "rerouting_somehow",
+        "mode": "scenic",
         "line": [],
         "destination": {
           "x": 1.0,

@@ -99,9 +99,8 @@ For Linux, `.\scripts\build-appimage.ps1` builds an AppImage in a container. [Ca
 In order of priority:
 
 1. **First release:** GitHub releases with an unsigned Windows installer and an Android package signed with the project's own key (Android installs no unsigned APK), verified updates, and a user guide.
-2. **Guidance:** a choice between route preferences such as fastest and shortest.
-3. **Maps and routes:** read map mods that are unpacked folders, find the gate of the depots that have none yet, and search for landmarks and dealers. See the [known limitations](docs/navigation.md#known-limitations).
-4. **Later:** accessibility and security reviews, a layout editor, trip history, more interface languages, and support for macOS.
+2. **Maps and routes:** read map mods that are unpacked folders, find the gate of the depots that have none yet, and search for landmarks and dealers. See the [known limitations](docs/navigation.md#known-limitations).
+3. **Later:** accessibility and security reviews, a layout editor, trip history, more interface languages, and support for macOS.
 
 ## Contributing
 

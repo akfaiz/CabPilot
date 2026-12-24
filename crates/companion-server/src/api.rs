@@ -27,8 +27,8 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post, put};
 use cabpilot_protocol::messages::{
     AddVia, ApiError, Credential, GameStatusReport, NearbyStops, PairRequest, PlaceList,
-    PlaceSearch, RouteUpdate, ServerInfo, SetDestination, StopList, StreamMessage,
-    TelemetrySnapshot, Way, WhereIs, Whereabouts, error_code,
+    PlaceSearch, RouteUpdate, ServerInfo, SetDestination, SetNavigationMode, StopList,
+    StreamMessage, TelemetrySnapshot, Way, WhereIs, Whereabouts, error_code,
 };
 use cabpilot_protocol::{API_MAJOR, SCHEMA_VERSION};
 use futures_util::StreamExt as _;
@@ -102,6 +102,7 @@ pub fn router(state: AppState) -> Router {
             "/api/v1/navigation/destination",
             put(set_destination).delete(clear_destination),
         )
+        .route("/api/v1/navigation/mode", put(set_navigation_mode))
         .route("/api/v1/navigation/via", post(add_via))
         .route("/api/v1/navigation/via/{id}", delete(remove_via))
         .route("/api/v1/navigation/stops", post(nearby_stops))
@@ -520,6 +521,23 @@ async fn set_destination(
     } else {
         Err(Failure::bad_request("the point is not a position"))
     }
+}
+
+/// `PUT /api/v1/navigation/mode`: what routes should be, for every device.
+async fn set_navigation_mode(
+    State(state): State<AppState>,
+    _auth: Authed,
+    body: Result<Json<SetNavigationMode>, JsonRejection>,
+) -> Result<StatusCode, Failure> {
+    let Json(ask) = body.map_err(|_| {
+        Failure::bad_request("expected {\"mode\": \"best\", \"shortest\" or \"small_roads\"}")
+    })?;
+    // It is written to disk.
+    let navigator = Arc::clone(&state.navigator);
+    tokio::task::spawn_blocking(move || navigator.set_mode(ask.mode))
+        .await
+        .map_err(|_| Failure::internal())?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// `POST /api/v1/navigation/stops`: the gas stations, rest places, repair

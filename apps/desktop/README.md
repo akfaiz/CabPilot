@@ -25,7 +25,7 @@ It runs on Windows and on Linux (x86_64, Wayland or X11, Vulkan), where the game
 
 **Quit** in the sidebar and the Windows close button open the same confirmation. Its checkbox remembers the choice for the close button, which then keeps CabPilot in the tray or quits without asking; the Settings page changes it back. The sidebar always asks. **Keep in tray** closes the window and frees its GPU surface while the service keeps running. **Quit CabPilot** removes the tray icon, releases the instance guard, calls `shutdown()` on the service (closing streams and withdrawing the mDNS announcement), and quits GPUI. **Cancel** or Escape keeps the window open. If the tray icon could not be created, only Cancel and Quit CabPilot are offered.
 
-Data folder contents: `identity/`, `devices.json`, `maps/`, `maps-build/` (staging), `desktop-settings.txt`.
+Data folder contents: `identity/`, `devices.json`, `navigation.json`, `maps/`, `maps-build/` (staging), `desktop-settings.txt`.
 
 ## 3. Tray
 

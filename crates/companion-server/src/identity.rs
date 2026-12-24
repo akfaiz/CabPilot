@@ -97,7 +97,7 @@ fn crypto(error: impl fmt::Display) -> IdentityError {
 
 /// Write `bytes` so that readers see either the old file or the new one. On
 /// Unix only this user can read the file, from the moment it exists.
-fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
+pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let temporary = path.with_extension("tmp");
     // The mode counts only for a new file, so one left behind must not be used.
     match fs::remove_file(&temporary) {

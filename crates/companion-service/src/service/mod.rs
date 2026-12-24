@@ -183,9 +183,12 @@ impl CompanionService {
             identity: Arc::new(identity),
             registry: Arc::new(registry),
             hub: Arc::clone(&hub),
-            navigator: companion_server::navigation::Navigator::new(Arc::new(
-                companion_server::navigation::FolderRoutes::new(config.data_dir.join("maps")),
-            )),
+            navigator: companion_server::navigation::Navigator::keeping_mode(
+                Arc::new(companion_server::navigation::FolderRoutes::new(
+                    config.data_dir.join("maps"),
+                )),
+                config.data_dir.join("navigation.json"),
+            ),
             streams: AtomicUsize::new(0),
             map_builder: (!sources.is_empty()).then(|| {
                 crate::map_build::MapBuilder::new(

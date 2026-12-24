@@ -36,6 +36,7 @@ import com.akfaiz.cabpilot.core.domain.MercatorProjection
 import com.akfaiz.cabpilot.core.domain.Navigation
 import com.akfaiz.cabpilot.core.domain.PairingLink
 import com.akfaiz.cabpilot.core.domain.ProfileRef
+import com.akfaiz.cabpilot.core.domain.NavigationMode
 import com.akfaiz.cabpilot.core.domain.ProtocolJson
 import com.akfaiz.cabpilot.core.domain.RouteStatus
 import com.akfaiz.cabpilot.core.domain.ServerEndpoint
@@ -237,6 +238,20 @@ class RustServerTest {
         assertTrue(after.revision >= before.revision)
         assertEquals(RouteStatus.IDLE, after.status)
         assertTrue(after.line.isEmpty())
+    }
+
+    @Test
+    fun a_navigation_mode_is_taken_and_told_with_the_route() = blocking {
+        val client = LanClient(endpoint)
+        val token = client.pair(link.secret, "Mode tablet").token
+        for (mode in NavigationMode.choices.reversed()) {
+            client.setNavigationMode(token, mode)
+            assertEquals(mode, client.route(token).mode)
+        }
+        // One the PC does not know is refused, and the one before it stays.
+        val refused = assertFailsWith<LanException.Api> { client.setNavigationMode(token, NavigationMode.UNKNOWN) }
+        assertEquals(400, refused.status)
+        assertEquals(NavigationMode.BEST, client.route(token).mode)
     }
 
     @Test

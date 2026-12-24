@@ -26,7 +26,9 @@ import com.akfaiz.cabpilot.core.domain.PairRequest
 import com.akfaiz.cabpilot.core.domain.PairingLink
 import com.akfaiz.cabpilot.core.domain.ProtocolException
 import com.akfaiz.cabpilot.core.domain.ProtocolJson
+import com.akfaiz.cabpilot.core.domain.NavigationMode
 import com.akfaiz.cabpilot.core.domain.RouteStatus
+import com.akfaiz.cabpilot.core.domain.SetNavigationMode
 import com.akfaiz.cabpilot.core.domain.ServerInfo
 import com.akfaiz.cabpilot.core.domain.StreamEvent
 import com.akfaiz.cabpilot.core.domain.TelemetrySnapshot
@@ -131,6 +133,7 @@ class ApiMessagesFixtureTest {
                 "apiError" -> roundTrip(ApiError.serializer(), json, name)
                 "gameStatus" -> roundTrip(GameStatusReport.serializer(), json, name)
                 "snapshot" -> roundTrip(TelemetrySnapshot.serializer(), json, name)
+                "setNavigationMode" -> roundTrip(SetNavigationMode.serializer(), json, name)
                 "stream" -> {
                     val event = decodeStreamEvent(json.toString())
                     assertTrue(event !is StreamEvent.Unknown, "$name decoded as unknown")
@@ -174,6 +177,7 @@ class ApiMessagesFixtureTest {
                     // A status or source this app does not know is a value, not a failure.
                     val route = (decodeStreamEvent(json.toString()) as StreamEvent.Route).route
                     assertEquals(RouteStatus.UNKNOWN, route.status, name)
+                    assertEquals(NavigationMode.UNKNOWN, route.mode, name)
                     assertEquals(DestinationSource.UNKNOWN, route.destination?.source, name)
                     assertTrue(!route.isReady, name)
                 } else if (expectation.containsKey("expectLaneWays")) {

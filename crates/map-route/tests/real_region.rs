@@ -90,7 +90,7 @@ fn a_long_road_runs_from_calais_to_rotterdam() {
     let route = starts
         .iter()
         .take(60)
-        .filter_map(|start| router.route(*start, &ends))
+        .filter_map(|start| router.route(*start, &ends, map_route::RouteMode::Best))
         .min_by(|a, b| a.time_s.total_cmp(&b.time_s))
         .expect("a route between the two cities");
     assert!(
@@ -133,10 +133,10 @@ fn how_far_a_place_is_agrees_with_the_route_there() {
     let targets: Vec<[f32; 2]> = g.stops().iter().step_by(10).map(|s| s.position).collect();
     let router = Router::new(g);
     let from = router.snap_leading_out(truck, 1500.0).expect("a road");
-    let ways = router.reach_near(from, &targets, 300.0, 3.0);
+    let ways = router.reach_near(from, &targets, 300.0, 3.0, map_route::RouteMode::Best);
     let mut compared = 0;
     for (target, way) in targets.iter().zip(ways) {
-        let route = router.route_near(from, *target, 300.0, 3.0);
+        let route = router.route_near(from, *target, 300.0, 3.0, map_route::RouteMode::Best);
         assert_eq!(route.is_some(), way.is_some(), "{target:?}");
         if let (Some(route), Some(way)) = (route, way) {
             // Two ways can cost the same to within rounding, so the cost is what has to agree closely.

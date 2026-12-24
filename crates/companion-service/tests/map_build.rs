@@ -650,9 +650,10 @@ fn the_profile_list_shows_each_profiles_mods_and_whether_its_map_is_current() {
     assert!(!still_current(".cabroute", &|_| Vec::new()));
     assert!(!still_current(".manifest.json", &|manifest| {
         let now = format!("Revision\":{}", map_tiles::LAYER_SCHEMA_REVISION);
+        let other = format!("Revision\":{}", map_tiles::LAYER_SCHEMA_REVISION + 1);
         let text = String::from_utf8(manifest).unwrap();
         assert!(text.contains(&now));
-        text.replace(&now, "Revision\":2").into_bytes()
+        text.replace(&now, &other).into_bytes()
     }));
 
     // Changing his mods makes that map out of date, before the game is started.

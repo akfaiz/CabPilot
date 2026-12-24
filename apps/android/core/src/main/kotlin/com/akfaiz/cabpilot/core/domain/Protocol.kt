@@ -360,6 +360,34 @@ object RouteStatusSerializer : FallbackEnumSerializer<RouteStatus>(
 )
 
 /** What a stretch of the route is, when it is not plain road. */
+/** What a route should be, as the "Navigation mode" of the game's own options. The PC keeps it: one for all devices. */
+@Serializable(with = NavigationModeSerializer::class)
+enum class NavigationMode(val wire: String) {
+    /** Quick without being much longer for it, and with few traffic lights. */
+    BEST("best"),
+
+    /** The fewest meters. */
+    SHORTEST("shortest"),
+
+    /** Off the highways, wherever there is another way. */
+    SMALL_ROADS("small_roads"),
+    UNKNOWN("unknown"),
+    ;
+
+    companion object {
+        /** The ones a driver can choose. */
+        val choices = entries - UNKNOWN
+    }
+}
+
+object NavigationModeSerializer : FallbackEnumSerializer<NavigationMode>(
+    "NavigationMode", NavigationMode.entries, { it.wire }, NavigationMode.UNKNOWN,
+)
+
+/** The body of `PUT /api/v1/navigation/mode`. */
+@Serializable
+data class SetNavigationMode(val mode: NavigationMode)
+
 @Serializable(with = StretchKindSerializer::class)
 enum class StretchKind(val wire: String) {
     JUNCTION("junction"),
@@ -447,6 +475,9 @@ data class RouteStretch(
 data class RouteUpdate(
     val revision: Long,
     val status: RouteStatus,
+    /** What routes should be, also while there is none; null from a PC that knows no modes. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val mode: NavigationMode? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val destination: Destination? = null,
     val line: List<Float> = emptyList(),

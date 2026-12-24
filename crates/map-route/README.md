@@ -20,13 +20,13 @@ cargo test -p map-route
 
 ## File format
 
-Version 1, all little-endian, defined in `crates/map-route/src/format.rs`, in the order of the file. Coordinates are game meters, x east and z south.
+Version 2, all little-endian, defined in `crates/map-route/src/format.rs`, in the order of the file. Coordinates are game meters, x east and z south.
 
 | Part | Content |
 |---|---|
 | Header | magic `CABROUTE`, version, the `sourceMapId` the graph was built for (at most 512 bytes), the vertex, edge and shape-point counts |
 | Vertices | x, z as f32 |
-| Edges | sorted by origin: `from`, `to`, cost in seconds, length in meters, kind byte, exit byte |
+| Edges | sorted by origin: `from`, `to`, cost in seconds, length in meters, penalty (at least 1, already in the cost), class byte (0 unknown, 1 local, 2 divided, 3 highway), kind byte, exit byte |
 | Shapes | shape starts, then shape points |
 | Places | city token, company token or 0 for a city, x, z (of a company the gate of its yard, where known) |
 | Stops | kind and x, z of the places the map also marks: 0 gas station, 1 place to park and sleep, 2 repair service, 3 garage |
@@ -42,7 +42,17 @@ The reader checks every count against the bytes left and every index against its
 
 ## Routing
 
-`Router::route(from, to[])` is A* over vertices with the straight-line distance divided by 33.4 m/s (`FASTEST_MPS`) as the heuristic. It is admissible because no edge costs less per meter.
+`Router::route(from, to[], mode)` is A* over vertices. It looks for the least weight, and the `RouteMode` says what an edge weighs:
+
+| `RouteMode` | Weight of an edge |
+|---|---|
+| `Best` | its cost in seconds, 0.01 s for each meter and 15 s for each stop at a traffic light |
+| `Shortest` | its length times its penalty; a turn round is 1,000 m |
+| `SmallRoads` | its cost in seconds, times 4 on a highway or a ferry or train line and times 2 on a divided road |
+
+ASSUMPTION: the game's own weights are not known. These were chosen by [`route-sim`](../../tools/map-check/README.md#route-quality-check-route-sim) for what the game says of each mode.
+
+The heuristic is the straight-line distance times the least a meter can weigh in that mode. It is admissible because no edge weighs less per meter: none is faster than 33.4 m/s (`FASTEST_MPS`) or has a penalty below 1.
 
 A turn round costs 60 s (`TURN_ROUND_S`), also where the file says less. ASSUMPTION: about what a truck with a trailer needs in a yard.
 
@@ -52,7 +62,7 @@ Where a search starts and ends:
 - **On a pier** all the ferry and train lines of the terminal lie on one another, so a truck on one of them starts on every line within 10 m, and the search takes the one that leads there, or the end of an incoming one to drive off the pier.
 - **At the mouth of a junction** (the first 5 m), such as the gate of a company, the search starts on every way through it: the truck has taken none yet, so the way it stands does not choose between left and right.
 
-The result is the polyline, its length, its time (the sum of edge costs, penalties included) and `stretches`: where the route runs through anything that is not plain road, in meters along it, with kind and roundabout exit. A bend that the game builds as a junction counts as plain road ([Turn by turn](../../docs/navigation.md#turn-by-turn)). `forks` holds the splits and the crossings gone straight over, and `lanes` the junctions where only some of the lanes lead on ([Lanes](../../docs/navigation.md#turn-by-turn)).
+The result is the polyline, its length, its time (the sum of edge costs, penalties included, whatever the mode) and `stretches`: where the route runs through anything that is not plain road, in meters along it, with kind and roundabout exit. A bend that the game builds as a junction counts as plain road ([Turn by turn](../../docs/navigation.md#turn-by-turn)). `forks` holds the splits and the crossings gone straight over, and `lanes` the junctions where only some of the lanes lead on ([Lanes](../../docs/navigation.md#turn-by-turn)).
 
 - A pass over a ring of several items is one roundabout stretch from the turn onto it to the turn off it. Its exit is the number of places with a way off that the route passes, the one it takes included (0 when it ends on the ring).
 - The edge the truck starts on is not a stretch, unless it is a ferry or train line and the truck is on its first half, at the terminal, or a junction or roundabout the truck is in the first 5 m of, such as the one at a gate. The edge a route ends on is one when it is a junction or roundabout driven to its last 5 m.

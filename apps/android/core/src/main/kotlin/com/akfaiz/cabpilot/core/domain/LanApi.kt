@@ -20,6 +20,9 @@ interface LanApi {
 
     suspend fun setDestination(token: String, x: Double, z: Double, label: String? = null)
 
+    /** What routes should be from now on, for every device of the PC. */
+    suspend fun setNavigationMode(token: String, mode: NavigationMode)
+
     /** The cities and companies of the running map called [query], best first. */
     suspend fun searchPlaces(token: String, query: String): List<FoundPlace>
 

@@ -64,7 +64,7 @@ pub const BUILDINGS_MIN_ZOOM: u8 = 12;
 pub const LAYER_PLACES: &str = "places";
 
 /// Raise when a layer, an attribute or its meaning changes: it is part of the map identity, so maps are built again.
-pub const LAYER_SCHEMA_REVISION: u32 = 1;
+pub const LAYER_SCHEMA_REVISION: u32 = 2;
 
 /// Name of the layer of icons (gas stations, places to sleep).
 pub const LAYER_POIS: &str = "pois";

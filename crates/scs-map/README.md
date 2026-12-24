@@ -108,7 +108,7 @@ Item kinds. "Body" offsets are relative to the body start (flags). `list(n, k)` 
 |---|---|---|---|
 | 1 | Terrain | walked only | vegetation list at 0xF3 (0x14-byte elements), then two quad blocks, +0x20 (min version 903) |
 | 2 | Building | walked only | list(4) at 0x31 |
-| 3 | Road | look token u64 at 9; start and end node uids at 0xC5 and 0xCD; hidden = flags byte 3 bit 1 (0x02); secret = flags byte 2 bit 0 (flag bit 16) | fixed: ends at 0xD9 (item 0x10D bytes) (min version 895) |
+| 3 | Road | look token u64 at 9; lane variant tokens u64 of the right side at 0x11 and of the left at 0x19 (0 = none); start and end node uids at 0xC5 and 0xCD; hidden = flags byte 3 bit 1 (0x02); secret = flags byte 2 bit 0 (flag bit 16) | fixed: ends at 0xD9 (item 0x10D bytes) (min version 895) |
 | 4 | Prefab | prefab token u64 at 5; node uids; origin byte; hidden = flags byte 2 bit 1; secret = flags byte 0 bit 5 (0x20); semaphores in use = flags byte 2 bit 3 (flag bit 19); semaphore profile token u64 in the last 8 bytes (0 = the descriptor's own) | see below |
 | 5 | Model | model token u64 at 5; node uid and scale (3 x f32, own x, y up, z axes) | list(8) at 0x1D, then node uid, scale, ends 0x24 after the node uid (min version 895) |
 | 6 | Company | city token u64 at 5; uid of the yard's prefab u64 at 0x0D (every company in base + DLC of both games names one on the map); company token u64 at 0x15; node list at 0x25: count, uids (u64), then one u32 marker per node (0xF1, 0xF2, 0xF3, 0xF5 are the ones the game's data has) | list of 0x0C-byte elements at 0x25 (min version 900) |
@@ -198,7 +198,9 @@ road_look : road.look1
 }
 ```
 
-`road_offset` is the gap in the middle (central reservation), `road_size_*` the width of a side in meters. Lane type names (`local`, `expressway`, `motorway`; in ATS `local`, `divided`, `freeway`; ...) carry speed class, rank and traffic rules but **no width**. Each lane type's `speed_class` comes from `traffic_lane*.sii`; each country's `speed_limits*.sii` gives per vehicle class (`car`, `truck`, `bus`) and per lane speed class a `limit`, `urban_limit` and `max_limit` in km/h, or mph for a country with `imperial_units: true`, which `scs-world` converts (0 means none; the first value of a class wins, so a mod's file after the game's does not override it). A road's limit follows from its look's lanes and the country of its node.
+`road_offset` is the gap in the middle (central reservation), `road_size_*` the width of a side in meters. Lane type names (`local`, `expressway`, `motorway`; in ATS `local`, `divided`, `freeway`; ...) carry speed class, rank and traffic rules but **no width**. Each lane type's `speed_class` comes from `traffic_lane*.sii`; each country's `speed_limits*.sii` gives per vehicle class (`car`, `truck`, `bus`) and per lane speed class a `limit`, `urban_limit` and `max_limit` in km/h, or mph for a country with `imperial_units: true`, which `scs-world` converts (0 means none; the first value of a class wins, so a mod's file after the game's does not override it). A road's limit follows from the speed class of its lanes and the country of its node.
+
+**Lane variants.** The universal looks (`un ...`) serve for streets and motorways alike: their own lanes are `local`, and a `road_template_variant` of the look (`lane_variant: motorway`) gives them other lanes. Each side of a road item names its variant by token. `motorway`, `expressway` and `local_road` are also the names of the speed classes, so CabPilot takes them as the class of that side and does not read the variant blocks; other names (`tram`, `cargo`) are ignored. In one ETS2 build 26,270 visible roads have a universal look; the right side is `motorway` on 6,080 of them and `expressway` on 744. ATS has no variants of these names.
 
 Measured, base + DLC (with the installed map mods in parentheses):
 

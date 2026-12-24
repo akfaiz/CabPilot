@@ -18,6 +18,7 @@ import com.akfaiz.cabpilot.core.domain.LanException
 import com.akfaiz.cabpilot.core.domain.LinkState
 import com.akfaiz.cabpilot.core.domain.LiveConnection
 import com.akfaiz.cabpilot.core.domain.MAX_VIAS
+import com.akfaiz.cabpilot.core.domain.NavigationMode
 import com.akfaiz.cabpilot.core.domain.PairedInfo
 import com.akfaiz.cabpilot.core.domain.PairedServer
 import com.akfaiz.cabpilot.core.domain.PairedSession
@@ -60,6 +61,8 @@ data class LiveState(
     val connection: LiveConnection = LiveConnection(),
     /** Why the PC did not take the last destination request; cleared by the next request. */
     val routeProblem: UiText? = null,
+    /** Why the PC did not take the last navigation mode; cleared by the next request and by a route update. */
+    val modeProblem: UiText? = null,
     val search: PlaceSearchState = PlaceSearchState(),
     /** Android does not let the app reach the PC: nothing is being tried until the person allows it. */
     val networkBlocked: Boolean = false,
@@ -73,6 +76,9 @@ data class LiveState(
 
     /** Not connected, and working on it. */
     val isTrying: Boolean get() = !networkBlocked && (link == LinkState.CONNECTING || link == LinkState.WAITING_TO_RETRY)
+
+    /** The navigation mode of the PC; null while it cannot be asked for another, or knows none. */
+    val navigationMode: NavigationMode? get() = route?.mode?.takeIf { link == LinkState.CONNECTED && !networkBlocked }
 
     /** Connected to the PC and the latest data is current: the only state in which a truck may be drawn. */
     val isFresh: Boolean get() = connection.isFresh
@@ -238,7 +244,7 @@ class ConnectionViewModel(
         scope = viewModelScope,
         paired = paired,
         onMoved = { moved -> remember(moved) },
-        onRoute = { _state.update { it.copy(live = it.live.copy(routeProblem = null)) } },
+        onRoute = { _state.update { it.copy(live = it.live.copy(routeProblem = null, modeProblem = null)) } },
         keepToken = ::keepToken,
     )
 
@@ -265,6 +271,9 @@ class ConnectionViewModel(
      * a route on the stream.
      */
     fun setDestination(x: Double, z: Double, label: String? = null) = navigate { it.setDestination(x, z, label) }
+
+    /** What routes should be from now on, for every device of the PC. It answers with the new mode on the stream. */
+    fun setNavigationMode(mode: NavigationMode) = navigate(tell = { live, problem -> live.copy(modeProblem = problem) }) { it.setNavigationMode(mode) }
 
     /** Ask the PC for the cities and companies called [query]; a newer search drops an older one, and an empty one clears it. */
     fun searchPlaces(query: String) {
@@ -340,10 +349,14 @@ class ConnectionViewModel(
         }
     }
 
-    /** [notFound] is what the PC's "not found" means for this request. */
-    private fun navigate(notFound: UiText? = null, request: suspend (ActiveLink) -> Unit) {
+    /** [notFound] is what the PC's "not found" means for this request, and [tell] puts what went wrong where it is shown. */
+    private fun navigate(
+        notFound: UiText? = null,
+        tell: (LiveState, UiText?) -> LiveState = { live, problem -> live.copy(routeProblem = problem) },
+        request: suspend (ActiveLink) -> Unit,
+    ) {
         val link = connections.activeLink() ?: return
-        _state.update { it.copy(live = it.live.copy(routeProblem = null)) }
+        _state.update { it.copy(live = tell(it.live, null)) }
         viewModelScope.launch {
             try {
                 request(link)
@@ -351,7 +364,7 @@ class ConnectionViewModel(
                 throw error
             } catch (error: Exception) {
                 val missing = error is LanException.Api && error.code == ErrorCode.NOT_FOUND
-                _state.update { it.copy(live = it.live.copy(routeProblem = notFound?.takeIf { missing } ?: describe(error))) }
+                _state.update { it.copy(live = tell(it.live, notFound?.takeIf { missing } ?: describe(error))) }
             }
         }
     }

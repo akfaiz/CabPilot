@@ -48,11 +48,13 @@ import com.akfaiz.cabpilot.core.domain.AddVia
 import com.akfaiz.cabpilot.core.domain.NearbyStops
 import com.akfaiz.cabpilot.core.domain.StopList
 import com.akfaiz.cabpilot.core.domain.PlaceList
+import com.akfaiz.cabpilot.core.domain.NavigationMode
 import com.akfaiz.cabpilot.core.domain.PlaceSearch
 import com.akfaiz.cabpilot.core.domain.RouteUpdate
 import com.akfaiz.cabpilot.core.domain.ServerEndpoint
 import com.akfaiz.cabpilot.core.domain.ServerInfo
 import com.akfaiz.cabpilot.core.domain.SetDestination
+import com.akfaiz.cabpilot.core.domain.SetNavigationMode
 import com.akfaiz.cabpilot.core.domain.StopKind
 import com.akfaiz.cabpilot.core.domain.StreamEvent
 import com.akfaiz.cabpilot.core.domain.TelemetrySnapshot
@@ -111,6 +113,11 @@ class LanClient(
     override suspend fun setDestination(token: String, x: Double, z: Double, label: String?) {
         val body = ProtocolJson.encodeToString(SetDestination.serializer(), SetDestination(x, z, label))
         send(Request.Builder().url(endpoint.baseUrl + DESTINATION_PATH).put(body.toRequestBody(JSON)), token)
+    }
+
+    override suspend fun setNavigationMode(token: String, mode: NavigationMode) {
+        val body = ProtocolJson.encodeToString(SetNavigationMode.serializer(), SetNavigationMode(mode))
+        send(Request.Builder().url(endpoint.baseUrl + MODE_PATH).put(body.toRequestBody(JSON)), token)
     }
 
     override suspend fun searchPlaces(token: String, query: String): List<FoundPlace> {
@@ -379,6 +386,7 @@ class LanClient(
         val downloadMutex = Mutex()
         val JSON = "application/json".toMediaType()
         const val DESTINATION_PATH = "/api/v1/navigation/destination"
+        const val MODE_PATH = "/api/v1/navigation/mode"
         const val VIA_PATH = "/api/v1/navigation/via"
 
         fun translate(error: Throwable, response: Response?): LanException {

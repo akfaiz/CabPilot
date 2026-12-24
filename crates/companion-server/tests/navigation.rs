@@ -7,15 +7,15 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use cabpilot_protocol::messages::{
-    CoachJob, CoachStop, DestinationSource, GameKind, GameStatus, JobPlaces, LaneWay, Position,
-    RouteProgress, RouteStatus, RouteUpdate, StopKind, StreamMessage, StretchKind,
-    TelemetrySnapshot,
+    CoachJob, CoachStop, DestinationSource, GameKind, GameStatus, JobPlaces, LaneWay,
+    NavigationMode, Position, RouteProgress, RouteStatus, RouteUpdate, StopKind, StreamMessage,
+    StretchKind, TelemetrySnapshot,
 };
-use companion_server::navigation::{RouteSource, spawn_stage};
+use companion_server::navigation::{Navigator, NoRoutes, RouteSource, spawn_stage};
 use companion_server::pairing::AutoApprove;
 use companion_server::telemetry::{TelemetryHub, disconnected_snapshot};
 use hyper::StatusCode;
-use map_route::{EdgeKind, GraphBuilder, Lane, Lanes, LineKind, Router, Way};
+use map_route::{EdgeKind, GraphBuilder, Lane, Lanes, LineKind, RoadClass, Router, Way};
 use support::{Harness, Socket, next_message};
 use telemetry_ipc::frame::job::token;
 
@@ -1514,4 +1514,131 @@ async fn a_place_is_searched_by_name_and_led_to_under_that_name() {
         ready.destination.unwrap().label.as_deref(),
         Some("Tradeaux, Lyon")
     );
+}
+
+/// From x = 1000 to x = 2000 a highway, or a country road round the south that takes twice as long.
+#[derive(Debug)]
+struct HighwayAndCountryRoad(Arc<Router>);
+
+impl HighwayAndCountryRoad {
+    fn new() -> Arc<Self> {
+        let mut b = GraphBuilder::new();
+        let at = [
+            [0.0, 0.0],
+            [1000.0, 0.0],
+            [2000.0, 0.0],
+            [3000.0, 0.0],
+            [1500.0, 400.0],
+        ];
+        let v = at.map(|p| b.add_vertex(p));
+        for (i, j, class) in [
+            (0, 1, RoadClass::Local),
+            (1, 2, RoadClass::Highway),
+            (2, 3, RoadClass::Local),
+            (1, 4, RoadClass::Local),
+            (4, 2, RoadClass::Local),
+        ] {
+            assert!(b.add_road(v[i], v[j], vec![at[i], at[j]], 20.0, 1.0, class));
+        }
+        Arc::new(Self(Arc::new(Router::new(b.finish(MAP)))))
+    }
+}
+
+impl RouteSource for HighwayAndCountryRoad {
+    fn router(&self, source_map_id: &str) -> Option<Arc<Router>> {
+        (source_map_id == MAP).then(|| Arc::clone(&self.0))
+    }
+}
+
+#[tokio::test]
+async fn a_navigation_mode_is_told_to_every_device_and_leads_another_way() {
+    let (server, input, token) = started_on(HighwayAndCountryRoad::new()).await;
+    let client = server.client();
+    let (_, other) = server.pair_device("Phone").await;
+    let mut socket = client.websocket(Some(&token)).await.unwrap();
+    let at = || driving(100.0, Some(MAP), None);
+    let opening = route_message(&mut socket, &input, at).await;
+    assert_eq!(opening.mode, NavigationMode::Best);
+
+    let path = "/api/v1/navigation/mode";
+    let small = r#"{"mode":"small_roads"}"#;
+    assert_eq!(
+        client.put(path, None, small).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    for wrong in [r#"{"mode":"scenic"}"#, "{}", r#"{"mode":"best","x":1}"#] {
+        assert_eq!(
+            client.put(path, Some(&token), wrong).await.status,
+            StatusCode::BAD_REQUEST,
+            "{wrong}"
+        );
+    }
+
+    let to = r#"{"x":2900.0,"z":0.0}"#;
+    let destination = "/api/v1/navigation/destination";
+    assert_eq!(
+        client.put(destination, Some(&token), to).await.status,
+        StatusCode::NO_CONTENT
+    );
+    let quick = route_message(&mut socket, &input, at).await;
+    assert_eq!(quick.status, RouteStatus::Ready);
+    assert!((quick.length_m.unwrap() - 2800.0).abs() < 5.0);
+
+    // Chosen on the other device: the first hears of it, then of the way that fits it.
+    assert_eq!(
+        client.put(path, Some(&other), small).await.status,
+        StatusCode::NO_CONTENT
+    );
+    let told = route_message(&mut socket, &input, at).await;
+    assert_eq!(told.mode, NavigationMode::SmallRoads);
+    let mut slow = told;
+    while (slow.length_m.unwrap() - 2800.0).abs() < 5.0 {
+        slow = route_message(&mut socket, &input, at).await;
+    }
+    let country = 1800.0 + 2.0 * 500.0_f32.hypot(400.0);
+    assert!((slow.length_m.unwrap() - country).abs() < 5.0, "{slow:?}");
+    assert_eq!(slow.mode, NavigationMode::SmallRoads);
+    // How far a place is goes by the same way.
+    let way = client
+        .post("/api/v1/navigation/distance", Some(&token), to)
+        .await
+        .json();
+    assert!((way["roadM"].as_f64().unwrap() - f64::from(country)).abs() < 5.0);
+
+    // The same mode again changes nothing.
+    let before = server.navigator.current().revision;
+    assert_eq!(
+        client.put(path, Some(&token), small).await.status,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(server.navigator.current().revision, before);
+}
+
+#[test]
+fn the_navigation_mode_is_kept_and_a_damaged_file_means_the_default() {
+    let dir = std::env::temp_dir().join(format!("cabpilot-mode-{:016x}", support::rand_u64()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("navigation.json");
+    let start = || Navigator::keeping_mode(Arc::new(NoRoutes), &file);
+    let mode = |navigator: &Navigator| navigator.current().mode;
+
+    let first = start();
+    assert_eq!(mode(&first), NavigationMode::Best, "nothing kept yet");
+    first.set_mode(NavigationMode::Shortest);
+    assert_eq!(mode(&first), NavigationMode::Shortest);
+    assert_eq!(mode(&start()), NavigationMode::Shortest);
+    // What is told of later keeps it.
+    first.set_mode(NavigationMode::SmallRoads);
+    assert_eq!(mode(&start()), NavigationMode::SmallRoads);
+
+    let long = format!("{}{{\"mode\":\"shortest\"}}", " ".repeat(4096));
+    for damaged in ["", "{", r#"{"mode":"scenic"}"#, &long] {
+        std::fs::write(&file, damaged).unwrap();
+        assert_eq!(mode(&start()), NavigationMode::Best, "{damaged:.20}");
+    }
+    // One that cannot be written still counts until the app ends.
+    let nowhere = Navigator::keeping_mode(Arc::new(NoRoutes), dir.join("none/navigation.json"));
+    nowhere.set_mode(NavigationMode::Shortest);
+    assert_eq!(mode(&nowhere), NavigationMode::Shortest);
+    std::fs::remove_dir_all(&dir).unwrap();
 }

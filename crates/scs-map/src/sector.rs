@@ -123,6 +123,9 @@ pub struct RoadItem {
     pub end_node: u64,
     /// The "secret" flag (bit 16): a road the game keeps off its map's normal view.
     pub secret: bool,
+    /// Tokens naming the lane variant of the right and the left side, 0 for the look's own lanes.
+    /// One look serves for a street and for a motorway, and this says which it is here.
+    pub variants: [u64; 2],
 }
 
 /// A prefab: a junction, ramp or other pre-built piece, placed on nodes.
@@ -484,6 +487,7 @@ fn size_item(
                 start_node: r.u64(nodes)?,
                 end_node: r.u64(nodes + 8)?,
                 secret,
+                variants: [r.u64(base + 0x11)?, r.u64(base + 0x19)?],
             });
             nodes + 8 + 8 + 4
         }

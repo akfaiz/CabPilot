@@ -312,6 +312,17 @@
     <string name="dashboard_style_retro">Retro</string>
     <string name="settings_layout">Gauge di peta</string>
     <string name="settings_layout_note">Klasik memakai dial berjarum. Minimalis membuat semuanya kecil.</string>
+    <string name="settings_navigation">Navigasi</string>
+    <string name="settings_navigation_mode">Mode navigasi</string>
+    <string name="navigation_mode_best">Terbaik</string>
+    <string name="navigation_mode_shortest">Terpendek</string>
+    <string name="navigation_mode_small_roads">Jalan kecil</string>
+    <string name="navigation_mode_best_note">Menyeimbangkan waktu dan jarak, dan sebisa mungkin menghindari lampu lalu lintas. Berlaku untuk semua perangkat yang dipasangkan.</string>
+    <string name="navigation_mode_shortest_note">Jalan terpendek, meskipun lebih lama. Berlaku untuk semua perangkat yang dipasangkan.</string>
+    <string name="navigation_mode_small_roads_note">Menghindari jalan tol selama ada jalan lain. Berlaku untuk semua perangkat yang dipasangkan.</string>
+    <string name="navigation_mode_unknown_note">PC memakai mode yang belum dikenal aplikasi ini. Pilih salah satu di sini untuk menggantinya.</string>
+    <string name="navigation_mode_offline_note">Hubungkan ke PC untuk mengubahnya.</string>
+    <string name="navigation_mode_old_pc_note">Perbarui CabPilot di PC untuk mengubahnya.</string>
     <string name="settings_units">Satuan</string>
     <string name="settings_units_note">Sesuai gim menampilkan mil di American Truck Simulator dan kilometer di Euro Truck Simulator 2.</string>
     <string name="units_game">Sesuai gim</string>

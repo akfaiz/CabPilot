@@ -24,12 +24,12 @@ use std::time::{Duration, Instant};
 
 use cabpilot_protocol::messages::{
     CoachStop, Destination, DestinationSource, ForkSide, FoundPlace, FoundStop, GameStatus,
-    JobPlaces, LaneWay, MAX_VIAS, RouteFork, RouteLane, RouteLanes, RouteProgress, RouteStatus,
-    RouteStretch, RouteUpdate, RouteVia, StopKind, StretchKind, TelemetrySnapshot, Way,
-    Whereabouts,
+    JobPlaces, LaneWay, MAX_VIAS, NavigationMode, RouteFork, RouteLane, RouteLanes, RouteProgress,
+    RouteStatus, RouteStretch, RouteUpdate, RouteVia, SetNavigationMode, StopKind, StretchKind,
+    TelemetrySnapshot, Way, Whereabouts,
 };
 use map_route::{
-    EdgeKind, Guide, LaneArrow, LineKind, Reach, Route, RouteGraph, Router, Side, Snap,
+    EdgeKind, Guide, LaneArrow, LineKind, Reach, Route, RouteGraph, RouteMode, Router, Side, Snap,
     SnapOptions, simplify_keeping,
 };
 use telemetry_ipc::frame::job;
@@ -311,6 +311,27 @@ const LINE_MAX_POINTS: usize = 6000;
 /// Two points of a line this close are one: the end of a leg and the start of the next.
 const SAME_POINT_M: f32 = 0.02;
 
+/// The most that is read of the file that keeps the mode; it holds one word.
+const MODE_FILE_BYTES: u64 = 1024;
+
+fn route_mode(mode: NavigationMode) -> RouteMode {
+    match mode {
+        NavigationMode::Best => RouteMode::Best,
+        NavigationMode::Shortest => RouteMode::Shortest,
+        NavigationMode::SmallRoads => RouteMode::SmallRoads,
+    }
+}
+
+/// The mode kept in the file at `path`; the default when there is none that can be read.
+fn read_mode(path: &Path) -> NavigationMode {
+    let mut bytes = Vec::new();
+    fs::File::open(path)
+        .and_then(|file| file.take(MODE_FILE_BYTES).read_to_end(&mut bytes))
+        .ok()
+        .and_then(|_| serde_json::from_slice::<SetNavigationMode>(&bytes).ok())
+        .map_or_else(NavigationMode::default, |kept| kept.mode)
+}
+
 /// A stop to make on the way.
 #[derive(Clone, Debug, PartialEq)]
 struct Via {
@@ -320,9 +341,10 @@ struct Via {
     kind: Option<StopKind>,
 }
 
-/// The destination a route is for, and the stops to make on the way, in order.
+/// The destination a route is for, the stops to make on the way, in order, and what the route should be.
 #[derive(Clone, Debug, PartialEq)]
 struct Want {
+    mode: NavigationMode,
     vias: Vec<Via>,
     source: DestinationSource,
     point: [f32; 2],
@@ -363,6 +385,7 @@ struct Active {
 }
 
 struct State {
+    mode: NavigationMode,
     /// A point a device chose; wins over the job.
     user: Option<([f64; 2], Option<String>)>,
     /// The stops to make before the destination; with none, the last of them is it.
@@ -390,6 +413,8 @@ pub struct Navigator {
     source: Arc<dyn RouteSource>,
     state: Mutex<State>,
     updates: watch::Sender<Arc<RouteUpdate>>,
+    /// The file that keeps the mode, if it is kept. Held while it is written.
+    mode_file: Option<Mutex<PathBuf>>,
 }
 
 impl fmt::Debug for Navigator {
@@ -425,17 +450,33 @@ fn label_of(names: &JobNames, city: Option<&str>, company: Option<&str>) -> Opti
 }
 
 impl Navigator {
+    /// Starts in the default mode, and does not keep another one.
     pub fn new(source: Arc<dyn RouteSource>) -> Arc<Self> {
-        let (updates, _) = watch::channel(Arc::new(RouteUpdate::idle(0)));
+        Self::with(source, None)
+    }
+
+    /// As [`Navigator::new`], with the mode kept in the file at `path` from one start to the next.
+    pub fn keeping_mode(source: Arc<dyn RouteSource>, path: impl Into<PathBuf>) -> Arc<Self> {
+        Self::with(source, Some(path.into()))
+    }
+
+    fn with(source: Arc<dyn RouteSource>, mode_file: Option<PathBuf>) -> Arc<Self> {
+        let mode = mode_file.as_deref().map(read_mode).unwrap_or_default();
+        let current = Arc::new(RouteUpdate {
+            mode,
+            ..RouteUpdate::idle(0)
+        });
+        let (updates, _) = watch::channel(Arc::clone(&current));
         Arc::new(Self {
             source,
             state: Mutex::new(State {
+                mode,
                 user: None,
                 vias: Vec::new(),
                 last_via: 0,
                 names: JobNames::default(),
                 revision: 0,
-                current: Arc::new(RouteUpdate::idle(0)),
+                current,
                 want: None,
                 pending: None,
                 active: None,
@@ -447,6 +488,7 @@ impl Navigator {
                 truck: None,
             }),
             updates,
+            mode_file: mode_file.map(Mutex::new),
         })
     }
 
@@ -461,6 +503,34 @@ impl Navigator {
 
     pub fn subscribe(&self) -> watch::Receiver<Arc<RouteUpdate>> {
         self.updates.subscribe()
+    }
+
+    /// What routes should be from now on, for every device. The devices hear of it at once, and a route
+    /// there is is looked for anew at the next snapshot. This writes a file, so call it off the async threads.
+    pub fn set_mode(&self, mode: NavigationMode) {
+        {
+            let mut state = self.state();
+            if state.mode == mode {
+                return;
+            }
+            state.mode = mode;
+            // Progress counts for the route of its revision, and this one is on its way out.
+            state.active = None;
+            let current = (*state.current).clone();
+            self.publish(&mut state, current);
+        }
+        let Some(path) = &self.mode_file else {
+            return;
+        };
+        let path = path.lock().unwrap_or_else(PoisonError::into_inner);
+        // Read again: of two devices that choose at once the last one written is the one that counts.
+        let mode = self.state().mode;
+        let kept = serde_json::to_vec(&SetNavigationMode { mode })
+            .map_err(std::io::Error::from)
+            .and_then(|bytes| crate::identity::write_atomic(&path, &bytes));
+        if let Err(error) = kept {
+            tracing::warn!(%error, "the navigation mode could not be kept");
+        }
     }
 
     /// Lead to a point a device chose, instead of the job, called `label` if
@@ -518,9 +588,10 @@ impl Navigator {
     /// route data with names. This walks every place and searches for the ways,
     /// so call it off the async threads.
     pub fn search_places(&self, query: &str) -> Option<Vec<FoundPlace>> {
-        let (router, truck) = {
+        let (router, truck, mode) = {
             let state = self.state();
-            (Arc::clone(state.router.as_ref()?), state.truck)
+            let router = Arc::clone(state.router.as_ref()?);
+            (router, state.truck, route_mode(state.mode))
         };
         let graph = router.graph();
         if !graph.has_names() {
@@ -529,7 +600,9 @@ impl Navigator {
         let found = graph.search(query, truck.map(|(here, _)| here), PLACES_FOUND);
         let points: Vec<[f32; 2]> = found.iter().map(|p| p.position).collect();
         let ways = truck
-            .and_then(|(here, course)| ways_to(&router, here, course, &points, DESTINATION_REACH_M))
+            .and_then(|(here, course)| {
+                ways_to(&router, here, course, &points, DESTINATION_REACH_M, mode)
+            })
             .unwrap_or_else(|| vec![None; found.len()]);
         let mut found: Vec<_> = found.into_iter().zip(ways).collect();
         // Those with no way there last, in the order they came.
@@ -556,15 +629,16 @@ impl Navigator {
     /// no road leads there. This searches for the way, so call it off the async
     /// threads.
     pub fn way_to(&self, x: f64, z: f64) -> Option<Way> {
-        let (router, (here, course)) = {
+        let (router, (here, course), mode) = {
             let state = self.state();
-            (Arc::clone(state.router.as_ref()?), state.truck?)
+            let router = Arc::clone(state.router.as_ref()?);
+            (router, state.truck?, route_mode(state.mode))
         };
         if !is_position(x, z) {
             return None;
         }
         let point = [x as f32, z as f32];
-        ways_to(&router, here, course, &[point], DESTINATION_REACH_M)?
+        ways_to(&router, here, course, &[point], DESTINATION_REACH_M, mode)?
             .pop()?
             .map(way_of)
     }
@@ -590,14 +664,12 @@ impl Navigator {
     /// known or the map has no route data; empty when none can be reached.
     /// This searches for routes, so call it off the async threads.
     pub fn nearby_stops(&self, kind: StopKind) -> Option<Vec<FoundStop>> {
-        let (router, here, course) = {
+        let (router, (here, course), mode) = {
             let state = self.state();
-            match (&state.router, state.truck) {
-                (Some(router), Some((here, course))) => (Arc::clone(router), here, course),
-                _ => return None,
-            }
+            let router = Arc::clone(state.router.as_ref()?);
+            (router, state.truck?, route_mode(state.mode))
         };
-        let ranked = ranked_stops(&router, here, course, kind)?;
+        let ranked = ranked_stops(&router, here, course, kind, mode)?;
         Some(
             ranked
                 .into_iter()
@@ -629,6 +701,7 @@ impl Navigator {
     fn publish(&self, state: &mut State, mut update: RouteUpdate) {
         state.revision += 1;
         update.revision = state.revision;
+        update.mode = state.mode;
         let update = Arc::new(update);
         state.current = Arc::clone(&update);
         self.updates.send_replace(update);
@@ -837,6 +910,7 @@ impl Navigator {
             let speed = snapshot.vehicle.speed_mps.unwrap_or(0.0);
             let course = course_of(truck.heading_rad, speed);
             let (tx, rx) = mpsc::channel();
+            let mode = route_mode(want.mode);
             let targets: Vec<[f32; 2]> = want
                 .vias
                 .iter()
@@ -851,7 +925,7 @@ impl Navigator {
             let spawned = std::thread::Builder::new()
                 .name("cabpilot-route".into())
                 .spawn(move || {
-                    let _ = tx.send(search(&router, here, course, &targets));
+                    let _ = tx.send(search(&router, here, course, &targets, mode));
                 });
             if spawned.is_err() {
                 state.pending = None;
@@ -862,9 +936,11 @@ impl Navigator {
     /// The destination wanted now: a chosen point, else the job's, else the
     /// last of the stops; and the stops before it.
     fn want(state: &State, job: Option<&JobPlaces>) -> Option<Want> {
+        let mode = state.mode;
         let mut vias = state.vias.clone();
         if let Some(([x, z], label)) = &state.user {
             return Some(Want {
+                mode,
                 vias,
                 source: DestinationSource::User,
                 point: [*x as f32, *z as f32],
@@ -873,6 +949,7 @@ impl Navigator {
         }
         if let Some((point, label)) = Self::job_destination(state, job) {
             return Some(Want {
+                mode,
                 vias,
                 source: DestinationSource::Job,
                 point,
@@ -881,6 +958,7 @@ impl Navigator {
         }
         let last = vias.pop()?;
         Some(Want {
+            mode,
             vias,
             source: DestinationSource::User,
             point: last.point,
@@ -1218,9 +1296,10 @@ fn ways_to(
     course: Option<Course>,
     points: &[[f32; 2]],
     reach_m: f32,
+    mode: RouteMode,
 ) -> Option<Vec<Option<Reach>>> {
     let from = start_at(router, here, course)?;
-    Some(router.reach_near(from, points, reach_m, DESTINATION_SLACK_M))
+    Some(router.reach_near(from, points, reach_m, DESTINATION_SLACK_M, mode))
 }
 
 fn way_of(reach: Reach) -> Way {
@@ -1240,6 +1319,7 @@ fn ranked_stops(
     here: [f32; 2],
     course: Option<Course>,
     kind: StopKind,
+    mode: RouteMode,
 ) -> Option<Vec<RankedStop>> {
     let wanted = match kind {
         StopKind::Fuel => map_route::StopKind::Fuel,
@@ -1257,7 +1337,7 @@ fn ranked_stops(
         .collect();
     stops.sort_by(|a, b| distance(*a).total_cmp(&distance(*b)));
     let places = distinct_places(&stops, STOPS_TRIED);
-    let ways = ways_to(router, here, course, &places, STOP_REACH_M)?;
+    let ways = ways_to(router, here, course, &places, STOP_REACH_M, mode)?;
     let mut ranked: Vec<RankedStop> = places
         .into_iter()
         .zip(ways)
@@ -1311,9 +1391,16 @@ fn search(
     here: [f32; 2],
     course: Option<Course>,
     targets: &[[f32; 2]],
+    mode: RouteMode,
 ) -> Option<Vec<Route>> {
     let from = start_at(router, here, course)?;
-    router.route_through(from, targets, DESTINATION_REACH_M, DESTINATION_SLACK_M)
+    router.route_through(
+        from,
+        targets,
+        DESTINATION_REACH_M,
+        DESTINATION_SLACK_M,
+        mode,
+    )
 }
 
 #[cfg(test)]

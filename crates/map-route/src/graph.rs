@@ -56,6 +56,40 @@ impl EdgeKind {
     }
 }
 
+/// What a road is built as, for a route that would rather keep off the large ones.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RoadClass {
+    /// Not a road (a junction, a line, a joint), or one the game's files do not tell the class of.
+    #[default]
+    Unknown,
+    Local,
+    /// An expressway, or a divided road.
+    Divided,
+    /// A motorway, or a freeway.
+    Highway,
+}
+
+impl RoadClass {
+    pub(crate) fn to_byte(self) -> u8 {
+        match self {
+            Self::Unknown => 0,
+            Self::Local => 1,
+            Self::Divided => 2,
+            Self::Highway => 3,
+        }
+    }
+
+    pub(crate) fn from_byte(byte: u8) -> Option<Self> {
+        match byte {
+            0 => Some(Self::Unknown),
+            1 => Some(Self::Local),
+            2 => Some(Self::Divided),
+            3 => Some(Self::Highway),
+            _ => None,
+        }
+    }
+}
+
 /// What turning round where a road ends costs, in seconds. ASSUMPTION: about what
 /// a truck with a trailer needs to turn in a yard. It has to be more than a turn at
 /// a crossing costs over lanes for small vehicles, or a route goes into the yard
@@ -72,6 +106,10 @@ pub struct Edge {
     pub cost_s: f32,
     /// Length of the shape in meters.
     pub length_m: f32,
+    /// How many times over `cost_s` counts the time it takes, for a way a route
+    /// would rather avoid; 1 for any other.
+    pub penalty: f32,
+    pub class: RoadClass,
     pub kind: EdgeKind,
     /// For a roundabout edge, the exit it takes (1 is the first after the
     /// entry); 0 when not known or not a roundabout.
@@ -701,6 +739,24 @@ impl GraphBuilder {
         self.add_edge_of(EdgeKind::Road, 0, from, to, shape, speed_mps, penalty)
     }
 
+    /// [`add_edge`](Self::add_edge) for a road of a known `class`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_road(
+        &mut self,
+        from: u32,
+        to: u32,
+        shape: Vec<[f32; 2]>,
+        speed_mps: f32,
+        penalty: f32,
+        class: RoadClass,
+    ) -> bool {
+        let added = self.add_edge(from, to, shape, speed_mps, penalty);
+        if added && let Some((edge, _)) = self.edges.last_mut() {
+            edge.class = class;
+        }
+        added
+    }
+
     /// [`add_edge`](Self::add_edge) for an edge that is not plain road.
     #[allow(clippy::too_many_arguments)]
     pub fn add_edge_of(
@@ -727,12 +783,15 @@ impl GraphBuilder {
         shape[0] = self.vertices[from as usize];
         shape[last] = self.vertices[to as usize];
         let length_m = polyline_length(&shape);
+        let penalty = penalty.max(1.0);
         self.edges.push((
             Edge {
                 from,
                 to,
-                cost_s: length_m / speed_mps * penalty.max(1.0),
+                cost_s: length_m / speed_mps * penalty,
                 length_m,
+                penalty,
+                class: RoadClass::Unknown,
                 kind,
                 exit,
             },

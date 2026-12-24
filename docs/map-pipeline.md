@@ -10,7 +10,7 @@ Related documents: the file format is [protocol/map-package.md](protocol/map-pac
 |---|---|
 | Output | `<name>.pmtiles` (PMTiles v3, gzip MVT, extent 4096) + `<name>.pmtiles.manifest.json` + `<name>.pmtiles.cabroute` (route graph) |
 | Manifest `schemaVersion` / PMTiles metadata `schema_version` | 1 |
-| Layer schema revision (`LAYER_SCHEMA_REVISION`) | 1 |
+| Layer schema revision (`LAYER_SCHEMA_REVISION`) | 2 |
 | Projection | `cabpilot-mercator-v1`, synthetic, 1 game meter = 1 Mercator meter, centered on longitude 0, latitude 0 |
 | Zoom range | 6 to 14, or 4 to 14 where the map goes on to [the rest of the world](#the-rest-of-the-world); whole map, no region split |
 | One package per | game profile (its mods and map module) |
@@ -112,7 +112,7 @@ The marker may be drawn only if the Android device's package matches what the ru
 
 The layers and their attributes are in the [package format](protocol/map-package.md#layers). How they are filled:
 
-- **Road class.** From the lane type names of the road's look: any `motorway` lane (ATS: `freeway`) gives `motorway`; else any `expressway` lane (ATS: `divided`) gives `main`; else `local`. A road with no lanes, no known look or a missing node is not drawn and is counted in the manifest warnings.
+- **Road class.** A side whose [lane variant](../crates/scs-map/README.md#road-looks) is `motorway`, `expressway` or `local_road` is of that class. Otherwise it goes by the lane type names of the road's look, and the larger side counts: any `motorway` lane (ATS: `freeway`) gives `motorway`; else any `expressway` lane (ATS: `divided`) gives `main`; else `local`. A road with no lanes, no known look or a missing node is not drawn and is counted in the manifest warnings.
 - **Prefab roads** (junctions, exits, roundabouts) become lines from the placed prefab's shape ([Placement](../crates/scs-world/README.md#placement)). Each piece takes the class of the road hanging on the prefab's node nearest to it (the widest, where several do), so that a prefab is as wide as the roads it joins. Class `junction` is left for a prefab with no road at any of its nodes.
 - **Hidden.** What the game flags as hidden (not shown on its map) gets class `hidden`, and no tile carries it. It still counts for the land the roads imply and for the route graph. Hidden prefabs add no filled areas. What is also secret is not `hidden` but a secret road.
 - **Secret.** A road or prefab road with the game's secret flag carries `secret` = `1` and is never chained to a non-secret line. The style draws it dashed in its own `secret-roads-*` layers, which an Android setting shows or hides.

@@ -37,6 +37,7 @@ import com.akfaiz.cabpilot.ui.onboarding.ScanScreen
 import com.akfaiz.cabpilot.ui.permission.rememberLocalNetworkGate
 import com.akfaiz.cabpilot.ui.settings.LicenseScreen
 import com.akfaiz.cabpilot.ui.settings.LicensesScreen
+import com.akfaiz.cabpilot.ui.settings.NavigationSetting
 import com.akfaiz.cabpilot.ui.settings.SettingsScreen
 import com.akfaiz.cabpilot.ui.statusLabel
 import com.akfaiz.cabpilot.connection.ConnectionViewModel
@@ -226,6 +227,13 @@ fun AppRoot(
                 onShowTrafficLights = settingsModel::setShowTrafficLights,
                 onMapZoom = settingsModel::setMapZoom,
                 onLanguage = settingsModel::setLanguage,
+                navigation = NavigationSetting(
+                    mode = state.live.navigationMode,
+                    connected = state.live.link == LinkState.CONNECTED && !state.live.networkBlocked,
+                    known = state.live.route != null,
+                    problem = state.live.modeProblem,
+                ),
+                onNavigationMode = model::setNavigationMode,
                 // The library would be Home, or not be shown at all.
                 onMaps = if (maps.opened != null && (network.isGranted || withoutNetwork)) ({ destination = Destination.MAPS_FROM_SETTINGS }) else null,
                 onLicenses = { destination = Destination.LICENSES },

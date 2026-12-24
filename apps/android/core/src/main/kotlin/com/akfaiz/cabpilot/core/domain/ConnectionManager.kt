@@ -34,6 +34,9 @@ class ActiveLink internal constructor(private val api: LanApi, private val token
     /** Lead to the world point ([x] east, [z] south, meters). The PC answers with a route on the stream. */
     suspend fun setDestination(x: Double, z: Double, label: String? = null) = api.setDestination(token, x, z, label)
 
+    /** What routes should be from now on, for every device. The PC says so on the stream, and leads anew. */
+    suspend fun setNavigationMode(mode: NavigationMode) = api.setNavigationMode(token, mode)
+
     /** The cities and companies of the running map called [query], best first. */
     suspend fun searchPlaces(query: String) = api.searchPlaces(token, query)
 

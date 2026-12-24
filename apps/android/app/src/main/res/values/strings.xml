@@ -339,6 +339,17 @@
     <string name="dashboard_style_retro">Retro</string>
     <string name="settings_layout">Map gauges</string>
     <string name="settings_layout_note">Classic uses dials with needles. Minimalist keeps everything small.</string>
+    <string name="settings_navigation">Navigation</string>
+    <string name="settings_navigation_mode">Navigation mode</string>
+    <string name="navigation_mode_best">Best</string>
+    <string name="navigation_mode_shortest">Shortest</string>
+    <string name="navigation_mode_small_roads">Small roads</string>
+    <string name="navigation_mode_best_note">Balances time and distance, and avoids traffic lights where it can. Applies to all your paired devices.</string>
+    <string name="navigation_mode_shortest_note">The shortest way, even if it takes longer. Applies to all your paired devices.</string>
+    <string name="navigation_mode_small_roads_note">Stays off highways where there is another way. Applies to all your paired devices.</string>
+    <string name="navigation_mode_unknown_note">Your PC uses a mode this app does not know. Choose one here to change it.</string>
+    <string name="navigation_mode_offline_note">Connect to your PC to change this.</string>
+    <string name="navigation_mode_old_pc_note">Update CabPilot on your PC to change this.</string>
     <string name="settings_units">Units</string>
     <string name="settings_units_note">By game shows miles in American Truck Simulator and kilometres in Euro Truck Simulator 2.</string>
     <string name="units_game">By game</string>

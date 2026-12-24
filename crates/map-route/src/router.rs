@@ -4,7 +4,7 @@ use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap, HashSet};
 
 use crate::forks::Line;
-use crate::graph::{Crossing, Edge, EdgeKind, LineKind, RouteGraph, TURN_ROUND_S};
+use crate::graph::{Crossing, Edge, EdgeKind, LineKind, RoadClass, RouteGraph, TURN_ROUND_S};
 use crate::lanes::LaneHint;
 use crate::straight::{bend_over, plain_junctions};
 
@@ -15,6 +15,43 @@ const CELL_M: f32 = 128.0;
 /// The fastest the cost model allows (meters per second): the A* heuristic
 /// divides straight-line distance by it, so no edge may be cheaper per meter.
 pub const FASTEST_MPS: f32 = 33.4;
+
+/// What the way to a place should be, as the game's own "Navigation mode" has it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RouteMode {
+    /// Quick without being much longer for it, and with few traffic lights.
+    #[default]
+    Best,
+    /// The fewest meters.
+    Shortest,
+    /// Off the highways, wherever there is another way.
+    SmallRoads,
+}
+
+// ASSUMPTION: the game does not tell what its modes weigh, only what they are for. These
+// were chosen over a few hundred routes of a whole map with `map-check route-sim`.
+
+/// What a meter more is worth to [`RouteMode::Best`], in seconds.
+const BEST_METER_S: f32 = 0.01;
+/// What it goes out of its way for to miss a traffic light, in seconds.
+const BEST_LIGHT_S: f32 = 15.0;
+/// What turning round is worth to [`RouteMode::Shortest`], in meters: it is no way at all, and would be free.
+const SHORTEST_TURN_ROUND_M: f32 = 1000.0;
+/// How many times over [`RouteMode::SmallRoads`] counts the time on a highway or a ferry, and on a divided road.
+/// With much more a route leaves a highway only to come back to it.
+const SMALL_ROADS_HIGHWAY: f32 = 4.0;
+const SMALL_ROADS_DIVIDED: f32 = 2.0;
+
+impl RouteMode {
+    /// The least a meter can weigh, on any edge: the A* heuristic is the straight line times this.
+    fn least_per_meter(self) -> f32 {
+        match self {
+            Self::Best => 1.0 / FASTEST_MPS + BEST_METER_S,
+            Self::Shortest => 1.0,
+            Self::SmallRoads => 1.0 / FASTEST_MPS,
+        }
+    }
+}
 
 /// A position on an edge.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -173,6 +210,8 @@ pub struct Router {
     cells: HashMap<(i32, i32), Vec<(u32, u32)>>,
     /// The edges that are a junction in name only, see [`plain_junctions`].
     plain: Vec<bool>,
+    /// How many times traffic waits at a light along each edge.
+    lights: Vec<u8>,
 }
 
 fn cell_of(p: [f32; 2]) -> (i32, i32) {
@@ -220,10 +259,18 @@ impl Router {
             }
         }
         let plain = plain_junctions(&graph);
+        let lights = (0..graph.edge_count() as u32)
+            .map(|e| {
+                let mut at: Vec<f32> = lights_along(&graph, e).collect();
+                one_light_a_stop(&mut at);
+                at.len().min(usize::from(u8::MAX)) as u8
+            })
+            .collect();
         Self {
             graph,
             cells,
             plain,
+            lights,
         }
     }
 
@@ -387,8 +434,9 @@ impl Router {
         target: [f32; 2],
         reach_m: f32,
         slack_m: f32,
+        mode: RouteMode,
     ) -> Option<Route> {
-        self.way_near(from, target, reach_m, slack_m)
+        self.way_near(from, target, reach_m, slack_m, mode)
             .map(|(route, _)| route)
     }
 
@@ -401,11 +449,12 @@ impl Router {
         targets: &[[f32; 2]],
         reach_m: f32,
         slack_m: f32,
+        mode: RouteMode,
     ) -> Option<Vec<Route>> {
         let mut legs = Vec::with_capacity(targets.len());
         let mut from = from;
         for (i, target) in targets.iter().enumerate() {
-            let near = |from| self.way_near(from, *target, reach_m, slack_m);
+            let near = |from| self.way_near(from, *target, reach_m, slack_m, mode);
             let (leg, end) = near(from).or_else(|| {
                 (i > 0)
                     .then(|| self.snap_leading_out(from.point, LEAVE_REACH_M))
@@ -426,6 +475,7 @@ impl Router {
         targets: &[[f32; 2]],
         reach_m: f32,
         slack_m: f32,
+        mode: RouteMode,
     ) -> Vec<Option<Reach>> {
         const NONE: u32 = u32::MAX;
         let g = &self.graph;
@@ -448,7 +498,7 @@ impl Router {
         let mut begins: HashMap<u32, Snap> = HashMap::new();
         for start in self.starts(from) {
             let vertex = g.edge(start.edge).to;
-            let f = self.cost_after(&start);
+            let f = self.weight(start.edge, mode) * self.after(&start);
             if f < cost[vertex as usize] {
                 cost[vertex as usize] = f;
                 begins.insert(vertex, start);
@@ -465,7 +515,7 @@ impl Router {
             }
             for e in g.edges_from(vertex) {
                 let edge = g.edge(e);
-                let next = f + edge.cost_s;
+                let next = f + self.weight(e, mode);
                 if next < cost[edge.to as usize] {
                     cost[edge.to as usize] = next;
                     via[edge.to as usize] = e;
@@ -482,32 +532,39 @@ impl Router {
             let direct = ends
                 .iter()
                 .filter(|end| end.edge == from.edge && end.offset_m >= from.offset_m)
-                .map(|end| Reach {
-                    road_m: end.offset_m - from.offset_m,
-                    ferry_m: 0.0,
-                    train_m: Some(0.0),
-                    time_s: self.cost_before(end) - self.cost_before(&from),
-                })
-                .min_by(|a, b| a.time_s.total_cmp(&b.time_s));
+                .map(|end| (self.before(end) - self.before(&from), end))
+                .min_by(|a, b| a.0.total_cmp(&b.0))
+                .map(|(share, end)| {
+                    let way = Reach {
+                        road_m: end.offset_m - from.offset_m,
+                        ferry_m: 0.0,
+                        train_m: Some(0.0),
+                        time_s: g.edge(from.edge).cost_s * share,
+                    };
+                    (self.weight(from.edge, mode) * share, way)
+                });
             let around = ends
                 .iter()
                 .map(|end| {
-                    let total = cost[g.edge(end.edge).from as usize] + self.cost_before(end);
+                    let last = self.weight(end.edge, mode) * self.before(end);
+                    let total = cost[g.edge(end.edge).from as usize] + last;
                     (total, end)
                 })
                 .min_by(|a, b| a.0.total_cmp(&b.0))
                 .filter(|(total, _)| total.is_finite());
-            let Some((time_s, end)) = around else {
-                return direct;
+            let Some((total, end)) = around else {
+                return direct.map(|(_, way)| way);
             };
-            if direct.is_some_and(|d| d.time_s <= time_s) {
-                return direct;
+            if let Some((weight, way)) = direct
+                && weight <= total
+            {
+                return Some(way);
             }
             let mut way = Reach {
                 road_m: end.offset_m,
                 ferry_m: 0.0,
                 train_m: Some(0.0),
-                time_s,
+                time_s: g.edge(end.edge).cost_s * self.before(end),
             };
             let take_line = |way: &mut Reach, e: u32, length_m: f32| {
                 way.ferry_m += length_m;
@@ -517,6 +574,7 @@ impl Router {
             let mut v = g.edge(end.edge).from;
             while via[v as usize] != NONE {
                 let edge = g.edge(via[v as usize]);
+                way.time_s += edge.cost_s;
                 if edge.kind == EdgeKind::Line {
                     take_line(&mut way, via[v as usize], edge.length_m);
                 } else {
@@ -525,6 +583,7 @@ impl Router {
                 v = edge.from;
             }
             let start = begins.get(&v)?;
+            way.time_s += g.edge(start.edge).cost_s * self.after(start);
             let ahead_m = (g.edge(start.edge).length_m - start.offset_m).max(0.0);
             if self.boards(start) {
                 take_line(&mut way, start.edge, ahead_m);
@@ -543,11 +602,13 @@ impl Router {
         target: [f32; 2],
         reach_m: f32,
         slack_m: f32,
+        mode: RouteMode,
     ) -> Option<(Route, Snap)> {
         let reached = self.reached_from(from);
         self.way(
             from,
             &self.ends_near(&reached, from, target, reach_m, slack_m),
+            mode,
         )
     }
 
@@ -583,23 +644,48 @@ impl Router {
             .collect()
     }
 
-    /// What the rest of its edge costs a vehicle at `snap`.
-    fn cost_after(&self, snap: &Snap) -> f32 {
-        let e = self.graph.edge(snap.edge);
-        if e.length_m <= 0.0 {
-            0.0
-        } else {
-            e.cost_s * (e.length_m - snap.offset_m).max(0.0) / e.length_m
+    /// What driving edge `e` counts for in `mode`: the search finds the way where the sum is least. It is in
+    /// seconds or in meters, so it only compares with others of its mode; the time a way takes is the sum of
+    /// `cost_s`. What an edge is avoided for, such as leading through a depot, holds in every mode.
+    fn weight(&self, e: u32, mode: RouteMode) -> f32 {
+        let edge = self.graph.edge(e);
+        match mode {
+            RouteMode::Best => {
+                let lights = f32::from(self.lights[e as usize]);
+                edge.cost_s + edge.length_m * BEST_METER_S + lights * BEST_LIGHT_S
+            }
+            RouteMode::Shortest if edge.kind == EdgeKind::UTurn => SHORTEST_TURN_ROUND_M,
+            RouteMode::Shortest => edge.length_m * edge.penalty,
+            RouteMode::SmallRoads => {
+                // A ferry or train is no small road either: it would be a way out of every highway along a coast.
+                let factor = match edge.class {
+                    _ if edge.kind == EdgeKind::Line => SMALL_ROADS_HIGHWAY,
+                    RoadClass::Highway => SMALL_ROADS_HIGHWAY,
+                    RoadClass::Divided => SMALL_ROADS_DIVIDED,
+                    RoadClass::Local | RoadClass::Unknown => 1.0,
+                };
+                edge.cost_s * factor
+            }
         }
     }
 
-    /// What its edge costs from the start up to `snap`.
-    fn cost_before(&self, snap: &Snap) -> f32 {
-        let e = self.graph.edge(snap.edge);
-        if e.length_m <= 0.0 {
+    /// How much of its edge is still ahead of a vehicle at `snap`, from 0 to 1.
+    fn after(&self, snap: &Snap) -> f32 {
+        let length_m = self.graph.edge(snap.edge).length_m;
+        if length_m <= 0.0 {
             0.0
         } else {
-            e.cost_s * snap.offset_m.min(e.length_m) / e.length_m
+            (length_m - snap.offset_m).max(0.0) / length_m
+        }
+    }
+
+    /// How much of its edge lies before `snap`, from 0 to 1.
+    fn before(&self, snap: &Snap) -> f32 {
+        let length_m = self.graph.edge(snap.edge).length_m;
+        if length_m <= 0.0 {
+            0.0
+        } else {
+            snap.offset_m.min(length_m) / length_m
         }
     }
 
@@ -651,14 +737,14 @@ impl Router {
         std::iter::once(from).chain(others).collect()
     }
 
-    /// The cheapest route from `from` to any of `to`. `None` when there is no
+    /// The best route in `mode` from `from` to any of `to`. `None` when there is no
     /// way (the graph has no connection, or `to` is empty).
-    pub fn route(&self, from: Snap, to: &[Snap]) -> Option<Route> {
-        self.way(from, to).map(|(route, _)| route)
+    pub fn route(&self, from: Snap, to: &[Snap], mode: RouteMode) -> Option<Route> {
+        self.way(from, to, mode).map(|(route, _)| route)
     }
 
     /// [`route`](Self::route), and which of `to` it ends at.
-    fn way(&self, from: Snap, to: &[Snap]) -> Option<(Route, Snap)> {
+    fn way(&self, from: Snap, to: &[Snap], mode: RouteMode) -> Option<(Route, Snap)> {
         if to.is_empty() {
             return None;
         }
@@ -677,12 +763,13 @@ impl Router {
         let mut cost = vec![f32::INFINITY; n];
         let mut via = vec![NONE; n];
         let mut heap = BinaryHeap::new();
-        let heuristic = |v: u32| dist(g.vertex(v), goal) / FASTEST_MPS;
+        let per_meter = mode.least_per_meter();
+        let heuristic = |v: u32| dist(g.vertex(v), goal) * per_meter;
         // Where the search begins at each vertex it begins at.
         let mut begins: HashMap<u32, Snap> = HashMap::new();
         for start in self.starts(from) {
             let vertex = g.edge(start.edge).to;
-            let start_cost = self.cost_after(&start);
+            let start_cost = self.weight(start.edge, mode) * self.after(&start);
             if start_cost < cost[vertex as usize] {
                 cost[vertex as usize] = start_cost;
                 via[vertex as usize] = START;
@@ -694,13 +781,13 @@ impl Router {
             }
         }
 
-        // Best answer so far: (total cost, target vertex, which target).
+        // Best answer so far: (total weight, target vertex, which target).
         let mut best: Option<(f32, u32, usize)> = None;
-        // On the same edge, ahead of the vehicle: no graph needed.
+        // On the same edge, ahead of the vehicle: no graph needed. The share of the edge, and which target.
         let mut direct: Option<(f32, usize)> = None;
         for (i, snap) in to.iter().enumerate() {
             if snap.edge == from.edge && snap.offset_m >= from.offset_m {
-                let c = self.cost_before(snap) - self.cost_before(&from);
+                let c = self.before(snap) - self.before(&from);
                 if direct.is_none_or(|(d, _)| c < d) {
                     direct = Some((c, i));
                 }
@@ -717,7 +804,7 @@ impl Router {
             }
             if let Some(list) = targets.get(&vertex) {
                 for &i in list {
-                    let total = here + self.cost_before(&to[i]);
+                    let total = here + self.weight(to[i].edge, mode) * self.before(&to[i]);
                     if best.is_none_or(|(b, _, _)| total < b) {
                         best = Some((total, vertex, i));
                     }
@@ -725,7 +812,7 @@ impl Router {
             }
             for e in g.edges_from(vertex) {
                 let edge = g.edge(e);
-                let next = here + edge.cost_s;
+                let next = here + self.weight(e, mode);
                 if next < cost[edge.to as usize] {
                     cost[edge.to as usize] = next;
                     via[edge.to as usize] = e;
@@ -737,18 +824,19 @@ impl Router {
             }
         }
 
-        if let Some((c, i)) = direct
-            && best.is_none_or(|(b, _, _)| c <= b)
+        if let Some((share, i)) = direct
+            && best.is_none_or(|(b, _, _)| self.weight(from.edge, mode) * share <= b)
         {
+            let time_s = g.edge(from.edge).cost_s * share;
             let shape = g.shape(from.edge);
             let mut points = vec![from.point];
             points.extend(slice_between(shape, from.offset_m, to[i].offset_m));
             points.push(to[i].point);
             let lights = self.lights_between(from.edge, from.offset_m, to[i].offset_m);
             let lights: Vec<_> = lights.map(|m| (0, m)).collect();
-            return Some((finish(points, c, &[], &lights), to[i]));
+            return Some((finish(points, time_s, &[], &lights), to[i]));
         }
-        let (total, vertex, i) = best?;
+        let (_, vertex, i) = best?;
 
         // Walk back to the vehicle's own edge.
         let mut chain = Vec::new();
@@ -764,6 +852,9 @@ impl Router {
         chain.reverse();
         let from = begins[&v];
         let from_edge = *g.edge(from.edge);
+        let time_s = from_edge.cost_s * self.after(&from)
+            + chain.iter().map(|&e| g.edge(e).cost_s).sum::<f32>()
+            + g.edge(to[i].edge).cost_s * self.before(&to[i]);
         let mut points = vec![from.point];
         points.extend(slice_between(
             g.shape(from.edge),
@@ -827,7 +918,7 @@ impl Router {
             lights.extend(on_edge.map(|m| (ranges[k].0, m)));
         }
         // `finish` drops double points, and `ends` counts them.
-        let mut route = finish(points.clone(), total, &marks, &lights);
+        let mut route = finish(points.clone(), time_s, &marks, &lights);
         let straights = self.straights(&edges, &points, &ends, &route.lights_m);
         route.forks = with_straights(forks, straights);
         route.lanes = self.lane_hints(&edges, &points, &ends);
@@ -836,10 +927,7 @@ impl Router {
 
     /// The traffic lights of an edge from `after` to `before` meters along it, in meters from `after`.
     fn lights_between(&self, e: u32, after: f32, before: f32) -> impl Iterator<Item = f32> + '_ {
-        let shape = self.graph.shape(e);
-        self.graph
-            .lights(e)
-            .map(|point| crate::graph::polyline_length(&shape[..=point as usize]))
+        lights_along(&self.graph, e)
             .filter(move |m| (after..=before).contains(m))
             .map(move |m| m - after)
     }
@@ -958,6 +1046,17 @@ const RING_TURN_MAX_M: f32 = 60.0;
 /// Ways off a ring closer than this are one exit.
 const SAME_EXIT_M: f32 = 5.0;
 
+/// The traffic lights of an edge, in meters along it.
+fn lights_along(graph: &RouteGraph, e: u32) -> impl Iterator<Item = f32> + '_ {
+    let shape = graph.shape(e);
+    (graph.lights(e)).map(|point| crate::graph::polyline_length(&shape[..=point as usize]))
+}
+
+/// Leaves one of the lights that are one stop, of `lights_m` in order along a way.
+fn one_light_a_stop(lights_m: &mut Vec<f32>) {
+    lights_m.dedup_by(|next, kept| *next - *kept < SAME_LIGHT_M);
+}
+
 /// The shape points strictly between `a` and `b` meters along it.
 fn slice_between(shape: &[[f32; 2]], a: f32, b: f32) -> Vec<[f32; 2]> {
     let mut out = Vec::new();
@@ -1063,7 +1162,7 @@ fn finish(
         })
         .collect();
     let mut lights_m: Vec<f32> = lights.iter().map(|&(i, m)| along[i] + m).collect();
-    lights_m.dedup_by(|next, kept| *next - *kept < SAME_LIGHT_M);
+    one_light_a_stop(&mut lights_m);
     points.dedup_by(|a, b| dist(*a, *b) < 0.01);
     let length_m = crate::graph::polyline_length(&points);
     Route {

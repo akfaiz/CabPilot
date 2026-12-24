@@ -1,4 +1,4 @@
-//! `map-check route-sim <graph.cabroute> [--count N] [--seed S] [--save FILE] [--compare FILE]`:
+//! `map-check route-sim <graph.cabroute> [--mode M] [--count N] [--seed S] [--save FILE] [--compare FILE]`:
 //! routes between random places, the way jobs go from one company to another,
 //! and measures what a driver would notice.
 //!
@@ -13,7 +13,10 @@ use std::collections::HashMap;
 use std::process::ExitCode;
 use std::time::Instant;
 
-use map_route::{EdgeKind, Fork, Place, Route, RouteGraph, Router, Side, Stretch};
+use map_route::{
+    EdgeKind, Fork, Place, RoadClass, Route, RouteGraph, RouteMode, Router, Side, SnapOptions,
+    Stretch,
+};
 
 /// The server's own radii (`companion-server::navigation`).
 const ORIGIN_RADIUS_M: f32 = 150.0;
@@ -356,12 +359,57 @@ struct PairResult {
     straights: usize,
     /// The junctions where the lane to use is named.
     lanes: usize,
+    /// The traffic lights it comes to, and the meters of its road on highways and on divided roads.
+    lights: usize,
+    highway_m: f32,
+    divided_m: f32,
     ms: f64,
 }
 
+/// How many meters of a route are on highways and on divided roads: the road under the middle of each
+/// piece of its line, in the direction of the line.
+fn on_large_roads(router: &Router, points: &[[f32; 2]]) -> (f32, f32) {
+    let (mut highway, mut divided) = (0.0, 0.0);
+    for w in points.windows(2) {
+        let len = dist(w[0], w[1]);
+        if !(1.0..LINE_STEP_M).contains(&len) {
+            continue;
+        }
+        let along = |i: usize| (w[1][i] - w[0][i]) / len;
+        let options = SnapOptions {
+            radius_m: 1.0,
+            heading: Some([along(0), along(1)]),
+        };
+        let middle = [(w[0][0] + w[1][0]) / 2.0, (w[0][1] + w[1][1]) / 2.0];
+        match router
+            .snap(middle, options)
+            .map(|s| router.graph().edge(s.edge).class)
+        {
+            Some(RoadClass::Highway) => highway += len,
+            Some(RoadClass::Divided) => divided += len,
+            _ => {}
+        }
+    }
+    (highway, divided)
+}
+
+/// The length of a route with its turns round, which have none of their own: without them, the
+/// start that faces the wrong way in a dead end would win.
+fn driven_m(route: &Route) -> f32 {
+    const TURN_ROUND_M: f32 = 1000.0;
+    let rounds = route.stretches.iter().filter(|s| s.kind == EdgeKind::UTurn);
+    route.length_m + rounds.count() as f32 * TURN_ROUND_M
+}
+
 /// Both ways of the road at the start are tried (no truck, so no heading), the
-/// cheapest route wins.
-fn run_pair(router: &Router, network: &Network, from: [f32; 2], to: [f32; 2]) -> PairResult {
+/// shortest route wins in that mode and the quickest in the others.
+fn run_pair(
+    router: &Router,
+    network: &Network,
+    mode: RouteMode,
+    from: [f32; 2],
+    to: [f32; 2],
+) -> PairResult {
     let started = Instant::now();
     let starts: Vec<_> = router
         .snap_all(from, ORIGIN_RADIUS_M, DESTINATION_SLACK_M)
@@ -371,8 +419,12 @@ fn run_pair(router: &Router, network: &Network, from: [f32; 2], to: [f32; 2]) ->
     let ends = router.snap_all(to, DESTINATION_RADIUS_M, DESTINATION_SLACK_M);
     let best: Option<Route> = starts
         .iter()
-        .filter_map(|&start| router.route(start, &ends))
-        .min_by(|a, b| a.time_s.total_cmp(&b.time_s));
+        .filter_map(|&start| router.route(start, &ends, mode))
+        .min_by(|a, b| match mode {
+            RouteMode::Shortest => driven_m(a).total_cmp(&driven_m(b)),
+            RouteMode::Best | RouteMode::SmallRoads => a.time_s.total_cmp(&b.time_s),
+        });
+    let ms = started.elapsed().as_secs_f64() * 1000.0;
     let failure = if best.is_some() {
         None
     } else if starts.is_empty() {
@@ -392,6 +444,8 @@ fn run_pair(router: &Router, network: &Network, from: [f32; 2], to: [f32; 2]) ->
     let choices = best.as_ref().map_or(&[][..], |r| &r.forks);
     let straight = |f: &&Fork| f.side == Side::Straight;
     let straights = choices.iter().filter(straight).count();
+    let (highway_m, divided_m) =
+        (best.as_ref()).map_or((0.0, 0.0), |r| on_large_roads(router, &r.points));
     PairResult {
         outcome: Outcome {
             from,
@@ -409,7 +463,10 @@ fn run_pair(router: &Router, network: &Network, from: [f32; 2], to: [f32; 2]) ->
         forks: choices.len() - straights,
         straights,
         lanes: best.as_ref().map_or(0, |r| r.lanes.len()),
-        ms: started.elapsed().as_secs_f64() * 1000.0,
+        lights: best.as_ref().map_or(0, |r| r.lights_m.len()),
+        highway_m,
+        divided_m,
+        ms,
     }
 }
 
@@ -453,6 +510,7 @@ fn percentile(sorted: &[f32], q: f64) -> f32 {
 
 struct Args {
     graph: String,
+    mode: RouteMode,
     count: usize,
     seed: u64,
     save: Option<String>,
@@ -462,6 +520,7 @@ struct Args {
 fn parse_args(args: &[&String]) -> Result<Args, String> {
     let mut out = Args {
         graph: String::new(),
+        mode: RouteMode::Best,
         count: 300,
         seed: 7,
         save: None,
@@ -471,6 +530,14 @@ fn parse_args(args: &[&String]) -> Result<Args, String> {
     while let Some(arg) = iter.next() {
         let mut value = |name: &str| iter.next().ok_or(format!("{name} needs a value"));
         match arg {
+            "--mode" => {
+                out.mode = match value("--mode")? {
+                    "best" => RouteMode::Best,
+                    "shortest" => RouteMode::Shortest,
+                    "small-roads" => RouteMode::SmallRoads,
+                    _ => return Err("--mode must be best, shortest or small-roads".into()),
+                };
+            }
             "--count" => {
                 out.count = value("--count")?
                     .parse()
@@ -513,8 +580,12 @@ pub fn run(args: &[&String]) -> Result<ExitCode, String> {
     let mut stretches: Vec<Stretch> = Vec::new();
     let mut announced: Vec<(f32, usize)> = Vec::new();
     let (mut forks, mut straights, mut lanes) = (0_usize, 0_usize, 0_usize);
+    let (mut lights, mut highway_m, mut divided_m) = (0_usize, 0.0_f64, 0.0_f64);
     for &(from, to) in &chosen {
-        let result = run_pair(&router, &network, from, to);
+        let result = run_pair(&router, &network, args.mode, from, to);
+        lights += result.lights;
+        highway_m += f64::from(result.highway_m);
+        divided_m += f64::from(result.divided_m);
         announced.extend(result.announced);
         forks += result.forks;
         straights += result.straights;
@@ -535,6 +606,17 @@ pub fn run(args: &[&String]) -> Result<ExitCode, String> {
     println!(
         "  junctions where the lane is named: {:.1} per route",
         lanes as f64 / announced.len().max(1) as f64
+    );
+    let total_m = announced
+        .iter()
+        .map(|(m, _)| f64::from(*m))
+        .sum::<f64>()
+        .max(1.0);
+    println!(
+        "  traffic lights: {:.1} per route; on highways {:.1}% of the way, on divided roads {:.1}%",
+        lights as f64 / announced.len().max(1) as f64,
+        highway_m * 100.0 / total_m,
+        divided_m * 100.0 / total_m
     );
     census(&router, &network, &router_places);
 
@@ -596,6 +678,14 @@ fn report(outcomes: &[Outcome], failures: &[Failure], millis: &mut [f32], seed: 
         percentile(&lengths, 0.5),
         percentile(&lengths, 0.9),
         percentile(&lengths, 1.0)
+    );
+    let mut times: Vec<f32> = found.iter().map(|(_, f)| f.time_s / 60.0).collect();
+    times.sort_by(f32::total_cmp);
+    println!(
+        "  time min: median {:.0}, 90% {:.0}, longest {:.0}",
+        percentile(&times, 0.5),
+        percentile(&times, 0.9),
+        percentile(&times, 1.0)
     );
     // Over the straight line, without the ferry and train lines, which the
     // route may rightly cross at an angle.

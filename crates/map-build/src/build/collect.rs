@@ -40,12 +40,7 @@ pub(super) fn collect_lines(
                 skipped.roads_without_look += 1;
                 continue;
             };
-            let lanes = look
-                .lanes_left
-                .iter()
-                .chain(&look.lanes_right)
-                .map(String::as_str);
-            let Some(class) = RoadClass::of_lanes(lanes) else {
+            let Some(class) = route::drawn_class(road, look) else {
                 skipped.roads_without_lanes += 1;
                 continue;
             };
@@ -532,6 +527,7 @@ mod tests {
                 start_node: 1,
                 end_node: 2,
                 secret,
+                variants: [0; 2],
             };
             sectors.roads.push((road, hidden, [0.0; 3]));
         }
@@ -560,6 +556,51 @@ mod tests {
                 (RoadClass::Local, true),
             ]
         );
+    }
+
+    /// One look serves for streets and motorways: the road names which it is, for each side.
+    #[test]
+    fn a_road_is_drawn_as_the_lane_variant_it_names() {
+        let look = |left: &[&str], right: &[&str]| {
+            let lanes = |names: &[&str]| names.iter().map(|&n| n.to_owned()).collect();
+            scs_map::RoadLook {
+                name: "look1".into(),
+                token: 7,
+                title: None,
+                lanes_left: lanes(left),
+                lanes_right: lanes(right),
+                size_left: None,
+                size_right: None,
+                offset: 0.0,
+            }
+        };
+        let (local, motorway) = ("traffic_lane.road.local", "traffic_lane.road.motorway");
+        let one_way = look(&[], &[local]);
+        let two_way = look(&[local], &[local]);
+        for (look, variants, expected) in [
+            (&one_way, ["", ""], Some(RoadClass::Local)),
+            (&one_way, ["motorway", ""], Some(RoadClass::Motorway)),
+            (&one_way, ["expressway", ""], Some(RoadClass::Main)),
+            (&one_way, ["", "motorway"], Some(RoadClass::Local)),
+            (&one_way, ["tram", ""], Some(RoadClass::Local)),
+            (&two_way, ["", "motorway"], Some(RoadClass::Motorway)),
+            (&look(&[], &[motorway]), ["", ""], Some(RoadClass::Motorway)),
+            (
+                &look(&[], &[motorway]),
+                ["local_road", ""],
+                Some(RoadClass::Local),
+            ),
+            (&look(&[], &[]), ["motorway", "motorway"], None),
+        ] {
+            let road = scs_map::RoadItem {
+                look: 7,
+                start_node: 1,
+                end_node: 2,
+                secret: false,
+                variants: variants.map(|name| scs_map::string_to_token(name).unwrap()),
+            };
+            assert_eq!(route::drawn_class(&road, look), expected, "{variants:?}");
+        }
     }
 
     #[test]

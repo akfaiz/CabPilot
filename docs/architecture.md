@@ -121,7 +121,7 @@ flowchart TD
 - **Service threads**: a Tokio multi-thread runtime with 2 workers named `cabpilot-service` runs the supervisor (refreshes live counts every 250 ms and checks the PC's private addresses every 5 s, restarting the server on a change), the server and the discovery announcement. The telemetry source is a plain thread (`telemetry-source`), not a Tokio task. Map identity resolution polls the game log every 2 s on a blocking worker.
 - **Map preview**: `features/maps/preview` reads vector tiles with `map-tiles` and paints them with GPUI. Reading and decoding happen off the UI thread.
 - **Platform**: `apps/desktop/src/platform` holds what differs between Windows and Linux: the tray (`tray-icon`), the single-instance guard, the game's Documents folder and the restart. Other targets are not supported. The desktop UI supports English and Bahasa Indonesia.
-- **Data folder**: `%LOCALAPPDATA%\CabPilot`, on Linux `~/.local/share/cabpilot` (`paths::default_data_dir`): server identity (`server.key` and certificate), `devices.json`, `desktop-settings.txt`, `maps/` (published packages), `maps-build/` (staging).
+- **Data folder**: `%LOCALAPPDATA%\CabPilot`, on Linux `~/.local/share/cabpilot` (`paths::default_data_dir`): server identity (`server.key` and certificate), `devices.json`, `navigation.json` (the [navigation mode](navigation.md#navigation-modes)), `desktop-settings.txt`, `maps/` (published packages), `maps-build/` (staging).
 - **Development**: the `driver` feature lets a scripted UI driver run the app with its own data folder (`CABPILOT_DATA_DIR`) and loopback-only service (`CABPILOT_LOOPBACK_ONLY`). Ordinary builds ignore both variables.
 
 ## 7. LAN API at a glance

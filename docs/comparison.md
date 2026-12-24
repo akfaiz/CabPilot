@@ -2,11 +2,11 @@
 
 How CabPilot differs from two other open-source companions for ETS2 and ATS: [Truck Dash](https://github.com/Nethercap/truck-companion) and [Truck Nav](https://github.com/Rares-Muntean/TruckNav-Sim).
 
-The facts come from the source and documentation of these revisions, read on 2026-12-24. None of the three apps was run, measured or audited for this page, and the other two change on their own: check their repositories before relying on a detail.
+The facts about the other two come from the source and documentation of these revisions, read on 2026-12-24; those about CabPilot are of the revision this page is in. None of the three apps was run, measured or audited for this page, and the other two change on their own: check their repositories before relying on a detail.
 
 | Project | Revision | State at that revision |
 |---|---|---|
-| CabPilot | `4a37951` | Pre-alpha, no published release |
+| CabPilot | This one | Pre-alpha, no published release |
 | Truck Dash | `a03e382` | Released (PC client 1.5.53), web app live at trucksim-dash.com, native Android app in beta |
 | Truck Nav | `dc9e8ec` | Released (0.8.0), described by its README as work in progress |
 
@@ -44,7 +44,7 @@ CabPilot's boundaries are described in [security.md](security.md).
 | Stops on the way | Up to 3 | Yes | Yes |
 | Spoken directions | Device text-to-speech, English and Indonesian | Yes, with a choice of voice | Recorded English clips |
 | Lane guidance | Yes | Yes | No |
-| Route preference | None | Fastest or shortest | Best, shortest or scenic |
+| Route preference | [Best, shortest or small roads](navigation.md#navigation-modes), as in the game | Fastest or shortest | Best, shortest or scenic |
 | Follow the in-game GPS | No | Optional, by reading the latest save | No |
 | Interface languages | English, Indonesian | 8 | 10 |
 | Metric and US units | Yes | Yes | Yes |

@@ -20,6 +20,7 @@ import com.akfaiz.cabpilot.core.domain.RouteStatus
 import com.akfaiz.cabpilot.core.domain.RouteStretch
 import com.akfaiz.cabpilot.core.domain.RouteUpdate
 import com.akfaiz.cabpilot.core.domain.RouteVia
+import com.akfaiz.cabpilot.core.domain.NavigationMode
 import com.akfaiz.cabpilot.core.domain.SetDestination
 import com.akfaiz.cabpilot.core.domain.StopKind
 import com.akfaiz.cabpilot.core.domain.StreamEvent
@@ -231,6 +232,11 @@ class RouteOnMapTest {
         ) as StreamEvent.Route
         assertEquals(RouteStatus.READY, ready.route.status)
         assertEquals(true, ready.route.isReady)
+        assertEquals(null, ready.route.mode, "a PC that knows no modes")
+        val idle = decodeStreamEvent(
+            """{"type":"navigation.route","revision":4,"status":"idle","mode":"small_roads","line":[]}""",
+        ) as StreamEvent.Route
+        assertEquals(NavigationMode.SMALL_ROADS, idle.route.mode)
         assertEquals("{\"kind\":\"fuel\"}", ProtocolJson.encodeToString(NearbyStops.serializer(), NearbyStops(StopKind.FUEL)))
         assertEquals("{\"kind\":\"repair\"}", ProtocolJson.encodeToString(NearbyStops.serializer(), NearbyStops(StopKind.REPAIR)))
         assertEquals("{\"kind\":\"garage\"}", ProtocolJson.encodeToString(NearbyStops.serializer(), NearbyStops(StopKind.GARAGE)))

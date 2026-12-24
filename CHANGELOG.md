@@ -41,6 +41,7 @@ There is no published release yet. Everything below will be in the first one.
 **Navigation**
 
 - A route to the job's destination or to a place you choose, by way of up to three stops, with a new route when you leave it.
+- A navigation mode as in the game: Best, Shortest or Small roads, chosen in the Android app for all paired devices.
 - Turn-by-turn directions, on screen and spoken: turns, roundabout exits, which side to keep, crossings to go straight over, ferries and trains.
 - The lanes to use before a turn, a roundabout, a split or an exit you go past, as arrows on the turn card and once in the spoken directions.
 - The distance to the next traffic light.

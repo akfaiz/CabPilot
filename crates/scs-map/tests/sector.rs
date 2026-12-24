@@ -121,10 +121,12 @@ fn every_kind_has_the_size_its_layout_gives_with_all_counts_zero() {
 }
 
 #[test]
-fn a_road_reports_its_look_and_both_nodes() {
+fn a_road_reports_its_look_its_variants_and_both_nodes() {
     let mut body = vec![0_u8; 0xD9];
     body[3] = 0x02; // hidden
     body[9..17].copy_from_slice(&0xAABB_CCDD_1122_3344_u64.to_le_bytes());
+    body[0x11..0x19].copy_from_slice(&33_u64.to_le_bytes());
+    body[0x19..0x21].copy_from_slice(&44_u64.to_le_bytes());
     body[0xC5..0xCD].copy_from_slice(&11_u64.to_le_bytes());
     body[0xCD..0xD5].copy_from_slice(&22_u64.to_le_bytes());
     let bytes = sector(&[item(3, 99, &body)], &[], &[]);
@@ -140,6 +142,7 @@ fn a_road_reports_its_look_and_both_nodes() {
         (r.look, r.start_node, r.end_node),
         (0xAABB_CCDD_1122_3344, 11, 22)
     );
+    assert_eq!(r.variants, [33, 44], "right, left");
 }
 
 #[test]

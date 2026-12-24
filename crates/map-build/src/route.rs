@@ -233,6 +233,7 @@ enum Pending {
         backward: bool,
         speed: f32,
         penalty: f32,
+        class: map_route::RoadClass,
     },
     Prefab {
         item: u32,
@@ -404,6 +405,72 @@ fn class_rank(class: &str) -> Option<u8> {
     }
 }
 
+/// The speed class a side of a road has by the lane variant the road names for it, whatever the
+/// lanes of its look are; `None` when it names none, or one that is no class.
+fn variant_class(lanes: &[String], variant: u64) -> Option<String> {
+    let name = scs_map::token_to_string(variant);
+    (!lanes.is_empty() && class_rank(&name).is_some()).then_some(name)
+}
+
+/// The class a road is drawn as: each side by its lane variant, else by the names of its look's
+/// lanes, and the larger of the two. `None` when it has no lanes.
+pub(crate) fn drawn_class(road: &scs_map::RoadItem, look: &scs_map::RoadLook) -> Option<RoadClass> {
+    let of_side = |lanes: &[String], variant: u64| match variant_class(lanes, variant)
+        .and_then(|class| class_rank(&class))
+    {
+        Some(3) => Some(RoadClass::Motorway),
+        Some(2) => Some(RoadClass::Main),
+        Some(_) => Some(RoadClass::Local),
+        None => RoadClass::of_lanes(lanes.iter().map(String::as_str)),
+    };
+    let [right, left] = road.variants;
+    of_side(&look.lanes_right, right).max(of_side(&look.lanes_left, left))
+}
+
+/// The game's speed class of the fastest lane of a road. A side whose lane variant is named like a
+/// class is of that class, whatever the lanes of its look are.
+fn speed_class(
+    library: &Library,
+    road: &scs_map::RoadItem,
+    look: &scs_map::RoadLook,
+) -> Option<String> {
+    let of_side = |lanes: &[String], variant: u64| {
+        variant_class(lanes, variant).or_else(|| {
+            lanes
+                .iter()
+                .filter_map(|lane| library.lane_classes.get(lane.as_str()))
+                .filter(|class| class_rank(class).is_some())
+                .max_by_key(|class| class_rank(class))
+                .cloned()
+        })
+    };
+    let [right, left] = road.variants;
+    of_side(&look.lanes_right, right)
+        .into_iter()
+        .chain(of_side(&look.lanes_left, left))
+        .max_by_key(|class| class_rank(class))
+}
+
+/// What a road with this `look` is built as: its speed class by the game's own table, else what the
+/// lanes' names say.
+fn road_class(
+    library: &Library,
+    road: &scs_map::RoadItem,
+    look: &scs_map::RoadLook,
+) -> map_route::RoadClass {
+    match speed_class(library, road, look).and_then(|class| class_rank(&class)) {
+        Some(3) => map_route::RoadClass::Highway,
+        Some(2) => map_route::RoadClass::Divided,
+        Some(_) => map_route::RoadClass::Local,
+        None => match drawn_class(road, look) {
+            Some(RoadClass::Motorway) => map_route::RoadClass::Highway,
+            Some(RoadClass::Main) => map_route::RoadClass::Divided,
+            Some(_) => map_route::RoadClass::Local,
+            None => map_route::RoadClass::Unknown,
+        },
+    }
+}
+
 /// The fastest a truck may drive on a road with this `look` in the country of
 /// the road's nodes, in m/s, from the game's own tables: the speed
 /// class of its fastest lane, the country's limit for that class. `None` when
@@ -417,15 +484,8 @@ fn truck_limit_mps(
     road: &scs_map::RoadItem,
     look: &scs_map::RoadLook,
 ) -> Result<f32, &'static str> {
-    let class = look
-        .lanes_left
-        .iter()
-        .chain(&look.lanes_right)
-        .filter_map(|lane| library.lane_classes.get(lane.as_str()))
-        .filter_map(|class| class_rank(class).map(|rank| (rank, class)))
-        .max_by_key(|(rank, _)| *rank)
-        .ok_or("no lane of the look has a known speed class")?
-        .1;
+    let class =
+        speed_class(library, road, look).ok_or("no lane of the look has a known speed class")?;
     let key = countries.of_road(sectors, road)?;
     let table = library
         .truck_limits
@@ -605,12 +665,7 @@ pub fn build(
                 stats.roads_skipped += 1;
                 continue;
             };
-            let class = RoadClass::of_lanes(
-                look.lanes_left
-                    .iter()
-                    .chain(&look.lanes_right)
-                    .map(String::as_str),
-            );
+            let class = drawn_class(road, look);
             let limit = truck_limit_mps(library, sectors, &countries, road, look);
             stats.count_limit(limit);
             let speed = limit.unwrap_or(match class {
@@ -657,6 +712,9 @@ pub fn build(
             backward,
             speed,
             penalty: if *hidden { HIDDEN_PENALTY } else { 1.0 },
+            class: (library.looks.get(&road.look)).map_or(map_route::RoadClass::Unknown, |look| {
+                road_class(library, road, look)
+            }),
         });
     }
 
@@ -712,6 +770,7 @@ pub fn build(
                 backward,
                 speed,
                 penalty,
+                class,
             } => {
                 let (Some(&(start_in, start_out)), Some(&(end_in, end_out))) =
                     (ports.get(&(item, start)), ports.get(&(item, end)))
@@ -720,13 +779,13 @@ pub fn build(
                 };
                 if forward {
                     arrivals.insert(end_out);
-                    graph.add_edge(start_in, end_out, shape.clone(), speed, penalty);
+                    graph.add_road(start_in, end_out, shape.clone(), speed, penalty, class);
                 }
                 if backward {
                     arrivals.insert(start_out);
                     let mut back = shape;
                     back.reverse();
-                    graph.add_edge(end_in, start_out, back, speed, penalty);
+                    graph.add_road(end_in, start_out, back, speed, penalty, class);
                 }
             }
             Pending::Prefab { item, turns } => {
@@ -1382,6 +1441,7 @@ mod yard_tests {
             start_node: 10,
             end_node: 11,
             secret: false,
+            variants: [0; 2],
         };
         // Hidden, so that it needs no look.
         sectors.roads.push((road, true, [0.0; 3]));
@@ -1436,7 +1496,9 @@ mod yard_tests {
             heading: Some([1.0, 0.0]),
         };
         let from = router.snap([-100.0, 0.0], road).unwrap();
-        let route = router.route_near(from, gate, 1500.0, 3.0).unwrap();
+        let route = router
+            .route_near(from, gate, 1500.0, 3.0, map_route::RouteMode::Best)
+            .unwrap();
         assert_eq!(route.points.last(), Some(&gate));
         assert!(route.length_m > 50.0, "{}", route.length_m);
         // As `snap_yard_gate` starts it, which needs a longer road to lead out.
@@ -1447,7 +1509,9 @@ mod yard_tests {
             point: gate,
             distance_m: 99.6,
         };
-        let left = router.route_near(inside, gate, 1500.0, 3.0).unwrap();
+        let left = router
+            .route_near(inside, gate, 1500.0, 3.0, map_route::RouteMode::Best)
+            .unwrap();
         assert!(left.length_m.abs() < 0.01, "{}", left.length_m);
     }
 
@@ -1618,6 +1682,80 @@ mod speed_tests {
         assert_eq!(class_rank("divided_road"), class_rank("expressway"));
         for class in ["rail_train", "rail_tram", "rail_train_high_speed", ""] {
             assert_eq!(class_rank(class), None, "{class}");
+        }
+    }
+
+    #[test]
+    fn a_road_is_of_the_class_of_its_fastest_lane() {
+        use map_route::RoadClass::{Divided, Highway, Local, Unknown};
+        let mut library = Library::default();
+        for (lane, class) in [
+            ("traffic_lane.road.motorway.low_density", "motorway"),
+            ("traffic_lane.fwy", "freeway"),
+            ("traffic_lane.road.expressway", "expressway"),
+            ("traffic_lane.split", "divided_road"),
+            ("traffic_lane.road.local", "local_road"),
+            ("traffic_lane.road.slow", "slow_road"),
+            // Named as one thing and driven as another: the game's table is right.
+            ("traffic_lane.road.motorway.exit", "local_road"),
+            ("traffic_lane.rail", "rail_train"),
+        ] {
+            library.lane_classes.insert(lane.into(), class.into());
+        }
+        let of_variants = |left: &[&str], right: &[&str], variants: [&str; 2]| {
+            let lanes = |names: &[&str]| names.iter().map(|&n| n.to_owned()).collect();
+            let look = scs_map::RoadLook {
+                name: "look".into(),
+                token: 1,
+                title: None,
+                lanes_left: lanes(left),
+                lanes_right: lanes(right),
+                size_left: None,
+                size_right: None,
+                offset: 0.0,
+            };
+            let road = scs_map::RoadItem {
+                look: 1,
+                start_node: 1,
+                end_node: 2,
+                secret: false,
+                variants: variants.map(|name| scs_map::string_to_token(name).unwrap()),
+            };
+            road_class(&library, &road, &look)
+        };
+        let class = |left: &[&str], right: &[&str]| of_variants(left, right, ["", ""]);
+        assert_eq!(
+            class(&[], &["traffic_lane.road.motorway.low_density"]),
+            Highway
+        );
+        assert_eq!(class(&["traffic_lane.fwy"], &[]), Highway);
+        assert_eq!(class(&[], &["traffic_lane.road.expressway"]), Divided);
+        assert_eq!(class(&["traffic_lane.split"; 2], &[]), Divided);
+        assert_eq!(class(&["traffic_lane.road.slow"], &[]), Local);
+        assert_eq!(class(&[], &["traffic_lane.road.motorway.exit"]), Local);
+        assert_eq!(
+            class(
+                &["traffic_lane.road.local"],
+                &["traffic_lane.rail", "traffic_lane.road.expressway"]
+            ),
+            Divided
+        );
+        // Not in the table: by the lane's name.
+        assert_eq!(class(&[], &["mod.motorway"]), Highway);
+        assert_eq!(class(&[], &["mod.divided"]), Divided);
+        assert_eq!(class(&[], &["mod.track"]), Local);
+        assert_eq!(class(&[], &[]), Unknown);
+        // A look for streets and motorways alike: the road says which it is, for each side with lanes.
+        let local = ["traffic_lane.road.local"];
+        for (left, right, variants, expected) in [
+            (&[][..], &local[..], ["motorway", ""], Highway),
+            (&local, &local, ["", "expressway"], Divided),
+            (&local, &local, ["local_road", "motorway"], Highway),
+            (&[], &local, ["", "motorway"], Local),
+            (&[], &local, ["tram", ""], Local),
+            (&[], &["traffic_lane.fwy"], ["local_road", ""], Local),
+        ] {
+            assert_eq!(of_variants(left, right, variants), expected, "{variants:?}");
         }
     }
 

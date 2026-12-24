@@ -321,14 +321,14 @@ private fun SwitchFace(on: Boolean) {
     }
 }
 
-/** A few short choices side by side, one of them on. */
+/** A few short choices side by side, one of them on; none while [selected] is null. */
 @Composable
-fun <T> Segments(options: List<T>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier, words: @Composable (T) -> String) {
+fun <T> Segments(options: List<T>, selected: T?, onSelect: (T) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, words: @Composable (T) -> String) {
     val colors = Cab.colors
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val labels = options.map { words(it) }
-    BoxWithConstraints(modifier.fillMaxWidth().clip(CabShapes.button).background(colors.soft).padding(4.dp).selectableGroup()) {
+    BoxWithConstraints(modifier.fillMaxWidth().alpha(if (enabled) 1f else DISABLED).clip(CabShapes.button).background(colors.soft).padding(4.dp).selectableGroup()) {
         // Side by side while every word fits in its share; where one would break in two, under each other.
         val share = (maxWidth - 4.dp * (options.size - 1)) / options.size - 16.dp
         val fits = labels.all { label -> label.split(' ').all { with(density) { measurer.measure(it, CabType.label, softWrap = false).size.width.toDp() } <= share } }
@@ -337,7 +337,7 @@ fun <T> Segments(options: List<T>, selected: T, onSelect: (T) -> Unit, modifier:
             val container by animateColorAsState(if (on) colors.accent else Color.Transparent, tween(160), label = "segment")
             Box(
                 segmentModifier.heightIn(min = 48.dp).clip(CabShapes.inner).background(container)
-                    .selectable(selected = on, role = Role.RadioButton, onClick = { onSelect(options[index]) }).padding(horizontal = 8.dp, vertical = 6.dp),
+                    .selectable(selected = on, enabled = enabled, role = Role.RadioButton, onClick = { onSelect(options[index]) }).padding(horizontal = 8.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
             ) { Text(labels[index], style = CabType.label, color = if (on) colors.onAccent else colors.ink, textAlign = TextAlign.Center) }
         }

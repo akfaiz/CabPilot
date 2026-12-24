@@ -26,10 +26,13 @@ import com.akfaiz.cabpilot.core.domain.DashboardStyle
 import com.akfaiz.cabpilot.core.domain.UnitsChoice
 import com.akfaiz.cabpilot.core.domain.MapLayout
 import com.akfaiz.cabpilot.core.domain.MapZoom
+import com.akfaiz.cabpilot.core.domain.NavigationMode
 import com.akfaiz.cabpilot.core.domain.PairedInfo
 import com.akfaiz.cabpilot.core.domain.ScreenMode
 import com.akfaiz.cabpilot.core.domain.TelemetryWidget
 import com.akfaiz.cabpilot.core.domain.ThemeMode
+import com.akfaiz.cabpilot.ui.UiText
+import com.akfaiz.cabpilot.ui.asString
 import com.akfaiz.cabpilot.ui.components.ActionButton
 import com.akfaiz.cabpilot.ui.components.ActionKind
 import com.akfaiz.cabpilot.ui.components.DropdownRow
@@ -48,6 +51,17 @@ import com.akfaiz.cabpilot.ui.components.Text
 import com.akfaiz.cabpilot.ui.theme.Cab
 import com.akfaiz.cabpilot.ui.theme.CabType
 
+/** The navigation mode as the PC has it: it is kept there and not on this device. */
+data class NavigationSetting(
+    /** Null while it cannot be changed. */
+    val mode: NavigationMode?,
+    val connected: Boolean,
+    /** The PC has told of its route, so a mode that is missing is one it does not know. */
+    val known: Boolean,
+    /** Why the PC did not take the last one chosen. */
+    val problem: UiText?,
+)
+
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
@@ -65,6 +79,8 @@ fun SettingsScreen(
     onShowTrafficLights: (Boolean) -> Unit,
     onMapZoom: (Int) -> Unit,
     onLanguage: (AppLanguage) -> Unit,
+    navigation: NavigationSetting,
+    onNavigationMode: (NavigationMode) -> Unit,
     /** Leads to the map library; null while there is no map open to come back to, when the library is Home itself. */
     onMaps: (() -> Unit)?,
     onLicenses: () -> Unit,
@@ -111,6 +127,14 @@ fun SettingsScreen(
                             stringResource(R.string.settings_units_note),
                             UnitsChoice.entries, settings.units, onUnits,
                         ) { stringResource(unitsName(it)) }
+                    }
+                    SectionTitle(stringResource(R.string.settings_navigation))
+                    RowsCard {
+                        SegmentsRow(
+                            stringResource(R.string.settings_navigation_mode),
+                            navigation.problem?.asString() ?: stringResource(navigationNote(navigation)),
+                            NavigationMode.choices, navigation.mode, onNavigationMode, enabled = navigation.mode != null,
+                        ) { stringResource(navigationModeName(it)) }
                     }
                     SectionTitle(stringResource(R.string.settings_map))
                     RowsCard {
@@ -185,11 +209,11 @@ private const val SOURCE_CODE = "https://github.com/akfaiz/CabPilot"
 
 /** A setting with a few short choices, all in sight under its name. */
 @Composable
-private fun <T> SegmentsRow(title: String, note: String?, options: List<T>, selected: T, onSelect: (T) -> Unit, words: @Composable (T) -> String) {
+private fun <T> SegmentsRow(title: String, note: String?, options: List<T>, selected: T?, onSelect: (T) -> Unit, enabled: Boolean = true, words: @Composable (T) -> String) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(title, style = CabType.heading)
         if (note != null) Text(note, style = CabType.note, color = Cab.colors.inkQuiet)
-        Segments(options, selected, onSelect, Modifier.padding(top = 8.dp), words)
+        Segments(options, selected, onSelect, Modifier.padding(top = 8.dp), enabled, words)
     }
 }
 
@@ -197,6 +221,22 @@ private fun languageName(language: AppLanguage): Int = when (language) {
     AppLanguage.SYSTEM -> R.string.language_system
     AppLanguage.ENGLISH -> R.string.language_english
     AppLanguage.INDONESIAN -> R.string.language_indonesian
+}
+
+private fun navigationModeName(mode: NavigationMode): Int = when (mode) {
+    // Unknown is not among the choices.
+    NavigationMode.BEST, NavigationMode.UNKNOWN -> R.string.navigation_mode_best
+    NavigationMode.SHORTEST -> R.string.navigation_mode_shortest
+    NavigationMode.SMALL_ROADS -> R.string.navigation_mode_small_roads
+}
+
+/** What the mode does, or why it cannot be chosen now. */
+private fun navigationNote(navigation: NavigationSetting): Int = when (navigation.mode) {
+    NavigationMode.BEST -> R.string.navigation_mode_best_note
+    NavigationMode.SHORTEST -> R.string.navigation_mode_shortest_note
+    NavigationMode.SMALL_ROADS -> R.string.navigation_mode_small_roads_note
+    NavigationMode.UNKNOWN -> R.string.navigation_mode_unknown_note
+    null -> if (navigation.connected && navigation.known) R.string.navigation_mode_old_pc_note else R.string.navigation_mode_offline_note
 }
 
 private fun screenModeName(mode: ScreenMode): Int = when (mode) {

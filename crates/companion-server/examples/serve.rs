@@ -326,7 +326,7 @@ fn real_drive(
     let route = starts
         .iter()
         .take(60)
-        .filter_map(|start| router.route(*start, &ends))
+        .filter_map(|start| router.route(*start, &ends, map_route::RouteMode::Best))
         .min_by(|a, b| a.time_s.total_cmp(&b.time_s))
         .ok_or("no route between the two points")?;
     println!(
@@ -622,12 +622,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         None => None,
     };
-    let navigator =
-        companion_server::navigation::Navigator::new(match (&synthetic_id, &real_map) {
+    let navigator = companion_server::navigation::Navigator::keeping_mode(
+        match (&synthetic_id, &real_map) {
             (_, Some(dir)) => Arc::new(companion_server::navigation::FolderRoutes::new(dir)),
             (Some(id), None) if synthetic_route => SyntheticRoutes::new(id),
             _ => Arc::new(companion_server::navigation::NoRoutes),
-        });
+        },
+        data_dir.join("navigation.json"),
+    );
 
     #[cfg(windows)]
     let identity = Identity::load_or_create(

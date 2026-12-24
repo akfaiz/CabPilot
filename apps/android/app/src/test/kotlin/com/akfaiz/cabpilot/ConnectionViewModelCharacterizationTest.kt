@@ -6,6 +6,7 @@ import com.akfaiz.cabpilot.core.domain.DiscoveredServer
 import com.akfaiz.cabpilot.core.domain.Freshness
 import com.akfaiz.cabpilot.core.data.LanClient
 import com.akfaiz.cabpilot.core.domain.LinkState
+import com.akfaiz.cabpilot.core.domain.NavigationMode
 import com.akfaiz.cabpilot.core.domain.PairedServer
 import com.akfaiz.cabpilot.core.domain.PairedSession
 import com.akfaiz.cabpilot.core.domain.info
@@ -602,6 +603,25 @@ class ConnectionViewModelCharacterizationTest {
         vm.clearDestination()
         awaitUntil(message = "delete") { routes.requests.any { it.method == "DELETE" } }
         assertNull(state.live.routeProblem)
+    }
+
+    @Test
+    fun a_navigation_mode_is_sent_and_a_refused_one_is_told_apart_from_a_route_problem() {
+        streamAnswers({ upgrade { it.send(hello()) } })
+        var answer = 400
+        routes.on("/api/v1/navigation/mode") {
+            if (answer == 204) MockResponse.Builder().code(204).build() else routes.json(answer, """{"code":"bad_request"}""")
+        }
+        connect()
+        awaitUntil(message = "connected") { state.live.link == LinkState.CONNECTED }
+        vm.setNavigationMode(NavigationMode.SMALL_ROADS)
+        awaitUntil(message = "a mode problem") { state.live.modeProblem != null }
+        assertEquals("""{"mode":"small_roads"}""", routes.requests.first { it.method == "PUT" }.body?.utf8())
+        assertEquals(uiText(R.string.error_refused, 400), state.live.modeProblem)
+        assertNull(state.live.routeProblem)
+        answer = 204
+        vm.setNavigationMode(NavigationMode.SHORTEST)
+        awaitUntil(message = "the problem cleared") { state.live.modeProblem == null }
     }
 
     @Test

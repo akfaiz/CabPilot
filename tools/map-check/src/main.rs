@@ -29,9 +29,10 @@
 //! map-check route <graph.cabroute> <recording.cabrec>
 //!     snap a recorded drive to a route graph and route from its start to its end
 //!
-//! map-check route-sim <graph.cabroute> [--count N] [--seed S] [--save FILE] [--compare FILE]
+//! map-check route-sim <graph.cabroute> [--mode best|shortest|small-roads] [--count N] [--seed S]
+//!     [--save FILE] [--compare FILE]
 //!     routes between random companies with fixed seed: found, length over the straight line,
-//!     road driven twice, time; `--compare` against a saved run
+//!     road driven twice, time, lights, highways; `--compare` against a saved run
 //!
 //! map-check companies <game folder> [--mod <archive>]... [--dir map/europe]
 //!     what the nodes a company item lists are

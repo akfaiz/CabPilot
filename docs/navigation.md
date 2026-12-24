@@ -25,6 +25,31 @@ The distances and times named below are constants with a comment in those files.
 - A route is only made while the game status is driving or paused (the truck position is needed) and only on a map that has a graph.
 - The graph lies beside the package on the PC; the service moves, replaces and deletes the two together. An Android device never downloads it.
 
+## Navigation modes
+
+A route is made in one of three modes, named and described as in the game's own options (Navigation mode). ASSUMPTION: only the description is known, not the game's weights, so a route can differ from the game's in the same mode.
+
+| Mode | Wire | What the route is |
+|---|---|---|
+| Best (default) | `best` | Quick, but not much longer for it, and with few traffic lights |
+| Shortest | `shortest` | The fewest meters. Hidden roads, depots and lanes for small vehicles count as longer than they are, so it does not cut through a yard; that can make it longer than another mode's route |
+| Small roads | `small_roads` | Off motorways, and less strictly off expressways, wherever there is another way. A ferry counts as a motorway, so it is not a way to keep off one |
+
+- **One for all.** The mode is chosen in the app's settings and kept by the PC (`navigation.json` in the data folder), because there is one route for all devices. A missing or damaged file means Best. The mode set in the game is not read.
+- **A change** goes to every device at once and the route is looked for anew. The nearest stops, the distance to a place and the search use the mode too, so their figures are those of the route that would follow.
+- **Times** are real in every mode: the mode chooses the way and does not change how long it takes.
+
+The weights are in [map-route](../crates/map-route/README.md#routing). What they do was measured with `route-sim` on one build with the base game and DLC, over 900 random pairs of companies that were not used to choose the weights (seeds 1001, 2002 and 3003). 839 had a route, the same ones in every mode:
+
+| | Best | Shortest | Small roads |
+|---|---|---|---|
+| Length of all routes against Best | | 0.6% less | 17% more |
+| Time of all routes against Best | | 0.3% more | 26% more |
+| Share of the way on highways | 49% | 46% | 22% |
+| Traffic lights per route | 6.3 | 8.2 | 18.7 |
+
+Shortest was longer than Best on 76 of the 839, by up to 2.6 km on the map. The longest detour of Small roads was 1.63 times the length of Best, and the slowest took twice its time.
+
 ## Snapping and map matching
 
 `Router::snap` finds the edges near a point, nearest first, and with a heading prefers a straighter road to a nearer crossing one. Where a route begins:
@@ -57,7 +82,7 @@ The requests are in the [LAN API](protocol/lan-api-v1.md#4-endpoints); how the a
   - A new chosen point drops the stops, and so does clearing the destination. While a stop cannot be reached there is no route at all (`no_route`).
   - A stop may carry its `kind`; the app then leaves out what that stop settles (the offer of fuel or rest, and the warnings of too little fuel or sleep).
 - **Where a point is.** The city whose center item is nearest, not the one the point lies in, because the map has no city outlines. So the app says "Near", and no distance: it would be a straight line.
-- **Nearest stop.** The server takes the 40 of a kind nearest the truck in a straight line, finds the way to each (looking no farther than 300 m from the stop for a road) and offers the 5 quickest. The straight line only narrows them down. Stops within 150 m of one another are one place (a parking area is listed slot by slot). A garage is any the player can buy; the game files do not say which are owned.
+- **Nearest stop.** The server takes the 40 of a kind nearest the truck in a straight line, finds the way to each (looking no farther than 300 m from the stop for a road) and offers the 5 that are quickest by those ways. The straight line only narrows them down. Stops within 150 m of one another are one place (a parking area is listed slot by slot). A garage is any the player can buy; the game files do not say which are owned.
 - **Search** finds cities and company depots whose name and city hold every word of the query, ignoring case and the accents of Latin letters (`crates/map-route/src/search.rs`): cities whose name starts with the query first, then such depots, then the rest, each by how far the way there is, those no road leads to last. A city leads to its depot nearest the middle of its center items, because a center is often far from any road (886 of 1,168 center items of one build were within 150 m of a road, against 1,869 of 1,899 depots). Names are the game's English or default ones.
 - The route goes to the nearest road within 1.5 km of the destination point that can be driven to (`Router::route_near`): the road nearest to a city center is often a piece nothing connects to.
 
@@ -155,5 +180,6 @@ In two builds, over 300 routes each, 40 to 65 junctions per route had lanes to c
 - **Lanes** come from the paths traffic takes through a prefab, not from the markings painted on the road (ASSUMPTION: the two agree; this was not compared by driving). A junction whose lanes do not lie side by side in the game's files has none.
 - **The game's figures leave out the detour to a stop**, so with stops on the way the distance and game time beside it are too short; the arrival time, which is CabPilot's, counts them. A stop is made on the road beside it, not at its pump or bay.
 - **Search finds cities and companies only**, not landmarks, dealers or garages (the nearest garages have a button of their own).
+- **Navigation modes** follow the game's description of them, with weights of CabPilot's own ([Navigation modes](#navigation-modes)).
 - **Ferries** cost only their sailing time at 20 m/s, so the choice between a ferry and a long road may differ from the game's. When the game goes by road and CabPilot by ferry, and the way by road is the longer, the sleep and fuel warnings come too late. The time by road is judged as one drive, so with a long crossing in the middle the sleep warning can come though the driver rests aboard.
 - **Left-hand traffic** is checked only in the graph. Roundabouts: in one base-game build every ring in five British cities circulates clockwise and every ring in Paris, Lyon and Berlin the other way. Lanes: where only an outer lane leaves and the rest go straight on, it is the left one at all 41 such ways in the United Kingdom and the right one at all 545 in France. Over 300 routes, the lanes named for an exit to the right of a roundabout were the right ones at all 48 outside the United Kingdom. Guidance on British roads was not driven.
