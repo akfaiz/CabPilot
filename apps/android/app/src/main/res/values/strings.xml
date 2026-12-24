@@ -25,11 +25,12 @@
     <string name="onboarding_reaching">Reaching the PC…</string>
     <string name="onboarding_paste_heading">No camera? Enter the pairing link instead</string>
     <string name="onboarding_link_label">Pairing link</string>
+    <string name="onboarding_link_hint">On your PC, choose “Copy pairing link” under the code and send the link to this device.</string>
     <string name="onboarding_address_label">PC address (optional)</string>
     <string name="onboarding_address_hint">Only needed if the address in the code does not work.</string>
     <string name="scan_hint">Point the camera at the code on your PC</string>
     <string name="confirm_title">Pair with “%1$s”?</string>
-    <string name="confirm_body">Now approve this device on your PC. A request appears in CabPilot there. Once you approve it, this device can show your truck’s live data.</string>
+    <string name="confirm_body">Tap “Pair with this PC”, then approve the request that appears in CabPilot on your PC. After that, this device can show your truck’s live data.</string>
     <string name="confirm_pair">Pair with this PC</string>
     <string name="confirm_address">Address %1$s:%2$d</string>
     <string name="confirm_waiting">Waiting for you to approve it on the PC…</string>

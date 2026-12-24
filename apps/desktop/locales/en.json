@@ -135,6 +135,8 @@
   "network_label": "Network for the code",
   "network_hint": "This PC is on more than one network. Pick the one your device uses.",
   "firewall_hint": "Can’t connect? When Windows Firewall asks, allow CabPilot on private networks.",
+  "copy_link": "Copy pairing link",
+  "link_copied": "Link copied",
   "deny": "Deny",
   "allow": "Allow",
   "done": "Done",

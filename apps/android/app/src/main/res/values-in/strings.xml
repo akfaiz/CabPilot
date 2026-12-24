@@ -17,11 +17,12 @@
     <string name="onboarding_reaching">Menghubungi PC…</string>
     <string name="onboarding_paste_heading">Tidak ada kamera? Masukkan tautan pemasangan</string>
     <string name="onboarding_link_label">Tautan pemasangan</string>
+    <string name="onboarding_link_hint">Di PC, pilih “Salin tautan pemasangan” di bawah kode, lalu kirim tautannya ke perangkat ini.</string>
     <string name="onboarding_address_label">Alamat PC (opsional)</string>
     <string name="onboarding_address_hint">Hanya perlu jika alamat dari kode tidak bisa dipakai.</string>
     <string name="scan_hint">Arahkan kamera ke kode di PC Anda</string>
     <string name="confirm_title">Pasangkan dengan “%1$s”?</string>
-    <string name="confirm_body">Sekarang setujui perangkat ini di PC Anda. Sebuah permintaan muncul di CabPilot di sana. Setelah Anda menyetujuinya, perangkat ini bisa menampilkan data langsung truk Anda.</string>
+    <string name="confirm_body">Ketuk “Pasangkan dengan PC ini”, lalu setujui permintaan yang muncul di CabPilot di PC Anda. Setelah itu, perangkat ini bisa menampilkan data langsung truk Anda.</string>
     <string name="confirm_pair">Pasangkan dengan PC ini</string>
     <string name="confirm_address">Alamat %1$s:%2$d</string>
     <string name="confirm_waiting">Menunggu Anda menyetujuinya di PC…</string>

@@ -135,6 +135,8 @@
   "network_label": "Jaringan untuk kode",
   "network_hint": "PC ini terhubung ke beberapa jaringan. Pilih jaringan yang digunakan perangkat Anda.",
   "firewall_hint": "Tidak bisa terhubung? Saat Windows Firewall meminta izin, izinkan CabPilot di jaringan privat.",
+  "copy_link": "Salin tautan pemasangan",
+  "link_copied": "Tautan disalin",
   "deny": "Tolak",
   "allow": "Izinkan",
   "done": "Selesai",

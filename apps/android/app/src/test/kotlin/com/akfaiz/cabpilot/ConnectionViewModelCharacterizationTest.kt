@@ -333,6 +333,28 @@ class ConnectionViewModelCharacterizationTest {
         assertEquals(uiText(R.string.error_refused, 401), problemFor("unauthorized", 401))
     }
 
+    @Test
+    fun cancelling_while_the_pc_is_asked_ends_the_offer_and_a_late_yes_pairs_nothing() {
+        offerFor()
+        val gate = java.util.concurrent.CountDownLatch(1)
+        routes.on("/api/v1/pair") {
+            gate.await(10, java.util.concurrent.TimeUnit.SECONDS)
+            routes.json(200, """{"deviceId":"d1","token":"issued-token"}""")
+        }
+        vm.confirmPairing()
+        awaitUntil(message = "the PC to be asked") { routes.requests.any { it.url.encodedPath == "/api/v1/pair" } }
+        assertTrue(state.busy)
+        vm.cancelOffer()
+        assertEquals(AppUiState(loaded = true), state)
+        gate.countDown()
+        // Another code can be used at once, and the answer to the first changes nothing.
+        offerFor()
+        assertNull(state.paired)
+        assertNull(state.problem)
+        assertFalse(state.busy)
+        assertNull(credentials.stored)
+    }
+
     // ---- forgetting ----
 
     @Test

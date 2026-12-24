@@ -36,14 +36,20 @@ private val CornerGap = 12.dp
 /** The least width the readings are left with beside the cards: the speed and the fuel at their smallest. */
 private val ReadingsRoom = 135.dp
 
+/** What the turn card needs beside the cards to keep its usual size. */
+private val TurnRoom = 260.dp
+
 /**
  * What floats in the four corners of a wide screen, the middle being the map's. The bottom corners are measured first,
  * so they are always whole, and each top corner gets the height that its own side leaves: tall cards on the right take
  * nothing from the turn on the left. The bottom ones keep out of the [clear] dp on the right, where a panel stands.
+ * Where the top left would reach over the cards it stays beside them, if the turn has room there and it stands in a
+ * column ([leftInColumn]): above them it would lose the height for what is under the turn.
  */
 @Composable
 fun MapCorners(
     clear: Dp,
+    leftInColumn: Boolean,
     topLeft: @Composable () -> Unit,
     topRight: @Composable () -> Unit,
     readings: @Composable () -> Unit,
@@ -63,8 +69,10 @@ fun MapCorners(
         fun above(taken: Int) = if (taken == 0) height else (height - taken - gap).coerceAtLeast(0)
         val rightHeight = above(cardsPlaced.height)
         val rightPlaced = topRightPart.single().measure(Constraints(maxWidth = width, minHeight = rightHeight, maxHeight = rightHeight))
-        val leftWidth = (width - rightPlaced.width - gap).coerceAtLeast(0)
-        // Where the left one reaches over the cards, it stays above them as well.
+        val leftFree = (width - rightPlaced.width - gap).coerceAtLeast(0)
+        val besideCards = free - cardsPlaced.width - gap
+        val leftWidth = if (leftInColumn && besideCards >= TurnRoom.roundToPx()) minOf(leftFree, besideCards) else leftFree
+        // Where the left one still reaches over the cards, it stays above them as well.
         val under = if (leftWidth > free - cardsPlaced.width) maxOf(readingsPlaced.height, cardsPlaced.height) else readingsPlaced.height
         val leftPlaced = topLeftPart.single().measure(Constraints(maxWidth = leftWidth, maxHeight = above(under)))
         layout(width, height) {

@@ -99,7 +99,7 @@ fun OnboardingScreen(
                 ActionButton(stringResource(R.string.onboarding_paste_heading), { typing = !typing }, Modifier.fillMaxWidth(), kind = ActionKind.QUIET)
                 AnimatedVisibility(visible = typing, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
                     Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Field(link, label = stringResource(R.string.onboarding_link_label))
+                        Field(link, label = stringResource(R.string.onboarding_link_label), hint = stringResource(R.string.onboarding_link_hint))
                         Field(
                             host,
                             label = stringResource(R.string.onboarding_address_label),
@@ -225,7 +225,8 @@ fun ConfirmScreen(offer: PairingOffer, state: AppUiState, onConfirm: () -> Unit,
                 Busy(state.busy, R.string.confirm_waiting)
             }
             ActionButton(stringResource(R.string.confirm_pair), onConfirm, Modifier.fillMaxWidth(), enabled = !state.busy)
-            ActionButton(stringResource(R.string.action_cancel), onCancel, Modifier.fillMaxWidth(), kind = ActionKind.QUIET, enabled = !state.busy)
+            // Also while the PC is being asked: nobody may be there to answer.
+            ActionButton(stringResource(R.string.action_cancel), onCancel, Modifier.fillMaxWidth(), kind = ActionKind.QUIET)
         }
     }
 }

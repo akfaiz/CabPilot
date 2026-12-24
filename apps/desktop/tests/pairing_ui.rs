@@ -316,6 +316,28 @@ async fn add_device_shows_a_code_and_cancel_withdraws_it(cx: &mut TestAppContext
 }
 
 #[gpui_kit::test]
+async fn the_link_of_the_code_can_be_copied_for_a_device_without_a_camera(cx: &mut TestAppContext) {
+    let api = Fake::new(running());
+    let (handle, shell) = open_shell(cx, api.clone()).await;
+    go_to_devices(cx, handle, &shell);
+    click(cx, handle, "add-device");
+    assert!(
+        cx.read_from_clipboard().is_none(),
+        "nothing is copied unasked"
+    );
+
+    click(cx, handle, "pairing-copy-link");
+    let PairingState::Showing(code) = api.status().pairing else {
+        panic!("the code is still on offer");
+    };
+    assert_eq!(
+        cx.read_from_clipboard().and_then(|item| item.text()),
+        Some(code.link().to_owned())
+    );
+    assert!(dialog_open(cx, handle));
+}
+
+#[gpui_kit::test]
 async fn escape_closes_the_dialog_and_withdraws_the_code(cx: &mut TestAppContext) {
     let api = Fake::new(running());
     let (handle, shell) = open_shell(cx, api.clone()).await;

@@ -104,6 +104,9 @@ class ConnectionViewModel(
 
     private var searchJob: Job? = null
 
+    /** Asking the PC to pair, which waits for a person there. */
+    private var pairingJob: Job? = null
+
     private var networkAllowed = false
 
     init {
@@ -169,12 +172,18 @@ class ConnectionViewModel(
         }
     }
 
-    fun cancelOffer() = _state.update { it.copy(offer = null, problem = null) }
+    /** Drop the offer. While the PC is being asked this also hangs up, and the request goes from its screen. */
+    fun cancelOffer() {
+        val asking = pairingJob?.isActive == true
+        pairingJob?.cancel()
+        pairingJob = null
+        _state.update { it.copy(offer = null, problem = null, busy = it.busy && !asking) }
+    }
 
     fun confirmPairing() {
         val offer = _state.value.offer ?: return
         if (_state.value.busy) return
-        viewModelScope.launch {
+        pairingJob = viewModelScope.launch {
             _state.update { it.copy(busy = true, problem = null) }
             try {
                 val link = offer.link

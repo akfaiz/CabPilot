@@ -180,6 +180,35 @@ fn denying_pairs_nothing_and_says_the_code_was_not_completed() {
 }
 
 #[test]
+fn a_device_that_gives_up_while_it_waits_takes_its_prompt_with_it() {
+    let dir = TempDir::new("gives-up");
+    let service = CompanionService::start(config(&dir)).unwrap();
+    let port = running_port(&service);
+    service.begin_pairing(None).unwrap();
+    let (client, parsed) = client_for(&showing_link(&service), port);
+    let (give_up, given_up) = tokio::sync::oneshot::channel::<()>();
+    let pairing = std::thread::spawn(move || {
+        block_on(async move {
+            tokio::select! {
+                _ = client.pair(&parsed.secret, "Impatient") => panic!("nobody answered"),
+                _ = given_up => {}
+            }
+        })
+    });
+    let prompt = wait_for(&service, "the approval prompt", |s| s.approval.clone());
+    give_up.send(()).unwrap();
+    pairing.join().unwrap();
+    let status = wait_for(&service, "the prompt to go", |s| {
+        s.approval.is_none().then(|| s.clone())
+    });
+    assert!(status.devices.is_empty());
+    assert!(
+        !service.answer_approval(prompt.id, true),
+        "too late to allow"
+    );
+}
+
+#[test]
 fn an_unused_code_expires_and_cancelling_withdraws_it() {
     let dir = TempDir::new("expire");
     let service =

@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -221,6 +222,7 @@ fun MapScreen(
     val screen = LocalWindowInfo.current.containerSize
     val wideScreen = with(density) { screen.width.toDp() } >= WideWidth
     // The panel stands beside the map only where the dials and the arrival still fit next to it.
+    val screenHeight = with(density) { screen.height.toDp() }
     val panelBeside = with(density) { screen.width.toDp() } >= PanelBesideWidth
     val dashboard = screenMode == ScreenMode.DASHBOARD
     // On the dashboard it stands beside the map wherever that is between the gauges. Where it lies over the map it gives way to
@@ -411,19 +413,25 @@ fun MapScreen(
     val stepperRow = if (canAddStop && (preview?.items?.size ?: 0) > 1) PopupStepperRow else 0.dp
     val popupPx = with(density) { (PopupTopRoom + stepperRow + PopupTextRoom * density.fontScale).roundToPx() }
     val underPinPx = minOf(if (wideScreen && cardsLeftPx - truckHalf > middle) gaugesTopPx else hudTopPx, screen.height)
-    val popupRoomPx = if (middleIsFree) popupPx else minOf(topCardsPx + popupPx, underPinPx - with(density) { PinRoom.roundToPx() }).coerceAtLeast(0)
+    val pinUnderPx = with(density) { PinRoom.roundToPx() }
+    val pinRoomPx = with(density) { DashboardPinRoom.roundToPx() }
+    val popupRoomPx = if (middleIsFree) popupPx else minOf(topCardsPx + popupPx, underPinPx - pinUnderPx).coerceAtLeast(0)
     // On a narrow screen the popup leaves the buttons down the side their column too, where it is still wide enough without it.
     val sideColumn = EdgeMargin + buttonSize - bleed
     val popupClear = if (!wideScreen && with(density) { screen.width.toDp() } - sideColumn >= PopupLeastWidth) sideColumn else 0.dp
     val focus = preview?.current?.let { item ->
         manifest.projection.toLonLat(item.x, item.z)?.let {
             // On the dashboard between the turn and the card that tells of the place.
-            if (dashboard) MapFocus(focusTick, it.lon, it.lat, bottomInsetPx = mapCover.bottom, highestPx = mapCover.top + with(density) { DashboardPinRoom.roundToPx() })
+            if (dashboard) MapFocus(focusTick, it.lon, it.lat, bottomInsetPx = mapCover.bottom, highestPx = mapCover.top + pinRoomPx)
+            // Told of in the panel's column, it has no popup over it: it only stands clear of the turn.
+            else if (besidePanel) MapFocus(focusTick, it.lon, it.lat, panelInsetPx, bottomInsetPx, minOf(topCardsPx + pinRoomPx, underPinPx - pinUnderPx).coerceAtLeast(0))
             else MapFocus(focusTick, it.lon, it.lat, panelInsetPx, bottomInsetPx, popupRoomPx)
         }
     }
     // That card is as tall as what it has to say, which may come later: the pin is then moved clear of it.
     LaunchedEffect(dashboard, mapCover.bottom) { if (dashboard && preview != null) focusTick++ }
+    // The panel coming or going moves what the place is told in, under the panel or over the pin: the pin makes room for it.
+    LaunchedEffect(besidePanel) { if (preview != null) focusTick++ }
     val panel: @Composable (Modifier, Boolean) -> Unit = { panelModifier, narrow ->
         NavigationPanel(
             search = live.search,
@@ -837,6 +845,7 @@ fun MapScreen(
                     } else if (wide) {
                         MapCorners(
                             clear = clear,
+                            leftInColumn = !offersBeside,
                             topLeft = {
                                 BoxWithConstraints {
                                     if (offersBeside) {
@@ -914,7 +923,7 @@ fun MapScreen(
                     }
                 }
                 val shown = preview
-                if (shown != null && focus != null && !dashboard) {
+                if (shown != null && focus != null && !dashboard && !besidePanel) {
                     PlacePopup(shown, { pinOnScreen }, canNavigate, toPrevious, toNext, lead, stopThere, stopsFull, stopFirst, putDown, clear = popupClear)
                 }
                 detail?.let { shownDetail ->
@@ -970,7 +979,18 @@ fun MapScreen(
                         modifier = Modifier.align(Alignment.TopEnd),
                         enter = slideInHorizontally(tween(240)) { it } + fadeIn(tween(200)),
                         exit = slideOutHorizontally(tween(180)) { it } + fadeOut(tween(140)),
-                    ) { panel(if (panelBeside) Modifier.width(NavigationPanelWidth) else Modifier.fillMaxWidth(), false) }
+                    ) {
+                        if (!panelBeside) panel(Modifier.fillMaxWidth(), false) else {
+                            // Beside the panel the map is too narrow for a popup clear of the turn and the cards: what the place is
+                            // stands under the panel instead, which gives it the height. The keyboard leaves no room for both.
+                            Column(Modifier.width(NavigationPanelWidth), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                panel(Modifier.fillMaxWidth().weight(1f, fill = false), false)
+                                if (navigating && shown != null && focus != null && !WindowInsets.isImeVisible) {
+                                    HudScale { PlaceStrip(shown, canNavigate, toPrevious, toNext, lead, stopThere, stopsFull, stopFirst, putDown, brief = screenHeight < ShortHeight * 1.2f) }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1047,7 +1067,7 @@ private val PopupStepperRow = 60.dp
 /** What a pin needs under it to stand clear of the readings. */
 private val PinRoom = 24.dp
 
-/** What a pin takes over its place, to stand clear of the turn on the dashboard's map. */
+/** What a pin takes over its place, to stand clear of the turn where it has no popup. */
 private val DashboardPinRoom = 44.dp
 
 /** With less width than this, edges included, the popup's buttons no longer fit in a row. */

@@ -145,9 +145,9 @@ fun AppRoot(
         destination.isMaps -> Screen.MAPS
         else -> Screen.MAP
     }
-    // Back leaves the camera or a pairing question, not the app. While the PC is being asked there is nothing to undo.
+    // Back leaves the camera or a pairing question, not the app.
     BackHandler(screen == Screen.SCAN) { scanning = false }
-    BackHandler(screen == Screen.CONFIRM && !state.busy) { model.cancelOffer() }
+    BackHandler(screen == Screen.CONFIRM) { model.cancelOffer() }
     BackHandler(offline && terminal && screen == Screen.LIBRARY) { offline = false }
     val lastOffer = rememberLast(offer)
     val lastPaired = rememberLast(paired)

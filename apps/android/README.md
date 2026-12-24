@@ -41,13 +41,13 @@ State order in `AppRoot` decides what the user sees; there is no navigation grap
 | 2 | Confirm pairing | a scanned or opened link is waiting; shows the PC name and address and a Pair button |
 | 3 | Scan | camera preview; reports the first QR text once; never logs it |
 | 4 | Settings | opened from onboarding, the permission screen, the map, or the map library while it is Home. Its last section, About, has the version, a link to the source code and the way to Licenses: a list of what is in the app, and the full text of each license ([how it is made](../../docs/development.md#android-licenses)) |
-| 5 | Onboarding | first run (not paired): title, three numbered steps (open Devices on the PC, Add device, scan), "same Wi-Fi" note, Scan button, a "No camera?" section with link and optional PC address fields, and a Settings button so the language can be changed before pairing |
+| 5 | Onboarding | first run (not paired): title, three numbered steps (open Devices on the PC, Add device, scan), "same Wi-Fi" note, Scan button, a "No camera?" section with link (copied from the PC's Add device dialog) and optional PC address fields, and a Settings button so the language can be changed before pairing |
 | 6 | Permission | local-network permission not granted (SDK 37 and later); checked again when the app returns to the foreground |
 | 7 | Pair again | terminal link states: removed on the PC, or the PC's identity changed. No retries |
 | 8 | Maps library | opened from Settings, or with **Choose map** on the notice that the map does not match the game; also Home while paired and no map is open, with the PC name, link state and a Settings button. As Home with no map saved it is the last step of setting up: "Get your map" |
 | 9 | Map | Home while a map is open |
 
-The app starts on the map last opened (section 6), so the library is seen first only until a map is downloaded; the map itself has no button for it. Back from Settings returns to Home, and back from Maps to where it was opened. Back on the camera or the confirm screen cancels it. The screen stays on while paired and no pairing prompt is open, if the setting is on.
+The app starts on the map last opened (section 6), so the library is seen first only until a map is downloaded; the map itself has no button for it. Back from Settings returns to Home, and back from Maps to where it was opened. Back on the camera or the confirm screen cancels it, also while the PC is being asked: the request then goes from the PC's screen. The screen stays on while paired and no pairing prompt is open, if the setting is on.
 
 Status wording (words first, colour second): "Live", "Game paused", "No new data, showing the last values", "Waiting for the game to start", "Connecting...", "PC not reachable. Retrying...", "This device was removed on the PC. Pair again.", "This PC's identity changed. Pair again to trust it."
 
@@ -108,7 +108,7 @@ Cards, square buttons and round readings float over the map in neutral black on 
 | Where | What |
 |---|---|
 | Top left | The turn card, under it the distance to the next traffic light on the route, the banners, and the offers of a stop |
-| Top right | The game clock and the status pill, then Navigate, Maps and Settings. The pills come first, so their changing widths never move the buttons |
+| Top right | The game clock and the status pill, then Navigate and Settings. The pills come first, so their changing widths never move the buttons |
 | Right side | Voice (only when a route is shown), the compass, and Recenter (only after the map was moved by hand). The compass never moves when the other two come and go |
 | Bottom left | The readings: speed, engine, fuel |
 | Bottom right | The cards for low fuel, the break and the sleep, over the arrival card |
@@ -143,7 +143,7 @@ Pressing one of the first five, or the fuel reading, opens its details in a smal
 
 **Offers.** **Find gas station** appears while the low fuel warning is lit and **Find rest stop** within the last hour before sleep or a break. Both are hidden while the truck is already led to a chosen point or a place is being looked at, and each while a stop of its kind is on the way.
 
-**Fitting the screen.** `MapCorners` measures each corner on its own: the bottom ones first, then each top one in the height its own side leaves. Below 600 dp of width the arrival card takes the whole width under the readings. On a short or narrow screen, or with large text, cards share a row, lose their words or give way, so that the turn card stays whole and no card covers another. Text follows the system size up to a cap (`HudMaxFontScale`), so the largest setting still leaves room for the map. The truck is centered in the part of the map that is left free. When data stops coming, what the cards and readings show is dimmed and their faces stay solid.
+**Fitting the screen.** `MapCorners` measures each corner on its own: the bottom ones first, then each top one in the height its own side leaves. While the panel stands beside the map, the turn and what is under it keep beside the cards at the bottom right. Below 600 dp of width the arrival card takes the whole width under the readings. On a short or narrow screen, or with large text, cards share a row, lose their words or give way, so that the turn card stays whole and no card covers another. Text follows the system size up to a cap (`HudMaxFontScale`), so the largest setting still leaves room for the map. The truck is centered in the part of the map that is left free. When data stops coming, what the cards and readings show is dimmed and their faces stay solid.
 
 **Stops on the way.** While the truck is led somewhere, the popup over a place also has **Add stop**: the route then goes by way of it, at most three stops in the order they were added (on a PC that can do it). **Navigate here** leads straight to the place and drops the stops. On the way to a job's destination **Add stop** is the highlighted one; **Navigate here** then leaves the job's route only until the place is reached or cleared, and the job's route itself has no clear button. The stops are rings on the route, the next one stands first on the arrival card, and pressing that card lists them with a button to remove each. When no road leads to one, the banner that says so has a button that removes the stop added last.
 
@@ -154,7 +154,7 @@ Pressing one of the first five, or the fuel reading, opens its details in a smal
 - a search for a city or company: at most 30 results, with the distance by road and, apart from it, by ferry or train. The results take the place of the buttons below. The words and their results stay when the panel is closed and opened again, until the clear button in the field empties both, and the pin of a result with them, or a place is chosen with **Navigate here**;
 - under "Find nearby", a button each for gas stations, rest stops, repair shops and garages.
 
-Nothing it offers is led to at once. A search result, a nearest-stop button or a long press puts a pin on the map, flies the camera to it and opens a popup above the pin with:
+Nothing it offers is led to at once. A search result, a nearest-stop button or a long press puts a pin on the map, flies the camera to it and opens a popup above the pin (a low card under the panel while that stands beside the map, which is then too narrow for a popup) with:
 
 - its name;
 - its distance by road and by ferry or train (for a pressed point from `POST /api/v1/navigation/distance`; nothing for a PC that cannot say);

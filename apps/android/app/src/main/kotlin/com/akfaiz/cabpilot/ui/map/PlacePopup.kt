@@ -145,7 +145,7 @@ private fun PopupCard(
 
 /**
  * What the popup says and does, as a low card as wide as its room: for the bottom of the dashboard's map, where the pin
- * and the next turn have to stay in sight over it. Where there is little height it is [brief]: how far the place is, but
+ * and the next turn have to stay in sight over it, and for under the search panel, beside the map. Where there is little height it is [brief]: how far the place is, but
  * not the city it is near.
  */
 @Composable

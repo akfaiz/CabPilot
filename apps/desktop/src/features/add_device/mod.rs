@@ -27,7 +27,7 @@ use gpui_kit::component::{
     v_flex,
 };
 use gpui_kit::prelude::*;
-use gpui_kit::{Entity, Role, SharedString, TestSupportExt as _, Window, div, px};
+use gpui_kit::{ClipboardItem, Entity, Role, SharedString, TestSupportExt as _, Window, div, px};
 
 use crate::i18n::{self, Language, tr};
 use crate::model::ServiceModel;
@@ -47,6 +47,8 @@ pub struct AddDevice {
     now: Instant,
     /// The last command failed, in words the administrator can act on.
     error: Option<SharedString>,
+    /// The link of the code on offer was copied; a new code starts afresh.
+    link_copied: bool,
 }
 
 impl std::fmt::Debug for AddDevice {
@@ -91,6 +93,7 @@ impl AddDevice {
             qr: None,
             now,
             error: None,
+            link_copied: false,
         };
         view.take(&status, now);
         view
@@ -177,9 +180,11 @@ impl AddDevice {
         if let PairingState::Showing(code) = &self.pairing {
             if self.qr.as_ref().is_none_or(|(link, _)| link != code.link()) {
                 self.qr = Some((code.link().to_owned(), QrMatrix::encode(code.link())));
+                self.link_copied = false;
             }
         } else {
             self.qr = None; // the secret is not kept once the code is gone
+            self.link_copied = false;
         }
     }
 
@@ -255,6 +260,27 @@ impl AddDevice {
             .outline()
             .label(label)
             .on_click(cx.listener(|this, _, window, cx| this.finish(window, cx)))
+    }
+
+    /// For a device without a camera: the same link the code holds, to be entered on it. It is as secret and as
+    /// short-lived as the code, so it goes to the clipboard only when asked for and is never shown.
+    fn copy_link_button(&self, t: Language, cx: &mut Context<Self>) -> Button {
+        let (icon, label) = if self.link_copied {
+            (IconName::Check, tr!(t, "link_copied"))
+        } else {
+            (IconName::Copy, tr!(t, "copy_link"))
+        };
+        Button::new("pairing-copy-link")
+            .ghost()
+            .icon(icon)
+            .label(label)
+            .on_click(cx.listener(|this, _, _, cx| {
+                if let PairingState::Showing(code) = &this.pairing {
+                    cx.write_to_clipboard(ClipboardItem::new_string(code.link().to_owned()));
+                    this.link_copied = true;
+                    cx.notify();
+                }
+            }))
     }
 
     /// Close the dialog. The shell's close handler withdraws the code and denies a waiting device.
@@ -344,11 +370,13 @@ impl AddDevice {
                     )
                     .child(steps),
             )
-            .child(h_flex().w_full().justify_end().child(self.close_button(
-                "pairing-cancel",
-                tr!(t, "cancel"),
-                cx,
-            )))
+            .child(
+                h_flex()
+                    .w_full()
+                    .justify_between()
+                    .child(self.copy_link_button(t, cx))
+                    .child(self.close_button("pairing-cancel", tr!(t, "cancel"), cx)),
+            )
             .into_any_element()
     }
 

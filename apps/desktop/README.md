@@ -67,7 +67,7 @@ Lists each device with when it was paired, whether it is connected or when it wa
 
 The Add device dialog cannot be dismissed by clicking outside. It moves through these steps:
 
-- **Scan:** the QR code, instructions, a countdown to expiry, a network choice when the PC has several private addresses, and a hint to allow CabPilot on private networks when Windows Firewall asks.
+- **Scan:** the QR code, instructions, a countdown to expiry, a button that copies the pairing link for a device without a camera, a network choice when the PC has several private addresses, and a hint to allow CabPilot on private networks when Windows Firewall asks.
 - **Approve:** the device's name and address with Deny and Allow, and a countdown after which it is denied.
 - **Result:** paired, expired, not completed, or unavailable with the reason.
 
