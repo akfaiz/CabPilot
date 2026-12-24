@@ -1,0 +1,462 @@
+//! What a route is, and how the edges of one become the line to draw and what to say on it.
+
+use std::ops::Range;
+
+use super::{Router, Snap, dist};
+use crate::forks::Line;
+use crate::graph::{Crossing, Edge, EdgeKind, LineKind, RouteGraph, polyline_length};
+use crate::lanes::LaneHint;
+use crate::straight::bend_over;
+
+/// A truck no farther into a junction than this has not chosen its way through.
+pub(super) const MOUTH_M: f32 = 5.0;
+/// A turn onto or off a ring is at most this long.
+const RING_TURN_MAX_M: f32 = 60.0;
+/// Ways off a ring closer than this are one exit.
+const SAME_EXIT_M: f32 = 5.0;
+/// A road that bends this much is told of even where it is the only way.
+pub(crate) const CORNER_DEG: f32 = 60.0;
+
+/// Junctions this close are one crossing, as long as it reaches no farther than
+/// [`CROSSING_REACH_M`]: a road with two carriageways is two of them. The app
+/// finds the turns by the same two.
+pub(crate) const CROSSING_GAP_M: f32 = 30.0;
+pub(crate) const CROSSING_REACH_M: f32 = 60.0;
+
+/// A split and a crossing this close are one choice.
+const SAME_CHOICE_M: f32 = 100.0;
+
+/// Traffic lights this close on the way are one stop: a big crossing has more than one signal.
+const SAME_LIGHT_M: f32 = 30.0;
+
+/// A route: the points to draw, and its estimated length and time.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Route {
+    pub points: Vec<[f32; 2]>,
+    pub length_m: f32,
+    pub time_s: f32,
+    /// Where the route leaves plain road: its junctions, roundabouts, lines and
+    /// turns round, in order along the route.
+    pub stretches: Vec<Stretch>,
+    /// Where it takes one side of a split or goes straight on over a crossing, in
+    /// order along the route.
+    pub forks: Vec<Fork>,
+    /// Where it comes to a traffic light, in meters along the route, in order.
+    pub lights_m: Vec<f32>,
+    /// The lanes to use at the junctions where not every one leads on, in order along the route.
+    pub lanes: Vec<LaneHint>,
+}
+
+impl Route {
+    /// The ferry and train lines on it, by the game's figures, all together:
+    /// zeros when there is none, `None` when one's are not known.
+    pub fn crossing(&self) -> Option<Crossing> {
+        self.stretches
+            .iter()
+            .filter(|s| s.kind == EdgeKind::Line)
+            .try_fold(Crossing::default(), |sum, s| s.crossing.map(|c| sum.and(c)))
+    }
+
+    /// How much of `length_m` is on ferry and train lines, in meters on the map.
+    pub fn ferry_m(&self) -> f32 {
+        self.stretches
+            .iter()
+            .filter(|s| s.kind == EdgeKind::Line)
+            .fold(0.0, |sum, s| sum + s.to_m - s.from_m)
+    }
+
+    /// How much of that is on trains; `None` when it is not known of a line which of the two it is.
+    pub fn train_m(&self) -> Option<f32> {
+        self.stretches
+            .iter()
+            .filter(|s| s.kind == EdgeKind::Line)
+            .try_fold(0.0, |sum, s| {
+                Some(sum + on_train(s.line?, s.to_m - s.from_m))
+            })
+    }
+}
+
+/// What `length_m` on a line of `kind` adds to the way by train.
+pub(crate) fn on_train(kind: LineKind, length_m: f32) -> f32 {
+    match kind {
+        LineKind::Ferry => 0.0,
+        LineKind::Train => length_m,
+    }
+}
+
+/// The way a route takes where the road parts or crosses another.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Side {
+    Left,
+    Right,
+    /// Straight on over a crossing.
+    Straight,
+}
+
+/// A place where the driver has to choose a way and no turn says which.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Fork {
+    /// Meters along the route to where the road parts, or to the crossing (its
+    /// traffic light, where it has one).
+    pub at_m: f32,
+    pub side: Side,
+}
+
+/// A stretch of a route that is not plain road, by meters along it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Stretch {
+    pub kind: EdgeKind,
+    /// For a roundabout, the exit it takes; 0 when not known.
+    pub exit: u8,
+    pub from_m: f32,
+    pub to_m: f32,
+    /// For a ferry or train line, the game's figures of it; `None` when not known.
+    pub crossing: Option<Crossing>,
+    /// For a line, which of the two it is; `None` when not known.
+    pub line: Option<LineKind>,
+}
+
+/// A stretch by the points of the line it is on.
+struct Mark {
+    kind: EdgeKind,
+    exit: u8,
+    first: usize,
+    last: usize,
+    crossing: Option<Crossing>,
+    line: Option<LineKind>,
+    /// A junction in name only, see [`plain_junctions`](crate::straight::plain_junctions).
+    plain: bool,
+}
+
+impl Router {
+    /// The route to a place ahead on the vehicle's own edge.
+    pub(super) fn route_ahead(&self, from: Snap, last: Snap) -> Route {
+        let share = self.before(&last) - self.before(&from);
+        let time_s = self.graph.edge(from.edge).cost_s * share;
+        let shape = self.graph.shape(from.edge);
+        let mut points = vec![from.point];
+        points.extend(slice_between(shape, from.offset_m, last.offset_m));
+        points.push(last.point);
+        let lights = self.lights_between(from.edge, from.offset_m, last.offset_m);
+        let lights: Vec<_> = lights.map(|m| (0, m)).collect();
+        finish(points, time_s, &[], &lights)
+    }
+
+    /// The route from `from` to the end of its edge, over the edges of `chain`, and on to `last`.
+    pub(super) fn route_over(&self, from: Snap, chain: &[u32], last: Snap) -> Route {
+        let g = &self.graph;
+        let from_edge = *g.edge(from.edge);
+        let time_s = from_edge.cost_s * self.after(&from)
+            + chain.iter().map(|&e| g.edge(e).cost_s).sum::<f32>()
+            + g.edge(last.edge).cost_s * self.before(&last);
+        let mut points = vec![from.point];
+        points.extend(slice_between(
+            g.shape(from.edge),
+            from.offset_m,
+            from_edge.length_m,
+        ));
+        points.push(g.vertex(from_edge.to));
+        // Every edge of the route, and the points it has in the line.
+        let mut edges = vec![from.edge];
+        let mut ranges = vec![(0, points.len() - 1)];
+        for &e in chain {
+            let first = points.len();
+            points.extend_from_slice(g.shape(e));
+            edges.push(e);
+            ranges.push((first, points.len() - 1));
+        }
+        let first = points.len();
+        points.push(g.vertex(g.edge(last.edge).from));
+        points.extend(slice_between(g.shape(last.edge), 0.0, last.offset_m));
+        points.push(last.point);
+        edges.push(last.edge);
+        ranges.push((first, points.len() - 1));
+        let ends: Vec<usize> = ranges.iter().map(|&(_, last)| last).collect();
+        let forks = self.forks(&edges, &points, &ends);
+        let marks = self.marks_of(from, last, &edges, &ranges);
+        let lights = self.lights_of(from, last, &edges, &ranges);
+        // `finish` drops double points, and `ends` counts them.
+        let mut route = finish(points.clone(), time_s, &marks, &lights);
+        let straights = self.straights(&edges, &points, &ends, &route.lights_m);
+        route.forks = with_straights(forks, straights);
+        route.lanes = self.lane_hints(&edges, &points, &ends);
+        route
+    }
+
+    /// What of a route is not plain road. `edges` are all of its edges and `ranges` the points each has in the line.
+    fn marks_of(
+        &self,
+        from: Snap,
+        last: Snap,
+        edges: &[u32],
+        ranges: &[(usize, usize)],
+    ) -> Vec<Mark> {
+        let g = &self.graph;
+        // The edges at the ends count when the route drives them whole, as those
+        // of the gate it leaves or enters by.
+        let (from_edge, last_edge) = (g.edge(from.edge), g.edge(last.edge));
+        let is_whole = |edge: &Edge, left_out: f32| {
+            matches!(edge.kind, EdgeKind::Junction | EdgeKind::Roundabout)
+                && left_out <= MOUTH_M.min(edge.length_m / 2.0)
+        };
+        let leaves = is_whole(from_edge, from.offset_m);
+        let enters = is_whole(last_edge, last_edge.length_m - last.offset_m);
+        let whole = usize::from(!leaves)..edges.len() - usize::from(!enters);
+        let mut marks = self.marks(edges, ranges, whole);
+        if self.boards(&from) {
+            marks.insert(
+                0,
+                Mark {
+                    kind: from_edge.kind,
+                    exit: from_edge.exit,
+                    first: ranges[0].0,
+                    last: ranges[0].1,
+                    crossing: g.crossing(from.edge),
+                    line: g.line_kind(from.edge),
+                    plain: false,
+                },
+            );
+        }
+        marks
+    }
+
+    /// The traffic lights of a route, each by the first point of its edge and the meters from there.
+    fn lights_of(
+        &self,
+        from: Snap,
+        last: Snap,
+        edges: &[u32],
+        ranges: &[(usize, usize)],
+    ) -> Vec<(usize, f32)> {
+        let mut lights = Vec::new();
+        for (k, &e) in edges.iter().enumerate() {
+            let after = if k == 0 { from.offset_m } else { 0.0 };
+            let before = if k + 1 == edges.len() {
+                last.offset_m
+            } else {
+                f32::INFINITY
+            };
+            let on_edge = self.lights_between(e, after, before);
+            lights.extend(on_edge.map(|m| (ranges[k].0, m)));
+        }
+        lights
+    }
+
+    /// The traffic lights of an edge from `after` to `before` meters along it, in meters from `after`.
+    fn lights_between(&self, e: u32, after: f32, before: f32) -> impl Iterator<Item = f32> + '_ {
+        lights_along(&self.graph, e)
+            .filter(move |m| (after..=before).contains(m))
+            .map(move |m| m - after)
+    }
+
+    /// The point range of each part of the route that is not plain road. The
+    /// edges on the way into a roundabout of several items, round it and out
+    /// of it are one part. `whole` are the edges the route drives from end to end.
+    fn marks(&self, edges: &[u32], ranges: &[(usize, usize)], whole: Range<usize>) -> Vec<Mark> {
+        let g = &self.graph;
+        let ring = |k: usize| g.edge(edges[k]).kind == EdgeKind::Ring;
+        // The turn that leads onto or off a ring, past any joint of no length.
+        // The truck's own edge and the destination's are left out.
+        let turn = |mut k: usize, step: isize| -> Option<usize> {
+            while k > 0 && k + 1 < edges.len() {
+                let edge = g.edge(edges[k]);
+                if edge.length_m >= 1.0 {
+                    return (edge.kind == EdgeKind::Junction && edge.length_m <= RING_TURN_MAX_M)
+                        .then_some(k);
+                }
+                k = k.checked_add_signed(step)?;
+            }
+            None
+        };
+
+        let mut marks = Vec::new();
+        let mut covered = 0;
+        let mut k = 0;
+        while k < edges.len() {
+            if !ring(k) {
+                k += 1;
+                continue;
+            }
+            let mut end = k;
+            while end + 1 < edges.len() && ring(end + 1) {
+                end += 1;
+            }
+            let lead_in = k.checked_sub(1).and_then(|b| turn(b, -1)).unwrap_or(k);
+            let lead_out = turn(end + 1, 1).unwrap_or(end);
+            let exit = if end + 1 < edges.len() {
+                self.exits_passed(&edges[k..=end])
+            } else {
+                0
+            };
+            marks.extend(self.plain_marks(edges, ranges, covered.max(whole.start)..lead_in));
+            marks.push(Mark {
+                kind: EdgeKind::Roundabout,
+                exit,
+                first: ranges[lead_in].0,
+                last: ranges[lead_out].1,
+                crossing: None,
+                line: None,
+                plain: false,
+            });
+            covered = lead_out + 1;
+            k = end + 1;
+        }
+        marks.extend(self.plain_marks(edges, ranges, covered.max(whole.start)..whole.end));
+        marks
+    }
+
+    /// The marks of single edges.
+    fn plain_marks<'a>(
+        &'a self,
+        edges: &'a [u32],
+        ranges: &'a [(usize, usize)],
+        which: Range<usize>,
+    ) -> impl Iterator<Item = Mark> + 'a {
+        which.filter_map(|k| {
+            let edge = self.graph.edge(edges[k]);
+            (edge.kind != EdgeKind::Road).then_some(Mark {
+                kind: edge.kind,
+                exit: edge.exit,
+                first: ranges[k].0,
+                last: ranges[k].1,
+                crossing: self.graph.crossing(edges[k]),
+                line: self.graph.line_kind(edges[k]),
+                plain: self.plain[edges[k] as usize],
+            })
+        })
+    }
+
+    /// How many ways off a ring are passed going along `ring`, the one taken at
+    /// its end included.
+    fn exits_passed(&self, ring: &[u32]) -> u8 {
+        let g = &self.graph;
+        let mut count = 0_u8;
+        let mut last: Option<[f32; 2]> = None;
+        for &e in ring {
+            let v = g.edge(e).to;
+            let off = g.edges_from(v).any(|o| g.edge(o).kind != EdgeKind::Ring);
+            let at = g.vertex(v);
+            if off && last.is_none_or(|p| dist(p, at) > SAME_EXIT_M) {
+                count = count.saturating_add(1);
+                last = Some(at);
+            }
+        }
+        count
+    }
+}
+
+/// The traffic lights of an edge, in meters along it.
+pub(super) fn lights_along(graph: &RouteGraph, e: u32) -> impl Iterator<Item = f32> + '_ {
+    let shape = graph.shape(e);
+    (graph.lights(e)).map(|point| polyline_length(&shape[..=point as usize]))
+}
+
+/// Leaves one of the lights that are one stop, of `lights_m` in order along a way.
+pub(super) fn one_light_a_stop(lights_m: &mut Vec<f32>) {
+    lights_m.dedup_by(|next, kept| *next - *kept < SAME_LIGHT_M);
+}
+
+/// The shape points strictly between `a` and `b` meters along it.
+fn slice_between(shape: &[[f32; 2]], a: f32, b: f32) -> Vec<[f32; 2]> {
+    let mut out = Vec::new();
+    let mut at = 0.0_f32;
+    for w in shape.windows(2) {
+        at += dist(w[0], w[1]);
+        if at > a && at < b {
+            out.push(w[1]);
+        }
+    }
+    out
+}
+
+/// The splits of a route and the crossings it goes straight over, in order. A
+/// crossing beside a split says less than the split does.
+fn with_straights(mut forks: Vec<Fork>, straights: Vec<Fork>) -> Vec<Fork> {
+    let splits = forks.len();
+    for straight in straights {
+        let beside = |fork: &Fork| (fork.at_m - straight.at_m).abs() < SAME_CHOICE_M;
+        if !forks[..splits].iter().any(beside) {
+            forks.push(straight);
+        }
+    }
+    forks.sort_by(|a, b| a.at_m.total_cmp(&b.at_m));
+    forks
+}
+
+/// `marks` without the crossings that are junctions in name only all through and
+/// no more than a bend. One with a real junction in it is kept whole, as the way
+/// in and the way out are both needed to tell which way the route turns, and so
+/// is a corner or a turn round.
+fn with_choice<'a>(marks: &'a [Mark], line: &Line) -> Vec<&'a Mark> {
+    let along = &line.along;
+    let mut kept: Vec<&Mark> = Vec::with_capacity(marks.len());
+    // Where the crossing at the end of `kept` begins, in meters and in `kept`.
+    let mut crossing: Option<(f32, usize)> = None;
+    let drop_plain = |kept: &mut Vec<&Mark>, first: usize| {
+        let Some((start, end)) = kept.get(first).zip(kept.last()) else {
+            return;
+        };
+        let bend = bend_over(line, along[start.first], along[end.last]);
+        if bend.abs() < CORNER_DEG && kept[first..].iter().all(|mark| mark.plain) {
+            kept.truncate(first);
+        }
+    };
+    for mark in marks {
+        let (from, to) = (along[mark.first], along[mark.last]);
+        let joins = mark.kind == EdgeKind::Junction
+            && crossing.is_some_and(|(start, _)| {
+                let end = kept.last().map_or(start, |last| along[last.last]);
+                from - end <= CROSSING_GAP_M && to - start <= CROSSING_REACH_M
+            });
+        if !joins {
+            if let Some((_, first)) = crossing.take() {
+                drop_plain(&mut kept, first);
+            }
+            if mark.kind == EdgeKind::Junction {
+                crossing = Some((from, kept.len()));
+            }
+        }
+        kept.push(mark);
+    }
+    if let Some((_, first)) = crossing {
+        drop_plain(&mut kept, first);
+    }
+    kept
+}
+
+/// The route along `points`, but for its forks and lanes.
+fn finish(
+    mut points: Vec<[f32; 2]>,
+    time_s: f32,
+    marks: &[Mark],
+    lights: &[(usize, f32)],
+) -> Route {
+    // Meters along the route at each point, before the duplicates go: they
+    // are less than a centimeter apart, so the distances stay the same.
+    let line = Line::new(&points);
+    let along = &line.along;
+    let stretches = with_choice(marks, &line)
+        .into_iter()
+        .map(|mark| Stretch {
+            kind: mark.kind,
+            exit: mark.exit,
+            from_m: along[mark.first],
+            to_m: along[mark.last],
+            crossing: mark.crossing,
+            line: mark.line,
+        })
+        .collect();
+    let mut lights_m: Vec<f32> = lights.iter().map(|&(i, m)| along[i] + m).collect();
+    one_light_a_stop(&mut lights_m);
+    points.dedup_by(|a, b| dist(*a, *b) < 0.01);
+    let length_m = polyline_length(&points);
+    Route {
+        points,
+        length_m,
+        time_s,
+        stretches,
+        forks: Vec::new(),
+        lights_m,
+        lanes: Vec::new(),
+    }
+}
