@@ -27,7 +27,7 @@ members = [
 version = "0.1.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
-authors = ["akfaiz"]
+authors = ["Ahmad Faiz"]
 repository = "https://github.com/akfaiz/CabPilot"
 publish = false
 

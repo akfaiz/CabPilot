@@ -120,6 +120,6 @@ The apps are built with [GPUI Kit](https://github.com/longbridge/gpui-kit) and [
 
 ## License
 
-Copyright (C) akfaiz and CabPilot contributors. CabPilot is free software under the GNU General Public License v3.0 or later (`GPL-3.0-or-later`). See [LICENSE](LICENSE). The telemetry plugin, which the game loads, has an [additional permission](PLUGIN-EXCEPTION.txt) for that.
+Copyright (C) Ahmad Faiz. CabPilot is free software under the GNU General Public License v3.0 or later (`GPL-3.0-or-later`). See [LICENSE](LICENSE). The telemetry plugin, which the game loads, has an [additional permission](PLUGIN-EXCEPTION.txt) for that.
 
 The license covers CabPilot's own code only, not game archives, mod content or maps built from them. CabPilot is not affiliated with or endorsed by SCS Software. Euro Truck Simulator 2 and American Truck Simulator are trademarks of SCS Software.

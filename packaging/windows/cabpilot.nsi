@@ -34,7 +34,7 @@ VIAddVersionKey "ProductName" "${APP}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "FileDescription" "${APP} Setup"
-VIAddVersionKey "LegalCopyright" "CabPilot contributors, GPL-3.0-or-later"
+VIAddVersionKey "LegalCopyright" "Copyright (C) Ahmad Faiz, GPL-3.0-or-later"
 
 !define MUI_ICON "${ASSETS}\cabpilot.ico"
 !define MUI_UNICON "${ASSETS}\cabpilot.ico"
@@ -141,7 +141,7 @@ Section "${APP}" SectionApp
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "${APP}"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\${PROGRAM}"
-  WriteRegStr HKCU "${UNINSTALL_KEY}" "Publisher" "CabPilot contributors"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "Publisher" "Ahmad Faiz"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "URLInfoAbout" "${WEBSITE}"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
