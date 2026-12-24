@@ -1,0 +1,17 @@
+CabPilot telemetry plugin: additional permission under section 7 of the
+GNU General Public License, version 3
+
+This permission applies to the telemetry plugin: the code in
+crates/telemetry-plugin, crates/telemetry-ipc and crates/scs-sdk-sys, and the
+library built from it. It applies to no other part of CabPilot.
+
+As a special exception, the copyright holders of CabPilot give you permission
+to have the plugin loaded into Euro Truck Simulator 2 or American Truck
+Simulator through the SCS Telemetry SDK, running with the game as one program,
+and to convey the plugin for that use, although the games are not covered by
+the GNU General Public License. The Corresponding Source of the plugin need not
+include the source code of the games.
+
+If you modify the plugin, you may extend this permission to your version, but
+you are not obliged to. If you do not wish to do so, remove this permission from
+your version.

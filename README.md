@@ -93,9 +93,12 @@ Both write to `dist/`. The installer needs [NSIS](https://nsis.sourceforge.io) 3
 
 ## Roadmap
 
-- **Maps and routes:** read map mods that are unpacked folders, find the gate of the depots that have none yet, and search for landmarks and dealers. See the [known limitations](docs/navigation.md#known-limitations).
-- **First release:** a signed Windows installer and verified updates, a signed Android package, accessibility and security reviews, and a user guide.
-- **Later:** a layout editor, trip history, and support for Linux, Steam Deck and macOS.
+In order of priority:
+
+1. **First release:** GitHub releases with an unsigned Windows installer and an Android package signed with the project's own key (Android installs no unsigned APK), verified updates, and a user guide.
+2. **Guidance:** lane guidance, and a choice between route preferences such as fastest and shortest.
+3. **Maps and routes:** read map mods that are unpacked folders, find the gate of the depots that have none yet, and search for landmarks and dealers. See the [known limitations](docs/navigation.md#known-limitations).
+4. **Later:** accessibility and security reviews, a layout editor, trip history, more interface languages, and support for Linux, Steam Deck and macOS.
 
 ## Contributing
 
@@ -115,6 +118,6 @@ The apps are built with [GPUI Kit](https://github.com/longbridge/gpui-kit) and [
 
 ## License
 
-Copyright (C) akfaiz and CabPilot contributors. CabPilot is free software under the GNU General Public License v3.0 or later (`GPL-3.0-or-later`). See [LICENSE](LICENSE).
+Copyright (C) akfaiz and CabPilot contributors. CabPilot is free software under the GNU General Public License v3.0 or later (`GPL-3.0-or-later`). See [LICENSE](LICENSE). The telemetry plugin, which the game loads, has an [additional permission](PLUGIN-EXCEPTION.txt) for that.
 
 The license covers CabPilot's own code only, not game archives, mod content or maps built from them. CabPilot is not affiliated with or endorsed by SCS Software. Euro Truck Simulator 2 and American Truck Simulator are trademarks of SCS Software.

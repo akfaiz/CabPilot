@@ -64,6 +64,7 @@ foreach ($name in $files.Keys) {
 $licenses = Join-Path $out 'licenses'
 New-Item -ItemType Directory -Force $licenses | Out-Null
 Copy-Item (Join-Path $root 'LICENSE') (Join-Path $out 'LICENSE.txt')
+Copy-Item (Join-Path $root 'PLUGIN-EXCEPTION.txt') (Join-Path $out 'PLUGIN-EXCEPTION.txt')
 & (Join-Path $PSScriptRoot 'write-notices.ps1') -OutFile (Join-Path $licenses 'third-party.txt')
 # The standard library is not a crate of the tree; the toolchain ships its notices.
 $library = Join-Path (& rustc --print sysroot) 'share\doc\rust\COPYRIGHT-library.html'

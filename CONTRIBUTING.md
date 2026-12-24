@@ -1,6 +1,6 @@
 # Contributing to CabPilot
 
-Thanks for helping. CabPilot is licensed `GPL-3.0-or-later`; by contributing you agree your work is distributed under that license.
+Thanks for helping. CabPilot is licensed `GPL-3.0-or-later`; by contributing you agree your work is distributed under that license. Work on the telemetry plugin (`crates/telemetry-plugin`, `crates/telemetry-ipc`, `crates/scs-sdk-sys`) also carries the [plugin's additional permission](PLUGIN-EXCEPTION.txt).
 
 ## Ground rules
 

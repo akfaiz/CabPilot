@@ -134,7 +134,7 @@ How the game is found, the states and the steps are in [Plugin installer](../cra
 - CabPilot is GPL-3.0-or-later. Dependencies must be GPLv3-compatible; `cargo deny check` and the Gradle license report (`checkLicense`) are the gates.
 - Maps, road data, icons and company logos come from the player's own installation. They are extracted on the player's PC into the player's own map package and copied only to that player's own tablet. They are not uploaded anywhere and not committed to the repository.
 - Never commit game archives, mod content, extracted maps, textures, logos or recordings made from them.
-- Telemetry uses the official SCS Telemetry SDK. The terms for redistributing the plugin binary under GPLv3 are tracked under `docs/licenses`; the outcome there is unverified here.
+- Telemetry uses the official SCS Telemetry SDK (MIT notice kept in `crates/scs-sdk-sys`). The GPL plugin may be loaded into the games under [PLUGIN-EXCEPTION.txt](../PLUGIN-EXCEPTION.txt).
 - Personal data (profile names, device names, addresses, tokens, pairing links, keys) is never committed and never written to logs. Test data uses placeholders.
 
 ## 10. Verification

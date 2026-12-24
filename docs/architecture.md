@@ -28,7 +28,9 @@ The desktop has no driving UI: no instruments and no live map. Its Maps page can
 
 First-party code is licensed under `GPL-3.0-or-later`; see [LICENSE](../LICENSE) and [CONTRIBUTING.md](../CONTRIBUTING.md). Dependencies must be GPLv3-compatible; `deny.toml` enforces it for Rust (`cargo deny check`), a Gradle license report does the same for Android. `scs-sdk-sys` is `GPL-3.0-or-later AND MIT` because it carries the MIT-licensed SCS SDK notice (`crates/scs-sdk-sys/SDK_LICENSE.txt`).
 
-The license covers CabPilot's own code only. It does not cover game archives, mod content, extracted maps or SCS trademarks, and CabPilot is not affiliated with SCS Software. Per-component review status: [licenses/README.md](licenses/README.md). Open: whether the plugin crate, which is GPL code loaded into a proprietary game process, needs a license exception is not decided.
+The license covers CabPilot's own code only. It does not cover game archives, mod content, extracted maps or SCS trademarks, and CabPilot is not affiliated with SCS Software. Per-component review status: [licenses/README.md](licenses/README.md).
+
+The plugin is GPL code that runs inside a game that is not, so [PLUGIN-EXCEPTION.txt](../PLUGIN-EXCEPTION.txt) gives an additional permission under section 7 of the GPL to load it into ETS2 and ATS and to distribute it for that. It covers `telemetry-plugin`, `telemetry-ipc` and `scs-sdk-sys`, and nothing else. The desktop build ships the file beside `LICENSE.txt`.
 
 ## 3. Components and data flow
 

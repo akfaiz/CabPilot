@@ -16,4 +16,4 @@ cargo test -p scs-sdk-sys          # sizes and offsets against those the headers
 | Crate license | `GPL-3.0-or-later AND MIT`; the SDK notice must stay with files derived from the headers | `Cargo.toml` |
 | Layout safety | Tests assert the sizes and offsets the SDK headers check with `scs_check_size` (64-bit column) | `scs-sdk-sys` tests |
 
-The SDK files themselves are not in the repository. Re-check the transcribed layouts whenever the SDK is updated; the layout tests are the safety net. Open: whether a GPL plugin loaded by a closed-source host needs a license exception is undecided ([architecture.md](../../docs/architecture.md), License).
+The SDK files themselves are not in the repository. Re-check the transcribed layouts whenever the SDK is updated; the layout tests are the safety net. The games are not GPL software; [PLUGIN-EXCEPTION.txt](../../PLUGIN-EXCEPTION.txt) permits loading the plugin, this crate included, into them.
