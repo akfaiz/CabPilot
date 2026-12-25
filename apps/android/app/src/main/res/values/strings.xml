@@ -251,10 +251,10 @@
     <string name="nav_maneuver_slight_right">Bear right</string>
     <string name="nav_maneuver_sharp_left">Sharp left</string>
     <string name="nav_maneuver_sharp_right">Sharp right</string>
-    <string name="nav_maneuver_uturn">Turn around</string>
+    <string name="nav_maneuver_uturn">Make a U-turn</string>
     <string name="nav_maneuver_ferry">Board the ferry</string>
     <string name="nav_maneuver_train">Board the train</string>
-    <string name="nav_maneuver_crossing">Take the crossing</string>
+    <string name="nav_maneuver_crossing">Board the ferry or train</string>
     <string name="nav_maneuver_keep_left">Keep left</string>
     <string name="nav_maneuver_keep_right">Keep right</string>
     <string name="nav_maneuver_straight">Go straight</string>
@@ -270,22 +270,24 @@
     <string name="speak_slight_right">bear right</string>
     <string name="speak_sharp_left">turn sharp left</string>
     <string name="speak_sharp_right">turn sharp right</string>
-    <string name="speak_uturn">turn around</string>
+    <string name="speak_uturn">make a U-turn</string>
     <string name="speak_ferry">board the ferry</string>
     <string name="speak_train">board the train</string>
-    <string name="speak_crossing">take the crossing</string>
+    <string name="speak_crossing">board the ferry or train</string>
     <string name="speak_keep_left">keep left</string>
     <string name="speak_keep_right">keep right</string>
     <string name="speak_straight">go straight</string>
     <string name="speak_roundabout">enter the roundabout</string>
-    <string name="speak_roundabout_exit_1">at the roundabout take the first exit</string>
-    <string name="speak_roundabout_exit_2">at the roundabout take the second exit</string>
-    <string name="speak_roundabout_exit_3">at the roundabout take the third exit</string>
-    <string name="speak_roundabout_exit_4">at the roundabout take the fourth exit</string>
-    <string name="speak_roundabout_exit_5">at the roundabout take the fifth exit</string>
-    <string name="speak_roundabout_exit_n">at the roundabout take exit %1$d</string>
+    <string name="speak_roundabout_exit_1">at the roundabout, take the first exit</string>
+    <string name="speak_roundabout_exit_2">at the roundabout, take the second exit</string>
+    <string name="speak_roundabout_exit_3">at the roundabout, take the third exit</string>
+    <string name="speak_roundabout_exit_4">at the roundabout, take the fourth exit</string>
+    <string name="speak_roundabout_exit_5">at the roundabout, take the fifth exit</string>
+    <string name="speak_roundabout_exit_n">at the roundabout, take exit %1$d</string>
     <string name="speak_arrive">you will arrive</string>
-    <!-- Which lanes to use: said before the turn, and read out for the arrows of the lanes. %1$d is how many, 2 or more: one lane has a line of its own. -->
+    <!-- Said close to the end or to a stop on the way, without a distance. -->
+    <string name="speak_arriving">you are arriving</string>
+    <!-- Which lanes to use: said after the turn, and read out for the arrows of the lanes. %1$d is how many, 2 or more: one lane has a line of its own. -->
     <string name="lanes_left_one">use the left lane</string>
     <string name="lanes_left" tools:ignore="PluralsCandidate">use the %1$d left lanes</string>
     <string name="lanes_middle_one">use the middle lane</string>
@@ -294,8 +296,8 @@
     <string name="lanes_right" tools:ignore="PluralsCandidate">use the %1$d right lanes</string>
     <!-- For a screen reader: %1$s is one or more numbers, %2$d how many lanes there are. -->
     <string name="lanes_numbered">use lanes %1$s of %2$d, counted from the left</string>
-    <!-- %1$s is one of the lines above, %2$s what to do there, as "turn right". -->
-    <string name="speak_lanes_then">%1$s, then %2$s</string>
+    <!-- %1$s is what to do, as "turn right", %2$s one of the lines above. A distance goes in front: it is the way to the turn, and the lanes are for now. -->
+    <string name="speak_with_lanes">%1$s. %2$s</string>
     <plurals name="speak_in_feet">
         <item quantity="one">In %1$d foot, %2$s</item>
         <item quantity="other">In %1$d feet, %2$s</item>

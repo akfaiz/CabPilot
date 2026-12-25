@@ -6,6 +6,7 @@ import com.akfaiz.cabpilot.core.domain.guidance.Spoken
 import com.akfaiz.cabpilot.core.domain.guidance.Turn
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.util.Locale
 
 /** Which phrase of `strings.xml` an announcement uses, with which arguments. The phrases themselves are translated. */
 class SpokenWordsTest {
@@ -28,11 +29,11 @@ class SpokenWordsTest {
     }
 
     @Test
-    fun the_lanes_go_before_the_turn_and_after_the_distance() {
+    fun the_lanes_go_after_the_turn_so_the_distance_is_that_of_the_turn() {
         val twoRight = said(Turn.RIGHT, inMeters = 300).copy(lanes = LaneChoice(LaneChoice.Side.RIGHT, 2))
-        val then = "${R.string.speak_lanes_then}[${R.string.lanes_right}[2], ${R.string.speak_right}[]]"
-        assertEquals("${R.plurals.speak_in_meters}[300, $then]", words(twoRight))
-        assertEquals(then, words(twoRight.copy(inMeters = null)))
+        val both = "${R.string.speak_with_lanes}[${R.string.speak_right}[], ${R.string.lanes_right}[2]]"
+        assertEquals("${R.plurals.speak_in_meters}[300, $both]", words(twoRight))
+        assertEquals(both, words(twoRight.copy(inMeters = null)))
     }
 
     @Test
@@ -48,8 +49,16 @@ class SpokenWordsTest {
     }
 
     @Test
-    fun the_arrival_is_a_phrase_of_its_own() {
-        assertEquals("${R.string.speak_arrive}[]", words(said(null)))
+    fun the_arrival_has_one_phrase_with_a_distance_and_one_without() {
+        assertEquals("${R.plurals.speak_in_meters}[300, ${R.string.speak_arrive}[]]", words(said(null, inMeters = 300)))
+        assertEquals("${R.string.speak_arriving}[]", words(said(null)))
+    }
+
+    @Test
+    fun a_language_without_phrases_of_its_own_is_spoken_in_english() {
+        assertEquals(Locale.ENGLISH, spokenLanguage(Locale.GERMANY))
+        assertEquals("a voice of the country is kept", Locale.UK, spokenLanguage(Locale.UK))
+        listOf("id-ID", "in-ID").map(Locale::forLanguageTag).forEach { assertEquals(it, spokenLanguage(it)) }
     }
 
     @Test

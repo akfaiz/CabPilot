@@ -1,9 +1,11 @@
 package com.akfaiz.cabpilot.ui.map
 
 import com.akfaiz.cabpilot.R
+import com.akfaiz.cabpilot.core.domain.AppLanguage
 import com.akfaiz.cabpilot.core.domain.guidance.Spoken
 import com.akfaiz.cabpilot.core.domain.guidance.Turn
 import com.akfaiz.cabpilot.ui.components.laneChoiceWords
+import java.util.Locale
 
 /**
  * The words of one announcement. [string] turns a string resource and its arguments into text in the language
@@ -16,7 +18,7 @@ internal fun spokenWords(
     inMeters: (meters: Int, what: String) -> String,
 ): String {
     val what = when (spoken.turn) {
-        null -> string(R.string.speak_arrive, emptyList())
+        null -> string(if (spoken.inMeters == null) R.string.speak_arriving else R.string.speak_arrive, emptyList())
         Turn.LEFT -> string(R.string.speak_left, emptyList())
         Turn.RIGHT -> string(R.string.speak_right, emptyList())
         Turn.SLIGHT_LEFT -> string(R.string.speak_slight_left, emptyList())
@@ -40,7 +42,14 @@ internal fun spokenWords(
             else -> string(R.string.speak_roundabout, emptyList())
         }
     }
-    val whole = spoken.lanes?.let { string(R.string.speak_lanes_then, listOf(laneChoiceWords(it, string), what)) } ?: what
+    val whole = spoken.lanes?.let { string(R.string.speak_with_lanes, listOf(what, laneChoiceWords(it, string))) } ?: what
     val meters = spoken.inMeters ?: return whole
     return inMeters(meters, whole)
+}
+
+/** The language to speak on a device set to [wanted]: that one when the phrases are translated to it, else English, which they then are in. */
+internal fun spokenLanguage(wanted: Locale): Locale {
+    // Compared as locales, not tags: Android can call Indonesian "in" as well as "id".
+    val translated = AppLanguage.entries.mapNotNull { it.tag }.any { Locale.forLanguageTag(it).language == wanted.language }
+    return if (translated) wanted else Locale.ENGLISH
 }

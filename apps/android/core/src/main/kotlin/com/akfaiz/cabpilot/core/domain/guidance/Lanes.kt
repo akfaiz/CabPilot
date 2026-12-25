@@ -13,14 +13,16 @@ data class LaneChoice(val side: Side, val count: Int) {
     enum class Side { LEFT, MIDDLE, RIGHT }
 
     companion object {
-        /** Null when no lane is to be used, when all are, and when others lie between those that are. */
+        /** Null when no lane is to be used, when all are, when others lie between those that are, and when they are neither at a side nor in the very middle. */
         fun of(lanes: List<RouteLane>): LaneChoice? {
             val used = lanes.indices.filter { lanes[it].used }
             if (used.isEmpty() || used.size == lanes.size || used.last() - used.first() + 1 != used.size) return null
             val side = when {
                 used.first() == 0 -> Side.LEFT
                 used.last() == lanes.lastIndex -> Side.RIGHT
-                else -> Side.MIDDLE
+                // Of four lanes the second is as much in the middle as the third.
+                used.first() == lanes.lastIndex - used.last() -> Side.MIDDLE
+                else -> return null
             }
             return LaneChoice(side, used.size)
         }

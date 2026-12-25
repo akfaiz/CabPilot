@@ -21,7 +21,8 @@ import java.util.Locale
 /**
  * Says each new turn announcement with the device's own speech engine (nothing is downloaded or sent
  * anywhere). `GuidanceSession` says what to announce; the words are `strings.xml` in the language of the
- * device when the speech engine has a voice for it, else in English, so the words and the voice always agree.
+ * device when they are translated to it and the speech engine has a voice for it, else in English, so the words and
+ * the voice always agree.
  */
 @Composable
 fun Voice(spoken: Spoken?, enabled: Boolean, units: UnitSystem) {
@@ -33,7 +34,7 @@ fun Voice(spoken: Spoken?, enabled: Boolean, units: UnitSystem) {
         var created: TextToSpeech? = null
         if (enabled) {
             created = TextToSpeech(context.applicationContext) { status ->
-                if (status == TextToSpeech.SUCCESS) created?.let { language = chooseLanguage(it, Locale.getDefault()) }
+                if (status == TextToSpeech.SUCCESS) created?.let { language = chooseLanguage(it, spokenLanguage(Locale.getDefault())) }
             }
             engine = created
         }

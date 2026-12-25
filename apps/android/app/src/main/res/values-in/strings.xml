@@ -235,9 +235,9 @@
     <string name="nav_maneuver_uturn">Putar balik</string>
     <string name="nav_maneuver_ferry">Naik feri</string>
     <string name="nav_maneuver_train">Naik kereta</string>
-    <string name="nav_maneuver_crossing">Lewat penyeberangan</string>
-    <string name="nav_maneuver_keep_left">Ambil arah kiri</string>
-    <string name="nav_maneuver_keep_right">Ambil arah kanan</string>
+    <string name="nav_maneuver_crossing">Naik feri atau kereta</string>
+    <string name="nav_maneuver_keep_left">Tetap di kiri</string>
+    <string name="nav_maneuver_keep_right">Tetap di kanan</string>
     <string name="nav_maneuver_straight">Tetap lurus</string>
     <string name="nav_maneuver_roundabout">Bundaran</string>
     <string name="nav_maneuver_roundabout_exit">Bundaran, jalan keluar %1$d</string>
@@ -253,9 +253,9 @@
     <string name="speak_uturn">putar balik</string>
     <string name="speak_ferry">naik feri</string>
     <string name="speak_train">naik kereta</string>
-    <string name="speak_crossing">lewat penyeberangan</string>
-    <string name="speak_keep_left">ambil arah kiri</string>
-    <string name="speak_keep_right">ambil arah kanan</string>
+    <string name="speak_crossing">naik feri atau kereta</string>
+    <string name="speak_keep_left">tetap di kiri</string>
+    <string name="speak_keep_right">tetap di kanan</string>
     <string name="speak_straight">tetap lurus</string>
     <string name="speak_roundabout">masuk ke bundaran</string>
     <string name="speak_roundabout_exit_1">di bundaran, ambil jalan keluar pertama</string>
@@ -265,6 +265,7 @@
     <string name="speak_roundabout_exit_5">di bundaran, ambil jalan keluar kelima</string>
     <string name="speak_roundabout_exit_n">di bundaran, ambil jalan keluar nomor %1$d</string>
     <string name="speak_arrive">Anda akan tiba</string>
+    <string name="speak_arriving">Anda hampir tiba</string>
     <string name="lanes_left_one">gunakan lajur kiri</string>
     <string name="lanes_left">gunakan %1$d lajur kiri</string>
     <string name="lanes_middle_one">gunakan lajur tengah</string>
@@ -272,7 +273,7 @@
     <string name="lanes_right_one">gunakan lajur kanan</string>
     <string name="lanes_right">gunakan %1$d lajur kanan</string>
     <string name="lanes_numbered">gunakan lajur %1$s dari %2$d, dihitung dari kiri</string>
-    <string name="speak_lanes_then">%1$s, lalu %2$s</string>
+    <string name="speak_with_lanes">%1$s. %2$s</string>
     <plurals name="speak_in_feet">
         <item quantity="other">Dalam %1$d kaki, %2$s</item>
     </plurals>
