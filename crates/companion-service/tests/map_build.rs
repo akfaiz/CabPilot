@@ -17,7 +17,7 @@ use companion_service::{
     BuildProcess, CommandError, Game, GameSource, MapBuildPhase, MapBuildProblem, MapBuildSettings,
     MapBuildState, MapBuilder, PackageCheck, ProcessEnd, ProfileListing, ToolProcess,
 };
-use map_build_core::{ProfilesRequest, read_profiles};
+use map_build::{ProfilesRequest, read_profiles};
 
 struct Fixture {
     root: PathBuf,

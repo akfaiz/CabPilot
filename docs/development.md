@@ -69,7 +69,7 @@ cargo run -p cabpilot-desktop            # binary name: cabpilot
 
 - The app keeps its data in `%LOCALAPPDATA%\CabPilot` (elsewhere `$XDG_DATA_HOME/cabpilot` or `~/.local/share/cabpilot`): `maps/` (published packages with their manifests and `.cabroute` graphs), `maps-build/` (staging, emptied around every build), and the server identity and paired-device state.
 - A second launch activates the running instance (single-instance guard). Quit from the tray icon.
-- Started with `--map-build` as its first argument the program runs the map builder and exits before any window, guard or service starts. The service starts its own executable this way for every map build, so the build is a separate low-priority process that can be killed on cancel. The `map-build-core` library is linked into the desktop binary; there is no second executable to install.
+- Started with `--map-build` as its first argument the program runs the map builder and exits before any window, guard or service starts. The service starts its own executable this way for every map build, so the build is a separate low-priority process that can be killed on cancel. The `map-build` library is linked into the desktop binary; there is no second executable to install.
 - Development only, behind the `driver` Cargo feature (`cargo run -p cabpilot-desktop --features driver`): `CABPILOT_DATA_DIR` moves the data folder and `CABPILOT_LOOPBACK_ONLY` keeps the service off the network, so a UI test script can click, type and take screenshots. Ordinary builds ignore both variables.
 - The game log read for map identity defaults to `Documents\<game name>\game.log.txt` under the user profile.
 
@@ -81,7 +81,7 @@ All tools are read-only on game files. Build once, then run from `target/debug` 
 
 | Tool | Does |
 |---|---|
-| [`map-build`](../tools/map-build/README.md) | Builds a map package and route graph; lists profiles; shows a map identity |
+| [`map-build`](../crates/map-build/README.md#command-line) | Builds a map package and route graph; lists profiles; shows a map identity |
 | [`map-check`](../tools/map-check/README.md) | Checks the parsers, the graph and recorded drives against real files; measures route quality; clips a graph |
 | [`scs-inspect`](../tools/scs-inspect/README.md) | Looks inside a game archive |
 | [`telemetry-replay`](../tools/telemetry-replay/README.md) | Records a drive, describes it, replays it without the game |

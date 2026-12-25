@@ -14,7 +14,6 @@ members = [
     "crates/scs-vfs",
     "crates/scs-world",
     "crates/telemetry-plugin",
-    "tools/map-build",
     "tools/map-check",
     "tools/scs-inspect",
     "tools/telemetry-replay",
@@ -42,7 +41,7 @@ all = { level = "warn", priority = -1 }
 cabpilot-protocol = { path = "crates/cabpilot-protocol" }
 companion-server = { path = "crates/companion-server" }
 companion-service = { path = "crates/companion-service" }
-map-build-core = { path = "crates/map-build" }
+map-build = { path = "crates/map-build" }
 map-route = { path = "crates/map-route" }
 map-tiles = { path = "crates/map-tiles" }
 scs-archive = { path = "crates/scs-archive" }

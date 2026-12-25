@@ -16,7 +16,7 @@ Related documents: the file format is [protocol/map-package.md](protocol/map-pac
 | One package per | game profile (its mods and map module) |
 | [Layers](protocol/map-package.md#layers) | `contours`, `coast`, `prefabs`, `buildings`, `routes`, `roads`, `pois`, `logos`, `places` |
 | Drawn by | MapLibre Native 13.8.0 on Android, from styles bundled in the APK; no network |
-| Builder | `map-build-core` library, run by the desktop program as a child process of itself |
+| Builder | `map-build` library, run by the desktop program as a child process of itself |
 
 The package is built on the player's PC from the player's own game installation and is not redistributable: it contains the game's artwork (company logos, facility icons, road shields). See [Contributing](../CONTRIBUTING.md#ground-rules).
 
@@ -43,7 +43,7 @@ The desktop runs the build as a [job of the companion service](../crates/compani
 
 Stages in code order (`crates/map-build/src/build/`, `run` in `mod.rs`):
 
-1. **Resolve inputs.** A build always has a profile (the options are in [tools/map-build](../tools/map-build/README.md)). `--bounds`, the zoom options and `--coast auto|background|roads` are for diagnostics; the desktop passes none of them.
+1. **Resolve inputs.** A build always has a profile (the options are in [map-build](../crates/map-build/README.md#command-line)). `--bounds`, the zoom options and `--coast auto|background|roads` are for diagnostics; the desktop passes none of them.
 2. **Mount.** Archives are mounted read-only: base archives first, then the profile's mods in the profile's order. Later mounts win, as in the game. The module the profile plays must equal `--module`.
 3. **Parse.** `Library::load` reads the definitions, `Sectors::load` every `.base` and `.aux` sector of `map/<module>`. Sectors that cannot be read are counted and listed as a warning; the build does not guess.
 4. **Route graph.** Built from the same library and sectors and written before tiling starts ([navigation.md](navigation.md)).

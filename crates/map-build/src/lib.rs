@@ -1,5 +1,5 @@
 //! Builds a CabPilot tile package, manifest and route graph without modifying
-//! the game's files. Shared by the standalone CLI and the desktop app.
+//! the game's files. Shared by the `map-build` program (`main.rs`) and the desktop app.
 //!
 //! ```text
 //! map-build build <game folder> --out <package.pmtiles> --user-dir <game user folder> --profile <ID> --profile-file <profile.sii>

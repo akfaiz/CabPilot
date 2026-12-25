@@ -20,7 +20,7 @@ cargo deny check
 cargo test -p <package> --test <file> <name>         # one test, e.g. -p companion-server --test lan_api
 ```
 
-Package names differ from folders in two places: `crates/map-build` is `map-build-core` (`map-build` is the CLI in `tools/`), and `apps/desktop` is `cabpilot-desktop`.
+Package names are those of their folders, except `apps/desktop`, which is `cabpilot-desktop`. `crates/map-build` holds both the library and the `map-build` command line.
 
 Android, from `apps/android` (`.\gradlew.bat` in PowerShell):
 

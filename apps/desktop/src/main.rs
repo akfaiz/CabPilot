@@ -46,7 +46,7 @@ fn main() -> std::process::ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().map(String::as_str) == Some(companion_service::MAP_BUILD_FLAG) {
         lower_priority();
-        return map_build_core::main_with_args(&args[1..]);
+        return map_build::main_with_args(&args[1..]);
     }
     run_app();
     std::process::ExitCode::SUCCESS

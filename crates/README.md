@@ -17,7 +17,7 @@ flowchart TD
         cabpilot-protocol
     end
     subgraph maps["Maps and routes"]
-        map-build-core["map-build<br/>(map-build-core)"]
+        map-build
         map-tiles
         map-route
     end
@@ -34,7 +34,7 @@ flowchart TD
     end
 
     desktop --> companion-service
-    desktop --> map-build-core
+    desktop --> map-build
     desktop --> map-tiles
 
     companion-service --> companion-server
@@ -45,12 +45,12 @@ flowchart TD
     companion-server --> map-route
     companion-server --> telemetry-ipc
 
-    map-build-core --> cabpilot-protocol
-    map-build-core --> map-route
-    map-build-core --> map-tiles
-    map-build-core --> scs-world
-    map-build-core --> scs-vfs
-    map-build-core --> scs-map
+    map-build --> cabpilot-protocol
+    map-build --> map-route
+    map-build --> map-tiles
+    map-build --> scs-world
+    map-build --> scs-vfs
+    map-build --> scs-map
 
     scs-world --> scs-vfs
     scs-world --> scs-map
@@ -64,7 +64,7 @@ flowchart TD
 Two links are not dependencies:
 
 - The plugin runs inside the game and `companion-server` on the desktop. They share only the memory region that `telemetry-ipc` defines.
-- `companion-service` does not link `map-build-core`. It starts the desktop executable again with `--map-build`, so game and mod files are parsed in a process of their own.
+- `companion-service` does not link `map-build`. It starts the desktop executable again with `--map-build`, so game and mod files are parsed in a process of their own.
 
 ## Rules
 
@@ -81,7 +81,7 @@ A change to the dependencies updates the diagram in the same change.
 | [cabpilot-protocol](cabpilot-protocol/README.md) | The wire contract: LAN API messages, pairing link, discovery, and the messages of the map-build child |
 | [companion-server](companion-server/README.md) | The LAN API: pinned TLS, pairing, telemetry stream, routes and map downloads |
 | [companion-service](companion-service/README.md) | What the desktop app does, without its UI: server lifecycle, admin commands, map build job, plugin installer |
-| [map-build](map-build/README.md) | Builds a map package and route graph from the game's files (package name `map-build-core`) |
+| [map-build](map-build/README.md) | Builds a map package and route graph from the game's files; also the `map-build` command line |
 | [map-tiles](map-tiles/README.md) | Projection, vector tiles and the PMTiles package |
 | [map-route](map-route/README.md) | The road graph: its file format, snapping, routing and search |
 | [scs-world](scs-world/README.md) | The game's map as geometry: placement, shapes and facilities |

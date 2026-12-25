@@ -1,6 +1,6 @@
 # map-route
 
-The directed road graph of the game's map: its file format, snapping a position to a road, A* routing, following a route and finding places by name. It uses only the standard library and knows nothing of the game's files. `map-build-core` fills the `GraphBuilder`; `companion-server` loads the `RouteGraph` and answers route requests.
+The directed road graph of the game's map: its file format, snapping a position to a road, A* routing, following a route and finding places by name. It uses only the standard library and knows nothing of the game's files. `map-build` fills the `GraphBuilder`; `companion-server` loads the `RouteGraph` and answers route requests.
 
 | Module | What |
 |---|---|
