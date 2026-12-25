@@ -15,7 +15,6 @@ import com.akfaiz.cabpilot.core.domain.info
 import com.akfaiz.cabpilot.core.PinnedTestServer
 import com.akfaiz.cabpilot.core.RoutedDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.cancel
 import mockwebserver3.MockResponse
 import okhttp3.Response
 import okhttp3.WebSocket
@@ -29,7 +28,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
-import androidx.lifecycle.viewModelScope
 import com.akfaiz.cabpilot.connection.AppUiState
 import com.akfaiz.cabpilot.connection.ConnectionViewModel
 import com.akfaiz.cabpilot.ui.UiText
@@ -70,7 +68,7 @@ class ConnectionViewModelCharacterizationTest {
     @After
     fun tearDown() {
         runCatching { vm.setLocalNetworkAllowed(false) }
-        vm.viewModelScope.cancel()
+        vm.cancelAndWait()
         pc.close()
         app.cleanUp()
     }
@@ -98,7 +96,7 @@ class ConnectionViewModelCharacterizationTest {
 
     /** The device was paired before the app started: the store holds the PC and a new view model reads it. */
     private fun setPaired(server: PairedServer?) {
-        vm.viewModelScope.cancel()
+        vm.cancelAndWait()
         credentials.stored = server
         vm = newViewModel()
     }

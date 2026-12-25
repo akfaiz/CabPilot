@@ -3,10 +3,15 @@ package com.akfaiz.cabpilot
 import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import java.io.File
 import java.nio.file.Files
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -86,6 +91,12 @@ class MainDispatcherRule(val dispatcher: TestDispatcher = UnconfinedTestDispatch
     override fun starting(description: Description) = Dispatchers.setMain(dispatcher)
     override fun finished(description: Description) = Dispatchers.resetMain()
 }
+
+/**
+ * Cancels what the view model has running and waits until it has stopped. Its coroutines work on other threads and come
+ * back to `Dispatchers.Main`; one still doing so while [MainDispatcherRule] resets it fails whichever test is running.
+ */
+fun ViewModel.cancelAndWait() = runBlocking { viewModelScope.coroutineContext.job.cancelAndJoin() }
 
 /** Polls [condition] on the real clock; the view models do real I/O on other threads. */
 fun awaitUntil(seconds: Long = 15, message: String = "condition", condition: () -> Boolean) {

@@ -24,7 +24,6 @@ import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -84,7 +83,7 @@ class MapsViewModelCharacterizationTest {
 
     @After
     fun tearDown() {
-        vm.viewModelScope.cancel()
+        vm.cancelAndWait()
         pc.close()
         app.cleanUp()
     }
@@ -189,7 +188,7 @@ class MapsViewModelCharacterizationTest {
         awaitUntil(message = "saved maps") { unpaired.state.value.saved.size == 1 }
         assertFalse(unpaired.state.value.resuming)
         assertNull(unpaired.state.value.opening)
-        unpaired.viewModelScope.cancel()
+        unpaired.cancelAndWait()
     }
 
     @Test
