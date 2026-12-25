@@ -113,6 +113,7 @@ fn info(fs: &dyn Archive) {
     match fs.format() {
         Format::HashFs(version) => println!("format: HashFS {version:?}"),
         Format::Zip => println!("format: ZIP"),
+        Format::Folder => println!("format: folder"),
     }
     println!(
         "root listing: {}",

@@ -363,24 +363,72 @@ fn an_unpacked_mod_without_map_data_is_named_but_not_mounted() {
 }
 
 #[test]
-fn an_unpacked_mod_that_carries_map_data_is_refused() {
-    for (name, data) in [
-        ("m1", "map/europe"),
-        ("m2", "def/world"),
-        ("m3", "Prefab2/x"),
-        ("m4", "DEF/World"),
-    ] {
-        let f = Fixture::new();
-        fs::create_dir_all(f.root.join("mod").join(name).join(data)).unwrap();
-        let text = with_folder_mod(&f, &f.text(&["a", "b"], None), name);
-        let error = active_map(&text, &f.log, None).unwrap_err();
-        assert!(error.contains("map data"), "{data}: {error}");
-    }
-    // A folder the log does not name, or one that is really a file, is no mod.
+fn an_unpacked_mod_that_carries_map_data_is_mounted_and_every_file_counts() {
     let f = Fixture::new();
+    let alex = Profile::from_name("Alex").unwrap();
+    let game = InstalledGame::open(&f.game).unwrap();
+    fs::remove_file(f.game.join("dlc_unmounted.scs")).unwrap();
+    let game_without = InstalledGame::open(&f.game).unwrap();
+    drop(game);
+    let folder = f.root.join("mod/mapmod");
+    fs::create_dir_all(folder.join("Def/World")).unwrap();
+    fs::write(folder.join("Def/World/Road.sii"), b"road").unwrap();
+
+    let session = recent_session();
+    let text = with_folder_mod(&f, &f.text(&["a", "b"], Some(&session)), "mapmod");
+    let live = active_map(&text, &f.log, None).unwrap();
+    assert!(live.folder_mods.is_empty());
+    assert_eq!(live.mod_count(), 3);
+    let mounted = &live.archives.last().unwrap().path;
+    assert_eq!(*mounted, fs::canonicalize(&folder).unwrap());
+    let plan = game_without
+        .plan(&f.root, &alex, &profile_file(&["a", "b", "mapmod"]))
+        .unwrap();
+    let id = plan.source_id().unwrap();
+    assert_eq!(id, live.source_id().unwrap());
+    assert_eq!(id, live.live_source_id(&session).unwrap());
+
+    // The game's paths are lower case, whatever the mod wrote.
+    let mut vfs = scs_vfs::Vfs::new();
+    vfs.mount_file(mounted, scs_archive::Limits::default())
+        .unwrap();
+    assert_eq!(vfs.read("def/world/road.sii").unwrap(), b"road");
+
+    // A file changed, added or removed is another map.
+    fs::write(folder.join("Def/World/Road.sii"), b"another road").unwrap();
+    let edited = plan.source_id().unwrap();
+    assert_ne!(edited, id);
+    fs::write(folder.join("Def/World/Sign.sii"), b"sign").unwrap();
+    assert_ne!(plan.source_id().unwrap(), edited);
+    fs::remove_file(folder.join("Def/World/Sign.sii")).unwrap();
+    assert_eq!(plan.source_id().unwrap(), edited);
+
+    // A file newer than the game's start is not what the game loaded.
+    let early = format!("{:016x}", 100_000_000_000u64);
+    let old = with_folder_mod(&f, &f.text(&["a", "b"], Some(&early)), "mapmod");
+    let error = active_map(&old, &f.log, None)
+        .unwrap()
+        .live_source_id(&early)
+        .unwrap_err();
+    assert!(error.contains("changed since"), "{error}");
+}
+
+#[test]
+fn an_unpacked_mod_that_cannot_be_used_is_refused() {
+    let f = Fixture::new();
+    // A folder the log does not name, or one that is really a file, is no mod.
     fs::write(f.root.join("mod/notadir"), b"x").unwrap();
     let text = with_folder_mod(&f, &f.text(&["a", "b"], None), "notadir");
     assert!(active_map(&text, &f.log, None).is_err());
+
+    // Parts that mount only with their DLC are read from a ZIP, not a folder.
+    let alex = Profile::from_name("Alex").unwrap();
+    let game = InstalledGame::open(&f.game).unwrap();
+    fs::create_dir_all(f.root.join("mod/parts/dlc_mounted/map")).unwrap();
+    let reason = game
+        .plan(&f.root, &alex, &profile_file(&["parts"]))
+        .unwrap_err();
+    assert!(reason.contains("DLC parts"), "{reason}");
 }
 
 #[test]
@@ -407,7 +455,7 @@ fn every_way_the_live_identity_can_fail_has_its_own_reason() {
         Some(IdentityIssue::NoMapLoaded)
     );
 
-    // A mod the log names that is not on disk, and one that is an unpacked map mod.
+    // A mod the log names that is not on disk.
     fs::remove_file(f.root.join("mod/a.scs")).unwrap();
     let issue = diagnose(&good, &f.log, &session);
     assert!(
@@ -415,14 +463,6 @@ fn every_way_the_live_identity_can_fail_has_its_own_reason() {
         "{issue:?}"
     );
     fs::write(f.root.join("mod/a.scs"), b"mod fixture").unwrap();
-    fs::create_dir_all(f.root.join("mod/mapmod/map")).unwrap();
-    let text = with_folder_mod(&f, &good, "mapmod");
-    assert_eq!(
-        diagnose(&text, &f.log, &session),
-        Some(IdentityIssue::ModHasMapData {
-            name: "Sound".into()
-        })
-    );
 
     // A file changed after the game started.
     let early = format!("{:016x}", 100_000_000_000u64);

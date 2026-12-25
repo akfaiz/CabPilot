@@ -103,7 +103,7 @@ The installer and the Android app are then in `dist/`. For Linux, `.\scripts\bui
 In order of priority:
 
 1. **First release:** ready-made downloads for Windows, Linux and Android, verified updates, and a user guide.
-2. **Maps and routes:** map mods that are unpacked folders, the gates of depots that have none yet, and search for landmarks and dealers. See the [known limitations](docs/navigation.md#known-limitations).
+2. **Maps and routes:** the gates of depots that have none yet, and search for landmarks and dealers. See the [known limitations](docs/navigation.md#known-limitations).
 3. **Later:** accessibility and security reviews, a layout editor, trip history, more interface languages, and support for macOS.
 
 ## Contributing

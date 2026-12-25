@@ -30,7 +30,7 @@ The game's own order for its base archives was not compared with the name-sorted
 
 Subdirectory mounts: the game can mount a mod archive with a "requested subdirectory": only that folder is visible and it serves as the archive's root. The profile build recognizes ZIP mod `base` and `dlc_*` directories (one part per installed matching DLC); nested ZIP parts are unsupported. `scs-vfs` mounts each view as an archive of its own, named `file#folder`; the archive's root files and the other folders are not visible. The folder name must be a plain name (`[A-Za-z0-9_.-]`, not `.` or `..`) and must exist. Mounting several views of one archive is refused when two of them serve the same file path (the game's precedence would matter).
 
-Unpacked mods (folders instead of archives) are not mounted. See [Game log and active mods](#game-log-and-active-mods) for when such a mod is tolerated.
+An unpacked mod (a folder instead of an archive) is mounted only if it carries map data. See [Game log and active mods](#game-log-and-active-mods).
 
 ## Game log and active mods
 
@@ -56,13 +56,13 @@ Of several lists in one file, the last wins. Unknown lines are ignored; parsing 
 
 Resolving a mod to files:
 
-- Local mod: `<user folder>/mod/<package>.scs`, then `.zip`; else a folder `<package>` (reported as an unpacked folder, not mounted).
+- Local mod: `<user folder>/mod/<package>.scs`, then `.zip`; else a folder `<package>` (reported as an unpacked folder).
 - Workshop mod: folder `<library>/steamapps/workshop/content/<app id>/<id>/`, app id 227300 for ETS2 and 270880 for ATS (the library is the one the game folder is in). Its `versions.sii` holds `package_version_info` blocks with `package_name`, repeated `compatible_versions[]` (patterns such as `1.62.*`, where `*` matches the rest) and `informational`. The first non-informational package that fits the game version is used; a package listing no versions fits every version. The package is then `<package>.scs`, `.zip`, or a folder.
 - A package name must be one path component (no separators, `..`, `:`, NUL or control characters); a Workshop id must be all digits. Anything else is unresolved.
-- An unpacked folder mod is accepted only if its top level has no `map` folder, no folder starting with `prefab`, and no `def/world` folder (case-insensitive), because those are all the map builder reads. Such a mod is neither mounted nor hashed, but it is named in the map identity. Any folder that cannot be inspected, is not a plain folder, or carries one of those is refused. Observed: Workshop sound packs are mounted by the game as folders.
+- An unpacked folder mod carries map data if its top level has a `map` folder, a folder starting with `prefab`, or a `def/world` folder (case-insensitive). Then it is mounted in its place in the order, and the map identity holds the path, size and modification time of every file in it. Without any of those it is neither mounted nor hashed, but it is named in the identity. A folder that cannot be inspected or is not a plain folder is refused, and so is a map folder that [cannot be read](../scs-archive/README.md#folders) or that has `base` or `dlc_*` parts. Observed: Workshop sound packs are mounted by the game as folders. ASSUMPTION: it mounts a map folder the same way; none has been tried.
 - Mods mounted by subfolder appear once per folder; the log's `[zipfs]` lines are paired in order with the `mod pool` mount lines of the same archive file name. An announced folder with no mount, more mounts than folders, the same archive mounted whole and by folder, an unreadable `[zipfs]` line or an invalid folder name make the mount list ambiguous and the identity is refused.
 
-How the mount list is turned into a map identity is described in [Two identities](../../docs/map-pipeline.md#two-identities). Limits of the log as a source: it reflects the last session, a map mod shipped as a folder would be missed (none of the real folder mods carried map data), and the game's own overlay order for overlapping subdirectory views is unverified.
+How the mount list is turned into a map identity is described in [Two identities](../../docs/map-pipeline.md#two-identities). Limits of the log as a source: it reflects the last session, and the game's own overlay order for overlapping subdirectory views is unverified.
 
 ## Profiles and profile.sii
 

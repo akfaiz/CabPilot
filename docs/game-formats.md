@@ -79,7 +79,7 @@ Behavior rules:
 - Prefab descriptor versions 21 to 23 (no real file), and salted HashFS archives (no real file).
 - Spawn point types 1, 2, 5, 8, 9, 10, 14 (as a drawn kind), 19, 20, 25; service item type 4; the unread bytes of the item header (0x18 to 0x33), node (0x24 to 0x33) and sector header (0x04 to 0x0f); the meaning of the prefab item's part and connection lists.
 - Road widths and lane positions (road template `.pmd`/`.pmg` models are not read); which side a one-way look's lane is on.
-- Bus stop item layout; `.data`, `.desc`, `.snd` sector files; textures with several mip levels or block-compressed formats; unpacked mod folders that carry map data.
+- Bus stop item layout; `.data`, `.desc`, `.snd` sector files; textures with several mip levels or block-compressed formats; `base` and `dlc_*` parts in an unpacked mod folder.
 - Other game versions, left-hand traffic semantics.
 - Which of several overlapping subdirectory views the game mounts first; the game's own mount order for base archives versus file-name order.
 - Larger roundabouts, ramps in other regions and a drive on a map mod have not been compared with a truck.

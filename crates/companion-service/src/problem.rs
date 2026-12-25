@@ -113,7 +113,6 @@ pub enum MapIdentityProblem {
     OtherSession,
     NoMapLoaded,
     UnsupportedMod { name: String, reason: String },
-    ModHasMapData { name: String },
     FilesChanged,
     Unidentified { detail: String },
 }

@@ -291,8 +291,6 @@
   "map_identity.wait_for_profile": "Warten Sie, bis das Spiel Ihr Profil geladen hat. Falls das bleibt, starten Sie das Spiel neu.",
   "map_identity.unsupported_mod": "Der Mod „%{name}“ kann nicht erkannt werden (%{reason}).",
   "map_identity.replace_mod": "Deaktivieren Sie ihn im Mod-Manager des Spiels oder installieren Sie ihn neu und starten Sie dann das Spiel neu.",
-  "map_identity.mod_has_map_data": "Der Mod „%{name}“ ist ein entpackter Ordner, der die Karte ändert. Das wird noch nicht unterstützt.",
-  "map_identity.use_packed_mod": "Verwenden Sie die gepackte Version (.scs) des Mods oder deaktivieren Sie ihn und starten Sie dann das Spiel neu.",
   "map_identity.files_changed": "Eine Spiel- oder Mod-Datei wurde nach dem Spielstart geändert.",
   "map_identity.restart": "Starten Sie das Spiel neu.",
   "map_identity.unidentified": "Die geladene Karte konnte nicht erkannt werden (%{detail}).",

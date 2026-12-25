@@ -82,7 +82,7 @@ Map path, in order: the service starts the same executable with `--map-build`. W
 
 Telemetry keeps working when a map build fails or is cancelled; a build is a separate process and cannot stall the server.
 
-The desktop process opens no profile and no archive. To identify the running map it reads only the game log and Workshop `versions.sii` files, both bounded text, and the names, sizes and times of files.
+The desktop process opens no profile and no archive. To identify the running map it reads only the game log and Workshop `versions.sii` files, both bounded text, and the names, sizes and times of files, among them every file of an unpacked mod that carries map data.
 
 ## 5. Crates, apps and tools
 

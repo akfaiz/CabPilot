@@ -1,4 +1,4 @@
-//! Read-only access to SCS game archives, for map extraction.
+//! Read-only access to SCS game archives and unpacked mod folders, for map extraction.
 //!
 //! Archives are **untrusted input**: a mod can be anything. Every size, count
 //! and offset read from a file is checked against the file's real length and
@@ -15,6 +15,7 @@
 
 mod cityhash;
 mod error;
+mod folder;
 mod hashfs;
 mod texture;
 mod zipfs;
@@ -25,6 +26,7 @@ use std::path::Path;
 
 pub use cityhash::city_hash64;
 pub use error::ArchiveError;
+pub use folder::{FolderFile, FolderFs, scan_folder};
 pub use hashfs::{Compression, DirListing, Entry, HashFs, Limits, Version};
 pub use texture::{Texture, TextureHeader};
 pub use zipfs::ZipFs;
@@ -135,10 +137,16 @@ pub fn walk_all(archive: &mut dyn Archive) -> Result<Walk, ArchiveError> {
 pub enum Format {
     HashFs(Version),
     Zip,
+    /// Loose files in a folder.
+    Folder,
 }
 
-/// Opens the archive at `path`, choosing HashFS or ZIP by its first bytes.
+/// Opens the archive at `path`, choosing HashFS or ZIP by its first bytes; a
+/// folder is served as it is.
 pub fn open(path: &Path, limits: Limits) -> Result<Box<dyn Archive>, ArchiveError> {
+    if path.is_dir() {
+        return Ok(Box::new(FolderFs::open_with(path, limits)?));
+    }
     let mut magic = [0_u8; 4];
     let mut file = File::open(path)?;
     let got = file.read(&mut magic)?;

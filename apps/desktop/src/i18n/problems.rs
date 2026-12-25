@@ -203,10 +203,6 @@ impl Language {
                 ),
                 tr!(self, "map_identity.replace_mod"),
             ),
-            MapIdentityProblem::ModHasMapData { name } => explain(
-                tr!(self, "map_identity.mod_has_map_data", name = name),
-                tr!(self, "map_identity.use_packed_mod"),
-            ),
             MapIdentityProblem::FilesChanged => explain(
                 tr!(self, "map_identity.files_changed"),
                 tr!(self, "map_identity.restart"),

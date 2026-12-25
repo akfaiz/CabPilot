@@ -80,7 +80,7 @@ Reading the sectors peaks at 1.7 to 1.8 GiB in the three large setups; the land 
 
 The profile file is parsed under caps (4 MB file, 16 MB text after decompression, at most 1000 mods, names validated); a damaged or unexpected file is an error, never a guess. Nothing is written to a profile.
 
-A mod that is an unpacked folder is accepted only if it has no `map` folder, no `prefab*` folder and no `def/world` folder (all that the builder reads). Such a folder is never mounted or hashed, but it is named in the source identity, so adding or removing one changes the map identity. A folder with map data refuses the identity.
+A mod that is an unpacked folder is mounted like an archive if it has a `map`, `prefab*` or `def/world` folder, and every file in it (path, size, modification time) is part of the source identity. A folder without them (sounds, trucks, weather) is never mounted or hashed, but it is named in the identity, so adding or removing one changes it. A folder that carries map data is refused if it holds a link, names that differ only in case, or `base` or `dlc_*` parts; the live identity is checked every two seconds, which lists such a folder each time.
 
 ### Two identities
 
@@ -249,4 +249,4 @@ The builder fits the road lines, prefab areas and land into a square with a 64 m
 | Rest of the world | Far continents are bent, because the game's map has to stay where its roads are. Its coast is rough to about 250 m of game (5 km of the real world). |
 | Elevation | Estimated; broad bands where roads are few. |
 | Packages | Only `.pmtiles` with `schemaVersion` 1 are listed or read. There is no migration: a map of another layer revision or route graph version shows as out of date and is built again. |
-| Unpacked mods | An unpacked mod folder that carries map data is refused, not read. |
+| Unpacked mods | Checked against synthetic folders only: no real unpacked map mod has been built or compared with a live load. ASSUMPTION: the game logs its mount as it does a sound pack's, and reads its names without regard to case. |

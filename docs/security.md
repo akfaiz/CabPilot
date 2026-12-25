@@ -106,6 +106,7 @@ Profiles and archives are opened only in the map-build child process, never in t
 | Map metadata on the device | 16 MiB; 2000 logos of 256 KiB each |
 | Map style | Only the bundled one: `VectorStyle.build` refuses a sprite, a glyph or tile URL, or a second source |
 | Workshop `versions.sii` | 64 KiB |
+| Unpacked mod folder | 4,000,000 entries, 32 levels, 512 MiB a file; a link anywhere inside refuses it |
 | Plugin file | 16 MiB, a regular file |
 | Output of the map-build child | 16 KiB of errors, 20 warnings of 200 characters |
 

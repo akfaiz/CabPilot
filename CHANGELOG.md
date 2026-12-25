@@ -39,7 +39,7 @@ There is no published release yet. Everything below will be in the first one.
 
 **Maps**
 
-- Maps built on your PC from your own game, DLC and the active mods of a profile, and kept on the Android device for offline use.
+- Maps built on your PC from your own game, DLC and the active mods of a profile, packed or as unpacked folders, and kept on the Android device for offline use.
 - Company logos, road shields, 3D buildings, facilities, ferry and train lines, traffic lights, secret roads and ground colored by height.
 - The rest of the world around the game's map, where the map is of the real world.
 - A preview of each built map in the desktop app.
@@ -67,7 +67,6 @@ There is no published release yet. Everything below will be in the first one.
 - The game's own GPS route cannot be read, so CabPilot's route can differ from it.
 - A job's route ends at the gate of the company's yard, not where the load is left.
 - Lane guidance names the lanes to use, but cannot tell which lane your truck is in.
-- Map mods that are unpacked folders cannot be read.
 - The Windows installer is not signed, and the app does not update itself.
 - American Truck Simulator has been checked on a few jobs only, and has not been tried on a Steam Deck.
 

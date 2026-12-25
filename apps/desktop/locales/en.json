@@ -291,8 +291,6 @@
   "map_identity.wait_for_profile": "Wait until the game has loaded your profile. If this stays, restart the game.",
   "map_identity.unsupported_mod": "The mod \"%{name}\" cannot be identified (%{reason}).",
   "map_identity.replace_mod": "Turn it off in the game's mod manager, or reinstall it, then restart the game.",
-  "map_identity.mod_has_map_data": "The mod \"%{name}\" is an unpacked folder that changes the map, which is not supported yet.",
-  "map_identity.use_packed_mod": "Use the packed (.scs) version of the mod, or turn it off, then restart the game.",
   "map_identity.files_changed": "A game or mod file changed after the game started.",
   "map_identity.restart": "Restart the game.",
   "map_identity.unidentified": "The loaded map could not be identified (%{detail}).",

@@ -135,7 +135,6 @@ fn describe(issue: IdentityIssue) -> MapIdentityProblem {
         IdentityIssue::UnsupportedMod { name, reason } => {
             MapIdentityProblem::UnsupportedMod { name, reason }
         }
-        IdentityIssue::ModHasMapData { name } => MapIdentityProblem::ModHasMapData { name },
         IdentityIssue::FilesChanged => MapIdentityProblem::FilesChanged,
         IdentityIssue::Other(detail) => MapIdentityProblem::Unidentified { detail },
     }

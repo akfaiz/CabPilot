@@ -291,8 +291,6 @@
   "map_identity.wait_for_profile": "Aguarde até o jogo carregar seu perfil. Se continuar, reinicie o jogo.",
   "map_identity.unsupported_mod": "Não é possível identificar o mod \"%{name}\" (%{reason}).",
   "map_identity.replace_mod": "Desative-o no gerenciador de mods do jogo ou reinstale-o e reinicie o jogo.",
-  "map_identity.mod_has_map_data": "O mod \"%{name}\" é uma pasta descompactada que altera o mapa, o que ainda não tem suporte.",
-  "map_identity.use_packed_mod": "Use a versão compactada (.scs) do mod ou desative-o e reinicie o jogo.",
   "map_identity.files_changed": "Um arquivo do jogo ou de um mod mudou depois que o jogo foi iniciado.",
   "map_identity.restart": "Reinicie o jogo.",
   "map_identity.unidentified": "Não foi possível identificar o mapa carregado (%{detail}).",

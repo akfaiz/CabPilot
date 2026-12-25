@@ -291,8 +291,6 @@
   "map_identity.wait_for_profile": "Tunggu sampai game selesai memuat profil. Jika masalah berlanjut, jalankan ulang game.",
   "map_identity.unsupported_mod": "Mod “%{name}” tidak dapat dikenali (%{reason}).",
   "map_identity.replace_mod": "Nonaktifkan mod di pengelola mod game atau pasang ulang mod, lalu jalankan ulang game.",
-  "map_identity.mod_has_map_data": "Mod “%{name}” berupa folder tanpa paket yang mengubah peta. Format ini belum didukung.",
-  "map_identity.use_packed_mod": "Gunakan versi mod dalam paket (.scs) atau nonaktifkan mod, lalu jalankan ulang game.",
   "map_identity.files_changed": "File game atau mod berubah setelah game dijalankan.",
   "map_identity.restart": "Jalankan ulang game.",
   "map_identity.unidentified": "Peta yang dimuat tidak dapat dikenali (%{detail}).",

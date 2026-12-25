@@ -8,7 +8,8 @@ use std::path::{Path, PathBuf};
 use scs_archive::Limits;
 
 use crate::active_map::{
-    ActiveMap, MapArchive, REQUIRED_BASE, archive_path, folder_has_no_map_data, profile_mod,
+    ActiveMap, MapArchive, REQUIRED_BASE, archive_path, folder_carries_map_data, folder_path,
+    profile_mod,
 };
 use crate::{Profile, ProfileFile, Resolution, resolve_mods, valid_subdir, workshop_folder};
 
@@ -119,8 +120,15 @@ impl InstalledGame {
                     }
                 }
                 Resolution::Folder(dir) => {
-                    self.check_folder(&dir).map_err(|why| failed(&why))?;
-                    folder_mods.push(dir);
+                    if self.check_folder(&dir).map_err(|why| failed(&why))? {
+                        let path = folder_path(&dir).map_err(|why| failed(&why))?;
+                        if !seen.insert(path.clone()) {
+                            return Err(format!("the mod {name} is listed twice"));
+                        }
+                        archives.push(MapArchive { path, subdir: None });
+                    } else {
+                        folder_mods.push(dir);
+                    }
                 }
                 Resolution::Unresolved(why) => return Err(failed(&why)),
             }
@@ -142,14 +150,20 @@ impl InstalledGame {
         name == "base" || self.dlcs.contains(name)
     }
 
-    fn check_folder(&self, dir: &Path) -> Result<(), String> {
-        folder_has_no_map_data(dir)?;
+    /// Whether an unpacked mod is to be mounted. DLC parts that would mount
+    /// only for some installations are read from a ZIP, not from a folder.
+    fn check_folder(&self, dir: &Path) -> Result<bool, String> {
+        const PARTS: &str = "DLC parts in an unpacked mod are not supported";
+        let carries = folder_carries_map_data(dir)?;
         for entry in fs::read_dir(dir).map_err(|e| e.to_string())? {
             let entry = entry.map_err(|e| e.to_string())?;
             let name = entry.file_name();
             let Some(name) = name.to_str() else { continue };
-            if self.part_enabled(name) && entry.path().is_dir() {
-                folder_has_no_map_data(&entry.path())?;
+            if is_part(name)
+                && entry.path().is_dir()
+                && (carries || (self.part_enabled(name) && folder_carries_map_data(&entry.path())?))
+            {
+                return Err(PARTS.into());
             }
             if name
                 .strip_suffix(".zip")
@@ -158,7 +172,7 @@ impl InstalledGame {
                 return Err("nested DLC ZIP parts are not supported".into());
             }
         }
-        Ok(())
+        Ok(carries)
     }
 
     /// `None` means an ordinary archive. For a DLC-aware ZIP, only the

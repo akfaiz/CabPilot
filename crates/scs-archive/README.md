@@ -1,11 +1,12 @@
 # scs-archive
 
-Read-only access to the game's archives: HashFS versions 1 and 2, and the ZIP archives many mods use. Archives are untrusted: every size, count and offset is checked against the file's real length and against `Limits`, and nothing is written to disk.
+Read-only access to the game's archives: HashFS versions 1 and 2, and the ZIP archives many mods use, and mods shipped as unpacked folders. Archives are untrusted: every size, count and offset is checked against the file's real length and against `Limits`, and nothing is written to disk.
 
 | Module | What |
 |---|---|
 | `hashfs`, `cityhash` | The HashFS container and the hash of its paths |
 | `zipfs` | ZIP archives |
+| `folder` | Unpacked mod folders |
 | `texture` | Textures of HashFS version 2 archives |
 
 `open` picks the reader from the file's first bytes. A caller that writes files must not use entry names as paths without its own checks. What was measured on, shared conventions and the limits are in [Game file formats](../../docs/game-formats.md).
@@ -16,7 +17,7 @@ cargo test -p scs-archive          # builds its archives in memory; needs no gam
 
 ## Archives
 
-The container is chosen from the first four bytes, never from the file extension: `SCS#` is HashFS, `PK\x03\x04` or `PK\x05\x06` is ZIP, anything else is `NotHashFs`. Both containers implement one `Archive` interface (`exists`, `is_directory`, `read`, `list`, `walk_files`, `hidden_names`, plus texture reads). Paths use `/`, no leading or trailing slash; the root is the empty path. Lookups are exact (case-sensitive) in this reader.
+The container is chosen from the first four bytes, never from the file extension: `SCS#` is HashFS, `PK\x03\x04` or `PK\x05\x06` is ZIP, anything else is `NotHashFs`. A folder is [served as it is](#folders). All three implement one `Archive` interface (`exists`, `is_directory`, `read`, `list`, `walk_files`, `hidden_names`, plus texture reads). Paths use `/`, no leading or trailing slash; the root is the empty path. Lookups are exact (case-sensitive) in this reader.
 
 ### HashFS (`SCS#`), versions 1 and 2
 
@@ -110,6 +111,10 @@ Measured with a read-only `verify` pass (walk every listing, check that each lis
 Also: 144,068 texture entries in the game archives have no plain data (by design); 2 game archives and all 19 v1 mod archives were walked from `KNOWN_ROOTS`; the largest archive (`base.scs`, 10.7 GB, 185,466 entries) verified in about 20 s. The map archive `base_map.scs` holds 282 sectors of five files each, `map/europe/sec±XXXX±YYYY.{base,data,desc,aux,snd}`.
 
 Reading correctness was established by exact hash lookup plus "inflates to the declared size with a valid zlib or ZIP checksum". Extracted bytes were not compared with another tool's output (ASSUMPTION: no silent size-preserving misreads, because the lookup is by exact hash).
+
+### Folders
+
+`FolderFs` lists a folder once, when it is opened, within `max_entries` and 32 levels of depth, and `scan_folder` gives the same listing with sizes and times without reading a file. A symbolic link or junction anywhere inside refuses the whole folder, so nothing outside it is reached through one, and so does anything that is neither a file nor a folder. Names are served in lower case and looked up without regard to case (ASSUMPTION: as the game does); two names that differ only in case refuse the folder. Names that are not UTF-8 are left out and counted.
 
 ### ZIP
 

@@ -5,7 +5,9 @@
 use std::fs;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use scs_archive::{Limits, scan_folder};
 
 use crate::logged_path::logged_path;
 use crate::profile::selected_in;
@@ -25,11 +27,12 @@ pub struct ActiveMap {
     pub module: String,
     /// Base archives in our VFS's deterministic order, followed by mods in
     /// the observed mount order. Only archives mounted by the game are used.
-    /// A mod the game mounted by subdirectory appears once per subdirectory.
+    /// A mod the game mounted by subdirectory appears once per subdirectory,
+    /// and an unpacked mod that carries map data is here as its folder.
     pub archives: Vec<MapArchive>,
-    /// Active mods that are unpacked folders. None of them carries map data
-    /// (see [`folder_has_no_map_data`]), so none is mounted; they only count
-    /// toward the identity, so that adding or removing one is a different map.
+    /// Active mods that are unpacked folders without map data (see
+    /// [`folder_carries_map_data`]). None is mounted; they only count toward
+    /// the identity, so that adding or removing one is a different map.
     pub folder_mods: Vec<PathBuf>,
     /// The profile that was selected when the game listed these mods, if the
     /// log says. Not part of the source identity: two profiles with the same
@@ -44,7 +47,7 @@ pub struct ActiveMap {
     pub(crate) start_ns: Option<u64>,
 }
 
-/// One archive mount of the map. `subdir` is set when the game mounted only
+/// One archive mount of the map; its path is a file, or the folder of an unpacked mod. `subdir` is set when the game mounted only
 /// that folder of the archive, which then serves as the root of the mount.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MapArchive {
@@ -342,15 +345,22 @@ pub fn active_map(
         let mounted = logged_path(logged.path, log_path);
         let path = match &m.resolution {
             Resolution::File(path) => path,
-            // An unpacked mod (a Workshop sound pack, say) is accepted only
-            // if it cannot change what the map builder reads.
+            // An unpacked mod is mounted only if it can change what the map
+            // builder reads; a sound pack, say, is just named.
             Resolution::Folder(dir) => {
                 let same = fs::canonicalize(dir).ok() == fs::canonicalize(&mounted).ok();
                 if !logged.subdirs.is_empty() || !same {
                     return Err("mod order or resolved folder differs from the game log".into());
                 }
-                folder_has_no_map_data(dir)?;
-                folder_mods.push(dir.clone());
+                if folder_carries_map_data(dir)? {
+                    let path = folder_path(dir)?;
+                    if archives.iter().any(|a| a.path == path) {
+                        return Err("mod order or resolved folder differs from the game log".into());
+                    }
+                    archives.push(MapArchive { path, subdir: None });
+                } else {
+                    folder_mods.push(dir.clone());
+                }
                 continue;
             }
             Resolution::Unresolved(_) => {
@@ -385,16 +395,12 @@ pub fn active_map(
     })
 }
 
-const MOD_HAS_MAP_DATA: &str = "an unpacked mod carries map data, which is not supported";
-
-/// An unpacked mod is only ever accepted if it has none of what the map is
-/// built from: no `map`, `def/world` or `prefab*` folder at its top. Such a
-/// mod (sounds, trucks, weather) cannot change the tiles, so it is neither
-/// mounted nor hashed beyond its name. Anything else, or anything that cannot
-/// be read, refuses the identity.
-pub(crate) fn folder_has_no_map_data(dir: &Path) -> Result<(), String> {
+/// Whether an unpacked mod has any of what the map is built from: a `map`,
+/// `def/world` or `prefab*` folder at its top. A mod without them (sounds,
+/// trucks, weather) cannot change the tiles. A folder that cannot be inspected,
+/// or is not a plain folder, is refused.
+pub(crate) fn folder_carries_map_data(dir: &Path) -> Result<bool, String> {
     const UNREADABLE: &str = "an unpacked mod cannot be inspected";
-    const HAS_MAP: &str = MOD_HAS_MAP_DATA;
     if !fs::symlink_metadata(dir).map_err(|_| UNREADABLE)?.is_dir() {
         return Err(UNREADABLE.into());
     }
@@ -403,7 +409,7 @@ pub(crate) fn folder_has_no_map_data(dir: &Path) -> Result<(), String> {
         let name = entry.file_name();
         let name = name.to_str().ok_or(UNREADABLE)?.to_ascii_lowercase();
         if name == "map" || name.starts_with("prefab") {
-            return Err(HAS_MAP.into());
+            return Ok(true);
         }
         if name == "def" {
             for inner in fs::read_dir(entry.path()).map_err(|_| UNREADABLE)? {
@@ -413,12 +419,12 @@ pub(crate) fn folder_has_no_map_data(dir: &Path) -> Result<(), String> {
                     .ok_or(UNREADABLE)?
                     .eq_ignore_ascii_case("world")
                 {
-                    return Err(HAS_MAP.into());
+                    return Ok(true);
                 }
             }
         }
     }
-    Ok(())
+    Ok(false)
 }
 
 /// Why the live map identity is missing, in terms a person can act on. Found
@@ -433,8 +439,6 @@ pub enum IdentityIssue {
     NoMapLoaded,
     /// An active mod is missing, or in a form the identity cannot use.
     UnsupportedMod { name: String, reason: String },
-    /// An active mod is an unpacked folder that carries map data.
-    ModHasMapData { name: String },
     /// A game or mod file changed after the game started.
     FilesChanged,
     /// Anything else; the text is the technical reason.
@@ -492,16 +496,36 @@ fn mod_issue(e: &Evidence<'_>, log: &crate::GameLog, log_path: &Path) -> Option<
                     reason: reason.clone(),
                 });
             }
-            Resolution::Folder(dir) => match folder_has_no_map_data(dir) {
-                Ok(()) => {}
-                Err(reason) if reason == MOD_HAS_MAP_DATA => {
-                    return Some(IdentityIssue::ModHasMapData { name });
+            Resolution::Folder(dir) => {
+                if let Err(reason) = folder_carries_map_data(dir) {
+                    return Some(IdentityIssue::UnsupportedMod { name, reason });
                 }
-                Err(reason) => return Some(IdentityIssue::UnsupportedMod { name, reason }),
-            },
+            }
         }
     }
     None
+}
+
+/// The folder of an unpacked mod that is to be mounted.
+pub(crate) fn folder_path(dir: &Path) -> Result<PathBuf, String> {
+    let path = fs::canonicalize(dir).map_err(|_| "an unpacked mod cannot be inspected")?;
+    if !path.is_dir() {
+        return Err("an unpacked mod cannot be inspected".into());
+    }
+    Ok(path)
+}
+
+/// Nanoseconds since the epoch of a change that is no later than `cutoff`.
+fn unchanged_time(modified: Option<SystemTime>, cutoff: Option<u128>) -> Result<u128, String> {
+    let time = modified
+        .ok_or("archive modification time unavailable")?
+        .duration_since(UNIX_EPOCH)
+        .map_err(|_| "archive timestamp predates epoch")?
+        .as_nanos();
+    if cutoff.is_some_and(|c| time > c) {
+        return Err("archive changed since game startup".into());
+    }
+    Ok(time)
 }
 
 pub(crate) fn archive_path(path: &Path) -> Result<PathBuf, String> {
@@ -537,8 +561,9 @@ impl ActiveMap {
     }
 
     /// Fingerprint with length-framed fields. Paths are never included; names,
-    /// sizes and full mtime resolution are included. This is a metadata
-    /// identity, not a content digest. Build and live use exactly this method.
+    /// sizes and full mtime resolution are included, and for a mounted folder
+    /// those of every file in it. This is a metadata identity, not a content
+    /// digest. Build and live use exactly this method.
     pub fn source_id(&self) -> Result<String, String> {
         self.fingerprint(None)
     }
@@ -567,21 +592,29 @@ impl ActiveMap {
         for archive in &self.archives {
             let path = &archive.path;
             let meta = fs::metadata(path).map_err(|_| "archive unavailable")?;
-            let time = meta
-                .modified()
-                .map_err(|_| "archive modification time unavailable")?
-                .duration_since(UNIX_EPOCH)
-                .map_err(|_| "archive timestamp predates epoch")?
-                .as_nanos();
-            if !meta.is_file() || cutoff.is_some_and(|c| time > c) {
-                return Err("archive changed since game startup".into());
+            let name = path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .ok_or("archive name is not UTF-8")?;
+            if meta.is_dir() {
+                let files = scan_folder(path, Limits::default())
+                    .map_err(|e| format!("the unpacked mod {name} cannot be read: {e}"))?;
+                part(name.as_bytes());
+                // No file's length is this long, so a folder is never taken for an archive.
+                part(b"folder");
+                part(&(files.len() as u64).to_le_bytes());
+                for file in files {
+                    part(file.path.as_bytes());
+                    part(&file.len.to_le_bytes());
+                    part(&unchanged_time(file.modified, cutoff)?.to_le_bytes());
+                }
+                continue;
             }
-            part(
-                path.file_name()
-                    .and_then(|n| n.to_str())
-                    .ok_or("archive name is not UTF-8")?
-                    .as_bytes(),
-            );
+            let time = unchanged_time(meta.modified().ok(), cutoff)?;
+            if !meta.is_file() {
+                return Err("archive is not a file".into());
+            }
+            part(name.as_bytes());
             part(&meta.len().to_le_bytes());
             part(&time.to_le_bytes());
             // The folder a mod was mounted by, empty for a whole archive.
