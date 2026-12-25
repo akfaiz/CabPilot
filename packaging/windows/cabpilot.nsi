@@ -1,5 +1,6 @@
-; The Windows installer of CabPilot. Build it with scripts\build-installer.ps1, which gives VERSION, SOURCE
-; (dist\cabpilot-desktop), ASSETS (apps\desktop\assets) and OUTPUT.
+; The Windows installer of CabPilot. Build it with scripts\build-installer.ps1, which gives VERSION,
+; VERSION_NUMBERS (without a suffix such as -beta.1), SOURCE (dist\cabpilot-desktop), ASSETS (apps\desktop\assets)
+; and OUTPUT.
 ;
 ; It installs for the current user only, so it asks for no administrator rights. It never touches the game: the
 ; plugin is only put beside the app, which copies it into the game when the player clicks Install.
@@ -29,7 +30,7 @@ ManifestDPIAware true
 SetCompressor /SOLID lzma
 BrandingText "${APP} ${VERSION}"
 
-VIProductVersion "${VERSION}.0"
+VIProductVersion "${VERSION_NUMBERS}.0"
 VIAddVersionKey "ProductName" "${APP}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "FileVersion" "${VERSION}"

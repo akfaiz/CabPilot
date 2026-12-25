@@ -95,6 +95,27 @@ val onlyAbi = providers.gradleProperty("cabpilot.abi").orNull
 // release APK is built unsigned, which Android will not install.
 val releaseKeystore = providers.environmentVariable("CABPILOT_KEYSTORE").orNull
 
+// One version for the desktop app, the plugin and this app: the one in the workspace's Cargo.toml.
+val cabpilotVersion = providers.fileContents(rootProject.layout.projectDirectory.file("../../Cargo.toml")).asText.map { manifest ->
+    Regex("(?m)^version\\s*=\\s*\"([^\"]+)\"").find(manifest)?.groupValues?.get(1) ?: throw GradleException("Cargo.toml has no version")
+}.get()
+
+/**
+ * Android installs an update only if its code is not lower: 0.1.0-beta.2 is 10032, 0.1.0 is 10099, 0.1.1 is 10199.
+ * scripts/set-version.ps1 has the same rule for what a version may be.
+ */
+fun versionCodeOf(version: String): Int {
+    val parts = Regex("(\\d{1,3})\\.(\\d{1,2})\\.(\\d{1,2})(?:-(alpha|beta|rc)\\.([1-9]|1\\d|2\\d))?").matchEntire(version)?.groupValues
+        ?: throw GradleException("Cargo.toml: no version code can be made from $version")
+    val stage = when (parts[4]) {
+        "alpha" -> parts[5].toInt()
+        "beta" -> 30 + parts[5].toInt()
+        "rc" -> 60 + parts[5].toInt()
+        else -> 99
+    }
+    return parts[1].toInt() * 1_000_000 + parts[2].toInt() * 10_000 + parts[3].toInt() * 100 + stage
+}
+
 android {
     namespace = "com.akfaiz.cabpilot"
     compileSdk {
@@ -107,8 +128,8 @@ android {
         // Android 8: the oldest release that still gets TLS 1.2 by default and java.util.Base64.
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = versionCodeOf(cabpilotVersion)
+        versionName = cabpilotVersion
         if (onlyAbi != null) ndk { abiFilters += onlyAbi }
     }
 

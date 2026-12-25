@@ -79,7 +79,7 @@ For Linux, `.\scripts\build-appimage.ps1` builds an AppImage in a container. [Ca
 
 ### Set up
 
-1. Run `dist/cabpilot-<version>-setup.exe`, or open the app in `dist/cabpilot-desktop/`. Keep `cabpilot_telemetry.dll` beside it.
+1. Run `dist/cabpilot-<version>-windows-x86_64-setup.exe`, or open the app in `dist/cabpilot-desktop/`. Keep `cabpilot_telemetry.dll` beside it.
 2. Follow the checklist on the **Overview** page to install the plugin and build the map of your profile.
 3. Install the debug APK from `dist/` on your phone or tablet.
 4. On the PC, choose **Devices → Add device** and scan the QR code in the Android app.

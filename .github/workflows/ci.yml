@@ -21,7 +21,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # The compiler the releases are built with. Raise it here and in the image of the linux job.
+  # The compiler the releases are built with. Raise it here, in the image of the linux job and in release.yml.
   RUSTUP_TOOLCHAIN: 1.100.1
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0

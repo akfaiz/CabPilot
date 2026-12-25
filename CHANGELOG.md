@@ -11,7 +11,7 @@ There is no published release yet. Everything below will be in the first one.
 **Games and platforms**
 
 - Euro Truck Simulator 2 and American Truck Simulator, each with its own plugin, profiles and maps.
-- Desktop app for Windows, with an installer for the current user that needs no administrator rights, and for Linux as an AppImage, with the game running under Proton.
+- Desktop app for Windows, with an installer for the current user that needs no administrator rights, and for Linux as an AppImage, with the game running under Proton. The AppImage can be updated with a tool such as AppImageUpdate.
 - Android app for phones and tablets with Android 8.0 or newer.
 - English and Indonesian in both apps. The Windows installer is in English.
 

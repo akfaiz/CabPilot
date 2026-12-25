@@ -1,5 +1,5 @@
 #!/bin/sh
-# Lays out the AppDir and packs it: an AppImage is its runtime followed by a squashfs image.
+# Lays out the AppDir and packs it with appimagetool, which also writes the .zsync file for updates.
 # Runs in the "appimage" stage of the Dockerfile beside it.
 set -eu
 version=$1
@@ -46,9 +46,18 @@ done
 chmod -R u=rwX,go=rX "$app"
 chmod 755 "$app/usr/bin/cabpilot"
 
+# Written into the file: where an updater such as AppImageUpdate finds the newest release. A version
+# before a release (0.2.0-beta.1) also follows the ones like it, or its update would be an older version.
+case $version in
+    *-*) channel=latest-all ;;
+    *) channel=latest ;;
+esac
 mkdir -p /out
-mksquashfs "$app" /out/image.squashfs -root-owned -noappend -comp zstd -no-progress -quiet
-file=/out/CabPilot-$version-x86_64.AppImage
-cat /runtime /out/image.squashfs > "$file"
-chmod 755 "$file"
-rm /out/image.squashfs
+cd /out # zsyncmake writes here
+file=cabpilot-$version-linux-x86_64.AppImage
+# VERSION goes into the desktop file of the AppImage.
+ARCH=x86_64 VERSION=$version /opt/squashfs-root/AppRun --no-appstream --runtime-file /runtime \
+    --updateinformation "gh-releases-zsync|akfaiz|CabPilot|$channel|cabpilot-*-linux-x86_64.AppImage.zsync" \
+    "$app" "$file"
+# appimagetool only warns when it cannot write it.
+test -s "$file.zsync"

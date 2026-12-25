@@ -32,6 +32,8 @@ Android, from `apps/android` (`.\gradlew.bat` in PowerShell):
 
 Distribution builds go to `dist/`: `scripts\build-desktop.ps1` (refuses to run while a copy from `dist` is open), `scripts\build-installer.ps1` (the same build packed with NSIS), `scripts\build-appimage.ps1` (Linux AppImage, built in a container; `-Check` runs clippy and the tests on Linux and the plugin's tests under Wine) and `scripts\build-android.ps1 -Target arm64-v8a`.
 
+The version of every part, Android included, is the one in the root `Cargo.toml`. A pushed `v*` tag sets it for its build and publishes a GitHub release ([Releasing](docs/development.md#releasing)).
+
 To exercise the Android app without the game, run the LAN server with a synthetic drive and map (it prints a pairing link; on an emulator replace the host with `10.0.2.2`):
 
 ```sh

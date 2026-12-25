@@ -6,7 +6,7 @@
 #   check-linux  clippy and the tests on Linux
 #   check-wine   the plugin's tests and the telemetry link under Wine
 #   build        the app for Linux and the plugin for the game (a Windows DLL)
-#   appimage     the finished file, /out/CabPilot-<version>-x86_64.AppImage
+#   appimage     the finished file, /out/cabpilot-<version>-linux-x86_64.AppImage, and its .zsync
 
 # Debian 13: its Wine 10 is close to the current Proton. The app then needs a recent glibc too.
 ARG RUST_VERSION=1.100.1
@@ -70,9 +70,10 @@ FROM build AS appimage
 ARG VERSION
 ADD --checksum=sha256:2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d \
     https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64 /runtime
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends squashfs-tools \
-    && rm -rf /var/lib/apt/lists/*
+# It brings mksquashfs, desktop-file-validate and zsyncmake. Unpacked, as a container has no FUSE.
+ADD --checksum=sha256:ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0 --chmod=755 \
+    https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage /appimagetool
+RUN cd /opt && /appimagetool --appimage-extract > /dev/null && rm /appimagetool
 COPY packaging/linux/cabpilot.desktop packaging/linux/make-appimage.sh packaging/linux/
 COPY LICENSE PLUGIN-EXCEPTION.txt ./
 COPY target/appimage-licenses licenses

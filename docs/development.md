@@ -36,8 +36,8 @@ Desktop distribution folder (see Release artifacts):
 ```text
 scripts\build-desktop.ps1                # release build and copy to dist\cabpilot-desktop\
 scripts\build-desktop.ps1 -DebugBuild    # debug profile; a console window stays open
-scripts\build-installer.ps1              # the same release build, packed as dist\cabpilot-<version>-setup.exe
-scripts\build-appimage.ps1               # the Linux app, as dist\CabPilot-<version>-x86_64.AppImage
+scripts\build-installer.ps1              # the same release build, packed as dist\cabpilot-<version>-windows-x86_64-setup.exe
+scripts\build-appimage.ps1               # the Linux app, as dist\cabpilot-<version>-linux-x86_64.AppImage
 scripts\build-appimage.ps1 -Check        # clippy and tests on Linux, and the plugin's tests under Wine
 ```
 
@@ -180,7 +180,7 @@ and, for Android changes, from `apps/android`: `./gradlew :core:test :app:testDe
 | Linux | the same on Linux, and the plugin under Wine: what `scripts\build-appimage.ps1 -Check` runs, in the same Debian |
 | Android | tests, lint and licenses, with `RustServerTest` against a server built in the job |
 
-No job has the game, so tests that need its files or a real map skip themselves. The compiler version is set in the workflow, once for all jobs and once in the image of the Linux job; a new package in [the Dockerfile](../packaging/linux/Dockerfile) goes into the workflow too. Actions are pinned to a commit.
+No job has the game, so tests that need its files or a real map skip themselves. The compiler version is set in the workflow, once for all jobs and once in the image of the Linux job, and in `release.yml`; a new package in [the Dockerfile](../packaging/linux/Dockerfile) goes into the workflow too. Actions are pinned to a commit.
 
 ## Release artifacts
 
@@ -198,7 +198,7 @@ The exe and the DLL must stay together: the app installs the plugin DLL from its
 
 `scripts/write-notices.ps1`, which it calls, collects the license files of the linked crates. It stops at a crate that has none: copy upstream's text to `docs/licenses/texts` and name it in the script. The notices of the Rust standard library come from the `rust-docs` component of the toolchain.
 
-`scripts/build-installer.ps1` runs that build and packs it into `dist/cabpilot-<version>-setup.exe` with [NSIS](https://nsis.sourceforge.io) 3 (`winget install NSIS.NSIS`); `-SkipBuild` packs the build that is there. The definition is [`packaging/windows/cabpilot.nsi`](../packaging/windows/cabpilot.nsi). The installer:
+`scripts/build-installer.ps1` runs that build and packs it into `dist/cabpilot-<version>-windows-x86_64-setup.exe` with [NSIS](https://nsis.sourceforge.io) 3 (`winget install NSIS.NSIS`); `-SkipBuild` packs the build that is there. The definition is [`packaging/windows/cabpilot.nsi`](../packaging/windows/cabpilot.nsi). The installer:
 
 - installs for the current user in `%LOCALAPPDATA%\Programs\CabPilot`, without administrator rights, as `cabpilot.exe` in every version;
 - never touches the game: the app installs the plugin when the player clicks;
@@ -206,20 +206,48 @@ The exe and the DLL must stay together: the app installs the plugin DLL from its
 - on uninstall, keeps `%LOCALAPPDATA%\CabPilot` (maps, settings, paired devices) unless the player ticks it, and leaves the plugin in the game's folder and says how to take it out;
 - is in English only; the app has its own language setting.
 
-`scripts/build-android.ps1` writes `dist/cabpilot-<versionName>-<variant>-<abi>[-unsigned].apk`, using the `versionName` in [the app build file](../apps/android/app/build.gradle.kts). The release build uses R8. To compare package sizes, build the same release with `-Target universal` and with the device's ABI, then compare the APKs in `dist/`.
+`scripts/build-android.ps1` writes `dist/cabpilot-<version>-android-<abi>.apk`, with `-debug` or `-unsigned` before the extension for a debug or an unsigned release build. It uses the version in `Cargo.toml`, from which [the app build file](../apps/android/app/build.gradle.kts) takes `versionName` and `versionCode`. The release build uses R8. To compare package sizes, build the same release with `-Target universal` and with the device's ABI, then compare the APKs in `dist/`.
 
 ### Linux
 
-`scripts/build-appimage.ps1` writes `dist/CabPilot-<version>-x86_64.AppImage`. It collects the notices, then runs the stages of [`packaging/linux/Dockerfile`](../packaging/linux/Dockerfile) in containers:
+`scripts/build-appimage.ps1` writes `dist/cabpilot-<version>-linux-x86_64.AppImage`. It collects the notices, then runs the stages of [`packaging/linux/Dockerfile`](../packaging/linux/Dockerfile) in containers:
 
 - the app is built on Debian 13 and needs glibc 2.39 or newer (read from the finished file). It runs on SteamOS 3.9; an older SteamOS has not been tried;
 - the plugin is built with MinGW as a Windows DLL, as the game under Proton loads it, and sits beside the app in the AppImage;
 - `make-appimage.sh` bundles `libxkbcommon`, `libxkbcommon-x11` and `libxcb-xkb` and stops if the app links a library nobody has decided about;
-- the [AppImage runtime](https://github.com/AppImage/type2-runtime) is pinned by its SHA-256 and does not need libfuse2.
+- the [AppImage runtime](https://github.com/AppImage/type2-runtime) is pinned by its SHA-256 and does not need libfuse2;
+- [`appimagetool`](https://github.com/AppImage/appimagetool), pinned the same way, packs it, writes into it where updates are found (the GitHub releases of this repository) and makes `cabpilot-<version>-linux-x86_64.AppImage.zsync`.
+
+With that `.zsync` file on a release, a tool such as [AppImageUpdate](https://github.com/AppImageCommunity/AppImageUpdate) updates an older AppImage and downloads only the parts that changed. A stable version looks at the latest release and passes over pre-releases; a pre-release looks at both. It reads the releases without an account, so it works only while the repository is public. The names of the files must keep their pattern, as older AppImages search for it.
 
 Only the paths in `Dockerfile.dockerignore` enter the container. `-Check` runs clippy and all tests on Linux, the tests of `telemetry-ipc` and `telemetry-plugin` under Wine, and [`test-proton-link.sh`](../packaging/linux/test-proton-link.sh), in which a Linux program reads what a Windows one publishes under Wine.
 
-There is no updater or signing for the desktop app, so Windows SmartScreen may warn about the installer, and the Android release is built unsigned unless a keystore is supplied.
+The desktop app does not update itself and is not signed, so Windows SmartScreen may warn about the installer, and the Android release is built unsigned unless a keystore is supplied.
+
+## Releasing
+
+Pushing a tag such as `v0.1.0` starts [`release.yml`](../.github/workflows/release.yml), which publishes a GitHub release with:
+
+- `cabpilot-<version>-windows-x86_64-setup.exe`, the Windows installer;
+- `cabpilot-<version>-android-arm64-v8a.apk` for nearly every phone and tablet, and `cabpilot-<version>-android-universal.apk` for any device, both signed;
+- `cabpilot-<version>-linux-x86_64.AppImage` for Linux, and its `.zsync` file for [updates](#linux).
+
+The tag is the version. `scripts/set-version.ps1` writes it into `Cargo.toml` and `Cargo.lock` of each build, so About shows it in both apps; nothing is committed. The notes are the section of that version in the [changelog](../CHANGELOG.md), taken by `scripts/release-notes.ps1`.
+
+A version is `MAJOR.MINOR.PATCH` with 0 to 99 in the last two numbers, or one before it: `0.2.0-alpha.1`, `0.2.0-beta.1` or `0.2.0-rc.1` (1 to 29), which is published as a pre-release. Android's `versionCode` is made from it and rises in that order, so an update installs over an older version.
+
+### Make a release
+
+1. In `CHANGELOG.md` rename `## [Unreleased]` to `## [0.1.0] - <date>` and add an empty `## [Unreleased]` above it. Without that section the workflow stops before it builds.
+2. Commit, push to `main` and wait for CI. The release workflow does not run the tests again, and a change to Markdown alone does not start CI.
+3. Push the tag:
+
+   ```text
+   git tag v0.1.0
+   git push origin v0.1.0
+   ```
+
+**Run workflow** on the Actions tab, on a branch, is a rehearsal: it builds and signs everything with the version in `Cargo.toml`, keeps the files with the run and publishes nothing.
 
 ## CabPilot on a Steam Deck
 

@@ -42,7 +42,9 @@ if (-not $env:JAVA_HOME) {
     if (Test-Path $studioJdk) { $env:JAVA_HOME = $studioJdk }
 }
 
-$versionName = (Select-String -Path (Join-Path $android 'app\build.gradle.kts') -Pattern 'versionName\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
+# The Gradle build reads its version there too.
+$versionLine = Select-String -Path (Join-Path $root 'Cargo.toml') -Pattern '^\s*version\s*=\s*"([^"]+)"' | Select-Object -First 1
+$versionName = $versionLine.Matches[0].Groups[1].Value
 $signed = $Variant -eq 'debug' -or [bool]$env:CABPILOT_KEYSTORE
 if ($Variant -eq 'release' -and $env:CABPILOT_KEYSTORE -and -not (Test-Path $env:CABPILOT_KEYSTORE)) {
     throw "CABPILOT_KEYSTORE points to a file that does not exist: $env:CABPILOT_KEYSTORE"
@@ -64,14 +66,14 @@ try {
         Write-Host "==> $Variant APK for $abi"
         # Gradle may write to stderr; only its exit code says whether it failed.
         $ErrorActionPreference = 'Continue'
-        & .\gradlew.bat @arguments
+        if ($IsLinux) { & sh ./gradlew @arguments } else { & .\gradlew.bat @arguments }
         $ErrorActionPreference = 'Stop'
         if ($LASTEXITCODE -ne 0) { throw "Gradle failed for $abi (exit code $LASTEXITCODE)" }
 
         $apk = Get-ChildItem $outputs -Filter '*.apk' | Select-Object -First 1
         if (-not $apk) { throw "Gradle finished but left no APK in $outputs" }
-        $suffix = if ($signed) { '' } else { '-unsigned' }
-        $destination = Join-Path $dist "cabpilot-$versionName-$Variant-$abi$suffix.apk"
+        $suffix = if ($Variant -eq 'debug') { '-debug' } elseif ($signed) { '' } else { '-unsigned' }
+        $destination = Join-Path $dist "cabpilot-$versionName-android-$abi$suffix.apk"
         Copy-Item $apk.FullName $destination -Force
         $built += Get-Item $destination
     }

@@ -3,7 +3,8 @@
   Builds the CabPilot AppImage for Linux (x86_64, Steam Deck) in a container and copies it to dist/.
 
 .DESCRIPTION
-  Writes dist\CabPilot-<version>-x86_64.AppImage. It holds the app, the plugin for the game (a Windows
+  Writes dist\cabpilot-<version>-linux-x86_64.AppImage, and beside it the .zsync file with which an
+  updater downloads only what changed. The AppImage holds the app, the plugin for the game (a Windows
   DLL, as the game runs under Proton), the few libraries a desktop may lack, and the licenses.
   It uses Docker (with BuildKit), or Podman where there is no docker command; the engine must be
   running. The steps are in packaging\linux\Dockerfile; its cargo caches make a second build much
@@ -69,12 +70,12 @@ if ($Check) {
 
 $dist = Join-Path $root 'dist'
 New-Item -ItemType Directory -Force $dist | Out-Null
-$name = "CabPilot-$version-x86_64.AppImage"
+$name = "cabpilot-$version-linux-x86_64.AppImage"
 $container = (& $engine create $image) | Select-Object -Last 1
 if ($LASTEXITCODE -ne 0) { throw "$engine create failed (exit code $LASTEXITCODE)" }
 try {
-    Invoke-Engine @('cp', "${container}:/out/$name", (Join-Path $dist $name))
+    foreach ($file in $name, "$name.zsync") { Invoke-Engine @('cp', "${container}:/out/$file", (Join-Path $dist $file)) }
 } finally {
     & $engine rm $container | Out-Null
 }
-Get-Item (Join-Path $dist $name) | ForEach-Object { Write-Host ('{0}  ({1:N1} MiB)' -f $_.FullName, ($_.Length / 1MB)) }
+Get-Item (Join-Path $dist $name), (Join-Path $dist "$name.zsync") | ForEach-Object { Write-Host ('{0}  ({1:N1} MiB)' -f $_.FullName, ($_.Length / 1MB)) }

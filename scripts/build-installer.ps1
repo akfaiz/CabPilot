@@ -3,7 +3,7 @@
   Builds the Windows installer of the desktop app with NSIS.
 
 .DESCRIPTION
-  Runs build-desktop.ps1, then packs dist\cabpilot-desktop into dist\cabpilot-<version>-setup.exe with
+  Runs build-desktop.ps1, then packs dist\cabpilot-desktop into dist\cabpilot-<version>-windows-x86_64-setup.exe with
   packaging\windows\cabpilot.nsi. Needs NSIS 3 (makensis on the PATH or in its usual folder). The installer is not
   signed.
 
@@ -35,10 +35,10 @@ if (-not (Test-Path (Join-Path $source "cabpilot-$version.exe"))) {
     throw "No release build of $version in $source. Run this again without -SkipBuild."
 }
 
-$output = Join-Path $root "dist\cabpilot-$version-setup.exe"
+$output = Join-Path $root "dist\cabpilot-$version-windows-x86_64-setup.exe"
 $nsisArguments = @(
     '/V2', '/WX', '/INPUTCHARSET', 'UTF8',
-    "/DVERSION=$version", "/DSOURCE=$source", "/DASSETS=$(Join-Path $root 'apps\desktop\assets')", "/DOUTPUT=$output",
+    "/DVERSION=$version", "/DVERSION_NUMBERS=$($version -replace '-.*$')", "/DSOURCE=$source", "/DASSETS=$(Join-Path $root 'apps\desktop\assets')", "/DOUTPUT=$output",
     (Join-Path $root 'packaging\windows\cabpilot.nsi')
 )
 Write-Host '==> makensis'

@@ -1,0 +1,194 @@
+# A pushed tag such as v0.1.0 becomes a GitHub release: the Windows installer, signed Android APKs and
+# the Linux AppImage. The tag gives the version, CHANGELOG.md the notes. See "Releasing" in
+# docs/development.md.
+#
+# Run by hand on a branch it is a rehearsal: it builds and signs everything and publishes nothing.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+env:
+  # The compiler of ci.yml.
+  RUSTUP_TOOLCHAIN: 1.100.1
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+defaults:
+  run:
+    shell: pwsh
+
+# No job restores a cache: what is released comes from a clean build.
+jobs:
+  # Before the long builds: a wrong tag or a forgotten changelog stops here.
+  notes:
+    name: Version and notes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      # Empty in a rehearsal, which keeps the version of Cargo.toml.
+      version: ${{ steps.tag.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read the tag and the changelog
+        id: tag
+        if: github.ref_type == 'tag'
+        run: |
+          $version = $env:GITHUB_REF_NAME -creplace '^v'
+          ./scripts/set-version.ps1 -Version $version
+          ./scripts/release-notes.ps1 -Version $version -OutFile notes.md
+          "version=$version" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.ref_type == 'tag'
+        with:
+          name: notes
+          path: notes.md
+          if-no-files-found: error
+
+  windows:
+    name: Windows installer
+    needs: notes
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.notes.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The notices of the standard library are in rust-docs.
+      - name: Install Rust
+        run: rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal --component rust-docs
+      - name: Install NSIS
+        run: choco install nsis --version=3.13.0 --yes --no-progress
+      - name: Set the version
+        if: env.VERSION != ''
+        run: ./scripts/set-version.ps1 -Version $env:VERSION
+      - name: Build
+        run: ./scripts/build-installer.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-windows
+          path: dist/*-setup.exe
+          if-no-files-found: error
+
+  linux:
+    name: Linux AppImage
+    needs: notes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.notes.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The app is compiled in a container; this one collects the licenses. The script looks for the
+      # crates in CARGO_HOME, which the runner does not set.
+      - name: Install Rust
+        run: |
+          rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal --component rust-docs
+          "CARGO_HOME=$HOME/.cargo" >> $env:GITHUB_ENV
+      - name: Set the version
+        if: env.VERSION != ''
+        run: ./scripts/set-version.ps1 -Version $env:VERSION
+      - name: Build
+        run: ./scripts/build-appimage.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-linux
+          path: |
+            dist/*.AppImage
+            dist/*.AppImage.zsync
+          if-no-files-found: error
+
+  android:
+    name: Android APKs
+    needs: notes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      VERSION: ${{ needs.notes.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 25
+      - name: Set the version
+        if: env.VERSION != ''
+        run: ./scripts/set-version.ps1 -Version $env:VERSION
+      - name: Build and sign
+        env:
+          CABPILOT_KEYSTORE: ${{ runner.temp }}/release.jks
+          CABPILOT_KEYSTORE_BASE64: ${{ secrets.CABPILOT_KEYSTORE_BASE64 }}
+          CABPILOT_KEYSTORE_PASSWORD: ${{ secrets.CABPILOT_KEYSTORE_PASSWORD }}
+          CABPILOT_KEY_ALIAS: ${{ secrets.CABPILOT_KEY_ALIAS }}
+          CABPILOT_KEY_PASSWORD: ${{ secrets.CABPILOT_KEY_PASSWORD }}
+        run: |
+          $names = 'CABPILOT_KEYSTORE_BASE64', 'CABPILOT_KEYSTORE_PASSWORD', 'CABPILOT_KEY_ALIAS', 'CABPILOT_KEY_PASSWORD'
+          $missing = $names | Where-Object { -not [Environment]::GetEnvironmentVariable($_) }
+          if ($missing) { throw "Repository secrets are not set: $($missing -join ', ')." }
+          [IO.File]::WriteAllBytes($env:CABPILOT_KEYSTORE, [Convert]::FromBase64String($env:CABPILOT_KEYSTORE_BASE64))
+          Remove-Item Env:CABPILOT_KEYSTORE_BASE64
+          try {
+            foreach ($target in 'arm64-v8a', 'universal') {
+              ./scripts/build-android.ps1 -Target $target -Variant release
+            }
+          } finally {
+            Remove-Item $env:CABPILOT_KEYSTORE
+          }
+      - name: Check the signatures
+        run: |
+          $apksigner = Get-ChildItem "$env:ANDROID_HOME/build-tools/*/apksigner" | Select-Object -Last 1
+          foreach ($apk in Get-ChildItem dist/*.apk) {
+            Write-Host "==> $($apk.Name)"
+            & $apksigner verify --print-certs $apk
+            if ($LASTEXITCODE -ne 0) { throw "$($apk.Name) is not signed" }
+          }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-android
+          path: dist/*.apk
+          if-no-files-found: error
+
+  publish:
+    name: Publish
+    if: github.ref_type == 'tag'
+    needs: [notes, windows, linux, android]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: notes
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
+          path: files
+          merge-multiple: true
+      - name: Create the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.notes.outputs.version }}
+        run: |
+          options=(--verify-tag --title "CabPilot $VERSION" --notes-file notes.md)
+          # 0.2.0-beta.1 is not offered as the latest release.
+          case "$VERSION" in *-*) options+=(--prerelease) ;; esac
+          gh release create "$GITHUB_REF_NAME" "${options[@]}" files/*
