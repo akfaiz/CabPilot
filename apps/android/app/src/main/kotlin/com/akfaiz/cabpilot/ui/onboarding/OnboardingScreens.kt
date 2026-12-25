@@ -10,31 +10,45 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.connection.AppUiState
@@ -55,6 +69,7 @@ import com.akfaiz.cabpilot.ui.theme.Cab
 import com.akfaiz.cabpilot.ui.theme.CabShapes
 import com.akfaiz.cabpilot.ui.theme.CabType
 import com.akfaiz.cabpilot.ui.theme.StatusColors
+import kotlinx.coroutines.flow.collectLatest
 
 @Composable
 fun OnboardingScreen(
@@ -67,56 +82,94 @@ fun OnboardingScreen(
     val host = rememberTextFieldState()
     // Scanning is the way in; typing the link is for a device with no camera, so it stays out of sight until asked for.
     var typing by rememberSaveable { mutableStateOf(false) }
-    Page {
-        Column(
-            Modifier.widthIn(max = 520.dp).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            TopRow(onSettings)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.onboarding_title), style = CabType.screen)
-                Text(
-                    stringResource(R.string.onboarding_body),
-                    color = Cab.colors.inkQuiet,
-                )
-            }
-            InfoCard {
-                Step(1, R.string.onboarding_step_1)
-                Step(2, R.string.onboarding_step_2)
-                Step(3, R.string.onboarding_step_3)
-                Text(
-                    stringResource(R.string.onboarding_same_wifi),
-                    style = CabType.note,
-                    color = Cab.colors.inkQuiet,
-                    modifier = Modifier.padding(top = 6.dp),
-                )
-            }
-            ActionButton(stringResource(R.string.onboarding_scan), onScan, Modifier.fillMaxWidth(), enabled = !state.busy)
-            // One block, so the animated parts that are empty at rest do not each add a gap between the spaced children.
-            Column {
-                Problem(state.problem)
-                Busy(state.busy, R.string.onboarding_reaching)
-                ActionButton(stringResource(R.string.onboarding_paste_heading), { typing = !typing }, Modifier.fillMaxWidth(), kind = ActionKind.QUIET)
-                AnimatedVisibility(visible = typing, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
-                    Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Field(link, label = stringResource(R.string.onboarding_link_label), hint = stringResource(R.string.onboarding_link_hint))
-                        Field(
-                            host,
-                            label = stringResource(R.string.onboarding_address_label),
-                            hint = stringResource(R.string.onboarding_address_hint),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                        )
-                        ActionButton(
-                            stringResource(R.string.action_continue),
-                            onClick = { onPaste(link.text.toString(), host.text.toString().ifBlank { null }) },
-                            enabled = link.text.isNotBlank() && !state.busy,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
+    CenteredPage(gap = 16.dp, top = { TopRow(onSettings) }) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.onboarding_title), style = CabType.screen)
+            Text(
+                stringResource(R.string.onboarding_body),
+                color = Cab.colors.inkQuiet,
+            )
+        }
+        InfoCard {
+            Step(1, R.string.onboarding_step_1)
+            Step(2, R.string.onboarding_step_2)
+            Step(3, R.string.onboarding_step_3)
+            Text(
+                stringResource(R.string.onboarding_same_wifi),
+                style = CabType.note,
+                color = Cab.colors.inkQuiet,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        }
+        ActionButton(stringResource(R.string.onboarding_scan), onScan, Modifier.fillMaxWidth(), enabled = !state.busy)
+        // One block, so the animated parts that are empty at rest do not each add a gap between the spaced children.
+        Column {
+            Problem(state.problem)
+            Busy(state.busy, R.string.onboarding_reaching)
+            ActionButton(stringResource(R.string.onboarding_paste_heading), { typing = !typing }, Modifier.fillMaxWidth(), kind = ActionKind.QUIET)
+            AnimatedVisibility(visible = typing, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+                Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Field(
+                        link,
+                        label = stringResource(R.string.onboarding_link_label),
+                        hint = stringResource(R.string.onboarding_link_hint),
+                        modifier = Modifier.inViewWhileTyping(),
+                    )
+                    Field(
+                        host,
+                        label = stringResource(R.string.onboarding_address_label),
+                        hint = stringResource(R.string.onboarding_address_hint),
+                        modifier = Modifier.inViewWhileTyping(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    )
+                    ActionButton(
+                        stringResource(R.string.action_continue),
+                        onClick = { onPaste(link.text.toString(), host.text.toString().ifBlank { null }) },
+                        enabled = link.text.isNotBlank() && !state.busy,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
         }
     }
+}
+
+/**
+ * A page whose [content] sits in the middle of the height left under [top], which stays at the top. All of it scrolls
+ * once it is taller than the screen, as on a phone on its side or with the keyboard open.
+ */
+@Composable
+private fun CenteredPage(gap: Dp, top: @Composable () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
+    Page {
+        // The scroll keeps the page's height as the least one, so the spacers share what is left, or nothing.
+        Column(Modifier.widthIn(max = 520.dp).fillMaxHeight().verticalScroll(rememberScrollState())) {
+            top()
+            Spacer(Modifier.weight(1f))
+            Column(Modifier.padding(vertical = gap), verticalArrangement = Arrangement.spacedBy(gap), content = content)
+            Spacer(Modifier.weight(1f))
+        }
+    }
+}
+
+/**
+ * Keeps all of a field, its label and hint too, above the keyboard while it is typed in. By itself a field scrolls
+ * only the line with the cursor into view.
+ */
+@Composable
+private fun Modifier.inViewWhileTyping(): Modifier {
+    val requester = remember { BringIntoViewRequester() }
+    var focused by remember { mutableStateOf(false) }
+    val keyboard = WindowInsets.ime
+    val density = LocalDensity.current
+    LaunchedEffect(focused, keyboard, density) {
+        if (!focused) return@LaunchedEffect
+        // The keyboard slides in: each height starts over, and the last one is seen through.
+        snapshotFlow { keyboard.getBottom(density) }.collectLatest {
+            withFrameNanos {} // The page is laid out for this height in the frame that is under way.
+            requester.bringIntoView()
+        }
+    }
+    return bringIntoViewRequester(requester).onFocusChanged { focused = it.hasFocus }
 }
 
 /** The app's name, and the way to Settings before there is a map to reach it from: the language can be changed first. */
@@ -131,14 +184,12 @@ private fun TopRow(onSettings: () -> Unit) {
 /** The pairing no longer works: the PC removed this device, or its identity changed. Only pairing again helps. */
 @Composable
 fun RepairScreen(pcName: String, reason: String, onPairAgain: () -> Unit, onOpenMaps: (() -> Unit)?) {
-    Page {
-        Column(Modifier.widthIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(pcName, style = CabType.screen)
-            Text(reason, color = StatusColors.problem)
-            ActionButton(stringResource(R.string.repair_pair_again), onPairAgain, Modifier.fillMaxWidth())
-            if (onOpenMaps != null) {
-                ActionButton(stringResource(R.string.repair_open_maps), onOpenMaps, Modifier.fillMaxWidth(), kind = ActionKind.QUIET)
-            }
+    CenteredPage(gap = 12.dp) {
+        Text(pcName, style = CabType.screen)
+        Text(reason, color = StatusColors.problem)
+        ActionButton(stringResource(R.string.repair_pair_again), onPairAgain, Modifier.fillMaxWidth())
+        if (onOpenMaps != null) {
+            ActionButton(stringResource(R.string.repair_open_maps), onOpenMaps, Modifier.fillMaxWidth(), kind = ActionKind.QUIET)
         }
     }
 }
@@ -208,26 +259,24 @@ private fun ScanFrame(modifier: Modifier) {
 
 @Composable
 fun ConfirmScreen(offer: PairingOffer, state: AppUiState, onConfirm: () -> Unit, onCancel: () -> Unit) {
-    Page {
-        Column(Modifier.widthIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(stringResource(R.string.confirm_title, offer.serverName), style = CabType.screen)
-            Text(
-                stringResource(R.string.confirm_body),
-                color = Cab.colors.inkQuiet,
-            )
-            Text(
-                stringResource(R.string.confirm_address, offer.link.host, offer.link.port),
-                style = CabType.note,
-                color = Cab.colors.inkQuiet,
-            )
-            Column {
-                Problem(state.problem)
-                Busy(state.busy, R.string.confirm_waiting)
-            }
-            ActionButton(stringResource(R.string.confirm_pair), onConfirm, Modifier.fillMaxWidth(), enabled = !state.busy)
-            // Also while the PC is being asked: nobody may be there to answer.
-            ActionButton(stringResource(R.string.action_cancel), onCancel, Modifier.fillMaxWidth(), kind = ActionKind.QUIET)
+    CenteredPage(gap = 12.dp) {
+        Text(stringResource(R.string.confirm_title, offer.serverName), style = CabType.screen)
+        Text(
+            stringResource(R.string.confirm_body),
+            color = Cab.colors.inkQuiet,
+        )
+        Text(
+            stringResource(R.string.confirm_address, offer.link.host, offer.link.port),
+            style = CabType.note,
+            color = Cab.colors.inkQuiet,
+        )
+        Column {
+            Problem(state.problem)
+            Busy(state.busy, R.string.confirm_waiting)
         }
+        ActionButton(stringResource(R.string.confirm_pair), onConfirm, Modifier.fillMaxWidth(), enabled = !state.busy)
+        // Also while the PC is being asked: nobody may be there to answer.
+        ActionButton(stringResource(R.string.action_cancel), onCancel, Modifier.fillMaxWidth(), kind = ActionKind.QUIET)
     }
 }
 
@@ -241,23 +290,20 @@ fun PermissionScreen(
     onOpenMaps: (() -> Unit)?,
     onSettings: () -> Unit,
 ) {
-    Page {
-        Column(Modifier.widthIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            TopRow(onSettings)
-            Text(stringResource(R.string.permission_title), style = CabType.screen)
-            Text(
-                stringResource(R.string.permission_body),
-                color = Cab.colors.inkQuiet,
-            )
-            Problem(state.problem)
-            ActionButton(
-                stringResource(if (onlyInSettings) R.string.permission_open_settings else R.string.action_continue),
-                onRequest,
-                Modifier.fillMaxWidth(),
-            )
-            if (onOpenMaps != null) {
-                ActionButton(stringResource(R.string.repair_open_maps), onOpenMaps, Modifier.fillMaxWidth(), kind = ActionKind.QUIET)
-            }
+    CenteredPage(gap = 12.dp, top = { TopRow(onSettings) }) {
+        Text(stringResource(R.string.permission_title), style = CabType.screen)
+        Text(
+            stringResource(R.string.permission_body),
+            color = Cab.colors.inkQuiet,
+        )
+        Problem(state.problem)
+        ActionButton(
+            stringResource(if (onlyInSettings) R.string.permission_open_settings else R.string.action_continue),
+            onRequest,
+            Modifier.fillMaxWidth(),
+        )
+        if (onOpenMaps != null) {
+            ActionButton(stringResource(R.string.repair_open_maps), onOpenMaps, Modifier.fillMaxWidth(), kind = ActionKind.QUIET)
         }
     }
 }
