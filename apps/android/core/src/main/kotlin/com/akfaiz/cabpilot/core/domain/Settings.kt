@@ -117,9 +117,11 @@ enum class TelemetryWidget(val key: String) {
         /** What the map shows until the driver chooses: how fast, how much fuel, and what is only there when it happens. The rest of the screen is the road's. */
         val MapDefaults: Set<TelemetryWidget> = setOf(SPEED, SPEED_LIMIT, CRUISE, FUEL, WARNINGS, EVENTS)
 
-        /** What the dashboard shows until the driver chooses: a truck's two large gauges with one small one under each, the lamps, the sleep and the job. */
-        val DashboardDefaults: Set<TelemetryWidget> =
-            setOf(SPEED, SPEED_LIMIT, CRUISE, ENGINE, GEAR, FUEL, COOLANT, SIGNALS, BRAKES, WARNINGS, SLEEP, JOB, EVENTS)
+        /** What the dashboard shows until the driver chooses: a full one, as a truck's is, with every gauge and lamp, the clock, the times left and the job. The damage is left to who wants it. */
+        val DashboardDefaults: Set<TelemetryWidget> = setOf(
+            SPEED, SPEED_LIMIT, CRUISE, ENGINE, GEAR, FUEL, ADBLUE, AIR_PRESSURE, COOLANT, OIL_PRESSURE, BATTERY,
+            SIGNALS, BRAKES, WARNINGS, GAME_TIME, BREAK, SLEEP, JOB, EVENTS,
+        )
 
         /** What [mode] shows until the driver chooses. */
         fun defaults(mode: ScreenMode): Set<TelemetryWidget> = if (mode == ScreenMode.DASHBOARD) DashboardDefaults else MapDefaults

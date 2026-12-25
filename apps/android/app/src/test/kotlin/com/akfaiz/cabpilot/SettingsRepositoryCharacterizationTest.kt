@@ -75,7 +75,7 @@ class SettingsRepositoryCharacterizationTest {
         repository.update { it.copy(theme = ThemeMode.LIGHT) }
         assertEquals(ThemeMode.LIGHT, repository.settings.value.theme)
         assertEquals(
-            mapOf("theme" to "light", "keep_screen_on" to true, "heading_up" to true, "language" to "system", "show_secret_roads" to true, "show_traffic_lights" to true, "layout" to "digital", "map_widgets" to "speed,speed_limit,fuel,cruise,warnings,events", "dashboard_widgets" to "speed,speed_limit,engine,gear,fuel,sleep,cruise,warnings,job,events,signals,brakes,coolant", "screen_mode" to "map", "dashboard_style" to "modern", "units" to "game", "map_zoom" to 100),
+            mapOf("theme" to "light", "keep_screen_on" to true, "heading_up" to true, "language" to "system", "show_secret_roads" to true, "show_traffic_lights" to true, "layout" to "digital", "map_widgets" to "speed,speed_limit,fuel,cruise,warnings,events", "dashboard_widgets" to "speed,speed_limit,engine,gear,fuel,break,sleep,game_time,cruise,warnings,job,events,signals,brakes,coolant,adblue,air_pressure,oil_pressure,battery", "screen_mode" to "map", "dashboard_style" to "modern", "units" to "game", "map_zoom" to 100),
             prefs.values,
         )
         assertEquals(1, prefs.applies)
@@ -145,7 +145,7 @@ class SettingsRepositoryCharacterizationTest {
         assertTrue(viewModel.settings.value.keepScreenOn)
         assertFalse(viewModel.settings.value.headingUp)
         assertEquals(
-            mapOf("theme" to "dark", "keep_screen_on" to true, "heading_up" to false, "language" to "id", "show_secret_roads" to false, "show_traffic_lights" to false, "layout" to "classic", "map_widgets" to "speed,speed_limit,gear,cruise,warnings,events", "dashboard_widgets" to "speed,speed_limit,engine,gear,fuel,sleep,cruise,warnings,events,signals,brakes,coolant", "screen_mode" to "map", "dashboard_style" to "modern", "units" to "game", "map_zoom" to 60),
+            mapOf("theme" to "dark", "keep_screen_on" to true, "heading_up" to false, "language" to "id", "show_secret_roads" to false, "show_traffic_lights" to false, "layout" to "classic", "map_widgets" to "speed,speed_limit,gear,cruise,warnings,events", "dashboard_widgets" to "speed,speed_limit,engine,gear,fuel,break,sleep,game_time,cruise,warnings,events,signals,brakes,coolant,adblue,air_pressure,oil_pressure,battery", "screen_mode" to "map", "dashboard_style" to "modern", "units" to "game", "map_zoom" to 60),
             app.prefs("settings").values,
         )
     }
