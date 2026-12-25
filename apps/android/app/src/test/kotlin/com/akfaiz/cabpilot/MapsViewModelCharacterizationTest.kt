@@ -21,7 +21,11 @@ import com.akfaiz.cabpilot.core.domain.TelemetrySnapshot
 import com.akfaiz.cabpilot.core.domain.Vehicle
 import com.akfaiz.cabpilot.core.domain.VectorManifest
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import mockwebserver3.MockResponse
@@ -159,9 +163,13 @@ class MapsViewModelCharacterizationTest {
     fun start_opens_the_map_last_opened_while_a_pc_is_paired() {
         seed()
         session.pair(paired())
+        // Every state is kept: the map can be open before this thread looks again.
+        val seen = CopyOnWriteArrayList<MapsUiState>()
+        val recorder = CoroutineScope(Dispatchers.Unconfined).launch { vm.state.collect { seen += it } }
         vm.start()
-        assertTrue("neither the map nor the library is Home yet", state.resuming)
         awaitUntil(message = "opened") { state.opened != null && state.opening == null }
+        recorder.cancel()
+        assertTrue("neither the map nor the library is Home yet", seen.any { it.resuming && it.opened == null })
         assertEquals(manifest.sha256, state.opened?.manifest?.sha256)
         assertFalse(state.resuming)
     }
