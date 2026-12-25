@@ -162,7 +162,7 @@ private val ModernColors = CabColors(
     dangerSoft = Color(0xFF3A1F26),
 )
 
-/** The retro dashboard's: black plates with a metal edge and white ink on graphite, and amber for what is picked out. The panel is shaded over the page. */
+/** The retro dashboard's: black plates with a metal edge and white ink on dark leather, and amber for what is picked out. The panel is shaded over the page. */
 private val RetroColors = CabColors(
     page = Color(0xFF26282B),
     card = Color(0xFF131416),

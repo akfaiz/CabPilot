@@ -62,7 +62,7 @@ import kotlin.math.sin
 
 /*
  * The retro dashboard, as in a long-nosed American truck: black dials with white figures and red needles in chrome rims,
- * two large and up to six small, those in frames of aluminium, on a graphite panel. What is not on a needle is on a small
+ * two large and up to six small, those in frames of aluminium, on a panel of dark leather ([rememberLeatherPanel]). What is not on a needle is on a small
  * green display. The colors are its own, as on an instrument, and everything on a dial is a share of its size.
  */
 
@@ -100,10 +100,6 @@ private val ChromeRing = Brush.sweepGradient(
 
 /** The dull metal around the map and the small gauges. */
 internal val Aluminium = Brush.linearGradient(0f to Color(0xFFC3C6C8), 0.45f to Color(0xFF8D9194), 1f to Color(0xFFAEB1B4))
-
-/** The panel of a window this [height] in pixels, for a part of the window that begins at [from]. */
-internal fun retroPanel(height: Int, from: Offset = Offset.Zero) =
-    Brush.verticalGradient(0f to Color(0xFF3B3E42), 0.4f to Color(0xFF26282B), 1f to Color(0xFF151618), startY = -from.y, endY = height - from.y)
 
 private fun speedFace(max: Int) = DialScale(max, step = 20, minorStep = 5, start = 145f, sweep = 250f)
 private val RpmFace = DialScale(max = 3000, step = 500, minorStep = 100, start = 145f, sweep = 250f)
@@ -349,17 +345,20 @@ internal val Tanks = setOf(TelemetryWidget.FUEL, TelemetryWidget.ADBLUE)
 
 /** What the frame around the small dials takes on each side: the metal, and the room inside it. */
 private val FrameMetal = 3.dp
-private val FrameRoom = 3.dp
+private val FrameRoom = 5.dp
 internal val RetroFrame = FrameMetal + FrameRoom
 
-/** The small dials side by side in a frame of aluminium, as the rows of them in an American truck. */
+/** The edge of the panel within the frame, which lies lower than the metal: dark, and most where the metal keeps the light off it. */
+private val FrameShadow = Brush.verticalGradient(listOf(Color(0xCC000000), Color(0x40000000)))
+
+/** The small dials side by side in a frame of aluminium, as the rows of them in an American truck. The panel goes on between them, so the frame is only its metal. */
 @Composable
 internal fun RetroInstruments(instruments: List<ShownInstrument>, room: InstrumentRoom, electric: Boolean, fresh: Boolean) {
     if (instruments.isEmpty()) return
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         val size = minOf(maxHeight - RetroFrame * 2, room.dialIn(maxWidth))
         Row(
-            Modifier.background(Aluminium, CabShapes.button).padding(FrameMetal).background(FaceEdge, FrameInside).padding(FrameRoom),
+            Modifier.border(FrameMetal, Aluminium, CabShapes.button).padding(FrameMetal).border(1.5.dp, FrameShadow, FrameInside).padding(FrameRoom),
             horizontalArrangement = Arrangement.spacedBy(InFrameGap),
         ) {
             for (one in instruments) RetroInstrument(one.instrument, one.words, size, electric, fresh, one.onClick)

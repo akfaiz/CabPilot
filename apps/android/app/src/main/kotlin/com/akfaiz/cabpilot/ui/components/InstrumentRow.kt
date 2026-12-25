@@ -15,7 +15,7 @@ import com.akfaiz.cabpilot.core.presentation.Lamp
 
 /** The room between the small gauges of the two sides where they stand in one row, and between two dials. */
 val InstrumentGap = 8.dp
-internal val InFrameGap = 4.dp
+internal val InFrameGap = 6.dp
 
 /**
  * What the small gauges of a dashboard ask of its layout: how many dials share the width of a large one, and no more

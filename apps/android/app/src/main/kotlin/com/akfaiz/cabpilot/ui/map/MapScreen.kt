@@ -146,7 +146,7 @@ import com.akfaiz.cabpilot.ui.components.TurnCard
 import com.akfaiz.cabpilot.ui.components.TurnStrip
 import com.akfaiz.cabpilot.ui.components.VoiceGlyph
 import com.akfaiz.cabpilot.ui.components.instrumentRoom
-import com.akfaiz.cabpilot.ui.components.retroPanel
+import com.akfaiz.cabpilot.ui.components.rememberLeatherPanel
 import com.akfaiz.cabpilot.ui.statusLabel
 import com.akfaiz.cabpilot.ui.theme.Cab
 import com.akfaiz.cabpilot.ui.theme.DashboardTheme
@@ -514,8 +514,10 @@ fun MapScreen(
 
     val style = dashboardStyle.takeIf { dashboard }
     val retro = style == DashboardStyle.RETRO
+    val leather = if (retro) rememberLeatherPanel(screen.height) else null
+    val wholePanel = remember(leather) { leather?.invoke(Offset.Zero) }
     DashboardTheme(style, unitSystem) {
-        Box(Modifier.fillMaxSize().background(Cab.colors.page).then(if (retro) Modifier.background(retroPanel(screen.height)) else Modifier)) {
+        Box(Modifier.fillMaxSize().background(Cab.colors.page).then(if (wholePanel != null) Modifier.background(wholePanel) else Modifier)) {
             VectorMapView(
                 pkg = pkg,
                 marker = marker,
@@ -834,7 +836,7 @@ fun MapScreen(
                                     }
                                 },
                                 mapRim = Aluminium.takeIf { retro },
-                                panel = if (retro) { from -> retroPanel(screen.height, from) } else null,
+                                panel = leather,
                                 tripFace = RetroTripDisplay.takeIf { retro },
                                 speed = { size, room ->
                                     if (retro) RetroSpeed(readings, size, room, fresh) else ModernSpeed(readings, size, fresh)
