@@ -37,6 +37,7 @@
     <string name="error_pairing_unavailable">Kode ini sudah kedaluwarsa atau sudah dipakai. Buat kode baru di PC.</string>
     <string name="error_pairing_rejected">Kode tidak diterima. Buat kode baru di PC.</string>
     <string name="error_pairing_denied">PC tidak menyetujui perangkat ini. Coba lagi dan pilih Izinkan di PC.</string>
+    <string name="error_too_many_devices">PC tidak bisa memasangkan perangkat lagi. Hapus salah satu di halaman Perangkat di PC, lalu buat kode baru.</string>
     <string name="error_too_many_connections">PC sedang sibuk. Coba lagi sebentar lagi.</string>
     <string name="error_too_many_requests">Terlalu banyak percobaan. Tunggu dua menit, lalu coba lagi.</string>
     <string name="error_refused">PC menolak permintaan (%1$d).</string>

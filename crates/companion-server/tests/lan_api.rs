@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use cabpilot_protocol::messages::{ControlsState, GameStatus, RouteStatus, StreamMessage};
 use cabpilot_protocol::pairing_uri::PairingUri;
+use companion_server::devices::MAX_DEVICES;
 use companion_server::pairing::{ApprovalRequest, Approver, AutoApprove, AutoDeny, BoxFuture};
 use companion_server::pairing_uri;
 use futures_util::SinkExt as _;
@@ -175,6 +176,19 @@ async fn nobody_can_pair_while_no_offer_is_open() {
     assert_eq!(reply.status, StatusCode::FORBIDDEN);
     assert_eq!(reply.error_code(), "pairing_unavailable");
     assert!(server.registry.list().is_empty());
+}
+
+#[tokio::test]
+async fn a_full_list_of_devices_is_not_reported_as_a_bad_code() {
+    let server = Harness::start(AutoApprove).await;
+    for i in 0..MAX_DEVICES {
+        server.registry.add(&format!("Tablet {i}")).unwrap();
+    }
+    let offer = server.pairing.create_offer();
+    let reply = server.client().pair(&offer.secret, "One more").await;
+    assert_eq!(reply.status, StatusCode::FORBIDDEN);
+    assert_eq!(reply.error_code(), "too_many_devices");
+    assert_eq!(server.registry.list().len(), MAX_DEVICES);
 }
 
 #[tokio::test]

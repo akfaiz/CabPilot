@@ -73,6 +73,7 @@ pub mod error_code {
     pub const PAIRING_REJECTED: &str = "pairing_rejected";
     pub const PAIRING_DENIED: &str = "pairing_denied";
     pub const PAIRING_UNAVAILABLE: &str = "pairing_unavailable";
+    pub const TOO_MANY_DEVICES: &str = "too_many_devices";
     pub const BAD_REQUEST: &str = "bad_request";
     pub const TOO_MANY_CONNECTIONS: &str = "too_many_connections";
     pub const NOT_FOUND: &str = "not_found";

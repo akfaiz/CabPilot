@@ -396,6 +396,7 @@ class ConnectionViewModel(
             ErrorCode.PAIRING_UNAVAILABLE -> uiText(R.string.error_pairing_unavailable)
             ErrorCode.PAIRING_REJECTED -> uiText(R.string.error_pairing_rejected)
             ErrorCode.PAIRING_DENIED -> uiText(R.string.error_pairing_denied)
+            ErrorCode.TOO_MANY_DEVICES -> uiText(R.string.error_too_many_devices)
             ErrorCode.TOO_MANY_VIAS -> uiText(R.string.nav_stops_full, MAX_VIAS)
             ErrorCode.TOO_MANY_CONNECTIONS -> uiText(R.string.error_too_many_connections)
             ErrorCode.TOO_MANY_REQUESTS -> uiText(R.string.error_too_many_requests)

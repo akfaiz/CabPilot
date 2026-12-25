@@ -331,6 +331,7 @@ class ConnectionViewModelCharacterizationTest {
         assertEquals(uiText(R.string.error_pairing_unavailable), problemFor("pairing_unavailable", 409))
         assertEquals(uiText(R.string.error_pairing_rejected), problemFor("pairing_rejected", 403))
         assertEquals(uiText(R.string.error_pairing_denied), problemFor("pairing_denied", 403))
+        assertEquals(uiText(R.string.error_too_many_devices), problemFor("too_many_devices", 403))
         assertEquals(uiText(R.string.error_too_many_connections), problemFor("too_many_connections", 429))
         assertEquals(uiText(R.string.error_refused, 418), problemFor("teapot", 418))
         assertEquals(uiText(R.string.error_refused, 401), problemFor("unauthorized", 401))

@@ -47,6 +47,7 @@
     <string name="error_pairing_unavailable">This code has expired or was already used. Make a new code on the PC.</string>
     <string name="error_pairing_rejected">The code wasn’t accepted. Make a new code on the PC.</string>
     <string name="error_pairing_denied">The PC didn’t approve this device. Try again and choose Allow on the PC.</string>
+    <string name="error_too_many_devices">The PC can’t pair any more devices. Remove one under Devices on the PC, then make a new code.</string>
     <string name="error_too_many_connections">The PC is busy. Try again in a moment.</string>
     <string name="error_too_many_requests">Too many tries. Wait two minutes, then try again.</string>
     <string name="error_refused">The PC refused the request (%1$d).</string>

@@ -90,6 +90,7 @@ object ErrorCode {
     const val PAIRING_REJECTED = "pairing_rejected"
     const val PAIRING_DENIED = "pairing_denied"
     const val PAIRING_UNAVAILABLE = "pairing_unavailable"
+    const val TOO_MANY_DEVICES = "too_many_devices"
     const val BAD_REQUEST = "bad_request"
     const val TOO_MANY_CONNECTIONS = "too_many_connections"
     const val TOO_MANY_DOWNLOADS = "too_many_downloads"

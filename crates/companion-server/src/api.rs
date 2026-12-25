@@ -317,7 +317,7 @@ async fn pair(
         Ok((device_id, token)) => Ok(Json(Credential { device_id, token })),
         Err(DeviceError::TooManyDevices) => Err(Failure::new(
             StatusCode::FORBIDDEN,
-            error_code::PAIRING_UNAVAILABLE,
+            error_code::TOO_MANY_DEVICES,
             "too many paired devices; remove one on the PC",
         )),
         Err(error) => {

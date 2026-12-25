@@ -92,6 +92,7 @@ Errors are JSON `{"code": "...", "message": "..."}`. Clients switch on `code` an
 | `pairing_unavailable` | 403 | No pairing is open, it expired, was used, or was withdrawn after wrong attempts |
 | `pairing_rejected` | 403 | The secret was wrong |
 | `pairing_denied` | 403 | The administrator denied the device, or did not answer in time |
+| `too_many_devices` | 403 | The PC has as many paired devices as it can (16); one must be removed there first |
 | `bad_request` | 400, 413 | Malformed body or fields |
 | `too_many_connections` | 503 | Too many open streams (limit 8) |
 | `not_found` | 404 | No such endpoint |

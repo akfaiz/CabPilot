@@ -212,6 +212,7 @@ class ProtocolCharacterizationTest {
         assertEquals("pairing_rejected", ErrorCode.PAIRING_REJECTED)
         assertEquals("pairing_denied", ErrorCode.PAIRING_DENIED)
         assertEquals("pairing_unavailable", ErrorCode.PAIRING_UNAVAILABLE)
+        assertEquals("too_many_devices", ErrorCode.TOO_MANY_DEVICES)
         assertEquals("bad_request", ErrorCode.BAD_REQUEST)
         assertEquals("too_many_connections", ErrorCode.TOO_MANY_CONNECTIONS)
         assertEquals("not_found", ErrorCode.NOT_FOUND)
