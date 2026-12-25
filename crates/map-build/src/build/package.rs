@@ -18,6 +18,8 @@ use std::time::Instant;
 /// The version of how the land and the coast are made, in the identity of a
 /// package: raised when the same game files give another coast.
 const COAST_VERSION: u32 = 1;
+/// The first zoom with the names of countries on a map that goes on to the whole world.
+const WORLD_COUNTRY_MIN_ZOOM: u8 = 5;
 
 /// How high an elevation band is, in meters.
 const CONTOUR_INTERVAL_M: f64 = 25.0;
@@ -82,8 +84,6 @@ pub(super) struct Drawing<'a> {
     pub(super) lines: &'a [Line],
     pub(super) areas: &'a [Area],
     pub(super) places: &'a [Place],
-    /// The names, in every language there is one, of the countries in `places`.
-    pub(super) countries: &'a [&'a str],
     pub(super) pois: &'a [Poi],
     pub(super) buildings: &'a [Building],
     pub(super) routes: &'a [Route],
@@ -109,7 +109,6 @@ pub(super) fn run_vector(
         lines,
         areas,
         places,
-        countries,
         pois,
         buildings,
         routes,
@@ -136,9 +135,10 @@ pub(super) fn run_vector(
         None => (None, None),
     };
     let mut places = places.to_vec();
-    if let Some(world) = world {
-        let (dropped, added) = world.name_countries(&mut places, countries, lines);
-        println!("{added} countries of the world named, {dropped} of the game at sea left out");
+    if world.is_some() {
+        for country in places.iter_mut().filter(|p| p.rank == 0) {
+            country.min_zoom = country.min_zoom.min(WORLD_COUNTRY_MIN_ZOOM);
+        }
     }
     let (default_min, default_max) = DEFAULT_VECTOR_ZOOMS;
     let default_min = if world.is_some() {

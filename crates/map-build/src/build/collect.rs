@@ -10,7 +10,11 @@ use scs_world::{
     FacilityKind, Library, Sectors, TrafficKind, building_footprint, facilities, place,
     road_polyline, shape_of, traffic_points,
 };
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+/// A country with no road of its own is named only where a road is this near to its label,
+/// in meters: San Marino has roads, but none that say so.
+const COUNTRY_ROAD_WITHIN_M: f64 = 5000.0;
 
 /// Every visible road and prefab road link as straight lines in world meters,
 /// and the area outlines of the visible prefabs. A line that passes over
@@ -391,9 +395,74 @@ pub(super) fn city_places(
     (places, unnamed)
 }
 
+/// The ids of the countries that have a road, from the nodes the roads hang on.
+pub(super) fn road_countries(sectors: &Sectors) -> HashSet<u32> {
+    sectors
+        .roads
+        .iter()
+        .flat_map(|(road, ..)| [road.start_node, road.end_node])
+        .filter_map(|uid| sectors.nodes.get(&uid))
+        .map(scs_map::Node::country)
+        .collect()
+}
+
+/// The names of the countries, places of rank 0. A map defines countries it has nothing
+/// in (ProMods has China, the game a hidden winter land): one with no road of its own
+/// (`with_roads`) and none at its label is left out, and its land stays bare.
+pub(super) fn country_places(
+    countries: &[scs_map::CountryDef],
+    with_roads: &HashSet<u32>,
+    lines: &[Line],
+) -> Vec<Place> {
+    let road_at = |[x, z]: [f64; 2]| {
+        lines
+            .iter()
+            .any(|l| (l.a[0] - x).hypot(l.a[1] - z) <= COUNTRY_ROAD_WITHIN_M)
+    };
+    countries
+        .iter()
+        .filter(|c| with_roads.contains(&c.id) || road_at(c.position))
+        .map(|c| Place {
+            position: c.position,
+            name: c.name.clone(),
+            rank: 0,
+            min_zoom: 6,
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_country_is_named_only_where_the_map_has_a_road_in_it() {
+        let country = |id: u32, key: &str, x: f64| scs_map::CountryDef {
+            id,
+            key: key.to_owned(),
+            name: key.to_uppercase(),
+            name_key: None,
+            position: [x, 0.0],
+            imperial_units: false,
+        };
+        let countries = [
+            // Its label is far from its roads.
+            country(1, "wide", 90_000.0),
+            // Its roads do not say whose they are.
+            country(2, "tiny", 4000.0),
+            country(3, "empty", 15_000.0),
+        ];
+        let road = Line {
+            a: [0.0, 0.0],
+            b: [100.0, 0.0],
+            class: RoadClass::Main,
+            secret: false,
+            level: 0,
+        };
+        let places = country_places(&countries, &HashSet::from([0, 1]), &[road]);
+        let names: Vec<(&str, u8)> = places.iter().map(|p| (p.name.as_str(), p.rank)).collect();
+        assert_eq!(names, [("WIDE", 0), ("TINY", 0)]);
+    }
 
     #[test]
     fn a_city_is_one_label_at_the_mean_of_its_items_ranked_by_population() {

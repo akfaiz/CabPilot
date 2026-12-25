@@ -3,7 +3,7 @@
 use std::path::Path;
 use std::process::ExitCode;
 
-use map_tiles::{Country, Outline, World};
+use map_tiles::{Outline, World};
 use serde_json::Value;
 
 fn main() -> ExitCode {
@@ -29,36 +29,17 @@ fn run(folder: &Path, out: &Path) -> Result<(), String> {
         }
         Ok(all)
     };
-    let mut countries = Vec::new();
-    for feature in features(folder, "ne_50m_admin_0_countries")? {
-        let of = &feature["properties"];
-        // A glacier two countries claim is in the list, and is no country.
-        if of["NAME_EN"] == "Siachen Glacier" {
-            continue;
-        }
-        let number = |key: &str| of[key].as_f64().ok_or(format!("a country has no {key}"));
-        countries.push(Country {
-            name: of["NAME_EN"]
-                .as_str()
-                .ok_or("a country has no NAME_EN")?
-                .to_owned(),
-            position: [number("LABEL_X")?, number("LABEL_Y")?],
-            min_zoom: number("MIN_LABEL")?,
-        });
-    }
     let world = World {
         land: outlines("ne_50m_land")?,
         lakes: outlines("ne_50m_lakes")?,
-        countries,
     };
     let bytes = world.to_bytes().map_err(|e| e.to_string())?;
     World::from_bytes(&bytes)?;
     std::fs::write(out, &bytes).map_err(|e| format!("{}: {e}", out.display()))?;
     println!(
-        "{} lands, {} lakes, {} countries: {} bytes",
+        "{} lands, {} lakes: {} bytes",
         world.land.len(),
         world.lakes.len(),
-        world.countries.len(),
         bytes.len()
     );
     Ok(())

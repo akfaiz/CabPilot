@@ -1,4 +1,4 @@
-//! `map-build build`: from the game's files to a vector tile package (v2).
+//! `map-build build`: from the game's files to a vector tile package.
 
 mod coast;
 mod collect;
@@ -14,8 +14,8 @@ use cabpilot_protocol::builder::BuilderEvent;
 use coast::game_backdrop;
 use collect::{
     city_places, collect_buildings, collect_lines, collect_pois, collect_routes, collect_traffic,
+    country_places, road_countries,
 };
-use map_tiles::Place;
 use options::{CoastMode, Options, parse};
 use package::{Drawing, bounding_box, run_vector};
 use pictures::{collect_facility_icons, collect_logos, collect_shields, road_overlay_icons};
@@ -79,24 +79,13 @@ pub fn run(args: &[String]) -> Result<(), String> {
     skipped.cities_without_name = unnamed;
     let backdrop = matches!(options.coast, CoastMode::Auto | CoastMode::Background)
         .then(|| game_backdrop(&mut mounted.vfs));
-    // Country names are places of rank 0, carried from the first zoom.
-    places.extend(library.countries.iter().map(|c| Place {
-        position: c.position,
-        name: c.name.clone(),
-        rank: 0,
-        min_zoom: 6,
-    }));
-    let countries: Vec<&str> = library
-        .countries
-        .iter()
-        .flat_map(|c| {
-            [
-                c.name.as_str(),
-                c.key.as_str(),
-                c.display_name(&library.l10n),
-            ]
-        })
-        .collect();
+    let countries = country_places(&library.countries, &road_countries(&sectors), &lines);
+    println!(
+        "{} countries named, {} with no road left out",
+        countries.len(),
+        library.countries.len() - countries.len()
+    );
+    places.extend(countries);
     let mut buildings = collect_buildings(&library, &sectors);
     let mut routes = collect_routes(&library, &sectors);
     println!("{} ferry and train lines", routes.len());
@@ -192,7 +181,6 @@ pub fn run(args: &[String]) -> Result<(), String> {
             lines: &lines,
             areas: &areas,
             places: &places,
-            countries: &countries,
             pois: &pois,
             buildings: &buildings,
             routes: &routes,

@@ -1,5 +1,5 @@
-//! The rest of the world: real land, lakes and country names, put on the plane
-//! of a game that draws the real world.
+//! The rest of the world: real land and lakes, put on the plane of a game that
+//! draws the real world.
 //!
 //! The picture the game draws under its map ends where its painter stopped
 //! (Africa, Russia). Past it the land comes from Natural Earth, a public domain
@@ -157,23 +157,11 @@ fn cone(phi: f64) -> f64 {
 /// An outline and its holes; every ring closed implicitly.
 pub type Outline = Vec<Vec<[f64; 2]>>;
 
-/// A country's name and where it is written.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Country {
-    /// Its English name.
-    pub name: String,
-    /// Longitude and latitude of the label, degrees.
-    pub position: [f64; 2],
-    /// The first zoom of an ordinary web map that has room for the name.
-    pub min_zoom: f64,
-}
-
-/// The land, the lakes and the countries of the world, in longitude and latitude.
+/// The land and the lakes of the world, in longitude and latitude.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct World {
     pub land: Vec<Outline>,
     pub lakes: Vec<Outline>,
-    pub countries: Vec<Country>,
 }
 
 impl World {
@@ -209,15 +197,6 @@ impl World {
                     }
                 }
             }
-        }
-        put(&mut raw, self.countries.len() as u64);
-        for country in &self.countries {
-            put(&mut raw, country.name.len() as u64);
-            raw.extend_from_slice(country.name.as_bytes());
-            for v in country.position {
-                put_signed(&mut raw, (v * UNITS).round() as i64);
-            }
-            put(&mut raw, (country.min_zoom * 10.0).round().max(0.0) as u64);
         }
         let mut gzip = GzEncoder::new(Vec::new(), Compression::best());
         gzip.write_all(&raw)?;
@@ -255,19 +234,6 @@ impl World {
                 }
                 outlines.push(outline);
             }
-        }
-        for _ in 0..from.count()? {
-            let length = from.count()?;
-            let name = std::str::from_utf8(from.bytes(length)?)
-                .map_err(|_| "a name that is not UTF-8")?
-                .to_owned();
-            let position = [from.signed()? as f64 / UNITS, from.signed()? as f64 / UNITS];
-            let min_zoom = from.number()? as f64 / 10.0;
-            world.countries.push(Country {
-                name,
-                position,
-                min_zoom,
-            });
         }
         Ok(world)
     }
@@ -428,7 +394,7 @@ fn put_signed(out: &mut Vec<u8>, v: i64) {
 
 struct Reader<'a>(&'a [u8]);
 
-impl<'a> Reader<'a> {
+impl Reader<'_> {
     fn number(&mut self) -> Result<u64, String> {
         let mut v = 0_u64;
         for shift in (0..63).step_by(7) {
@@ -454,15 +420,6 @@ impl<'a> Reader<'a> {
             .ok()
             .filter(|n| *n <= self.0.len())
             .ok_or_else(|| "more things than there are bytes".to_owned())
-    }
-
-    fn bytes(&mut self, length: usize) -> Result<&'a [u8], String> {
-        let (head, rest) = self
-            .0
-            .split_at_checked(length)
-            .ok_or("the world map is cut short")?;
-        self.0 = rest;
-        Ok(head)
     }
 }
 
@@ -582,12 +539,7 @@ mod tests {
                 vec![[-180.0, 10.5], [170.25, -3.01], [0.0, 90.0]],
                 vec![[1.0, 1.0], [2.0, 1.0], [2.0, 2.0]],
             ]],
-            lakes: vec![],
-            countries: vec![Country {
-                name: "Côte d'Ivoire".to_owned(),
-                position: [-5.57, 7.5],
-                min_zoom: 2.5,
-            }],
+            lakes: vec![vec![vec![[-5.57, 7.5], [-5.5, 7.5], [-5.5, 7.6]]]],
         };
         let bytes = world.to_bytes().unwrap();
         assert_eq!(World::from_bytes(&bytes).unwrap(), world);
@@ -608,7 +560,6 @@ mod tests {
     #[test]
     fn the_built_in_world_has_land_sea_and_lakes_where_they_are() {
         let world = World::built_in();
-        assert!(world.countries.len() > 150);
         for placement in [ETS2, ATS] {
             let p = WorldProjection::new(placement).unwrap();
             let land = world.on(&p);

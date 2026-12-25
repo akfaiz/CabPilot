@@ -1,7 +1,7 @@
 //! The route graph file (`<package>.cabroute`), all numbers little-endian:
 //!
 //! ```text
-//! "CABROUTE"  u32 version (2)  u32 id length, id (UTF-8)
+//! "CABROUTE"  u32 version (1)  u32 id length, id (UTF-8)
 //! u32 vertices  u32 edges  u32 shape points
 //! vertices:      f32 x, f32 z                        each
 //! edges:         u32 from, u32 to, f32 cost, f32 length, f32 penalty, u8 road class
@@ -47,7 +47,7 @@ use crate::lanes::{Lane, Lanes};
 /// The first eight bytes of a graph file.
 pub const MAGIC: &[u8; 8] = b"CABROUTE";
 /// The one version written and read.
-const VERSION: u32 = 2;
+const VERSION: u32 = 1;
 /// The size of an edge in the file.
 const EDGE_BYTES: usize = 23;
 const MAX_ID_BYTES: usize = 512;

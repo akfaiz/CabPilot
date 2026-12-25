@@ -3,9 +3,8 @@
 
 use super::options::CoastMode;
 use map_tiles::{
-    Area, Backdrop, Box2, Building, Built, Country, HomeBox, LAND_CELL_M, Land, LandSettings, Line,
-    Place, Placement, Route, Window, World, WorldLand, WorldPlacement, WorldProjection,
-    road_networks,
+    Area, Backdrop, Box2, Building, Built, HomeBox, LAND_CELL_M, Land, LandSettings, Line,
+    Placement, Route, Window, World, WorldLand, WorldPlacement, WorldProjection, road_networks,
 };
 
 /// The least share of the picture that is land and sea as in the real world, for
@@ -15,22 +14,6 @@ use map_tiles::{
 const WORLD_AGREEMENT: f64 = 0.9;
 /// The spacing of the places compared, in game meters.
 const COMPARED_EVERY_M: f64 = 1000.0;
-/// A country is not named again where a road is this near to its label, in meters:
-/// it is part of the game's map, which has its own name for it or for its states.
-const NAMED_WITHIN_M: f64 = 5000.0;
-/// A country of the game whose label is at sea with no road this near, in meters, is not
-/// named: it is no place of the real world (the winter event has one).
-const ROADLESS_WITHIN_M: f64 = 50_000.0;
-/// The first zoom with the countries of the game.
-const GAME_COUNTRY_MIN_ZOOM: u8 = 5;
-/// How far the zooms of this map are from those of an ordinary web map, on which
-/// `Country::min_zoom` counts: the game's Earth is about 19 times smaller (4.3 levels),
-/// less one, for the tiles of a map drawn at 512 pixels, and half a level more for the
-/// largest countries to be named when the whole world is on screen.
-const COUNTRY_ZOOM_OFFSET: f64 = 2.8;
-/// The zooms that can be the first with a country's name: the style writes them below 9.
-const COUNTRY_ZOOMS: (u8, u8) = (4, 8);
-
 /// The land of a map.
 pub(super) struct Ground {
     /// The land where the game's map is.
@@ -47,65 +30,6 @@ pub(super) struct Rest {
     pub(super) seam: Box2,
     /// The game's own part: what its picture shows.
     pub(super) home: Box2,
-    projection: WorldProjection,
-    data: World,
-    outline: WorldLand,
-}
-
-impl Rest {
-    /// Fits the countries among `places` to the world: those of the game that are
-    /// at sea and nowhere near its roads go, and those of the world that the game does not name
-    /// (`named`, in every language there is) come. Tells how many of each.
-    pub(super) fn name_countries(
-        &self,
-        places: &mut Vec<Place>,
-        named: &[&str],
-        lines: &[Line],
-    ) -> (usize, usize) {
-        let road_within = |at: [f64; 2], reach: f64| {
-            lines
-                .iter()
-                .any(|l| (l.a[0] - at[0]).hypot(l.a[1] - at[1]) <= reach)
-        };
-        let before = places.len();
-        let on_land = |at: [f64; 2]| {
-            let corner = at.map(|v| v - LAND_CELL_M / 2.0);
-            self.outline.cells(corner, LAND_CELL_M, 1, 1)[0]
-        };
-        places.retain(|p| {
-            p.rank != 0 || on_land(p.position) || road_within(p.position, ROADLESS_WITHIN_M)
-        });
-        let dropped = before - places.len();
-        for country in places.iter_mut().filter(|p| p.rank == 0) {
-            country.min_zoom = country.min_zoom.min(GAME_COUNTRY_MIN_ZOOM);
-        }
-        let plain = |name: &str| -> String {
-            name.chars()
-                .filter(|c| c.is_alphanumeric())
-                .flat_map(char::to_lowercase)
-                .collect()
-        };
-        let named: Vec<String> = named.iter().map(|n| plain(n)).collect();
-        let game = places.len();
-        // The first of two names that do not fit side by side is the one drawn.
-        let mut countries: Vec<&Country> = self.data.countries.iter().collect();
-        countries.sort_by(|a, b| a.min_zoom.total_cmp(&b.min_zoom));
-        for country in countries {
-            let [lon, lat] = country.position;
-            let position = self.projection.project(lon, lat);
-            if named.contains(&plain(&country.name)) || road_within(position, NAMED_WITHIN_M) {
-                continue;
-            }
-            let first = (country.min_zoom + COUNTRY_ZOOM_OFFSET).floor().max(0.0) as u8;
-            places.push(Place {
-                position,
-                name: country.name.clone(),
-                rank: 0,
-                min_zoom: first.clamp(COUNTRY_ZOOMS.0, COUNTRY_ZOOMS.1),
-            });
-        }
-        (dropped, places.len() - game)
-    }
 }
 
 /// `HomeBox` of a box in game meters.
@@ -273,9 +197,6 @@ fn backdrop_land(
             land: Land::from_world(&found.land, LAND_CELL_M)?,
             seam: land.inner_box(),
             home: found.shown,
-            projection: found.projection,
-            data: found.data,
-            outline: found.land,
         })
     });
     Ok(Ground { land, world })
@@ -283,8 +204,6 @@ fn backdrop_land(
 
 /// A real world found under a game's picture.
 struct Found {
-    projection: WorldProjection,
-    data: World,
     land: WorldLand,
     /// The part of the picture that shows it.
     shown: Box2,
@@ -294,8 +213,7 @@ struct Found {
 fn real_world(placement: WorldPlacement, picture: &Window, roads: Box2) -> Result<Found, String> {
     let projection =
         WorldProjection::new(placement).ok_or("the projection of the game is not one of ours")?;
-    let data = World::built_in();
-    let land = data.on(&projection);
+    let land = World::built_in().on(&projection);
     let compared = Compared::new(picture, &land);
     let shown = compared.shown(roads);
     let agreement = compared.agreement(shown);
@@ -312,8 +230,6 @@ fn real_world(placement: WorldPlacement, picture: &Window, roads: Box2) -> Resul
         return Err("it does not show the real world".to_owned());
     }
     Ok(Found {
-        projection,
-        data,
         land,
         shown: (compared.at(low), compared.at(high)),
     })
@@ -711,83 +627,6 @@ mod tests {
         assert!(real_world(europe, &picture(1.0e9, true), ROADS).is_err());
         // The land under the roads has to be there too, painted or not.
         assert!(real_world(europe, &picture(-60_000.0, false), ROADS).is_err());
-    }
-
-    #[test]
-    fn only_countries_the_game_does_not_name_are_added_and_its_own_need_roads() {
-        let projection = WorldProjection::new(world_placement(EUROPE).unwrap()).unwrap();
-        let country = |name: &str, lon: f64, lat: f64, min_zoom: f64| Country {
-            name: name.to_owned(),
-            position: [lon, lat],
-            min_zoom,
-        };
-        let data = World {
-            land: vec![vec![vec![
-                [0.0, 40.0],
-                [30.0, 40.0],
-                [30.0, 60.0],
-                [0.0, 60.0],
-            ]]],
-            lakes: vec![],
-            countries: vec![
-                country("North Land", 10.0, 50.0, 1.7),
-                country("Roadland", 15.0, 50.0, 1.7),
-                country("Tiny", 100.0, -10.0, 9.0),
-                country("Far Land", 100.0, 10.0, 1.7),
-            ],
-        };
-        let outline = data.on(&projection);
-        let rest = Rest {
-            land: Land::from_world(&outline, 1000.0).unwrap(),
-            outline,
-            seam: ROADS,
-            home: ROADS,
-            projection,
-            data,
-        };
-        let at = projection_of("Roadland", &rest);
-        let road = Line {
-            a: at,
-            b: [at[0] + 100.0, at[1]],
-            class: map_tiles::RoadClass::Main,
-            secret: false,
-            level: 0,
-        };
-        let place = |name: &str, rank: u8, position: [f64; 2]| Place {
-            position,
-            name: name.to_owned(),
-            rank,
-            min_zoom: 6,
-        };
-        let mut places = vec![
-            place("Town", 1, [300_000.0, 0.0]),
-            place("Nordland", 0, [at[0] + 9000.0, at[1]]),
-            place("Winter", 0, [at[0] - 90_000.0, at[1]]),
-            // As far from the road, but on land.
-            place("Roadless", 0, [at[0], at[1] + 55_000.0]),
-        ];
-        let told = rest.name_countries(&mut places, &["Nordland", "north_land"], &[road]);
-        assert_eq!(told, (1, 2));
-        let names: Vec<(&str, u8)> = places
-            .iter()
-            .map(|p| (p.name.as_str(), p.min_zoom))
-            .collect();
-        assert_eq!(
-            names,
-            [
-                ("Town", 6),
-                ("Nordland", 5),
-                ("Roadless", 5),
-                ("Far Land", 4),
-                ("Tiny", 8)
-            ]
-        );
-    }
-
-    fn projection_of(name: &str, rest: &Rest) -> [f64; 2] {
-        let country = rest.data.countries.iter().find(|c| c.name == name).unwrap();
-        rest.projection
-            .project(country.position[0], country.position[1])
     }
 
     #[test]

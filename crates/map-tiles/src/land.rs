@@ -1528,7 +1528,6 @@ mod tests {
         let world = World {
             land: vec![vec![square]],
             lakes: vec![],
-            countries: vec![],
         }
         .on(&projection);
         let shifted = world.cells([-20_000.0, -21_500.0], 100.0, 400, 400);

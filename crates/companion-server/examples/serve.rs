@@ -126,7 +126,7 @@ impl Drop for SyntheticDrive {
 }
 
 /// Only the example server can identify a synthetic map: its geometry is
-/// generated from the very same drive that it publishes. Written as a v2
+/// generated from the very same drive that it publishes. Written as a
 /// vector package (`synthetic.pmtiles`) so the Android map screen can be tried
 /// end to end with a live marker.
 fn synthetic_map(dir: &std::path::Path) -> Result<String, Box<dyn std::error::Error>> {

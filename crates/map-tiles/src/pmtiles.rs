@@ -165,7 +165,7 @@ impl LayerInfo {
     }
 }
 
-/// The tile block of a v2 manifest.
+/// The tile block of a manifest.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VectorTileInfo {
@@ -831,7 +831,7 @@ pub struct PmtilesPackage {
 impl PmtilesPackage {
     /// Opens `path` after checking its size and SHA-256 against `manifest`, so
     /// a file that was cut short or altered is never opened as a map, then
-    /// checks the metadata the client relies on (map v2, steps 2 and 3).
+    /// checks the metadata the client relies on.
     pub fn open_verified(path: &Path, manifest: &VectorManifest) -> Result<Self, PackageError> {
         let (sha256, size) = digest_file(path)?;
         if size != manifest.package_size {

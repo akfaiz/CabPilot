@@ -41,6 +41,4 @@ pub use vtiler::{
     VectorBuildError, VectorSettings, VectorTile, build_zoom, build_zoom_full,
     build_zoom_with_areas, chain, clip_polygon, clip_polyline, simplify,
 };
-pub use world::{
-    Country, Outline, WORLD_VERSION, World, WorldLand, WorldPlacement, WorldProjection,
-};
+pub use world::{Outline, WORLD_VERSION, World, WorldLand, WorldPlacement, WorldProjection};

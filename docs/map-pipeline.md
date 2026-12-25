@@ -10,7 +10,7 @@ Related documents: the file format is [protocol/map-package.md](protocol/map-pac
 |---|---|
 | Output | `<name>.pmtiles` (PMTiles v3, gzip MVT, extent 4096) + `<name>.pmtiles.manifest.json` + `<name>.pmtiles.cabroute` (route graph) |
 | Manifest `schemaVersion` / PMTiles metadata `schema_version` | 1 |
-| Layer schema revision (`LAYER_SCHEMA_REVISION`) | 2 |
+| Layer schema revision (`LAYER_SCHEMA_REVISION`) | 1 |
 | Projection | `cabpilot-mercator-v1`, synthetic, 1 game meter = 1 Mercator meter, centered on longitude 0, latitude 0 |
 | Zoom range | 6 to 14, or 4 to 14 where the map goes on to [the rest of the world](#the-rest-of-the-world); whole map, no region split |
 | One package per | game profile (its mods and map module) |
@@ -76,7 +76,7 @@ Reading the sectors peaks at 1.7 to 1.8 GiB in the three large setups; the land 
 | Game installation and user folder | `version.scs`, base archives and installed DLCs, local and Workshop mods | The desktop finds the installation through Steam or Settings; ZIP mod `base` and installed `dlc_*` subfolders are mounted at the root |
 | Game log (`game.log.txt`) | the live session marker, profile, version and actual mounts | Live verification uses what the running game actually mounted |
 | Mounted archives | everything drawn where the game's map is | It is the game's own map |
-| World data in the program (Natural Earth, public domain) | land, lakes and country names past the game's picture | The game has none of it; the build stays offline ([The rest of the world](#the-rest-of-the-world)) |
+| World data in the program (Natural Earth, public domain) | land and lakes past the game's picture | The game has none of it; the build stays offline ([The rest of the world](#the-rest-of-the-world)) |
 
 The profile file is parsed under caps (4 MB file, 16 MB text after decompression, at most 1000 mods, names validated); a damaged or unexpected file is an error, never a guess. Nothing is written to a profile.
 
@@ -155,7 +155,7 @@ All pictures are PNG, stored in the package after the tile data (index in the me
 
 ### Places (`places`)
 
-One point per city at the mean of its city items, with its rank by population ([ranks and first zooms](protocol/map-package.md#layers)). `name` is the English text of the definition's `city_name_localized` key, else `city_name`; the route graph names the city the same way, so a search for `Copenhagen` finds it. Countries are places of rank `0`, with name and position from the country definition. Cities with no definition are left out and counted. Where the map goes on to [the rest of the world](#the-rest-of-the-world) the game's countries begin at zoom 5, and the other countries are places of rank `0` too, from zoom 4 to 8.
+One point per city at the mean of its city items, with its rank by population ([ranks and first zooms](protocol/map-package.md#layers)). `name` is the English text of the definition's `city_name_localized` key, else `city_name`; the route graph names the city the same way, so a search for `Copenhagen` finds it. Countries are places of rank `0`, with name and position from the country definition. A country is named only if a road is in it (by the country id of the road's nodes) or within 5 km of its label: a map also defines countries it has nothing in (ProMods has China, the base game a hidden winter land). Cities with no definition are left out and counted. Where the map goes on to [the rest of the world](#the-rest-of-the-world) the game's countries begin at zoom 5; the countries the game does not have are not named.
 
 ## Land, coast and elevation
 
@@ -188,7 +188,7 @@ The game has neither a coast line nor a height map. It has roads, a world pictur
 
 ### The rest of the world
 
-The game's picture ends somewhere (in the base game at North Africa and western Russia). Where that picture shows the real world, the land goes on past it to the whole world, from [Natural Earth](https://www.naturalearthdata.com/) at 1:50 million: land, lakes and country names, 123 KB in the program (`crates/map-tiles/data/world.bin`, made by [`world-data`](../tools/world-data/README.md)). There are no roads, cities, borders or heights out there.
+The game's picture ends somewhere (in the base game at North Africa and western Russia). Where that picture shows the real world, the land goes on past it to the whole world, from [Natural Earth](https://www.naturalearthdata.com/) at 1:50 million: land and lakes, 120 KB in the program (`crates/map-tiles/data/world.bin`, made by [`world-data`](../tools/world-data/README.md)). There are no roads, cities, borders, heights or names out there.
 
 - **When.** All of these hold; otherwise the build prints the reason and the map ends as the picture does:
   - the land comes from the picture, the picture is not one in editor coordinates, and there is no `--bounds`;
@@ -198,7 +198,7 @@ The game's picture ends somewhere (in the base game at North Africa and western 
 - **Projection.** The game places the real world with a Lambert conformal conic projection: two standard parallels, an origin, an offset and degrees per game meter, all in `climate.sii` (the keys are spelled `standard_paralel_1` and `_2`; `map_offset` is x, then z, although the comment beside it says the opposite). A cone cannot show the whole world: the far south grows without end and there is a cut opposite the origin. So the game's own projection holds near the origin and turns smoothly into the Lambert azimuthal equal-area projection about the same point, which shows the whole world as one disk, about 1,340 km of game wide. The turn starts 40 degrees of arc from the origin and is complete at 60, sooner toward the cut and the pole (`crates/map-tiles/src/world.rs`). Far continents have the right area and are bent toward the rim.
 - **Where the two coasts meet.** Over the last 8 km inside the edge of the picture's part, the coast is a mix of both (their distances to the coast, weighted), so it has no step.
 - **Two grids.** The picture's land keeps its fine grid; the world has one of 250 m cells. The tiles take the picture's land in a box one sector inside its grid and the world's outside it. A coast is cut at that box and is two open lines there; the fine and the coarse line can be up to a cell apart.
-- **Country names** are Natural Earth's English names, and what it lists as a country. One is left out where the game names the country itself (by key, name or English name) or has a road within 5 km of the label; the game's names stay as the game has them. A country of the game whose label is at sea with no road within 50 km is left out too: it is not a place of the real world (the winter event has one).
+- **Country names** are only those the game's map has ([Places](#places-places)); every other country is bare land.
 
 ### Coast layer
 

@@ -41,7 +41,7 @@ impl RoadClass {
         found
     }
 
-    /// The value of the `class` attribute in the vector tiles (map package v2).
+    /// The value of the `class` attribute in the vector tiles.
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {

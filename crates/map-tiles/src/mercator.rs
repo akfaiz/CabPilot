@@ -36,7 +36,7 @@ pub struct MercatorProjection {
     pub span: f64,
 }
 
-/// The projection block of a v2 manifest.
+/// The projection block of a manifest.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MercatorInfo {
