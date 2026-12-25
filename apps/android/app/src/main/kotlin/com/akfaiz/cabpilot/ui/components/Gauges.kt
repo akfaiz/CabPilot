@@ -2,7 +2,6 @@ package com.akfaiz.cabpilot.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -45,12 +43,7 @@ import androidx.compose.ui.unit.dp
 import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.core.domain.MapLayout
 import com.akfaiz.cabpilot.core.domain.TelemetryWidget
-import com.akfaiz.cabpilot.core.presentation.DamageFigures
 import com.akfaiz.cabpilot.core.presentation.Display
-import com.akfaiz.cabpilot.core.presentation.Instrument
-import com.akfaiz.cabpilot.core.presentation.JobFigures
-import com.akfaiz.cabpilot.core.presentation.Lamp
-import com.akfaiz.cabpilot.core.presentation.Signals
 import com.akfaiz.cabpilot.ui.theme.Cab
 import com.akfaiz.cabpilot.ui.theme.CabShapes
 import com.akfaiz.cabpilot.ui.theme.StatusColors
@@ -59,77 +52,15 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** What the dials and the pills show, already in the driver's units ([LocalUnits]); null is what the game does not say. */
-data class Readings(
-    val speed: Int?,
-    val limit: Int?,
-    val rpm: Int?,
-    val gear: String,
-    /** The share of the tank that is full. */
-    val fuelPercent: Int?,
-    /** What is in the tank, for a PC that does not send how much it holds. */
-    val fuel: Int?,
-    /** What the tank holds; null from a PC that does not send it. */
-    val fuelCapacity: Int?,
-    /** How far the fuel goes, as the game estimates it. */
-    val fuelRange: Int?,
-    /** The game's low fuel warning is lit. */
-    val lowFuel: Boolean,
-    /** The truck is electric: the fuel is its battery, and its liters are kWh. */
-    val electric: Boolean,
-    /** In-game minutes until the driver has to sleep. */
-    val sleepMinutes: Int?,
-    /** In-game minutes until the next mandatory break. */
-    val breakMinutes: Int?,
-    /** The speed the cruise control holds; null while it is off. */
-    val cruise: Int? = null,
-    /** The truck's odometer, as the game counts it. */
-    val odometer: Int? = null,
-    /** The dashboard's lamps that are lit. */
-    val lamps: List<Lamp> = emptyList(),
-    /** Null while nothing is damaged. */
-    val damage: DamageFigures? = null,
-    val job: JobFigures? = null,
-    /** The lights and brakes the driver works. */
-    val signals: Signals = Signals(),
-    /** What the dashboard's small gauges show. */
-    val instruments: List<Instrument> = emptyList(),
-    /** The warning lamps that have a place on the dashboard, lit or not. */
-    val lampPlaces: List<Lamp> = emptyList(),
-    /** What the driver does not want on the map. */
-    val shown: Set<TelemetryWidget> = TelemetryWidget.entries.toSet(),
-) {
-    fun shows(widget: TelemetryWidget): Boolean = widget in shown
-
-    /** Whether each card beside the readings is there: the game tells it, and the driver did not hide it. */
-    val showsLowFuel: Boolean get() = lowFuel && shows(TelemetryWidget.FUEL)
-    val showsBreak: Boolean get() = breakMinutes != null && shows(TelemetryWidget.BREAK)
-    val showsSleep: Boolean get() = sleepMinutes != null && shows(TelemetryWidget.SLEEP)
-
-    /** The set speed stands by the speed, and goes where that goes. */
-    val showsCruise: Boolean get() = cruise != null && shows(TelemetryWidget.CRUISE) && shows(TelemetryWidget.SPEED)
-    val showsLamps: Boolean get() = lamps.isNotEmpty() && shows(TelemetryWidget.WARNINGS)
-    val showsDamage: Boolean get() = damage != null && shows(TelemetryWidget.DAMAGE)
-    val shownInstruments: List<Instrument> get() = instruments.filter { shows(it.kind.widget) }
-    val showsJob: Boolean get() = job != null && shows(TelemetryWidget.JOB)
-
-    /** Both times are there and read the same, so one card says both. Anything at or under zero reads alike. */
-    val restsMerged: Boolean get() = showsBreak && showsSleep && breakMinutes?.coerceAtLeast(0) == sleepMinutes?.coerceAtLeast(0)
-
-    /** How many cards the times left take. */
-    val restCards: Int get() = if (restsMerged) 1 else listOf(showsBreak, showsSleep).count { it }
-
-    /** The truck is faster than the road allows. */
-    val overLimit: Boolean get() = Display.isOverLimit(speed, limit)
-}
-
 /** A dial's scale: from 0 at [start] degrees (clockwise from three o'clock) over [sweep] degrees to [max]. */
 internal class DialScale(val max: Int, val step: Int, val minorStep: Int, val start: Float, val sweep: Float) {
     fun degrees(value: Float) = start + sweep * value / max
 }
 
 private fun speedScale(max: Int) = DialScale(max, step = 20, minorStep = 5, start = 152f, sweep = 236f)
+
 private val RpmScale = DialScale(max = 3000, step = 1000, minorStep = 250, start = 165f, sweep = 210f)
+
 private val FuelScale = DialScale(max = 100, step = 50, minorStep = 25, start = 150f, sweep = 240f)
 
 /**
@@ -137,8 +68,11 @@ private val FuelScale = DialScale(max = 100, step = 50, minorStep = 25, start = 
  * truck, as the PC does not send the engine's own limit.
  */
 internal val RpmBest = 1000f..1500f
+
 internal val RpmTooFast = 2500f..3000f
+
 internal val BestGreen = Color(0xFF2EA66B)
+
 internal val SignRed = Color(0xFFD5202A)
 
 /**
@@ -148,11 +82,14 @@ internal val SignRed = Color(0xFFD5202A)
 private class ClusterSizes(val speed: Dp, val engine: Dp, val fuel: Dp, val sign: Dp, val rise: Dp, val largest: Float)
 
 private val DialSizes = ClusterSizes(speed = 144.dp, engine = 126.dp, fuel = 86.dp, sign = 48.dp, rise = 38.dp, largest = 1.3f)
+
 private val DigitalSizes = ClusterSizes(speed = 121.dp, engine = 93.dp, fuel = 77.dp, sign = 45.dp, rise = 42.dp, largest = 1.1f)
+
 private val DialGap = 10.dp
 
 /** The gear on its own is this share of the engine's width, and the engine with the gear above it this much of its height. */
 private const val GEAR_WIDTH = 0.6f
+
 private const val ENGINE_HEIGHT = 1.4f
 
 /** Below this share of their size three readings are hard to read: the engine's gives its room to the others. */

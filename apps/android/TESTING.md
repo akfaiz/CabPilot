@@ -26,6 +26,7 @@ Everything is in the modules' own test folders, so there is one test task per mo
 | `core/src/test/.../core/LayeringTest` | architecture | `domain` / `data` / `presentation` depend inward only; no Android imports in `:core` |
 | `app/src/test/.../cabpilot/` | unit | `SettingsRepository`, `SettingsViewModel`, `UiText`, `PairedServer`, `VectorPackage`, `CredentialStore` (without the Keystore) |
 | `app/src/test/.../cabpilot/*ViewModelCharacterizationTest` | integration | `ConnectionViewModel`, `MapsViewModel` against the same local server and a real `MapLibrary`; fakes in `FakeAndroid.kt` and `FakeCredentials.kt` |
+| `app/src/test/.../cabpilot/ui/` | unit | what the screens work out without drawing: `MapRoomTest` (how the map screen shares its room), `ReadingsTest`, `SpokenWordsTest`, `LeatherGrainTest` |
 | `app/src/test/.../cabpilot/UiLayerTest` | architecture | screens import no credential and no network type |
 | `core/src/testFixtures/` | support | `PinnedTestServer`, `RoutedDispatcher`, `PackageDispatcher`, `MapFixtures`; `:app` uses them through `testFixtures(project(":core"))` |
 

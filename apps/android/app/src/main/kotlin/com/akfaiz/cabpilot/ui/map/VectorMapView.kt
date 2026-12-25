@@ -1,23 +1,8 @@
 package com.akfaiz.cabpilot.ui.map
 
 import android.annotation.SuppressLint
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.Path
 import android.util.Log
 import android.view.View
-import androidx.compose.foundation.layout.fillMaxSize
-import com.akfaiz.cabpilot.R
-import com.akfaiz.cabpilot.ui.UiText
-import com.akfaiz.cabpilot.core.domain.LiveMarker
-import com.akfaiz.cabpilot.core.domain.LonLatBounds
-import com.akfaiz.cabpilot.core.presentation.Display
-import com.akfaiz.cabpilot.core.presentation.MapRecolor
-import com.akfaiz.cabpilot.core.presentation.RouteLine
-import com.akfaiz.cabpilot.ui.theme.Cab
-import com.akfaiz.cabpilot.ui.theme.LocalDarkTheme
-import com.akfaiz.cabpilot.ui.uiText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -32,61 +17,46 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.graphics.createBitmap
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.core.data.VectorPackage
+import com.akfaiz.cabpilot.core.domain.LiveMarker
+import com.akfaiz.cabpilot.core.domain.LonLatBounds
+import com.akfaiz.cabpilot.core.presentation.Display
+import com.akfaiz.cabpilot.core.presentation.MapRecolor
+import com.akfaiz.cabpilot.core.presentation.RouteLine
 import com.akfaiz.cabpilot.core.presentation.VectorStyle
+import com.akfaiz.cabpilot.ui.UiText
+import com.akfaiz.cabpilot.ui.theme.Cab
+import com.akfaiz.cabpilot.ui.theme.LocalDarkTheme
+import com.akfaiz.cabpilot.ui.uiText
+import kotlin.coroutines.resume
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapLibreMap
-import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
-import org.maplibre.android.style.expressions.Expression
-import org.maplibre.android.style.layers.CircleLayer
-import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
-import org.maplibre.android.style.layers.SymbolLayer
-import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
-import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
-import kotlin.coroutines.resume
-import kotlin.math.roundToInt
 
 /** What the driver is not shown. The rule against [Log] is for apps with Timber, which this one does not have. */
 @SuppressLint("LogNotTimber")
 private fun logProblem(error: Exception) {
     Log.w("CabPilotMap", error)
 }
-
-private const val TRUCK_IMAGE = "truck-arrow"
-private const val TRUCK_SOURCE = "truck"
-private const val TRUCK_LAYER = "truck-layer"
-private const val ROUTE_SOURCE = "route"
-private const val ROUTE_CASING_LAYER = "route-casing"
-private const val ROUTE_LAYER = "route-line"
-private const val DESTINATION_SOURCE = "destination"
-private const val DESTINATION_LAYER = "destination-pin"
-private const val STOPS_SOURCE = "stops"
-private const val STOPS_LAYER = "stops-pins"
-private const val PREVIEW_SOURCE = "preview"
-private const val PREVIEW_LAYER = "preview-pin"
 
 /** A place looked at before leading to it comes into view at least this close. */
 private const val PREVIEW_ZOOM = 12.5
@@ -96,6 +66,7 @@ private const val PREVIEW_FLIGHT_MS = 900
 
 /** Of the map left clear of the dials at the bottom, how much is kept above a place looked at, for the popup over its pin. */
 private const val PREVIEW_HEADROOM = 0.4
+
 /**
  * How far the camera tilts while the map turns with the truck, and how much of the map left clear of the dials below it
  * is kept above the truck: the truck sits in the lower part of what shows, for the road ahead.
@@ -126,34 +97,6 @@ data class MapFocus(val tick: Int, val lon: Double, val lat: Double, val rightIn
 
 private fun LonLatBounds.toCamera(): LatLngBounds =
     LatLngBounds.Builder().include(LatLng(south, west)).include(LatLng(north, east)).build()
-
-/** [far] up to zoom 8, growing to [near] from zoom 13 on. */
-private fun byZoom(far: Float, near: Float): Expression =
-    Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(8, far), Expression.stop(13, near))
-
-/** Drives a [MapView]'s lifecycle from a Compose lifecycle, never calling a step twice or out of order. */
-private class MapViewDriver(private val view: MapView) {
-    private var level = 0 // 0 none, 1 created, 2 started, 3 resumed
-
-    fun moveTo(target: Int) {
-        while (level < target) {
-            when (level) {
-                0 -> view.onCreate(null)
-                1 -> view.onStart()
-                else -> view.onResume()
-            }
-            level++
-        }
-        while (level > target) {
-            when (level) {
-                3 -> view.onPause()
-                2 -> view.onStop()
-                else -> view.onDestroy()
-            }
-            level--
-        }
-    }
-}
 
 /**
  * The vector map: MapLibre Native drawing a verified local package with an APK style. It only draws:
@@ -204,11 +147,9 @@ fun VectorMapView(
     rightInsetPx: Int = 0,
 ) {
     val context = LocalContext.current
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val manifest = pkg.manifest
     // The map follows the app's own theme (its setting, not the device's), so it never clashes with the screen around it.
     val dark = LocalDarkTheme.current
-    val truckColor = Cab.colors.accent.toArgb()
     val density = LocalDensity.current.density
     val currentFollowingChange by rememberUpdatedState(onFollowingChange)
     val currentProblem by rememberUpdatedState(onProblem)
@@ -217,44 +158,13 @@ fun VectorMapView(
     val currentFocus by rememberUpdatedState(focus)
     val currentFocusScreen by rememberUpdatedState(onFocusScreen)
     val currentBearingChange by rememberUpdatedState(onBearingChange)
-    val routeColor = Cab.colors.accent.toArgb()
-    val pinColor = Cab.colors.danger.toArgb()
-    val previewColor = Cab.colors.accent.toArgb()
     // The edge of the route is the page's own surface: white on the light map, deep navy on the dark one, never a glare.
-    val routeEdge = Cab.colors.card.toArgb()
+    val colors = OwnColors(route = Cab.colors.accent.toArgb(), edge = Cab.colors.card.toArgb(), destination = Cab.colors.danger.toArgb())
 
-    val mapView = remember(pkg) {
-        MapLibre.getInstance(context.applicationContext)
-        // The focus goes to the map when a text field gives it up: Android would shade the whole map for that.
-        MapView(context).apply { defaultFocusHighlightEnabled = false }
-    }
-    DisposableEffect(mapView, lifecycle) {
-        val driver = MapViewDriver(mapView)
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_CREATE -> driver.moveTo(1)
-                Lifecycle.Event.ON_START -> driver.moveTo(2)
-                Lifecycle.Event.ON_RESUME -> driver.moveTo(3)
-                Lifecycle.Event.ON_PAUSE -> driver.moveTo(2)
-                Lifecycle.Event.ON_STOP -> driver.moveTo(1)
-                Lifecycle.Event.ON_DESTROY -> driver.moveTo(0)
-                else -> Unit
-            }
-        }
-        lifecycle.addObserver(observer) // replays the events up to the current state
-        onDispose {
-            lifecycle.removeObserver(observer)
-            driver.moveTo(0)
-        }
-    }
-
+    val mapView = rememberMapView(pkg)
     var map by remember(mapView) { mutableStateOf<MapLibreMap?>(null) }
     var styleVersion by remember(mapView) { mutableIntStateOf(0) }
-    var truckSource by remember(mapView) { mutableStateOf<GeoJsonSource?>(null) }
-    var routeSource by remember(mapView) { mutableStateOf<GeoJsonSource?>(null) }
-    var destinationSource by remember(mapView) { mutableStateOf<GeoJsonSource?>(null) }
-    var stopsSource by remember(mapView) { mutableStateOf<GeoJsonSource?>(null) }
-    var previewSource by remember(mapView) { mutableStateOf<GeoJsonSource?>(null) }
+    var sources by remember(mapView) { mutableStateOf<OwnSources?>(null) }
     var placedCamera by remember(mapView) { mutableStateOf(false) }
     var followed by remember(mapView) { mutableStateOf(false) }
     // A view made larger or smaller places the truck again, also one that stands still.
@@ -338,86 +248,10 @@ fun VectorMapView(
                 val template = context.assets.open("styles/${if (dark) "dark" else "light"}.json").bufferedReader().use { it.readText() }
                 VectorStyle.build(template, pkg.file.absolutePath).let { recolor?.apply(it) ?: it } to CompanyLogos.load(pkg.file)
             }
-            truckSource = null
-            routeSource = null
-            destinationSource = null
-            stopsSource = null
-            previewSource = null
+            sources = null
             ready.setStyle(Style.Builder().fromJson(json)) { style ->
-                style.addImage(TRUCK_IMAGE, truckArrow(truckColor, density))
                 for ((name, bitmap) in logos) style.addImage(name, bitmap)
-                // The route goes over the roads and under the map's icons and names, so a traffic light on it is seen; its
-                // destination goes over those, under the truck.
-                val line = GeoJsonSource(ROUTE_SOURCE, FeatureCollection.fromFeatures(emptyList()))
-                val pin = GeoJsonSource(DESTINATION_SOURCE, FeatureCollection.fromFeatures(emptyList()))
-                val stops = GeoJsonSource(STOPS_SOURCE, FeatureCollection.fromFeatures(emptyList()))
-                val preview = GeoJsonSource(PREVIEW_SOURCE, FeatureCollection.fromFeatures(emptyList()))
-                style.addSource(line)
-                style.addSource(pin)
-                style.addSource(stops)
-                style.addSource(preview)
-                style.addLayerBelow(
-                    LineLayer(ROUTE_CASING_LAYER, ROUTE_SOURCE).withProperties(
-                        PropertyFactory.lineColor(routeEdge),
-                        PropertyFactory.lineWidth(byZoom(5f, 13f)),
-                        PropertyFactory.lineCap("round"),
-                        PropertyFactory.lineJoin("round"),
-                    ),
-                    VectorStyle.FIRST_ICON_LAYER,
-                )
-                style.addLayerBelow(
-                    LineLayer(ROUTE_LAYER, ROUTE_SOURCE).withProperties(
-                        PropertyFactory.lineColor(routeColor),
-                        PropertyFactory.lineWidth(byZoom(3f, 9f)),
-                        PropertyFactory.lineCap("round"),
-                        PropertyFactory.lineJoin("round"),
-                    ),
-                    VectorStyle.FIRST_ICON_LAYER,
-                )
-                style.addLayer(
-                    CircleLayer(DESTINATION_LAYER, DESTINATION_SOURCE).withProperties(
-                        PropertyFactory.circleRadius(byZoom(5f, 9f)),
-                        PropertyFactory.circleColor(pinColor),
-                        PropertyFactory.circleStrokeColor(routeEdge),
-                        PropertyFactory.circleStrokeWidth(byZoom(2f, 4f)),
-                    ),
-                )
-                // The stops on the way: rings in the color of the destination, which is filled.
-                style.addLayer(
-                    CircleLayer(STOPS_LAYER, STOPS_SOURCE).withProperties(
-                        PropertyFactory.circleRadius(byZoom(4f, 7f)),
-                        PropertyFactory.circleColor(routeEdge),
-                        PropertyFactory.circleStrokeColor(pinColor),
-                        PropertyFactory.circleStrokeWidth(byZoom(3f, 5f)),
-                    ),
-                )
-                // The place being looked at, over the destination and under the truck.
-                style.addLayer(
-                    CircleLayer(PREVIEW_LAYER, PREVIEW_SOURCE).withProperties(
-                        PropertyFactory.circleRadius(byZoom(6f, 10f)),
-                        PropertyFactory.circleColor(previewColor),
-                        PropertyFactory.circleStrokeColor(routeEdge),
-                        PropertyFactory.circleStrokeWidth(byZoom(2f, 4f)),
-                    ),
-                )
-                val source = GeoJsonSource(TRUCK_SOURCE, FeatureCollection.fromFeatures(emptyList()))
-                style.addSource(source)
-                style.addLayer(
-                    SymbolLayer(TRUCK_LAYER, TRUCK_SOURCE).withProperties(
-                        PropertyFactory.iconImage(TRUCK_IMAGE),
-                        // Smaller from afar, where a full-size arrow would cover a country.
-                        PropertyFactory.iconSize(byZoom(0.55f, 1f)),
-                        PropertyFactory.iconRotate(Expression.get("bearing")),
-                        PropertyFactory.iconRotationAlignment("map"),
-                        PropertyFactory.iconAllowOverlap(true),
-                        PropertyFactory.iconIgnorePlacement(true),
-                    ),
-                )
-                truckSource = source
-                routeSource = line
-                destinationSource = pin
-                stopsSource = stops
-                previewSource = preview
+                sources = style.addOwnLayers(colors, density)
                 styleVersion++
             }
         } catch (e: CancellationException) { throw e }
@@ -442,32 +276,20 @@ fun VectorMapView(
     }
 
     // The route and where it ends. Nothing is drawn when the PC has none, or none for this map.
-    LaunchedEffect(routeSource, destinationSource, route) {
-        val line = routeSource ?: return@LaunchedEffect
-        val pin = destinationSource ?: return@LaunchedEffect
-        if (route == null) {
-            line.setGeoJson(FeatureCollection.fromFeatures(emptyList()))
-            pin.setGeoJson(FeatureCollection.fromFeatures(emptyList()))
-            return@LaunchedEffect
-        }
-        line.setGeoJson(LineString.fromLngLats(route.points.map { Point.fromLngLat(it.lon, it.lat) }))
-        val end = route.destination
-        if (end == null) pin.setGeoJson(FeatureCollection.fromFeatures(emptyList()))
-        else pin.setGeoJson(Point.fromLngLat(end.lon, end.lat))
-    }
-
-    LaunchedEffect(stopsSource, route) {
-        val places = route?.stops.orEmpty().mapNotNull { it.at }
-        stopsSource?.setGeoJson(FeatureCollection.fromFeatures(places.map { Feature.fromGeometry(Point.fromLngLat(it.lon, it.lat)) }))
+    LaunchedEffect(sources, route) {
+        val own = sources ?: return@LaunchedEffect
+        if (route == null) own.route.clear() else own.route.setGeoJson(LineString.fromLngLats(route.points.map { Point.fromLngLat(it.lon, it.lat) }))
+        own.destination.showPoints(listOfNotNull(route?.destination))
+        own.stops.showPoints(route?.stops.orEmpty().mapNotNull { it.at })
     }
 
     // The place being looked at: its pin, and where the pin is on the screen for the popup over it.
-    LaunchedEffect(map, previewSource, focus?.lon, focus?.lat) {
+    LaunchedEffect(map, sources, focus?.lon, focus?.lat) {
         val ready = map ?: return@LaunchedEffect
-        val pin = previewSource ?: return@LaunchedEffect
+        val pin = sources?.preview ?: return@LaunchedEffect
         val at = focus
         if (at == null) {
-            pin.setGeoJson(FeatureCollection.fromFeatures(emptyList()))
+            pin.clear()
             currentFocusScreen(null)
         } else {
             pin.setGeoJson(Point.fromLngLat(at.lon, at.lat))
@@ -531,11 +353,11 @@ fun VectorMapView(
     }
 
     // The marker, and the camera while following. It comes with every snapshot, and waits for nothing: no coroutine.
-    SideEffect(map, truckSource, marker, following, headingUp, followZoom, bottomInsetPx, topInsetPx, rightInsetPx, viewSize) {
+    SideEffect(map, sources, marker, following, headingUp, followZoom, bottomInsetPx, topInsetPx, rightInsetPx, viewSize) {
         val ready = map ?: return@SideEffect
-        val source = truckSource ?: return@SideEffect
+        val source = sources?.truck ?: return@SideEffect
         if (marker == null) {
-            source.setGeoJson(FeatureCollection.fromFeatures(emptyList()))
+            source.clear()
             return@SideEffect
         }
         source.setGeoJson(Feature.fromGeometry(Point.fromLngLat(marker.lon, marker.lat)).also { it.addNumberProperty("bearing", marker.bearingDegrees) })
@@ -560,23 +382,4 @@ fun VectorMapView(
     }
 
     AndroidView(factory = { mapView }, modifier = modifier.onSizeChanged { viewSize = it })
-}
-
-/** A truck arrow pointing north (up); the symbol layer rotates it by the bearing. */
-private fun truckArrow(color: Int, density: Float): Bitmap {
-    // In dp, so it is as large on a dense screen as on any other: the arrow shows about 44 by 56 dp.
-    val size = (66 * density).roundToInt()
-    val unit = size / 96f
-    val bitmap = createBitmap(size, size)
-    val canvas = Canvas(bitmap)
-    val path = Path().apply {
-        moveTo(size / 2f, 6 * unit)
-        lineTo(size - 16 * unit, size - 8 * unit)
-        lineTo(size / 2f, size * 0.72f)
-        lineTo(16 * unit, size - 8 * unit)
-        close()
-    }
-    canvas.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color })
-    canvas.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = android.graphics.Color.WHITE; style = Paint.Style.STROKE; strokeWidth = 5 * unit })
-    return bitmap
 }

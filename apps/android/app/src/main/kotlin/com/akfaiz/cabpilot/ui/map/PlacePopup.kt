@@ -51,34 +51,40 @@ private const val SharedRowMaxFontScale = 1.3f
 private val PinGap = 20.dp
 private val EdgeGap = 8.dp
 
+/** What can be done with the place being looked at, and with the places a step away. */
+class PlaceChoice(
+    val canNavigate: Boolean,
+    val onNavigate: () -> Unit,
+    /** There while the truck is led somewhere: it stops here on the way. */
+    val onAddStop: (() -> Unit)?,
+    /** There are as many stops as there can be. */
+    val stopsFull: Boolean,
+    /** On the way to a job's destination stopping comes first: the job is still to be delivered, and leading here instead would leave it. */
+    val stopFirst: Boolean,
+    val onPrevious: () -> Unit,
+    val onNext: () -> Unit,
+    val onClose: () -> Unit,
+)
+
 /**
  * The popup over the pin of the place being looked at: what it is, how far, a button to lead there, and, when
  * there are several places (the nearest stops), a way to step between them. It covers the whole map and places the
  * card itself, above the pin at [anchor] (pixels on the map) or below it where there is no room above, and shows
  * nothing while the pin is off the screen. It keeps out of the [clear] dp on the right, where buttons stand. [anchor] is read while placing, so a moving map moves the card without
- * recomposing it. [onAddStop] is there while the truck is led somewhere: it stops here on the way, unless there are as
- * many stops as there can be ([stopsFull]). On the way to a job's destination it comes first ([stopFirst]): the job is
- * still to be delivered, and leading here instead would leave it.
+ * recomposing it.
  */
 @Composable
 fun PlacePopup(
     preview: PlacePreview,
+    choice: PlaceChoice,
     anchor: () -> Offset?,
-    canNavigate: Boolean,
-    onPrevious: () -> Unit,
-    onNext: () -> Unit,
-    onNavigate: () -> Unit,
-    onAddStop: (() -> Unit)?,
-    stopsFull: Boolean,
-    stopFirst: Boolean,
-    onClose: () -> Unit,
     modifier: Modifier = Modifier,
     clear: Dp = 0.dp,
 ) {
     val edge = with(LocalDensity.current) { EdgeGap.roundToPx() }
     val gap = with(LocalDensity.current) { PinGap.roundToPx() }
     Layout(
-        content = { PopupCard(preview, canNavigate, onPrevious, onNext, onNavigate, onAddStop, stopsFull, stopFirst, onClose) },
+        content = { PopupCard(preview, choice) },
         modifier = modifier.fillMaxSize(),
     ) { measurables, constraints ->
         val right = constraints.maxWidth - clear.roundToPx() - edge
@@ -97,14 +103,7 @@ fun PlacePopup(
 @Composable
 private fun PopupCard(
     preview: PlacePreview,
-    canNavigate: Boolean,
-    onPrevious: () -> Unit,
-    onNext: () -> Unit,
-    onNavigate: () -> Unit,
-    onAddStop: (() -> Unit)?,
-    stopsFull: Boolean,
-    stopFirst: Boolean,
-    onClose: () -> Unit,
+    choice: PlaceChoice,
 ) {
     val item = preview.current
     val (area, below) = whereWords(item)
@@ -119,18 +118,18 @@ private fun PopupCard(
                     if (area != null) Text(area, style = CabType.note, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     if (below != null) Text(below, style = CabType.note, color = Cab.colors.inkQuiet, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                GlyphButton(closeWords, onClose, Modifier.padding(top = 6.dp, end = 6.dp), color = Cab.colors.inkQuiet) { CloseGlyph(it) }
+                GlyphButton(closeWords, choice.onClose, Modifier.padding(top = 6.dp, end = 6.dp), color = Cab.colors.inkQuiet) { CloseGlyph(it) }
             }
             val several = preview.items.size > 1
-            if (onAddStop == null) {
+            if (choice.onAddStop == null) {
                 Row(Modifier.padding(start = 18.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    ActionButton(stringResource(R.string.place_preview_navigate), onNavigate, Modifier.weight(1f, fill = false), enabled = canNavigate) { DirectionsGlyph(it) }
-                    if (several) PlaceStepper(preview, onPrevious, onNext, Modifier.padding(start = 6.dp))
+                    ActionButton(stringResource(R.string.place_preview_navigate), choice.onNavigate, Modifier.weight(1f, fill = false), enabled = choice.canNavigate) { DirectionsGlyph(it) }
+                    if (several) PlaceStepper(preview, choice, Modifier.padding(start = 6.dp))
                 }
             } else {
                 // Two things to do with the place share the row, without pictures for their words; stepping has its own.
-                if (several) PlaceStepper(preview, onPrevious, onNext, Modifier.align(Alignment.CenterHorizontally))
-                val actions: @Composable (Modifier) -> Unit = { PlaceActions(canNavigate, onNavigate, onAddStop, stopsFull, stopFirst, it) }
+                if (several) PlaceStepper(preview, choice, Modifier.align(Alignment.CenterHorizontally))
+                val actions: @Composable (Modifier) -> Unit = { PlaceActions(choice, it) }
                 if (LocalDensity.current.fontScale > SharedRowMaxFontScale) {
                     Column(Modifier.padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { actions(Modifier.fillMaxWidth()) }
                 } else {
@@ -151,14 +150,7 @@ private fun PopupCard(
 @Composable
 fun PlaceStrip(
     preview: PlacePreview,
-    canNavigate: Boolean,
-    onPrevious: () -> Unit,
-    onNext: () -> Unit,
-    onNavigate: () -> Unit,
-    onAddStop: (() -> Unit)?,
-    stopsFull: Boolean,
-    stopFirst: Boolean,
-    onClose: () -> Unit,
+    choice: PlaceChoice,
     modifier: Modifier = Modifier,
     brief: Boolean = false,
 ) {
@@ -176,12 +168,12 @@ fun PlaceStrip(
         Column(Modifier.padding(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             // The close button's row is shared with stepping between the places or, for a single one, with what it is.
             Row(verticalAlignment = Alignment.Top) {
-                if (several) PlaceStepper(preview, onPrevious, onNext, Modifier.weight(1f), title = titleOf(item)) else about(Modifier.weight(1f).padding(start = 12.dp, top = 10.dp))
-                GlyphButton(stringResource(R.string.nav_panel_close), onClose, color = Cab.colors.inkQuiet) { CloseGlyph(it) }
+                if (several) PlaceStepper(preview, choice, Modifier.weight(1f), title = titleOf(item)) else about(Modifier.weight(1f).padding(start = 12.dp, top = 10.dp))
+                GlyphButton(stringResource(R.string.nav_panel_close), choice.onClose, color = Cab.colors.inkQuiet) { CloseGlyph(it) }
             }
             if (several) about(Modifier.padding(horizontal = 12.dp))
             Row(Modifier.padding(horizontal = 10.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PlaceActions(canNavigate, onNavigate, onAddStop, stopsFull, stopFirst, Modifier.weight(1f).fillMaxHeight(), snug = true)
+                PlaceActions(choice, Modifier.weight(1f).fillMaxHeight(), snug = true)
             }
         }
     }
@@ -189,9 +181,9 @@ fun PlaceStrip(
 
 /** Steps between the places found, with which of them this is, under its [title] where that is not said elsewhere. */
 @Composable
-private fun PlaceStepper(preview: PlacePreview, onPrevious: () -> Unit, onNext: () -> Unit, modifier: Modifier = Modifier, title: String? = null) {
+private fun PlaceStepper(preview: PlacePreview, choice: PlaceChoice, modifier: Modifier = Modifier, title: String? = null) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        GlyphButton(stringResource(R.string.place_preview_previous), onPrevious, enabled = preview.hasPrevious) { PreviousGlyph(it) }
+        GlyphButton(stringResource(R.string.place_preview_previous), choice.onPrevious, enabled = preview.hasPrevious) { PreviousGlyph(it) }
         val position = stringResource(R.string.place_preview_position, preview.index + 1, preview.items.size)
         if (title == null) {
             Text(position, style = CabType.caption, maxLines = 1, softWrap = false)
@@ -201,22 +193,22 @@ private fun PlaceStepper(preview: PlacePreview, onPrevious: () -> Unit, onNext: 
                 Text(position, style = CabType.caption, color = Cab.colors.inkQuiet, maxLines = 1, softWrap = false)
             }
         }
-        GlyphButton(stringResource(R.string.place_preview_next), onNext, enabled = preview.hasNext) { NextGlyph(it) }
+        GlyphButton(stringResource(R.string.place_preview_next), choice.onNext, enabled = preview.hasNext) { NextGlyph(it) }
     }
 }
 
 /** Leading to the place and, on the way somewhere, stopping there: a button each, sized by [modifier], the first to be offered in color. */
 @Composable
-private fun PlaceActions(canNavigate: Boolean, onNavigate: () -> Unit, onAddStop: (() -> Unit)?, stopsFull: Boolean, stopFirst: Boolean, modifier: Modifier = Modifier, snug: Boolean = false) {
+private fun PlaceActions(choice: PlaceChoice, modifier: Modifier = Modifier, snug: Boolean = false) {
     // One that cannot be pressed is not the one to offer first.
-    val stopLeads = onAddStop != null && stopFirst && !stopsFull
+    val stopLeads = choice.onAddStop != null && choice.stopFirst && !choice.stopsFull
     val navigate = @Composable {
-        ActionButton(stringResource(R.string.place_preview_navigate), onNavigate, modifier, kind = if (stopLeads) ActionKind.QUIET else ActionKind.PRIMARY, enabled = canNavigate, snug = snug)
+        ActionButton(stringResource(R.string.place_preview_navigate), choice.onNavigate, modifier, kind = if (stopLeads) ActionKind.QUIET else ActionKind.PRIMARY, enabled = choice.canNavigate, snug = snug)
     }
     if (!stopLeads) navigate()
-    if (onAddStop != null) {
-        val words = if (stopsFull) stringResource(R.string.nav_stops_full, MAX_VIAS) else stringResource(R.string.place_preview_add_stop)
-        ActionButton(words, onAddStop, modifier, kind = if (stopLeads) ActionKind.PRIMARY else ActionKind.QUIET, enabled = canNavigate && !stopsFull, snug = snug)
+    if (choice.onAddStop != null) {
+        val words = if (choice.stopsFull) stringResource(R.string.nav_stops_full, MAX_VIAS) else stringResource(R.string.place_preview_add_stop)
+        ActionButton(words, choice.onAddStop, modifier, kind = if (stopLeads) ActionKind.PRIMARY else ActionKind.QUIET, enabled = choice.canNavigate && !choice.stopsFull, snug = snug)
     }
     if (stopLeads) navigate()
 }

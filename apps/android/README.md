@@ -85,6 +85,19 @@ The styles define the layers and their order. What is not obvious from them:
 - With no marker the first camera is on the middle of the package's `home` (the game's part of the map; the whole package without one), one zoom level closer than all of it fits. Zoomed all the way out, the whole package fits the screen.
 - A long press drops a pin ([Finding a place](#finding-a-place)), only while connected and on the map the game runs.
 
+### Files
+
+`MapScreen` only joins the parts; each has a file in `ui/map`.
+
+| File | What |
+|---|---|
+| `MapScreenState.kt` | What the person has done: following, the place looked at, the open details and panel |
+| `MapRoom.kt` | How the screen is shared, as numbers only: `MapRoom` (what covers the map, where the camera puts the truck or a place) and `HudFit` (what fits at this size and text). Covered by `MapRoomTest` |
+| `MapHud.kt`, `DashboardHud.kt` | Where everything over the map stands, on the map and on the dashboard, from one `Hud`: the state, the `Drive` (what there is to show), the room and the actions |
+| `HudNotices.kt`, `HudButtons.kt` | The next turn with what there is to say under it, and the buttons with the clock and the status |
+| `MapDetails.kt`, `MapPanels.kt`, `PlacePopup.kt` | The details of a pressed card, the search and button panels, and the popup of a place |
+| `VectorMapView.kt`, `OwnLayers.kt`, `MapViewLifecycle.kt` | MapLibre: the camera and the style, the app's own layers (route, pins, truck), and the view's lifecycle |
+
 ### When the truck and route are drawn
 
 - A position becomes a marker only if the data is fresh, the game matches, the game's `sourceMapId` equals the package's, the heading is finite and the position is inside the package extent. Otherwise no marker is drawn and a banner explains why.
@@ -227,9 +240,13 @@ The app draws its own components on Compose's `foundation`; it does not use a Ma
 | `ui/theme/Theme.kt` | `Cab.colors` (page, card, soft, ink, accent, danger and so on, light and dark, from the brand palette: Cab Navy, Navigation Teal, Ice White, Ink, Dark Teal), `CabShapes` (18 dp cards, 14 dp buttons, 10 dp inside them), `StatusColors`, and `MapOverlayTheme`, which makes the light ink and greys neutral over the map |
 | `ui/theme/Type.kt` | `CabType`: seven text sizes in Inter, and `TabularNumbers` for figures that change |
 | `ui/theme/PressShade.kt` | How everything pressed answers: its whole face shades, there is no ripple. It is the default indication, so `clickable` is enough |
-| `ui/components/Kit.kt` | `Text`, `Panel` (a card), `ActionButton` (primary, quiet, danger), `GlyphButton`, `Field`, `SwitchRow`, `SliderRow`, `Segments`, `ChoiceRow`, `DropdownRow`, `Question` (a dialog), `ProgressBar`, `BusyBar`, `BusyRing` |
+| `ui/components/Kit.kt` | `Text`, `Panel` (a card), `ActionButton` (primary, quiet, danger), `GlyphButton`, `Field`, `Question` (a dialog) |
+| `ui/components/Rows.kt`, `Progress.kt` | The rows of a card (`SwitchRow`, `SliderRow`, `Segments`, `ChoiceRow`, `DropdownRow`), and `ProgressBar`, `BusyBar`, `BusyRing` |
+| `ui/components/Glyphs.kt`, `ManeuverGlyph.kt`, `LaneArrows.kt`, `Telltales.kt` | The drawn signs: those of the buttons, the next maneuver, the lanes and the lamps |
 | `ui/components/Page.kt` | The frame of every screen that is not the map: `Page`, `ScreenHeader`, `SectionTitle`, `InfoCard`, `RowsCard`, `PageButton`, `Problem` |
-| `ui/components/MapOverlay.kt`, `Gauges.kt`, `Digital.kt`, `Chips.kt`, `Telemetry.kt`, `LaneArrows.kt`, `ModernGauges.kt`, `RetroGauges.kt`, `Leather.kt`, `InstrumentRow.kt`, `Telltales.kt` | What floats over the map: buttons, glyphs, pill and banners; the readings as dials, as figures and as chips; the turn, rest and arrival cards, and the lanes on the turn card |
+| `ui/components/MapOverlay.kt`, `Hud.kt` | What everything over the map is made of: the buttons, the status pill, the banners, and how its text grows (`HudScale`) |
+| `ui/components/TurnCard.kt`, `ArrivalCard.kt`, `Pills.kt`, `Lengths.kt` | The next turn, the arrival, the pills for the next light, the fuel and the rest, and the words for a distance or a time |
+| `ui/components/Readings.kt`, `Gauges.kt`, `Digital.kt`, `Chips.kt`, `ModernGauges.kt`, `RetroGauges.kt`, `Leather.kt`, `InstrumentRow.kt` | `Readings`, made once from a snapshot, and the ways to draw it: as dials, figures, chips and the dashboard's instruments |
 
 Teal is for the main action, what is on and the needles. Red is for danger and for what is over a limit, always with words or a sign beside it. A button is at least 48 dp, and 56 dp on the map (48 dp in the minimalist layout, whose faces are smaller than what they answer to).
 

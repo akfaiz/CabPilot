@@ -1,0 +1,112 @@
+package com.akfaiz.cabpilot.ui.components
+
+import com.akfaiz.cabpilot.core.domain.TelemetrySnapshot
+import com.akfaiz.cabpilot.core.domain.TelemetryWidget
+import com.akfaiz.cabpilot.core.domain.UnitSystem
+import com.akfaiz.cabpilot.core.presentation.DamageFigures
+import com.akfaiz.cabpilot.core.presentation.Display
+import com.akfaiz.cabpilot.core.presentation.Instrument
+import com.akfaiz.cabpilot.core.presentation.JobFigures
+import com.akfaiz.cabpilot.core.presentation.Lamp
+import com.akfaiz.cabpilot.core.presentation.Signals
+import com.akfaiz.cabpilot.core.presentation.roadLength
+import com.akfaiz.cabpilot.core.presentation.speed
+import com.akfaiz.cabpilot.core.presentation.volume
+import kotlin.math.roundToInt
+
+/** What the dials and the pills show, already in the driver's units ([LocalUnits]); null is what the game does not say. */
+data class Readings(
+    val speed: Int?,
+    val limit: Int?,
+    val rpm: Int?,
+    val gear: String,
+    /** The share of the tank that is full. */
+    val fuelPercent: Int?,
+    /** What is in the tank, for a PC that does not send how much it holds. */
+    val fuel: Int?,
+    /** What the tank holds; null from a PC that does not send it. */
+    val fuelCapacity: Int?,
+    /** How far the fuel goes, as the game estimates it. */
+    val fuelRange: Int?,
+    /** The game's low fuel warning is lit. */
+    val lowFuel: Boolean,
+    /** The truck is electric: the fuel is its battery, and its liters are kWh. */
+    val electric: Boolean,
+    /** In-game minutes until the driver has to sleep. */
+    val sleepMinutes: Int?,
+    /** In-game minutes until the next mandatory break. */
+    val breakMinutes: Int?,
+    /** The speed the cruise control holds; null while it is off. */
+    val cruise: Int? = null,
+    /** The truck's odometer, as the game counts it. */
+    val odometer: Int? = null,
+    /** The dashboard's lamps that are lit. */
+    val lamps: List<Lamp> = emptyList(),
+    /** Null while nothing is damaged. */
+    val damage: DamageFigures? = null,
+    val job: JobFigures? = null,
+    /** The lights and brakes the driver works. */
+    val signals: Signals = Signals(),
+    /** What the dashboard's small gauges show. */
+    val instruments: List<Instrument> = emptyList(),
+    /** The warning lamps that have a place on the dashboard, lit or not. */
+    val lampPlaces: List<Lamp> = emptyList(),
+    /** What the driver does not want on the map. */
+    val shown: Set<TelemetryWidget> = TelemetryWidget.entries.toSet(),
+) {
+    fun shows(widget: TelemetryWidget): Boolean = widget in shown
+
+    /** Whether each card beside the readings is there: the game tells it, and the driver did not hide it. */
+    val showsLowFuel: Boolean get() = lowFuel && shows(TelemetryWidget.FUEL)
+    val showsBreak: Boolean get() = breakMinutes != null && shows(TelemetryWidget.BREAK)
+    val showsSleep: Boolean get() = sleepMinutes != null && shows(TelemetryWidget.SLEEP)
+
+    /** The set speed stands by the speed, and goes where that goes. */
+    val showsCruise: Boolean get() = cruise != null && shows(TelemetryWidget.CRUISE) && shows(TelemetryWidget.SPEED)
+    val showsLamps: Boolean get() = lamps.isNotEmpty() && shows(TelemetryWidget.WARNINGS)
+    val showsDamage: Boolean get() = damage != null && shows(TelemetryWidget.DAMAGE)
+    val shownInstruments: List<Instrument> get() = instruments.filter { shows(it.kind.widget) }
+    val showsJob: Boolean get() = job != null && shows(TelemetryWidget.JOB)
+
+    /** Both times are there and read the same, so one card says both. Anything at or under zero reads alike. */
+    val restsMerged: Boolean get() = showsBreak && showsSleep && breakMinutes?.coerceAtLeast(0) == sleepMinutes?.coerceAtLeast(0)
+
+    /** How many cards the times left take. */
+    val restCards: Int get() = if (restsMerged) 1 else listOf(showsBreak, showsSleep).count { it }
+
+    /** The truck is faster than the road allows. */
+    val overLimit: Boolean get() = Display.isOverLimit(speed, limit)
+
+    companion object {
+        /** What a [snapshot] says of the truck, in [units]; of it the driver wants to see what is [shown]. */
+        fun of(snapshot: TelemetrySnapshot?, units: UnitSystem, shown: Set<TelemetryWidget>): Readings {
+            val vehicle = snapshot?.vehicle
+            val electric = vehicle?.electric == true
+            // A battery is in kWh in either system.
+            val shownVolume = { liters: Float -> liters.roundToInt().let { if (electric) it else Display.volume(it, units) } }
+            return Readings(
+                speed = vehicle?.speedMps?.let { Display.speed(it, units) },
+                limit = snapshot?.navigation?.speedLimitMps?.takeIf { it > 0f }?.let { Display.speed(it, units) },
+                rpm = Display.engineRpm(vehicle?.engineRpm),
+                gear = Display.gearLabel(vehicle?.gear).let { if ((vehicle?.gear ?: 0) > 0) "D$it" else it },
+                fuelPercent = Display.fuelPercent(vehicle?.fuelLiters, vehicle?.fuelCapacityLiters),
+                fuel = vehicle?.fuelLiters?.let(shownVolume),
+                fuelCapacity = vehicle?.fuelCapacityLiters?.takeIf { it > 0f }?.let(shownVolume),
+                fuelRange = vehicle?.fuelRangeKm?.takeIf { it > 0f }?.let { Display.roadLength(it.roundToInt(), units) },
+                lowFuel = vehicle?.fuelWarning == true,
+                electric = electric,
+                sleepMinutes = vehicle?.restStopMinutes,
+                breakMinutes = vehicle?.mandatoryBreakMinutes,
+                cruise = vehicle?.cruiseControlMps?.let { Display.speed(it, units) }?.takeIf { it > 0 },
+                odometer = vehicle?.odometerKm?.takeIf { it.isFinite() && it >= 0f }?.let { Display.roadLength(it.toInt(), units) },
+                lamps = Lamp.lit(vehicle),
+                damage = DamageFigures.of(snapshot?.damage),
+                job = JobFigures.of(snapshot?.job, snapshot?.gameTimeMinutes, snapshot?.passengerSatisfaction),
+                signals = Signals.of(vehicle),
+                instruments = Instrument.of(vehicle, units),
+                lampPlaces = Lamp.onDashboard(vehicle),
+                shown = shown,
+            )
+        }
+    }
+}

@@ -1,0 +1,185 @@
+package com.akfaiz.cabpilot.ui.components
+
+import android.text.format.DateFormat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.akfaiz.cabpilot.R
+import com.akfaiz.cabpilot.core.domain.DestinationSource
+import com.akfaiz.cabpilot.core.presentation.RouteOnMap
+import com.akfaiz.cabpilot.ui.theme.Cab
+import com.akfaiz.cabpilot.ui.theme.CabShapes
+import com.akfaiz.cabpilot.ui.theme.CabType
+import com.akfaiz.cabpilot.ui.theme.TabularNumbers
+import java.util.Date
+
+/** Where the route leads: its own label, or what kind of destination it is. */
+@Composable
+internal fun placeWords(route: RouteOnMap): String = route.label ?: stringResource(
+    when (route.source) {
+        DestinationSource.JOB -> R.string.nav_title_job
+        DestinationSource.USER -> R.string.nav_title_user
+        else -> R.string.nav_title_unknown
+    },
+)
+
+/**
+ * When the truck gets there, and how far that is. The time of arrival is worked out from the PC's own route. How far
+ * and how long are the game's own figures to the job's destination, the time said to be game time; without them (a
+ * chosen point, or near the end) they are the PC's route's. A ferry or train is told apart from the road. Before the
+ * truck's progress is known the planned ones stand, said so. There, it says only that and where. A point the player chose can be cleared, while the PC can be
+ * asked to ([onClear] is null otherwise). While stops are to be made on the way, the next one stands first with how far it
+ * is by the PC's route, and a press ([onStops]) tells of them all; [brief] leaves its
+ * name to its picture. As a [strip] it is low and as wide as its room, the rest beside the time: the next stop then
+ * stands in the place of where the route ends.
+ */
+@Composable
+fun ArrivalCard(current: RouteOnMap, fresh: Boolean, onClear: (() -> Unit)?, onStops: () -> Unit, modifier: Modifier = Modifier, brief: Boolean = false, strip: Boolean = false) {
+    // Old progress stays, dimmed: without it the arrival would jump back to the whole planned route.
+    var lastLive by remember { mutableStateOf(current) }
+    if (fresh) lastLive = current
+    val route = if (fresh) current else lastLive
+    val visibility = animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "arrivalFresh")
+
+    val progress = route.progress
+    val time = progress?.remainingTimeS ?: route.timeS
+    val arrives = time?.let { DateFormat.getTimeFormat(LocalContext.current).format(Date(System.currentTimeMillis() + (it * 1000).toLong())) }
+    // How far and how long, as the truck's own dashboard counts them where it can.
+    val game = route.panelGame
+    val far = route.wayLeft?.let { wayWords(it) }
+    val long = game?.let { stringResource(R.string.nav_game_time, durationWords(it.timeS)) } ?: time?.let { durationWords(it) }
+    val line = when {
+        route.arrived -> null
+        route.offRoute -> stringResource(R.string.nav_off_route)
+        far != null && long != null -> stringResource(R.string.nav_summary, far, long)
+        else -> null
+    }
+    val place = placeWords(route)
+    val planned = progress == null && !route.arrived
+    val whole = if (!route.arrived && far != null && long != null) stringResource(R.string.nav_summary_description, place, far, long) else place
+    val clock = arrives?.takeUnless { route.arrived }?.let { "${stringResource(if (planned) R.string.nav_planned else R.string.nav_eta)} $it" }
+    val next = route.nextStop
+    val nextName = next?.let { it.label ?: stringResource(R.string.nav_title_user) }
+    val nextWay = route.wayToNextStop
+    val nextFar = nextWay?.let { wayWords(it) }
+    // With a ferry on the way there it is too long to stand beside the name: it gets a line of its own, or the name's
+    // (in fewer words) where another line would push the buttons above into the turn card.
+    val nextLong = nextWay != null && nextWay.crosses
+    val nextNamed = !brief && !(nextLong && LocalDensity.current.fontScale > 1.3f)
+    val nextBelow = nextFar?.takeIf { nextLong && nextNamed }
+    val nextBeside = when {
+        nextBelow != null -> null
+        nextLong -> wayWords(nextWay, brief = true)
+        else -> nextFar
+    }
+    val nextWords = nextName?.let { name -> stringResource(R.string.nav_next_stop, nextFar?.let { stringResource(R.string.nav_summary, name, it) } ?: name) }
+    val openStops = onStops.takeIf { next != null }
+    val description = listOfNotNull(nextWords, clock ?: stringResource(R.string.nav_arrived).takeIf { route.arrived }, line.takeIf { route.offRoute }, whole).joinToString()
+    val small = LocalSmallOverlay.current
+    val lines = if (small) CabType.note else CabType.body
+    val nextStop: @Composable () -> Unit = {
+        if (next != null && nextName != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val ink = Cab.colors.accent
+                StopGlyph(next.kind, ink, if (small) 16.dp else 20.dp)
+                // The name gives way, never how far it is or how many come after it.
+                if (nextNamed || nextBeside == null) Text(nextName, style = if (small) CabType.caption else CabType.label, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (nextBeside != null) Text(nextBeside, style = if (small) CabType.caption else CabType.label, color = ink, maxLines = if (nextLong) 2 else 1, softWrap = nextLong, modifier = if (nextLong) Modifier.weight(1f, fill = false) else Modifier)
+                val more = route.stops.size - 1
+                if (more > 0) Text(stringResource(R.string.nav_more_stops, more), style = CabType.caption, color = Cab.colors.inkQuiet, maxLines = 1, softWrap = false)
+            }
+        }
+    }
+    val clearing = onClear.takeIf { route.source == DestinationSource.USER }
+    val clear: @Composable (Modifier) -> Unit = { clearModifier ->
+        if (clearing != null) GlyphButton(stringResource(R.string.nav_clear_description), clearing, clearModifier) { CloseGlyph(it) }
+    }
+    if (strip) {
+        Panel(modifier, shape = CabShapes.button, elevation = OverlayElevation) {
+            Row(Modifier.pressable(openStops), verticalAlignment = Alignment.CenterVertically) {
+                val side = if (small) 10.dp else 14.dp
+                Row(
+                    // The clear button has room of its own around its cross.
+                    Modifier.weight(1f).padding(start = side, end = if (clearing == null) side else 0.dp).padding(vertical = if (small) 5.dp else 8.dp).graphicsLayer { alpha = visibility.value }.describedButton(description, openStops),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (route.arrived) {
+                        Text(stringResource(R.string.nav_arrived), style = CabType.label, maxLines = 1)
+                    } else {
+                        Column {
+                            if (planned) Text(stringResource(R.string.nav_planned), style = CabType.note, color = Cab.colors.accent, maxLines = 1)
+                            ClockFigure(arrives ?: "–", small)
+                        }
+                    }
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                        nextStop()
+                        // Where it takes a second line, a figure keeps its unit.
+                        if (line != null) Text(line.replace(FigureAndUnit, "$1\u00A0"), style = CabType.caption, color = Cab.colors.inkQuiet, textAlign = TextAlign.End, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (next == null) Text(place, style = CabType.caption, color = Cab.colors.inkQuiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                clear(Modifier)
+            }
+        }
+        return
+    }
+    Panel(modifier, shape = if (small) CabShapes.button else CabShapes.card, elevation = OverlayElevation) {
+        Row(Modifier.pressable(openStops), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.SpaceBetween) {
+            Column(
+                Modifier.weight(1f, fill = false)
+                    .padding(horizontal = if (small) 14.dp else 20.dp)
+                    .padding(top = if (small) 9.dp else 14.dp, bottom = if (small) 10.dp else 16.dp)
+                    .graphicsLayer { alpha = visibility.value }
+                    .describedButton(description, openStops),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                nextStop()
+                if (nextBelow != null) Text(nextBelow, style = if (small) CabType.caption else CabType.label, color = Cab.colors.accent, maxLines = 2)
+                if (route.arrived) {
+                    Text(stringResource(R.string.nav_arrived), style = CabType.title, maxLines = 2)
+                } else {
+                    if (planned) Text(stringResource(R.string.nav_planned), style = CabType.caption, color = Cab.colors.accent)
+                    Text(arrives ?: "–", style = TabularNumbers.copy(fontSize = if (small) 22.sp else 28.sp, lineHeight = if (small) 27.sp else 34.sp, fontWeight = FontWeight.Bold), maxLines = 1, softWrap = false)
+                }
+                if (line != null) Text(line, style = lines, color = Cab.colors.inkQuiet, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                // On a line of its own, as a long name is what gets cut off.
+                Text(place, style = lines, color = Cab.colors.inkQuiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            clear(if (small) Modifier else Modifier.padding(top = 6.dp, end = 6.dp))
+        }
+    }
+}
+
+/** A figure and the space before its unit. */
+private val FigureAndUnit = Regex("(\\d) ")
+
+/** A time of day in large figures, its AM or PM, where the device's clock ends with them, smaller. */
+@Composable
+private fun ClockFigure(time: String, small: Boolean) {
+    val figures = time.trimEnd { !it.isDigit() }.ifEmpty { time }
+    val half = time.removePrefix(figures).trim()
+    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(figures, Modifier.alignByBaseline(), style = TabularNumbers.copy(fontSize = if (small) 20.sp else 25.sp, lineHeight = if (small) 24.sp else 30.sp, fontWeight = FontWeight.Bold), maxLines = 1, softWrap = false)
+        if (half.isNotEmpty()) Text(half, Modifier.alignByBaseline(), style = CabType.caption, maxLines = 1, softWrap = false)
+    }
+}

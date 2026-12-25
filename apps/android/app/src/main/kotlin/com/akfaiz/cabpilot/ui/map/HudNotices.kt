@@ -1,0 +1,218 @@
+package com.akfaiz.cabpilot.ui.map
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.akfaiz.cabpilot.R
+import com.akfaiz.cabpilot.core.domain.DestinationSource
+import com.akfaiz.cabpilot.core.domain.GameEventKind
+import com.akfaiz.cabpilot.core.domain.RouteStatus
+import com.akfaiz.cabpilot.core.domain.StopKind
+import com.akfaiz.cabpilot.core.domain.TelemetryWidget
+import com.akfaiz.cabpilot.core.presentation.Display
+import com.akfaiz.cabpilot.core.presentation.MapNotice
+import com.akfaiz.cabpilot.core.presentation.TripWarning
+import com.akfaiz.cabpilot.ui.asString
+import com.akfaiz.cabpilot.ui.components.ActionButton
+import com.akfaiz.cabpilot.ui.components.ActionKind
+import com.akfaiz.cabpilot.ui.components.FuelGlyph
+import com.akfaiz.cabpilot.ui.components.HudScale
+import com.akfaiz.cabpilot.ui.components.MapsGlyph
+import com.akfaiz.cabpilot.ui.components.NoticeBanner
+import com.akfaiz.cabpilot.ui.components.RestGlyph
+import com.akfaiz.cabpilot.ui.components.TrafficLightPill
+import com.akfaiz.cabpilot.ui.components.TurnCard
+import com.akfaiz.cabpilot.ui.components.TurnStrip
+
+/** The next turn, and under it what there is to say. */
+@Composable
+internal fun TurnAndNotices(hud: Hud, fit: HudFit, modifier: Modifier = Modifier) {
+    Column(modifier.topCards(hud), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        NextTurn(hud, fit)
+        Notices(hud)
+    }
+}
+
+/** Tells how far down the cards along the top reach. */
+internal fun Modifier.topCards(hud: Hud): Modifier = onPlaceInRoot { hud.places.topCards = it.bottom }
+
+/** The next turn, while there is one: a card on the map, a strip on the dashboard. */
+@Composable
+internal fun NextTurn(hud: Hud, fit: HudFit) {
+    val turn = hud.drive.turn
+    val route = hud.drive.route
+    // The card keeps its last words while it leaves, so it never collapses mid-motion.
+    var lastTurn by remember { mutableStateOf(turn) }
+    var lastRoute by remember { mutableStateOf(route) }
+    if (turn != null) lastTurn = turn
+    if (route != null) lastRoute = route
+    AnimatedVisibility(
+        visible = turn != null && route != null,
+        enter = fadeIn(tween(220)) + expandVertically(tween(240), clip = false),
+        exit = fadeOut(tween(140)) + shrinkVertically(tween(180), clip = false),
+    ) {
+        val shownTurn = lastTurn
+        val shownRoute = lastRoute
+        if (shownTurn != null && shownRoute != null) HudScale {
+            // The room under the strip leaves with it.
+            if (hud.room.dashboard) TurnStrip(shownTurn, shownRoute, Modifier.padding(bottom = 8.dp), hud.drive.fresh)
+            else TurnCard(shownTurn, shownRoute, fresh = hud.drive.fresh, tight = fit.tightTurn, low = fit.short && !fit.wide)
+        }
+    }
+}
+
+/** How far to the next traffic light on the route. The pill keeps its last distance while it leaves. */
+@Composable
+internal fun NextLight(drive: Drive, visible: Boolean = true) {
+    var last by remember { mutableStateOf(drive.lightM) }
+    if (drive.lightM != null) last = drive.lightM
+    Appear(visible && drive.lightM != null) { last?.let { HudScale { TrafficLightPill(it, drive.fresh) } } }
+}
+
+/** What stands under the turn, or beside it on a short screen: the next light, all there is to say, and the stops to offer. */
+@Composable
+internal fun Notices(hud: Hud) {
+    NextLight(hud.drive)
+    for (one in said(hud)) Banner(one.words, one.problem, one.action)
+    // One that does not fit is left out: the cards of the fuel and the rest open to the same search.
+    if (hud.offers.isNotEmpty()) WhatFits(8.dp) {
+        for (kind in hud.offers) {
+            ActionButton(
+                stringResource(if (kind == StopKind.FUEL) R.string.nav_find_fuel else R.string.nav_find_rest),
+                onClick = { hud.actions.lookUp(kind) },
+                enabled = !hud.state.lookingUp,
+                elevated = true,
+            ) { tint -> if (kind == StopKind.FUEL) FuelGlyph(tint, 22.dp) else RestGlyph(tint, 22.dp) }
+        }
+    }
+}
+
+/**
+ * Something to say in a [Banner]; null [words] have nothing to say. [lasting] is what stays true for long, and can wait for what
+ * does not; [passing] is news, which goes by itself.
+ */
+internal class Said(val words: String?, val problem: Boolean = false, val lasting: Boolean = false, val passing: Boolean = false, val action: (@Composable () -> Unit)? = null)
+
+/** All that can be said, always as many and in the order of their weight. */
+@Composable
+internal fun said(hud: Hud): List<Said> {
+    val drive = hud.drive
+    val readings = drive.readings
+    val live = drive.live
+    val warnings = Display.tripWarnings(
+        // Nothing to warn of once there.
+        drive.route?.takeUnless { it.arrived }?.game,
+        drive.snapshot?.gameTimeMinutes,
+        drive.snapshot?.job?.deliveryTimeMinutes,
+        readings.sleepMinutes,
+        drive.vehicle?.fuelRangeKm,
+    ).filterNot { drive.route?.settles(it) == true }
+    return listOf(
+        Said(noticeWords(drive.notice), action = mapAction(hud)),
+        Said(routeWords(drive.routeStatus), action = routeAction(hud)),
+        Said(hud.state.problem?.asString(), problem = true),
+        Said(hud.state.stopProblem?.asString(), problem = true),
+        Said(live.routeProblem?.asString(), problem = true),
+    ) + GameEventKind.entries.map { kind ->
+        Said(drive.news.lastOrNull { it.kind == kind }?.takeIf { readings.shows(TelemetryWidget.EVENTS) }?.let { eventWords(it, drive.game) }, passing = true)
+    } + TripWarning.entries.map { warning ->
+        Said(if (warning in warnings) tripWarningWords(warning, readings.electric) else null, lasting = true)
+    }
+}
+
+/** Another map is chosen here, where it is found to be the wrong one; otherwise the maps are in Settings. */
+private fun mapAction(hud: Hud): (@Composable () -> Unit)? {
+    if (hud.drive.notice != MapNotice.MISMATCH) return null
+    return { ActionButton(stringResource(R.string.map_choose_other), hud.actions.onMaps, kind = ActionKind.QUIET) { tint -> MapsGlyph(tint) } }
+}
+
+/** What cannot be reached stands in the way of the rest until it goes: the stop added last, or the point. */
+private fun routeAction(hud: Hud): (@Composable () -> Unit)? {
+    val stuck = hud.drive.live.route?.takeIf { hud.drive.routeStatus == RouteStatus.NO_ROUTE && hud.drive.connected } ?: return null
+    val last = stuck.vias.lastOrNull()
+    return when {
+        last != null -> ({ ActionButton(stringResource(R.string.nav_remove_last_stop), { hud.actions.onRemoveStop(last.id) }, kind = ActionKind.QUIET) })
+        stuck.destination?.source == DestinationSource.USER -> ({ ActionButton(stringResource(R.string.nav_clear_description), hud.actions.onClearDestination, kind = ActionKind.QUIET) })
+        else -> null
+    }
+}
+
+/** A banner that eases in under the status chip, and out again, when there is something to say. */
+@Composable
+internal fun Banner(words: String?, problem: Boolean = false, action: (@Composable () -> Unit)? = null) {
+    var last by remember { mutableStateOf(words) }
+    var lastAction by remember { mutableStateOf(action) }
+    if (words != null) {
+        last = words
+        lastAction = action
+    }
+    AnimatedVisibility(
+        visible = words != null,
+        enter = fadeIn(tween(200)) + expandVertically(tween(220)),
+        exit = fadeOut(tween(140)) + shrinkVertically(tween(180)),
+    ) {
+        last?.let { NoticeBanner(it, problem = problem, action = lastAction) }
+    }
+}
+
+/** A column of what can be drawn whole in the room there is: what would be cut off, or break in the middle of a word, is not drawn. */
+@Composable
+private fun WhatFits(gap: Dp, content: @Composable () -> Unit) {
+    Layout(content) { measurables, constraints ->
+        var height = 0
+        val placed = measurables.mapNotNull { one ->
+            if (one.minIntrinsicWidth(Constraints.Infinity) > constraints.maxWidth) return@mapNotNull null
+            val placeable = one.measure(Constraints(maxWidth = constraints.maxWidth))
+            val top = if (height == 0) 0 else height + gap.roundToPx()
+            if (top + placeable.height > constraints.maxHeight) return@mapNotNull null
+            height = top + placeable.height
+            placeable to top
+        }
+        layout(placed.maxOfOrNull { it.first.width } ?: 0, height) {
+            placed.forEach { (placeable, top) -> placeable.placeRelative(0, top) }
+        }
+    }
+}
+
+@Composable
+private fun tripWarningWords(warning: TripWarning, electric: Boolean): String = stringResource(
+    when (warning) {
+        TripWarning.DEADLINE -> R.string.nav_warn_deadline
+        TripWarning.SLEEP -> R.string.nav_warn_sleep
+        TripWarning.FUEL -> if (electric) R.string.nav_warn_battery else R.string.nav_warn_fuel
+    },
+)
+
+@Composable
+private fun noticeWords(notice: MapNotice): String? = when (notice) {
+    MapNotice.NONE -> null
+    MapNotice.UNKNOWN_MAP -> stringResource(R.string.map_notice_unknown)
+    MapNotice.UNKNOWN_MAP_WHILE_DRIVING -> stringResource(R.string.map_notice_unknown_game)
+    MapNotice.MISMATCH -> stringResource(R.string.map_notice_mismatch)
+    MapNotice.WAITING -> stringResource(R.string.map_notice_waiting)
+    MapNotice.OUTSIDE -> stringResource(R.string.map_notice_outside)
+}
+
+@Composable
+private fun routeWords(status: RouteStatus?): String? = when (status) {
+    RouteStatus.NO_ROUTE -> stringResource(R.string.nav_no_route)
+    RouteStatus.NO_ROUTE_DATA -> stringResource(R.string.nav_no_route_data)
+    else -> null
+}
