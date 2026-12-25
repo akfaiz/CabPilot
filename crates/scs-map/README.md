@@ -72,12 +72,13 @@ Versions 880 to 907 are read; anything outside is `UnsupportedVersion`. Only lay
 | 907 | base game, all 11 DLC maps, most of the map mod set | all 32 item kinds sized |
 | 901 | 2 sectors (map mod set) | 4 map overlays, 7 prefabs, 65 roads, 58 road sides, 1 trigger; confirms those layouts |
 | 880, 888, 889, 895, 898, 903 | 21 sectors (map mod set) | no items at all: header, empty node list and (from 891) empty child list; confirms the trailer rule |
+| 900, 904, 906 | 12 sectors of the scene and academy maps in the game's own archives (outside `map/europe`) | 900 holds road sides and confirms their layout |
 | others in 880..907 | none | read with the same layouts where the rules below allow; unconfirmed |
 
 Version-dependent rules:
 
 - Below 891 there is no visibility-children list after the nodes. Confirmed: removing the rule breaks exactly the 11 sectors below 891.
-- Road sides below 906 have no board overrides: after the optional template text (with 4 bytes of padding) the sign overrides follow directly. Confirmed on the version 901 sectors only; the same layout is applied for 880 to 905 (ASSUMPTION for 880 to 900 and 902 to 905).
+- Road sides below 906 have no board overrides: after the optional template text (with 4 bytes of padding) the sign overrides follow directly. Confirmed on version 900 and 901 sectors; the same layout is applied for 880 to 905 (ASSUMPTION for 880 to 899 and 902 to 905).
 - Minimum versions with a confirmed layout (older sectors holding that kind give `UnverifiedLayout`): road, trajectory and model 895; visibility area 891; company 900; no-weather area 901; terrain 903; curve 907.
 
 Measured (every walk ends exactly at the end of its file):
@@ -216,7 +217,7 @@ A prefab is a junction, ramp, roundabout, depot, service area and so on, placed 
 
 ### Descriptor (.ppd)
 
-Versions: 21 and later are read; below 21 gives `UnsupportedVersion`. Versions seen in real files: 25 (base + DLC: all 4,265; map mod set: 9,711 of 9,716) and 24 (5 in the map mod set). The layouts for 21 to 23 come from the format reference and no real file confirms them (ASSUMPTION). From version 22 the table pointers move by 4 bytes ("shift"), and from version 24 a spawn point is 4 bytes longer.
+Versions: 21 and later are read; below 21 gives `UnsupportedVersion`. Versions seen in real files: 25 (base + DLC: all 4,265; map mod set: 9,711 of 9,716) and 24 (5 in the map mod set). The layouts for 21 to 23 come from the format reference. A second mod set of 40 archives holds 17 files of version 21, 263 of 22 and 186 of 23, all read: for 22 and 23 the node directions, map, spawn and trigger points are sound and over 99 % of curves end where the next begins. The version 21 files hold no navigation curves, so its curve table is unconfirmed (ASSUMPTION). The same set holds 86 files of version 20, which are refused. From version 22 the table pointers move by 4 bytes ("shift"), and from version 24 a spawn point is 4 bytes longer.
 
 Header:
 

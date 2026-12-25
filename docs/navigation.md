@@ -177,7 +177,7 @@ In two builds, over 300 routes each, 40 to 65 junctions per route had lanes to c
 - **Speed limits:** the limit the app shows is the one the game reports; the graph's own limits only set the route's times. Urban limits are not used.
 - **Restrictions** exist only as the lanes a prefab offers and the directions of a road look.
 - **Turns:** a crossing without a light whose side roads are short is not announced; the junction the truck stands in when the route is found is not told, unless it is in the first 5 m of it; a split the PC does not name can read "bear right" where a ramp's prefab bends slightly; no street names (the game's roads have none). Where the game gives a job's destination no name, its id is made readable (`ger_cargo` is shown as "Ger Cargo").
-- **Lanes** come from the paths traffic takes through a prefab, not from the markings painted on the road (ASSUMPTION: the two agree; this was not compared by driving). A junction whose lanes do not lie side by side in the game's files has none.
+- **Lanes** come from the paths traffic takes through a prefab, not from the markings painted on the road (the two agreed in play; not measured). A junction whose lanes do not lie side by side in the game's files has none.
 - **The game's figures leave out the detour to a stop**, so with stops on the way the distance and game time beside it are too short; the arrival time, which is CabPilot's, counts them. A stop is made on the road beside it, not at its pump or bay.
 - **Search does not find garages or viewpoints** (the nearest garages have a button of their own).
 - **Navigation modes** follow the game's description of them, with weights of CabPilot's own ([Navigation modes](#navigation-modes)).

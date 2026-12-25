@@ -87,7 +87,7 @@ Compression nibble: 0 = none, 1 = zlib, 3 = GDeflate (textures only), anything e
 A path is hashed with CityHash64, version 1.0.3 of Google's algorithm (not interchangeable with 1.0.2 or 1.1). The hashed string is `<salt in decimal, only if the salt is nonzero><path>` with no leading or trailing slash. The root directory is the empty string. The hash selects the entry directly; the archive stores no names for files, only for directory listings.
 
 - Evidence: every one of the 900,000+ listed paths of the base game and of the installed mod archives hashes to an existing entry. 13 hashes taken from real archives (path lengths 0 to 69) and 29 reference vectors from a C implementation (lengths 0 to 257, reaching the multi-block loop) are pinned in tests.
-- All 118 game archives are version 2 with salt 0. A nonzero salt was never seen in a real archive: the salt rule is implemented from a format reference and tested only synthetically (ASSUMPTION: unverified against real data).
+- All 118 game archives are version 2 with salt 0. A nonzero salt was never seen in a real archive, those of the game or 25 HashFS archives of mods and the Workshop: the salt rule is implemented from a format reference and tested only synthetically (ASSUMPTION: unverified against real data).
 - The hash function was written after reading a public MIT-licensed Rust port of CityHash; the Google notice is kept in the source. Details: [licenses/README.md](../../docs/licenses/README.md).
 
 ### Directory listings
