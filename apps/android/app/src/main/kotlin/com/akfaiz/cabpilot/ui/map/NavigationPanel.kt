@@ -152,7 +152,8 @@ fun NavigationPanel(
                         }
                     }
                 }
-                itemsIndexed(places) { index, place ->
+                // No key: with one, the list would stay at the place it showed when other results come, instead of at the first.
+                itemsIndexed(places, contentType = { _, _ -> "place" }) { index, place ->
                     Column {
                         if (index > 0) RowLine()
                         PlaceRow(place, enabled = canAsk) { onPick(place) }

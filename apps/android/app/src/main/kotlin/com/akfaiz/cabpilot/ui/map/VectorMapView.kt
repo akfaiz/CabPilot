@@ -14,13 +14,14 @@ import com.akfaiz.cabpilot.core.domain.LiveMarker
 import com.akfaiz.cabpilot.core.domain.LonLatBounds
 import com.akfaiz.cabpilot.core.presentation.Display
 import com.akfaiz.cabpilot.core.presentation.MapRecolor
-import com.akfaiz.cabpilot.core.presentation.RouteOnMap
+import com.akfaiz.cabpilot.core.presentation.RouteLine
 import com.akfaiz.cabpilot.ui.theme.Cab
 import com.akfaiz.cabpilot.ui.theme.LocalDarkTheme
 import com.akfaiz.cabpilot.ui.uiText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -172,8 +173,11 @@ fun VectorMapView(
     northRequest: Int,
     onProblem: (UiText) -> Unit,
     modifier: Modifier = Modifier,
-    /** The CabPilot route to draw (already through the identity gate, `routeOnMap`), or null. */
-    route: RouteOnMap? = null,
+    /**
+     * The CabPilot route to draw (already through the identity gate, `routeOnMap`), or null. Another instance is drawn
+     * anew, so the caller keeps it for as long as the route is the same.
+     */
+    route: RouteLine? = null,
     /** A press and hold on the map, at this synthetic longitude and latitude. */
     onLongPress: (lon: Double, lat: Double) -> Unit = { _, _ -> },
     /** A tap on the map itself. */
@@ -329,9 +333,11 @@ fun VectorMapView(
     LaunchedEffect(map, pkg, dark, recolor) {
         val ready = map ?: return@LaunchedEffect
         try {
-            val template = context.assets.open("styles/${if (dark) "dark" else "light"}.json").bufferedReader().use { it.readText() }
-            val json = VectorStyle.build(template, pkg.file.absolutePath).let { recolor?.apply(it) ?: it }
-            val logos = withContext(Dispatchers.IO) { CompanyLogos.load(pkg.file) }
+            // Read and built off the main thread, which has the dials to draw.
+            val (json, logos) = withContext(Dispatchers.IO) {
+                val template = context.assets.open("styles/${if (dark) "dark" else "light"}.json").bufferedReader().use { it.readText() }
+                VectorStyle.build(template, pkg.file.absolutePath).let { recolor?.apply(it) ?: it } to CompanyLogos.load(pkg.file)
+            }
             truckSource = null
             routeSource = null
             destinationSource = null
@@ -444,7 +450,7 @@ fun VectorMapView(
             pin.setGeoJson(FeatureCollection.fromFeatures(emptyList()))
             return@LaunchedEffect
         }
-        line.setGeoJson(LineString.fromLngLats(route.line.map { Point.fromLngLat(it.lon, it.lat) }))
+        line.setGeoJson(LineString.fromLngLats(route.points.map { Point.fromLngLat(it.lon, it.lat) }))
         val end = route.destination
         if (end == null) pin.setGeoJson(FeatureCollection.fromFeatures(emptyList()))
         else pin.setGeoJson(Point.fromLngLat(end.lon, end.lat))
@@ -524,13 +530,13 @@ fun VectorMapView(
         ready.animateCamera(CameraUpdateFactory.newCameraPosition(north), FOLLOW_GLIDE_MS)
     }
 
-    // The marker, and the camera while following.
-    LaunchedEffect(map, truckSource, marker, following, headingUp, followZoom, bottomInsetPx, topInsetPx, rightInsetPx, viewSize) {
-        val ready = map ?: return@LaunchedEffect
-        val source = truckSource ?: return@LaunchedEffect
+    // The marker, and the camera while following. It comes with every snapshot, and waits for nothing: no coroutine.
+    SideEffect(map, truckSource, marker, following, headingUp, followZoom, bottomInsetPx, topInsetPx, rightInsetPx, viewSize) {
+        val ready = map ?: return@SideEffect
+        val source = truckSource ?: return@SideEffect
         if (marker == null) {
             source.setGeoJson(FeatureCollection.fromFeatures(emptyList()))
-            return@LaunchedEffect
+            return@SideEffect
         }
         source.setGeoJson(Feature.fromGeometry(Point.fromLngLat(marker.lon, marker.lat)).also { it.addNumberProperty("bearing", marker.bearingDegrees) })
         if (following) {

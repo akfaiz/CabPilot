@@ -58,7 +58,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -68,6 +67,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
@@ -424,7 +424,7 @@ private val MenuHeight = 300.dp
 @Composable
 fun <T> DropdownRow(title: String, options: List<T>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier, words: @Composable (T) -> String) {
     var open by remember { mutableStateOf(false) }
-    val turn by animateFloatAsState(if (open) 180f else 0f, tween(160), label = "dropdownTurn")
+    val turn = animateFloatAsState(if (open) 180f else 0f, tween(160), label = "dropdownTurn")
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val width = maxWidth
         Row(
@@ -436,7 +436,7 @@ fun <T> DropdownRow(title: String, options: List<T>, selected: T, onSelect: (T) 
                 Text(title, style = CabType.heading, modifier = Modifier.padding(end = 16.dp))
                 Text(words(selected), color = Cab.colors.inkQuiet)
             }
-            ChevronGlyph(Cab.colors.inkQuiet, Modifier.rotate(turn))
+            ChevronGlyph(Cab.colors.inkQuiet, Modifier.graphicsLayer { rotationZ = turn.value })
         }
         if (open) {
             Popup(popupPositionProvider = UnderOrOver, onDismissRequest = { open = false }, properties = PopupProperties(focusable = true)) {

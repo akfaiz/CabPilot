@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -56,8 +57,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
@@ -105,6 +104,7 @@ import com.akfaiz.cabpilot.core.presentation.PreviewSubject
 import com.akfaiz.cabpilot.core.presentation.Signals
 import com.akfaiz.cabpilot.core.presentation.TripWarning
 import com.akfaiz.cabpilot.core.presentation.destinationAt
+import com.akfaiz.cabpilot.core.presentation.lineOnMap
 import com.akfaiz.cabpilot.core.presentation.noticeFor
 import com.akfaiz.cabpilot.core.presentation.routeOnMap
 import com.akfaiz.cabpilot.ui.UiText
@@ -251,13 +251,15 @@ fun MapScreen(
     val marker = manifest.liveMarker(live.snapshot, fresh)
     val notice = manifest.noticeFor(live.snapshot, fresh, marker)
     val (statusWords, statusColor) = statusLabel(live)
-    val route = manifest.routeOnMap(live.snapshot, live.route, fresh)
+    // Many snapshots come for one route: its line is made, and given to the map, only when the PC sends another route.
+    val routeLine = remember(manifest, live.route) { manifest.lineOnMap(live.route) }
+    val route = manifest.routeOnMap(live.snapshot, live.route, fresh, routeLine)
 
     // Turn by turn: the turns of the route the PC sent. Only on the map the game runs.
     val guidance = remember { GuidanceSession() }
-    LaunchedEffect(guidance, route != null, live.route?.revision) { guidance.setRoute(if (route != null) live.route else null) }
+    SideEffect(guidance, route != null, live.route?.revision) { guidance.setRoute(if (route != null) live.route else null) }
     val snapshot = live.snapshot
-    LaunchedEffect(guidance, snapshot?.sequence, fresh) {
+    SideEffect(guidance, snapshot?.sequence, fresh) {
         if (fresh && route != null && snapshot != null) guidance.onSnapshot(snapshot)
     }
     val turn by guidance.state.collectAsStateWithLifecycle()
@@ -562,7 +564,7 @@ fun MapScreen(
                 modifier = if (slot == null) Modifier.fillMaxSize() else {
                     with(density) { Modifier.offset { IntOffset(slot.left.roundToInt(), slot.top.roundToInt()) }.size(slot.width.toDp(), slot.height.toDp()) }
                 },
-                route = route,
+                route = route?.drawn,
                 recolor = when (style) {
                     DashboardStyle.RETRO -> MapRecolor.RETRO
                     DashboardStyle.MODERN -> MapRecolor.MODERN
@@ -712,7 +714,7 @@ fun MapScreen(
                                 }
                             }
                         }
-                        val topCards = Modifier.onGloballyPositioned { topCardsPx = (it.positionInRoot().y + it.size.height).roundToInt() }
+                        val topCards = Modifier.onPlaceInRoot { topCardsPx = it.bottom }
                         val leftColumn: @Composable (Modifier) -> Unit = { leftModifier ->
                             Column(leftModifier.then(topCards), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 turnCard()
@@ -821,9 +823,9 @@ fun MapScreen(
                             }
                         }
                         val onClear = onClearDestination.takeIf { live.link == LinkState.CONNECTED }
-                        val gauges = Modifier.onGloballyPositioned {
-                            gaugesTopPx = it.positionInRoot().y.roundToInt()
-                            gaugesRightPx = (it.positionInRoot().x + it.size.width).roundToInt()
+                        val gauges = Modifier.onPlaceInRoot {
+                            gaugesTopPx = it.top
+                            gaugesRightPx = it.right
                         }
                         if (dashboard) {
                             // The gauges and the map get what the cards leave: they are drawn small on an upright or a short screen.
@@ -842,7 +844,7 @@ fun MapScreen(
                                     upright = boxBelow,
                                     onMapPlaced = { mapSlot = it },
                                     onMapCovered = { mapCover = it },
-                                    modifier = Modifier.onGloballyPositioned { dashboardBottomPx = (it.positionInRoot().y + it.size.height).roundToInt() },
+                                    modifier = Modifier.onPlaceInRoot { dashboardBottomPx = it.bottom },
                                     status = {
                                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                             clock()
@@ -970,10 +972,10 @@ fun MapScreen(
                                 cards = {
                                     if (!buttonsOver) HudCards(
                                         readings, layout, fresh, route, onClear, openStops, openRest, openFuel, openTruck, short, besidePanel = panelInsetPx > 0,
-                                        modifier = Modifier.onGloballyPositioned {
-                                            cardsTopPx = it.positionInRoot().y.roundToInt()
-                                            cardsLeftPx = it.positionInRoot().x.roundToInt()
-                                            cardsRightPx = (it.positionInRoot().x + it.size.width).roundToInt()
+                                        modifier = Modifier.onPlaceInRoot {
+                                            cardsTopPx = it.top
+                                            cardsLeftPx = it.left
+                                            cardsRightPx = it.right
                                         },
                                     )
                                 },
@@ -1002,9 +1004,9 @@ fun MapScreen(
                                 }
                                 NarrowHud(
                                     readings, layout, fresh, route.takeUnless { crowdedOver }, onClear, openStops, openRest, openFuel, openTruck, short, tight = tightTurn,
-                                    Modifier.onGloballyPositioned {
-                                        cardsTopPx = it.positionInRoot().y.roundToInt()
-                                        cardsRightPx = (it.positionInRoot().x + it.size.width).roundToInt()
+                                    Modifier.onPlaceInRoot {
+                                        cardsTopPx = it.top
+                                        cardsRightPx = it.right
                                     },
                                     gauges,
                                 )

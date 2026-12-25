@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
@@ -27,12 +28,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -42,6 +44,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -147,10 +150,10 @@ fun GameClock(minuteOfDay: Int, fresh: Boolean, modifier: Modifier = Modifier) {
     val small = LocalSmallOverlay.current
     val time = stringResource(R.string.game_clock, minuteOfDay / 60, minuteOfDay % 60)
     val description = stringResource(R.string.game_clock_description, time)
-    val visibility by animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "clockFresh")
+    val visibility = animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "clockFresh")
     Panel(modifier.clearAndSetSemantics { contentDescription = description }, shape = if (small) CabShapes.inner else CabShapes.button, elevation = OverlayElevation) {
         Row(
-            Modifier.heightIn(min = if (small) 28.dp else 34.dp).padding(horizontal = if (small) 11.dp else 14.dp, vertical = if (small) 4.dp else 6.dp).alpha(visibility),
+            Modifier.heightIn(min = if (small) 28.dp else 34.dp).padding(horizontal = if (small) 11.dp else 14.dp, vertical = if (small) 4.dp else 6.dp).graphicsLayer { alpha = visibility.value },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
@@ -164,15 +167,18 @@ fun GameClock(minuteOfDay: Int, fresh: Boolean, modifier: Modifier = Modifier) {
 @Composable
 fun StatusDot(color: Color, modifier: Modifier = Modifier, pulsing: Boolean = false) {
     val shown by animateColorAsState(color, tween(300), label = "statusDot")
-    val breath = rememberInfiniteTransition(label = "statusDotBreath")
-    val pulse by breath.animateFloat(
-        initialValue = 1f,
-        targetValue = 0.35f,
-        animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "statusDotPulse",
-    )
-    Box(modifier.size(10.dp).alpha(if (pulsing) pulse else 1f).background(shown, CircleShape))
+    // Only while it is asked for: an endless animation asks for every frame, also when nobody looks at its value.
+    val breath = if (pulsing) breathing() else null
+    Box(modifier.size(10.dp).graphicsLayer { alpha = breath?.value ?: 1f }.background(shown, CircleShape))
 }
+
+@Composable
+private fun breathing(): State<Float> = rememberInfiniteTransition(label = "statusDotBreath").animateFloat(
+    initialValue = 1f,
+    targetValue = 0.35f,
+    animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+    label = "statusDotPulse",
+)
 
 /** A banner on the map in words: why the truck is not on it or, as a [problem], what went wrong. [action] is what can be done about it. */
 @Composable
@@ -262,29 +268,24 @@ private val NorthRed = Color(0xFFD64541)
  */
 @Composable
 fun CompassGlyph(bearing: () -> Float, color: Color) {
-    Canvas(Modifier.size(32.dp)) {
-        val w = size.width
-        val h = size.height
-        val turned = bearing()
-        // How far the camera is from north-up, either way round.
-        if (Display.isNorth(turned)) {
+    Spacer(
+        Modifier.size(32.dp).drawWithCache {
+            val w = size.width
+            val h = size.height
+            // Only turned from frame to frame: the shapes are made once for each size.
             val arrow = Path().apply {
                 moveTo(w * 0.5f, 0f)
                 lineTo(w * 0.66f, h * 0.34f)
                 lineTo(w * 0.34f, h * 0.34f)
                 close()
             }
-            drawPath(arrow, NorthRed)
             val letter = Path().apply {
                 moveTo(w * 0.33f, h * 0.96f)
                 lineTo(w * 0.33f, h * 0.48f)
                 lineTo(w * 0.67f, h * 0.96f)
                 lineTo(w * 0.67f, h * 0.48f)
             }
-            drawPath(letter, color, style = Stroke(width = 2.5.dp.toPx()))
-            return@Canvas
-        }
-        rotate(-turned) {
+            val letterLine = Stroke(width = 2.5.dp.toPx())
             val north = Path().apply {
                 moveTo(w * 0.5f, 0f)
                 lineTo(w * 0.74f, h * 0.5f)
@@ -297,10 +298,22 @@ fun CompassGlyph(bearing: () -> Float, color: Color) {
                 lineTo(w * 0.26f, h * 0.5f)
                 close()
             }
-            drawPath(north, NorthRed)
-            drawPath(south, color.copy(alpha = 0.45f))
-        }
-    }
+            val faint = color.copy(alpha = 0.45f)
+            onDrawBehind {
+                val turned = bearing()
+                // How far the camera is from north-up, either way round.
+                if (Display.isNorth(turned)) {
+                    drawPath(arrow, NorthRed)
+                    drawPath(letter, color, style = letterLine)
+                } else {
+                    rotate(-turned) {
+                        drawPath(north, NorthRed)
+                        drawPath(south, faint)
+                    }
+                }
+            }
+        },
+    )
 }
 
 /** A folded map: "choose a map". */

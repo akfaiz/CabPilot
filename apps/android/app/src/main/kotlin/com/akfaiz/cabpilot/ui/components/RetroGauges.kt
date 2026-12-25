@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -188,9 +189,10 @@ private const val NEEDLE_END = 0.855f
 @Composable
 private fun Needle(scale: DialScale, value: Float) {
     val shown = animateFloatAsState(Display.dialValue(value, scale.max), tween(220), label = "dialNeedle")
-    Canvas(Modifier.fillMaxSize()) {
-        val w = size.width
-        rotate(scale.degrees(shown.value)) {
+    Spacer(
+        Modifier.fillMaxSize().drawWithCache {
+            val w = size.width
+            // Only turned from frame to frame: the shape is made once for each size.
             val needle = Path().apply {
                 moveTo(w * 0.5f, w * 0.487f)
                 lineTo(w * NEEDLE_END, w * 0.495f)
@@ -198,11 +200,16 @@ private fun Needle(scale: DialScale, value: Float) {
                 lineTo(w * 0.5f, w * 0.513f)
                 close()
             }
-            drawPath(needle, Face, style = Stroke(w * 0.016f))
-            drawPath(needle, NeedleRed)
-        }
-        hub(w * 0.075f)
-    }
+            val edge = Stroke(w * 0.016f)
+            onDrawBehind {
+                rotate(scale.degrees(shown.value)) {
+                    drawPath(needle, Face, style = edge)
+                    drawPath(needle, NeedleRed)
+                }
+                hub(w * 0.075f)
+            }
+        },
+    )
 }
 
 /** A dial that says [description] to a screen reader, dimmed by [visibility] where the figures are old. */

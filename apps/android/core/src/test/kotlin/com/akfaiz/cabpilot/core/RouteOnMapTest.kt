@@ -7,6 +7,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import com.akfaiz.cabpilot.core.domain.Destination
 import com.akfaiz.cabpilot.core.domain.DestinationSource
 import com.akfaiz.cabpilot.core.domain.GameKind
@@ -40,6 +41,7 @@ import com.akfaiz.cabpilot.core.presentation.destinationAt
 import com.akfaiz.cabpilot.core.presentation.distance
 import com.akfaiz.cabpilot.core.presentation.duration
 import com.akfaiz.cabpilot.core.presentation.length
+import com.akfaiz.cabpilot.core.presentation.lineOnMap
 import com.akfaiz.cabpilot.core.presentation.routeOnMap
 
 class RouteOnMapTest {
@@ -63,11 +65,22 @@ class RouteOnMapTest {
     @Test
     fun a_ready_route_on_the_right_map_is_drawn_with_its_destination() {
         val shown = assertNotNull(manifest.routeOnMap(snapshot(progress = progress), route(), fresh = true))
-        assertEquals(3, shown.line.size)
-        assertEquals(manifest.projection.toLonLat(200.0, 50.0), shown.destination)
+        assertEquals(3, shown.drawn.points.size)
+        assertEquals(manifest.projection.toLonLat(200.0, 50.0), shown.drawn.destination)
         assertEquals("Tradeaux, Lyon", shown.label)
         assertEquals(DestinationSource.JOB, shown.source)
         assertEquals(progress, shown.progress)
+    }
+
+    @Test
+    fun the_line_stays_the_same_while_the_truck_drives_along_it() {
+        val line = assertNotNull(manifest.lineOnMap(route()))
+        val first = assertNotNull(manifest.routeOnMap(snapshot(progress = progress), route(), fresh = true, line))
+        val next = assertNotNull(manifest.routeOnMap(snapshot(progress = progress.copy(remainingDistanceM = 900f)), route(), fresh = true, line))
+        // The map draws another instance anew.
+        assertSame(first.drawn, next.drawn)
+        assertEquals(900f, next.progress?.remainingDistanceM)
+        assertNull(manifest.routeOnMap(snapshot(source = "changed-mods"), route(), fresh = true, line), "kept, but not for this map")
     }
 
     @Test
@@ -191,7 +204,7 @@ class RouteOnMapTest {
     @Test
     fun points_outside_the_package_are_left_out_and_never_clamped() {
         val shown = assertNotNull(manifest.routeOnMap(snapshot(), route(line = listOf(0f, 0f, 1.0e7f, 0f, 100f, 0f)), true))
-        assertEquals(2, shown.line.size)
+        assertEquals(2, shown.drawn.points.size)
     }
 
     @Test

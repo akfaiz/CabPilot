@@ -43,19 +43,20 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.layout.Placeable
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onLayoutRectChanged
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import com.akfaiz.cabpilot.ui.components.InstrumentGap
 import com.akfaiz.cabpilot.ui.components.InstrumentRoom
 import com.akfaiz.cabpilot.ui.theme.Cab
 import kotlin.math.roundToInt
+import androidx.compose.ui.unit.toOffset
+import androidx.compose.ui.unit.toRect
 
 /** The corners of the map, and the room between the parts of the dashboard. */
 private val MapCorner = 22.dp
@@ -126,7 +127,7 @@ fun DashboardLayout(
     val map: @Composable (Modifier) -> Unit = { mapModifier ->
         val page = Cab.colors.page
         var place by remember { mutableStateOf(Offset.Zero) }
-        Box(mapModifier.onGloballyPositioned { place = it.positionInRoot(); onMapPlaced(it.boundsInRoot()) }) {
+        Box(mapModifier.onPlaceInRoot { place = it.topLeft.toOffset(); onMapPlaced(it.toRect()) }) {
             // The map's view cannot be clipped to a shape, so what is outside its round corners is painted over.
             Box(
                 Modifier.fillMaxSize().drawWithCache {
@@ -306,3 +307,10 @@ private fun uprightDashboard(instruments: InstrumentRoom?, searching: Boolean, k
         search.place(0, 0)
     }
 }
+
+/**
+ * Says where this is on the screen, whenever that changes. At once: the map and its camera keep clear of these places,
+ * and waiting would show them a moment out of place.
+ */
+internal fun Modifier.onPlaceInRoot(onPlace: (IntRect) -> Unit): Modifier =
+    onLayoutRectChanged(throttleMillis = 0, debounceMillis = 0) { onPlace(it.boundsInRoot) }

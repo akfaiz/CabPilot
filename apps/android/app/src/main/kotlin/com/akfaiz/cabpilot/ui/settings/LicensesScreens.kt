@@ -37,7 +37,7 @@ fun LicensesScreen(state: LicensesState, scroll: LazyListState, onLoad: () -> Un
                 Modifier.weight(1f).fillMaxWidth(), scroll,
                 contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(state.components, key = { it.name }) { component ->
+                items(state.components, key = { it.name }, contentType = { "license" }) { component ->
                     RowsCard { LinkRow(component.name, component.license, { onOpen(component.name) }) }
                 }
             }
@@ -60,10 +60,10 @@ fun LicenseScreen(name: String, state: LicensesState, onLoad: (String) -> Unit, 
                         contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         item { Text(component.license, style = CabType.heading) }
-                        items(state.paragraphs) { Text(it, style = CabType.note, color = Cab.colors.inkQuiet) }
+                        items(state.paragraphs, contentType = { "note" }) { Text(it, style = CabType.note, color = Cab.colors.inkQuiet) }
                         if (component.modules.isNotEmpty()) {
                             item { SectionTitle(stringResource(R.string.licenses_modules)) }
-                            items(component.modules) { Text(it, style = CabType.note, color = Cab.colors.inkQuiet) }
+                            items(component.modules, contentType = { "note" }) { Text(it, style = CabType.note, color = Cab.colors.inkQuiet) }
                         }
                     }
                 }

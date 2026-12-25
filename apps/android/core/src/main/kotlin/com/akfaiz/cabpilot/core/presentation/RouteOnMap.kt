@@ -90,11 +90,21 @@ val Way.length: WayLength get() = WayLength.of(roadM + ferryM, ferryM, trainM)
 /** A stop to make on the way; [at] is null when it is not on this map. */
 data class StopOnRoute(val id: Long, val label: String?, val kind: StopKind?, val at: LonLat?)
 
-/** The route as the map draws it: synthetic longitude and latitude, and what the card says. */
-class RouteOnMap(
+/**
+ * What the map draws of a route, in synthetic longitude and latitude. It stays the same while the truck drives along the
+ * route, so a screen makes it once for each [RouteUpdate] and not with every snapshot: the line has thousands of points.
+ */
+class RouteLine(
     /** `lon, lat` pairs, in order. */
-    val line: List<LonLat>,
+    val points: List<LonLat>,
     val destination: LonLat?,
+    /** The stops still to make before the destination, in order. */
+    val stops: List<StopOnRoute>,
+)
+
+/** The route on the map: what is [drawn] of it, and what the card says. */
+class RouteOnMap(
+    val drawn: RouteLine,
     val label: String?,
     val source: DestinationSource?,
     /** Null while the progress in the snapshots is not for this route (a route that just changed) or not live. */
@@ -107,13 +117,14 @@ class RouteOnMap(
      * lead there), while the load is still to be picked up (it leads to the load), or while the game does not say.
      */
     val game: GameFigures? = null,
-    /** The stops still to make before the destination, in order. */
-    val stops: List<StopOnRoute> = emptyList(),
     /** How much of [lengthM] is on ferry and train lines; null when the PC does not say. */
     val ferryLengthM: Float? = null,
     /** How much of [ferryLengthM] is on trains; null when the PC does not know. */
     val trainLengthM: Float? = null,
 ) {
+    /** The stops still to make before the destination, in order. */
+    val stops: List<StopOnRoute> get() = drawn.stops
+
     /** The stop the truck is on its way to; null when it goes straight to the destination. */
     val nextStop: StopOnRoute? get() = stops.firstOrNull()
 
@@ -182,13 +193,9 @@ class RouteOnMap(
     }
 }
 
-/**
- * What of the PC's route may be drawn on this map: only a route that is ready, only while the game runs the
- * mods and files this package was built from (the same identity rule as the truck), and only the points
- * inside the package. Progress counts only when it is measured on this very route and is fresh.
- */
-fun VectorManifest.routeOnMap(snapshot: TelemetrySnapshot?, route: RouteUpdate?, fresh: Boolean): RouteOnMap? {
-    if (route == null || !route.isReady || !matchesMap(snapshot)) return null
+/** The line of a route that is ready, of the points inside the package; null when those make no line. */
+fun VectorManifest.lineOnMap(route: RouteUpdate?): RouteLine? {
+    if (route == null || !route.isReady) return null
     val points = ArrayList<LonLat>(route.line.size / 2)
     for (i in 0 until route.line.size - 1 step 2) {
         val x = route.line[i].toDouble()
@@ -196,7 +203,23 @@ fun VectorManifest.routeOnMap(snapshot: TelemetrySnapshot?, route: RouteUpdate?,
         projection.toLonLat(x, z)?.let(points::add)
     }
     if (points.size < 2) return null
-    val destination = route.destination?.let { projection.toLonLat(it.x, it.z) }
+    val stops = route.vias.map { StopOnRoute(it.id, it.label, it.stopKind, projection.toLonLat(it.x, it.z)) }
+    return RouteLine(points, route.destination?.let { projection.toLonLat(it.x, it.z) }, stops)
+}
+
+/**
+ * What of the PC's route may be drawn on this map: only a route that is ready, only while the game runs the
+ * mods and files this package was built from (the same identity rule as the truck), and only the points
+ * inside the package. Progress counts only when it is measured on this very route and is fresh. [drawn] is the
+ * [lineOnMap] of this [route], for a caller that keeps it from one snapshot to the next.
+ */
+fun VectorManifest.routeOnMap(
+    snapshot: TelemetrySnapshot?,
+    route: RouteUpdate?,
+    fresh: Boolean,
+    drawn: RouteLine? = lineOnMap(route),
+): RouteOnMap? {
+    if (route == null || drawn == null || !matchesMap(snapshot)) return null
     val progress = snapshot?.route?.takeIf { fresh && it.revision == route.revision }
     val toJob = fresh && route.destination?.source == DestinationSource.JOB && snapshot?.job?.cargoLoaded != false
     val game = snapshot?.navigation?.takeIf { toJob }?.let {
@@ -204,8 +227,7 @@ fun VectorManifest.routeOnMap(snapshot: TelemetrySnapshot?, route: RouteUpdate?,
         val time = it.remainingTimeS
         if (distance != null && time != null && distance > 0f && time > 0f) GameFigures(distance, time, roadOf(distance, time, route, progress)) else null
     }
-    val stops = route.vias.map { StopOnRoute(it.id, it.label, it.stopKind, projection.toLonLat(it.x, it.z)) }
-    return RouteOnMap(points, destination, route.destination?.label, route.destination?.source, progress, route.lengthM, route.timeS, game, stops, route.ferryLengthM, route.trainLengthM)
+    return RouteOnMap(drawn, route.destination?.label, route.destination?.source, progress, route.lengthM, route.timeS, game, route.ferryLengthM, route.trainLengthM)
 }
 
 /**

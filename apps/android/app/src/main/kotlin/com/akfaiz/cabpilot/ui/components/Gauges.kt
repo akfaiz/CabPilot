@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -20,7 +21,6 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -402,21 +402,27 @@ private fun Scale(scale: DialScale, numbers: Dp, bands: List<Pair<ClosedFloating
 private fun Needle(scale: DialScale, value: Float, color: Color = Cab.colors.accent) {
     val shown = animateFloatAsState(Display.dialValue(value, scale.max), tween(220), label = "needle")
     val hub = Cab.colors.ink
-    val path = remember { Path() }
-    Canvas(Modifier.fillMaxSize()) {
-        val w = size.width
-        rotate(scale.degrees(shown.value)) {
-            path.reset()
-            path.moveTo(w * 0.5f, w * 0.483f)
-            path.lineTo(w * 0.885f, w * 0.493f)
-            path.lineTo(w * 0.885f, w * 0.507f)
-            path.lineTo(w * 0.5f, w * 0.517f)
-            path.close()
-            drawPath(path, color)
-            drawPath(path, color, style = Stroke(w * 0.006f, cap = StrokeCap.Round))
-        }
-        drawCircle(hub, radius = w * 0.052f)
-    }
+    Spacer(
+        Modifier.fillMaxSize().drawWithCache {
+            val w = size.width
+            // Only turned from frame to frame: the shape is made once for each size.
+            val needle = Path().apply {
+                moveTo(w * 0.5f, w * 0.483f)
+                lineTo(w * 0.885f, w * 0.493f)
+                lineTo(w * 0.885f, w * 0.507f)
+                lineTo(w * 0.5f, w * 0.517f)
+                close()
+            }
+            val edge = Stroke(w * 0.006f, cap = StrokeCap.Round)
+            onDrawBehind {
+                rotate(scale.degrees(shown.value)) {
+                    drawPath(needle, color)
+                    drawPath(needle, color, style = edge)
+                }
+                drawCircle(hub, radius = w * 0.052f)
+            }
+        },
+    )
 }
 
 /** A road sign: a red ring around the number, black on white in either theme, as on the road. */
@@ -428,6 +434,6 @@ internal fun LimitSign(limit: Int, size: Dp, modifier: Modifier, visibility: Sta
             .clearAndSetSemantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
-        Text(limit.toString(), style = dialText(size * 0.4f, FontWeight.Bold), color = Color(0xFF141414), maxLines = 1, softWrap = false, modifier = Modifier.alpha(visibility.value))
+        Text(limit.toString(), style = dialText(size * 0.4f, FontWeight.Bold), color = Color(0xFF141414), maxLines = 1, softWrap = false, modifier = Modifier.graphicsLayer { alpha = visibility.value })
     }
 }

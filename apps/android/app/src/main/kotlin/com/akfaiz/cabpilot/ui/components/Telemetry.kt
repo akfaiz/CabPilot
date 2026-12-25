@@ -21,8 +21,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -99,14 +99,14 @@ fun TurnCard(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, f
         val side = if (small) 14.dp else if (compact) 12.dp else 20.dp
         val laneSize = minOf(if (small || lowLanes) 28.dp else if (compact) 34.dp else 46.dp, (maxWidth - side * 2) / maxOf(turn.lanes.size, 1))
         // The figures are old once the PC has gone quiet: dimmed as the dials' are, never as if they were current.
-        val visibility by animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "turnCardFresh")
+        val visibility = animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "turnCardFresh")
         Panel(
             Modifier.widthIn(min = if (small) 0.dp else minOf(260.dp, maxWidth)).semantics(mergeDescendants = true) {},
             shape = if (small) CabShapes.button else CabShapes.card,
             elevation = OverlayElevation,
         ) {
             Column(
-                Modifier.padding(horizontal = side, vertical = if (small) 8.dp else if (compact) 12.dp else 18.dp).alpha(visibility),
+                Modifier.padding(horizontal = side, vertical = if (small) 8.dp else if (compact) 12.dp else 18.dp).graphicsLayer { alpha = visibility.value },
                 verticalArrangement = Arrangement.spacedBy(if (small || compact) 4.dp else 10.dp),
             ) {
                 Row(
@@ -159,14 +159,14 @@ fun TurnCard(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, f
 @Composable
 fun TurnStrip(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, fresh: Boolean = true) {
     val small = LocalSmallOverlay.current
-    val visibility by animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "turnStripFresh")
+    val visibility = animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "turnStripFresh")
     BoxWithConstraints(modifier) {
         // The number of a roundabout's exit ends the longest of the words: it must not be cut.
         val stacked = maxWidth < (if (small) 220.dp else 260.dp) * LocalDensity.current.fontScale
         val side = if (small) 10.dp else 12.dp
         val laneSize = minOf(if (small) 28.dp else 34.dp, (maxWidth - side * 2) / maxOf(turn.lanes.size, 1))
         Panel(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, shape = CabShapes.button, elevation = OverlayElevation) {
-            Column(Modifier.padding(horizontal = side, vertical = if (small) 5.dp else 8.dp).alpha(visibility)) {
+            Column(Modifier.padding(horizontal = side, vertical = if (small) 5.dp else 8.dp).graphicsLayer { alpha = visibility.value }) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(if (small) 8.dp else 10.dp),
@@ -241,12 +241,12 @@ internal fun FigurePill(figure: String?, words: String?, description: String, al
         null -> Unit
     }
     val small = LocalSmallOverlay.current
-    val visibility by animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "pillFresh")
+    val visibility = animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "pillFresh")
     val ink = if (alert) StatusColors.problem else Cab.colors.ink
     val spoken = Modifier.describedButton(description, onClick)
     Panel(spoken, shape = if (small) CabShapes.inner else CabShapes.button, elevation = OverlayElevation) {
         Row(
-            Modifier.pressable(onClick).heightIn(min = if (small) 32.dp else 42.dp).padding(horizontal = if (narrow) 8.dp else if (small) 12.dp else 16.dp, vertical = if (small) 4.dp else 7.dp).alpha(visibility),
+            Modifier.pressable(onClick).heightIn(min = if (small) 32.dp else 42.dp).padding(horizontal = if (narrow) 8.dp else if (small) 12.dp else 16.dp, vertical = if (small) 4.dp else 7.dp).graphicsLayer { alpha = visibility.value },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(if (small) 8.dp else 12.dp),
         ) {
@@ -347,7 +347,7 @@ fun ArrivalCard(current: RouteOnMap, fresh: Boolean, onClear: (() -> Unit)?, onS
     var lastLive by remember { mutableStateOf(current) }
     if (fresh) lastLive = current
     val route = if (fresh) current else lastLive
-    val visibility by animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "arrivalFresh")
+    val visibility = animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "arrivalFresh")
 
     val progress = route.progress
     val time = progress?.remainingTimeS ?: route.timeS
@@ -408,7 +408,7 @@ fun ArrivalCard(current: RouteOnMap, fresh: Boolean, onClear: (() -> Unit)?, onS
                 val side = if (small) 10.dp else 14.dp
                 Row(
                     // The clear button has room of its own around its cross.
-                    Modifier.weight(1f).padding(start = side, end = if (clearing == null) side else 0.dp).padding(vertical = if (small) 5.dp else 8.dp).alpha(visibility).describedButton(description, openStops),
+                    Modifier.weight(1f).padding(start = side, end = if (clearing == null) side else 0.dp).padding(vertical = if (small) 5.dp else 8.dp).graphicsLayer { alpha = visibility.value }.describedButton(description, openStops),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -438,7 +438,7 @@ fun ArrivalCard(current: RouteOnMap, fresh: Boolean, onClear: (() -> Unit)?, onS
                 Modifier.weight(1f, fill = false)
                     .padding(horizontal = if (small) 14.dp else 20.dp)
                     .padding(top = if (small) 9.dp else 14.dp, bottom = if (small) 10.dp else 16.dp)
-                    .alpha(visibility)
+                    .graphicsLayer { alpha = visibility.value }
                     .describedButton(description, openStops),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
