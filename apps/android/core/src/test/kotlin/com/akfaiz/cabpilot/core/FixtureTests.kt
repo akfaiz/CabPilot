@@ -17,6 +17,8 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import com.akfaiz.cabpilot.core.data.PinMismatchException
 import com.akfaiz.cabpilot.core.data.PinnedTrust
+import com.akfaiz.cabpilot.core.domain.PlaceKind
+import com.akfaiz.cabpilot.core.domain.PlaceList
 import com.akfaiz.cabpilot.core.domain.ApiError
 import com.akfaiz.cabpilot.core.domain.ControlsInput
 import com.akfaiz.cabpilot.core.domain.Credential
@@ -136,6 +138,13 @@ class ApiMessagesFixtureTest {
                 "snapshot" -> roundTrip(TelemetrySnapshot.serializer(), json, name)
                 "setNavigationMode" -> roundTrip(SetNavigationMode.serializer(), json, name)
                 "client" -> roundTrip(ControlsInput.serializer(), json, name)
+                // Only ever read: the PC leaves out what this client would write as null.
+                "placeList" -> {
+                    val places = ProtocolJson.decodeFromJsonElement(PlaceList.serializer(), json).places
+                    assertEquals(listOf(null, null, PlaceKind.DEALER, PlaceKind.LANDMARK), places.map { it.kind }, name)
+                    assertEquals(listOf(null, "Lyon", "Lyon", "Lyon"), places.map { it.city }, name)
+                    assertEquals(2900f, places[1].way?.roadM, name)
+                }
                 "stream" -> {
                     val event = decodeStreamEvent(json.toString())
                     assertTrue(event !is StreamEvent.Unknown, "$name decoded as unknown")
@@ -192,6 +201,10 @@ class ApiMessagesFixtureTest {
                 } else {
                     val event = decodeStreamEvent(json.toString())
                     assertEquals(StreamEvent.Unknown(expectation.getValue("expectUnknownType").jsonPrimitive.content), event, name)
+                }
+                "placeList" -> {
+                    val places = ProtocolJson.decodeFromJsonElement(PlaceList.serializer(), json).places
+                    assertEquals(expectation.getValue("expectPlaceKind").jsonPrimitive.content, places.single().kind?.wire, name)
                 }
                 else -> error("unknown tolerance kind in $name")
             }

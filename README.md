@@ -37,7 +37,7 @@ CabPilot is a second screen for your truck. A desktop app for Windows and Linux 
 - **Maps that match your game.** Built from your own game, DLC and map mods, and kept on your device for offline use.
 - **Turn-by-turn navigation.** Spoken directions, the lanes to use and up to three stops, to your job's destination or any place you pick.
 - **Button box.** Tap to work the lights, brakes, cruise control, radio, cameras and more. You choose the buttons and their order.
-- **Places nearby.** Find the nearest gas station, rest stop, repair shop or garage, or search for a city or company.
+- **Places nearby.** Find the nearest gas station, rest stop, repair shop or garage, or search for a city, company, truck dealer or landmark.
 - **Timely warnings.** Know when your fuel, your sleep or the delivery deadline will not last to the destination.
 - **English, Indonesian, German and Brazilian Portuguese**, in both apps.
 
@@ -103,7 +103,7 @@ The installer and the Android app are then in `dist/`. For Linux, `.\scripts\bui
 In order of priority:
 
 1. **First release:** ready-made downloads for Windows, Linux and Android, verified updates, and a user guide.
-2. **Maps and routes:** the gates of depots that have none yet, and search for landmarks and dealers. See the [known limitations](docs/navigation.md#known-limitations).
+2. **Maps and routes:** the gates of depots that have none yet. See the [known limitations](docs/navigation.md#known-limitations).
 3. **Later:** accessibility and security reviews, a layout editor, trip history, more interface languages, and support for macOS.
 
 ## Contributing

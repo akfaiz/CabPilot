@@ -222,7 +222,7 @@
     <string name="nav_panel_close">Close</string>
     <string name="nav_panel_unavailable">Connect to the PC and drive on this map to navigate.</string>
     <string name="nav_nearest">Find nearby</string>
-    <string name="nav_search_field">City or company</string>
+    <string name="nav_search_field">Place or company</string>
     <string name="nav_search_action">Search</string>
     <string name="nav_search_clear">Clear search</string>
     <string name="nav_search_nothing">Nothing found</string>
@@ -239,6 +239,8 @@
     <string name="place_stop_rest">Rest stop</string>
     <string name="place_stop_repair">Repair shop</string>
     <string name="place_stop_garage">Garage</string>
+    <string name="place_kind_dealer">Truck dealer</string>
+    <string name="place_kind_landmark">Landmark</string>
     <string name="nav_by_road">%1$s by road</string>
     <string name="nav_parts">%1$s + %2$s</string>
     <string name="nav_part_road">%1$s road</string>

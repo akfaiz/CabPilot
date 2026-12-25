@@ -24,8 +24,8 @@ mod straight;
 
 pub use format::{FormatError, HEAD_BYTES, MAGIC, peek_source_map_id};
 pub use graph::{
-    CoachStop, Crossing, Edge, EdgeKind, GraphBuilder, LineKind, Place, RoadClass, RouteGraph,
-    Stop, StopKind, TURN_ROUND_S, Yard, polyline_length, simplify, simplify_keeping,
+    CoachStop, Crossing, Edge, EdgeKind, GraphBuilder, LineKind, Place, Poi, PoiKind, RoadClass,
+    RouteGraph, Stop, StopKind, TURN_ROUND_S, Yard, polyline_length, simplify, simplify_keeping,
 };
 pub use guide::{Fix, Guide};
 pub use lanes::{Lane, LaneArrow, LaneHint, Lanes, Way};
@@ -33,4 +33,4 @@ pub use round_lanes::AGAIN;
 pub use router::{
     FASTEST_MPS, Fork, Reach, Route, RouteMode, Router, Side, Snap, SnapOptions, Stretch,
 };
-pub use search::{Found, Located};
+pub use search::{Found, FoundKind, Located};

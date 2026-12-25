@@ -15,17 +15,31 @@ data class PlaceSearch(val query: String)
 @Serializable
 data class Way(val roadM: Float, val ferryM: Float, val timeS: Float, val trainM: Float? = null)
 
-/** A city, or a company's depot, that a search found (world meters: x east, z south). */
+/** What a found place is, when it is not a city or a company's depot. */
+@Serializable(with = PlaceKindSerializer::class)
+enum class PlaceKind(val wire: String) {
+    DEALER("dealer"),
+    LANDMARK("landmark"),
+    UNKNOWN("unknown"),
+}
+
+object PlaceKindSerializer : FallbackEnumSerializer<PlaceKind>(
+    "PlaceKind", PlaceKind.entries, { it.wire }, PlaceKind.UNKNOWN,
+)
+
+/** A place that a search found (world meters: x east, z south). */
 @Serializable
 data class FoundPlace(
-    /** The company's name, or the city's for a city. */
+    /** The company's name, the city's for a city, a dealer's brand or a landmark's name. */
     val name: String,
-    /** The city a company's depot is in; null for a city itself. */
+    /** The city a company's depot is in, or the one nearest to a dealer or landmark; null for a city itself. */
     val city: String? = null,
     val x: Double,
     val z: Double,
     /** Null when the truck's place is unknown or no road leads there. */
     val way: Way? = null,
+    /** Null for a city or a company's depot. */
+    val kind: PlaceKind? = null,
 )
 
 /** The answer to a [PlaceSearch], best first. */

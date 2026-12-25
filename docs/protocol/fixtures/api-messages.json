@@ -810,6 +810,24 @@
           }
         ]
       }
+    },
+    {
+      "name": "places found",
+      "kind": "placeList",
+      "json": {
+        "places": [
+          { "name": "Lyon", "x": 2600.0, "z": 0.0 },
+          {
+            "name": "Stokes",
+            "city": "Lyon",
+            "x": 2500.0,
+            "z": 6.0,
+            "way": { "roadM": 2900.0, "ferryM": 0.0, "timeS": 200.0 }
+          },
+          { "kind": "dealer", "name": "Volvo", "city": "Lyon", "x": 1200.0, "z": 5.0 },
+          { "kind": "landmark", "name": "Old Lighthouse", "city": "Lyon", "x": 800.0, "z": 40.0 }
+        ]
+      }
     }
   ],
   "clientTolerance": [
@@ -967,6 +985,14 @@
         ]
       },
       "expectLaneWays": ["through", "unknown"]
+    },
+    {
+      "name": "a kind of place from a newer server",
+      "kind": "placeList",
+      "json": {
+        "places": [{ "kind": "casino", "name": "Royal", "x": 1.0, "z": 2.0 }]
+      },
+      "expectPlaceKind": "unknown"
     }
   ]
 }

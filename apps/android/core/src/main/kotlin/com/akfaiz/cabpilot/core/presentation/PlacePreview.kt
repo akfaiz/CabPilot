@@ -2,14 +2,15 @@ package com.akfaiz.cabpilot.core.presentation
 
 import com.akfaiz.cabpilot.core.domain.FoundPlace
 import com.akfaiz.cabpilot.core.domain.FoundStop
+import com.akfaiz.cabpilot.core.domain.PlaceKind
 import com.akfaiz.cabpilot.core.domain.StopKind
 import com.akfaiz.cabpilot.core.domain.Way
 import com.akfaiz.cabpilot.core.domain.Whereabouts
 
 /** What a previewed place is, which the screen puts into words. */
 sealed interface PreviewSubject {
-    /** A city, or a company's depot in [city]. */
-    data class Named(val name: String, val city: String?) : PreviewSubject
+    /** A city, a company's depot in [city], or the dealer or landmark that [kind] says, near [city]. */
+    data class Named(val name: String, val city: String?, val kind: PlaceKind? = null) : PreviewSubject
 
     /** A gas station, rest place, repair service or garage; [timeS] is how long CabPilot's route takes to get there. */
     data class Stop(val kind: StopKind, val timeS: Float) : PreviewSubject
@@ -69,7 +70,7 @@ data class PlacePreview(val items: List<PreviewItem>, val index: Int = 0) {
         fun ofPoint(x: Double, z: Double) = PlacePreview(listOf(PreviewItem(x, z, PreviewSubject.Point)))
 
         fun ofPlace(place: FoundPlace) =
-            PlacePreview(listOf(PreviewItem(place.x, place.z, PreviewSubject.Named(place.name, place.city), place.way)))
+            PlacePreview(listOf(PreviewItem(place.x, place.z, PreviewSubject.Named(place.name, place.city, place.kind), place.way)))
 
         /** The stops as the PC ranked them; null when there are none, as a preview has to show something. */
         fun ofStops(kind: StopKind, stops: List<FoundStop>): PlacePreview? =

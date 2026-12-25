@@ -53,7 +53,7 @@ There is no published release yet. Everything below will be in the first one.
 - A choice of speech engine, voice and speaking speed for the spoken directions, with a sample to hear.
 - The lanes to use before a turn, a roundabout, a split or an exit you go past, as arrows on the turn card and once in the spoken directions.
 - The distance to the next traffic light.
-- Search for a city or company, and the nearest gas stations, rest stops, repair shops and garages.
+- Search for a city, company, truck dealer or landmark, and the nearest gas stations, rest stops, repair shops and garages.
 - Distances by road, with ferries and trains told apart.
 
 **Pairing and privacy**

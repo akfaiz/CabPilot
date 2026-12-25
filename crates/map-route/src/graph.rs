@@ -265,6 +265,40 @@ impl Yard {
     }
 }
 
+/// What a named point that is no city or company is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PoiKind {
+    /// A truck dealer, named after its brand.
+    Dealer,
+    /// A sight of the game's photo album.
+    Landmark,
+}
+
+impl PoiKind {
+    pub fn to_byte(self) -> u8 {
+        match self {
+            Self::Dealer => 0,
+            Self::Landmark => 1,
+        }
+    }
+
+    pub fn from_byte(byte: u8) -> Option<Self> {
+        match byte {
+            0 => Some(Self::Dealer),
+            1 => Some(Self::Landmark),
+            _ => None,
+        }
+    }
+}
+
+/// A named dealer or landmark, to search for.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Poi {
+    pub kind: PoiKind,
+    pub position: [f32; 2],
+    pub name: String,
+}
+
 /// The graph. Edges are sorted by their `from` vertex.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RouteGraph {
@@ -280,6 +314,7 @@ pub struct RouteGraph {
     pub(crate) shape_points: Vec<[f32; 2]>,
     pub(crate) places: Vec<Place>,
     pub(crate) stops: Vec<Stop>,
+    pub(crate) pois: Vec<Poi>,
     pub(crate) city_names: BTreeMap<u64, String>,
     /// The name of the country each city is in, by the city's token; empty for a graph written before they were kept.
     pub(crate) city_countries: BTreeMap<u64, String>,
@@ -403,6 +438,10 @@ impl RouteGraph {
             .copied()
             .filter(|s| inside(s.position))
             .collect();
+        let pois = (self.pois.iter())
+            .filter(|p| inside(p.position))
+            .cloned()
+            .collect();
         let kept =
             |names: &BTreeMap<u64, String>, token: fn(&Place) -> u64| -> BTreeMap<u64, String> {
                 names
@@ -439,6 +478,7 @@ impl RouteGraph {
             shape_points,
             places,
             stops,
+            pois,
             city_names,
             city_countries,
             company_names,
@@ -454,6 +494,11 @@ impl RouteGraph {
     /// Empty for a graph file written before yards were kept.
     pub fn yards(&self) -> &[Yard] {
         &self.yards
+    }
+
+    /// Empty for a graph file written before they were kept.
+    pub fn pois(&self) -> &[Poi] {
+        &self.pois
     }
 
     /// Empty for a graph file written before stops were kept.
@@ -524,6 +569,7 @@ impl RouteGraph {
         shape_points: Vec<[f32; 2]>,
         places: Vec<Place>,
         stops: Vec<Stop>,
+        pois: Vec<Poi>,
         city_names: BTreeMap<u64, String>,
         city_countries: BTreeMap<u64, String>,
         company_names: BTreeMap<u64, String>,
@@ -550,6 +596,7 @@ impl RouteGraph {
             shape_points,
             places,
             stops,
+            pois,
             city_names,
             city_countries,
             company_names,
@@ -578,6 +625,7 @@ pub struct GraphBuilder {
     pub(crate) edges: Vec<(Edge, Vec<[f32; 2]>)>,
     places: Vec<Place>,
     stops: Vec<Stop>,
+    pois: Vec<Poi>,
     city_names: BTreeMap<u64, String>,
     city_countries: BTreeMap<u64, String>,
     company_names: BTreeMap<u64, String>,
@@ -670,6 +718,19 @@ impl GraphBuilder {
     pub fn add_stop(&mut self, kind: StopKind, position: [f32; 2]) {
         if position.iter().all(|v| v.is_finite()) {
             self.stops.push(Stop { kind, position });
+        }
+    }
+
+    /// A dealer or landmark that can be searched for. One without a name is not kept.
+    pub fn add_poi(&mut self, kind: PoiKind, position: [f32; 2], name: &str) {
+        if position.iter().all(|v| v.is_finite())
+            && let Some(name) = kept_name(name)
+        {
+            self.pois.push(Poi {
+                kind,
+                position,
+                name,
+            });
         }
     }
 
@@ -852,6 +913,7 @@ impl GraphBuilder {
             shape_points,
             self.places,
             self.stops,
+            self.pois,
             self.city_names,
             self.city_countries,
             self.company_names,

@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use map_route::{GraphBuilder, StopKind};
+use map_route::{GraphBuilder, PoiKind, StopKind};
 use scs_world::{FacilityKind, Library, Sectors, coach_stops, facilities};
 
 use super::items::Pending;
@@ -232,7 +232,7 @@ impl<'a> Network<'a> {
         }
     }
 
-    /// Coach stops, and the fuel, rest, repair and garage stops.
+    /// Coach stops, the fuel, rest, repair and garage stops, and the dealers and landmarks to search for.
     pub(super) fn add_stops(
         &mut self,
         library: &Library,
@@ -245,6 +245,16 @@ impl<'a> Network<'a> {
             stats.coach_stops += 1;
         }
         for facility in facilities(library, sectors) {
+            let position = facility.position.map(|v| v as f32);
+            let poi = match facility.kind {
+                FacilityKind::Dealer => Some(PoiKind::Dealer),
+                FacilityKind::Landmark => Some(PoiKind::Landmark),
+                _ => None,
+            };
+            if let Some(kind) = poi {
+                self.graph.add_poi(kind, position, &facility.label);
+                continue;
+            }
             let kind = match facility.kind {
                 FacilityKind::Gas => StopKind::Fuel,
                 FacilityKind::Parking => StopKind::Rest,
@@ -252,8 +262,7 @@ impl<'a> Network<'a> {
                 FacilityKind::Garage => StopKind::Garage,
                 _ => continue,
             };
-            self.graph
-                .add_stop(kind, facility.position.map(|v| v as f32));
+            self.graph.add_stop(kind, position);
         }
     }
 }

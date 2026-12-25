@@ -200,7 +200,7 @@ struct SyntheticRoutes {
 
 impl SyntheticRoutes {
     fn new(map_id: &str) -> Arc<Self> {
-        use map_route::{GraphBuilder, StopKind};
+        use map_route::{GraphBuilder, PoiKind, StopKind};
         let road = synthetic_road();
         let point = |p: [f64; 2]| [p[0] as f32, p[1] as f32];
         let mut b = GraphBuilder::new();
@@ -225,6 +225,8 @@ impl SyntheticRoutes {
         b.add_stop(StopKind::Rest, beside(35));
         b.add_stop(StopKind::Repair, beside(55));
         b.add_stop(StopKind::Garage, beside(62));
+        b.add_poi(PoiKind::Dealer, beside(45), "Volvo");
+        b.add_poi(PoiKind::Landmark, beside(64), "Old Lighthouse");
         b.add_place(token("lyon"), 0, beside(60));
         b.add_place(token("lyon"), token("tradeaux"), beside(66));
         b.name_city(token("lyon"), "Lyon");

@@ -27,7 +27,11 @@
 //!                       u8 lanes at its start (2 to 8, or 1 on a ring), u8 lanes at its end,
 //!                       lanes from left to right: u8 directions, u8 lanes it
 //!                       comes out in (see `Lane`)
+//! u32 points of interest, then each: u8 kind (0 dealer, 1 landmark), f32 x, f32 z,
+//!                       u16 length, name (UTF-8)
 //! ```
+//!
+//! The points of interest may be absent: a file that ends before them has none.
 //!
 //! A file of any other version is refused: the map is built again.
 //!
@@ -39,8 +43,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use crate::graph::{
-    CoachStop, Crossing, Edge, EdgeKind, LineKind, MAX_NAME_BYTES, Place, RoadClass, RouteGraph,
-    Stop, StopKind, Yard, least_lanes,
+    CoachStop, Crossing, Edge, EdgeKind, LineKind, MAX_NAME_BYTES, Place, Poi, PoiKind, RoadClass,
+    RouteGraph, Stop, StopKind, Yard, least_lanes,
 };
 use crate::lanes::{Lane, Lanes};
 
@@ -228,6 +232,17 @@ impl RouteGraph {
                 out.push(lane.ways);
                 out.push(lane.leads_to);
             }
+        }
+        // Left out when there are none, as a file may end without them.
+        if !self.pois.is_empty() {
+            out.extend_from_slice(&(self.pois.len() as u32).to_le_bytes());
+        }
+        for poi in &self.pois {
+            out.push(poi.kind.to_byte());
+            out.extend_from_slice(&poi.position[0].to_le_bytes());
+            out.extend_from_slice(&poi.position[1].to_le_bytes());
+            out.extend_from_slice(&(poi.name.len() as u16).to_le_bytes());
+            out.extend_from_slice(poi.name.as_bytes());
         }
         out
     }
@@ -462,6 +477,7 @@ impl RouteGraph {
             }
             lanes.insert(edge, of_edge);
         }
+        let pois = read_pois(&mut c)?;
         Ok(RouteGraph::from_parts(
             source_map_id,
             vertices,
@@ -470,6 +486,7 @@ impl RouteGraph {
             shape_points,
             places,
             stops,
+            pois,
             city_names,
             city_countries,
             company_names,
@@ -481,6 +498,42 @@ impl RouteGraph {
             coach_stops,
         ))
     }
+}
+
+/// The last section, which a file may end without.
+fn read_pois(c: &mut Cursor<'_>) -> Result<Vec<Poi>, FormatError> {
+    if c.left() == 0 {
+        return Ok(Vec::new());
+    }
+    let count = c.u32()? as usize;
+    // The smallest: a kind, a position and a name length.
+    if count.checked_mul(11).is_none_or(|n| n > c.left()) {
+        return Err(FormatError::Truncated);
+    }
+    let mut pois = Vec::with_capacity(count);
+    for _ in 0..count {
+        let kind = PoiKind::from_byte(c.take(1)?[0]).ok_or(FormatError::Corrupt(
+            "a point of interest has an unknown kind",
+        ))?;
+        let position = [c.f32()?, c.f32()?];
+        if !position.iter().all(|v| v.is_finite()) {
+            return Err(FormatError::Corrupt(
+                "a point of interest is not a position",
+            ));
+        }
+        let len = usize::from(u16::from_le_bytes(c.take(2)?.try_into().expect("2 bytes")));
+        if len > MAX_NAME_BYTES {
+            return Err(FormatError::Corrupt("a name is too long"));
+        }
+        let name = String::from_utf8(c.take(len)?.to_vec())
+            .map_err(|_| FormatError::Corrupt("a name is not text"))?;
+        pois.push(Poi {
+            kind,
+            position,
+            name,
+        });
+    }
+    Ok(pois)
 }
 
 fn validate(

@@ -222,13 +222,15 @@ private fun whereWords(item: PreviewItem): Pair<String?, String?> {
         val long = durationWords(it.timeS)
         if ((item.way?.ferryM ?: 0f) > 0f) long else stringResource(R.string.place_preview_drive, long)
     }
-    val city = (item.subject as? PreviewSubject.Named)?.city
+    val named = item.subject as? PreviewSubject.Named
+    val city = named?.city
+    val kind = placeKindName(named?.kind)?.let { stringResource(it) }
     val area = item.near?.let { near ->
         val place = near.country?.let { stringResource(R.string.place_area_city_country, near.city, it) } ?: near.city
         // How far off the city is could only be told in a straight line, so it is not said.
         stringResource(R.string.place_area_near, place)
     }
-    val below = listOfNotNull(city, time, far).reduceOrNull { all, next -> stringResource(R.string.nav_summary, all, next) }
+    val below = listOfNotNull(kind, city, time, far).reduceOrNull { all, next -> stringResource(R.string.nav_summary, all, next) }
     return area to below
 }
 

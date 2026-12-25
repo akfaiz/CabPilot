@@ -166,7 +166,7 @@ Pressing one of the first five, or the fuel reading, opens its details at the bo
 
 ### Finding a place
 
-**Navigate** opens a panel that works with or without a job. On a wide screen it stands down the right edge, beside the map; on a narrower one it takes the whole width and is gone once something is picked. It says so when the PC cannot be asked (not connected, or another map than the game runs). It holds a search for a city or company, whose words and results stay until they are cleared or a place is chosen, and under "Find nearby" a button each for gas stations, rest stops, repair shops and garages.
+**Navigate** opens a panel that works with or without a job. On a wide screen it stands down the right edge, beside the map; on a narrower one it takes the whole width and is gone once something is picked. It says so when the PC cannot be asked (not connected, or another map than the game runs). It holds a search for a city, company, truck dealer or landmark, whose words and results stay until they are cleared or a place is chosen, and under "Find nearby" a button each for gas stations, rest stops, repair shops and garages.
 
 Nothing it offers is led to at once. A search result, a nearest-stop button or a long press puts a pin on the map, flies the camera to it and opens a popup above the pin (a low card under the panel while that stands beside the map) with:
 

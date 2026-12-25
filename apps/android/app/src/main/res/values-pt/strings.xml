@@ -203,7 +203,7 @@
     <string name="nav_panel_close">Fechar</string>
     <string name="nav_panel_unavailable">Conecte ao PC e dirija neste mapa para navegar.</string>
     <string name="nav_nearest">Procurar por perto</string>
-    <string name="nav_search_field">Cidade ou empresa</string>
+    <string name="nav_search_field">Lugar ou empresa</string>
     <string name="nav_search_action">Buscar</string>
     <string name="nav_search_clear">Limpar busca</string>
     <string name="nav_search_nothing">Nada encontrado</string>
@@ -220,6 +220,8 @@
     <string name="place_stop_rest">Área de descanso</string>
     <string name="place_stop_repair">Oficina</string>
     <string name="place_stop_garage">Garagem</string>
+    <string name="place_kind_dealer">Concessionária</string>
+    <string name="place_kind_landmark">Ponto turístico</string>
     <string name="nav_by_road">%1$s por estrada</string>
     <string name="nav_parts">%1$s + %2$s</string>
     <string name="nav_part_road">%1$s de estrada</string>

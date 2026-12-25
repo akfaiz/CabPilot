@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.connection.PlaceSearchState
 import com.akfaiz.cabpilot.core.domain.FoundPlace
+import com.akfaiz.cabpilot.core.domain.PlaceKind
 import com.akfaiz.cabpilot.core.domain.StopKind
 import com.akfaiz.cabpilot.ui.components.BackGlyph
 import com.akfaiz.cabpilot.ui.components.BusyBar
@@ -185,12 +186,19 @@ private fun NearestChip(kind: StopKind, enabled: Boolean, stacked: Boolean, modi
     }
 }
 
-/** One result: what it is called, then its city and how far it is by road and by ferry. */
+/** What to call a [kind] of place; null for a city, a depot or one this app does not know. */
+internal fun placeKindName(kind: PlaceKind?): Int? = when (kind) {
+    PlaceKind.DEALER -> R.string.place_kind_dealer
+    PlaceKind.LANDMARK -> R.string.place_kind_landmark
+    PlaceKind.UNKNOWN, null -> null
+}
+
+/** One result: what it is called, then what it is, its city and how far it is by road and by ferry. */
 @Composable
 private fun PlaceRow(place: FoundPlace, enabled: Boolean, onClick: () -> Unit) {
     val far = place.way?.let { farWords(it) }
-    val city = place.city
-    val below = if (city != null && far != null) stringResource(R.string.nav_summary, city, far) else city ?: far
+    val kind = placeKindName(place.kind)?.let { stringResource(it) }
+    val below = listOfNotNull(kind, place.city, far).reduceOrNull { all, next -> stringResource(R.string.nav_summary, all, next) }
     Column(
         Modifier.fillMaxWidth().clip(CabShapes.inner).clickable(enabled = enabled, role = Role.Button, onClick = onClick).heightIn(min = 60.dp).padding(horizontal = 4.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.Center,

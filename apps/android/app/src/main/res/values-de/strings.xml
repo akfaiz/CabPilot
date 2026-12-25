@@ -203,7 +203,7 @@
     <string name="nav_panel_close">Schließen</string>
     <string name="nav_panel_unavailable">Verbinden Sie sich mit dem PC und fahren Sie auf dieser Karte, um zu navigieren.</string>
     <string name="nav_nearest">In der Nähe suchen</string>
-    <string name="nav_search_field">Stadt oder Firma</string>
+    <string name="nav_search_field">Ort oder Firma</string>
     <string name="nav_search_action">Suchen</string>
     <string name="nav_search_clear">Suche leeren</string>
     <string name="nav_search_nothing">Nichts gefunden</string>
@@ -220,6 +220,8 @@
     <string name="place_stop_rest">Rastplatz</string>
     <string name="place_stop_repair">Werkstatt</string>
     <string name="place_stop_garage">Garage</string>
+    <string name="place_kind_dealer">Lkw-Händler</string>
+    <string name="place_kind_landmark">Sehenswürdigkeit</string>
     <string name="nav_by_road">%1$s auf der Straße</string>
     <string name="nav_parts">%1$s + %2$s</string>
     <string name="nav_part_road">%1$s Straße</string>

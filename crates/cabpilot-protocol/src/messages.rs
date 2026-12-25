@@ -652,7 +652,7 @@ pub struct AddVia {
     pub kind: Option<StopKind>,
 }
 
-/// `POST /api/v1/navigation/search`: the cities and companies called `query`.
+/// `POST /api/v1/navigation/search`: the cities, companies, truck dealers and landmarks called `query`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PlaceSearch {
@@ -676,13 +676,26 @@ pub struct Way {
     pub time_s: f32,
 }
 
+/// What a found place is, when it is not a city or a company's depot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PlaceKind {
+    /// A truck dealer.
+    Dealer,
+    /// A sight of the game's photo album.
+    Landmark,
+}
+
 /// A place a search found, in world meters (x east, z south).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FoundPlace {
-    /// The company's name, or the city's for a city.
+    /// Absent for a city or a company's depot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<PlaceKind>,
+    /// The company's name, the city's for a city, a dealer's brand or a landmark's name.
     pub name: String,
-    /// The city a company's depot is in; absent for a city itself.
+    /// The city a company's depot is in, or the one nearest to a dealer or landmark; absent for a city itself.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub city: Option<String>,
     pub x: f64,
@@ -1211,6 +1224,7 @@ mod tests {
                 "stream" => check::<StreamMessage>(name, json),
                 "setNavigationMode" => check::<SetNavigationMode>(name, json),
                 "client" => check::<ClientMessage>(name, json),
+                "placeList" => check::<PlaceList>(name, json),
                 other => panic!("unknown fixture kind {other}"),
             }
         }

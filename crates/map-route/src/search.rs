@@ -1,22 +1,50 @@
-//! Finding a city or a company's depot by name.
+//! Finding a city, a company's depot, a truck dealer or a landmark by name.
 
 use std::collections::BTreeSet;
 
-use crate::graph::RouteGraph;
+use crate::graph::{PoiKind, RouteGraph};
+
+/// What a search found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FoundKind {
+    City,
+    Company,
+    Dealer,
+    Landmark,
+}
+
+/// Words that ask for every place of a kind, as typed in the apps' languages and folded.
+const DEALER_WORDS: &[&str] = &[
+    "dealer",
+    "handler",
+    "lkw-handler",
+    "concessionaria",
+    "truck",
+    "truk",
+];
+const LANDMARK_WORDS: &[&str] = &[
+    "landmark",
+    "markah",
+    "tanah",
+    "sehenswurdigkeit",
+    "ponto",
+    "turistico",
+];
 
 /// A place whose name matched a search.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Found<'a> {
-    /// The company's name, or the city's for a city.
+    pub kind: FoundKind,
+    /// The company's name, the city's for a city, a dealer's brand or a landmark's name.
     pub name: &'a str,
-    /// The city a company's depot is in; `None` for a city itself.
+    /// The city a company's depot is in, or the one nearest to a dealer or landmark; `None` for a city itself.
     pub city: Option<&'a str>,
     /// Where to lead to. For a city this is its depot nearest to the center,
     /// because the center itself is often far from any road.
     pub position: [f32; 2],
     /// Straight-line meters from the point asked from.
     pub distance_m: Option<f32>,
-    /// How well it matched: 0 a city whose name starts with the query, 1 such a depot, 2 any other.
+    /// How well it matched: 0 a city whose name starts with the query, 1 anything else whose name does, 2 any other.
     pub rank: u8,
 }
 
@@ -89,9 +117,11 @@ impl RouteGraph {
         !self.city_names.is_empty() || !self.company_names.is_empty()
     }
 
-    /// The cities and depots whose name and city together hold every word of
-    /// `query`: cities whose name starts with it first, then depots whose name
-    /// does, then the rest, each nearest to `from` first. At most `limit`.
+    /// The cities, depots, dealers and landmarks whose name and city together hold
+    /// every word of `query`; a word that names a kind ("dealer", "landmark")
+    /// matches all of that kind. Cities whose name starts with the query come
+    /// first, then whatever else has a name that does, then the rest, each
+    /// nearest to `from` first. At most `limit`.
     pub fn search(&self, query: &str, from: Option<[f32; 2]>, limit: usize) -> Vec<Found<'_>> {
         let query = fold(query.trim());
         let words: Vec<&str> = query.split_whitespace().collect();
@@ -121,6 +151,11 @@ impl RouteGraph {
                         place.position
                     };
                     Found {
+                        kind: if place.company == 0 {
+                            FoundKind::City
+                        } else {
+                            FoundKind::Company
+                        },
                         name,
                         city,
                         position,
@@ -130,6 +165,24 @@ impl RouteGraph {
                 })
             })
             .collect();
+        found.extend(self.pois().iter().filter_map(|poi| {
+            let city = self.locate(poi.position).map(|near| near.city);
+            let text = fold(&format!("{} {}", poi.name, city.unwrap_or("")));
+            let (kind, kind_words) = match poi.kind {
+                PoiKind::Dealer => (FoundKind::Dealer, DEALER_WORDS),
+                PoiKind::Landmark => (FoundKind::Landmark, LANDMARK_WORDS),
+            };
+            (words.iter())
+                .all(|w| text.contains(w) || kind_words.contains(w))
+                .then(|| Found {
+                    kind,
+                    name: &poi.name,
+                    city,
+                    position: poi.position,
+                    distance_m: distance(poi.position),
+                    rank: if text.starts_with(&query) { 1 } else { 2 },
+                })
+        }));
         found.sort_by(|a, b| {
             let far = |f: &Found<'_>| f.distance_m.unwrap_or(0.0);
             a.rank

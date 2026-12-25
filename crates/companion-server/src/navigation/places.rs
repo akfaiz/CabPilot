@@ -2,8 +2,8 @@
 
 use std::sync::Arc;
 
-use cabpilot_protocol::messages::{FoundPlace, FoundStop, StopKind, Way, Whereabouts};
-use map_route::{Reach, RouteMode, Router};
+use cabpilot_protocol::messages::{FoundPlace, FoundStop, PlaceKind, StopKind, Way, Whereabouts};
+use map_route::{FoundKind, Reach, RouteMode, Router};
 
 use super::mode::route_mode;
 use super::truck::{Truck, start_at};
@@ -31,7 +31,7 @@ impl Navigator {
         Some((router, state.truck, route_mode(state.mode)))
     }
 
-    /// The cities and company depots called `query`, the best first and those
+    /// The cities, company depots, dealers and landmarks called `query`, the best first and those
     /// that match as well by how far the way there is. `None` when the map has no
     /// route data with names. This walks every place and searches for the ways,
     /// so call it off the async threads.
@@ -56,6 +56,11 @@ impl Navigator {
             found
                 .into_iter()
                 .map(|(p, way)| FoundPlace {
+                    kind: match p.kind {
+                        FoundKind::City | FoundKind::Company => None,
+                        FoundKind::Dealer => Some(PlaceKind::Dealer),
+                        FoundKind::Landmark => Some(PlaceKind::Landmark),
+                    },
                     name: p.name.to_owned(),
                     city: p.city.map(str::to_owned),
                     x: f64::from(p.position[0]),

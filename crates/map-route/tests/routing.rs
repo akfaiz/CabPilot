@@ -1,9 +1,9 @@
 //! Routing on small graphs built by hand, the file format and following a route.
 
 use map_route::{
-    Crossing, EdgeKind, FormatError, GraphBuilder, Guide, HEAD_BYTES, Lane, Lanes, LineKind, MAGIC,
-    Reach, RoadClass, Route, RouteGraph, RouteMode, Router, Side, SnapOptions, StopKind, Way,
-    peek_source_map_id, simplify, simplify_keeping,
+    Crossing, EdgeKind, FormatError, FoundKind, GraphBuilder, Guide, HEAD_BYTES, Lane, Lanes,
+    LineKind, MAGIC, PoiKind, Reach, RoadClass, Route, RouteGraph, RouteMode, Router, Side,
+    SnapOptions, StopKind, Way, peek_source_map_id, simplify, simplify_keeping,
 };
 
 const SPEED: f32 = 10.0;
@@ -2155,4 +2155,58 @@ fn what_a_road_is_survives_the_file_and_an_impossible_one_is_refused() {
     for penalty in [0.5, -1.0, f32::NAN, f32::INFINITY] {
         assert!(refused(16, &penalty.to_le_bytes()), "{penalty}");
     }
+}
+
+#[test]
+fn dealers_and_landmarks_are_searched_by_name_kind_and_city_and_survive_the_file() {
+    let mut b = GraphBuilder::new();
+    b.add_vertex([0.0, 0.0]);
+    b.add_place(1, 0, [1000.0, 0.0]);
+    b.name_city(1, "Lyon");
+    b.add_poi(PoiKind::Dealer, [900.0, 0.0], "Volvo");
+    b.add_poi(PoiKind::Landmark, [1200.0, 0.0], "Old Lighthouse");
+    b.add_poi(PoiKind::Landmark, [1.0, 0.0], "  ");
+    b.add_poi(PoiKind::Dealer, [f32::NAN, 0.0], "Scania");
+    let graph = b.finish("map");
+    let without = GraphBuilder::new().finish("map").to_bytes().len();
+    let bytes = graph.to_bytes();
+    let read = RouteGraph::from_bytes(&bytes).unwrap();
+    assert_eq!(read.pois(), graph.pois());
+    assert_eq!(read.pois().len(), 2, "no name and no position are not kept");
+
+    let found = |query: &str| -> Vec<(FoundKind, &str, Option<&str>)> {
+        (read.search(query, Some([0.0, 0.0]), 10).iter())
+            .map(|f| (f.kind, f.name, f.city))
+            .collect()
+    };
+    let dealer = (FoundKind::Dealer, "Volvo", Some("Lyon"));
+    let landmark = (FoundKind::Landmark, "Old Lighthouse", Some("Lyon"));
+    assert_eq!(found("volvo"), [dealer]);
+    assert_eq!(found("Truck Dealer"), [dealer]);
+    assert_eq!(found("Lkw-Händler"), [dealer]);
+    assert_eq!(found("landmark"), [landmark]);
+    assert_eq!(found("lighthouse lyon"), [landmark]);
+    assert_eq!(
+        found("lyon"),
+        [(FoundKind::City, "Lyon", None), dealer, landmark]
+    );
+    // A part of a kind's word asks for nothing.
+    assert_eq!(found("land"), []);
+    assert_eq!(found("volvo landmark"), []);
+
+    // Cut anywhere inside the section, the file is refused.
+    let section = bytes.len() - (4 + (11 + 5) + (11 + 14));
+    assert!(section >= without);
+    for cut in section + 1..bytes.len() {
+        assert!(
+            RouteGraph::from_bytes(&bytes[..cut]).is_err(),
+            "cut at {cut}"
+        );
+    }
+    assert!(
+        RouteGraph::from_bytes(&bytes[..section])
+            .unwrap()
+            .pois()
+            .is_empty()
+    );
 }

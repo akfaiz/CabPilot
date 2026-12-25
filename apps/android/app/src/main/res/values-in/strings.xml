@@ -203,7 +203,7 @@
     <string name="nav_panel_close">Tutup</string>
     <string name="nav_panel_unavailable">Hubungkan ke PC dan berkendara di peta ini untuk memakai navigasi.</string>
     <string name="nav_nearest">Cari di sekitar</string>
-    <string name="nav_search_field">Kota atau perusahaan</string>
+    <string name="nav_search_field">Tempat atau perusahaan</string>
     <string name="nav_search_action">Cari</string>
     <string name="nav_search_clear">Hapus pencarian</string>
     <string name="nav_search_nothing">Tidak ditemukan</string>
@@ -220,6 +220,8 @@
     <string name="place_stop_rest">Parkir &amp; tidur</string>
     <string name="place_stop_repair">Bengkel</string>
     <string name="place_stop_garage">Garasi</string>
+    <string name="place_kind_dealer">Dealer truk</string>
+    <string name="place_kind_landmark">Markah tanah</string>
     <string name="nav_by_road">%1$s lewat jalan</string>
     <string name="nav_parts">%1$s + %2$s</string>
     <string name="nav_part_road">%1$s jalan</string>
