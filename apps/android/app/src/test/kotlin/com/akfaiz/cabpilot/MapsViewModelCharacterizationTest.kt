@@ -115,6 +115,17 @@ class MapsViewModelCharacterizationTest {
         awaitUntil(message = "$count saved maps") { state.saved.size == count }
     }
 
+    /**
+     * Starts with nothing saved. The list is empty before the library is read as well, so its size cannot tell
+     * that the read is over; with a PC paired, `resuming` can.
+     */
+    private fun startAndWaitForEmptyLibrary() {
+        session.pair(paired())
+        vm.start()
+        awaitUntil(message = "the library was read") { !state.resuming }
+        assertEquals(0, state.saved.size)
+    }
+
     // ---- starting ----
 
     @Test
@@ -137,7 +148,7 @@ class MapsViewModelCharacterizationTest {
 
     @Test
     fun start_does_its_work_only_once() {
-        startAndWaitForSaved(0)
+        startAndWaitForEmptyLibrary()
         seed()
         vm.start()
         Thread.sleep(200)
@@ -341,7 +352,7 @@ class MapsViewModelCharacterizationTest {
 
     @Test
     fun follow_uses_the_view_models_own_saved_list_which_a_file_appearing_does_not_refresh() {
-        startAndWaitForSaved(0)
+        startAndWaitForEmptyLibrary()
         vm.follow(snapshot(), live = true)
         Thread.sleep(100)
         assertNull(state.opened)
