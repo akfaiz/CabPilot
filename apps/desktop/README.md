@@ -51,7 +51,7 @@ Sidebar (208 px): app name, pages in this order, and Quit at the bottom.
 | Overview | game connection, devices connected, server status, map identity, and the setup checklist until it is finished |
 | Maps | build progress and result, then a section per game with its profiles (each with its Build button and maps) and its other maps, preview |
 | Devices | server note, paired devices, Add device, Remove |
-| Settings | theme, language, each game's folders, the button box, About |
+| Settings | theme, language, closing the window, the button box, each game's folders and plugin, About |
 
 There is no Logs page and no Games page. The shell has the service status re-read every 250 ms and the views redraw only when it changed; the Devices page also redraws every 20 s so "paired 3 min ago" stays right.
 
@@ -94,9 +94,9 @@ From top to bottom: the build's status (only once a build has been started), one
 ### Settings
 
 - **Appearance:** theme (System, Light or Dark; default System) and language (English or Bahasa Indonesia; default English). The language changes the window and tray without a restart.
-- **Games:** a card for Euro Truck Simulator 2 and one for American Truck Simulator, with the game’s folders and its plugin. Each installation folder defaults to Steam library discovery, and each user folder with profiles and mods to Windows Documents, or on Linux to the Documents folder in the game's Proton prefix. A change applies at the next start; while one is waiting, that game’s card has a button that restarts the app. The plugin is removed here, after a question.
-- **Button box:** one switch, on by default, that lets paired devices press the game's buttons ([what bounds it](../../docs/security.md#the-button-box)). It applies at once.
 - **Closing the window:** what the close button does (ask, keep in tray or quit; default ask).
+- **Button box:** one switch, on by default, that lets paired devices press the game's buttons ([what bounds it](../../docs/security.md#the-button-box)). It applies at once.
+- **Games:** a card for Euro Truck Simulator 2 and one for American Truck Simulator, with the game’s folders and its plugin. Each installation folder defaults to Steam library discovery, and each user folder with profiles and mods to Windows Documents, or on Linux to the Documents folder in the game's Proton prefix. A change applies at the next start; while one is waiting, that game’s card has a button that restarts the app. The plugin is removed here, after a question.
 - **About:** the version, from `CARGO_PKG_VERSION`.
 
 ## 5. Plugin installation

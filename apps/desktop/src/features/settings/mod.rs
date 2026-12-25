@@ -19,7 +19,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    Entity, FocusHandle, FontWeight, PathPromptOptions, Role, ScrollHandle, SharedString,
+    App, Div, Entity, FocusHandle, FontWeight, PathPromptOptions, Role, ScrollHandle, SharedString,
     Subscription, TestSupportExt as _, Window, div, px,
 };
 
@@ -33,7 +33,10 @@ use crate::ui::confirm::{Question, confirm};
 use crate::ui::feedback::inline_error;
 use crate::ui::page::{page_title, scrollable_page, with_scrollbar};
 use crate::ui::plugin::plugin_text;
-use crate::ui::theme::{self, CONTENT_WIDTH, colour, palette};
+use crate::ui::theme::{self, CONTENT_WIDTH};
+
+/// Where the games' cards start on the page: after the title, the appearance, the closing and the button box.
+const FIRST_GAME_CARD: usize = 4;
 
 pub struct SettingsPage {
     model: Entity<ServiceModel>,
@@ -71,6 +74,11 @@ impl std::fmt::Debug for SettingsPage {
     }
 }
 
+/// Words that explain a setting: quieter and smaller than its name, as large as its choices.
+fn note(cx: &App) -> Div {
+    div().text_sm().text_color(cx.theme().muted_foreground)
+}
+
 fn theme_name(choice: ThemePreference, t: Language) -> SharedString {
     match choice {
         ThemePreference::System => tr!(t, "theme_system"),
@@ -100,16 +108,15 @@ impl SettingsPage {
         let folder_focus = std::array::from_fn(|_| cx.focus_handle());
         let reveal = std::array::from_fn(|index| {
             cx.on_focus(&folder_focus[index], window, move |page, _, cx| {
-                // The game folder cards, one per game of two folders with two buttons each, follow the title and
-                // appearance controls.
-                page.scroll.scroll_to_item(2 + index / 4);
+                // A card per game, of two folders with two buttons each.
+                page.scroll.scroll_to_item(FIRST_GAME_CARD + index / 4);
                 cx.notify();
             })
         });
         let remove_focus = std::array::from_fn(|_| cx.focus_handle());
         let reveal_remove = std::array::from_fn(|index| {
             cx.on_focus(&remove_focus[index], window, move |page, _, cx| {
-                page.scroll.scroll_to_item(2 + index);
+                page.scroll.scroll_to_item(FIRST_GAME_CARD + index);
                 cx.notify();
             })
         });
@@ -326,12 +333,11 @@ impl SettingsPage {
             .gap_1()
             .child(div().child(tr!(t, "plugin_card_title")))
             .child(
-                div()
+                note(cx)
                     .id(status_id)
                     .role(Role::Status)
                     .test_support()
                     .aria_label(state.clone())
-                    .text_color(colour(palette(cx).quiet))
                     .child(state),
             )
             .children(
@@ -341,7 +347,7 @@ impl SettingsPage {
             )
             .when(installed, |row| {
                 row.child(
-                    h_flex().child(
+                    h_flex().pt_1().child(
                         Button::new(remove_id)
                             .track_focus(focus)
                             .outline()
@@ -359,7 +365,6 @@ impl SettingsPage {
 impl Render for SettingsPage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = i18n::current(cx);
-        let colors = palette(cx);
         let settings = settings::current(cx);
 
         let theme_choices = RadioGroup::horizontal("theme-choices")
@@ -376,6 +381,7 @@ impl Render for SettingsPage {
             }));
 
         let appearance = card(cx)
+            .gap_5()
             .max_w(px(CONTENT_WIDTH))
             .child(
                 div()
@@ -386,11 +392,7 @@ impl Render for SettingsPage {
                 v_flex()
                     .gap_1()
                     .child(div().child(tr!(t, "theme_label")))
-                    .child(
-                        div()
-                            .text_color(cx.theme().muted_foreground)
-                            .child(tr!(t, crate::i18n::system_key("theme_note"))),
-                    )
+                    .child(note(cx).child(tr!(t, crate::i18n::system_key("theme_note"))))
                     .child(div().pt_2().child(theme_choices)),
             )
             .child(
@@ -435,7 +437,7 @@ impl Render for SettingsPage {
                     v_flex()
                         .gap_1()
                         .child(div().child(heading))
-                        .child(div().text_color(colour(colors.quiet)).child(
+                        .child(note(cx).child(
                             path.as_ref().map_or_else(
                                 || automatic,
                                 |path| path.display().to_string().into(),
@@ -443,6 +445,7 @@ impl Render for SettingsPage {
                         ))
                         .child(
                             h_flex()
+                                .pt_1()
                                 .gap_2()
                                 .flex_wrap()
                                 .child(
@@ -458,7 +461,7 @@ impl Render for SettingsPage {
                                     row.child(
                                         Button::new(format!("reset-{id}"))
                                             .track_focus(&self.folder_focus[index * 2 + 1])
-                                            .ghost()
+                                            .outline()
                                             .label(tr!(t, "game_dir_reset"))
                                             .on_click(cx.listener(move |page, _, window, cx| {
                                                 page.set_game_folder(folder, None, window, cx);
@@ -468,6 +471,7 @@ impl Render for SettingsPage {
                         )
                 });
             card(cx)
+                .gap_5()
                 .max_w(px(CONTENT_WIDTH))
                 .child(div().font_weight(FontWeight::SEMIBOLD).child(game.name()))
                 .children(rows.collect::<Vec<_>>())
@@ -491,11 +495,7 @@ impl Render for SettingsPage {
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(tr!(t, "button_box_heading")),
             )
-            .child(
-                div()
-                    .text_color(colour(colors.quiet))
-                    .child(tr!(t, "button_box_note")),
-            )
+            .child(note(cx).child(tr!(t, "button_box_note")))
             .child(
                 Switch::new("button-box")
                     .checked(status.button_box)
@@ -535,11 +535,7 @@ impl Render for SettingsPage {
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(tr!(t, "close_heading")),
             )
-            .child(
-                div()
-                    .text_color(colour(colors.quiet))
-                    .child(tr!(t, "close_note")),
-            )
+            .child(note(cx).child(tr!(t, "close_note")))
             .child(close_choices);
 
         let about = card(cx)
@@ -549,11 +545,7 @@ impl Render for SettingsPage {
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(tr!(t, "about_heading")),
             )
-            .child(div().text_color(colour(colors.quiet)).child(tr!(
-                t,
-                "version_line",
-                version = env!("CARGO_PKG_VERSION")
-            )));
+            .child(note(cx).child(tr!(t, "version_line", version = env!("CARGO_PKG_VERSION"))));
 
         let page = scrollable_page("settings")
             .track_scroll(&self.scroll)
@@ -569,10 +561,11 @@ impl Render for SettingsPage {
                             .child(tr!(t, "settings_subtitle")),
                     ),
             )
+            // What is changed more often comes first; the folders are found by themselves on most PCs.
             .child(appearance)
-            .children(games)
-            .child(button_box)
             .child(closing)
+            .child(button_box)
+            .children(games)
             .child(about);
         with_scrollbar(page, &self.scroll)
     }

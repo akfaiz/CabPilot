@@ -16,11 +16,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,6 +37,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.ui.UiText
@@ -41,11 +47,23 @@ import com.akfaiz.cabpilot.ui.theme.CabShapes
 import com.akfaiz.cabpilot.ui.theme.CabType
 import com.akfaiz.cabpilot.ui.theme.StatusColors
 
-/** A full screen on the app's background, clear of the system bars. */
+/**
+ * A full screen on the app's background, clear of the system bars. With [toEdge] what is on it goes on to the bottom edge, under
+ * the navigation bar, so that a list is not cut off above it: what scrolls then ends with [pageEnd].
+ */
 @Composable
-fun Page(content: @Composable () -> Unit) {
-    Box(Modifier.fillMaxSize().background(Cab.colors.page).safeDrawingPadding().padding(horizontal = 20.dp, vertical = 16.dp), contentAlignment = Alignment.TopCenter) { content() }
+fun Page(toEdge: Boolean = false, content: @Composable () -> Unit) {
+    val sides = WindowInsetsSides.Horizontal + WindowInsetsSides.Top
+    val insets = WindowInsets.safeDrawing.only(if (toEdge) sides else sides + WindowInsetsSides.Bottom)
+    Box(
+        Modifier.fillMaxSize().background(Cab.colors.page).windowInsetsPadding(insets).padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = if (toEdge) 0.dp else 16.dp),
+        contentAlignment = Alignment.TopCenter,
+    ) { content() }
 }
+
+/** The room under the last thing that scrolls on a [Page] that goes to the edge: it comes to rest clear of the navigation bar. */
+@Composable
+fun pageEnd(): Dp = WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding() + 16.dp
 
 /** A problem in words, in the problem color. It eases in and out, so a message never makes the screen jump. */
 @Composable

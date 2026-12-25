@@ -212,26 +212,26 @@ Choosing what to open: at the start, while a PC is paired, the map last opened. 
 
 ## 7. Settings
 
-Stored in a private SharedPreferences file `settings`. The page has six groups: the driving screen (map or dashboard, its gauges, and the info shown), navigation, voice guidance, the map, the app, and the paired PC. While no PC is paired it offers only Theme and Language: the rest changes the driving screen.
+Stored in a private SharedPreferences file `settings`. Under the link to the map library the page has six groups: the driving screen (map or dashboard, its gauges, the info shown and the buttons), the map, navigation and voice, the app, the paired PC, and About. The engine, the voice and the speed are shown only while the directions are spoken. Where the page is wide, as on a phone on its side, a row's choices stand beside its name and not under it. While no PC is paired it offers only Theme, Language and About: the rest changes the driving screen.
 
 | Setting | Default | Notes |
 |---|---|---|
-| Theme | System | System, Light, Dark; both from the brand palette (section 8). The dashboard keeps its own colors, and the page says so while it is on |
 | Screen | Map | Map, Dashboard (section 5) |
 | Dashboard gauges | Modern | Modern, Retro (section 5) |
 | Map gauges | Digital | Digital, Minimalist, Classic: how the map shows speed, engine and fuel, and how large what floats over it is (section 5) |
 | Info shown | Map: speed, limit, cruise control, fuel, warning lamps, event notices. Dashboard: everything but the damage | a row that says how many are shown and opens a dialog (`WidgetsDialog`) with a switch for each reading of the mode (section 5), grouped, with **Show all** and **Default**; the map and the dashboard each keep their own, as the shown ones in `map_widgets` and `dashboard_widgets`, so a new reading is off for who has kept settings |
 | Buttons on the panel | 12: lights, high beam, beacon, wipers, the blinkers and hazard lights, engine and parking brake, differential lock, trailer, horn | opens the editor (section 5). Kept as the shown ones in their order in `button_box`; a name the app does not know is skipped |
+| Map zoom | 100% | a slider (`SliderRow`) from 50% to 200% in steps, kept in `map_zoom`: how large the map is while it follows the truck, on the map and the dashboard alike |
+| Heading-up map | On | the map's starting orientation |
+| Secret roads | On | the dashed `secret-roads-*` layers; the switch changes their visibility at once, without loading the style again |
+| Traffic lights | On | the `traffic-lights` layer, switched the same way, and the card with the distance to the next light on the route |
 | Navigation mode | the PC's | Best, Shortest, Small roads ([Navigation modes](../../docs/navigation.md#navigation-modes)). Not in `settings`: the PC keeps it for all its devices, and the row shows the `mode` of its last `RouteUpdate`. It is disabled, and says why, while the PC is not connected or is too old to have modes; a mode the PC refused is told in its note |
 | Speak the directions | Off | the same as the Voice button on the map; kept in `voice_on` |
 | Speech engine | the device's | the engines installed on the device, by package in `speech_engine`; one that is gone means the device's. Another engine starts with its own voice. Shown only where there are several; Samsung's is left out from Android 15 on, as it then refuses other apps and Android then starts another without a word |
 | Voice | Automatic | the engine's voices for the language spoken that need no internet, by number (and country where there are several), kept by the engine's name for it in `speech_voice`; one that is not there means Automatic |
 | Speaking speed | Normal | Slow, Normal, Fast, against the speed the device is set to. **Try the voice** says a sample as it would be heard on the way |
+| Theme | System | System, Light, Dark; both from the brand palette (section 8). The dashboard keeps its own colors, and the page says so while it is on |
 | Keep the screen on | On | applies while paired |
-| Map zoom | 100% | a slider (`SliderRow`) from 50% to 200% in steps, kept in `map_zoom`: how large the map is while it follows the truck, on the map and the dashboard alike |
-| Heading-up map | On | the map's starting orientation |
-| Secret roads | On | the dashed `secret-roads-*` layers; the switch changes their visibility at once, without loading the style again |
-| Traffic lights | On | the `traffic-lights` layer, switched the same way, and the card with the distance to the next light on the route |
 
 The screen also has a "Forget PC" action (confirm dialog; clears the credential and resets the maps view model, saved maps stay) and the app version.
 
@@ -247,7 +247,7 @@ The app draws its own components on Compose's `foundation`; it does not use a Ma
 | `ui/components/Kit.kt` | `Text`, `Panel` (a card), `ActionButton` (primary, quiet, danger), `GlyphButton`, `Field`, `Question` (a dialog) |
 | `ui/components/Rows.kt`, `Progress.kt` | The rows of a card (`SwitchRow`, `SliderRow`, `Segments`, `ChoiceRow`, `DropdownRow`), and `ProgressBar`, `BusyBar`, `BusyRing` |
 | `ui/components/Glyphs.kt`, `ManeuverGlyph.kt`, `LaneArrows.kt`, `Telltales.kt` | The drawn signs: those of the buttons, the next maneuver, the lanes and the lamps |
-| `ui/components/Page.kt` | The frame of every screen that is not the map: `Page`, `ScreenHeader`, `SectionTitle`, `InfoCard`, `RowsCard`, `PageButton`, `Problem` |
+| `ui/components/Page.kt` | The frame of every screen that is not the map: `Page` (with `toEdge` a list goes on under the navigation bar and ends with `pageEnd`), `ScreenHeader`, `SectionTitle`, `InfoCard`, `RowsCard`, `PageButton`, `Problem` |
 | `ui/components/MapOverlay.kt`, `Hud.kt` | What everything over the map is made of: the buttons, the status pill, the banners, and how its text grows (`HudScale`) |
 | `ui/components/TurnCard.kt`, `ArrivalCard.kt`, `Pills.kt`, `Lengths.kt` | The next turn, the arrival, the pills for the next light, the fuel and the rest, and the words for a distance or a time |
 | `ui/components/Readings.kt`, `Gauges.kt`, `Digital.kt`, `Chips.kt`, `ModernGauges.kt`, `RetroGauges.kt`, `Leather.kt`, `InstrumentRow.kt` | `Readings`, made once from a snapshot, and the ways to draw it: as dials, figures, chips and the dashboard's instruments |

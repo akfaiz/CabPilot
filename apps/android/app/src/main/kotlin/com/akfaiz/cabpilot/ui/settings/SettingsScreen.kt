@@ -1,8 +1,10 @@
 package com.akfaiz.cabpilot.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -16,6 +18,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -51,6 +54,7 @@ import com.akfaiz.cabpilot.ui.components.Segments
 import com.akfaiz.cabpilot.ui.components.SliderRow
 import com.akfaiz.cabpilot.ui.components.SwitchRow
 import com.akfaiz.cabpilot.ui.components.Text
+import com.akfaiz.cabpilot.ui.components.pageEnd
 import com.akfaiz.cabpilot.ui.theme.Cab
 import com.akfaiz.cabpilot.ui.theme.CabType
 
@@ -98,10 +102,10 @@ fun SettingsScreen(
     val browser = LocalUriHandler.current
     val dashboard = settings.screenMode == ScreenMode.DASHBOARD
     val widgets = TelemetryWidget.entries.filter { dashboard || !it.dashboardOnly }
-    Page {
+    Page(toEdge = true) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             ScreenHeader(stringResource(R.string.settings_title), onBack)
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = pageEnd()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (onMaps != null) {
                     RowsCard { LinkRow(stringResource(R.string.settings_maps), stringResource(R.string.settings_maps_note), onMaps) }
                 }
@@ -133,23 +137,7 @@ fun SettingsScreen(
                             stringResource(R.string.settings_button_box_count, settings.buttonBox.size, BoxButton.entries.size),
                             { choosingButtons = true },
                         )
-                        RowLine()
-                        SegmentsRow(
-                            stringResource(R.string.settings_units),
-                            stringResource(R.string.settings_units_note),
-                            UnitsChoice.entries, settings.units, onUnits,
-                        ) { stringResource(unitsName(it)) }
                     }
-                    SectionTitle(stringResource(R.string.settings_navigation))
-                    RowsCard {
-                        SegmentsRow(
-                            stringResource(R.string.settings_navigation_mode),
-                            navigation.problem?.asString() ?: stringResource(navigationNote(navigation)),
-                            NavigationMode.choices, navigation.mode, onNavigationMode, enabled = navigation.mode != null,
-                        ) { stringResource(navigationModeName(it)) }
-                    }
-                    SectionTitle(stringResource(R.string.settings_voice))
-                    VoiceCard(settings.voice, settings.units.unitsFor(GameKind.UNKNOWN), onVoice)
                     SectionTitle(stringResource(R.string.settings_map))
                     RowsCard {
                         SliderRow(
@@ -163,6 +151,16 @@ fun SettingsScreen(
                         RowLine()
                         SwitchRow(stringResource(R.string.settings_traffic_lights), stringResource(R.string.settings_traffic_lights_note), settings.showTrafficLights, onShowTrafficLights)
                     }
+                    SectionTitle(stringResource(R.string.settings_navigation))
+                    RowsCard {
+                        SegmentsRow(
+                            stringResource(R.string.settings_navigation_mode),
+                            navigation.problem?.asString() ?: stringResource(navigationNote(navigation)),
+                            NavigationMode.choices, navigation.mode, onNavigationMode, enabled = navigation.mode != null,
+                        ) { stringResource(navigationModeName(it)) }
+                        RowLine()
+                        VoiceRows(settings.voice, settings.units.unitsFor(GameKind.UNKNOWN), onVoice)
+                    }
                 }
                 SectionTitle(stringResource(R.string.settings_app))
                 RowsCard {
@@ -172,6 +170,12 @@ fun SettingsScreen(
                     // Each language is written in itself, so it can be found in any language.
                     DropdownRow(stringResource(R.string.settings_language), AppLanguage.entries, settings.language, onLanguage) { stringResource(languageName(it)) }
                     if (paired != null) {
+                        RowLine()
+                        SegmentsRow(
+                            stringResource(R.string.settings_units),
+                            stringResource(R.string.settings_units_note),
+                            UnitsChoice.entries, settings.units, onUnits,
+                        ) { stringResource(unitsName(it)) }
                         RowLine()
                         SwitchRow(stringResource(R.string.settings_keep_awake), null, settings.keepScreenOn, onKeepScreenOn)
                     }
@@ -222,13 +226,34 @@ fun SettingsScreen(
 
 private const val SOURCE_CODE = "https://github.com/akfaiz/CabPilot"
 
-/** A setting with a few short choices, all in sight under its name. */
+/** From this width on, at the normal text size, the choices of a [SegmentsRow] stand beside its name. */
+private val SegmentsBeside = 600.dp
+
+/** A setting with a few short choices, all in sight: under its name, or beside it where the page is wide, as on a phone on its side. */
 @Composable
 internal fun <T> SegmentsRow(title: String, note: String?, options: List<T>, selected: T?, onSelect: (T) -> Unit, enabled: Boolean = true, words: @Composable (T) -> String) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(title, style = CabType.heading)
-        if (note != null) Text(note, style = CabType.note, color = Cab.colors.inkQuiet)
-        Segments(options, selected, onSelect, Modifier.padding(top = 8.dp), enabled, words)
+    val name: @Composable (Modifier) -> Unit = { modifier ->
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, style = CabType.heading)
+            if (note != null) Text(note, style = CabType.note, color = Cab.colors.inkQuiet)
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (maxWidth >= SegmentsBeside * LocalDensity.current.fontScale) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                name(Modifier.weight(1f))
+                Segments(options, selected, onSelect, Modifier.weight(1.3f), enabled, words)
+            }
+        } else {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                name(Modifier.fillMaxWidth())
+                Segments(options, selected, onSelect, enabled = enabled, words = words)
+            }
+        }
     }
 }
 

@@ -54,6 +54,7 @@ import com.akfaiz.cabpilot.ui.components.SectionTitle
 import com.akfaiz.cabpilot.ui.components.SettingsGlyph
 import com.akfaiz.cabpilot.ui.components.StatusDot
 import com.akfaiz.cabpilot.ui.components.Text
+import com.akfaiz.cabpilot.ui.components.pageEnd
 import com.akfaiz.cabpilot.ui.statusLabel
 import com.akfaiz.cabpilot.ui.theme.Cab
 import com.akfaiz.cabpilot.ui.theme.CabType
@@ -99,7 +100,7 @@ fun MapsScreen(
     var deleting by remember { mutableStateOf<LocalMap?>(null) }
     val settingUp = onBack == null && state.saved.isEmpty()
 
-    Page {
+    Page(toEdge = true) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ScreenHeader(stringResource(if (settingUp) R.string.maps_setup_title else R.string.maps_title), onBack) {
                 if (canAskPc) {
@@ -136,7 +137,7 @@ fun MapsScreen(
                         }
                     }
                 } else {
-                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = pageEnd()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         if (settingUp) Note(stringResource(R.string.maps_setup_note)) else SectionTitle(stringResource(R.string.maps_saved_heading))
                         if (state.saved.isEmpty() && !settingUp) Note(stringResource(R.string.maps_saved_empty))
                         val saved = mapsByGame(state.saved) { it.manifest.game }

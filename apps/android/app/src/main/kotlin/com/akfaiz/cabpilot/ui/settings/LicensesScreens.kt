@@ -23,6 +23,7 @@ import com.akfaiz.cabpilot.ui.components.RowsCard
 import com.akfaiz.cabpilot.ui.components.ScreenHeader
 import com.akfaiz.cabpilot.ui.components.SectionTitle
 import com.akfaiz.cabpilot.ui.components.Text
+import com.akfaiz.cabpilot.ui.components.pageEnd
 import com.akfaiz.cabpilot.ui.theme.Cab
 import com.akfaiz.cabpilot.ui.theme.CabType
 
@@ -30,12 +31,12 @@ import com.akfaiz.cabpilot.ui.theme.CabType
 @Composable
 fun LicensesScreen(state: LicensesState, scroll: LazyListState, onLoad: () -> Unit, onOpen: (String) -> Unit, onBack: () -> Unit) {
     LaunchedEffect(Unit) { onLoad() }
-    Page {
+    Page(toEdge = true) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             ScreenHeader(stringResource(R.string.licenses_title), onBack)
             LazyColumn(
                 Modifier.weight(1f).fillMaxWidth(), scroll,
-                contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(bottom = pageEnd()), verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(state.components, key = { it.name }, contentType = { "license" }) { component ->
                     RowsCard { LinkRow(component.name, component.license, { onOpen(component.name) }) }
@@ -50,14 +51,14 @@ fun LicensesScreen(state: LicensesState, scroll: LazyListState, onLoad: () -> Un
 fun LicenseScreen(name: String, state: LicensesState, onLoad: (String) -> Unit, onBack: () -> Unit) {
     LaunchedEffect(name) { onLoad(name) }
     val component = state.shown?.takeIf { it.name == name }
-    Page {
+    Page(toEdge = true) {
         Column(Modifier.widthIn(max = 640.dp).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             ScreenHeader(name, onBack)
             if (component != null) {
                 SelectionContainer(Modifier.weight(1f)) {
                     LazyColumn(
                         Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+                        contentPadding = PaddingValues(bottom = pageEnd()), verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         item { Text(component.license, style = CabType.heading) }
                         items(state.paragraphs, contentType = { "note" }) { Text(it, style = CabType.note, color = Cab.colors.inkQuiet) }

@@ -1,5 +1,11 @@
 package com.akfaiz.cabpilot.ui.settings
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,7 +27,6 @@ import com.akfaiz.cabpilot.ui.components.ActionButton
 import com.akfaiz.cabpilot.ui.components.ActionKind
 import com.akfaiz.cabpilot.ui.components.DropdownRow
 import com.akfaiz.cabpilot.ui.components.RowLine
-import com.akfaiz.cabpilot.ui.components.RowsCard
 import com.akfaiz.cabpilot.ui.components.SwitchRow
 import com.akfaiz.cabpilot.ui.components.Text
 import com.akfaiz.cabpilot.ui.speech.Speech
@@ -33,15 +38,23 @@ import com.akfaiz.cabpilot.ui.theme.Cab
 import com.akfaiz.cabpilot.ui.theme.CabType
 import java.util.Locale
 
-/** How the directions are spoken, and a way to hear it. */
+/** Whether the directions are spoken and, while they are, how, with a way to hear it. */
 @Composable
-internal fun VoiceCard(voice: VoiceSettings, units: UnitSystem, onVoice: (VoiceSettings) -> Unit) {
+internal fun VoiceRows(voice: VoiceSettings, units: UnitSystem, onVoice: (VoiceSettings) -> Unit) {
+    SwitchRow(stringResource(R.string.settings_voice_on), stringResource(R.string.settings_voice_on_note), voice.on, { onVoice(voice.copy(on = it)) })
+    AnimatedVisibility(voice.on, enter = expandVertically(tween(220)) + fadeIn(tween(180)), exit = shrinkVertically(tween(180)) + fadeOut(tween(120))) {
+        SpeechRows(voice, units, onVoice)
+    }
+}
+
+/** The engine, its voice and the speed. The engine runs only while these are shown. */
+@Composable
+private fun SpeechRows(voice: VoiceSettings, units: UnitSystem, onVoice: (VoiceSettings) -> Unit) {
     val context = LocalContext.current
     val engines = remember(context) { speechEngines(context) }
     val state = rememberSpeech(voice)
     val speech = (state as? SpeechState.Ready)?.speech
-    RowsCard {
-        SwitchRow(stringResource(R.string.settings_voice_on), stringResource(R.string.settings_voice_on_note), voice.on, { onVoice(voice.copy(on = it)) })
+    Column {
         RowLine()
         // One engine is the device's own: nothing to choose.
         if (engines.size > 1) {

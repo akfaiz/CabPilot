@@ -307,9 +307,9 @@
         <item quantity="one">In %1$d meter, %2$s</item>
         <item quantity="other">In %1$d meters, %2$s</item>
     </plurals>
-    <string name="map_speed_description">Speed %1$s kilometres per hour</string>
+    <string name="map_speed_description">Speed %1$s kilometers per hour</string>
     <string name="map_speed_description_mph">Speed %1$s miles per hour</string>
-    <string name="map_speed_over_description">Speed %1$s kilometres per hour, over the limit</string>
+    <string name="map_speed_over_description">Speed %1$s kilometers per hour, over the limit</string>
     <string name="map_speed_over_description_mph">Speed %1$s miles per hour, over the limit</string>
     <string name="map_engine_description">Gear %1$s, %2$s revolutions per minute</string>
     <string name="map_rpm_description">%1$s revolutions per minute</string>
@@ -322,7 +322,7 @@
     <!-- Settings -->
     <string name="settings_title">Settings</string>
     <string name="settings_maps">Maps</string>
-    <string name="settings_maps_note">Choose, download or delete a map</string>
+    <string name="settings_maps_note">Choose, download or delete a map.</string>
     <string name="settings_driving">Driving screen</string>
     <string name="settings_map">On the map</string>
     <string name="settings_app">App</string>
@@ -342,7 +342,7 @@
     <string name="dashboard_style_retro">Retro</string>
     <string name="settings_layout">Map gauges</string>
     <string name="settings_layout_note">Classic uses dials with needles. Minimalist keeps everything small.</string>
-    <string name="settings_navigation">Navigation</string>
+    <string name="settings_navigation">Navigation and voice</string>
     <string name="settings_navigation_mode">Navigation mode</string>
     <string name="navigation_mode_best">Best</string>
     <string name="navigation_mode_shortest">Shortest</string>
@@ -353,7 +353,6 @@
     <string name="navigation_mode_unknown_note">Your PC uses a mode this app does not know. Choose one here to change it.</string>
     <string name="navigation_mode_offline_note">Connect to your PC to change this.</string>
     <string name="navigation_mode_old_pc_note">Update CabPilot on your PC to change this.</string>
-    <string name="settings_voice">Voice guidance</string>
     <string name="settings_voice_on">Speak the directions</string>
     <string name="settings_voice_on_note">The same as the speaker button on the map. It stays as you leave it.</string>
     <string name="settings_speech_engine">Speech engine</string>
@@ -372,7 +371,7 @@
     <string name="speech_english_note">This speech engine has no voice for the language of the app, so the directions are in English.</string>
     <string name="speech_online_note">There is no offline voice for this language on the device yet, so the directions may need the internet. You can add one in Android’s text-to-speech settings.</string>
     <string name="settings_units">Units</string>
-    <string name="settings_units_note">By game shows miles in American Truck Simulator and kilometres in Euro Truck Simulator 2.</string>
+    <string name="settings_units_note">By game shows miles in American Truck Simulator and kilometers in Euro Truck Simulator 2.</string>
     <string name="units_game">By game</string>
     <string name="units_metric">km</string>
     <string name="units_imperial">Miles</string>
@@ -393,9 +392,9 @@
     <string name="widget_gear">Gear</string>
     <string name="widget_fuel">Fuel</string>
     <string name="widget_break">Mandatory break</string>
-    <string name="widget_break_note">Time left until the next one</string>
+    <string name="widget_break_note">Time left until the next one.</string>
     <string name="widget_sleep">Sleep</string>
-    <string name="widget_sleep_note">Time left until your driver has to sleep</string>
+    <string name="widget_sleep_note">Time left until your driver has to sleep.</string>
     <string name="widget_game_time">Game time</string>
     <string name="settings_language">Language</string>
     <string name="language_system">System</string>
@@ -403,13 +402,13 @@
     <string name="language_indonesian">Bahasa Indonesia</string>
     <string name="settings_keep_awake">Keep the screen on</string>
     <string name="settings_map_zoom">Map zoom</string>
-    <string name="settings_map_zoom_note">While it follows the truck. Over 100% is closer, under it shows more of the road</string>
+    <string name="settings_map_zoom_note">While it follows the truck. Above 100% is closer, below shows more road.</string>
     <string name="settings_heading_up">Turn the map with the truck</string>
-    <string name="settings_heading_up_note">When off, north is always up</string>
+    <string name="settings_heading_up_note">When off, north is always up.</string>
     <string name="settings_secret_roads">Secret roads</string>
-    <string name="settings_secret_roads_note">Roads the game hides on its own map, drawn dashed</string>
+    <string name="settings_secret_roads_note">Roads the game hides on its own map, drawn dashed.</string>
     <string name="settings_traffic_lights">Traffic lights</string>
-    <string name="settings_traffic_lights_note">With the distance to the next one on your route</string>
+    <string name="settings_traffic_lights_note">With the distance to the next one on your route.</string>
     <string name="settings_pc_heading">Paired PC</string>
     <string name="settings_forget">Forget PC</string>
     <string name="settings_forget_note">This device stops showing your truck until you pair it again.</string>
@@ -417,9 +416,9 @@
     <string name="settings_forget_confirm">Forget</string>
     <string name="settings_version">CabPilot %1$s</string>
     <string name="settings_about">About</string>
-    <string name="settings_about_note">Free software under the GNU General Public License, version 3 or later</string>
+    <string name="settings_about_note">Free software under the GNU General Public License, version 3 or later.</string>
     <string name="settings_licenses">Open-source licenses</string>
-    <string name="settings_licenses_note">The software, icons and fonts in this app</string>
+    <string name="settings_licenses_note">The software, icons and fonts in this app.</string>
     <string name="settings_source">Source code</string>
     <string name="licenses_title">Licenses</string>
     <string name="licenses_modules">Included libraries</string>
@@ -427,7 +426,7 @@
     <string name="maps_no_space">Not enough space on this device for the map.</string>
     <string name="status_pc_busy">PC busy with other devices. Retrying…</string>
     <string name="place_preview_drive">%1$s drive</string>
-    <string name="map_cruise_description">Cruise control at %1$s kilometres per hour</string>
+    <string name="map_cruise_description">Cruise control at %1$s kilometers per hour</string>
     <string name="map_cruise_description_mph">Cruise control at %1$s miles per hour</string>
     <string name="nav_find_repair">Find repair shop</string>
     <string name="lamps_title">Warnings</string>
@@ -489,15 +488,15 @@
     <string name="offence_damaged_vehicle_usage">damaged vehicle</string>
     <string name="offence_generic">offence</string>
     <string name="widget_cruise">Cruise control</string>
-    <string name="widget_cruise_note">Shown with the speed</string>
+    <string name="widget_cruise_note">Shown with the speed.</string>
     <string name="widget_warnings">Warning lamps</string>
-    <string name="widget_warnings_note">Brakes, oil, coolant, battery and AdBlue</string>
+    <string name="widget_warnings_note">Brakes, oil, coolant, battery and AdBlue.</string>
     <string name="widget_damage">Damage</string>
-    <string name="widget_damage_note">Only once something is damaged</string>
+    <string name="widget_damage_note">Only once something is damaged.</string>
     <string name="widget_job">Job</string>
-    <string name="widget_job_note">Cargo, destination, deadline and pay</string>
+    <string name="widget_job_note">Cargo, destination, deadline and pay.</string>
     <string name="widget_events">Event notices</string>
-    <string name="widget_events_note">Fines, tolls, ferries, trains and finished jobs</string>
+    <string name="widget_events_note">Fines, tolls, ferries, trains and finished jobs.</string>
     <string name="signal_left">Left blinker on</string>
     <string name="signal_right">Right blinker on</string>
     <string name="signal_hazard">Hazard lights on</string>
@@ -508,14 +507,14 @@
     <string name="signal_retarder">Retarder at step %1$d</string>
     <string name="widget_signals">Blinkers and lights</string>
     <string name="widget_brakes">Engine brake and retarder</string>
-    <string name="widget_brakes_note">E for the engine brake, a number for the retarder’s step</string>
+    <string name="widget_brakes_note">E for the engine brake, a number for the retarder’s step.</string>
     <string name="widget_coolant">Coolant temperature</string>
     <string name="unit_celsius">°C</string>
     <string name="unit_fahrenheit">°F</string>
     <string name="unit_bar">bar</string>
     <string name="unit_psi">psi</string>
     <string name="unit_volt">V</string>
-    <string name="widget_signals_note">Also the differential lock and the lift axle</string>
+    <string name="widget_signals_note">Also the differential lock and the lift axle.</string>
     <string name="widget_adblue">AdBlue</string>
     <string name="widget_air_pressure">Brake air pressure</string>
     <string name="widget_oil_pressure">Oil pressure</string>
