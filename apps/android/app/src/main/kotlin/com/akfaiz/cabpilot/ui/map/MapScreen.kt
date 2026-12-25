@@ -152,7 +152,6 @@ import com.akfaiz.cabpilot.ui.components.VoiceGlyph
 import com.akfaiz.cabpilot.ui.components.instrumentRoom
 import com.akfaiz.cabpilot.ui.components.rememberLeatherPanel
 import com.akfaiz.cabpilot.ui.statusLabel
-import com.akfaiz.cabpilot.ui.settings.ButtonBoxDialog
 import com.akfaiz.cabpilot.ui.theme.Cab
 import com.akfaiz.cabpilot.ui.theme.DashboardTheme
 import com.akfaiz.cabpilot.ui.theme.MapOverlayTheme
@@ -264,7 +263,6 @@ fun MapScreen(
     val turn by guidance.state.collectAsStateWithLifecycle()
     // Of the two panels one is open at a time.
     var side by rememberSaveable { mutableStateOf<SidePanel?>(null) }
-    var choosingButtons by rememberSaveable { mutableStateOf(false) }
     val navigating = side == SidePanel.SEARCH
     // On an upright screen the buttons stand under everything else, by the thumbs, and the rest gives them the height.
     val boxBelow = screen.height >= screen.width
@@ -498,7 +496,7 @@ fun MapScreen(
         )
     }
     val buttonPanel: @Composable (Modifier) -> Unit = { panelModifier ->
-        ButtonBoxPanel(buttonBox, live, onButton, onEdit = { choosingButtons = true }, onDismiss = { side = null }, panelModifier)
+        ButtonBoxPanel(buttonBox, live, onButton, onButtonBox, onDismiss = { side = null }, panelModifier)
     }
     val sidePanel: @Composable (Modifier, Boolean) -> Unit = { panelModifier, narrow ->
         if (sideShown == SidePanel.BUTTONS) buttonPanel(panelModifier) else panel(panelModifier, narrow)
@@ -1063,7 +1061,6 @@ fun MapScreen(
                         )
                     }
                 }
-                if (choosingButtons) ButtonBoxDialog(buttonBox, onButtonBox, onDismiss = { choosingButtons = false })
                 // A wide screen has room beside the map, and the panel takes the place of the buttons along the top; a narrow
                 // one has none, and the panel covers it.
                 if (!dashboard) Box(Modifier.fillMaxSize().safeDrawingPadding().padding(EdgeMargin)) {

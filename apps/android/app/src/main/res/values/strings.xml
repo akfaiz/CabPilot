@@ -504,7 +504,13 @@
 
     <!-- The button box: the panel, its editor and each button of the game. Names stand in two or three short lines. -->
     <string name="button_box_title">Buttons</string>
-    <string name="button_box_edit">Choose the buttons</string>
+    <string name="button_box_add">Add buttons</string>
+    <string name="button_box_all_shown">All buttons are on the panel.</string>
+    <string name="button_box_order">Edit order</string>
+    <string name="button_box_order_hint">Hold a button, then drag it to its place.</string>
+    <string name="button_box_earlier">Move %1$s earlier</string>
+    <string name="button_box_later">Move %1$s later</string>
+    <string name="button_box_remove">Remove %1$s</string>
     <string name="button_box_close">Close the buttons</string>
     <string name="button_box_empty">No buttons are shown.</string>
     <string name="button_box_disconnected">Connect to the PC to use the buttons.</string>
@@ -519,13 +525,6 @@
     <string name="button_step">Step %1$d</string>
     <string name="settings_button_box">Buttons on the panel</string>
     <string name="settings_button_box_count">Showing %1$d of %2$d</string>
-    <string name="settings_button_box_shown">Shown, in this order</string>
-    <string name="settings_button_box_note">The map and the dashboard share this panel. Open it with the grid button.</string>
-    <string name="settings_button_box_move">Drag to move %1$s</string>
-    <string name="settings_button_box_up">Move %1$s up</string>
-    <string name="settings_button_box_down">Move %1$s down</string>
-    <string name="settings_button_box_remove">Hide %1$s</string>
-    <string name="settings_button_box_add">Show %1$s</string>
     <string name="button_group_engine">Engine and gears</string>
     <string name="button_group_lights">Lights</string>
     <string name="button_group_brakes">Brakes</string>

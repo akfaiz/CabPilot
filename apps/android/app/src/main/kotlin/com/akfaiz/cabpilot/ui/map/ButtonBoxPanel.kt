@@ -10,15 +10,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -30,6 +26,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,7 +48,6 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.akfaiz.cabpilot.R
@@ -60,26 +56,30 @@ import com.akfaiz.cabpilot.core.domain.BoxButton
 import com.akfaiz.cabpilot.core.domain.ControlsState
 import com.akfaiz.cabpilot.core.domain.LinkState
 import com.akfaiz.cabpilot.core.presentation.ButtonLight
+import com.akfaiz.cabpilot.ui.components.AddGlyph
 import com.akfaiz.cabpilot.ui.components.BackGlyph
-import com.akfaiz.cabpilot.ui.components.BoxButtonGlyph
+import com.akfaiz.cabpilot.ui.components.ButtonFace
+import com.akfaiz.cabpilot.ui.components.ButtonGrid
+import com.akfaiz.cabpilot.ui.components.CheckGlyph
 import com.akfaiz.cabpilot.ui.components.EditGlyph
 import com.akfaiz.cabpilot.ui.components.GlyphButton
+import com.akfaiz.cabpilot.ui.components.HudMaxFontScale
 import com.akfaiz.cabpilot.ui.components.HudScale
 import com.akfaiz.cabpilot.ui.components.OverlayElevation
 import com.akfaiz.cabpilot.ui.components.Panel
 import com.akfaiz.cabpilot.ui.components.Text
 import com.akfaiz.cabpilot.ui.components.boxButtonName
 import com.akfaiz.cabpilot.ui.components.face
+import com.akfaiz.cabpilot.ui.settings.AddButtonsDialog
+import com.akfaiz.cabpilot.ui.settings.ButtonGridEditor
 import com.akfaiz.cabpilot.ui.theme.Cab
 import com.akfaiz.cabpilot.ui.theme.CabShapes
 import com.akfaiz.cabpilot.ui.theme.CabType
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** A button is at least this wide, at the usual text size, and this high: it is hit without looking for long. */
-private val ButtonWidth = 76.dp
-private val ButtonHeight = 72.dp
-private val Gap = 8.dp
+/** The room the title takes at the usual text size. */
+private val TitleWidth = 92.dp
 
 /** How long a finger rests on a panel that scrolls before it is a press and not the start of a drag. */
 private const val PRESS_AFTER_MS = 70L
@@ -91,50 +91,53 @@ private const val TAP_MS = 80L
  * The button box: the driver's choice of the game's [buttons], in their order. A finger on one holds it down in the game
  * ([onButton] with true) until it is lifted, so the horn sounds for as long; more than one can be held. A button whose
  * switch the game tells of has a light, on or off. While the PC cannot press buttons the panel says why, and they are dimmed.
+ * The driver puts them in order here, where they stand, and adds others from a list; [onChange] has the new choice.
  */
 @Composable
 fun ButtonBoxPanel(
     buttons: List<BoxButton>,
     live: LiveState,
     onButton: (BoxButton, Boolean) -> Unit,
-    onEdit: () -> Unit,
+    onChange: (List<BoxButton>) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val title = stringResource(R.string.button_box_title)
+    var ordering by rememberSaveable { mutableStateOf(false) }
+    var adding by rememberSaveable { mutableStateOf(false) }
+    val title = stringResource(if (ordering) R.string.button_box_order else R.string.button_box_title)
     val obstacle = obstacle(live)
-    BackHandler(onBack = onDismiss)
+    val back = { if (ordering) ordering = false else onDismiss() }
+    BackHandler(onBack = back)
     Panel(modifier.semantics { paneTitle = title }, elevation = OverlayElevation) {
         Column {
-            Row(Modifier.padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                GlyphButton(stringResource(R.string.button_box_close), onDismiss) { BackGlyph(it) }
-                HudScale { Text(title, Modifier.weight(1f).padding(horizontal = 4.dp).semantics { heading() }, style = CabType.heading, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                GlyphButton(stringResource(R.string.button_box_edit), onEdit) { EditGlyph(it) }
-            }
-            if (obstacle != null) Text(stringResource(obstacle), Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp), style = CabType.note, color = Cab.colors.inkQuiet)
-            if (buttons.isEmpty()) {
-                Text(stringResource(R.string.button_box_empty), Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), color = Cab.colors.inkQuiet)
-            } else {
-                val scroll = rememberScrollState()
-                BoxWithConstraints(Modifier.weight(1f, fill = false).verticalScroll(scroll).padding(start = 10.dp, end = 10.dp, bottom = 10.dp)) {
-                    HudScale {
-                        val across = ((maxWidth + Gap) / (ButtonWidth * LocalDensity.current.fontScale + Gap)).toInt().coerceAtLeast(2)
-                        Column(verticalArrangement = Arrangement.spacedBy(Gap)) {
-                            for (row in buttons.chunked(across)) {
-                                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(Gap)) {
-                                    for (button in row) {
-                                        PanelButton(button, ButtonLight.of(button, live.snapshot), enabled = obstacle == null, scroll, onButton, Modifier.weight(1f).fillMaxHeight())
-                                    }
-                                    // The last row's buttons are no wider than the others.
-                                    repeat(across - row.size) { Box(Modifier.weight(1f)) }
-                                }
-                            }
-                        }
+            BoxWithConstraints {
+                // On the dashboard the panel can be too narrow for its title, which is better left out than cut off.
+                val titled = maxWidth >= (if (ordering) 116.dp else 164.dp) + TitleWidth * minOf(LocalDensity.current.fontScale, HudMaxFontScale)
+                Row(Modifier.padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    GlyphButton(stringResource(if (ordering) R.string.action_back else R.string.button_box_close), back) { BackGlyph(it) }
+                    if (titled) HudScale { Text(title, Modifier.weight(1f).padding(horizontal = 4.dp).semantics { heading() }, style = CabType.heading, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    else Spacer(Modifier.weight(1f))
+                    if (ordering) {
+                        GlyphButton(stringResource(R.string.action_done), { ordering = false }, color = Cab.colors.accent) { CheckGlyph(it) }
+                    } else {
+                        GlyphButton(stringResource(R.string.button_box_add), { adding = true }) { AddGlyph(it) }
+                        GlyphButton(stringResource(R.string.button_box_order), { ordering = true }) { EditGlyph(it) }
                     }
+                }
+            }
+            if (ordering) {
+                ButtonGridEditor(buttons, onChange, Modifier.weight(1f, fill = false))
+            } else {
+                if (obstacle != null) Text(stringResource(obstacle), Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp), style = CabType.note, color = Cab.colors.inkQuiet)
+                if (buttons.isEmpty()) Text(stringResource(R.string.button_box_empty), Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp), color = Cab.colors.inkQuiet)
+                val scroll = rememberScrollState()
+                ButtonGrid(buttons, Modifier.weight(1f, fill = false).verticalScroll(scroll).padding(start = 10.dp, end = 10.dp, bottom = 10.dp)) { button ->
+                    PanelButton(button, ButtonLight.of(button, live.snapshot), enabled = obstacle == null, scroll, onButton)
                 }
             }
         }
     }
+    if (adding) AddButtonsDialog(buttons, onChange, onDismiss = { adding = false })
 }
 
 /** Why the buttons do nothing now; null while they work. */
@@ -156,7 +159,7 @@ private fun obstacle(live: LiveState): Int? = when {
 
 /** One button: its picture and name, and its [light] in the corner. */
 @Composable
-private fun PanelButton(button: BoxButton, light: ButtonLight?, enabled: Boolean, scroll: ScrollState, onButton: (BoxButton, Boolean) -> Unit, modifier: Modifier) {
+private fun PanelButton(button: BoxButton, light: ButtonLight?, enabled: Boolean, scroll: ScrollState, onButton: (BoxButton, Boolean) -> Unit) {
     val colors = Cab.colors
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -169,7 +172,7 @@ private fun PanelButton(button: BoxButton, light: ButtonLight?, enabled: Boolean
     val state = light?.let { stringResource(if (it.on) R.string.button_on else R.string.button_off) }
     val step = light?.step?.let { stringResource(R.string.button_step, it) }
     Box(
-        modifier
+        Modifier
             .alpha(if (enabled) 1f else 0.42f)
             .clearAndSetSemantics {
                 role = Role.Button
@@ -222,14 +225,7 @@ private fun PanelButton(button: BoxButton, light: ButtonLight?, enabled: Boolean
                 }
             },
     ) {
-        Column(
-            Modifier.align(Alignment.Center).heightIn(min = ButtonHeight).padding(horizontal = 4.dp, vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
-        ) {
-            BoxButtonGlyph(button, ink, 26.dp)
-            Text(name, style = CabType.caption, color = ink, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
-        }
+        ButtonFace(button, ink, Modifier.align(Alignment.Center))
         if (light != null) {
             val corner = Modifier.align(Alignment.TopEnd).padding(7.dp)
             // Lit, it is filled; dark, only a ring: the color is not all that tells them apart.

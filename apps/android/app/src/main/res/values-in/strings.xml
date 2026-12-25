@@ -477,7 +477,13 @@
 
     <!-- The button box: the panel, its editor and each button of the game. Names stand in two or three short lines. -->
     <string name="button_box_title">Tombol</string>
-    <string name="button_box_edit">Pilih tombol</string>
+    <string name="button_box_add">Tambah tombol</string>
+    <string name="button_box_all_shown">Semua tombol sudah ada di panel.</string>
+    <string name="button_box_order">Edit urutan</string>
+    <string name="button_box_order_hint">Tahan tombol, lalu seret ke tempatnya.</string>
+    <string name="button_box_earlier">Majukan %1$s</string>
+    <string name="button_box_later">Mundurkan %1$s</string>
+    <string name="button_box_remove">Lepas %1$s</string>
     <string name="button_box_close">Tutup tombol</string>
     <string name="button_box_empty">Tidak ada tombol yang ditampilkan.</string>
     <string name="button_box_disconnected">Hubungkan ke PC untuk memakai tombol.</string>
@@ -492,13 +498,6 @@
     <string name="button_step">Tingkat %1$d</string>
     <string name="settings_button_box">Tombol di panel</string>
     <string name="settings_button_box_count">%1$d dari %2$d ditampilkan</string>
-    <string name="settings_button_box_shown">Ditampilkan, dengan urutan ini</string>
-    <string name="settings_button_box_note">Peta dan dasbor memakai panel yang sama. Buka lewat tombol kisi.</string>
-    <string name="settings_button_box_move">Seret untuk memindahkan %1$s</string>
-    <string name="settings_button_box_up">Naikkan %1$s</string>
-    <string name="settings_button_box_down">Turunkan %1$s</string>
-    <string name="settings_button_box_remove">Sembunyikan %1$s</string>
-    <string name="settings_button_box_add">Tampilkan %1$s</string>
     <string name="button_group_engine">Mesin dan gigi</string>
     <string name="button_group_lights">Lampu</string>
     <string name="button_group_brakes">Rem</string>

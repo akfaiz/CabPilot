@@ -176,7 +176,9 @@ What the PC cannot say is left out. The nearest stops show one at a time, with p
 - A button is down as long as the finger is (`ConnectionViewModel.pressButton`), so the horn sounds until it is lifted. A drag scrolls the panel and presses nothing.
 - **Lights.** A filled dot is on, a ring is off, and a number is the step of the retarder (`ButtonLight` in `:core`). They come from the telemetry and not from the press. A button the game says nothing of, such as the radio's, has none.
 - While nothing can be pressed the buttons are dim and a line says why (`ControlsState`, or no connection).
-- The pencil, and **Buttons on the panel** in Settings, open the editor (`ButtonBoxDialog`): the shown buttons in their order, to drag by the handle, remove, or move with arrows where there is room for them, and under them the others by group. A screen reader has the moves as actions of the row.
+- The pencil puts the panel itself in order (`ButtonGridEditor`): the same grid, where a button is dragged to its place and a cross takes it off. Where the panel scrolls, the finger rests on the button first. A screen reader has the moves as actions of the button.
+- The plus lists only the buttons that are not on the panel, by group (`AddButtonsDialog`). A press adds one after the others; it keeps its place in the list, with a tick, until the list is closed, and a second press takes it back.
+- **Buttons on the panel** in Settings has the same grid and list, for when the panel is not seen (`ButtonBoxDialog`).
 
 ## 6. Offline map library
 
