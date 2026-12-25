@@ -144,6 +144,32 @@ object MapZoom {
     fun fromStored(percent: Int): Int = percent.takeIf { it in Steps } ?: DEFAULT
 }
 
+/** How fast the directions are spoken, against how fast the device is set to speak. [key] is what is kept on disk. */
+enum class SpeechRate(val key: String, val factor: Float) {
+    SLOW("slow", 0.8f),
+    NORMAL("normal", 1f),
+    FAST("fast", 1.3f),
+    ;
+
+    companion object {
+        /** An unknown or missing key means the default, so a damaged preference never breaks the app. */
+        fun fromKey(key: String?): SpeechRate = entries.firstOrNull { it.key == key } ?: NORMAL
+    }
+}
+
+/** How the directions are spoken. */
+data class VoiceSettings(
+    val on: Boolean = false,
+    /** The package of the speech engine, or null for the device's own choice. */
+    val engine: String? = null,
+    /** The engine's name for its voice, or null for the engine's own choice. */
+    val voice: String? = null,
+    val rate: SpeechRate = SpeechRate.NORMAL,
+) {
+    /** The same with another engine, which does not have the voices of the last one. */
+    fun withEngine(engine: String?): VoiceSettings = copy(engine = engine, voice = null)
+}
+
 /** What the driver chose on this device. */
 data class AppSettings(
     val theme: ThemeMode = ThemeMode.SYSTEM,
@@ -167,6 +193,7 @@ data class AppSettings(
     val mapZoom: Int = MapZoom.DEFAULT,
     /** What the button box shows, in this order, on the map and the dashboard alike. */
     val buttonBox: List<BoxButton> = BoxButton.Defaults,
+    val voice: VoiceSettings = VoiceSettings(),
 ) {
     /** What the screen as it is now shows. */
     val widgets: Set<TelemetryWidget> get() = if (screenMode == ScreenMode.DASHBOARD) dashboardWidgets else mapWidgets

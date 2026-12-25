@@ -49,7 +49,6 @@ internal class MapScreenState(
     headingUp: MutableState<Boolean>,
     detail: MutableState<MapDetail?>,
     side: MutableState<SidePanel?>,
-    voiceOn: MutableState<Boolean>,
 ) {
     var following by following
     var headingUp by headingUp
@@ -59,7 +58,6 @@ internal class MapScreenState(
 
     /** Of the two panels one is open at a time. */
     var side by side
-    var voiceOn by voiceOn
 
     var problem by mutableStateOf<UiText?>(null)
 
@@ -153,6 +151,5 @@ internal fun rememberMapScreenState(headingUpByDefault: Boolean): MapScreenState
     val headingUp = rememberSaveable(headingUpByDefault) { mutableStateOf(headingUpByDefault) }
     val detail = rememberSaveable { mutableStateOf<MapDetail?>(null) }
     val side = rememberSaveable { mutableStateOf<SidePanel?>(null) }
-    val voiceOn = rememberSaveable { mutableStateOf(false) }
-    return remember(headingUp) { MapScreenState(following, headingUp, detail, side, voiceOn) }
+    return remember(headingUp) { MapScreenState(following, headingUp, detail, side) }
 }

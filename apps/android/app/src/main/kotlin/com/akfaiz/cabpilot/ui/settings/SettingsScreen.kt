@@ -31,7 +31,9 @@ import com.akfaiz.cabpilot.core.domain.NavigationMode
 import com.akfaiz.cabpilot.core.domain.PairedInfo
 import com.akfaiz.cabpilot.core.domain.ScreenMode
 import com.akfaiz.cabpilot.core.domain.TelemetryWidget
+import com.akfaiz.cabpilot.core.domain.GameKind
 import com.akfaiz.cabpilot.core.domain.ThemeMode
+import com.akfaiz.cabpilot.core.domain.VoiceSettings
 import com.akfaiz.cabpilot.ui.UiText
 import com.akfaiz.cabpilot.ui.asString
 import com.akfaiz.cabpilot.ui.components.ActionButton
@@ -80,6 +82,7 @@ fun SettingsScreen(
     onShowTrafficLights: (Boolean) -> Unit,
     onMapZoom: (Int) -> Unit,
     onButtonBox: (List<BoxButton>) -> Unit,
+    onVoice: (VoiceSettings) -> Unit,
     onLanguage: (AppLanguage) -> Unit,
     navigation: NavigationSetting,
     onNavigationMode: (NavigationMode) -> Unit,
@@ -145,6 +148,8 @@ fun SettingsScreen(
                             NavigationMode.choices, navigation.mode, onNavigationMode, enabled = navigation.mode != null,
                         ) { stringResource(navigationModeName(it)) }
                     }
+                    SectionTitle(stringResource(R.string.settings_voice))
+                    VoiceCard(settings.voice, settings.units.unitsFor(GameKind.UNKNOWN), onVoice)
                     SectionTitle(stringResource(R.string.settings_map))
                     RowsCard {
                         SliderRow(
@@ -219,7 +224,7 @@ private const val SOURCE_CODE = "https://github.com/akfaiz/CabPilot"
 
 /** A setting with a few short choices, all in sight under its name. */
 @Composable
-private fun <T> SegmentsRow(title: String, note: String?, options: List<T>, selected: T?, onSelect: (T) -> Unit, enabled: Boolean = true, words: @Composable (T) -> String) {
+internal fun <T> SegmentsRow(title: String, note: String?, options: List<T>, selected: T?, onSelect: (T) -> Unit, enabled: Boolean = true, words: @Composable (T) -> String) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(title, style = CabType.heading)
         if (note != null) Text(note, style = CabType.note, color = Cab.colors.inkQuiet)

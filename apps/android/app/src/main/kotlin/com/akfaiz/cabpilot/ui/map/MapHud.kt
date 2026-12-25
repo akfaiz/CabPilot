@@ -80,6 +80,7 @@ internal class HudActions(
     val lookUp: (StopKind) -> Unit,
     /** Opens the details of what was pressed, or closes them. */
     val open: (MapDetail) -> Unit,
+    val onVoiceOn: (Boolean) -> Unit,
 ) {
     val openRest: (RestTimes) -> Unit = { open(MapDetail.of(it)) }
     val openFuel: () -> Unit = { open(MapDetail.FUEL) }
@@ -101,6 +102,8 @@ internal class Hud(
     val drive: Drive,
     val room: MapRoom,
     val places: HudPlaces,
+    /** The directions are spoken. */
+    val voiceOn: Boolean,
     val actions: HudActions,
 ) {
     /**

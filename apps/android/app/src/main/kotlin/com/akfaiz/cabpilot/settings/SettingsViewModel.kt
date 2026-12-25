@@ -10,6 +10,7 @@ import com.akfaiz.cabpilot.core.domain.ScreenMode
 import com.akfaiz.cabpilot.core.domain.TelemetryWidget
 import com.akfaiz.cabpilot.core.domain.ThemeMode
 import com.akfaiz.cabpilot.core.domain.UnitsChoice
+import com.akfaiz.cabpilot.core.domain.VoiceSettings
 import kotlinx.coroutines.flow.StateFlow
 
 class SettingsViewModel(private val repository: SettingsRepository) : ViewModel() {
@@ -27,6 +28,7 @@ class SettingsViewModel(private val repository: SettingsRepository) : ViewModel(
     fun setMapZoom(percent: Int) = repository.update { it.copy(mapZoom = percent) }
     fun setButtonBox(buttons: List<BoxButton>) = repository.update { it.copy(buttonBox = buttons) }
     fun setUnits(units: UnitsChoice) = repository.update { it.copy(units = units) }
+    fun setVoice(voice: VoiceSettings) = repository.update { it.copy(voice = voice) }
 
     /** On the screen as it is now: the map and the dashboard each have their own. */
     fun setWidgetShown(widget: TelemetryWidget, shown: Boolean) =

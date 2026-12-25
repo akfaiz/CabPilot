@@ -13,7 +13,7 @@ Related: wire format in [protocol/lan-api-v1.md](protocol/lan-api-v1.md) (endpoi
 | Speed limits | `crates/scs-map/src/speed_limits.rs` | Parses the game's lane speed classes and per-country limits |
 | Navigator | `crates/companion-server/src/navigation/` | Per snapshot: loads the graph, picks the destination, searches on a thread, follows and reroutes, fills `route` into snapshots |
 | Guidance | `apps/android/core/.../domain/guidance` | Finds turns on the received line, follows the truck along it, decides what to announce |
-| Voice and words | `apps/android/app/.../ui/map/{Voice,SpokenWords}.kt` | Device `TextToSpeech`, phrases from `strings.xml` |
+| Voice and words | `apps/android/app/.../ui/speech/` | Device `TextToSpeech`, phrases from `strings.xml` |
 | Quality check | `tools/map-check` ([`route-sim`](../tools/map-check/README.md#route-quality-check-route-sim), `route`) | Repeatable measurement of the graph and router |
 
 The distances and times named below are constants with a comment in those files.
@@ -168,7 +168,7 @@ In two builds, over 300 routes each, 40 to 65 junctions per route had lanes to c
 
 **Announcements.** Cues come at 800, 300 and 80 m before a maneuver, each once, only at distances that fit the stretch since the previous one. A crossing to go straight over has cues at 300 and 80 m, and none when it is within 200 m of the last one, as in the blocks of a city. Where a crossing and a turn are due together the crossing is said first, and the voice finishes one announcement before the next. The lanes are named once for each maneuver, at 300 m or at the first cue after that when the way there is shorter, and only when those to use lie side by side at the left, at the right or in the very middle. They come after the turn, so the distance is that of the turn ("In 300 meters, turn right. Use the 2 right lanes."). What is announced is data (`Spoken`: turn, exit, distance, lanes); the words are in `strings.xml`.
 
-**Language and voice.** Voice is off by default and its toggle is session-only. It speaks the language of the app, which is the device's unless another is chosen in Settings. If the app has no translation to that language, or Android's `TextToSpeech` engine no voice for it, both the words and the voice are English. See the [Android string resources](../apps/android/README.md#9-strings-and-languages).
+**Language and voice.** Voice is off by default; the button on the map and the switch in Settings are the same choice, which is kept. The speech engine, its voice and the speed are chosen in [Settings](../apps/android/README.md#7-settings). It speaks the language of the app, which is the device's unless another is chosen in Settings. If the app has no translation to that language, or Android's `TextToSpeech` engine no voice for it, both the words and the voice are English. See the [Android string resources](../apps/android/README.md#9-strings-and-languages).
 
 ## Known limitations
 

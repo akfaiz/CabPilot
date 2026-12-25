@@ -9,8 +9,10 @@ import com.akfaiz.cabpilot.core.domain.DashboardStyle
 import com.akfaiz.cabpilot.core.domain.MapLayout
 import com.akfaiz.cabpilot.core.domain.MapZoom
 import com.akfaiz.cabpilot.core.domain.ScreenMode
+import com.akfaiz.cabpilot.core.domain.SpeechRate
 import com.akfaiz.cabpilot.core.domain.TelemetryWidget
 import com.akfaiz.cabpilot.core.domain.ThemeMode
+import com.akfaiz.cabpilot.core.domain.VoiceSettings
 
 class SettingsTest {
     @Test
@@ -46,6 +48,22 @@ class SettingsTest {
         assertEquals(DashboardStyle.MODERN, DashboardStyle.fromKey(null))
         assertEquals(DashboardStyle.MODERN, DashboardStyle.fromKey("neon"))
         assertEquals(DashboardStyle.entries.size, DashboardStyle.entries.map { it.key }.toSet().size)
+    }
+
+    @Test
+    fun a_speech_rate_is_found_by_its_key_and_anything_else_means_the_devices_own() {
+        for (rate in SpeechRate.entries) assertEquals(rate, SpeechRate.fromKey(rate.key))
+        assertEquals(SpeechRate.NORMAL, SpeechRate.fromKey(null))
+        assertEquals(SpeechRate.NORMAL, SpeechRate.fromKey("warp"))
+        assertEquals(1f, SpeechRate.NORMAL.factor)
+        assertEquals(SpeechRate.entries.size, SpeechRate.entries.map { it.key }.toSet().size)
+    }
+
+    @Test
+    fun the_voice_is_silent_until_asked_and_another_engine_lets_go_of_the_voice() {
+        assertEquals(VoiceSettings(on = false, engine = null, voice = null, rate = SpeechRate.NORMAL), AppSettings().voice)
+        val chosen = VoiceSettings(on = true, engine = "a", voice = "a1", rate = SpeechRate.FAST)
+        assertEquals(VoiceSettings(on = true, engine = "b", voice = null, rate = SpeechRate.FAST), chosen.withEngine("b"))
     }
 
     @Test

@@ -227,6 +227,7 @@ fun AppRoot(
                 onShowTrafficLights = settingsModel::setShowTrafficLights,
                 onMapZoom = settingsModel::setMapZoom,
                 onButtonBox = settingsModel::setButtonBox,
+                onVoice = settingsModel::setVoice,
                 onLanguage = settingsModel::setLanguage,
                 navigation = NavigationSetting(
                     mode = state.live.navigationMode,
@@ -314,6 +315,8 @@ fun AppRoot(
                     buttonBox = settings.buttonBox,
                     onButtonBox = settingsModel::setButtonBox,
                     onButton = model::pressButton,
+                    voice = settings.voice,
+                    onVoice = settingsModel::setVoice,
                 )
             }
         }

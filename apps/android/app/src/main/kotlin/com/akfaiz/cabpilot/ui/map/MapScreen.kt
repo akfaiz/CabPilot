@@ -50,6 +50,7 @@ import com.akfaiz.cabpilot.core.domain.ScreenMode
 import com.akfaiz.cabpilot.core.domain.StopKind
 import com.akfaiz.cabpilot.core.domain.TelemetryWidget
 import com.akfaiz.cabpilot.core.domain.UnitsChoice
+import com.akfaiz.cabpilot.core.domain.VoiceSettings
 import com.akfaiz.cabpilot.core.domain.VectorManifest
 import com.akfaiz.cabpilot.core.domain.Way
 import com.akfaiz.cabpilot.core.domain.Whereabouts
@@ -67,6 +68,7 @@ import com.akfaiz.cabpilot.core.presentation.routeOnMap
 import com.akfaiz.cabpilot.ui.components.LocalSmallOverlay
 import com.akfaiz.cabpilot.ui.components.Readings
 import com.akfaiz.cabpilot.ui.components.rememberLeatherPanel
+import com.akfaiz.cabpilot.ui.speech.Voice
 import com.akfaiz.cabpilot.ui.statusLabel
 import com.akfaiz.cabpilot.ui.theme.Cab
 import com.akfaiz.cabpilot.ui.theme.DashboardTheme
@@ -112,6 +114,8 @@ fun MapScreen(
     onButtonBox: (List<BoxButton>) -> Unit,
     /** A finger is put on a button of the game, or lifted from it. */
     onButton: (BoxButton, down: Boolean) -> Unit,
+    voice: VoiceSettings,
+    onVoice: (VoiceSettings) -> Unit,
 ) {
     val manifest = pkg.manifest
     val state = rememberMapScreenState(headingUpByDefault)
@@ -125,12 +129,12 @@ fun MapScreen(
         ?: GameKind.entries.firstOrNull { it.wire == manifest.game } ?: GameKind.UNKNOWN
     val unitSystem = units.unitsFor(played)
     val drive = driveOn(manifest, live, Readings.of(live.snapshot, unitSystem, shownWidgets), showTrafficLights)
-    Voice(drive.turn?.spoken, state.voiceOn, unitSystem)
+    Voice(drive.turn?.spoken, voice, unitSystem)
 
     val lookUp: (StopKind) -> Unit = { state.lookUp(it, manifest, scope, onFindStops) }
     val hud = Hud(
-        state, drive, room, places,
-        HudActions(onMaps, onSettings, onClearDestination, onRemoveStop, lookUp, open = { state.open(it, room) }),
+        state, drive, room, places, voice.on,
+        HudActions(onMaps, onSettings, onClearDestination, onRemoveStop, lookUp, open = { state.open(it, room) }, onVoiceOn = { onVoice(voice.copy(on = it)) }),
     )
     MoreOfPlace(state, drive.connected, onWhereIs, onWayTo)
     // Back puts the place down first, as the navigate panel (below, so it answers first) does for itself.

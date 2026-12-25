@@ -103,13 +103,12 @@ internal fun TopCluster(hud: Hud, fit: HudFit, oneRow: Boolean = false) {
 /** Voice guidance on or off, while there is a route to tell of; [visible] false hides it all the same. */
 @Composable
 internal fun VoiceButton(hud: Hud, visible: Boolean = true) {
-    val state = hud.state
     Appear(visible && hud.drive.route != null) {
         OverlayButton(
-            description = stringResource(if (state.voiceOn) R.string.nav_voice_off else R.string.nav_voice_on),
-            onClick = { state.voiceOn = !state.voiceOn },
-            emphasized = state.voiceOn,
-        ) { tint -> VoiceGlyph(state.voiceOn, tint) }
+            description = stringResource(if (hud.voiceOn) R.string.nav_voice_off else R.string.nav_voice_on),
+            onClick = { hud.actions.onVoiceOn(!hud.voiceOn) },
+            emphasized = hud.voiceOn,
+        ) { tint -> VoiceGlyph(hud.voiceOn, tint) }
     }
 }
 

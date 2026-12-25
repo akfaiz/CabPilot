@@ -1,4 +1,4 @@
-package com.akfaiz.cabpilot.ui.map
+package com.akfaiz.cabpilot.ui.speech
 
 import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.core.domain.AppLanguage

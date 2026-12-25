@@ -9,9 +9,11 @@ import com.akfaiz.cabpilot.core.domain.DashboardStyle
 import com.akfaiz.cabpilot.core.domain.MapLayout
 import com.akfaiz.cabpilot.core.domain.MapZoom
 import com.akfaiz.cabpilot.core.domain.ScreenMode
+import com.akfaiz.cabpilot.core.domain.SpeechRate
 import com.akfaiz.cabpilot.core.domain.TelemetryWidget
 import com.akfaiz.cabpilot.core.domain.ThemeMode
 import com.akfaiz.cabpilot.core.domain.UnitsChoice
+import com.akfaiz.cabpilot.core.domain.VoiceSettings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -40,6 +42,12 @@ class SettingsRepository(context: Context) {
             units = UnitsChoice.fromKey(prefs.getString(UNITS, null)),
             mapZoom = MapZoom.fromStored(prefs.getInt(MAP_ZOOM, defaults.mapZoom)),
             buttonBox = prefs.getString(BUTTON_BOX, null)?.let(BoxButton::fromKeys) ?: defaults.buttonBox,
+            voice = VoiceSettings(
+                on = prefs.getBoolean(VOICE_ON, defaults.voice.on),
+                engine = prefs.getString(SPEECH_ENGINE, null)?.ifEmpty { null },
+                voice = prefs.getString(SPEECH_VOICE, null)?.ifEmpty { null },
+                rate = SpeechRate.fromKey(prefs.getString(SPEECH_RATE, null)),
+            ),
         )
     }
 
@@ -61,6 +69,10 @@ class SettingsRepository(context: Context) {
             putString(UNITS, next.units.key)
             putInt(MAP_ZOOM, next.mapZoom)
             putString(BUTTON_BOX, BoxButton.toKeys(next.buttonBox))
+            putBoolean(VOICE_ON, next.voice.on)
+            putString(SPEECH_ENGINE, next.voice.engine.orEmpty())
+            putString(SPEECH_VOICE, next.voice.voice.orEmpty())
+            putString(SPEECH_RATE, next.voice.rate.key)
         }
     }
 
@@ -80,6 +92,10 @@ class SettingsRepository(context: Context) {
         private const val UNITS = "units"
         private const val MAP_ZOOM = "map_zoom"
         private const val BUTTON_BOX = "button_box"
+        private const val VOICE_ON = "voice_on"
+        private const val SPEECH_ENGINE = "speech_engine"
+        private const val SPEECH_VOICE = "speech_voice"
+        private const val SPEECH_RATE = "speech_rate"
 
         /** The chosen language, read straight from the file: the window needs it before any view model exists. */
         fun storedLanguage(context: Context): AppLanguage =

@@ -212,7 +212,7 @@ Choosing what to open: at the start, while a PC is paired, the map last opened. 
 
 ## 7. Settings
 
-Stored in a private SharedPreferences file `settings`. The page has five groups: the driving screen (map or dashboard, its gauges, and the info shown), navigation, the map, the app, and the paired PC. While no PC is paired it offers only Theme and Language: the rest changes the driving screen.
+Stored in a private SharedPreferences file `settings`. The page has six groups: the driving screen (map or dashboard, its gauges, and the info shown), navigation, voice guidance, the map, the app, and the paired PC. While no PC is paired it offers only Theme and Language: the rest changes the driving screen.
 
 | Setting | Default | Notes |
 |---|---|---|
@@ -223,6 +223,10 @@ Stored in a private SharedPreferences file `settings`. The page has five groups:
 | Info shown | Map: speed, limit, cruise control, fuel, warning lamps, event notices. Dashboard: everything but the damage | a row that says how many are shown and opens a dialog (`WidgetsDialog`) with a switch for each reading of the mode (section 5), grouped, with **Show all** and **Default**; the map and the dashboard each keep their own, as the shown ones in `map_widgets` and `dashboard_widgets`, so a new reading is off for who has kept settings |
 | Buttons on the panel | 12: lights, high beam, beacon, wipers, the blinkers and hazard lights, engine and parking brake, differential lock, trailer, horn | opens the editor (section 5). Kept as the shown ones in their order in `button_box`; a name the app does not know is skipped |
 | Navigation mode | the PC's | Best, Shortest, Small roads ([Navigation modes](../../docs/navigation.md#navigation-modes)). Not in `settings`: the PC keeps it for all its devices, and the row shows the `mode` of its last `RouteUpdate`. It is disabled, and says why, while the PC is not connected or is too old to have modes; a mode the PC refused is told in its note |
+| Speak the directions | Off | the same as the Voice button on the map; kept in `voice_on` |
+| Speech engine | the device's | the engines installed on the device, by package in `speech_engine`; one that is gone means the device's. Another engine starts with its own voice. Shown only where there are several; Samsung's is left out from Android 15 on, as it then refuses other apps and Android then starts another without a word |
+| Voice | Automatic | the engine's voices for the language spoken that need no internet, by number (and country where there are several), kept by the engine's name for it in `speech_voice`; one that is not there means Automatic |
+| Speaking speed | Normal | Slow, Normal, Fast, against the speed the device is set to. **Try the voice** says a sample as it would be heard on the way |
 | Keep the screen on | On | applies while paired |
 | Map zoom | 100% | a slider (`SliderRow`) from 50% to 200% in steps, kept in `map_zoom`: how large the map is while it follows the truck, on the map and the dashboard alike |
 | Heading-up map | On | the map's starting orientation |

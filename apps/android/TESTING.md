@@ -26,7 +26,7 @@ Everything is in the modules' own test folders, so there is one test task per mo
 | `core/src/test/.../core/LayeringTest` | architecture | `domain` / `data` / `presentation` depend inward only; no Android imports in `:core` |
 | `app/src/test/.../cabpilot/` | unit | `SettingsRepository`, `SettingsViewModel`, `UiText`, `PairedServer`, `VectorPackage`, `CredentialStore` (without the Keystore) |
 | `app/src/test/.../cabpilot/*ViewModelCharacterizationTest` | integration | `ConnectionViewModel`, `MapsViewModel` against the same local server and a real `MapLibrary`; fakes in `FakeAndroid.kt` and `FakeCredentials.kt` |
-| `app/src/test/.../cabpilot/ui/` | unit | what the screens work out without drawing: `MapRoomTest` (how the map screen shares its room), `ReadingsTest`, `SpokenWordsTest`, `LeatherGrainTest` |
+| `app/src/test/.../cabpilot/ui/` | unit | what the screens work out without drawing: `MapRoomTest` (how the map screen shares its room), `ReadingsTest`, `SpokenWordsTest`, `SpokenVoiceTest`, `LeatherGrainTest` |
 | `app/src/test/.../cabpilot/UiLayerTest` | architecture | screens import no credential and no network type |
 | `core/src/testFixtures/` | support | `PinnedTestServer`, `RoutedDispatcher`, `PackageDispatcher`, `MapFixtures`; `:app` uses them through `testFixtures(project(":core"))` |
 
@@ -50,7 +50,7 @@ No `e2e/` tests: nothing here needs a device or an emulator.
 |---|---|---|
 | `CredentialStore` encrypt and decrypt | Android Keystore does not exist on the JVM | instrumented test (the view model is tested through `CredentialRepository` with `FakeCredentials`) |
 | `NsdServerFinder` | needs `NsdManager` | instrumented test |
-| `MainActivity`, every Compose screen, `QrScanner`, `Voice`, `VectorMapView` | need Android, Compose and MapLibre | Compose UI tests on a device or emulator (`androidTest` does not exist yet) |
+| `MainActivity`, every Compose screen, `QrScanner`, `Speech`, `VectorMapView` | need Android, Compose and MapLibre | Compose UI tests on a device or emulator (`androidTest` does not exist yet) |
 | `UiText.Res.resolve` | `Context.getString` is final and reads real resources | instrumented test |
 | `RustServerTest` | skipped when the Rust `serve` example (`target/debug/examples/serve`, with `.exe` on Windows) has not been built | `cargo build -p companion-server --example serve`; the CI does it |
 | Mid-flight download cancel, stream backpressure, connection timeouts | timing-dependent, would be flaky | controlled-clock tests after the refactor |
