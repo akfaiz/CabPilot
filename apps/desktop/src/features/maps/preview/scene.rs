@@ -6,7 +6,8 @@
 
 use map_tiles::{
     DecodedFeature, DecodedLayer, DecodedTile, GeometryKind, LAYER_BUILDINGS, LAYER_COAST,
-    LAYER_CONTOURS, LAYER_PLACES, LAYER_PREFABS, LAYER_ROADS, LAYER_ROUTES,
+    LAYER_CONTOURS, LAYER_LOGOS, LAYER_PLACES, LAYER_POIS, LAYER_PREFABS, LAYER_ROADS,
+    LAYER_ROUTES,
 };
 
 /// A point in a tile: `0.0` to `1.0` from its west to its east and north to south
@@ -32,6 +33,44 @@ pub enum RoadKind {
     Junction,
     Main,
     Motorway,
+}
+
+/// What a road is drawn by: its level over other roads first (the higher is
+/// drawn later), then its class.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Road {
+    /// 0 on the ground; 1 and 2 pass over other roads (the `level` attribute).
+    pub level: u8,
+    pub class: RoadKind,
+}
+
+/// What a picture on the map shows, the most important first: where two would
+/// cover one another, the earlier one is kept (the tablet's layer order).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum IconKind {
+    /// A company, a road shield or a road sign (the `logos` layer).
+    Logo,
+    TrafficLight,
+    /// A gas station, a garage and the like (the `pois` layer).
+    Facility,
+}
+
+/// A picture of the package to put on the map.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Icon {
+    pub kind: IconKind,
+    /// The name the package stores the picture under.
+    pub picture: String,
+    /// The words beside it, for a facility that has them.
+    pub name: Option<String>,
+    pub at: TilePos,
+}
+
+/// The name of a ferry or train line, and the line it may be written on.
+#[derive(Clone, Debug, PartialEq)]
+pub struct NamedLine {
+    pub name: String,
+    pub parts: Vec<Vec<TilePos>>,
 }
 
 /// Polygons of one kind: rings, each closed implicitly.
@@ -69,13 +108,14 @@ pub struct PreparedTile {
     pub prefabs: Vec<Area<AreaKind>>,
     pub buildings: Vec<Area<()>>,
     pub routes: Vec<Strokes<()>>,
-    pub roads: Vec<Strokes<RoadKind>>,
+    pub route_names: Vec<NamedLine>,
+    pub roads: Vec<Strokes<Road>>,
+    pub icons: Vec<Icon>,
     pub places: Vec<Place>,
 }
 
 impl PreparedTile {
-    /// Sorts what the tile holds into what the preview draws. Layers the
-    /// preview does not draw (pictures and icons) are left out.
+    /// Sorts what the tile holds into what the preview draws.
     #[must_use]
     pub fn from_decoded(tile: &DecodedTile) -> Self {
         let mut prepared = Self::default();
@@ -96,15 +136,37 @@ impl PreparedTile {
                         _ => AreaKind::Other,
                     })),
                 LAYER_BUILDINGS => prepared.buildings.extend(areas(layer, |_| ())),
-                LAYER_ROUTES => prepared.routes.extend(strokes(layer, |_| ())),
-                LAYER_ROADS => prepared
-                    .roads
-                    .extend(strokes(layer, |f| match f.tag("class") {
+                LAYER_ROUTES => {
+                    prepared.routes.extend(strokes(layer, |_| ()));
+                    prepared.route_names.extend(route_names(layer));
+                }
+                LAYER_ROADS => prepared.roads.extend(strokes(layer, |f| Road {
+                    level: f.tag("level").and_then(|l| l.parse().ok()).unwrap_or(0),
+                    class: match f.tag("class") {
                         Some("junction") => RoadKind::Junction,
                         Some("main") => RoadKind::Main,
                         Some("motorway") => RoadKind::Motorway,
                         _ => RoadKind::Local,
-                    })),
+                    },
+                })),
+                LAYER_POIS => prepared.icons.extend(icons(layer, |f| {
+                    let kind = f.tag("kind").filter(|k| !k.is_empty())?;
+                    let name = f.tag("name").filter(|n| !n.is_empty());
+                    Some((
+                        IconKind::Facility,
+                        format!("facility-{kind}"),
+                        name.map(str::to_owned),
+                    ))
+                })),
+                LAYER_LOGOS => prepared.icons.extend(icons(layer, |f| {
+                    let picture = f.tag("logo").filter(|l| !l.is_empty())?;
+                    let kind = if picture == "traffic-light" {
+                        IconKind::TrafficLight
+                    } else {
+                        IconKind::Logo
+                    };
+                    Some((kind, picture.to_owned(), None))
+                })),
                 LAYER_PLACES => prepared.places.extend(places(layer)),
                 _ => {}
             }
@@ -121,6 +183,7 @@ impl PreparedTile {
             && self.buildings.is_empty()
             && self.routes.is_empty()
             && self.roads.is_empty()
+            && self.icons.is_empty()
             && self.places.is_empty()
     }
 }
@@ -213,6 +276,45 @@ fn strokes<K>(layer: &DecodedLayer, kind: impl Fn(&DecodedFeature) -> K) -> Vec<
         .collect()
 }
 
+fn route_names(layer: &DecodedLayer) -> Vec<NamedLine> {
+    let factor = scale(layer);
+    layer
+        .features()
+        .iter()
+        .filter(|f| f.kind() == GeometryKind::Line)
+        .filter_map(|feature| {
+            let name = feature.tag("name").filter(|n| !n.is_empty())?;
+            Some(NamedLine {
+                name: name.to_owned(),
+                parts: convert(feature, factor),
+            })
+        })
+        .collect()
+}
+
+/// The points of a layer that `picture` says have a picture.
+fn icons(
+    layer: &DecodedLayer,
+    picture: impl Fn(&DecodedFeature) -> Option<(IconKind, String, Option<String>)>,
+) -> Vec<Icon> {
+    let factor = scale(layer);
+    layer
+        .features()
+        .iter()
+        .filter(|f| f.kind() == GeometryKind::Point)
+        .filter_map(|feature| {
+            let at = feature.parts().first()?.first()?;
+            let (kind, picture, name) = picture(feature)?;
+            Some(Icon {
+                kind,
+                picture,
+                name,
+                at: [at[0] as f32 * factor, at[1] as f32 * factor],
+            })
+        })
+        .collect()
+}
+
 fn places(layer: &DecodedLayer) -> Vec<Place> {
     let factor = scale(layer);
     layer
@@ -247,7 +349,10 @@ mod tests {
             &[vec![[100, 100], [200, 100]]],
             &[("class", "local"), ("secret", "1")],
         );
-        roads.add_line_string(&[vec![[0, 0], [5, 5]]], &[("class", "something-new")]);
+        roads.add_line_string(
+            &[vec![[0, 0], [5, 5]]],
+            &[("class", "something-new"), ("level", "2")],
+        );
         let mut prefabs = LayerBuilder::new(LAYER_PREFABS, 4096);
         prefabs.add_polygon(
             &[vec![[0, 0], [2048, 0], [2048, 2048], [0, 2048]]],
@@ -261,10 +366,19 @@ mod tests {
         let mut places = LayerBuilder::new(LAYER_PLACES, 4096);
         places.add_point([1024, 3072], &[("name", "Köln"), ("rank", "1")]);
         places.add_point([5, 5], &[("name", ""), ("rank", "2")]);
-        let mut other = LayerBuilder::new("logos", 4096);
-        other.add_point([1, 1], &[("logo", "itcc")]);
+        let mut logos = LayerBuilder::new(LAYER_LOGOS, 4096);
+        logos.add_point([1, 1], &[("logo", "itcc")]);
+        logos.add_point([2, 2], &[("logo", "traffic-light")]);
+        let mut pois = LayerBuilder::new(LAYER_POIS, 4096);
+        pois.add_point([2048, 2048], &[("kind", "dealer"), ("name", "Volvo")]);
+        pois.add_point([3, 3], &[("kind", "gas")]);
+        let mut routes = LayerBuilder::new(LAYER_ROUTES, 4096);
+        routes.add_line_string(
+            &[vec![[0, 0], [4096, 0]]],
+            &[("kind", "ferry"), ("name", "Calais - Dover")],
+        );
         let mut builder = TileBuilder::new();
-        for layer in [roads, prefabs, contours, places, other] {
+        for layer in [roads, prefabs, contours, places, logos, pois, routes] {
             builder.add_layer(layer);
         }
         PreparedTile::from_decoded(&decode_tile(&builder.encode()).unwrap())
@@ -274,12 +388,14 @@ mod tests {
     fn features_are_sorted_by_how_the_style_draws_them() {
         let tile = tile();
         assert_eq!(tile.roads.len(), 3);
-        assert_eq!(tile.roads[0].kind, RoadKind::Motorway);
+        assert_eq!(tile.roads[0].kind.class, RoadKind::Motorway);
+        assert_eq!(tile.roads[0].kind.level, 0);
         assert!(!tile.roads[0].secret);
-        assert_eq!(tile.roads[1].kind, RoadKind::Local);
+        assert_eq!(tile.roads[1].kind.class, RoadKind::Local);
         assert!(tile.roads[1].secret);
         // A class this program does not know is drawn as a local road.
-        assert_eq!(tile.roads[2].kind, RoadKind::Local);
+        assert_eq!(tile.roads[2].kind.class, RoadKind::Local);
+        assert_eq!(tile.roads[2].kind.level, 2);
         assert_eq!(tile.prefabs[0].kind, AreaKind::Green);
         assert_eq!(tile.contours[0].kind, 40);
         assert!(!tile.is_empty());
@@ -291,6 +407,27 @@ mod tests {
         assert_eq!(tile.roads[0].parts[0], vec![[0.0, 0.0], [0.5, 0.25]]);
         assert_eq!(tile.roads[0].bounds, [0.0, 0.0, 0.5, 0.25]);
         assert_eq!(tile.prefabs[0].bounds, [0.0, 0.0, 0.5, 0.5]);
+    }
+
+    #[test]
+    fn pictures_and_line_names_are_kept() {
+        let tile = tile();
+        let icons: Vec<(IconKind, &str, Option<&str>)> = tile
+            .icons
+            .iter()
+            .map(|i| (i.kind, i.picture.as_str(), i.name.as_deref()))
+            .collect();
+        for expected in [
+            (IconKind::Logo, "itcc", None),
+            (IconKind::TrafficLight, "traffic-light", None),
+            (IconKind::Facility, "facility-dealer", Some("Volvo")),
+            (IconKind::Facility, "facility-gas", None),
+        ] {
+            assert!(icons.contains(&expected), "{expected:?} in {icons:?}");
+        }
+        assert_eq!(icons.len(), 4);
+        assert_eq!(tile.route_names[0].name, "Calais - Dover");
+        assert_eq!(tile.routes.len(), 1);
     }
 
     #[test]

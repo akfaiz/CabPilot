@@ -282,6 +282,8 @@ const COMPRESSION_GZIP: u8 = 2;
 const TILE_TYPE_MVT: u8 = 1;
 /// The key of the metadata that indexes the pictures after the tile data.
 const IMAGES_KEY: &str = "cabpilot_images";
+/// The largest picture read, in bytes of PNG: the game's are a few KB.
+const MAX_IMAGE_BYTES: u64 = 256 * 1024;
 
 /// Writes a package.
 #[derive(Debug)]
@@ -985,10 +987,13 @@ impl PmtilesPackage {
                 "picture {name} is not indexed"
             )));
         };
-        Ok(Some(self.read_at(
-            self.header.data_offset + self.header.data_length + offset,
-            length,
-        )?))
+        if length > MAX_IMAGE_BYTES {
+            return Err(PackageError::Format(format!("picture {name} is too large")));
+        }
+        let at = (self.header.data_offset + self.header.data_length)
+            .checked_add(offset)
+            .ok_or_else(too_big)?;
+        Ok(Some(self.read_at(at, length)?))
     }
 
     /// How many tiles the package addresses.

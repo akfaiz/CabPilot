@@ -104,6 +104,18 @@ impl Viewport {
         )
     }
 
+    /// True when the view can be brought closer.
+    #[must_use]
+    pub fn can_zoom_in(&self) -> bool {
+        self.zoom < self.zoom_range().1 - 1e-9
+    }
+
+    /// True when the view can be taken farther out.
+    #[must_use]
+    pub fn can_zoom_out(&self) -> bool {
+        self.zoom > self.zoom_range().0 + 1e-9
+    }
+
     /// Show the whole of the game's part, centered.
     pub fn fit(&mut self) {
         self.center = [

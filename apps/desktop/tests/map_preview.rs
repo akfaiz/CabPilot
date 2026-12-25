@@ -19,7 +19,7 @@ use gpui_kit::{
 };
 use map_tiles::{
     LayerBuilder, LayerInfo, MercatorProjection, PmtilesWriter, ProfileInfo, TileBuilder, TileId,
-    VectorInfo, VectorTile,
+    VectorInfo, VectorTile, encode_png,
 };
 
 const MAP_ID: &str = "blake3:preview";
@@ -58,10 +58,17 @@ fn tile_bytes() -> Vec<u8> {
     );
     let mut places = LayerBuilder::new("places", 4096);
     places.add_point([2048, 2048], &[("name", "Koeln"), ("rank", "1")]);
+    let mut pois = LayerBuilder::new("pois", 4096);
+    pois.add_point([1024, 3072], &[("kind", "gas"), ("name", "Fuel")]);
+    let mut logos = LayerBuilder::new("logos", 4096);
+    // The package has no picture of this name: it is left out, and nothing fails.
+    logos.add_point([3072, 1024], &[("logo", "nobody")]);
     let mut tile = TileBuilder::new();
     tile.add_layer(roads);
     tile.add_layer(prefabs);
     tile.add_layer(places);
+    tile.add_layer(pois);
+    tile.add_layer(logos);
     let mut gzip = GzEncoder::new(Vec::new(), Compression::fast());
     gzip.write_all(&tile.encode()).unwrap();
     gzip.finish().unwrap()
@@ -70,6 +77,12 @@ fn tile_bytes() -> Vec<u8> {
 /// A package of the 16 tiles of zoom 6 that hold a game square of 2000 km.
 fn write_package(path: &Path) {
     let mut writer = PmtilesWriter::create(path).unwrap();
+    writer
+        .add_image(
+            "facility-gas",
+            &encode_png(16, 16, &[200; 16 * 16 * 4]).unwrap(),
+        )
+        .unwrap();
     let data = tile_bytes();
     for y in 30..=33 {
         for x in 30..=33 {
@@ -269,6 +282,9 @@ async fn a_map_is_previewed_zoomed_and_closed(cx: &mut TestAppContext) {
     // All 16 tiles the whole map spans were read, off the UI thread.
     let tiles = cx.update(|cx| maps.read(cx).preview().unwrap().read(cx).loaded_tiles());
     assert_eq!(tiles, 16);
+    // And the one picture they name that the package holds.
+    let pictures = cx.update(|cx| maps.read(cx).preview().unwrap().read(cx).loaded_pictures());
+    assert_eq!(pictures, 1);
 
     let whole = zoom_of(cx, &maps);
     cx.update_window(handle, |_, window, cx| {

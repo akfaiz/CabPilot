@@ -10,9 +10,12 @@
 //!
 //! Pieces: `viewport` is the arithmetic of the view, `scene` makes a decoded tile
 //! ready to draw, `style` holds the tablet's colors and sizes, `frame` turns a
-//! viewport and its tiles into what to paint. All four are tested without a window.
+//! viewport and its tiles into what to paint, `pictures` decodes the package's
+//! pictures, `overlay` paints them and the names. Their logic is tested without a window.
 
 mod frame;
+mod overlay;
+mod pictures;
 mod scene;
 mod style;
 mod viewport;
@@ -23,18 +26,23 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gpui_kit::component::{ActiveTheme as _, IconName, Sizable as _, button::Button, v_flex};
+use gpui_kit::component::{
+    ActiveTheme as _, Disableable as _, IconName, Sizable as _,
+    button::{Button, ButtonVariants as _},
+    v_flex,
+};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, Bounds, ContentMask, Context, FocusHandle, FontWeight, KeyDownEvent, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Role, ScrollEvent, SharedString,
-    Task, TestSupportExt as _, TextAlign, TextRun, Window, canvas, div, point, px, size,
+    Bounds, ContentMask, Context, FocusHandle, KeyDownEvent, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, Pixels, Point, Role, ScrollEvent, SharedString, Task,
+    TestSupportExt as _, Window, canvas, div, px,
 };
 use map_tiles::{PackageError, PackageView, PmtilesPackage, TileId, decode_tile};
 
 use crate::i18n::{self, tr};
 use crate::ui::theme::{CARD_RADIUS, is_dark};
-use frame::{Frame, LabelSpec};
+use frame::Frame;
+use pictures::Pictures;
 use scene::PreparedTile;
 use style::MapStyle;
 use viewport::Viewport;
@@ -78,6 +86,7 @@ enum Load {
 
 struct Ready {
     package: Arc<PmtilesPackage>,
+    pictures: Arc<Pictures>,
     viewport: Viewport,
     /// The first paint has said how big the view is.
     measured: bool,
@@ -124,6 +133,15 @@ impl MapPreview {
                 .await;
             this.update(cx, |this, cx| this.opened(opened, cx)).ok();
         });
+        // The window keeps a copy of each picture it painted until told otherwise.
+        cx.on_release(|this: &mut Self, cx| {
+            if let Load::Ready(ready) = &this.load {
+                for picture in ready.pictures.take() {
+                    cx.drop_image(picture, None);
+                }
+            }
+        })
+        .detach();
         Self {
             load: Load::Opening(task),
             focus: cx.focus_handle().tab_stop(true),
@@ -167,6 +185,15 @@ impl MapPreview {
         }
     }
 
+    /// How many of the package's pictures are decoded (for tests).
+    #[must_use]
+    pub fn loaded_pictures(&self) -> usize {
+        match &self.load {
+            Load::Ready(ready) => ready.pictures.len(),
+            _ => 0,
+        }
+    }
+
     fn opened(
         &mut self,
         opened: Result<(Arc<PmtilesPackage>, PackageView), PackageError>,
@@ -176,6 +203,7 @@ impl MapPreview {
             Ok((package, view)) => {
                 self.load = Load::Ready(Box::new(Ready {
                     package,
+                    pictures: Arc::new(Pictures::new(cx.svg_renderer())),
                     viewport: Viewport::new(FIRST_SIZE, &view),
                     measured: false,
                     tiles: HashMap::new(),
@@ -252,9 +280,10 @@ impl MapPreview {
                 continue;
             }
             let (id, package) = (*id, ready.package.clone());
+            let pictures = ready.pictures.clone();
             let task = cx.spawn(async move |this, cx| {
                 let read = cx
-                    .background_spawn(async move { read_tile(&package, id) })
+                    .background_spawn(async move { read_tile(&package, &pictures, id) })
                     .await;
                 this.update(cx, |this, cx| this.tile_read(id, read, cx))
                     .ok();
@@ -350,12 +379,21 @@ impl MapPreview {
     }
 }
 
-/// Reads a tile and makes it ready to draw. `None` when the package has no such tile.
-fn read_tile(package: &PmtilesPackage, id: TileId) -> Result<Option<PreparedTile>, PackageError> {
-    package
-        .tile(id)?
-        .map(|bytes| Ok(PreparedTile::from_decoded(&decode_tile(&bytes)?)))
-        .transpose()
+/// Reads a tile, makes it ready to draw and reads the pictures it shows. `None`
+/// when the package has no such tile.
+fn read_tile(
+    package: &PmtilesPackage,
+    pictures: &Pictures,
+    id: TileId,
+) -> Result<Option<PreparedTile>, PackageError> {
+    let Some(bytes) = package.tile(id)? else {
+        return Ok(None);
+    };
+    let tile = PreparedTile::from_decoded(&decode_tile(&bytes)?);
+    for icon in &tile.icons {
+        pictures.load(package, &icon.picture);
+    }
+    Ok(Some(tile))
 }
 
 /// Lets go of the tiles longest unused while more than [`MAX_TILES`] are kept,
@@ -478,6 +516,7 @@ impl MapPreview {
         let tiles = ready.drawable();
         let blank = ready.loading.is_empty() && tiles.iter().all(|(_, tile)| tile.is_empty());
         let (surface, painted) = (self.surface.clone(), self.painted.clone());
+        let pictures = ready.pictures.clone();
         let weak = cx.entity().downgrade();
         let paint_tiles = tiles;
         let map = canvas(
@@ -515,38 +554,52 @@ impl MapPreview {
                     for item in &picture.items {
                         window.paint_path(item.path.clone(), item.color);
                     }
-                    paint_labels(&picture.labels, window, cx);
+                    overlay::paint(&picture, &pictures, window, cx);
                 });
             },
         )
         .size_full();
 
+        // One narrow group in the corner. It blocks the mouse, so that pressing a
+        // button neither drags the map nor, twice over, zooms it.
+        let button = |id: &'static str, icon: IconName, name: SharedString| {
+            Button::new(id)
+                .ghost()
+                .small()
+                .icon(icon)
+                .tooltip(name.clone())
+                .accessibility_label(name)
+        };
         let controls = v_flex()
+            .id("preview-controls")
             .absolute()
             .right_3()
             .bottom_3()
-            .gap_1()
+            .p_0p5()
+            .gap_0p5()
+            .rounded(cx.theme().radius)
+            .border_1()
+            .border_color(cx.theme().border)
+            .bg(cx.theme().background)
+            .shadow_md()
+            .occlude()
             .child(
-                Button::new("preview-zoom-in")
-                    .outline()
-                    .small()
-                    .icon(IconName::Plus)
-                    .tooltip(tr!(t, "preview_zoom_in"))
+                button("preview-zoom-in", IconName::Plus, tr!(t, "preview_zoom_in"))
+                    .disabled(!viewport.can_zoom_in())
                     .on_click(cx.listener(|this, _, _, cx| this.zoom_in(cx))),
             )
             .child(
-                Button::new("preview-zoom-out")
-                    .outline()
-                    .small()
-                    .icon(IconName::Minus)
-                    .tooltip(tr!(t, "preview_zoom_out"))
-                    .on_click(cx.listener(|this, _, _, cx| this.zoom_out(cx))),
+                button(
+                    "preview-zoom-out",
+                    IconName::Minus,
+                    tr!(t, "preview_zoom_out"),
+                )
+                .disabled(!viewport.can_zoom_out())
+                .on_click(cx.listener(|this, _, _, cx| this.zoom_out(cx))),
             )
+            .child(div().h_px().mx_1().bg(cx.theme().border))
             .child(
-                Button::new("preview-fit")
-                    .outline()
-                    .small()
-                    .label(tr!(t, "preview_fit"))
+                button("preview-fit", IconName::Maximize, tr!(t, "preview_fit"))
                     .on_click(cx.listener(|this, _, _, cx| this.show_whole_map(cx))),
             );
 
@@ -583,59 +636,6 @@ impl MapPreview {
             })
             .child(controls)
             .into_any_element()
-    }
-}
-
-/// Paints the names, most important first, skipping any that would cover one already painted.
-fn paint_labels(labels: &[LabelSpec], window: &mut Window, cx: &mut App) {
-    let text_style = window.text_style();
-    let mut font = text_style.font();
-    font.weight = FontWeight::BOLD;
-    let mut taken: Vec<Bounds<Pixels>> = Vec::new();
-    for label in labels {
-        let run = |color| TextRun {
-            len: label.text.len(),
-            font: font.clone(),
-            color,
-            background_color: None,
-            underline: None,
-            strikethrough: None,
-        };
-        let font_size = px(label.size);
-        let text: SharedString = label.text.clone().into();
-        let shaped =
-            window
-                .text_system()
-                .shape_line(text.clone(), font_size, &[run(label.color)], None);
-        let line_height = font_size * 1.25;
-        let origin = point(
-            px(label.at[0]) - shaped.width / 2.0,
-            px(label.at[1]) - line_height / 2.0,
-        );
-        let area = Bounds::new(origin, size(shaped.width, line_height));
-        let padded = Bounds::new(
-            point(origin.x - px(4.0), origin.y - px(2.0)),
-            size(shaped.width + px(8.0), line_height + px(4.0)),
-        );
-        if taken.iter().any(|other| other.intersects(&padded)) {
-            continue;
-        }
-        taken.push(padded);
-        let halo = window
-            .text_system()
-            .shape_line(text, font_size, &[run(label.halo)], None);
-        // A ring of the background color round the letters keeps them readable over roads.
-        for (dx, dy) in [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)] {
-            let _ = halo.paint(
-                point(area.origin.x + px(dx), area.origin.y + px(dy)),
-                line_height,
-                TextAlign::Left,
-                None,
-                window,
-                cx,
-            );
-        }
-        let _ = shaped.paint(area.origin, line_height, TextAlign::Left, None, window, cx);
     }
 }
 

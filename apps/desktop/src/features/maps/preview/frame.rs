@@ -3,9 +3,10 @@
 //! painting it is a loop over the result.
 //!
 //! The order is the tablet's style: ground, land, coast, prefab areas, buildings,
-//! routes, roads (the ones the game hides, then casings, then the roads, the
-//! secret ones dashed), then names. Every layer is drawn for all tiles before the
-//! next one begins, so a tile's ground never covers a neighbour's roads.
+//! routes, roads (casings, then the roads, the secret ones dashed, then the roads
+//! that pass over others, each level with its shade), then pictures and names.
+//! Every layer is drawn for all tiles before the next one begins, so a tile's
+//! ground never covers a neighbour's roads.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -16,7 +17,7 @@ use gpui_kit::{
 };
 use map_tiles::TileId;
 
-use super::scene::{Area, PreparedTile, Strokes, TilePos};
+use super::scene::{Area, IconKind, PreparedTile, Road, Strokes, TilePos};
 #[cfg(test)]
 use super::scene::{AreaKind, RoadKind};
 use super::style::{self, MapStyle};
@@ -32,8 +33,14 @@ const MIN_LINE_PX: f32 = 0.5;
 const ROUND_FROM_PX: f32 = 6.0;
 /// How far past the view a shape may lie and still be drawn, for its line width.
 const MARGIN_PX: f32 = 24.0;
+/// How much wider than the casing the shade under an elevated road is.
+const SHADOW_PX: f32 = 4.0;
 /// Names are limited to this many a picture, however many the tiles hold.
 const MAX_LABELS: usize = 400;
+/// And the pictures of places likewise.
+const MAX_ICONS: usize = 1500;
+/// How far outside the view a picture's middle may be while part of it still shows.
+const ICON_REACH_PX: f32 = 64.0;
 
 /// One filled or stroked shape and its color.
 #[derive(Clone, Debug)]
@@ -54,12 +61,28 @@ pub struct LabelSpec {
     pub rank: u8,
 }
 
+/// A picture of the package to paint, if it does not collide with a more important one.
+#[derive(Clone, Debug, PartialEq)]
+pub struct IconSpec {
+    /// The name the package stores it under.
+    pub picture: String,
+    /// The middle of it, in logical pixels from the window's top left.
+    pub at: [f32; 2],
+    /// Logical pixels for each pixel of the picture.
+    pub scale: f32,
+    pub padding: f32,
+    /// Words beside it, painted only if the picture is and there is room for them.
+    pub name: Option<LabelSpec>,
+}
+
 /// What to paint for one viewport.
 #[derive(Clone, Debug, Default)]
 pub struct Frame {
     pub items: Vec<DrawItem>,
-    /// Most important first.
+    /// Places first, then ferry and train lines; most important first.
     pub labels: Vec<LabelSpec>,
+    /// Most important first.
+    pub icons: Vec<IconSpec>,
 }
 
 /// A tile and where it is on screen.
@@ -175,39 +198,184 @@ pub fn build(
         &placed,
         size,
         |t| &t.roads,
-        |kind, secret| {
+        |road, secret| {
             if secret {
                 return None;
             }
             let casing = style::casing_width(zoom)?;
-            Some(solid(style::road_width(kind, zoom) + 2.0 * casing))
+            Some(solid(style::road_width(road.class, zoom) + 2.0 * casing))
         },
     ) {
         frame.items.push(item(path, style.road_casing, 1.0));
     }
+    // White fill needs its casing to show: from afar, and for the dashed secret roads, the gray stays.
+    let near = zoom >= 11.0;
     // The roads: those on the map first, then the secret ones, dashed.
     let mut roads = stroke_passes(
         &placed,
         size,
         |t| &t.roads,
-        |kind, secret| {
-            let width = style::road_width(kind, zoom);
+        |road, secret| {
+            let width = style::road_width(road.class, zoom);
             Some(if secret { dashed(width) } else { solid(width) })
         },
     );
     roads.sort_by_key(|(_, secret, _)| *secret);
     for (_, secret, path) in roads {
-        // White fill needs its casing to show: from afar, and for the dashed secret roads, the gray stays.
-        let fill = if secret || zoom < 11.0 {
+        let fill = if secret || !near {
             style.road_far
         } else {
             style.road
         };
         frame.items.push(item(path, fill, 1.0));
     }
+    for level in 1..=2 {
+        elevated(&mut frame, &placed, size, zoom, style, level);
+    }
 
     frame.labels = labels(&placed, size, zoom, style);
     frame
+        .labels
+        .extend(route_labels(&placed, size, zoom, style));
+    frame.icons = icons(&placed, size, zoom, style);
+    frame
+}
+
+/// The roads of one level above the ground, drawn again over everything below
+/// them: the shade they cast, their casing and themselves.
+fn elevated(
+    frame: &mut Frame,
+    placed: &[Placed<'_>],
+    size: [f32; 2],
+    zoom: f32,
+    style: &MapStyle,
+    level: u8,
+) {
+    let casing = style::casing_width(zoom);
+    let pass = |frame: &mut Frame, extra: f32, hex: u32, alpha: f32| {
+        let look = |road: Road, secret: bool| {
+            (road.level == level && !secret).then(|| Look {
+                width: style::road_width(road.class, zoom) + extra,
+                dashed: false,
+                butt: true,
+            })
+        };
+        for (_, _, path) in stroke_passes(placed, size, |t| &t.roads, look) {
+            frame.items.push(item(path, hex, alpha));
+        }
+    };
+    if zoom >= 12.0 {
+        pass(
+            frame,
+            2.0 * casing.unwrap_or(0.0) + SHADOW_PX,
+            0,
+            style.shadow_opacity,
+        );
+    }
+    if let Some(casing) = casing {
+        pass(frame, 2.0 * casing, style.elevated_casing, 1.0);
+        pass(frame, 0.0, style.road, 1.0);
+    }
+}
+
+/// The pictures on screen, most important first.
+fn icons(placed: &[Placed<'_>], size: [f32; 2], zoom: f32, style: &MapStyle) -> Vec<IconSpec> {
+    let mut found = Vec::new();
+    for tile in placed {
+        for icon in &tile.tile.icons {
+            let [x, y] = tile.local(icon.at);
+            let reach = ICON_REACH_PX;
+            if x < -reach || y < -reach || x > size[0] + reach || y > size[1] + reach {
+                continue;
+            }
+            found.push((icon, [x + tile.shift[0], y + tile.shift[1]]));
+        }
+    }
+    found.sort_by(|a, b| {
+        a.0.kind
+            .cmp(&b.0.kind)
+            .then(a.1[0].total_cmp(&b.1[0]))
+            .then(a.1[1].total_cmp(&b.1[1]))
+    });
+    found.truncate(MAX_ICONS);
+    let (name_from, name_size) = style::FACILITY_NAME;
+    found
+        .into_iter()
+        .map(|(icon, at)| IconSpec {
+            picture: icon.picture.clone(),
+            at,
+            scale: style::icon_scale(icon.kind, zoom),
+            padding: style::icon_padding(icon.kind),
+            name: icon
+                .name
+                .as_ref()
+                .filter(|_| icon.kind == IconKind::Facility && zoom >= name_from)
+                .map(|name| LabelSpec {
+                    text: name.clone(),
+                    at,
+                    size: name_size,
+                    color: color(style.place_text, 1.0),
+                    halo: color(style.halo, 0.9),
+                    rank: u8::MAX,
+                }),
+        })
+        .collect()
+}
+
+/// The names of the ferry and train lines on screen, one for each name, written
+/// where the line comes nearest the middle of the view.
+fn route_labels(
+    placed: &[Placed<'_>],
+    size: [f32; 2],
+    zoom: f32,
+    style: &MapStyle,
+) -> Vec<LabelSpec> {
+    let Some(text_size) = style::route_text_size(zoom) else {
+        return Vec::new();
+    };
+    let middle = [size[0] / 2.0, size[1] / 2.0];
+    // For each name, the point found nearest the middle and how far off it is.
+    let mut best: BTreeMap<&str, (f32, [f32; 2])> = BTreeMap::new();
+    for tile in placed {
+        for line in &tile.tile.route_names {
+            for segment in line.parts.iter().flat_map(|part| part.windows(2)) {
+                let (a, b) = (tile.local(segment[0]), tile.local(segment[1]));
+                let at = nearest_on(a, b, middle);
+                if at[0] < 0.0 || at[1] < 0.0 || at[0] > size[0] || at[1] > size[1] {
+                    continue;
+                }
+                let off = (at[0] - middle[0]).hypot(at[1] - middle[1]);
+                let at = [at[0] + tile.shift[0], at[1] + tile.shift[1]];
+                let entry = best.entry(&line.name).or_insert((off, at));
+                if off < entry.0 {
+                    *entry = (off, at);
+                }
+            }
+        }
+    }
+    best.into_iter()
+        .take(MAX_LABELS)
+        .map(|(name, (_, at))| LabelSpec {
+            text: name.to_owned(),
+            at,
+            size: text_size,
+            color: color(style.route_text, 1.0),
+            halo: color(style.halo, 0.9),
+            rank: u8::MAX,
+        })
+        .collect()
+}
+
+/// The point of the segment from `a` to `b` nearest to `to`.
+fn nearest_on(a: [f32; 2], b: [f32; 2], to: [f32; 2]) -> [f32; 2] {
+    let along = [b[0] - a[0], b[1] - a[1]];
+    let length = along[0] * along[0] + along[1] * along[1];
+    let share = if length > 0.0 {
+        (((to[0] - a[0]) * along[0] + (to[1] - a[1]) * along[1]) / length).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    [a[0] + along[0] * share, a[1] + along[1] * share]
 }
 
 fn item(path: Path, hex: u32, alpha: f32) -> DrawItem {
@@ -222,12 +390,15 @@ fn item(path: Path, hex: u32, alpha: f32) -> DrawItem {
 struct Look {
     width: f32,
     dashed: bool,
+    /// Square ends, for a road that lies over its own ground line.
+    butt: bool,
 }
 
 fn solid(width: f32) -> Look {
     Look {
         width,
         dashed: false,
+        butt: false,
     }
 }
 
@@ -235,6 +406,7 @@ fn dashed(width: f32) -> Look {
     Look {
         width,
         dashed: true,
+        butt: false,
     }
 }
 
@@ -359,7 +531,7 @@ fn stroke_passes<'a, K: Copy + Ord + 'a>(
 
 fn stroke_builder(look: Look) -> PathBuilder {
     let width = look.width.max(0.1);
-    let rounded = width >= ROUND_FROM_PX && !look.dashed;
+    let rounded = width >= ROUND_FROM_PX && !look.dashed && !look.butt;
     let builder = PathBuilder::stroke(px(width)).with_style(PathStyle::Stroke(StrokeOptions {
         line_width: width,
         // Round ends and corners cost many curves a line; they matter only on wide roads,
@@ -505,6 +677,74 @@ mod tests {
         assert_eq!(frame.labels[1].text, "Bonn");
     }
 
+    /// A tile with a bridge, a ferry line and pictures, seen at `zoom`.
+    fn busy_frame(zoom: u8) -> Frame {
+        let mut roads = LayerBuilder::new("roads", 4096);
+        roads.add_line_string(
+            &[vec![[0, 2048], [4096, 2048]]],
+            &[("class", "main"), ("level", "1")],
+        );
+        let mut routes = LayerBuilder::new("routes", 4096);
+        // Two pieces of one line: it is named once.
+        for y in [1024, 3072] {
+            routes.add_line_string(
+                &[vec![[0, y], [4096, y]]],
+                &[("kind", "ferry"), ("name", "Calais - Dover")],
+            );
+        }
+        let mut pois = LayerBuilder::new("pois", 4096);
+        pois.add_point([2048, 2048], &[("kind", "dealer"), ("name", "Volvo")]);
+        let mut logos = LayerBuilder::new("logos", 4096);
+        logos.add_point([2100, 2048], &[("logo", "itcc")]);
+        let mut tile = TileBuilder::new();
+        for layer in [roads, routes, pois, logos] {
+            tile.add_layer(layer);
+        }
+        let tile = Arc::new(PreparedTile::from_decoded(
+            &decode_tile(&tile.encode()).unwrap(),
+        ));
+        let id = TileId {
+            zoom,
+            x: 1 << (zoom - 1),
+            y: 1 << (zoom - 1),
+        };
+        build(
+            &looking_at(id),
+            &[(id, tile)],
+            MapStyle::for_mode(false),
+            [0.0, 0.0],
+        )
+    }
+
+    #[test]
+    fn a_road_over_another_is_drawn_again_with_its_shade_and_casing() {
+        let style = MapStyle::for_mode(false);
+        let colors: Vec<Hsla> = busy_frame(13).items.iter().map(|i| i.color).collect();
+        let last = &colors[colors.len() - 3..];
+        assert_eq!(
+            last,
+            [
+                color(0, style.shadow_opacity),
+                color(style.elevated_casing, 1.0),
+                color(style.road, 1.0),
+            ]
+        );
+    }
+
+    #[test]
+    fn pictures_come_by_importance_and_names_from_their_zoom() {
+        let near = busy_frame(13);
+        let pictures: Vec<&str> = near.icons.iter().map(|i| i.picture.as_str()).collect();
+        assert_eq!(pictures, ["itcc", "facility-dealer"]);
+        assert_eq!(near.icons[1].name.as_ref().unwrap().text, "Volvo");
+        assert_eq!(near.labels.len(), 1);
+        assert_eq!(near.labels[0].text, "Calais - Dover");
+
+        let far = busy_frame(7);
+        assert!(far.icons.iter().all(|i| i.name.is_none()));
+        assert!(far.labels.is_empty(), "{:?}", far.labels);
+    }
+
     #[test]
     fn a_line_too_short_to_see_is_left_out_and_one_you_can_see_is_not() {
         let (viewport, id) = tile_in_view();
@@ -514,7 +754,10 @@ mod tests {
             let end = 0.5 + length_px / side;
             PreparedTile {
                 roads: vec![Strokes {
-                    kind: RoadKind::Main,
+                    kind: Road {
+                        level: 0,
+                        class: RoadKind::Main,
+                    },
                     secret: false,
                     bounds: [0.5, 0.5, end, 0.5],
                     parts: vec![vec![[0.5, 0.5], [end, 0.5]]],

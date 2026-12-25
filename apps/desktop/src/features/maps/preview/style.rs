@@ -6,7 +6,7 @@
 //!
 //! Sizes are in logical pixels at a zoom of the viewport (the style's zoom).
 
-use super::scene::{AreaKind, RoadKind};
+use super::scene::{AreaKind, IconKind, RoadKind};
 
 /// One look of the map, as 0xRRGGBB.
 #[derive(Debug)]
@@ -31,6 +31,12 @@ pub struct MapStyle {
     pub country_text: u32,
     /// Around the words, so they read over roads.
     pub halo: u32,
+    /// The names of ferry and train lines.
+    pub route_text: u32,
+    /// The casing of a road that passes over another.
+    pub elevated_casing: u32,
+    /// How dark the shade under such a road is.
+    pub shadow_opacity: f32,
 }
 
 pub const LIGHT: MapStyle = MapStyle {
@@ -56,6 +62,9 @@ pub const LIGHT: MapStyle = MapStyle {
     place_text: 0x1b2a37,
     country_text: 0x4d6a80,
     halo: 0xe8edf0,
+    route_text: 0x3f6784,
+    elevated_casing: 0x707e88,
+    shadow_opacity: 0.2,
 };
 
 pub const DARK: MapStyle = MapStyle {
@@ -81,6 +90,9 @@ pub const DARK: MapStyle = MapStyle {
     place_text: 0xe6edf3,
     country_text: 0x7e9db5,
     halo: 0x0d1c2a,
+    route_text: 0x8db6d0,
+    elevated_casing: 0x8094a7,
+    shadow_opacity: 0.35,
 };
 
 impl MapStyle {
@@ -240,6 +252,41 @@ pub fn coast_width(zoom: f32) -> f32 {
 #[must_use]
 pub fn route_width(zoom: f32) -> f32 {
     interpolate(&[(6.0, 0.8), (12.0, 1.6), (16.0, 3.0)], zoom, 1.0)
+}
+
+/// Logical pixels per pixel of a stored picture, for each unit of the style's
+/// icon size. A little more than a tablet of density 2 gives, since a monitor is
+/// looked at from farther away.
+const ICON_PIXEL: f32 = 0.6;
+
+/// How large a picture is drawn: logical pixels for each of its own.
+#[must_use]
+pub fn icon_scale(kind: IconKind, zoom: f32) -> f32 {
+    let size = match kind {
+        IconKind::Facility => interpolate(&[(11.0, 0.2), (15.0, 0.3), (18.0, 0.4)], zoom, 1.0),
+        IconKind::Logo | IconKind::TrafficLight => {
+            interpolate(&[(12.0, 0.5), (15.0, 0.8), (18.0, 1.1)], zoom, 1.0)
+        }
+    };
+    size * ICON_PIXEL
+}
+
+/// The room a picture keeps clear round itself, in logical pixels.
+#[must_use]
+pub fn icon_padding(kind: IconKind) -> f32 {
+    match kind {
+        IconKind::Facility => 2.0,
+        IconKind::Logo | IconKind::TrafficLight => 3.0,
+    }
+}
+
+/// The text size of a facility's name, and the zoom it appears at.
+pub const FACILITY_NAME: (f32, f32) = (12.0, 12.0);
+
+/// The text size of a ferry or train line's name, which is not shown from afar.
+#[must_use]
+pub fn route_text_size(zoom: f32) -> Option<f32> {
+    (zoom >= 8.0).then(|| interpolate(&[(8.0, 10.0), (14.0, 13.0)], zoom, 1.0))
 }
 
 /// The text size of a city of `rank` (1 largest).
