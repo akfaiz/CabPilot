@@ -81,6 +81,16 @@ fn damage(frame: &TelemetryFrame) -> Option<Damage> {
     (damage != Damage::default()).then_some(damage)
 }
 
+/// Whether the truck pulls a trailer; `None` when the game says it of none.
+fn trailer_connected(frame: &TelemetryFrame) -> Option<bool> {
+    frame
+        .trailers
+        .iter()
+        .filter(|t| t.present & trailer::CONNECTED != 0)
+        .map(|t| t.connected != 0)
+        .reduce(|one, other| one || other)
+}
+
 /// The SDK tells pressures in pounds per square inch.
 fn kpa(psi: f32) -> f32 {
     psi * 6.894_757
@@ -182,6 +192,12 @@ pub fn snapshot_from_frame(
             beacon: frame.channels.bool(Bool::Beacon),
             differential_lock: frame.channels.bool(Bool::DifferentialLock),
             lift_axle_indicator: frame.channels.bool(Bool::LiftAxleIndicator),
+            lift_axle: frame.channels.bool(Bool::LiftAxle),
+            trailer_lift_axle: frame.channels.bool(Bool::TrailerLiftAxle),
+            trailer_connected: trailer_connected(frame),
+            engine_on: frame.channels.bool(Bool::EngineOn),
+            electrics_on: frame.channels.bool(Bool::ElectricOn),
+            wipers: frame.channels.bool(Bool::Wipers),
             engine_brake: frame.channels.bool(Bool::EngineBrake),
             retarder_level: frame.channels.int(Int::RetarderLevel),
             rest_stop_minutes: frame

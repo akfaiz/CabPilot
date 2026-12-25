@@ -46,6 +46,8 @@ Developer tools (`map-build`, `map-check`, `scs-inspect`, `telemetry-replay`, `w
 
 Live path: game → `telemetry-plugin` → shared memory (`telemetry-ipc`, seqlock) → 20 Hz source thread → map identity stage (from `game.log.txt`) → route stage → `TelemetryHub` (latest value only) → `companion-server` (HTTPS/WSS, pinned TLS) → Android.
 
+Way back (button box): Android → `controls.input` on the stream → `companion-server` (`controls`) → second shared region (`telemetry-ipc::input`) → `telemetry-plugin` → the game's input API.
+
 Map path: `companion-service` starts the desktop executable again with `--map-build`. Run with `profiles`, that child reads the game profiles for the Maps page. Run with `build`, it reads archives (`scs-archive`, `scs-vfs`), parses and assembles them (`scs-map`, `scs-world`), and writes a PMTiles package (`map-tiles`) plus a route graph (`map-route`). The package goes to Android; the graph stays on the PC.
 
 Boundaries to keep:
@@ -58,7 +60,7 @@ Boundaries to keep:
 
 Cross-language rules:
 
-- Conventions Rust and Kotlin both rely on (heading, projection, pairing link, discovery records, message shapes) live in [docs/protocol/fixtures](docs/protocol/fixtures). Changing one means running both test suites.
+- Conventions Rust and Kotlin both rely on (heading, projection, pairing link, discovery records, message shapes, button ids) live in [docs/protocol/fixtures](docs/protocol/fixtures). Changing one means running both test suites.
 - Wire values are SI units and an absent value is `null`, never `0`. Positions and distances are game meters (x east, y up, z south); Mercator is for drawing only.
 - Staleness is judged by the receiver on its own monotonic clock.
 
@@ -66,7 +68,7 @@ Adding or changing a map layer touches `map-build`, `map-tiles/src/vtiler.rs` (b
 
 ## Constraints
 
-- Official SCS Telemetry SDK only: no memory scanning or injection, and never modify game files, saves or mod order (installing CabPilot's own plugin is the one exception).
+- Official SCS SDK only (its telemetry and input APIs): no memory scanning or injection, no input to the game but the fixed list of `Button` in `telemetry-ipc`, and never modify game files, saves or mod order (installing CabPilot's own plugin is the one exception).
 - Never commit game archives, mod files, extracted maps, textures, recordings or secrets; fixtures are synthetic. No personal data (profile names, account ids, user names in paths) or pairing links and tokens in code, tests, docs or logs.
 - New dependencies must be GPLv3-compatible and, if shipped, listed with exact version and license in [docs/licenses/README.md](docs/licenses/README.md). `gpui-kit` stays pinned exactly; no git dependencies.
 - On Linux the game is the Windows build under Proton: the plugin stays a Windows DLL and shares memory through a file in `/dev/shm`. Check Linux-only code (`cfg(target_os = "linux")`) with `build-appimage.ps1 -Check`; a Windows build does not compile it.

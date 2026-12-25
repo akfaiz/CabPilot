@@ -25,6 +25,7 @@ CabPilot turns an Android phone or tablet into a second screen for your truck. A
 - **Live instruments.** Speed and speed limit, RPM, gear, fuel, and the time left until you must rest, over the map in one of three layouts or on a full dashboard. Units follow the game: miles in ATS, kilometers in ETS2.
 - **A map of your own game.** Built from the base game, your DLC and the active map mods of the profile you choose, in that profile's order, then kept on your Android device for offline use. It has company logos, 3D buildings, ferry and train lines and traffic lights.
 - **Turn-by-turn guidance.** A route to your job's destination or to any place you pick, with up to three stops, spoken directions, the lanes to use and roundabout exits.
+- **A button box.** Work the lights, brakes, radio, cameras and more from the Android device, with the buttons and the order you choose, and a light on those that are on.
 - **Places on the way.** Find the nearest gas station, rest stop, repair shop or garage, or search for a city or company.
 - **English and Indonesian**, in both apps.
 

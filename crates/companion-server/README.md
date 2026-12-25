@@ -10,10 +10,11 @@ The LAN API: a pinned-TLS HTTPS and WebSocket server that gives paired devices l
 | `discovery` | The mDNS announcement |
 | `telemetry` | From shared-memory frames to wire snapshots |
 | `navigation` | The CabPilot route to the job's destination or a chosen point, and the stops on the way |
+| `controls` | The button box: which of the game's buttons the devices hold down, and the switch for it |
 | `maps` | The map packages a device may download |
 
 - [LAN API v1](../../docs/protocol/lan-api-v1.md): endpoints, messages and limits.
-- [Security](../../docs/security.md): trust boundaries, pairing and input limits.
+- [Security](../../docs/security.md): trust boundaries, pairing, input limits and [the button box](../../docs/security.md#the-button-box).
 - [Telemetry](../../docs/telemetry.md) and [Navigation](../../docs/navigation.md): what the `telemetry` and `navigation` modules do.
 
 ## Run and test

@@ -11,6 +11,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -25,6 +26,9 @@ import com.akfaiz.cabpilot.core.domain.StopKind
 import com.akfaiz.cabpilot.core.domain.AddVia
 import com.akfaiz.cabpilot.core.data.LanClient
 import com.akfaiz.cabpilot.core.data.MapFiles
+import com.akfaiz.cabpilot.core.domain.BoxButton
+import com.akfaiz.cabpilot.core.domain.ButtonAction
+import com.akfaiz.cabpilot.core.domain.ControlsInput
 import com.akfaiz.cabpilot.core.domain.Credential
 import com.akfaiz.cabpilot.core.domain.ErrorCode
 import com.akfaiz.cabpilot.core.domain.GameStatus
@@ -444,6 +448,25 @@ class LanClientCharacterizationTest {
         val request = next()
         assertEquals("/api/v1/stream", request.url.encodedPath)
         assertEquals("Bearer $token", request.headers["Authorization"])
+    }
+
+    @Test
+    fun what_is_given_to_send_goes_to_the_server_in_order_and_an_open_channel_does_not_keep_the_stream() = blocking {
+        val heard = java.util.concurrent.LinkedBlockingQueue<String>()
+        pc.server.enqueue(MockResponse.Builder().webSocketUpgrade(object : WebSocketListener() {
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                heard += text
+                if (heard.size == 2) webSocket.close(1000, null)
+            }
+        }).build())
+        val inputs = Channel<ControlsInput>(Channel.UNLIMITED)
+        inputs.trySend(ControlsInput(BoxButton.HIGH_BEAM, ButtonAction.PRESS))
+        inputs.trySend(ControlsInput(BoxButton.HIGH_BEAM, ButtonAction.RELEASE))
+        assertEquals(emptyList(), client.stream(token, inputs).toList())
+        assertEquals(
+            listOf("press", "release").map { """{"type":"controls.input","button":"high_beam","action":"$it"}""" },
+            heard.toList(),
+        )
     }
 
     @Test

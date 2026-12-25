@@ -16,6 +16,7 @@ use std::io;
 use std::os::windows::fs::OpenOptionsExt as _;
 use std::os::windows::io::AsRawHandle as _;
 use std::ptr::null;
+use std::sync::atomic::AtomicU64;
 
 use windows_sys::Win32::Foundation::{
     CloseHandle, ERROR_ALREADY_EXISTS, GENERIC_READ, GENERIC_WRITE, GetLastError, HANDLE,
@@ -26,8 +27,8 @@ use windows_sys::Win32::Storage::FileSystem::{
 };
 use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
 use windows_sys::Win32::System::Memory::{
-    CreateFileMappingW, FILE_MAP_ALL_ACCESS, FILE_MAP_READ, MEMORY_MAPPED_VIEW_ADDRESS,
-    MapViewOfFile, OpenFileMappingW, PAGE_READWRITE, UnmapViewOfFile,
+    CreateFileMappingW, FILE_MAP_ALL_ACCESS, FILE_MAP_READ, FILE_MAP_WRITE,
+    MEMORY_MAPPED_VIEW_ADDRESS, MapViewOfFile, OpenFileMappingW, PAGE_READWRITE, UnmapViewOfFile,
 };
 
 use crate::region::{REGION_SIZE, Region, RegionBacking};
@@ -70,6 +71,8 @@ fn wide(text: &str) -> Vec<u16> {
 pub struct NamedMapping {
     handle: HANDLE,
     view: *mut u8,
+    /// Bytes mapped at `view`.
+    size: usize,
     /// True if this call created the mapping (as opposed to opening an
     /// existing one, for example after the companion created it first).
     created: bool,
@@ -95,9 +98,13 @@ impl NamedMapping {
     /// file cannot be made the mapping still works inside Wine; see
     /// [`Self::host_error`].
     pub fn create(name: &str) -> io::Result<Self> {
+        Self::create_sized(name, REGION_SIZE)
+    }
+
+    pub(crate) fn create_sized(name: &str, size: usize) -> io::Result<Self> {
         let mut host_file = under_wine().then(|| create_host_file(name));
         let backed = match &host_file {
-            Some(Ok(file)) => match Self::create_over(file.as_raw_handle(), name) {
+            Some(Ok(file)) => match Self::create_over(file.as_raw_handle(), name, size) {
                 Ok(mapping) => Some(mapping),
                 Err(error) => {
                     host_file = Some(Err(error));
@@ -108,7 +115,7 @@ impl NamedMapping {
         };
         let mut mapping = match backed {
             Some(mapping) => mapping,
-            None => Self::create_over(INVALID_HANDLE_VALUE, name)?,
+            None => Self::create_over(INVALID_HANDLE_VALUE, name, size)?,
         };
         mapping.host_file = host_file;
         Ok(mapping)
@@ -116,7 +123,7 @@ impl NamedMapping {
 
     /// Create or open the mapping over `file`, or over memory for
     /// `INVALID_HANDLE_VALUE`.
-    fn create_over(file: HANDLE, name: &str) -> io::Result<Self> {
+    fn create_over(file: HANDLE, name: &str, size: usize) -> io::Result<Self> {
         let wide_name = wide(name);
         // SAFETY: `file` is an open handle or the documented placeholder;
         // `wide_name` is NUL-terminated and outlives the call; a null security
@@ -127,7 +134,7 @@ impl NamedMapping {
                 null(),
                 PAGE_READWRITE,
                 0,
-                REGION_SIZE as u32,
+                size as u32,
                 wide_name.as_ptr(),
             )
         };
@@ -136,24 +143,33 @@ impl NamedMapping {
         }
         // SAFETY: read immediately after the call that sets it.
         let created = unsafe { GetLastError() } != ERROR_ALREADY_EXISTS;
-        Self::map(handle, FILE_MAP_ALL_ACCESS, created)
+        Self::map(handle, FILE_MAP_ALL_ACCESS, created, size)
     }
 
     /// Open an existing mapping read-only. Fails if the publisher has not
     /// created it yet; callers retry.
     pub fn open_read_only(name: &str) -> io::Result<Self> {
+        Self::open(name, FILE_MAP_READ, REGION_SIZE)
+    }
+
+    /// Open an existing mapping for writing too.
+    pub(crate) fn open_read_write(name: &str, size: usize) -> io::Result<Self> {
+        Self::open(name, FILE_MAP_READ | FILE_MAP_WRITE, size)
+    }
+
+    fn open(name: &str, access: u32, size: usize) -> io::Result<Self> {
         let wide_name = wide(name);
         // SAFETY: `wide_name` is NUL-terminated and outlives the call.
-        let handle = unsafe { OpenFileMappingW(FILE_MAP_READ, 0, wide_name.as_ptr()) };
+        let handle = unsafe { OpenFileMappingW(access, 0, wide_name.as_ptr()) };
         if handle.is_null() {
             return Err(io::Error::last_os_error());
         }
-        Self::map(handle, FILE_MAP_READ, false)
+        Self::map(handle, access, false, size)
     }
 
-    fn map(handle: HANDLE, access: u32, created: bool) -> io::Result<Self> {
+    fn map(handle: HANDLE, access: u32, created: bool, size: usize) -> io::Result<Self> {
         // SAFETY: `handle` is a valid mapping handle owned by this function.
-        let view = unsafe { MapViewOfFile(handle, access, 0, 0, REGION_SIZE) };
+        let view = unsafe { MapViewOfFile(handle, access, 0, 0, size) };
         if view.Value.is_null() {
             let error = io::Error::last_os_error();
             // SAFETY: `handle` is valid and not used afterwards.
@@ -163,6 +179,7 @@ impl NamedMapping {
         Ok(Self {
             handle,
             view: view.Value.cast::<u8>(),
+            size,
             created,
             host_file: None,
         })
@@ -174,6 +191,12 @@ impl NamedMapping {
         self.host_file.as_ref()?.as_ref().err()
     }
 
+    pub(crate) fn words(&self) -> &[AtomicU64] {
+        // SAFETY: the view is `size` bytes, page-aligned, and stays mapped as
+        // long as `self`; both sides reach it through atomics only.
+        unsafe { std::slice::from_raw_parts(self.view.cast::<AtomicU64>(), self.size / 8) }
+    }
+
     /// Whether this call created the mapping.
     pub fn created(&self) -> bool {
         self.created
@@ -182,9 +205,9 @@ impl NamedMapping {
 
 impl RegionBacking for NamedMapping {
     fn region(&self) -> Region<'_> {
-        // SAFETY: the view is `REGION_SIZE` bytes, page-aligned (so 8-byte
-        // aligned) and stays mapped until `self` drops. Writers use atomics.
-        unsafe { Region::from_raw(self.view, REGION_SIZE) }
+        // SAFETY: the view is `size` bytes, page-aligned (so 8-byte aligned)
+        // and stays mapped until `self` drops. Writers use atomics.
+        unsafe { Region::from_raw(self.view, self.size) }
             .expect("a mapped view has the requested size and page alignment")
     }
 }

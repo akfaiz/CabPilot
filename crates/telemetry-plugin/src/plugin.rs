@@ -39,7 +39,7 @@ static PLUGIN: Mutex<Option<Plugin>> = Mutex::new(None);
 
 /// Run `body`, converting a panic into `fallback` instead of unwinding into
 /// the game.
-fn guarded<T>(fallback: T, body: impl FnOnce() -> T) -> T {
+pub(crate) fn guarded<T>(fallback: T, body: impl FnOnce() -> T) -> T {
     catch_unwind(AssertUnwindSafe(body)).unwrap_or(fallback)
 }
 
@@ -138,7 +138,7 @@ const CHANNEL_TABLE: [(Channel, &CStr, scs_value_type_t); 17] = [
 ];
 
 /// Write one line to the game's log. Only used during init and shutdown.
-fn log(sink: Option<scs_log_t>, kind: i32, message: &str) {
+pub(crate) fn log(sink: Option<scs_log_t>, kind: i32, message: &str) {
     let (Some(sink), Ok(text)) = (sink, CString::new(message)) else {
         return;
     };

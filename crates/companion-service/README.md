@@ -1,6 +1,6 @@
 # companion-service
 
-What the desktop app does, without its UI. `CompanionService` owns the LAN server, pairing, the paired-device list, the mDNS announcement, the telemetry source, the map build job and the plugin installer, on its own Tokio runtime. It must never depend on GPUI.
+What the desktop app does, without its UI. `CompanionService` owns the LAN server, pairing, the paired-device list, the mDNS announcement, the telemetry source, the switch of the button box, the map build job and the plugin installer, on its own Tokio runtime. It must never depend on GPUI.
 
 | Module | What |
 |---|---|

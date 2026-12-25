@@ -86,6 +86,12 @@
           "beacon": false,
           "differentialLock": false,
           "liftAxleIndicator": false,
+          "liftAxle": true,
+          "trailerLiftAxle": false,
+          "trailerConnected": true,
+          "engineOn": true,
+          "electricsOn": true,
+          "wipers": false,
           "engineBrake": false,
           "retarderLevel": 2,
           "restStopMinutes": 320,
@@ -162,6 +168,12 @@
           "beacon": null,
           "differentialLock": null,
           "liftAxleIndicator": null,
+          "liftAxle": null,
+          "trailerLiftAxle": null,
+          "trailerConnected": null,
+          "engineOn": null,
+          "electricsOn": null,
+          "wipers": null,
           "engineBrake": null,
           "retarderLevel": null,
           "restStopMinutes": null,
@@ -252,6 +264,12 @@
           "beacon": false,
           "differentialLock": false,
           "liftAxleIndicator": false,
+          "liftAxle": true,
+          "trailerLiftAxle": false,
+          "trailerConnected": true,
+          "engineOn": true,
+          "electricsOn": true,
+          "wipers": false,
           "engineBrake": false,
           "retarderLevel": 2,
           "restStopMinutes": 320,
@@ -276,6 +294,23 @@
           "remainingTimeS": null,
           "speedLimitMps": 25.0
         }
+      }
+    },
+    {
+      "name": "stream controls.status",
+      "kind": "stream",
+      "json": {
+        "type": "controls.status",
+        "state": "plugin_outdated"
+      }
+    },
+    {
+      "name": "a button pressed on a device",
+      "kind": "client",
+      "json": {
+        "type": "controls.input",
+        "button": "high_beam",
+        "action": "press"
       }
     },
     {
@@ -336,6 +371,12 @@
           "beacon": false,
           "differentialLock": false,
           "liftAxleIndicator": false,
+          "liftAxle": true,
+          "trailerLiftAxle": false,
+          "trailerConnected": true,
+          "engineOn": true,
+          "electricsOn": true,
+          "wipers": false,
           "engineBrake": false,
           "retarderLevel": 2,
           "restStopMinutes": 320,
@@ -435,6 +476,12 @@
           "beacon": false,
           "differentialLock": false,
           "liftAxleIndicator": false,
+          "liftAxle": true,
+          "trailerLiftAxle": false,
+          "trailerConnected": true,
+          "engineOn": true,
+          "electricsOn": true,
+          "wipers": false,
           "engineBrake": false,
           "retarderLevel": 2,
           "restStopMinutes": 320,
@@ -715,6 +762,12 @@
           "beacon": false,
           "differentialLock": false,
           "liftAxleIndicator": false,
+          "liftAxle": true,
+          "trailerLiftAxle": false,
+          "trailerConnected": true,
+          "engineOn": true,
+          "electricsOn": true,
+          "wipers": false,
           "engineBrake": false,
           "retarderLevel": 2,
           "restStopMinutes": 320,
@@ -842,6 +895,12 @@
           "beacon": false,
           "differentialLock": false,
           "liftAxleIndicator": false,
+          "liftAxle": true,
+          "trailerLiftAxle": false,
+          "trailerConnected": true,
+          "engineOn": true,
+          "electricsOn": true,
+          "wipers": false,
           "engineBrake": false,
           "retarderLevel": 2,
           "restStopMinutes": 320,
@@ -890,6 +949,15 @@
         "sessionId": "x"
       },
       "expectGame": "unknown"
+    },
+    {
+      "name": "a state of the button box from a newer server",
+      "kind": "stream",
+      "json": {
+        "type": "controls.status",
+        "state": "borrowed"
+      },
+      "expectControls": "unknown"
     },
     {
       "name": "unknown stream message type is skipped, not fatal",

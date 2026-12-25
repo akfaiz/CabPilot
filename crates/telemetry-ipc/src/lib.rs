@@ -4,6 +4,7 @@
 //! * [`details`]: configurations and gameplay events, written when they change.
 //! * [`region`]: the header, seqlock protocol, [`FrameWriter`] and
 //!   [`FrameReader`]. Safe to use over any [`RegionBacking`].
+//! * [`input`]: the way back, the buttons a device holds down.
 //! * `mapping` (Windows and Linux): backs a region across processes. On Windows
 //!   a named file mapping; under Wine that mapping is also a file, which the
 //!   companion maps on Linux.
@@ -14,6 +15,7 @@
 pub mod channels;
 pub mod details;
 pub mod frame;
+pub mod input;
 #[cfg(windows)]
 pub mod mapping;
 #[cfg(target_os = "linux")]
@@ -31,6 +33,9 @@ pub use region::{
 /// Default name of the mapping. `Local\` keeps it inside the user's session,
 /// where the game and the companion both run.
 pub const DEFAULT_MAPPING_NAME: &str = "Local\\CabPilot.Telemetry.v1";
+
+/// Default name of the mapping the companion presses the game's buttons through.
+pub const DEFAULT_INPUT_MAPPING_NAME: &str = "Local\\CabPilot.Input.v1";
 
 /// Where the plugin puts the mapping's file when the game runs under Wine: the
 /// Linux side's shared memory, which both sides can reach.

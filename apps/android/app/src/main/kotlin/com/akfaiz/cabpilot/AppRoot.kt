@@ -226,6 +226,7 @@ fun AppRoot(
                 onShowSecretRoads = settingsModel::setShowSecretRoads,
                 onShowTrafficLights = settingsModel::setShowTrafficLights,
                 onMapZoom = settingsModel::setMapZoom,
+                onButtonBox = settingsModel::setButtonBox,
                 onLanguage = settingsModel::setLanguage,
                 navigation = NavigationSetting(
                     mode = state.live.navigationMode,
@@ -310,6 +311,9 @@ fun AppRoot(
                     onWhereIs = model::whereIs,
                     onWayTo = model::wayTo,
                     onSearch = model::searchPlaces,
+                    buttonBox = settings.buttonBox,
+                    onButtonBox = settingsModel::setButtonBox,
+                    onButton = model::pressButton,
                 )
             }
         }

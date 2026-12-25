@@ -19,6 +19,7 @@ use tokio_rustls::TlsAcceptor;
 use tower::ServiceExt as _;
 
 use crate::api::{self, AppState, Peer, router};
+use crate::controls::Controls;
 use crate::devices::DeviceRegistry;
 use crate::identity::Identity;
 use crate::limit::PeerLimit;
@@ -124,6 +125,8 @@ pub struct Services {
     pub maps: Arc<dyn MapCatalog>,
     /// The CabPilot route to the job or to a chosen point.
     pub navigator: Arc<crate::navigation::Navigator>,
+    /// The game's buttons devices may press.
+    pub controls: Arc<Controls>,
 }
 
 impl std::fmt::Debug for Services {
@@ -196,6 +199,7 @@ pub async fn start(options: ServerOptions, services: Services) -> io::Result<Run
         approver: services.approver,
         maps: services.maps,
         navigator: services.navigator,
+        controls: services.controls,
         download_slots: Arc::new(Semaphore::new(options.max_downloads)),
         anonymous: Arc::new(PeerLimit::new(
             api::ANONYMOUS_REQUESTS,

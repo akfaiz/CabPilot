@@ -94,6 +94,8 @@ private val MapLeast = 220.dp
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DashboardLayout(
+    /** The parts stand under each other, as on an upright screen; it may have less height than width left. */
+    upright: Boolean,
     onMapPlaced: (Rect) -> Unit,
     onMapCovered: (MapCover) -> Unit,
     status: @Composable () -> Unit,
@@ -169,8 +171,8 @@ fun DashboardLayout(
     val gauge: @Composable (@Composable (Dp, Dp) -> Unit) -> Unit = { content ->
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { content(minOf(maxWidth, maxHeight), maxWidth) }
     }
-    BoxWithConstraints(modifier.fillMaxSize()) {
-        val wide = maxWidth > maxHeight
+    Box(modifier.fillMaxSize()) {
+        val wide = !upright
         val keyboard = WindowInsets.ime.exclude(WindowInsets.systemBars)
         val policy = remember(wide, instruments, searching, keyboard) { if (wide) wideDashboard(instruments, searching, keyboard) else uprightDashboard(instruments, searching, keyboard) }
         Layout(
@@ -226,7 +228,8 @@ private fun wideDashboard(instruments: InstrumentRoom?, searching: Boolean, keyb
     val middle = maxOf((width * MAP_WIDTH).roundToInt(), MapNarrowest.roundToPx()).coerceAtMost(width / 2)
     val side = (width - gap * 2 - middle) / 2
     val status = parts.part(Part.STATUS).measure(Constraints(maxWidth = side, maxHeight = height))
-    val buttons = parts.part(Part.BUTTONS).measure(Constraints(maxWidth = side, maxHeight = height))
+    // On a small phone the row of them is wider than a side: the lamps then give way.
+    val buttons = parts.part(Part.BUTTONS).measure(Constraints(maxWidth = (width - status.width - gap).coerceAtLeast(side), maxHeight = height))
     // Between what stands in the corners, in the middle where they leave it. The search takes the whole side.
     val lampsFrom = if (status.width == 0) 0 else status.width + gap
     val lampsTo = width - (if (searching) side else buttons.width) - gap

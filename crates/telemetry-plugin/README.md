@@ -1,6 +1,6 @@
 # telemetry-plugin
 
-The plugin the game loads, built as `cabpilot_telemetry.dll`. It copies the game's channels, configurations and gameplay events into the shared region of [telemetry-ipc](../telemetry-ipc/README.md) and does nothing else in the game process. It depends only on `scs-sdk-sys` and `telemetry-ipc`.
+The plugin the game loads, built as `cabpilot_telemetry.dll`. It copies the game's channels, configurations and gameplay events into the shared region of [telemetry-ipc](../telemetry-ipc/README.md), and presses the buttons a companion asks for through the SDK's input API. It does nothing else in the game process. It depends only on `scs-sdk-sys` and `telemetry-ipc`.
 
 | Module | What |
 |---|---|
@@ -8,6 +8,7 @@ The plugin the game loads, built as `cabpilot_telemetry.dll`. It copies the game
 | `collector` | Assembles one coherent frame from the callbacks |
 | `tables` | Which SDK channel fills which place in the frame |
 | `details` | The configurations and gameplay events |
+| `input` | The input device: entry points and the events of its buttons |
 
 ```sh
 cargo build -p telemetry-plugin --release     # target/release/cabpilot_telemetry.dll
@@ -22,13 +23,13 @@ The desktop app [installs it](../companion-service/README.md#plugin-installer). 
 
 | Rule | Detail |
 |---|---|
-| Exports | `scs_telemetry_init` and `scs_telemetry_shutdown`, `extern "system"`, `#[unsafe(no_mangle)]`. The export table of the release DLL contained exactly these two when last inspected (not re-checked for this document). |
-| No panic across FFI | Every export and every callback runs inside `guarded`, a `catch_unwind` wrapper. A panic becomes `SCS_RESULT_GENERIC_ERROR` (init) or a no-op (callbacks). The workspace sets no `panic = "abort"`, which would defeat it. |
+| Exports | `scs_telemetry_init`, `scs_telemetry_shutdown`, `scs_input_init` and `scs_input_shutdown`, `extern "system"`, `#[unsafe(no_mangle)]`. |
+| No panic across FFI | Every export and every callback runs inside `guarded`, a `catch_unwind` wrapper. A panic becomes `SCS_RESULT_GENERIC_ERROR` (init), a no-op (telemetry callbacks) or `SCS_RESULT_NOT_FOUND` (input events, where any other error would disconnect the device). The workspace sets no `panic = "abort"`, which would defeat it. |
 | Version check | Telemetry API major version must be 1, otherwise `SCS_RESULT_UNSUPPORTED`. Null parameters or a missing registration function give `SCS_RESULT_INVALID_PARAMETER`. |
 | Repeated init | Init calls `shutdown()` first, because the game may initialize again without unloading the DLL. |
-| No game writes | The plugin only reads channel values. It sends nothing back to the game except log lines. |
+| What goes back to the game | Log lines, and presses of the buttons in `Button`, a fixed list, as events of the SDK's input API. Nothing else is written to the game. |
 | Context pointers | The callback context carries a small channel number, never a pointer. |
-| Unsafe | Confined to the SDK calls and value decoding in `plugin.rs`, the bindings in `scs-sdk-sys` and the mapping and region code in `telemetry-ipc`; each block carries a `SAFETY` comment. `unsafe_op_in_unsafe_fn` is denied workspace-wide. |
+| Unsafe | Confined to the SDK calls and value decoding in `plugin.rs`, the device and its callbacks in `input.rs`, the bindings in `scs-sdk-sys` and the mapping and region code in `telemetry-ipc`; each block carries a `SAFETY` comment. `unsafe_op_in_unsafe_fn` is denied workspace-wide. |
 | Work in the game process | Copy a value, set a bit, publish one frame. No I/O, no network, no waiting on the companion, no cross-process lock. The only lock is a process-local mutex around the plugin's own state; a poisoned lock is recovered. ASSUMPTION: the game calls the plugin from one thread, so that mutex is never contended. |
 
 ### Init sequence
@@ -43,6 +44,14 @@ The desktop app [installs it](../companion-service/README.md#plugin-installer). 
 Per frame: `frame_start` records render, simulation and paused-simulation time; channel callbacks update the collector; `frame_end` publishes one frame. `started` sets the game state to driving, `paused` to paused. Shutdown publishes one final frame with nothing valid and state unknown, so a connected reader shows "no data" at once.
 
 Game kind comes from the game id: `eut2` is ETS2, `ats` is ATS, anything else unknown.
+
+## Button box
+
+`scs_input_init` creates the [input region](../telemetry-ipc/README.md#the-input-region) and registers one device, `cabpilot`, with a boolean input per `Button`. Its type is *semantical*: an input works the game's mix of the same name, so the player binds nothing. The SDK supports this only for the mixes that `controls.sii` marks `semantical.<name>?0`; every mix in the list is there in game version 1.62 of both games. The truck's electrics (`engineelect`) are left out on purpose: with a device that has that input the game wants the electrics on before the engine starts, also for a player who has bound no key to them (ASSUMPTION: seen once in ETS2 1.62, not yet compared with a plugin without it). The input and telemetry APIs start and stop independently, in either order, and a failure of one leaves the other working.
+
+Each frame the game asks for events until there are none. The answer comes from the region: at most one change per button and frame. When the game stops the device or the companion goes quiet, everything held is let go.
+
+The SDK reports no state back through this API. Whether a light is on comes from the telemetry channels, for the functions that have one.
 
 ## Registered channels
 

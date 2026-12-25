@@ -15,16 +15,21 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assume.assumeTrue
 import com.akfaiz.cabpilot.core.domain.StopKind
 import com.akfaiz.cabpilot.core.domain.AddVia
+import com.akfaiz.cabpilot.core.domain.BoxButton
 import com.akfaiz.cabpilot.core.domain.ConnectionManager
+import com.akfaiz.cabpilot.core.domain.ControlsState
 import com.akfaiz.cabpilot.core.domain.LinkState
+import com.akfaiz.cabpilot.core.domain.LiveConnection
 import com.akfaiz.cabpilot.core.domain.PairedServer
 import com.akfaiz.cabpilot.core.data.LanClient
 import com.akfaiz.cabpilot.core.data.MapFiles
@@ -43,6 +48,7 @@ import com.akfaiz.cabpilot.core.domain.ServerEndpoint
 import com.akfaiz.cabpilot.core.domain.StreamEvent
 import com.akfaiz.cabpilot.core.domain.VectorManifest
 import com.akfaiz.cabpilot.core.domain.VectorTiles
+import com.akfaiz.cabpilot.core.presentation.ButtonLight
 
 /**
  * The Kotlin client against the real Rust server process (`cargo build -p companion-server
@@ -326,6 +332,28 @@ class RustServerTest {
         // The synthetic drive accelerates, so speed rises.
         val speeds = driving.mapNotNull { it.vehicle.speedMps }
         assertTrue(speeds.max() > speeds.min() + 1f, "speed should change over the drive")
+    }
+
+    @Test
+    fun a_button_pressed_here_is_pressed_in_the_game_and_its_light_comes_back() = blocking(60) {
+        val credential = LanClient(endpoint).pair(link.secret, "Button tablet")
+        val paired = PairedServer(
+            link.serverId, "PC", endpoint.host, endpoint.port, endpoint.pin, credential.deviceId, credential.token,
+        )
+        val manager = ConnectionManager({ LanClient(it) }, { _, _ -> emptyList() }, { System.nanoTime() / 1_000_000 })
+        fun beacon(of: LiveConnection) = ButtonLight.of(BoxButton.BEACON, of.snapshot)
+        coroutineScope {
+            manager.start(this, paired, {}, {})
+            val before = manager.state.first { it.controls == ControlsState.READY && beacon(it) != null }
+            val active = requireNotNull(manager.activeLink())
+            val finger = launch { active.hold(BoxButton.BEACON) }
+            val after = manager.state.first { beacon(it) != beacon(before) }
+            // Held for longer than the PC waits for a word: it is not pressed a second time.
+            delay(1_000)
+            assertEquals(beacon(after), beacon(manager.state.value))
+            finger.cancel()
+            manager.stop()
+        }
     }
 
     @Test

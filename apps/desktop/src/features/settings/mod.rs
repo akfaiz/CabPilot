@@ -14,6 +14,7 @@ use gpui_kit::component::{
     radio::{Radio, RadioGroup},
     searchable_list::{SearchableListItem, SearchableVec},
     select::{Select, SelectEvent, SelectState},
+    switch::Switch,
     v_flex,
 };
 use gpui_kit::prelude::*;
@@ -39,6 +40,8 @@ pub struct SettingsPage {
     _status: Subscription,
     /// What came of the last confirmed click to remove a plugin, and from which game, until the next one.
     removal: Option<(Game, Result<(), CommandError>)>,
+    /// Why the last change of the button box switch was not kept.
+    button_box_error: Option<CommandError>,
     /// Each game's Remove button, to scroll to the one that gets the keyboard.
     remove_focus: [FocusHandle; 2],
     _reveal_remove: [Subscription; 2],
@@ -114,6 +117,7 @@ impl SettingsPage {
             model,
             _status: status,
             removal: None,
+            button_box_error: None,
             remove_focus,
             _reveal_remove: reveal_remove,
             scroll: ScrollHandle::new(),
@@ -251,6 +255,12 @@ impl SettingsPage {
         }
         cx.set_global(settings);
         window.push_notification(Notification::info(tr!(t, "game_dir_restart")), cx);
+        cx.notify();
+    }
+
+    fn set_button_box(&mut self, on: bool, cx: &mut Context<Self>) {
+        self.button_box_error = self.model.read(cx).api().set_button_box(on).err();
+        self.model.update(cx, |model, cx| model.refresh(cx));
         cx.notify();
     }
 
@@ -474,6 +484,32 @@ impl Render for SettingsPage {
                 .child(self.plugin_row(&status, game, cx))
         });
 
+        let button_box = card(cx)
+            .max_w(px(CONTENT_WIDTH))
+            .child(
+                div()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(tr!(t, "button_box_heading")),
+            )
+            .child(
+                div()
+                    .text_color(colour(colors.quiet))
+                    .child(tr!(t, "button_box_note")),
+            )
+            .child(
+                Switch::new("button-box")
+                    .checked(status.button_box)
+                    .label(tr!(t, "button_box_label"))
+                    .on_change(cx.listener(|page, &on: &bool, _, cx| {
+                        page.set_button_box(on, cx);
+                    })),
+            )
+            .children(
+                self.button_box_error
+                    .as_ref()
+                    .map(|error| inline_error("button-box-error", t.command_error(error), cx)),
+            );
+
         let close_choices = RadioGroup::vertical("close-choices")
             .selected_index(
                 CloseAction::ALL
@@ -535,6 +571,7 @@ impl Render for SettingsPage {
             )
             .child(appearance)
             .children(games)
+            .child(button_box)
             .child(closing)
             .child(about);
         with_scrollbar(page, &self.scroll)

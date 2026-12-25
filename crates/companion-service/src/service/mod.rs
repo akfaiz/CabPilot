@@ -94,6 +94,8 @@ struct Shared {
     hub: Arc<TelemetryHub>,
     /// The CabPilot route; it also feeds route progress into `hub`.
     navigator: Arc<companion_server::navigation::Navigator>,
+    /// The buttons of the game that devices press.
+    controls: Arc<companion_server::controls::Controls>,
     approvals: Arc<ApprovalSlot>,
     streams: AtomicUsize,
     live: Mutex<Live>,
@@ -189,6 +191,18 @@ impl CompanionService {
                 )),
                 config.data_dir.join("navigation.json"),
             ),
+            controls: {
+                let switch = config.data_dir.join("controls.json");
+                #[cfg(any(windows, target_os = "linux"))]
+                let open = if config.game_telemetry {
+                    companion_server::controls::open_game_buttons
+                } else {
+                    || None
+                };
+                #[cfg(not(any(windows, target_os = "linux")))]
+                let open = || None;
+                companion_server::controls::Controls::keeping_switch(open, switch)
+            },
             streams: AtomicUsize::new(0),
             map_builder: (!sources.is_empty()).then(|| {
                 crate::map_build::MapBuilder::new(

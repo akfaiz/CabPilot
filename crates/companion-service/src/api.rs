@@ -80,6 +80,12 @@ pub trait AdminApi: Send + Sync + 'static {
         Err(CommandError::PluginInstallUnavailable)
     }
 
+    /// Let paired devices press the game's buttons, or not (see
+    /// [`AdminStatus::button_box`]). Off lets go of what they hold at once.
+    fn set_button_box(&self, _on: bool) -> Result<(), CommandError> {
+        Err(CommandError::ButtonBoxNotSaved)
+    }
+
     /// Remove a paired device. Its open screens are closed and its token stops working.
     fn revoke_device(&self, id: &str) -> Result<(), CommandError>;
 }

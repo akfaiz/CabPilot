@@ -7,13 +7,14 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
-use cabpilot_protocol::messages::{GameStatus, RouteStatus, StreamMessage};
+use cabpilot_protocol::messages::{ControlsState, GameStatus, RouteStatus, StreamMessage};
 use cabpilot_protocol::pairing_uri::PairingUri;
 use companion_server::pairing::{ApprovalRequest, Approver, AutoApprove, AutoDeny, BoxFuture};
 use companion_server::pairing_uri;
 use futures_util::SinkExt as _;
 use hyper::StatusCode;
-use support::{Client, Harness, next_message};
+use support::{Client, Harness, Socket, next_message};
+use telemetry_ipc::input::{Button, HeapInput, InputReceiver};
 use telemetry_ipc::region::{FrameReader, FrameWriter, HeapRegion};
 use tokio_tungstenite::tungstenite::Message;
 
@@ -379,6 +380,7 @@ async fn the_stream_delivers_a_replayed_drive_at_no_more_than_20_hz() {
             Some(StreamMessage::Route(route)) => {
                 assert_eq!(route.status, RouteStatus::Idle, "no destination, no route");
             }
+            Some(StreamMessage::Controls { .. }) => {}
             Some(StreamMessage::Bye { reason }) => panic!("unexpected bye: {reason}"),
             None => {}
         }
@@ -571,7 +573,7 @@ async fn shutdown_closes_open_streams() {
         server.client().connect().await.is_err(),
         "nothing listens any more"
     );
-    // Whatever was already queued (the initial status and snapshot) may still
+    // Whatever was already queued (the initial states) may still
     // arrive, but then the stream must end instead of staying open.
     let mut pending = 0;
     while next_message(&mut socket, Duration::from_secs(2))
@@ -579,6 +581,124 @@ async fn shutdown_closes_open_streams() {
         .is_some()
     {
         pending += 1;
-        assert!(pending <= 3, "the stream keeps delivering after shutdown");
+        assert!(pending <= 4, "the stream keeps delivering after shutdown");
     }
+}
+
+/// The plugin's end of the button box in a game that drives.
+struct ButtonGame(InputReceiver<Arc<HeapInput>>);
+
+impl ButtonGame {
+    fn start(server: &Harness) -> Self {
+        let mut snapshot = companion_server::telemetry::disconnected_snapshot(1);
+        snapshot.game_status = GameStatus::Driving;
+        snapshot.session_id = "run-1".into();
+        server.hub.publish(snapshot);
+        let now = std::time::Instant::now();
+        let receiver = InputReceiver::initialize(Arc::clone(&server.buttons), 1, now);
+        receiver.set_active(true);
+        Self(receiver)
+    }
+
+    /// Play frames until `count` events came or `wait` is over.
+    async fn events(&mut self, count: usize, wait: Duration) -> Vec<(Button, bool)> {
+        let until = std::time::Instant::now() + wait;
+        let mut told = Vec::new();
+        while told.len() < count && std::time::Instant::now() < until {
+            let now = std::time::Instant::now();
+            self.0.begin_frame(false, now);
+            while let Some((at, down)) = self.0.next_event(now) {
+                told.push((Button::ALL[at as usize], down));
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        told
+    }
+}
+
+async fn wait_for_controls(socket: &mut Socket, wanted: ControlsState) {
+    let until = tokio::time::Instant::now() + Duration::from_secs(5);
+    while tokio::time::Instant::now() < until {
+        if let Some(StreamMessage::Controls { state }) =
+            next_message(socket, Duration::from_secs(2)).await
+            && state == wanted
+        {
+            return;
+        }
+    }
+    panic!("the button box never became {wanted:?}");
+}
+
+async fn act(socket: &mut Socket, button: &str, action: &str) {
+    let text = serde_json::json!({"type": "controls.input", "button": button, "action": action});
+    socket
+        .send(Message::Text(text.to_string().into()))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_device_presses_buttons_and_they_are_let_go_when_it_leaves() {
+    let server = Harness::start(AutoApprove).await;
+    let (_, token) = server.pair_device("Tablet").await;
+    let client = server.client();
+    let mut socket = client.websocket(Some(&token)).await.unwrap();
+    wait_for_controls(&mut socket, ControlsState::NoGame).await;
+    let mut game = ButtonGame::start(&server);
+    wait_for_controls(&mut socket, ControlsState::Ready).await;
+
+    // Unknown buttons and messages do nothing and end nothing.
+    act(&mut socket, "quickload", "press").await;
+    socket.send(Message::Text("not json".into())).await.unwrap();
+    act(&mut socket, "horn", "press").await;
+    assert_eq!(
+        game.events(1, Duration::from_secs(2)).await,
+        [(Button::Horn, true)]
+    );
+    act(&mut socket, "horn", "release").await;
+    assert_eq!(
+        game.events(1, Duration::from_secs(2)).await,
+        [(Button::Horn, false)]
+    );
+
+    // The connection breaks with a finger on the horn.
+    act(&mut socket, "horn", "press").await;
+    assert_eq!(game.events(1, Duration::from_secs(2)).await.len(), 1);
+    drop(socket);
+    assert_eq!(
+        game.events(1, Duration::from_secs(2)).await,
+        [(Button::Horn, false)]
+    );
+}
+
+#[tokio::test]
+async fn revoking_and_switching_off_let_go_of_the_buttons() {
+    let server = Harness::start(AutoApprove).await;
+    let (device_id, token) = server.pair_device("Tablet").await;
+    let (_, other_token) = server.pair_device("Phone").await;
+    let client = server.client();
+    let mut game = ButtonGame::start(&server);
+    let mut socket = client.websocket(Some(&token)).await.unwrap();
+    let mut other = client.websocket(Some(&other_token)).await.unwrap();
+    wait_for_controls(&mut socket, ControlsState::Ready).await;
+    wait_for_controls(&mut other, ControlsState::Ready).await;
+
+    act(&mut socket, "horn", "press").await;
+    assert_eq!(game.events(1, Duration::from_secs(2)).await.len(), 1);
+    server.registry.revoke(&device_id).unwrap();
+    assert_eq!(
+        game.events(1, Duration::from_secs(2)).await,
+        [(Button::Horn, false)]
+    );
+
+    act(&mut other, "beacon", "press").await;
+    assert_eq!(game.events(1, Duration::from_secs(2)).await.len(), 1);
+    server.controls.set_enabled(false).unwrap();
+    assert_eq!(
+        game.events(1, Duration::from_secs(2)).await,
+        [(Button::Beacon, false)]
+    );
+    wait_for_controls(&mut other, ControlsState::Off).await;
+    act(&mut other, "beacon", "press").await;
+    assert_eq!(game.events(1, Duration::from_millis(300)).await, []);
 }

@@ -198,6 +198,21 @@ pub struct Vehicle {
     /// The lamp of the truck's lift axle is lit.
     #[serde(default)]
     pub lift_axle_indicator: Option<bool>,
+    /// The truck's lift axle is switched up; the lamp may lag behind.
+    #[serde(default)]
+    pub lift_axle: Option<bool>,
+    #[serde(default)]
+    pub trailer_lift_axle: Option<bool>,
+    /// A trailer is coupled.
+    #[serde(default)]
+    pub trailer_connected: Option<bool>,
+    #[serde(default)]
+    pub engine_on: Option<bool>,
+    /// The truck's electrics are on.
+    #[serde(default)]
+    pub electrics_on: Option<bool>,
+    #[serde(default)]
+    pub wipers: Option<bool>,
     /// The engine brake is on.
     pub engine_brake: Option<bool>,
     /// The step the retarder is at; 0 is off.
@@ -882,10 +897,51 @@ pub enum StreamMessage {
     /// The game connection changed (also sent right after `hello`).
     #[serde(rename = "game.status")]
     GameStatus(GameStatusReport),
+    /// Whether buttons can be pressed changed (also sent right after `hello`).
+    #[serde(rename = "controls.status")]
+    Controls { state: ControlsState },
     /// The server is closing this stream, for example because the device was
     /// revoked. The connection closes right after.
     #[serde(rename = "bye")]
     Bye { reason: String },
+}
+
+/// Why the button box works or does not.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ControlsState {
+    /// The game takes presses.
+    Ready,
+    /// Switched off on the PC.
+    Off,
+    NoGame,
+    /// The game runs with a plugin that has no buttons.
+    PluginOutdated,
+    /// The game does not listen now, as while it loads.
+    Inactive,
+}
+
+/// What a finger does with a button.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ButtonAction {
+    Press,
+    /// Still down. Repeated while it is; it never presses.
+    Hold,
+    Release,
+}
+
+/// Messages a client sends over `WS /api/v1/stream`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum ClientMessage {
+    /// Press, hold or release a button of the game. `button` is one of the
+    /// ids in `button-box.json`.
+    #[serde(rename = "controls.input")]
+    Input {
+        button: String,
+        action: ButtonAction,
+    },
 }
 
 #[cfg(test)]
@@ -991,6 +1047,9 @@ mod tests {
                 game: GameKind::Ats,
                 session_id: "s".into(),
             }),
+            StreamMessage::Controls {
+                state: ControlsState::PluginOutdated,
+            },
             StreamMessage::Bye {
                 reason: "revoked".into(),
             },
@@ -1158,6 +1217,7 @@ mod tests {
                 "snapshot" => check::<TelemetrySnapshot>(name, json),
                 "stream" => check::<StreamMessage>(name, json),
                 "setNavigationMode" => check::<SetNavigationMode>(name, json),
+                "client" => check::<ClientMessage>(name, json),
                 other => panic!("unknown fixture kind {other}"),
             }
         }

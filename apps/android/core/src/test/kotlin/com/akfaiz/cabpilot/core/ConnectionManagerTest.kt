@@ -10,15 +10,20 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import com.akfaiz.cabpilot.core.domain.AvailableMap
+import com.akfaiz.cabpilot.core.domain.BoxButton
 import com.akfaiz.cabpilot.core.domain.ConnectionManager
+import com.akfaiz.cabpilot.core.domain.ControlsInput
+import com.akfaiz.cabpilot.core.domain.ControlsState
 import com.akfaiz.cabpilot.core.domain.Credential
 import com.akfaiz.cabpilot.core.domain.DiscoveredServer
 import com.akfaiz.cabpilot.core.domain.ErrorCode
@@ -54,7 +59,14 @@ class ConnectionManagerTest {
 
     /** A [LanApi] whose only working call is the stream; [onStream] decides what each attempt does. */
     private class FakeApi(private val endpoint: ServerEndpoint, private val onStream: (ServerEndpoint) -> Flow<StreamEvent>) : LanApi {
-        override fun stream(token: String): Flow<StreamEvent> = onStream(endpoint)
+        /** What the stream was given to send. */
+        var outgoing: ReceiveChannel<ControlsInput>? = null
+
+        override fun stream(token: String, outgoing: ReceiveChannel<ControlsInput>?): Flow<StreamEvent> {
+            this.outgoing = outgoing
+            return onStream(endpoint)
+        }
+
         override suspend fun serverInfo(): ServerInfo = error("unused")
         override suspend fun pair(secret: String, deviceName: String): Credential = error("unused")
         override suspend fun refresh(token: String): Credential = error("unused")
@@ -78,13 +90,14 @@ class ConnectionManagerTest {
 
     private class Harness(scope: TestScope, onStream: (ServerEndpoint) -> Flow<StreamEvent>, found: List<DiscoveredServer> = emptyList()) {
         val attempts = mutableListOf<ServerEndpoint>()
+        val apis = mutableListOf<FakeApi>()
         var asked = 0
         val moved = mutableListOf<HostPort>()
         var routes = 0
         val manager = ConnectionManager(
             lan = { endpoint ->
                 attempts += endpoint
-                FakeApi(endpoint, onStream)
+                FakeApi(endpoint, onStream).also { apis += it }
             },
             finder = { _, _ ->
                 asked++
@@ -380,9 +393,9 @@ class ConnectionManagerTest {
                         return Credential("dev", "token-${++issued}")
                     }
 
-                    override fun stream(token: String): Flow<StreamEvent> {
+                    override fun stream(token: String, outgoing: ReceiveChannel<ControlsInput>?): Flow<StreamEvent> {
                         streamed += token
-                        return api.stream(token)
+                        return api.stream(token, outgoing)
                     }
                 }
             },
@@ -434,6 +447,56 @@ class ConnectionManagerTest {
         runCurrent()
         assertEquals(listOf("token-2"), pc.streamed)
         assertEquals(listOf("token-2"), kept)
+    }
+
+    private fun FakeApi.sent(): List<String> =
+        generateSequence { requireNotNull(outgoing).tryReceive().getOrNull() }.map { "${it.button} ${it.action}" }.toList()
+
+    @Test
+    fun a_held_button_is_pressed_once_told_of_while_it_is_held_and_let_go() = runTest {
+        val h = harness { flow { emit(hello()); awaitCancellation() } }
+        h.start(this)
+        runCurrent()
+        val finger = launch { requireNotNull(h.manager.activeLink()).hold(BoxButton.HORN) }
+        advanceTimeBy(450)
+        assertEquals(listOf("horn press", "horn hold", "horn hold"), h.apis.single().sent())
+        finger.cancel()
+        runCurrent()
+        assertEquals(listOf("horn release"), h.apis.single().sent())
+        advanceTimeBy(1_000)
+        assertEquals(emptyList(), h.apis.single().sent())
+    }
+
+    @Test
+    fun a_press_is_not_carried_over_to_the_next_connection() = runTest {
+        val end = CompletableDeferred<Unit>()
+        val h = harness { flow { emit(hello()); if (end.isCompleted) awaitCancellation() else end.await() } }
+        h.start(this)
+        runCurrent()
+        val finger = launch { requireNotNull(h.manager.activeLink()).hold(BoxButton.HORN) }
+        runCurrent()
+        end.complete(Unit)
+        advanceTimeBy(2_000)
+        assertEquals(2, h.apis.size)
+        finger.cancel()
+        runCurrent()
+        assertEquals(emptyList(), h.apis.last().sent())
+    }
+
+    @Test
+    fun what_the_pc_says_of_the_buttons_is_kept_until_the_next_connection() = runTest {
+        var told: ControlsState? = ControlsState.READY
+        val open = CompletableDeferred<Unit>()
+        val h = harness { flow { emit(hello()); told?.let { emit(StreamEvent.Controls(it)) }; if (told != null) open.await() else awaitCancellation() } }
+        assertNull(h.manager.state.value.controls)
+        h.start(this)
+        runCurrent()
+        assertEquals(ControlsState.READY, h.manager.state.value.controls)
+        told = null
+        open.complete(Unit)
+        advanceTimeBy(1_500)
+        assertEquals(LinkState.CONNECTED, h.manager.state.value.link)
+        assertNull(h.manager.state.value.controls, "a PC without a button box says nothing")
     }
 
     @Test

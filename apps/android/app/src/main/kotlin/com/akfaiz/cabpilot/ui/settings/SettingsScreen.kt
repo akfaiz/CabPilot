@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.core.domain.AppLanguage
 import com.akfaiz.cabpilot.core.domain.AppSettings
+import com.akfaiz.cabpilot.core.domain.BoxButton
 import com.akfaiz.cabpilot.core.domain.DashboardStyle
 import com.akfaiz.cabpilot.core.domain.UnitsChoice
 import com.akfaiz.cabpilot.core.domain.MapLayout
@@ -78,6 +79,7 @@ fun SettingsScreen(
     onShowSecretRoads: (Boolean) -> Unit,
     onShowTrafficLights: (Boolean) -> Unit,
     onMapZoom: (Int) -> Unit,
+    onButtonBox: (List<BoxButton>) -> Unit,
     onLanguage: (AppLanguage) -> Unit,
     navigation: NavigationSetting,
     onNavigationMode: (NavigationMode) -> Unit,
@@ -89,6 +91,7 @@ fun SettingsScreen(
 ) {
     var confirmingForget by rememberSaveable { mutableStateOf(false) }
     var choosingWidgets by rememberSaveable { mutableStateOf(false) }
+    var choosingButtons by rememberSaveable { mutableStateOf(false) }
     val browser = LocalUriHandler.current
     val dashboard = settings.screenMode == ScreenMode.DASHBOARD
     val widgets = TelemetryWidget.entries.filter { dashboard || !it.dashboardOnly }
@@ -120,6 +123,12 @@ fun SettingsScreen(
                             stringResource(R.string.settings_widgets),
                             stringResource(R.string.settings_widgets_count, widgets.count { it in settings.widgets }, widgets.size),
                             { choosingWidgets = true },
+                        )
+                        RowLine()
+                        LinkRow(
+                            stringResource(R.string.settings_button_box),
+                            stringResource(R.string.settings_button_box_count, settings.buttonBox.size, BoxButton.entries.size),
+                            { choosingButtons = true },
                         )
                         RowLine()
                         SegmentsRow(
@@ -194,6 +203,7 @@ fun SettingsScreen(
     if (choosingWidgets) {
         WidgetsDialog(widgets, settings.widgets, TelemetryWidget.defaults(settings.screenMode), onWidgetShown, onDismiss = { choosingWidgets = false })
     }
+    if (choosingButtons) ButtonBoxDialog(settings.buttonBox, onButtonBox, onDismiss = { choosingButtons = false })
     if (confirmingForget) {
         Question(
             title = stringResource(R.string.settings_forget_title),

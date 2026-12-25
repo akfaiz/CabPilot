@@ -59,6 +59,7 @@ The app starts on the map last opened (section 6). Back from Settings returns to
 - **Ends.** `401` goes to `NEEDS_REPAIR` and stops. A pin mismatch at one address tries the others; a mismatch on every answering address goes to `IDENTITY_CHANGED` and stops.
 - **Token.** The first time the app reaches the PC after it starts, it replaces the token and stores the new one before using it.
 - **Stream.** The buffer holds 256 events; a client that falls behind closes and reconnects. `TelemetryTracker` marks data stale after 1000 ms on the device's own monotonic clock and never extrapolates a position. `Freshness` is `LIVE`, `STALE` or `OFFLINE`.
+- **Buttons.** `ActiveLink.hold` presses a button of the game, says so again every 200 ms and lets go when it is cancelled. Each stream has its own queue, so a press never waits for the next connection.
 - **Timeouts.** Connect 10 s, call 20 s (pairing 90 s), WebSocket ping 10 s, download read 30 s with no overall limit.
 - **Discovery.** Android 14 and later use the callback resolver, older versions a queued one.
 - The device name sent at pairing is manufacturer plus model, at most 48 characters.
@@ -96,7 +97,7 @@ Cards, square buttons and round readings float over the map in neutral black on 
 | Where | What |
 |---|---|
 | Top left | The turn card with the lanes to use, under it the distance to the next traffic light on the route, the banners, and the offers of a stop |
-| Top right | The game clock and the status pill, then Navigate and Settings |
+| Top right | The game clock and the status pill, then Buttons, Navigate and Settings |
 | Right side | Voice (only when a route is shown), the compass, and Recenter (only after the map was moved by hand) |
 | Bottom left | The readings: speed, engine, fuel |
 | Bottom right | The cards for low fuel, the break and the sleep, over the arrival card |
@@ -114,7 +115,7 @@ Cards, square buttons and round readings float over the map in neutral black on 
 
 | Where | What |
 |---|---|
-| Along the top | The game clock and the status, the bar of lamps, then Navigate and Settings |
+| Along the top | The game clock and the status, the bar of lamps, then Buttons, Navigate and Settings |
 | The sides | Two gauges of the same size: the speed, with the limit, the cruise control's set speed and the odometer, and the engine with the gear |
 | Under the speed | Small gauges for the fuel, the AdBlue and the brakes' air |
 | Under the engine | Small gauges for the coolant's temperature, the oil's pressure and the battery's voltage |
@@ -162,6 +163,21 @@ Nothing it offers is led to at once. A search result, a nearest-stop button or a
 
 What the PC cannot say is left out. The nearest stops show one at a time, with previous and next buttons that fly to each. A tap on the map closes the popup of a single place; that of the nearest stops stays until its close button or Back, so a stray tap does not lose the place in the list. How places are found and ranked is in [Destination](../../docs/navigation.md#destination).
 
+### Pressing the game's buttons
+
+**Buttons** opens a panel (`ButtonBoxPanel`) with buttons for the truck, the radio, the cameras and the game; the map and the dashboard show the same ones. It stays open until it is closed, and only one of it and the Navigate panel is open at a time.
+
+| Screen | Where it stands |
+|---|---|
+| Upright | At the bottom, with everything else above it. Where that leaves little height, the arrival, the small gauges and, on the map, the buttons at the top give way until it is closed |
+| Wide map | Down the right edge, as the Navigate panel; on a narrower one over the right half |
+| Wide dashboard | Where the engine is |
+
+- A button is down as long as the finger is (`ConnectionViewModel.pressButton`), so the horn sounds until it is lifted. A drag scrolls the panel and presses nothing.
+- **Lights.** A filled dot is on, a ring is off, and a number is the step of the retarder (`ButtonLight` in `:core`). They come from the telemetry and not from the press. A button the game says nothing of, such as the radio's, has none.
+- While nothing can be pressed the buttons are dim and a line says why (`ControlsState`, or no connection).
+- The pencil, and **Buttons on the panel** in Settings, open the editor (`ButtonBoxDialog`): the shown buttons in their order, to drag by the handle, remove, or move with arrows where there is room for them, and under them the others by group. A screen reader has the moves as actions of the row.
+
 ## 6. Offline map library
 
 Storage: `<app files>/maps`. Per package: `<sha256>.pmtiles`, `<sha256>.manifest.json` and, while downloading, `<sha256>.pmtiles.partial`.
@@ -190,6 +206,7 @@ Stored in a private SharedPreferences file `settings`. The page has five groups:
 | Dashboard gauges | Modern | Modern, Retro (section 5) |
 | Map gauges | Digital | Digital, Minimalist, Classic: how the map shows speed, engine and fuel, and how large what floats over it is (section 5) |
 | Info shown | Map: speed, limit, cruise control, fuel, warning lamps, event notices. Dashboard: everything but the damage | a row that says how many are shown and opens a dialog (`WidgetsDialog`) with a switch for each reading of the mode (section 5), grouped, with **Show all** and **Default**; the map and the dashboard each keep their own, as the shown ones in `map_widgets` and `dashboard_widgets`, so a new reading is off for who has kept settings |
+| Buttons on the panel | 12: lights, high beam, beacon, wipers, the blinkers and hazard lights, engine and parking brake, differential lock, trailer, horn | opens the editor (section 5). Kept as the shown ones in their order in `button_box`; a name the app does not know is skipped |
 | Navigation mode | the PC's | Best, Shortest, Small roads ([Navigation modes](../../docs/navigation.md#navigation-modes)). Not in `settings`: the PC keeps it for all its devices, and the row shows the `mode` of its last `RouteUpdate`. It is disabled, and says why, while the PC is not connected or is too old to have modes; a mode the PC refused is told in its note |
 | Keep the screen on | On | applies while paired |
 | Map zoom | 100% | a slider (`SliderRow`) from 50% to 200% in steps, kept in `map_zoom`: how large the map is while it follows the truck, on the map and the dashboard alike |

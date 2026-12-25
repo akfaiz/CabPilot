@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use companion_server::controls::{ButtonLink, Controls};
 use companion_server::devices::DeviceRegistry;
 use companion_server::identity::{Identity, crypto_provider};
 use companion_server::navigation::{Navigator, NoRoutes, RouteSource};
@@ -24,6 +25,7 @@ use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, Server
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{DigitallySignedStruct, SignatureScheme};
 use sha2::{Digest as _, Sha256};
+use telemetry_ipc::input::{HeapInput, InputSender};
 use tokio::net::TcpStream;
 use tokio_rustls::TlsConnector;
 use tokio_rustls::client::TlsStream;
@@ -282,6 +284,9 @@ pub struct Harness {
     pub pairing: Arc<PairingManager>,
     pub hub: Arc<TelemetryHub>,
     pub navigator: Arc<Navigator>,
+    pub controls: Arc<Controls>,
+    /// Where the plugin of a test's game takes presses from.
+    pub buttons: Arc<HeapInput>,
 }
 
 impl Harness {
@@ -314,6 +319,12 @@ impl Harness {
         routes: Arc<dyn RouteSource>,
     ) -> Self {
         let navigator = Navigator::new(routes);
+        let buttons = Arc::new(HeapInput::default());
+        let region = Arc::clone(&buttons);
+        let controls = Controls::new(move || {
+            let sender = InputSender::open(Arc::clone(&region)).ok()?;
+            Some(Box::new(sender) as Box<dyn ButtonLink>)
+        });
         let identity =
             Arc::new(Identity::load_or_create(&dir.join("identity"), &Unprotected).unwrap());
         let registry = Arc::new(DeviceRegistry::open(dir.join("devices.json")).unwrap());
@@ -338,6 +349,7 @@ impl Harness {
                 approver: Arc::new(approver),
                 maps: Arc::new(companion_server::maps::FolderMaps::new(dir.join("maps"))),
                 navigator: Arc::clone(&navigator),
+                controls: Arc::clone(&controls),
             },
         )
         .await
@@ -352,6 +364,8 @@ impl Harness {
             pairing,
             hub,
             navigator,
+            controls,
+            buttons,
         }
     }
 

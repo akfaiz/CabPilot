@@ -1,8 +1,9 @@
 //! The CabPilot LAN API: a pinned-TLS HTTPS and WebSocket server that lets
-//! paired Android devices read live telemetry.
+//! paired Android devices read live telemetry and press a fixed set of the game's buttons.
 //!
 //! * [`identity`]: the long-lived server key, certificate and pin.
 //! * [`limit`]: how often one address may ask without a credential.
+//! * [`controls`]: the buttons of the game that devices press.
 //! * [`devices`]: paired devices and their revocable credentials.
 //! * [`discovery`]: announcing the server with mDNS so clients can find it again.
 //! * [`maps`]: the map packages a device may download.
@@ -12,6 +13,7 @@
 //! * [`api`] and [`tls`]: the HTTP routes and the listener that serves them.
 
 pub mod api;
+pub mod controls;
 pub mod devices;
 pub mod discovery;
 pub mod identity;

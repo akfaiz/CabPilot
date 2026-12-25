@@ -18,6 +18,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import com.akfaiz.cabpilot.core.data.PinMismatchException
 import com.akfaiz.cabpilot.core.data.PinnedTrust
 import com.akfaiz.cabpilot.core.domain.ApiError
+import com.akfaiz.cabpilot.core.domain.ControlsInput
 import com.akfaiz.cabpilot.core.domain.Credential
 import com.akfaiz.cabpilot.core.domain.DestinationSource
 import com.akfaiz.cabpilot.core.domain.GameStatus
@@ -134,6 +135,7 @@ class ApiMessagesFixtureTest {
                 "gameStatus" -> roundTrip(GameStatusReport.serializer(), json, name)
                 "snapshot" -> roundTrip(TelemetrySnapshot.serializer(), json, name)
                 "setNavigationMode" -> roundTrip(SetNavigationMode.serializer(), json, name)
+                "client" -> roundTrip(ControlsInput.serializer(), json, name)
                 "stream" -> {
                     val event = decodeStreamEvent(json.toString())
                     assertTrue(event !is StreamEvent.Unknown, "$name decoded as unknown")
@@ -184,6 +186,9 @@ class ApiMessagesFixtureTest {
                     val route = (decodeStreamEvent(json.toString()) as StreamEvent.Route).route
                     val ways = expectation.getValue("expectLaneWays").jsonArray.map { it.jsonPrimitive.content }
                     assertEquals(ways, route.lanes.single().lanes.single().ways.map { it.wire }, name)
+                } else if (expectation.containsKey("expectControls")) {
+                    val event = decodeStreamEvent(json.toString()) as StreamEvent.Controls
+                    assertEquals(expectation.getValue("expectControls").jsonPrimitive.content, event.state.wire, name)
                 } else {
                     val event = decodeStreamEvent(json.toString())
                     assertEquals(StreamEvent.Unknown(expectation.getValue("expectUnknownType").jsonPrimitive.content), event, name)

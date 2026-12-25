@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.core.content.edit
 import com.akfaiz.cabpilot.core.domain.AppLanguage
 import com.akfaiz.cabpilot.core.domain.AppSettings
+import com.akfaiz.cabpilot.core.domain.BoxButton
 import com.akfaiz.cabpilot.core.domain.DashboardStyle
 import com.akfaiz.cabpilot.core.domain.MapLayout
 import com.akfaiz.cabpilot.core.domain.MapZoom
@@ -38,6 +39,7 @@ class SettingsRepository(context: Context) {
             dashboardStyle = DashboardStyle.fromKey(prefs.getString(DASHBOARD_STYLE, null)),
             units = UnitsChoice.fromKey(prefs.getString(UNITS, null)),
             mapZoom = MapZoom.fromStored(prefs.getInt(MAP_ZOOM, defaults.mapZoom)),
+            buttonBox = prefs.getString(BUTTON_BOX, null)?.let(BoxButton::fromKeys) ?: defaults.buttonBox,
         )
     }
 
@@ -58,6 +60,7 @@ class SettingsRepository(context: Context) {
             putString(DASHBOARD_STYLE, next.dashboardStyle.key)
             putString(UNITS, next.units.key)
             putInt(MAP_ZOOM, next.mapZoom)
+            putString(BUTTON_BOX, BoxButton.toKeys(next.buttonBox))
         }
     }
 
@@ -76,6 +79,7 @@ class SettingsRepository(context: Context) {
         private const val DASHBOARD_STYLE = "dashboard_style"
         private const val UNITS = "units"
         private const val MAP_ZOOM = "map_zoom"
+        private const val BUTTON_BOX = "button_box"
 
         /** The chosen language, read straight from the file: the window needs it before any view model exists. */
         fun storedLanguage(context: Context): AppLanguage =

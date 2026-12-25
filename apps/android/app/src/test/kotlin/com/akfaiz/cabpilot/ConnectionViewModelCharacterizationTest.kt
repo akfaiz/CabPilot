@@ -1,7 +1,9 @@
 package com.akfaiz.cabpilot
 
 import com.akfaiz.cabpilot.core.domain.StopKind
+import com.akfaiz.cabpilot.core.domain.BoxButton
 import com.akfaiz.cabpilot.core.domain.ConnectionManager
+import com.akfaiz.cabpilot.core.domain.ControlsState
 import com.akfaiz.cabpilot.core.domain.DiscoveredServer
 import com.akfaiz.cabpilot.core.domain.Freshness
 import com.akfaiz.cabpilot.core.data.LanClient
@@ -587,6 +589,33 @@ class ConnectionViewModelCharacterizationTest {
         vm.clearDestination()
         assertEquals(0, routes.requests.size)
         assertNull(state.live.routeProblem)
+    }
+
+    @Test
+    fun a_button_is_pressed_and_let_go_even_when_the_finger_is_gone_at_once() {
+        val heard = java.util.concurrent.LinkedBlockingQueue<String>()
+        streamAnswers({
+            MockResponse.Builder().webSocketUpgrade(object : WebSocketListener() {
+                override fun onOpen(webSocket: WebSocket, response: Response) {
+                    webSocket.send(hello())
+                    webSocket.send("""{"type":"controls.status","state":"ready"}""")
+                }
+
+                override fun onMessage(webSocket: WebSocket, text: String) {
+                    heard += text
+                }
+            }).build()
+        })
+        vm.pressButton(BoxButton.HORN, true) // without a connection nothing happens
+        connect()
+        awaitUntil(message = "ready") { state.live.connection.controls == ControlsState.READY }
+        vm.pressButton(BoxButton.HORN, true)
+        vm.pressButton(BoxButton.HORN, false)
+        awaitUntil(message = "both") { heard.size == 2 }
+        assertEquals(
+            listOf("press", "release").map { """{"type":"controls.input","button":"horn","action":"$it"}""" },
+            heard.toList(),
+        )
     }
 
     @Test

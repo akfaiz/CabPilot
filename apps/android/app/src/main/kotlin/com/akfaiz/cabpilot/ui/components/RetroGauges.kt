@@ -357,6 +357,8 @@ internal fun RetroInstruments(instruments: List<ShownInstrument>, room: Instrume
     if (instruments.isEmpty()) return
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         val size = minOf(maxHeight - RetroFrame * 2, room.dialIn(maxWidth))
+        // A very low screen has room for the frame alone.
+        if (size <= 0.dp) return@BoxWithConstraints
         Row(
             Modifier.border(FrameMetal, Aluminium, CabShapes.button).padding(FrameMetal).border(1.5.dp, FrameShadow, FrameInside).padding(FrameRoom),
             horizontalArrangement = Arrangement.spacedBy(InFrameGap),

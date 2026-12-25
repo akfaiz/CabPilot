@@ -1,6 +1,7 @@
 package com.akfaiz.cabpilot.core.domain
 
 import java.io.File
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.flow.Flow
 
 /** What a device asks of one CabPilot PC over LAN API v1. [LanClient] is the real one. */
@@ -54,7 +55,8 @@ interface LanApi {
         progress: (Long, Long) -> Unit = { _, _ -> },
     ): File
 
-    fun stream(token: String): Flow<StreamEvent>
+    /** What the PC tells as it happens. While it is listened to, the PC is sent what comes from [outgoing], in that order. */
+    fun stream(token: String, outgoing: ReceiveChannel<ControlsInput>? = null): Flow<StreamEvent>
 }
 
 /** Makes the client for one PC address; every connection is pinned to the endpoint's key. */

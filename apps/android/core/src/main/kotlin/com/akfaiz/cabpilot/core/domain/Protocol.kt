@@ -163,6 +163,13 @@ data class Vehicle(
     val differentialLock: Boolean? = null,
     /** The lamp of the truck's lift axle is lit. */
     val liftAxleIndicator: Boolean? = null,
+    /** The driver has the lift axle up; the lamp may lag behind the switch. */
+    val liftAxle: Boolean? = null,
+    val trailerLiftAxle: Boolean? = null,
+    val trailerConnected: Boolean? = null,
+    val engineOn: Boolean? = null,
+    val electricsOn: Boolean? = null,
+    val wipers: Boolean? = null,
     val engineBrake: Boolean? = null,
     /** The step the retarder is at; 0 is off. */
     val retarderLevel: Long? = null,
@@ -723,6 +730,8 @@ sealed interface StreamEvent {
     data class Snapshot(val snapshot: TelemetrySnapshot) : StreamEvent
     data class Status(val report: GameStatusReport) : StreamEvent
     data class Route(val route: RouteUpdate) : StreamEvent
+    /** Whether the PC can press buttons in the game: after [Hello], and whenever it changes. */
+    data class Controls(val state: ControlsState) : StreamEvent
     data class Bye(val reason: String) : StreamEvent
 
     /** A message type from a newer server. Skipped, never fatal. */
@@ -750,6 +759,7 @@ fun decodeStreamEvent(text: String): StreamEvent {
             "telemetry.snapshot" -> StreamEvent.Snapshot(ProtocolJson.decodeFromJsonElement(TelemetrySnapshot.serializer(), obj))
             "game.status" -> StreamEvent.Status(ProtocolJson.decodeFromJsonElement(GameStatusReport.serializer(), obj))
             "navigation.route" -> StreamEvent.Route(ProtocolJson.decodeFromJsonElement(RouteUpdate.serializer(), obj))
+            "controls.status" -> StreamEvent.Controls(ControlsState.fromWire(obj.getValue("state").jsonPrimitive.content))
             "bye" -> StreamEvent.Bye(obj.getValue("reason").jsonPrimitive.content)
             else -> StreamEvent.Unknown(type)
         }

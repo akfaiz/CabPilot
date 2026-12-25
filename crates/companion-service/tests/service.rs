@@ -292,6 +292,21 @@ fn paired_devices_and_the_identity_survive_a_restart() {
 }
 
 #[test]
+fn the_button_box_is_on_until_it_is_switched_off_and_stays_off_after_a_restart() {
+    let dir = TempDir::new("button-box");
+    {
+        let service = CompanionService::start(config(&dir)).unwrap();
+        assert!(service.status().button_box);
+        service.set_button_box(false).unwrap();
+        assert!(!service.status().button_box);
+    }
+    let service = CompanionService::start(config(&dir)).unwrap();
+    assert!(!service.status().button_box);
+    service.set_button_box(true).unwrap();
+    assert!(service.status().button_box);
+}
+
+#[test]
 fn pairing_needs_a_running_server_and_says_why_it_cannot() {
     let dir = TempDir::new("norun");
     // Explicit with no usable address: nothing to listen on.

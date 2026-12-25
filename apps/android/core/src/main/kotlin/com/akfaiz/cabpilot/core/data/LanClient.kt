@@ -14,6 +14,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import kotlinx.coroutines.CancellableContinuation
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.buffer
@@ -33,6 +34,7 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import com.akfaiz.cabpilot.core.domain.ApiError
 import com.akfaiz.cabpilot.core.domain.AvailableMap
+import com.akfaiz.cabpilot.core.domain.ControlsInput
 import com.akfaiz.cabpilot.core.domain.Credential
 import com.akfaiz.cabpilot.core.domain.GameStatusReport
 import com.akfaiz.cabpilot.core.domain.LanApi
@@ -261,7 +263,7 @@ class LanClient(
      * when the device was revoked) and fails with a [LanException] otherwise. Cancelling the
      * collector closes the socket.
      */
-    override fun stream(token: String): Flow<StreamEvent> = callbackFlow<StreamEvent> {
+    override fun stream(token: String, outgoing: ReceiveChannel<ControlsInput>?): Flow<StreamEvent> = callbackFlow<StreamEvent> {
         val request = Request.Builder()
             .url("${endpoint.baseUrl}/api/v1/stream")
             .header("Authorization", "Bearer $token")
@@ -300,7 +302,13 @@ class LanClient(
                     close(translate(t, response))
                 }
             })
-        awaitClose { socket.cancel() }
+        val sender = outgoing?.let { inputs ->
+            launch { for (input in inputs) socket.send(ProtocolJson.encodeToString(ControlsInput.serializer(), input)) }
+        }
+        awaitClose {
+            sender?.cancel()
+            socket.cancel()
+        }
     }.buffer(capacity = 256)
 
     // ---- plumbing ----

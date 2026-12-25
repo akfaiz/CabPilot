@@ -1,7 +1,8 @@
-//! Raw FFI definitions for the SCS Telemetry SDK.
+//! Raw FFI definitions for the SCS SDK: the Telemetry API and the Input API.
 //!
 //! Transcribed by hand from the official SDK 1.17 headers (`scssdk.h`,
-//! `scssdk_value.h`, `scssdk_telemetry*.h`, `common/*_channels.h`). The SDK is
+//! `scssdk_value.h`, `scssdk_telemetry*.h`, `scssdk_input*.h`,
+//! `common/*_channels.h`). The SDK is
 //! Copyright (C) 2016 SCS Software under the MIT license; see
 //! `SDK_LICENSE.txt` in this crate. Only the subset CabPilot uses is defined.
 //!
@@ -318,6 +319,89 @@ pub struct scs_telemetry_init_params_v100_t {
     pub unregister_from_channel: Option<scs_telemetry_unregister_from_channel_t>,
 }
 
+// ---- scssdk_input_event.h ---------------------------------------------------
+
+/// The value of an event, of the type its input was registered with.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub union scs_input_event_value_t {
+    pub value_bool: scs_value_bool_t,
+    pub value_float: scs_value_float_t,
+    pub _sizing_for_future_extensions: [f32; 6],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct scs_input_event_t {
+    /// Zero-based index in the device's inputs.
+    pub input_index: u32,
+    pub value: scs_input_event_value_t,
+}
+
+pub const SCS_INPUT_EVENT_CALLBACK_FLAG_FIRST_IN_FRAME: u32 = 0x0000_0001;
+/// Comes with `FIRST_IN_FRAME`.
+pub const SCS_INPUT_EVENT_CALLBACK_FLAG_FIRST_AFTER_ACTIVATION: u32 = 0x0000_0002;
+
+/// Called on the main thread in each frame while the device is active, until
+/// it returns `SCS_RESULT_NOT_FOUND`. Any result but that and `SCS_RESULT_OK`
+/// disconnects the device.
+pub type scs_input_event_callback_t =
+    unsafe extern "system" fn(*mut scs_input_event_t, u32, scs_context_t) -> scs_result_t;
+
+// ---- scssdk_input_device.h --------------------------------------------------
+
+pub type scs_input_device_type_t = u32;
+/// Bound by the player in the game's options.
+pub const SCS_INPUT_DEVICE_TYPE_GENERIC: scs_input_device_type_t = 1;
+/// Its inputs work the game's mixes of the same name, with nothing to bind.
+pub const SCS_INPUT_DEVICE_TYPE_SEMANTICAL: scs_input_device_type_t = 2;
+
+pub const SCS_INPUT_MAX_INPUT_COUNT: usize = 400;
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct scs_input_device_input_t {
+    /// Lower-case English letters, digits and underscores.
+    pub name: *const c_char,
+    /// English letters, digits, underscores, spaces and dots.
+    pub display_name: *const c_char,
+    /// `SCS_VALUE_TYPE_BOOL` or `SCS_VALUE_TYPE_FLOAT`.
+    pub value_type: scs_value_type_t,
+    #[cfg(target_pointer_width = "64")]
+    pub _padding: u32,
+}
+
+pub type scs_input_active_callback_t = unsafe extern "system" fn(u8, scs_context_t);
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct scs_input_device_t {
+    /// Unique among all input plugins.
+    pub name: *const c_char,
+    pub display_name: *const c_char,
+    pub r#type: scs_input_device_type_t,
+    pub input_count: u32,
+    pub inputs: *const scs_input_device_input_t,
+    pub callback_context: scs_context_t,
+    pub input_active_callback: Option<scs_input_active_callback_t>,
+    pub input_event_callback: Option<scs_input_event_callback_t>,
+}
+
+/// Only to be called from `scs_input_init`. The structure is read during the call.
+pub type scs_input_register_device_t =
+    unsafe extern "system" fn(*const scs_input_device_t) -> scs_result_t;
+
+// ---- scssdk_input.h ---------------------------------------------------------
+
+pub const SCS_INPUT_VERSION_1_00: u32 = scs_make_version(1, 0);
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct scs_input_init_params_v100_t {
+    pub common: scs_sdk_init_params_v100_t,
+    pub register_device: Option<scs_input_register_device_t>,
+}
+
 // ---- Channel names (common/scssdk_telemetry_*_channels.h) --------------------
 
 /// Types noted are the types the headers document for each channel.
@@ -418,6 +502,22 @@ mod tests {
         assert_eq!(size_of::<scs_telemetry_configuration_t>(), 16);
         assert_eq!(size_of::<scs_telemetry_frame_start_t>(), 32);
         assert_eq!(offset_of!(scs_telemetry_frame_start_t, render_time), 8);
+    }
+
+    #[test]
+    #[cfg(target_pointer_width = "64")]
+    fn input_layouts_match_the_headers() {
+        assert_eq!(size_of::<scs_input_event_t>(), 28);
+        assert_eq!(offset_of!(scs_input_event_t, value), 4);
+        assert_eq!(size_of::<scs_input_device_input_t>(), 24);
+        assert_eq!(size_of::<scs_input_device_t>(), 56);
+        assert_eq!(offset_of!(scs_input_device_t, inputs), 24);
+        assert_eq!(offset_of!(scs_input_device_t, input_event_callback), 48);
+        assert_eq!(size_of::<scs_input_init_params_v100_t>(), 40);
+        assert_eq!(
+            offset_of!(scs_input_init_params_v100_t, register_device),
+            32
+        );
     }
 
     #[test]

@@ -11,7 +11,7 @@ This page has the threats, the rules and the limits that protect against them. T
 | Another device on the network calls the API | Everything but `server/info` and `pair` needs a token of a paired device. |
 | Someone guesses the pairing secret, or photographs the QR code | The secret is random, works once, for 2 minutes and a few attempts, and the user still has to allow the device on the PC ([3](#3-pairing-and-device-tokens)). |
 | A fake server poses as the PC | The device accepts one public key, the one from the QR code. Another key is a hard stop, not a retry. |
-| A device token is stolen | Removing the device on the PC closes its streams at once and ends the token. The PC stores only a SHA-256 of it. |
+| A device token is stolen | Removing the device on the PC closes its streams at once and ends the token. The PC stores only a SHA-256 of it. Until then the thief can also press the game's buttons ([below](#the-button-box)); one switch in the desktop's Settings ends that for all devices. |
 | Traffic from outside the private network | The server neither listens on nor accepts other addresses ([4](#4-network-exposure-and-access-control)). There is no port forwarding, relay or WAN path. |
 | Malformed or hostile request, archive, profile, log or map | Hard limits on size, count and time; no name from a file or request is used as a path unchecked ([6](#6-untrusted-input)). |
 | A damaged or swapped map package | The device checks size and SHA-256 before every use, and that the package agrees with its manifest. |
@@ -21,11 +21,26 @@ Out of scope (ASSUMPTION: accepted for a home setup with one user): malware that
 
 ## 2. What CabPilot never does
 
-- **Touch the game's memory.** No scanning, no injection. Telemetry comes only from a plugin for the official SCS Telemetry SDK, and the companion opens its shared memory read-only.
+- **Touch the game's memory.** No scanning, no injection. Telemetry comes only from a plugin for the official SCS SDK, and the companion opens its shared memory read-only.
 - **Change the game's data.** Archives, saves, profiles and load order are only read. The one write outside CabPilot's own data folder is its plugin, when the user clicks Install, Update or Remove; [the installer](../crates/companion-service/README.md#plugin-installer) checks the file by SHA-256, puts the old one back on a failure and touches nothing else.
+- **Send free input to the PC or the game.** What a paired device can do in the game is press the buttons of a fixed list, through the SDK's own input API ([below](#the-button-box)). No keyboard or mouse input is made, and no other program is reached.
 - **Call home.** The Android app talks to the paired PC and nothing else. Maps, logos and road data go from the player's PC to the player's own device only.
 - **Log secrets or put them in URLs.** Tokens travel only in the `Authorization` header, and the pairing link stays in memory.
 - **Let a device decide what the PC trusts.** Pairing approval, removal and the plugin exist only in the desktop app, not on the LAN server.
+
+### The button box
+
+A paired device may press [buttons of the game](protocol/lan-api-v1.md#53-buttons-of-the-game): lights, brakes, horn, radio, cameras and the like. What bounds it:
+
+| Rule | How |
+|---|---|
+| A fixed list | A message names a button by its id, and an unknown id is ignored. The shared memory has one counter for each button and no room for anything else. Loading a save is not on the list; quick save is. |
+| Paired devices only | The messages go over the stream, which needs a token. Pairing, approval and everything else about the PC stay in the desktop app. |
+| One switch | **Button box** in the desktop's Settings, on by default, for all devices. Off lets go of what is held at once. A file with the switch that cannot be read counts as off. |
+| Nothing stays down | A held button is let go when its device is silent for 600 ms, its stream ends, the device is removed or the switch goes off, and by the plugin itself when the companion is silent for 500 ms. |
+| Not a flood | 120 messages a second for each stream; more are dropped. The plugin passes on at most one change per button and frame. |
+
+On Windows any program of the same user can open that shared memory, as it could press keys. On Linux it is a file as the telemetry's is ([below](#4-network-exposure-and-access-control)): others can read it, only the user can write it.
 
 ## 3. Pairing and device tokens
 

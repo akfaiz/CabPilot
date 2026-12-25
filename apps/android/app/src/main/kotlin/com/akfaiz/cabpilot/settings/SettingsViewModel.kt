@@ -3,6 +3,7 @@ package com.akfaiz.cabpilot.settings
 import androidx.lifecycle.ViewModel
 import com.akfaiz.cabpilot.core.domain.AppLanguage
 import com.akfaiz.cabpilot.core.domain.AppSettings
+import com.akfaiz.cabpilot.core.domain.BoxButton
 import com.akfaiz.cabpilot.core.domain.DashboardStyle
 import com.akfaiz.cabpilot.core.domain.MapLayout
 import com.akfaiz.cabpilot.core.domain.ScreenMode
@@ -24,6 +25,7 @@ class SettingsViewModel(private val repository: SettingsRepository) : ViewModel(
     fun setScreenMode(mode: ScreenMode) = repository.update { it.copy(screenMode = mode) }
     fun setDashboardStyle(style: DashboardStyle) = repository.update { it.copy(dashboardStyle = style) }
     fun setMapZoom(percent: Int) = repository.update { it.copy(mapZoom = percent) }
+    fun setButtonBox(buttons: List<BoxButton>) = repository.update { it.copy(buttonBox = buttons) }
     fun setUnits(units: UnitsChoice) = repository.update { it.copy(units = units) }
 
     /** On the screen as it is now: the map and the dashboard each have their own. */

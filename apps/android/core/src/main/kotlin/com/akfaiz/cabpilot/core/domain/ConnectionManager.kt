@@ -3,6 +3,8 @@ package com.akfaiz.cabpilot.core.domain
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -22,6 +24,8 @@ data class LiveConnection(
     val freshness: Freshness = Freshness.OFFLINE,
     /** The CabPilot route the PC works out; null until the stream has sent it. */
     val route: RouteUpdate? = null,
+    /** Whether the PC can press buttons in the game; null until the stream has told, which a PC without a button box never does. */
+    val controls: ControlsState? = null,
     /** The last attempt was turned away because the PC already serves as many devices as it takes. */
     val pcBusy: Boolean = false,
 ) {
@@ -30,7 +34,27 @@ data class LiveConnection(
 }
 
 /** The open connection to the PC, for the few things a device asks of it besides listening. */
-class ActiveLink internal constructor(private val api: LanApi, private val token: String) {
+class ActiveLink internal constructor(
+    private val api: LanApi,
+    private val token: String,
+    private val inputs: SendChannel<ControlsInput>,
+) {
+    /**
+     * Holds [button] down in the game until this is cancelled. The PC is told again and again that the finger is still
+     * there, so that nothing stays down when the network goes; it does not press a second time for it.
+     */
+    suspend fun hold(button: BoxButton): Nothing {
+        inputs.trySend(ControlsInput(button, ButtonAction.PRESS))
+        try {
+            while (true) {
+                delay(HOLD_EVERY_MS)
+                inputs.trySend(ControlsInput(button, ButtonAction.HOLD))
+            }
+        } finally {
+            inputs.trySend(ControlsInput(button, ButtonAction.RELEASE))
+        }
+    }
+
     /** Lead to the world point ([x] east, [z] south, meters). The PC answers with a route on the stream. */
     suspend fun setDestination(x: Double, z: Double, label: String? = null) = api.setDestination(token, x, z, label)
 
@@ -57,6 +81,11 @@ class ActiveLink internal constructor(private val api: LanApi, private val token
 
     /** How far a point of the map is from the truck by road and by ferry or train. */
     suspend fun wayTo(x: Double, z: Double) = api.wayTo(token, x, z)
+
+    private companion object {
+        /** The PC lets go after 600 ms without a word. */
+        const val HOLD_EVERY_MS = 200L
+    }
 }
 
 /**
@@ -203,13 +232,15 @@ class ConnectionManager(
         for (address in selector.candidates()) {
             val client = lan.create(ServerEndpoint(address.host, address.port, paired.pin))
             _state.update { it.copy(pcBusy = false) }
+            // Each stream has its own: a press meant for one that has ended is not made on the next.
+            val inputs = Channel<ControlsInput>(Channel.UNLIMITED)
             try {
                 val token = tokenFor(client)
-                client.stream(token).collect { event ->
+                client.stream(token, inputs).collect { event ->
                     when (event) {
                         is StreamEvent.Hello -> {
-                            active = ActiveLink(client, token)
-                            _state.update { it.copy(route = null) }
+                            active = ActiveLink(client, token, inputs)
+                            _state.update { it.copy(route = null, controls = null) }
                             tracker.beginConnection()
                             onConnected()
                             setLink(LinkState.CONNECTED)
@@ -221,6 +252,7 @@ class ConnectionManager(
                             _state.update { it.copy(route = event.route) }
                             onRoute()
                         }
+                        is StreamEvent.Controls -> _state.update { it.copy(controls = event.state) }
                         is StreamEvent.Bye -> Unit // the close that follows ends the collect
                         is StreamEvent.Unknown -> Unit
                     }
@@ -244,6 +276,8 @@ class ConnectionManager(
                     }
                     else -> sawUnreachable = true
                 }
+            } finally {
+                inputs.close()
             }
         }
         return if (sawUnauthorized) Round.Unauthorized else Round.Failed(unreachable = sawUnreachable)

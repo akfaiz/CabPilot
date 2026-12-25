@@ -27,14 +27,19 @@
 //! `--synthetic-drive` feeds a repeating made-up drive instead of the game, so
 //! clients can be tested without ETS2 (the Android core tests use it).
 //!
+//! The made-up drives have a button box: pressing a button changes what the
+//! truck shows, and prints a line. With the real game it presses the game's.
+//!
 //! It prints a pairing QR code. Press Enter for a fresh one. Every pairing
 //! asks for approval here, in this terminal, unless `--auto-approve-for-testing`
 //! is given (never use that on a network you do not control).
 
+use std::collections::HashMap;
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
+use companion_server::controls::{ButtonLink, Controls};
 use companion_server::devices::DeviceRegistry;
 use companion_server::identity::Identity;
 use companion_server::pairing::{
@@ -47,6 +52,7 @@ use companion_server::tls::{
 use qrcode::QrCode;
 use qrcode::render::unicode;
 use telemetry_ipc::frame::job::token;
+use telemetry_ipc::input::Button;
 
 /// Asks on the terminal. Blocking reads run on a blocking thread.
 struct AskInTerminal;
@@ -484,6 +490,81 @@ fn with_lights(s: &mut cabpilot_protocol::messages::TelemetrySnapshot, sequence:
     v.odometer_km = Some(123_456.0);
 }
 
+/// The buttons of a made-up truck: how often each was pressed, and which are down.
+#[derive(Clone, Default)]
+struct FakeTruck(Arc<Mutex<HashMap<&'static str, (u32, bool)>>>);
+
+impl FakeTruck {
+    fn pressed(&self, button: Button) -> (u32, bool) {
+        let buttons = self.0.lock().unwrap();
+        buttons.get(button.id()).copied().unwrap_or_default()
+    }
+
+    /// Show in `s` what the pressed buttons switched.
+    fn show(&self, s: &mut cabpilot_protocol::messages::TelemetrySnapshot) {
+        use Button as B;
+        let v = &mut s.vehicle;
+        for (button, lamp, usual) in [
+            (B::Engine, &mut v.engine_on, true),
+            (B::ParkingBrake, &mut v.parking_brake, false),
+            (B::Lights, &mut v.low_beam, false),
+            (B::HighBeam, &mut v.high_beam, false),
+            (B::LeftBlinker, &mut v.left_blinker, false),
+            (B::RightBlinker, &mut v.right_blinker, false),
+            (B::HazardLights, &mut v.hazard_lights, false),
+            (B::Beacon, &mut v.beacon, false),
+            (B::Wipers, &mut v.wipers, false),
+            (B::EngineBrakeToggle, &mut v.engine_brake, false),
+            (B::DifferentialLock, &mut v.differential_lock, false),
+            (B::LiftAxle, &mut v.lift_axle, false),
+            (B::TrailerLiftAxle, &mut v.trailer_lift_axle, false),
+            (B::Trailer, &mut v.trailer_connected, true),
+        ] {
+            *lamp = Some(lamp.unwrap_or(usual) ^ (self.pressed(button).0 % 2 == 1));
+        }
+        if self.pressed(B::EngineBrake).1 {
+            v.engine_brake = Some(true);
+        }
+        let (up, down) = (
+            self.pressed(B::RetarderUp).0,
+            self.pressed(B::RetarderDown).0,
+        );
+        v.retarder_level = Some(
+            (v.retarder_level.unwrap_or(0) + up)
+                .saturating_sub(down)
+                .min(5),
+        );
+        let flash = s.sequence % 16 < 8;
+        let hazard = v.hazard_lights == Some(true);
+        v.left_blinker_lit = Some(flash && (hazard || v.left_blinker == Some(true)));
+        v.right_blinker_lit = Some(flash && (hazard || v.right_blinker == Some(true)));
+    }
+}
+
+impl ButtonLink for FakeTruck {
+    fn listening(&self) -> Option<bool> {
+        Some(true)
+    }
+
+    fn knows(&self, _: Button) -> bool {
+        true
+    }
+
+    fn set(&self, button: Button, down: bool) {
+        println!(
+            "button {} {}",
+            button.id(),
+            if down { "down" } else { "up" }
+        );
+        let mut buttons = self.0.lock().unwrap();
+        let (times, held) = buttons.entry(button.id()).or_default();
+        *times += u32::from(down);
+        *held = down;
+    }
+
+    fn beat(&self) {}
+}
+
 /// What the real drive shows beside the driving itself.
 #[derive(Clone, Copy)]
 struct Shown {
@@ -496,7 +577,13 @@ struct Shown {
 }
 
 /// Publishes the truck going along `route` at `kmh`, 20 times a second, and again from the start at its end.
-fn start_real_drive(drive: RealDrive, kmh: f32, shown: Shown, output: Arc<TelemetryHub>) {
+fn start_real_drive(
+    drive: RealDrive,
+    kmh: f32,
+    shown: Shown,
+    truck: FakeTruck,
+    output: Arc<TelemetryHub>,
+) {
     use cabpilot_protocol::messages::{GameKind, GameStatus, Position};
     use companion_server::telemetry::disconnected_snapshot;
     std::thread::spawn(move || {
@@ -569,6 +656,7 @@ fn start_real_drive(drive: RealDrive, kmh: f32, shown: Shown, output: Arc<Teleme
                     if shown.lights {
                         with_lights(&mut s, sequence);
                     }
+                    truck.show(&mut s);
                     output.publish(s);
                     std::thread::sleep(std::time::Duration::from_millis(50));
                     at += step;
@@ -651,6 +739,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     } else {
         Arc::new(AskInTerminal)
     };
+    let truck = FakeTruck::default();
+    let made_up = synthetic || real_map.is_some();
+    let buttons = truck.clone();
+    let controls = Controls::new(move || {
+        if made_up {
+            return Some(Box::new(buttons.clone()) as Box<dyn ButtonLink>);
+        }
+        #[cfg(any(windows, target_os = "linux"))]
+        return companion_server::controls::open_game_buttons();
+        #[cfg(not(any(windows, target_os = "linux")))]
+        None
+    });
     let server = tls::start(
         ServerOptions {
             display_name: "CabPilot example".into(),
@@ -672,6 +772,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 real_map.clone().unwrap_or_else(|| data_dir.join("maps")),
             )),
             navigator: Arc::clone(&navigator),
+            controls,
         },
     )
     .await?;
@@ -695,9 +796,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             faults: given("--faults"),
             lights: given("--lights"),
         };
-        start_real_drive(drive, kmh, shown, staged);
+        start_real_drive(drive, kmh, shown, truck.clone(), staged);
     }
-    let source_hub = if synthetic_id.is_some() || real_map.is_some() {
+    let source_hub = if made_up {
         TelemetryHub::new()
     } else {
         Arc::clone(&hub)
@@ -715,14 +816,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     } else {
         Arc::clone(&hub)
     };
-    let _tagged = synthetic_id.map(|id| {
+    let _tagged = synthetic.then(|| {
         let mut source = source_hub.subscribe();
         let output = tagged_output;
         tokio::spawn(async move {
             while source.changed().await.is_ok() {
                 let mut snapshot = (**source.borrow_and_update()).clone();
                 if snapshot.position.is_some() {
-                    snapshot.source_map_id = Some(id.clone());
+                    snapshot.source_map_id.clone_from(&synthetic_id);
+                    truck.show(&mut snapshot);
                 }
                 output.publish(snapshot);
             }

@@ -170,6 +170,8 @@ pub enum CommandError {
     PairingCodeFailed,
     DeviceAlreadyRemoved,
     DeviceListNotSaved,
+    /// The switch is in force, but only until the app closes.
+    ButtonBoxNotSaved,
     BuildAlreadyRunning,
     BuildNotStarted {
         detail: String,

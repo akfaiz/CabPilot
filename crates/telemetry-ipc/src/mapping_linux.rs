@@ -8,7 +8,8 @@
 use std::fs::{self, File};
 use std::io;
 use std::os::unix::fs::MetadataExt as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicU64;
 
 use memmap2::{MmapOptions, MmapRaw};
 
@@ -25,17 +26,32 @@ impl NamedMapping {
     /// Open an existing mapping read-only. Fails if the publisher has not
     /// created it yet; callers retry.
     pub fn open_read_only(name: &str) -> io::Result<Self> {
-        let file = host_file_name(name)
-            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "unusable mapping name"))?;
-        Self::open_file(&Path::new(HOST_DIR).join(file))
+        let file = Self::open_file(&host_path(name)?, false, REGION_SIZE)?;
+        let view = MmapOptions::new()
+            .len(REGION_SIZE)
+            .map_raw_read_only(&file)?;
+        Ok(Self { view })
+    }
+
+    /// Open an existing mapping for writing too.
+    pub(crate) fn open_read_write(name: &str, size: usize) -> io::Result<Self> {
+        let file = Self::open_file(&host_path(name)?, true, size)?;
+        let view = MmapOptions::new().len(size).map_raw(&file)?;
+        Ok(Self { view })
+    }
+
+    pub(crate) fn words(&self) -> &[AtomicU64] {
+        // SAFETY: the view is page-aligned and stays mapped as long as `self`;
+        // both sides reach it through atomics only, and the file never shrinks.
+        unsafe { std::slice::from_raw_parts(self.view.as_ptr().cast(), self.view.len() / 8) }
     }
 
     /// `/dev/shm` is open to every account, so only a regular file of this
-    /// user's own is taken, and one that has room for the whole region.
-    fn open_file(path: &Path) -> io::Result<Self> {
+    /// user's own is taken, and one that has room for `size` bytes.
+    fn open_file(path: &Path, write: bool, size: usize) -> io::Result<File> {
         let named = fs::symlink_metadata(path)?;
         let file = if named.is_file() {
-            File::open(path)?
+            File::options().read(true).write(write).open(path)?
         } else {
             return Err(refused("not a regular file"));
         };
@@ -46,14 +62,17 @@ impl NamedMapping {
         if opened.uid() != fs::metadata("/proc/self")?.uid() {
             return Err(refused("belongs to another user"));
         }
-        if opened.len() < REGION_SIZE as u64 {
+        if opened.len() < size as u64 {
             return Err(refused("too small"));
         }
-        let view = MmapOptions::new()
-            .len(REGION_SIZE)
-            .map_raw_read_only(&file)?;
-        Ok(Self { view })
+        Ok(file)
     }
+}
+
+fn host_path(name: &str) -> io::Result<PathBuf> {
+    let file = host_file_name(name)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "unusable mapping name"))?;
+    Ok(Path::new(HOST_DIR).join(file))
 }
 
 fn refused(why: &str) -> io::Error {
@@ -62,10 +81,10 @@ fn refused(why: &str) -> io::Error {
 
 impl RegionBacking for NamedMapping {
     fn region(&self) -> Region<'_> {
-        // SAFETY: the view is `REGION_SIZE` bytes, page-aligned (so 8-byte
+        // SAFETY: the view is as long as it says, page-aligned (so 8-byte
         // aligned) and stays mapped until `self` drops. The publisher writes
         // it with atomics and never shortens the file; readers only load.
-        unsafe { Region::from_raw(self.view.as_ptr().cast_mut(), REGION_SIZE) }
+        unsafe { Region::from_raw(self.view.as_ptr().cast_mut(), self.view.len()) }
             .expect("a mapped view has the requested size and page alignment")
     }
 }
@@ -73,7 +92,6 @@ impl RegionBacking for NamedMapping {
 #[cfg(test)]
 mod tests {
     use std::os::unix::fs::symlink;
-    use std::path::PathBuf;
 
     use super::*;
     use crate::frame::{TelemetryFrame, valid};

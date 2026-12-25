@@ -43,7 +43,10 @@ class FakeFinder(var found: List<DiscoveredServer> = emptyList()) : ServerFinder
 
 /** A PC whose stream says [events] and then stays open. Everything else is unused. */
 class StreamingLanApi(private val events: List<com.akfaiz.cabpilot.core.domain.StreamEvent>) : com.akfaiz.cabpilot.core.domain.LanApi {
-    override fun stream(token: String): kotlinx.coroutines.flow.Flow<com.akfaiz.cabpilot.core.domain.StreamEvent> =
+    override fun stream(
+        token: String,
+        outgoing: kotlinx.coroutines.channels.ReceiveChannel<com.akfaiz.cabpilot.core.domain.ControlsInput>?,
+    ): kotlinx.coroutines.flow.Flow<com.akfaiz.cabpilot.core.domain.StreamEvent> =
         kotlinx.coroutines.flow.flow {
             events.forEach { emit(it) }
             kotlinx.coroutines.awaitCancellation()

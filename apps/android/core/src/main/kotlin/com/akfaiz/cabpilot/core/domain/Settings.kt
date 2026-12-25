@@ -165,6 +165,8 @@ data class AppSettings(
     val units: UnitsChoice = UnitsChoice.GAME,
     /** One of [MapZoom.Steps], on the map and the dashboard alike. */
     val mapZoom: Int = MapZoom.DEFAULT,
+    /** What the button box shows, in this order, on the map and the dashboard alike. */
+    val buttonBox: List<BoxButton> = BoxButton.Defaults,
 ) {
     /** What the screen as it is now shows. */
     val widgets: Set<TelemetryWidget> get() = if (screenMode == ScreenMode.DASHBOARD) dashboardWidgets else mapWidgets

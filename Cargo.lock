@@ -1320,6 +1320,7 @@ dependencies = [
  "scs-vfs",
  "serde_json",
  "sha2",
+ "telemetry-ipc",
  "tokio",
  "tokio-rustls",
  "tokio-tungstenite 0.30.0",

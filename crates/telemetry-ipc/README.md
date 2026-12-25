@@ -1,18 +1,20 @@
 # telemetry-ipc
 
-The versioned shared-memory layout between the plugin in the game and its readers on the PC. Nothing here holds a lock the game could wait on, allocates in the publish path or stores a pointer in shared memory.
+The versioned shared-memory layouts between the plugin in the game and the programs on the PC: the telemetry it publishes, and the buttons it presses for them. Nothing here holds a lock the game could wait on, allocates in the publish path or stores a pointer in shared memory.
 
 | Module | What |
 |---|---|
 | `frame`, `channels` | The payload published every frame, and its channels without a field of their own |
 | `details` | Configurations and gameplay events, written when they change |
 | `region` | The header, the seqlock, `FrameWriter` and `FrameReader` |
+| `input` | The way back: the buttons a companion holds down, `InputSender` and `InputReceiver` |
 | `mapping` | The named file mapping (Windows), and the file behind it when the game runs under Wine (Linux) |
 
 ```sh
 cargo test -p telemetry-ipc
 cargo run -p telemetry-ipc --example watch    # print what the plugin publishes, read-only
 cargo run -p telemetry-ipc --example publish  # stand in for the plugin: a truck at 90 km/h (Windows)
+cargo run -p telemetry-ipc --example press    # press a button of the running game; lists them without arguments
 ```
 
 ## The shared region
@@ -80,5 +82,27 @@ cargo run -p telemetry-ipc --example publish  # stand in for the plugin: a truck
 | Reader | Maps the file read-only. It refuses a symlink, anything but a regular file, a file of another user and a file smaller than the region. |
 | Without the file | If it cannot be made, the plugin writes a warning to the game log and uses the mapping without it, which only programs in the same Wine prefix see. |
 | Checked | Between Debian's Wine 10 and a Linux reader, including a killed publisher (`packaging/linux/test-proton-link.sh`). On a Steam Deck (SteamOS 3.9) with Euro Truck Simulator 2 under Proton 11, whose container shares the host's `/dev/shm`. |
+
+## The input region
+
+A second mapping, `Local\CabPilot.Input.v1` (`DEFAULT_INPUT_MAPPING_NAME`), so that the telemetry stays read-only to the companion. The plugin creates it, the companion opens it for writing; under Wine it is a file like the other one. 136 words, each an `AtomicU64`:
+
+| Word | Field | Written by | Content |
+|---|---|---|---|
+| 0 | magic | plugin | ASCII `CABINPUT`; written last on init, zeroed first on re-init and when the plugin stops |
+| 1 | layout | plugin | major (2) in bits 48 to 63, byte size in bits 0 to 31; the companion refuses any other value |
+| 2 | generation | plugin | Changes whenever the region is initialized |
+| 3 | buttons | plugin | How many buttons this plugin knows |
+| 4 | active | plugin | 1 while the game takes the device's events |
+| 5 | heartbeat | companion | Changes on every press and while a button is held |
+| 6, 7 | reserved | | Zero |
+| 8 to 135 | counters | companion | One per button, in the order of `Button::ALL`: odd while it is down |
+
+`Button` is the fixed list of what can be pressed: the id on the LAN API, the game's mix and a name. A button's place in the list is its place in the region, so new ones go at the end; where a place changes, the layout's major does too, or a companion would press another button of an older plugin.
+
+- **Short taps**: the plugin follows a counter by one step per frame. A press and a release between two frames become events in two frames. Of a longer row only the last steps are played.
+- **Nothing stays down**: a held button needs a heartbeat more often than every 500 ms (`LEASE`), or the plugin lets go of it. A companion that opens the region starts with every button up.
+- **Nothing comes late**: what was pressed while the game did not ask for events (device off, loading) is dropped.
+- **One sender**: the counters expect a single companion. Two at once can lose a press, never leave a button down.
 
 Tests: a 1-writer, 3-reader stress test (200,000 publishes) proves no torn read and a monotonic sequence; layout tests pin every offset; named-mapping tests cover read-only open, re-initialization by a second publisher and validation of a never-initialized region.

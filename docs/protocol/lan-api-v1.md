@@ -112,13 +112,14 @@ Errors are JSON `{"code": "...", "message": "..."}`. Clients switch on `code` an
 | `game.status` | Right after `hello`, and whenever status, game or session changes |
 | `telemetry.snapshot` | Right after `hello`, then whenever a new frame arrived, **at most 20 per second** |
 | `navigation.route` | Right after `hello`, then whenever the CabPilot route changes (not at 20 per second): a `RouteUpdate`, section 5.1 |
+| `controls.status` | Right after `hello`, and whenever it changes: whether the game's buttons can be pressed, section 5.3 |
 | `bye` | The server is closing this stream on purpose (`reason: "revoked"`); the close frame follows |
 
 A slow client is not queued: it receives the newest state and skips the ones in between. `sequence` increases within a session, so gaps mean coalescing, not lost state.
 
 **Sequence and connections.** Frames are ordered within one connection. When a client reconnects it must start a new sequence baseline and accept the first frame whatever its `sequence`: the PC may have restarted and counted from the start again in the same `sessionId`. Before the first game frame arrives the server reports `gameStatus: "disconnected"` in session `"none"`; the change from `none` to the real session is normal, not a restart.
 
-The client may send pings. The server pings every 10 seconds and drops a connection that stays silent for 30 seconds.
+The client may send pings, and presses of buttons (section 5.3); the server ignores any other text. The server pings every 10 seconds and drops a connection that stays silent for 30 seconds.
 
 **Staleness** is the client's decision, on the client's own clock: if no new snapshot arrives for about one second, treat the data as stale. Do not compare `timestampMs` with the Android device's clock. When the PC itself notices the game went quiet it sends a snapshot with `gameStatus: "stale"`.
 
@@ -175,9 +176,37 @@ The other fields of a snapshot, among them `damage` and `events`, are in [the da
 
 The PC reroutes by itself when the truck has been more than 45 m from the line for 2 s, and clears a chosen point on arrival. A client draws the line only while the snapshot's `sourceMapId` is the one of its package, and may offer `PUT` for a press and hold on the map.
 
+### 5.3 Buttons of the game
+
+A paired device can press buttons of the game, such as the lights or the horn. It sends, as text on the stream:
+
+```json
+{"type": "controls.input", "button": "horn", "action": "press"}
+```
+
+| `action` | Meaning |
+|---|---|
+| `press` | The button goes down |
+| `hold` | It is still down. Send it every 200 ms while the finger stays: after 600 ms without a word the PC lets go. It never presses, so a button let go during a gap in the network stays up until the next `press` |
+| `release` | The button goes up |
+
+`button` is an id of the fixed list in [`button-box.json`](fixtures/button-box.json), which also names the game's mix. Nothing answers a press: the effect shows in the next snapshots, for what the game tells of (`vehicle`). A button that is not known, or cannot be pressed now, is ignored, as are messages over 120 a second. When the stream ends, everything it held is let go; a button that two devices hold goes up with the last.
+
+`controls.status` has the `state`:
+
+| `state` | Meaning |
+|---|---|
+| `ready` | Presses reach the game |
+| `off` | Switched off in the desktop app |
+| `no_game` | No game is running |
+| `plugin_outdated` | The game runs a plugin that has no buttons |
+| `inactive` | The game does not take presses now, for example while it loads |
+
+A client treats an unknown `state` as one in which nothing can be pressed. A PC that does not send `controls.status` has no buttons.
+
 ## 6. Data conventions
 
-Defined in `messages.rs`; fixtures live in `docs/protocol/fixtures` (`api-messages.json`, `pairing-links.json`, `server-certificate.json`, `discovery-records.json`, `heading-convention.csv`) and are read by both the Rust and the Kotlin tests. A client must ignore unknown JSON fields, treat an unknown `gameStatus` or `game` as `unknown`, and skip an unknown stream message `type` instead of failing.
+Defined in `messages.rs`; fixtures live in `docs/protocol/fixtures` (`api-messages.json`, `pairing-links.json`, `server-certificate.json`, `discovery-records.json`, `button-box.json`, `heading-convention.csv`) and are read by both the Rust and the Kotlin tests. A client must ignore unknown JSON fields, treat an unknown `gameStatus` or `game` as `unknown`, and skip an unknown stream message `type` instead of failing.
 
 * Absent values are JSON `null`, never `0`. Navigation channels are `null` while the game has no route.
 * Units: metres, metres per second, litres, kilometres, radians. Negative gear is reverse.

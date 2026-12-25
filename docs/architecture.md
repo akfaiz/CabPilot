@@ -6,7 +6,7 @@ CabPilot is a local-first companion for Euro Truck Simulator 2 (ETS2) and Americ
 
 | Deliverable | What it is | Where |
 |---|---|---|
-| Telemetry plugin | `cabpilot_telemetry.dll`, a Rust `cdylib` loaded by the game through the official SCS Telemetry SDK. Copies the game's channels (all but physics and wheels), configurations and gameplay events into shared memory. | `crates/telemetry-plugin` |
+| Telemetry plugin | `cabpilot_telemetry.dll`, a Rust `cdylib` loaded by the game through the official SCS Telemetry SDK. Copies the game's channels (all but physics and wheels), configurations and gameplay events into shared memory, and presses the buttons of the button box through the SDK's input API. | `crates/telemetry-plugin` |
 | Desktop companion | One executable (`cabpilot.exe`, on Linux `cabpilot` in an AppImage; GPUI UI). Hosts the companion service (LAN API, pairing, telemetry reader, route engine), installs the plugin, builds map packages, pairs devices. Windows, and Linux with the game under Proton. | `apps/desktop`, `crates/companion-*` |
 | Android app | Kotlin and Jetpack Compose. The only interactive driving surface: live gauges, the map (MapLibre Native), CabPilot routes and turn by turn. | `apps/android` |
 
@@ -17,7 +17,7 @@ The desktop has no driving UI: no instruments and no live map. Its Maps page can
 | Principle | Consequence in the code |
 |---|---|
 | Local-first, no cloud | No account, no cloud service, no Internet requirement. The server binds private IPv4 addresses only and never opens a router port (no UPnP). Style, glyphs and tiles of the map ship in the APK or the package; nothing is fetched from the network. |
-| Official SDK only | The plugin uses the SCS Telemetry SDK entry points and nothing else. No memory scanning, no injection, no game-state writes. |
+| Official SDK only | The plugin uses the entry points of the SCS SDK (its telemetry and input APIs) and nothing else. No memory scanning, no injection. What goes into the game is presses of a fixed list of buttons ([the rules](security.md#the-button-box)). |
 | Never modify game files | The only thing CabPilot writes into the installation is its own plugin file, when the administrator presses the install button, and it deletes that file on Remove ([Plugin installer](../crates/companion-service/README.md#plugin-installer)). Map building reads the installation and profile files; live map verification reads the game log. Saves and mod load order are never touched. |
 | Untrusted input | Game and mod archives and map sectors are parsed in a child process (section 4), never in the server. Every size, count and offset is checked against the real length and explicit limits before it drives an allocation or loop; a file that does not add up is rejected, not half-trusted. |
 | Own data stays local | Map packages are built on the user's PC from the user's own game files. Game archives, mod content, extracted maps, textures and recordings are never committed (`.gitignore`: `*.scs`, `*.mbd`, `*.cabrec`, `/local/`). |
@@ -40,6 +40,7 @@ flowchart LR
         SDK[SCS Telemetry SDK] --> Plugin[telemetry-plugin]
     end
     Plugin -->|"named shared memory, seqlock, one frame"| Source
+    Server -->|"second region, one counter per button"| Plugin
     subgraph PC["cabpilot.exe (one process)"]
         Source[telemetry source thread, 20 Hz] --> Identity[map identity stage]
         Identity --> Nav[route stage]
@@ -65,6 +66,8 @@ Live path, in order:
 3. The map identity stage attaches `sourceMapId` and `profile` when the game log proves which map the running session loaded.
 4. The route stage attaches route progress and computes the CabPilot route.
 5. The result lands in `TelemetryHub`, a `tokio::sync::watch` holder of the latest snapshot. Each connected device gets the newest snapshot on its WebSocket at most 20 times per second.
+
+The way back is the button box: a press on the device goes over the same WebSocket to `companion-server` (`controls`), into a second shared-memory region, and from there the plugin hands it to the game in its next frame. The two regions are apart so that the telemetry stays read-only to the desktop process.
 
 Map path, in order: the service starts the same executable with `--map-build`. With `profiles` the child reads the game's profiles and the mods they name, for the list on the Maps page; with `build` it builds one. The child reads archives through `scs-vfs`, assembles geometry with `scs-world`, and writes the package (`map-tiles`) and route graph (`map-route`). The service moves the files into `maps` with the manifest last. Android downloads and verifies the map package for offline use; the server uses the route graph locally.
 
@@ -121,7 +124,7 @@ flowchart TD
 - **Service threads**: a Tokio multi-thread runtime with 2 workers named `cabpilot-service` runs the supervisor (refreshes live counts every 250 ms and checks the PC's private addresses every 5 s, restarting the server on a change), the server and the discovery announcement. The telemetry source is a plain thread (`telemetry-source`), not a Tokio task. Map identity resolution polls the game log every 2 s on a blocking worker.
 - **Map preview**: `features/maps/preview` reads vector tiles with `map-tiles` and paints them with GPUI. Reading and decoding happen off the UI thread.
 - **Platform**: `apps/desktop/src/platform` holds what differs between Windows and Linux: the tray (`tray-icon`), the single-instance guard, the game's Documents folder and the restart. Other targets are not supported. The desktop UI supports English and Bahasa Indonesia.
-- **Data folder**: `%LOCALAPPDATA%\CabPilot`, on Linux `~/.local/share/cabpilot` (`paths::default_data_dir`): server identity (`server.key` and certificate), `devices.json`, `navigation.json` (the [navigation mode](navigation.md#navigation-modes)), `desktop-settings.txt`, `maps/` (published packages), `maps-build/` (staging).
+- **Data folder**: `%LOCALAPPDATA%\CabPilot`, on Linux `~/.local/share/cabpilot` (`paths::default_data_dir`): server identity (`server.key` and certificate), `devices.json`, `navigation.json` (the [navigation mode](navigation.md#navigation-modes)), `controls.json` (whether devices may press the game's buttons), `desktop-settings.txt`, `maps/` (published packages), `maps-build/` (staging).
 - **Development**: the `driver` feature lets a scripted UI driver run the app with its own data folder (`CABPILOT_DATA_DIR`) and loopback-only service (`CABPILOT_LOOPBACK_ONLY`). Ordinary builds ignore both variables.
 
 ## 7. LAN API at a glance

@@ -26,8 +26,8 @@ use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post, put};
 use cabpilot_protocol::messages::{
-    AddVia, ApiError, Credential, GameStatusReport, NearbyStops, PairRequest, PlaceList,
-    PlaceSearch, RouteUpdate, ServerInfo, SetDestination, SetNavigationMode, StopList,
+    AddVia, ApiError, ClientMessage, Credential, GameStatusReport, NearbyStops, PairRequest,
+    PlaceList, PlaceSearch, RouteUpdate, ServerInfo, SetDestination, SetNavigationMode, StopList,
     StreamMessage, TelemetrySnapshot, Way, WhereIs, Whereabouts, error_code,
 };
 use cabpilot_protocol::{API_MAJOR, SCHEMA_VERSION};
@@ -35,6 +35,7 @@ use futures_util::StreamExt as _;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, broadcast};
 use tokio::time::{Instant, MissedTickBehavior, interval, timeout};
 
+use crate::controls::{ButtonBox, Controls};
 use crate::devices::{DeviceError, DeviceRegistry};
 use crate::limit::PeerLimit;
 use crate::maps::{self, MapCatalog, MapEntry, MapSummary, RangeOutcome};
@@ -76,6 +77,7 @@ pub struct AppState {
     pub maps: Arc<dyn MapCatalog>,
     pub download_slots: Arc<Semaphore>,
     pub navigator: Arc<Navigator>,
+    pub controls: Arc<Controls>,
     /// Requests without a credential, by address.
     pub anonymous: Arc<PeerLimit>,
     /// Wrong pairing secrets, by address.
@@ -695,7 +697,7 @@ async fn stream(
             )
         })?;
     Ok(upgrade
-        // Clients only ever send pings and closes.
+        // Clients only ever send presses of buttons, pings and closes.
         .max_message_size(1024)
         .max_frame_size(1024)
         .on_upgrade(move |socket| run_stream(socket, state, auth.device_id, permit)))
@@ -738,6 +740,17 @@ async fn goodbye(mut socket: WebSocket, reason: &str) {
     }
 }
 
+/// Take a message of a device. One of a newer app, or that says nothing this
+/// server knows, is skipped.
+fn press(buttons: &mut ButtonBox, text: &str) {
+    let now = std::time::Instant::now();
+    if buttons.admits(now)
+        && let Ok(ClientMessage::Input { button, action }) = serde_json::from_str(text)
+    {
+        buttons.act(&button, action, now);
+    }
+}
+
 async fn run_stream(
     mut socket: WebSocket,
     state: AppState,
@@ -755,6 +768,8 @@ async fn run_stream(
 
     let current = snapshots.borrow_and_update().clone();
     let mut last_report = status_report(&current);
+    let mut buttons = state.controls.button_box();
+    let mut controls = state.controls.tick(&current, std::time::Instant::now());
     let opening = [
         StreamMessage::Hello {
             schema_version: SCHEMA_VERSION,
@@ -764,6 +779,7 @@ async fn run_stream(
         StreamMessage::GameStatus(last_report.clone()),
         StreamMessage::Snapshot(Box::new((*current).clone())),
         StreamMessage::Route(Box::new((*routes.borrow_and_update().clone()).clone())),
+        StreamMessage::Controls { state: controls },
     ];
     for message in &opening {
         if !send(&mut socket, message).await {
@@ -782,6 +798,12 @@ async fn run_stream(
     loop {
         tokio::select! {
             _ = tick.tick() => {
+                let game = Arc::clone(&snapshots.borrow());
+                let now = state.controls.tick(&game, std::time::Instant::now());
+                if now != controls {
+                    if !send(&mut socket, &StreamMessage::Controls { state: now }).await { return; }
+                    controls = now;
+                }
                 if snapshots.has_changed().unwrap_or(false) {
                     let current = snapshots.borrow_and_update().clone();
                     let report = status_report(&current);
@@ -808,12 +830,19 @@ async fn run_stream(
                     Err(broadcast::error::RecvError::Closed) => true,
                 };
                 if gone {
+                    // Before the goodbye, which waits for the device.
+                    drop(buttons);
                     return goodbye(socket, "revoked").await;
                 }
             }
             incoming = socket.recv() => match incoming {
                 None | Some(Err(_)) | Some(Ok(Message::Close(_))) => return,
-                Some(Ok(_)) => last_heard = Instant::now(),
+                Some(Ok(message)) => {
+                    last_heard = Instant::now();
+                    if let Message::Text(text) = message {
+                        press(&mut buttons, &text);
+                    }
+                }
             },
         }
     }

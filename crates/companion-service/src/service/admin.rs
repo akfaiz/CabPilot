@@ -79,6 +79,7 @@ impl AdminApi for CompanionService {
                 .unwrap_or(u32::MAX),
             pairing: live.pairing.clone(),
             approval,
+            button_box: shared.controls.is_enabled(),
             map_build: shared
                 .map_builder
                 .as_ref()
@@ -218,6 +219,13 @@ impl AdminApi for CompanionService {
 
     fn shutdown(&self) {
         self.stop_supervisor();
+    }
+
+    fn set_button_box(&self, on: bool) -> Result<(), CommandError> {
+        self.shared
+            .controls
+            .set_enabled(on)
+            .map_err(|_| CommandError::ButtonBoxNotSaved)
     }
 
     fn revoke_device(&self, id: &str) -> Result<(), CommandError> {

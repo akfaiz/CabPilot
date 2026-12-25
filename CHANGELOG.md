@@ -30,6 +30,13 @@ There is no published release yet. Everything below will be in the first one.
 - The map follows closer or further out, as you set it with a slider.
 - Each reading can be shown or hidden, on the map and on the dashboard apart; each starts with only what it needs.
 
+**Button box**
+
+- A panel of buttons on the map and the dashboard that work the game: lights, brakes, gears, cruise control, axles and trailer, cabin, radio, cameras and more, 79 in all, without binding a key in the game.
+- You choose which buttons it shows and in what order.
+- A light on each button whose state the game tells, such as the lights, the parking brake or the differential lock.
+- One switch in the desktop app turns it off for all devices.
+
 **Maps**
 
 - Maps built on your PC from your own game, DLC and the active mods of a profile, and kept on the Android device for offline use.

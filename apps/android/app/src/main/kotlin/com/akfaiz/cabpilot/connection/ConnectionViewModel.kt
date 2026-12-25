@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.akfaiz.cabpilot.core.domain.ActiveLink
 import com.akfaiz.cabpilot.core.domain.AddVia
+import com.akfaiz.cabpilot.core.domain.BoxButton
 import com.akfaiz.cabpilot.core.domain.ConnectionManager
 import com.akfaiz.cabpilot.core.domain.Way
 import com.akfaiz.cabpilot.core.domain.Whereabouts
@@ -28,6 +29,7 @@ import com.akfaiz.cabpilot.core.domain.RouteUpdate
 import com.akfaiz.cabpilot.core.domain.ServerEndpoint
 import com.akfaiz.cabpilot.core.domain.TelemetrySnapshot
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -367,6 +369,18 @@ class ConnectionViewModel(
                 _state.update { it.copy(live = tell(it.live, notFound?.takeIf { missing } ?: describe(error))) }
             }
         }
+    }
+
+    // ---- the button box ----
+
+    private val held = mutableMapOf<BoxButton, Job>()
+
+    /** A finger is put on [button], or lifted: until then it is held [down] in the game. */
+    fun pressButton(button: BoxButton, down: Boolean) {
+        held.remove(button)?.cancel()
+        val link = connections.activeLink() ?: return
+        // Started at once: a tap that is over before the next turn of the loop is a tap all the same.
+        if (down) held[button] = viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) { link.hold(button) }
     }
 
     private fun fail(message: UiText) = _state.update { it.copy(busy = false, problem = message) }

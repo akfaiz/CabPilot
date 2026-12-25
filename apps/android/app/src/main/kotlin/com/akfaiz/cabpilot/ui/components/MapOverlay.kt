@@ -193,7 +193,7 @@ fun NoticeBanner(words: String, modifier: Modifier = Modifier, problem: Boolean 
 
 /** One Material icon (Apache 2.0) from the drawables, so every button's picture has the same size and weight. */
 @Composable
-private fun MapIcon(@DrawableRes id: Int, color: Color, size: Dp = IconSize) {
+internal fun MapIcon(@DrawableRes id: Int, color: Color, size: Dp = IconSize) {
     Image(painterResource(id), contentDescription = null, colorFilter = ColorFilter.tint(color), modifier = Modifier.size(size))
 }
 
@@ -477,3 +477,24 @@ fun VoiceGlyph(on: Boolean, color: Color) = MapIcon(if (on) R.drawable.ic_volume
 /** A cross: "clear". */
 @Composable
 fun CloseGlyph(color: Color) = MapIcon(R.drawable.ic_close, color, 24.dp)
+
+/** The button box: a grid of buttons. */
+@Composable
+fun ButtonBoxGlyph(color: Color) = MapIcon(R.drawable.ic_grid_view, color)
+
+/** "Choose what is shown here". */
+@Composable
+fun EditGlyph(color: Color) = MapIcon(R.drawable.ic_edit, color, 24.dp)
+
+/** What is dragged to put a row elsewhere in its list. */
+@Composable
+fun DragGlyph(color: Color) = MapIcon(R.drawable.ic_drag_indicator, color, 24.dp)
+
+@Composable
+fun UpGlyph(color: Color) = MapIcon(R.drawable.ic_arrow_upward, color, 24.dp)
+
+@Composable
+fun DownGlyph(color: Color) = MapIcon(R.drawable.ic_arrow_downward, color, 24.dp)
+
+@Composable
+fun AddGlyph(color: Color) = MapIcon(R.drawable.ic_add, color, 24.dp)

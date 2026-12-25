@@ -31,7 +31,7 @@ The facts about the other two come from the source and documentation of these re
 | Source of the map | Built on your PC from the base game, DLC and active mods of a profile | Prebuilt variants; optional **Build my map** on your PC | Prebuilt packages for ETS2, ATS and 15 mod combinations |
 | Where the route is computed | On the PC | On the viewing device | On the viewing device |
 | Telemetry plugin | Its own, on the SCS SDK | Fork of [RenCloud's plugin](https://github.com/RenCloud/scs-sdk-plugin) | RenCloud's plugin |
-| What it does with game files | Reads archives, profiles and the game log; writes only its plugin | Writes its plugin; reads key bindings, log, mods and, if allowed, the latest save; can send input to the game | Writes its plugin |
+| What it does with game files | Reads archives, profiles and the game log; writes only its plugin; can press a fixed list of the game's buttons | Writes its plugin; reads key bindings, log, mods and, if allowed, the latest save; can send input to the game | Writes its plugin |
 | License | GPL-3.0-or-later | AGPL-3.0 (parts under other licenses) | GPL-3.0 |
 
 CabPilot's boundaries are described in [security.md](security.md).
@@ -46,10 +46,11 @@ CabPilot's boundaries are described in [security.md](security.md).
 | Lane guidance | Yes | Yes | No |
 | Route preference | [Best, shortest or small roads](navigation.md#navigation-modes), as in the game | Fastest or shortest | Best, shortest or scenic |
 | Follow the in-game GPS | No | Optional, by reading the latest save | No |
+| Buttons for the game | [79 to choose from](security.md#the-button-box), with a light where the game tells the state | Yes | No |
 | Interface languages | English, Indonesian | 8 | 10 |
 | Metric and US units | Yes | Yes | Yes |
 
-Truck Dash also has buttons that send commands to the game, in-game and OBS overlays, convoys, a public live map, TruckersMP players on the map, virtual companies, and an optional account that keeps trips. Truck Dash and Truck Nav can show the current job in Discord. CabPilot has none of these, no published release yet, and no screen on anything other than Android. Plans are in the [roadmap](../README.md#roadmap).
+Truck Dash also has in-game and OBS overlays, convoys, a public live map, TruckersMP players on the map, virtual companies, and an optional account that keeps trips. Truck Dash and Truck Nav can show the current job in Discord. CabPilot has none of these, no published release yet, and no screen on anything other than Android. Plans are in the [roadmap](../README.md#roadmap).
 
 ## Map projection
 
