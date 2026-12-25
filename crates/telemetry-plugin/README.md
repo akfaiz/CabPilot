@@ -35,13 +35,13 @@ The desktop app [installs it](../companion-service/README.md#plugin-installer). 
 ### Init sequence
 
 1. Create the named mapping (`Local\CabPilot.Telemetry.v1`); on failure log an error and return `SCS_RESULT_GENERIC_ERROR`. Under Wine the mapping is also a file for Linux programs ([Wine and Linux](../telemetry-ipc/README.md#the-shared-region)); without it, log a warning and go on.
-2. Register the 138 channels ([Registered channels](#registered-channels)). A refused channel is logged as a warning and left out of the capabilities; the plugin still starts.
+2. Register the 94 channels ([Registered channels](#registered-channels)). A refused channel is logged as a warning and left out of the capabilities; the plugin still starts.
 3. Create the writer with a new `generation` (nanoseconds since the Unix epoch) and the capability bitmask.
-4. Register the events `frame_start`, `frame_end`, `paused` and `started`. A failure here is fatal: the plugin drops its state and returns `SCS_RESULT_GENERIC_ERROR`.
+4. Register the events `frame_end`, `paused` and `started`. A failure here is fatal: the plugin drops its state and returns `SCS_RESULT_GENERIC_ERROR`.
 5. Register the `configuration` and `gameplay` events. A failure is only logged; the channels work without them.
-6. Write two lines to the game log: `[CabPilot] session <generation as 16 hex digits>` and `[CabPilot] telemetry plugin ready (N of 138 channels)`. The session line ties the game log to this publisher; the desktop uses it for map identity ([navigation.md](../../docs/navigation.md), [map-pipeline.md](../../docs/map-pipeline.md)).
+6. Write two lines to the game log: `[CabPilot] session <generation as 16 hex digits>` and `[CabPilot] telemetry plugin ready (N of 94 channels)`. The session line ties the game log to this publisher; the desktop uses it for map identity ([navigation.md](../../docs/navigation.md), [map-pipeline.md](../../docs/map-pipeline.md)).
 
-Per frame: `frame_start` records render, simulation and paused-simulation time; channel callbacks update the collector; `frame_end` publishes one frame. `started` sets the game state to driving, `paused` to paused. Shutdown publishes one final frame with nothing valid and state unknown, so a connected reader shows "no data" at once.
+Per frame: channel callbacks update the collector; `frame_end` publishes one frame. `started` sets the game state to driving, `paused` to paused. Shutdown publishes one final frame with nothing valid and state unknown, so a connected reader shows "no data" at once.
 
 Game kind comes from the game id: `eut2` is ETS2, `ats` is ATS, anything else unknown.
 
@@ -55,18 +55,14 @@ The SDK reports no state back through this API. Whether a light is on comes from
 
 ## Registered channels
 
-All channels are registered with the flag `no_value` only (not `each_frame`), and with index `SCS_U32_NIL` except the indexed `truck.hshifter.select`. With `no_value` the game calls back with a null value when a channel is unavailable, and the plugin clears the channel's valid bit. ASSUMPTION (SDK documentation, not re-read for this document): without `each_frame` the game calls back on change only, which is why the collector keeps the last value.
+All channels are registered with the flag `no_value` only (not `each_frame`), and with index `SCS_U32_NIL`. With `no_value` the game calls back with a null value when a channel is unavailable, and the plugin clears the channel's valid bit. ASSUMPTION (SDK documentation, not re-read for this document): without `each_frame` the game calls back on change only, which is why the collector keeps the last value.
 
 | SDK channel | SDK type | Frame field | Unit |
 |---|---|---|---|
-| `truck.world.placement` | dplacement | `position_x/y/z`, `heading_turns`, `pitch_turns`, `roll_turns` | meters; turns |
+| `truck.world.placement` | dplacement | `position_x/y/z`, `heading_turns` | meters; turns |
 | `truck.speed` | float | `speed_mps` | m/s, negative in reverse |
 | `truck.engine.rpm` | float | `engine_rpm` | rpm |
 | `truck.engine.gear` | s32 | `engine_gear` | greater than 0 forward, 0 neutral, less than 0 reverse |
-| `truck.effective.steering` | float | `steering` | -1 (left) to 1 (right) |
-| `truck.effective.throttle` | float | `throttle` | fraction (range per SDK, not checked here) |
-| `truck.effective.brake` | float | `brake` | fraction (as above) |
-| `truck.effective.clutch` | float | `clutch` | fraction (as above) |
 | `truck.cruise_control` | float | `cruise_control_mps` | m/s, 0 when off |
 | `truck.fuel.amount` | float | `fuel_liters` | liters |
 | `truck.odometer` | float | `odometer_km` | km (the game's own figure, see [Verified on the real game, and what is open](../../docs/telemetry.md#verified-on-the-real-game-and-what-is-open)) |
@@ -85,16 +81,14 @@ Job places come from the `job` configuration event: `destination.city.id`, `dest
 
 A value is accepted only if it has the type the channel expects and is finite. Otherwise the channel is marked absent, never stored as a plausible zero.
 
-The table above is what has a field of its own in the frame. The plugin also collects, so that later features need only a newer desktop app:
+The table above is what has a field of its own in the frame. The plugin also collects:
 
 | What | Where in the region | Source of truth |
 |---|---|---|
-| Time (`game.time`, `local.scale`, `multiplayer.time.offset`), `mandatory.break`, cargo damage, bus satisfaction | frame, `channels` | `channels.rs`, `tables.rs` |
-| Inputs, displayed gear, H-shifter, brakes, fluids and their warnings, AdBlue, battery, engine state, blinkers, lights, wipers, differential lock, lift axles, wear, average consumption | frame, `channels` | `channels.rs`, `tables.rs` |
-| Up to 10 trailers: connected, cargo damage, wear, placement (`trailer.0.` to `trailer.9.`) | frame, `trailers` | `channels.rs`, `tables.rs` |
-| Truck, trailer, job, car job, bus job, H-shifter and controls configurations | details | `details.rs` of both crates |
-| Gameplay events (delivered, cancelled, fined, tollgate, ferry, train), the last of each kind | details | `details.rs` of both crates |
+| `game.time`, `local.scale`, `mandatory.break`, cargo damage, bus satisfaction | frame, `channels` | `channels.rs`, `tables.rs` |
+| Parking and engine brake, retarder, air, oil, water and battery with their warnings, AdBlue, average consumption, engine on, blinkers, lights, wipers, differential lock, lift axles, wear | frame, `channels` | `channels.rs`, `tables.rs` |
+| Up to 10 trailers: connected, wear (`trailer.0.` to `trailer.9.`) | frame, `trailers` | `channels.rs`, `tables.rs` |
+| Truck, job, car job and bus job configurations | details | `details.rs` of both crates |
+| Gameplay events (cargo, car and bus job done, fined, tollgate), the last of each kind | details | `details.rs` of both crates |
 
-Of these the desktop app reads `mandatory.break`, `game.time`, the fuel's average consumption and the AdBlue amount, warning and consumption, the parking brake and the air, oil, water temperature and battery warnings, the water temperature, the blinkers, the hazard lights and the high beam, the engine brake and the retarder, the wear of the truck's parts and of the coupled trailers, and the cargo damage; from the truck's configuration its id, `fuel.warning.factor` and `adblue.capacity`; from the cargo job's configuration the cargo's name and mass, the places' names, the pay, the planned distance, the delivery time and whether the cargo is loaded; and of the gameplay events the last fine, toll and delivery of each kind.
-
-Not collected, on purpose: physics (velocities, accelerations, cabin and head offsets, hook and camera positions) and wheel data (`*.wheel.*` channels, wheel attributes and the `substances` configuration).
+Only what is read is collected: a value goes into the plugin together with the feature that shows it. All of it reaches the [snapshot](../../docs/telemetry.md#normalized-data-model), except `local.scale`, the truck's name and the job's market, which only the `watch` example of `telemetry-ipc` prints.

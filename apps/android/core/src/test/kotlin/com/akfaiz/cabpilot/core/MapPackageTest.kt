@@ -33,7 +33,7 @@ class MapPackageTest {
     @Test
     fun markerRequiresFreshMatchingMapAndValidPose() {
         val manifest = manifestFor(byteArrayOf(1))
-        val pose = Position(0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        val pose = Position(0.0, 0.0, 0.0, 0.0)
         val snapshot = TelemetrySnapshot(1, "test", 1, 0, GameStatus.DRIVING, GameKind.ETS2,
             Vehicle(), pose, Navigation(), sourceMapId = manifest.sourceMapId)
         assertEquals(pose, manifest.livePosition(snapshot, true))

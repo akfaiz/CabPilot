@@ -229,8 +229,6 @@ mod tests {
             y: 0.,
             z: 0.,
             heading_rad: 0.,
-            pitch_rad: 0.,
-            roll_rad: 0.,
         });
         let m = Match {
             game: Game::Ets2,

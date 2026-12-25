@@ -71,8 +71,6 @@ fn driving(x: f64, map: Option<&str>, job: Option<JobPlaces>) -> TelemetrySnapsh
         y: 0.0,
         z: 1.5,
         heading_rad: 3.0 * std::f64::consts::FRAC_PI_2,
-        pitch_rad: 0.0,
-        roll_rad: 0.0,
     });
     s.job = job;
     s

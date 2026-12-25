@@ -4,10 +4,9 @@
 use std::ffi::CStr;
 
 use telemetry_ipc::TelemetryDetails;
-use telemetry_ipc::channels::TRAILERS;
 use telemetry_ipc::details::{
     EventKind, EventNumber, EventText, JobKind, JobNumber, JobText, Record, STAGES, StageNumber,
-    StageText, TrailerText, TruckNumber, TruckText,
+    StageText, TruckNumber, TruckText,
 };
 
 /// An attribute's value, whatever number type the game used.
@@ -46,23 +45,13 @@ macro_rules! number {
 type Table = &'static [(&'static CStr, Field)];
 
 const TRUCK: Table = &[
-    text!(c"brand_id", TruckText::BrandId),
-    text!(c"brand", TruckText::Brand),
     text!(c"id", TruckText::Id),
     text!(c"name", TruckText::Name),
-    text!(c"license.plate", TruckText::LicensePlate),
-    text!(c"license.plate.country.id", TruckText::PlateCountryId),
-    text!(c"license.plate.country", TruckText::PlateCountry),
     number!(c"fuel.warning.factor", TruckNumber::FuelWarningFactor),
     number!(c"adblue.capacity", TruckNumber::AdblueCapacityLiters),
-    number!(c"adblue.warning.factor", TruckNumber::AdblueWarningFactor),
     number!(
         c"brake.air.pressure.warning",
         TruckNumber::AirPressureWarningPsi
-    ),
-    number!(
-        c"brake.air.pressure.emergency",
-        TruckNumber::AirPressureEmergencyPsi
     ),
     number!(c"oil.pressure.warning", TruckNumber::OilPressureWarningPsi),
     number!(
@@ -73,28 +62,9 @@ const TRUCK: Table = &[
         c"battery.voltage.warning",
         TruckNumber::BatteryVoltageWarning
     ),
-    number!(c"rpm.limit", TruckNumber::RpmLimit),
-    number!(c"differential.ratio", TruckNumber::DifferentialRatio),
-    number!(c"gears.forward", TruckNumber::ForwardGears),
-    number!(c"gears.reverse", TruckNumber::ReverseGears),
-    number!(c"retarder.steps", TruckNumber::RetarderSteps),
-];
-
-const TRAILER: Table = &[
-    text!(c"id", TrailerText::Id),
-    text!(c"cargo.accessory.id", TrailerText::CargoAccessoryId),
-    text!(c"brand_id", TrailerText::BrandId),
-    text!(c"brand", TrailerText::Brand),
-    text!(c"name", TrailerText::Name),
-    text!(c"chain.type", TrailerText::ChainType),
-    text!(c"body.type", TrailerText::BodyType),
-    text!(c"license.plate", TrailerText::LicensePlate),
-    text!(c"license.plate.country.id", TrailerText::PlateCountryId),
-    text!(c"license.plate.country", TrailerText::PlateCountry),
 ];
 
 const JOB: Table = &[
-    text!(c"cargo.id", JobText::CargoId),
     text!(c"cargo", JobText::Cargo),
     text!(c"destination.city.id", JobText::DestinationCityId),
     text!(c"destination.city", JobText::DestinationCity),
@@ -109,15 +79,9 @@ const JOB: Table = &[
     text!(c"bus_job.market", JobText::Market),
     number!(c"income", JobNumber::Income),
     number!(c"cargo.mass", JobNumber::CargoMassKg),
-    number!(c"cargo.unit.mass", JobNumber::CargoUnitMassKg),
-    number!(c"cargo.unit.count", JobNumber::CargoUnitCount),
     number!(c"delivery.time", JobNumber::DeliveryTimeMinutes),
     number!(c"planned_distance.km", JobNumber::PlannedDistanceKm),
     number!(c"cargo.loaded", JobNumber::CargoLoaded),
-    number!(c"is.special.job", JobNumber::SpecialJob),
-    number!(c"customer.prio.cargo", JobNumber::CustomerPrioCargo),
-    number!(c"customer.prio.time", JobNumber::CustomerPrioTime),
-    number!(c"customer.prio.vehicle", JobNumber::CustomerPrioVehicle),
     number!(c"bus.stages.count", JobNumber::BusStages),
     number!(c"bus.stages.current", JobNumber::BusStage),
 ];
@@ -157,26 +121,11 @@ const STAGE: Table = &[
 ];
 
 const EVENT: Table = &[
-    number!(c"cancel.penalty", EventNumber::CancelPenalty),
     number!(c"revenue", EventNumber::Revenue),
     number!(c"earned.xp", EventNumber::EarnedXp),
-    number!(c"cargo.damage", EventNumber::CargoDamage),
-    number!(c"vehicle.damage", EventNumber::VehicleDamage),
-    number!(c"distance.km", EventNumber::DistanceKm),
-    number!(c"delivery.time", EventNumber::DeliveryTimeMinutes),
-    number!(c"auto.park.used", EventNumber::AutoParkUsed),
-    number!(c"auto.load.used", EventNumber::AutoLoadUsed),
-    number!(
-        c"passenger.satisfaction",
-        EventNumber::PassengerSatisfaction
-    ),
     number!(c"fine.amount", EventNumber::FineAmount),
     number!(c"pay.amount", EventNumber::PayAmount),
     text!(c"fine.offence", EventText::FineOffence),
-    text!(c"source.name", EventText::SourceName),
-    text!(c"target.name", EventText::TargetName),
-    text!(c"source.id", EventText::SourceId),
-    text!(c"target.id", EventText::TargetId),
 ];
 
 /// Put `attribute` where `table` says, if it says anything about it and the
@@ -196,24 +145,6 @@ fn fill<const T: usize, const N: usize>(
     }
 }
 
-/// Keep an indexed number at its index.
-fn at_index<const N: usize>(record: &mut Record<0, N>, attribute: &Attribute<'_>) {
-    if let Attr::Number(number) = attribute.value {
-        record.set_number(attribute.index as usize, number);
-    }
-}
-
-/// The trailer a configuration id is about. `trailer` alone is the older name
-/// of the first one.
-fn trailer_of(id: &[u8]) -> Option<usize> {
-    match id.strip_prefix(b"trailer")? {
-        [] => Some(0),
-        [b'.', digit @ b'0'..=b'9'] => Some(usize::from(digit - b'0')),
-        _ => None,
-    }
-    .filter(|trailer| *trailer < TRAILERS)
-}
-
 /// Replace what `details` knows about the configuration `id`. The game sends a
 /// configuration whole, so what it no longer names is gone; an empty one means
 /// there is no such thing. False for a configuration that is not kept.
@@ -221,14 +152,8 @@ pub fn configuration(details: &mut TelemetryDetails, id: &[u8], sent: &[Attribut
     match id {
         b"truck" => {
             details.truck = Default::default();
-            details.forward_ratios = Default::default();
-            details.reverse_ratios = Default::default();
             for attribute in sent {
-                match attribute.name.to_bytes() {
-                    b"forward.ratio" => at_index(&mut details.forward_ratios, attribute),
-                    b"reverse.ratio" => at_index(&mut details.reverse_ratios, attribute),
-                    _ => fill(&mut details.truck, TRUCK, attribute),
-                }
+                fill(&mut details.truck, TRUCK, attribute);
             }
         }
         b"job" | b"car_job" | b"bus_job" => {
@@ -251,44 +176,7 @@ pub fn configuration(details: &mut TelemetryDetails, id: &[u8], sent: &[Attribut
                 }
             }
         }
-        b"controls" => {
-            details.controls = Default::default();
-            for attribute in sent {
-                fill(
-                    &mut details.controls,
-                    &[text!(c"shifter.type", 0)],
-                    attribute,
-                );
-            }
-        }
-        b"hshifter" => {
-            details.shifter = Default::default();
-            details.slot_gear = Default::default();
-            details.slot_handle = Default::default();
-            details.slot_selectors = Default::default();
-            for attribute in sent {
-                match attribute.name.to_bytes() {
-                    b"slot.gear" => at_index(&mut details.slot_gear, attribute),
-                    b"slot.handle.position" => at_index(&mut details.slot_handle, attribute),
-                    b"slot.selectors" => at_index(&mut details.slot_selectors, attribute),
-                    _ => fill(
-                        &mut details.shifter,
-                        &[number!(c"selector.count", 0)],
-                        attribute,
-                    ),
-                }
-            }
-        }
-        _ => {
-            let Some(trailer) = trailer_of(id) else {
-                return false;
-            };
-            let record = &mut details.trailers[trailer];
-            *record = Default::default();
-            for attribute in sent {
-                fill(record, TRAILER, attribute);
-            }
-        }
+        _ => return false,
     }
     true
 }
@@ -302,16 +190,11 @@ pub fn gameplay(
     sequence: u64,
 ) -> bool {
     let kind = match id {
-        b"job.cancelled" => EventKind::JobCancelled,
-        b"car_job.cancelled" => EventKind::CarJobCancelled,
-        b"bus_job.cancelled" => EventKind::BusJobCancelled,
         b"job.delivered" => EventKind::JobDelivered,
         b"car_job.delivered" => EventKind::CarJobDelivered,
         b"bus_job.completed" => EventKind::BusJobCompleted,
         b"player.fined" => EventKind::Fined,
         b"player.tollgate.paid" => EventKind::TollgatePaid,
-        b"player.use.ferry" => EventKind::Ferry,
-        b"player.use.train" => EventKind::Train,
         _ => return false,
     };
     let record = &mut details.events[kind as usize];
@@ -351,31 +234,25 @@ mod tests {
             b"truck",
             &[
                 text(c"name", "R"),
-                number(c"rpm.limit", u32::MAX, 2500.0),
-                number(c"forward.ratio", 2, 6.5),
+                number(c"adblue.capacity", u32::MAX, 80.0),
             ],
         ));
         assert_eq!(details.truck.text(TruckText::Name as usize), Some("R"));
         assert_eq!(
-            details.truck.number(TruckNumber::RpmLimit as usize),
-            Some(2500.0)
+            details
+                .truck
+                .number(TruckNumber::AdblueCapacityLiters as usize),
+            Some(80.0)
         );
-        assert_eq!(details.forward_ratios.number(2), Some(6.5));
 
         assert!(configuration(&mut details, b"truck", &[]));
         assert_eq!(details.truck, Default::default());
-        assert_eq!(details.forward_ratios, Default::default());
     }
 
     #[test]
-    fn trailers_and_jobs_go_to_their_own_places() {
+    fn jobs_go_to_their_own_places() {
         let mut details = TelemetryDetails::default();
-        configuration(&mut details, b"trailer.1", &[text(c"name", "second")]);
-        configuration(&mut details, b"trailer", &[text(c"name", "first")]);
-        let name = TrailerText::Name as usize;
-        assert_eq!(details.trailers[0].text(name), Some("first"));
-        assert_eq!(details.trailers[1].text(name), Some("second"));
-        assert!(!configuration(&mut details, b"trailer.x", &[]));
+        assert!(!configuration(&mut details, b"trailer.0", &[]));
         assert!(!configuration(&mut details, b"substances", &[]));
 
         configuration(
@@ -414,6 +291,6 @@ mod tests {
         assert_eq!(fine.number(EventNumber::Sequence as usize), Some(7.0));
         assert_eq!(fine.number(EventNumber::FineAmount as usize), Some(550.0));
         assert_eq!(fine.text(EventText::FineOffence as usize), Some("speeding"));
-        assert!(!gameplay(&mut details, b"player.sneezed", &[], 8));
+        assert!(!gameplay(&mut details, b"player.use.ferry", &[], 8));
     }
 }

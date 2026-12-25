@@ -416,14 +416,6 @@ pub mod channels {
     pub const TRUCK_ENGINE_RPM: &CStr = c"truck.engine.rpm";
     /// s32, >0 forward, 0 neutral, <0 reverse
     pub const TRUCK_ENGINE_GEAR: &CStr = c"truck.engine.gear";
-    /// float, 0..1
-    pub const TRUCK_EFFECTIVE_STEERING: &CStr = c"truck.effective.steering";
-    /// float, 0..1
-    pub const TRUCK_EFFECTIVE_THROTTLE: &CStr = c"truck.effective.throttle";
-    /// float, 0..1
-    pub const TRUCK_EFFECTIVE_BRAKE: &CStr = c"truck.effective.brake";
-    /// float, 0..1
-    pub const TRUCK_EFFECTIVE_CLUTCH: &CStr = c"truck.effective.clutch";
     /// float, m/s, 0 when off
     pub const TRUCK_CRUISE_CONTROL: &CStr = c"truck.cruise_control";
     /// float, liters

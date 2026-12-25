@@ -3,8 +3,8 @@
 //!
 //! The game loads the library from its `plugins` folder and calls the
 //! `scs_telemetry_init` and `scs_telemetry_shutdown` exports. The plugin copies
-//! the game's channels (all but physics and wheels), configurations and
-//! gameplay events into the shared region defined by `telemetry-ipc`.
+//! the game's channels, configurations and gameplay events that CabPilot reads
+//! into the shared region defined by `telemetry-ipc`.
 //!
 //! Through `scs_input_init` and `scs_input_shutdown` it also registers an input
 //! device, and tells the game which of its buttons a companion holds down. It

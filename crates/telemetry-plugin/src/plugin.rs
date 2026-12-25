@@ -14,13 +14,12 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use scs_sdk_sys::{
     SCS_RESULT_GENERIC_ERROR, SCS_RESULT_INVALID_PARAMETER, SCS_RESULT_OK, SCS_RESULT_UNSUPPORTED,
     SCS_TELEMETRY_CHANNEL_FLAG_NO_VALUE, SCS_TELEMETRY_EVENT_CONFIGURATION,
-    SCS_TELEMETRY_EVENT_FRAME_END, SCS_TELEMETRY_EVENT_FRAME_START, SCS_TELEMETRY_EVENT_GAMEPLAY,
-    SCS_TELEMETRY_EVENT_PAUSED, SCS_TELEMETRY_EVENT_STARTED, SCS_U32_NIL, SCS_VALUE_TYPE_BOOL,
-    SCS_VALUE_TYPE_DPLACEMENT, SCS_VALUE_TYPE_FLOAT, SCS_VALUE_TYPE_S32, SCS_VALUE_TYPE_S64,
-    SCS_VALUE_TYPE_STRING, SCS_VALUE_TYPE_U32, SCS_VALUE_TYPE_U64, channels, scs_context_t,
-    scs_log_t, scs_major_version, scs_named_value_t, scs_result_t, scs_telemetry_configuration_t,
-    scs_telemetry_frame_start_t, scs_telemetry_gameplay_event_t, scs_telemetry_init_params_v100_t,
-    scs_value_t, scs_value_type_t,
+    SCS_TELEMETRY_EVENT_FRAME_END, SCS_TELEMETRY_EVENT_GAMEPLAY, SCS_TELEMETRY_EVENT_PAUSED,
+    SCS_TELEMETRY_EVENT_STARTED, SCS_U32_NIL, SCS_VALUE_TYPE_BOOL, SCS_VALUE_TYPE_DPLACEMENT,
+    SCS_VALUE_TYPE_FLOAT, SCS_VALUE_TYPE_S32, SCS_VALUE_TYPE_S64, SCS_VALUE_TYPE_STRING,
+    SCS_VALUE_TYPE_U32, SCS_VALUE_TYPE_U64, channels, scs_context_t, scs_log_t, scs_major_version,
+    scs_named_value_t, scs_result_t, scs_telemetry_configuration_t, scs_telemetry_gameplay_event_t,
+    scs_telemetry_init_params_v100_t, scs_value_t, scs_value_type_t,
 };
 use telemetry_ipc::frame::valid;
 use telemetry_ipc::mapping::NamedMapping;
@@ -57,7 +56,7 @@ fn unix_millis() -> u64 {
 }
 
 /// Channels and the SDK value type each is requested as.
-const CHANNEL_TABLE: [(Channel, &CStr, scs_value_type_t); 17] = [
+const CHANNEL_TABLE: [(Channel, &CStr, scs_value_type_t); 13] = [
     (
         Channel::WorldPlacement,
         channels::TRUCK_WORLD_PLACEMENT,
@@ -73,26 +72,6 @@ const CHANNEL_TABLE: [(Channel, &CStr, scs_value_type_t); 17] = [
         Channel::EngineGear,
         channels::TRUCK_ENGINE_GEAR,
         SCS_VALUE_TYPE_S32,
-    ),
-    (
-        Channel::Steering,
-        channels::TRUCK_EFFECTIVE_STEERING,
-        SCS_VALUE_TYPE_FLOAT,
-    ),
-    (
-        Channel::Throttle,
-        channels::TRUCK_EFFECTIVE_THROTTLE,
-        SCS_VALUE_TYPE_FLOAT,
-    ),
-    (
-        Channel::Brake,
-        channels::TRUCK_EFFECTIVE_BRAKE,
-        SCS_VALUE_TYPE_FLOAT,
-    ),
-    (
-        Channel::Clutch,
-        channels::TRUCK_EFFECTIVE_CLUTCH,
-        SCS_VALUE_TYPE_FLOAT,
     ),
     (
         Channel::CruiseControl,
@@ -166,8 +145,6 @@ unsafe fn decode(value: *const scs_value_t) -> Option<Value> {
                     y: placement.position.y,
                     z: placement.position.z,
                     heading: placement.orientation.heading,
-                    pitch: placement.orientation.pitch,
-                    roll: placement.orientation.roll,
                 })
             }
             SCS_VALUE_TYPE_BOOL => Some(Value::Bool(value.value.value_bool.value != 0)),
@@ -314,19 +291,6 @@ unsafe extern "system" fn on_event(event: u32, info: *const c_void, _context: sc
         SCS_TELEMETRY_EVENT_CONFIGURATION => unsafe { on_details(info, false) },
         // SAFETY: for this event the game passes a `scs_telemetry_gameplay_event_t`.
         SCS_TELEMETRY_EVENT_GAMEPLAY => unsafe { on_details(info, true) },
-        SCS_TELEMETRY_EVENT_FRAME_START => {
-            // SAFETY: for this event the game passes a `scs_telemetry_frame_start_t`.
-            let Some(start) = (unsafe { info.cast::<scs_telemetry_frame_start_t>().as_ref() })
-            else {
-                return;
-            };
-            let (render, simulation, paused) = (
-                start.render_time,
-                start.simulation_time,
-                start.paused_simulation_time,
-            );
-            with_plugin(|plugin| plugin.collector.on_frame_start(render, simulation, paused));
-        }
         SCS_TELEMETRY_EVENT_FRAME_END => with_plugin(|plugin| {
             plugin
                 .writer
@@ -398,14 +362,14 @@ pub unsafe fn init_with_mapping(
 
     let mut registered = Vec::with_capacity(CHANNEL_TABLE.len());
     let (mut taken, mut asked) = (0_usize, 0_usize);
-    let mut register = |name: &CStr, index: u32, value_type: scs_value_type_t, to: Subscription| {
+    let mut register = |name: &CStr, value_type: scs_value_type_t, to: Subscription| {
         asked += 1;
         // SAFETY: `register_channel` is the SDK function; `name` is a static
         // C string; the context carries only a number, never a pointer.
         let result = unsafe {
             register_channel(
                 name.as_ptr(),
-                index,
+                SCS_U32_NIL,
                 value_type,
                 SCS_TELEMETRY_CHANNEL_FLAG_NO_VALUE,
                 on_channel,
@@ -425,18 +389,18 @@ pub unsafe fn init_with_mapping(
     };
     for (channel, name, value_type) in CHANNEL_TABLE {
         let subscription = Subscription::Channel(channel);
-        if register(name, SCS_U32_NIL, value_type, subscription) {
+        if register(name, value_type, subscription) {
             registered.push(channel);
         }
     }
     for (at, extra) in EXTRA.iter().enumerate() {
         let subscription = Subscription::Extra(at);
-        register(extra.name, extra.index, extra.value_type, subscription);
+        register(extra.name, extra.value_type, subscription);
     }
     for (at, channel) in TRAILER.iter().enumerate() {
         for (trailer, name) in channel.names.iter().enumerate() {
             let subscription = Subscription::Trailer(trailer, at);
-            register(name, SCS_U32_NIL, channel.value_type, subscription);
+            register(name, channel.value_type, subscription);
         }
     }
 
@@ -447,11 +411,10 @@ pub unsafe fn init_with_mapping(
     let writer = FrameWriter::initialize(mapping, generation, capabilities);
     *PLUGIN.lock().unwrap_or_else(PoisonError::into_inner) = Some(Plugin {
         writer,
-        collector: Collector::new(&game_id, params.common.game_version, version),
+        collector: Collector::new(&game_id),
     });
 
     for event in [
-        SCS_TELEMETRY_EVENT_FRAME_START,
         SCS_TELEMETRY_EVENT_FRAME_END,
         SCS_TELEMETRY_EVENT_PAUSED,
         SCS_TELEMETRY_EVENT_STARTED,

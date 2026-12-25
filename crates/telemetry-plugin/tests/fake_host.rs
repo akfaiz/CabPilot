@@ -72,22 +72,9 @@ unsafe extern "system" fn host_register_channel(
 
 /// The type the SDK headers give each channel.
 fn documented_type(name: &str) -> scs_value_type_t {
-    const S32: &[&str] = &[
-        "truck.engine.gear",
-        "truck.displayed.gear",
-        "rest.stop",
-        "mandatory.break",
-        "multiplayer.time.offset",
-    ];
-    const U32: &[&str] = &[
-        "game.time",
-        "truck.hshifter.slot",
-        "truck.brake.retarder",
-        "truck.light.aux.front",
-        "truck.light.aux.roof",
-    ];
+    const S32: &[&str] = &["truck.engine.gear", "rest.stop", "mandatory.break"];
+    const U32: &[&str] = &["game.time", "truck.brake.retarder"];
     const BOOL: &[&str] = &[
-        "truck.hshifter.select",
         "truck.brake.parking",
         "truck.brake.motor",
         "truck.brake.air.pressure.warning",
@@ -97,7 +84,6 @@ fn documented_type(name: &str) -> scs_value_type_t {
         "truck.oil.pressure.warning",
         "truck.water.temperature.warning",
         "truck.battery.voltage.warning",
-        "truck.electric.enabled",
         "truck.engine.enabled",
         "truck.lblinker",
         "truck.rblinker",
@@ -108,14 +94,11 @@ fn documented_type(name: &str) -> scs_value_type_t {
         "truck.light.beam.low",
         "truck.light.beam.high",
         "truck.light.beacon",
-        "truck.light.brake",
-        "truck.light.reverse",
         "truck.wipers",
         "truck.differential_lock",
         "truck.lift_axle",
         "truck.lift_axle.indicator",
         "truck.trailer.lift_axle",
-        "truck.trailer.lift_axle.indicator",
     ];
     if S32.contains(&name) {
         SCS_VALUE_TYPE_S32
@@ -288,20 +271,6 @@ fn placement(x: f64, y: f64, z: f64, heading: f32) -> scs_value_t {
     }
 }
 
-fn frame_start(render: u64, simulation: u64, paused: u64) {
-    let start = scs_telemetry_frame_start_t {
-        flags: 0,
-        _padding: 0,
-        render_time: render,
-        simulation_time: simulation,
-        paused_simulation_time: paused,
-    };
-    send_event(
-        SCS_TELEMETRY_EVENT_FRAME_START,
-        (&start as *const scs_telemetry_frame_start_t).cast(),
-    );
-}
-
 fn frame_end() {
     send_event(SCS_TELEMETRY_EVENT_FRAME_END, std::ptr::null());
 }
@@ -328,7 +297,7 @@ fn full_session_through_the_sdk_entry_points() {
 
     // Every documented channel is requested, with `no_value` so unavailability is reported.
     let names = channel_names();
-    assert_eq!(names.len(), 138);
+    assert_eq!(names.len(), 94);
     for expected in [
         "truck.speed",
         "truck.world.placement",
@@ -352,7 +321,7 @@ fn full_session_through_the_sdk_entry_points() {
             .unwrap()
             .logs
             .iter()
-            .any(|l| l.contains("ready (138 of 138"))
+            .any(|l| l.contains("ready (94 of 94"))
     );
 
     let reader = open_reader(&name);
@@ -364,7 +333,6 @@ fn full_session_through_the_sdk_entry_points() {
 
     // A normal driving frame.
     send_event(SCS_TELEMETRY_EVENT_STARTED, std::ptr::null());
-    frame_start(1_000, 2_000, 3_000);
     send_channel("truck.speed", Some(float(22.5)));
     send_channel("truck.engine.rpm", Some(float(1450.0)));
     send_channel("truck.engine.gear", Some(gear(-2)));
@@ -378,17 +346,7 @@ fn full_session_through_the_sdk_entry_points() {
     let frame = snapshot.frame;
     assert_eq!(snapshot.sequence, 1);
     assert_eq!(frame.game_kind, game_kind::ETS2);
-    assert_eq!(frame.game_version, scs_make_version(1, 22));
-    assert_eq!(frame.telemetry_version, SCS_TELEMETRY_VERSION_1_01);
     assert_eq!(frame.game_state, game_state::DRIVING);
-    assert_eq!(
-        (
-            frame.render_time_us,
-            frame.simulation_time_us,
-            frame.paused_simulation_time_us
-        ),
-        (1_000, 2_000, 3_000)
-    );
     assert!(frame.has(valid::SPEED | valid::ENGINE_RPM | valid::ENGINE_GEAR | valid::POSE));
     assert_eq!(frame.speed_mps, 22.5);
     assert_eq!(frame.engine_rpm, 1450.0);
@@ -404,7 +362,6 @@ fn full_session_through_the_sdk_entry_points() {
     );
 
     // The game reports a value as unavailable: it must become absent.
-    frame_start(1_100, 2_100, 3_100);
     send_channel("truck.speed", None);
     frame_end();
     let frame = read(&reader).frame;
@@ -465,7 +422,7 @@ fn a_refused_channel_is_logged_and_left_out_of_capabilities() {
             .unwrap()
             .logs
             .iter()
-            .any(|l| l.contains("137 of 138"))
+            .any(|l| l.contains("93 of 94"))
     );
 
     let reader = open_reader(&name);
@@ -608,7 +565,6 @@ fn the_jobs_places_reach_the_frame_and_go_when_the_job_does() {
 
     // Before the game says anything the places are not known, which is not "no job".
     send_event(SCS_TELEMETRY_EVENT_STARTED, std::ptr::null());
-    frame_start(1, 1, 1);
     frame_end();
     assert!(!read(&reader).frame.has(valid::JOB));
 
@@ -633,7 +589,6 @@ fn the_jobs_places_reach_the_frame_and_go_when_the_job_does() {
         c"truck",
         &[attribute(c"brand.id", string_value(c"scania")), list_end()],
     );
-    frame_start(2, 2, 2);
     frame_end();
     let frame = read(&reader).frame;
     assert!(frame.has(valid::JOB));
@@ -648,7 +603,6 @@ fn the_jobs_places_reach_the_frame_and_go_when_the_job_does() {
 
     // The job is delivered: the game sends the configuration with no attributes.
     send_configuration(c"job", &[list_end()]);
-    frame_start(3, 3, 3);
     frame_end();
     let frame = read(&reader).frame;
     assert!(frame.has(valid::JOB), "known: there is no job");
@@ -688,7 +642,7 @@ fn the_jobs_places_reach_the_frame_and_go_when_the_job_does() {
 fn slots_trailers_configurations_and_events_reach_the_region() {
     use telemetry_ipc::channels::{Bool, Int};
     use telemetry_ipc::details::{
-        EventKind, EventNumber, JobKind, JobText, TrailerText, TruckNumber, TruckText,
+        EventKind, EventNumber, JobKind, JobText, TruckNumber, TruckText,
     };
     let _serial = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     reset_host();
@@ -705,7 +659,6 @@ fn slots_trailers_configurations_and_events_reach_the_region() {
     send_channel("trailer.1.connected", Some(boolean(true)));
     send_channel("trailer.1.wear.chassis", Some(float(0.5)));
     send_channel("truck.brake.parking", Some(boolean(true)));
-    frame_start(1, 1, 1);
     frame_end();
     let frame = read(&reader).frame;
     assert_eq!(frame.channels.signed(Int::MandatoryBreakMinutes), Some(95));
@@ -718,14 +671,10 @@ fn slots_trailers_configurations_and_events_reach_the_region() {
         c"truck",
         &[
             attribute(c"name", string_value(c"S")),
-            attribute(c"rpm.limit", float(2500.0)),
+            attribute(c"adblue.capacity", float(80.0)),
             attribute(c"fuel.capacity", float(700.0)),
             list_end(),
         ],
-    );
-    send_configuration(
-        c"trailer.1",
-        &[attribute(c"name", string_value(c"Krone")), list_end()],
     );
     send_configuration(
         c"job",
@@ -751,12 +700,10 @@ fn slots_trailers_configurations_and_events_reach_the_region() {
     let (_, details) = reader.details().expect("published");
     assert_eq!(details.truck.text(TruckText::Name as usize), Some("S"));
     assert_eq!(
-        details.truck.number(TruckNumber::RpmLimit as usize),
-        Some(2500.0)
-    );
-    assert_eq!(
-        details.trailers[1].text(TrailerText::Name as usize),
-        Some("Krone")
+        details
+            .truck
+            .number(TruckNumber::AdblueCapacityLiters as usize),
+        Some(80.0)
     );
     let job = &details.jobs[JobKind::Cargo as usize];
     assert_eq!(job.text(JobText::Cargo as usize), Some("Cheese"));

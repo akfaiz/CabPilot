@@ -4,8 +4,8 @@
 use std::ffi::CStr;
 
 use scs_sdk_sys::{
-    SCS_U32_NIL, SCS_VALUE_TYPE_BOOL, SCS_VALUE_TYPE_DPLACEMENT, SCS_VALUE_TYPE_FLOAT,
-    SCS_VALUE_TYPE_S32, SCS_VALUE_TYPE_U32, scs_value_type_t,
+    SCS_VALUE_TYPE_BOOL, SCS_VALUE_TYPE_FLOAT, SCS_VALUE_TYPE_S32, SCS_VALUE_TYPE_U32,
+    scs_value_type_t,
 };
 use telemetry_ipc::channels::{Bool, Float, Int, TRAILERS};
 
@@ -22,7 +22,6 @@ pub enum Slot {
 #[derive(Debug)]
 pub struct Extra {
     pub name: &'static CStr,
-    pub index: u32,
     pub value_type: scs_value_type_t,
     pub slot: Slot,
 }
@@ -30,7 +29,6 @@ pub struct Extra {
 const fn extra(name: &'static CStr, value_type: scs_value_type_t, slot: Slot) -> Extra {
     Extra {
         name,
-        index: SCS_U32_NIL,
         value_type,
         slot,
     }
@@ -52,37 +50,14 @@ const fn flag(name: &'static CStr, slot: Bool) -> Extra {
     extra(name, SCS_VALUE_TYPE_BOOL, Slot::Bool(slot))
 }
 
-const fn selector(index: u32, slot: Bool) -> Extra {
-    Extra {
-        name: c"truck.hshifter.select",
-        index,
-        value_type: SCS_VALUE_TYPE_BOOL,
-        slot: Slot::Bool(slot),
-    }
-}
-
-/// The channels kept in slots. Physics (velocities, accelerations, cabin and
-/// head movement) and wheel channels are left out on purpose.
+/// The channels kept in slots: those that the desktop app or a developer tool
+/// reads, and no others.
 pub const EXTRA: &[Extra] = &[
     float(c"local.scale", Float::LocalScale),
     u32_(c"game.time", Int::GameTimeMinutes),
-    s32(
-        c"multiplayer.time.offset",
-        Int::MultiplayerTimeOffsetMinutes,
-    ),
     s32(c"mandatory.break", Int::MandatoryBreakMinutes),
     float(c"job.cargo.damage", Float::CargoDamage),
     float(c"bus_job.average_satisfaction", Float::BusSatisfaction),
-    s32(c"truck.displayed.gear", Int::DisplayedGear),
-    float(c"truck.input.steering", Float::InputSteering),
-    float(c"truck.input.throttle", Float::InputThrottle),
-    float(c"truck.input.brake", Float::InputBrake),
-    float(c"truck.input.clutch", Float::InputClutch),
-    u32_(c"truck.hshifter.slot", Int::ShifterSlot),
-    selector(0, Bool::ShifterSelector0),
-    selector(1, Bool::ShifterSelector1),
-    selector(2, Bool::ShifterSelector2),
-    selector(3, Bool::ShifterSelector3),
     flag(c"truck.brake.parking", Bool::ParkingBrake),
     flag(c"truck.brake.motor", Bool::EngineBrake),
     u32_(c"truck.brake.retarder", Int::RetarderLevel),
@@ -95,7 +70,6 @@ pub const EXTRA: &[Extra] = &[
         c"truck.brake.air.pressure.emergency",
         Bool::AirPressureEmergency,
     ),
-    float(c"truck.brake.temperature", Float::BrakeTemperatureC),
     float(
         c"truck.fuel.consumption.average",
         Float::FuelConsumptionLitersPerKm,
@@ -108,7 +82,6 @@ pub const EXTRA: &[Extra] = &[
     ),
     float(c"truck.oil.pressure", Float::OilPressurePsi),
     flag(c"truck.oil.pressure.warning", Bool::OilPressureWarning),
-    float(c"truck.oil.temperature", Float::OilTemperatureC),
     float(c"truck.water.temperature", Float::WaterTemperatureC),
     flag(
         c"truck.water.temperature.warning",
@@ -119,7 +92,6 @@ pub const EXTRA: &[Extra] = &[
         c"truck.battery.voltage.warning",
         Bool::BatteryVoltageWarning,
     ),
-    flag(c"truck.electric.enabled", Bool::ElectricOn),
     flag(c"truck.engine.enabled", Bool::EngineOn),
     flag(c"truck.lblinker", Bool::LeftBlinker),
     flag(c"truck.rblinker", Bool::RightBlinker),
@@ -129,21 +101,12 @@ pub const EXTRA: &[Extra] = &[
     flag(c"truck.light.parking", Bool::ParkingLights),
     flag(c"truck.light.beam.low", Bool::LowBeam),
     flag(c"truck.light.beam.high", Bool::HighBeam),
-    u32_(c"truck.light.aux.front", Int::AuxFrontLights),
-    u32_(c"truck.light.aux.roof", Int::AuxRoofLights),
     flag(c"truck.light.beacon", Bool::Beacon),
-    flag(c"truck.light.brake", Bool::BrakeLight),
-    flag(c"truck.light.reverse", Bool::ReverseLight),
     flag(c"truck.wipers", Bool::Wipers),
-    float(c"truck.dashboard.backlight", Float::DashboardBacklight),
     flag(c"truck.differential_lock", Bool::DifferentialLock),
     flag(c"truck.lift_axle", Bool::LiftAxle),
     flag(c"truck.lift_axle.indicator", Bool::LiftAxleIndicator),
     flag(c"truck.trailer.lift_axle", Bool::TrailerLiftAxle),
-    flag(
-        c"truck.trailer.lift_axle.indicator",
-        Bool::TrailerLiftAxleIndicator,
-    ),
     float(c"truck.wear.engine", Float::WearEngine),
     float(c"truck.wear.transmission", Float::WearTransmission),
     float(c"truck.wear.cabin", Float::WearCabin),
@@ -154,8 +117,6 @@ pub const EXTRA: &[Extra] = &[
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TrailerField {
     Connected,
-    CargoDamage,
-    Placement,
     WearBody,
     WearChassis,
     WearWheels,
@@ -199,16 +160,6 @@ macro_rules! per_trailer {
 
 pub const TRAILER: &[TrailerChannel] = &[
     per_trailer!(TrailerField::Connected, SCS_VALUE_TYPE_BOOL, "connected"),
-    per_trailer!(
-        TrailerField::CargoDamage,
-        SCS_VALUE_TYPE_FLOAT,
-        "cargo.damage"
-    ),
-    per_trailer!(
-        TrailerField::Placement,
-        SCS_VALUE_TYPE_DPLACEMENT,
-        "world.placement"
-    ),
     per_trailer!(TrailerField::WearBody, SCS_VALUE_TYPE_FLOAT, "wear.body"),
     per_trailer!(
         TrailerField::WearChassis,

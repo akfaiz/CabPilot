@@ -324,8 +324,6 @@ pub fn synthetic_drive(seconds: u32) -> (RecordingHeader, Vec<Record>) {
         | valid::SPEED
         | valid::ENGINE_RPM
         | valid::ENGINE_GEAR
-        | valid::THROTTLE
-        | valid::BRAKE
         | valid::FUEL
         | valid::FUEL_CAPACITY
         | valid::FUEL_RANGE
@@ -381,11 +379,6 @@ pub fn synthetic_drive(seconds: u32) -> (RecordingHeader, Vec<Record>) {
                     game_state::DRIVING
                 },
                 game_kind: game_kind::ETS2,
-                game_version: 22,
-                telemetry_version: 0x0001_0001,
-                render_time_us: (t * 1e6) as u64,
-                simulation_time_us: (t * 1e6) as u64,
-                paused_simulation_time_us: (t.min(drive_seconds) * 1e6) as u64,
                 position_x: x,
                 position_y: 32.0,
                 position_z: z,
@@ -393,16 +386,6 @@ pub fn synthetic_drive(seconds: u32) -> (RecordingHeader, Vec<Record>) {
                 speed_mps: speed as f32,
                 engine_rpm: 600.0 + (kmh as f32 * 18.0).min(1_400.0),
                 engine_gear: gear,
-                throttle: if speed > 0.0 && t < 0.75 * drive_seconds {
-                    0.4
-                } else {
-                    0.0
-                },
-                brake: if t >= 0.75 * drive_seconds && !paused {
-                    0.5
-                } else {
-                    0.0
-                },
                 fuel_liters: 400.0 - (t as f32) * 0.01,
                 fuel_capacity_liters: 600.0,
                 fuel_range_km: 1200.0 - (t as f32) * 0.03,
@@ -435,15 +418,11 @@ pub struct Summary {
     pub truncated: bool,
 }
 
-const COVERAGE_BITS: [(&str, u64); 18] = [
+const COVERAGE_BITS: [(&str, u64); 14] = [
     ("pose", valid::POSE),
     ("speed", valid::SPEED),
     ("engine rpm", valid::ENGINE_RPM),
     ("engine gear", valid::ENGINE_GEAR),
-    ("steering", valid::STEERING),
-    ("throttle", valid::THROTTLE),
-    ("brake", valid::BRAKE),
-    ("clutch", valid::CLUTCH),
     ("cruise control", valid::CRUISE_CONTROL),
     ("fuel", valid::FUEL),
     ("odometer", valid::ODOMETER),
@@ -544,9 +523,9 @@ mod tests {
     #[test]
     fn sizes_are_what_the_format_document_says() {
         assert_eq!(HEADER_SIZE, 40);
-        assert_eq!(RECORD_SIZE, 1072);
+        assert_eq!(RECORD_SIZE, 576);
         let bytes = write_all(&[record_for(1), record_for(2)]);
-        assert_eq!(bytes.len(), 40 + 2 * 1072);
+        assert_eq!(bytes.len(), 40 + 2 * 576);
         assert_eq!(&bytes[0..8], b"CABREC01");
     }
 

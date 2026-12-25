@@ -19,39 +19,36 @@ cargo run -p telemetry-ipc --example press    # press a button of the running ga
 
 ## The shared region
 
-**Region**: 8 header words, a 132-word payload (the frame), then the details block with a seqlock word of its own (`REGION_SIZE`). Every shared word is an `AtomicU64`, so concurrent access from two processes has no data race. No pointers, no Rust-owned types, no padding.
+**Region**: 8 header words, a 70-word payload (the frame), then the details block with a seqlock word of its own (`REGION_SIZE`). Every shared word is an `AtomicU64`, so concurrent access from two processes has no data race. No pointers, no Rust-owned types, no padding.
 
 | Word | Header field | Content |
 |---|---|---|
 | 0 | `magic` | ASCII `CABPILOT` (little endian); written last on init (release), zeroed first on re-init |
-| 1 | `layout` | major in bits 48 to 63, minor in bits 32 to 47, byte size in bits 0 to 31; currently 1.0 |
+| 1 | `layout` | major in bits 48 to 63, minor in bits 32 to 47, byte size in bits 0 to 31; currently 2.0 |
 | 2 | `generation` | Changes whenever a publisher (re)initializes the region |
 | 3 | `seqlock` | Counter, odd while a publish is in progress |
 | 4 | `frame_sequence` | Frames published since initialization |
 | 5 | `heartbeat_ms` | Publisher wall clock at the last publish; diagnostics only |
 | 6 | `capabilities` | Channel groups registered successfully (same bits as `valid`) |
-| 7 | `payload` | payload byte offset in the high 32 bits, word count in the low 32 bits (64 and 132); a reader refuses any other value |
+| 7 | `payload` | payload byte offset in the high 32 bits, word count in the low 32 bits (64 and 70); a reader refuses any other value |
 
-**Payload**: `TelemetryFrame`, `repr(C)`, 1056 bytes, padding-free, SDK units. Offsets are pinned by a test.
+**Payload**: `TelemetryFrame`, `repr(C)`, 560 bytes, padding-free, SDK units. Offsets are pinned by a test.
 
 | Offset | Field | Offset | Field |
 |---|---|---|---|
-| 0 | `valid` u64 (bitmask) | 92 | `speed_mps` f32 |
-| 8 | `flags` u64 (bit 0: low fuel) | 96 | `engine_rpm` f32 |
-| 16 | `game_state` u32 | 100 | `engine_gear` i32 |
-| 20 | `game_kind` u32 | 104 | `steering`, `throttle`, `brake`, `clutch` f32 |
-| 24 | `game_version` u32 | 120 | `cruise_control_mps` f32 |
-| 28 | `telemetry_version` u32 | 124 | `fuel_liters` f32 |
-| 32 | `render_time_us` u64 | 128 | `odometer_km` f32 |
-| 40 | `simulation_time_us` u64 | 132 | `nav_distance_m` f32 |
-| 48 | `paused_simulation_time_us` u64 | 136 | `nav_time_s` f32 |
-| 56 | `position_x/y/z` f64 | 140 | `nav_speed_limit_mps` f32 |
-| 80 | `heading_turns`, `pitch_turns`, `roll_turns` f32 | 144 | `job[4]` u64 tokens: destination city, destination company, source city, source company |
-| 176 | `fuel_capacity_liters` f32 | 180 | `fuel_range_km` f32 |
-| 184 | `rest_stop_minutes` i32 | 188 | reserved u32, zero |
-| 192 | `channels`: three presence words, the boolean bits, 32 f32 slots, 16 u32 slots | 416 | `trailers[10]`, 64 bytes each |
+| 0 | `valid` u64 (bitmask) | 72 | `odometer_km` f32 |
+| 8 | `flags` u64 (bit 0: low fuel) | 76 | `nav_distance_m` f32 |
+| 16 | `game_state` u32 | 80 | `nav_time_s` f32 |
+| 20 | `game_kind` u32 | 84 | `nav_speed_limit_mps` f32 |
+| 24 | `position_x/y/z` f64 | 88 | `job[4]` u64 tokens: destination city, destination company, source city, source company |
+| 48 | `heading_turns` f32 | 120 | `fuel_capacity_liters` f32 |
+| 52 | `speed_mps` f32 | 124 | `fuel_range_km` f32 |
+| 56 | `engine_rpm` f32 | 128 | `rest_stop_minutes` i32 |
+| 60 | `engine_gear` i32 | 132 | reserved u32, zero |
+| 64 | `cruise_control_mps` f32 | 136 | `channels`: three presence words, the boolean bits, 32 f32 slots, 16 u32 slots |
+| 68 | `fuel_liters` f32 | 360 | `trailers[10]`, 20 bytes each |
 
-`valid` bits: 0 pose, 1 speed, 2 rpm, 3 gear, 4 steering, 5 throttle, 6 brake, 7 clutch, 8 cruise control, 9 fuel, 10 odometer, 11 nav distance, 12 nav time, 13 nav speed limit, 14 job, 15 fuel capacity, 16 fuel range, 17 fuel warning (the `flags` bit), 18 rest stop. A clear bit means "absent": the numeric field must be ignored. `game_state`: 0 unknown, 1 driving, 2 paused. `game_kind`: 0 unknown, 1 ETS2, 2 ATS. `game_version` and `telemetry_version` use the SDK's `SCS_MAKE_VERSION` layout.
+`valid` bits: 0 pose, 1 speed, 2 rpm, 3 gear, 4 cruise control, 5 fuel, 6 odometer, 7 nav distance, 8 nav time, 9 nav speed limit, 10 job, 11 fuel capacity, 12 fuel range, 13 fuel warning (the `flags` bit), 14 rest stop. A clear bit means "absent": the numeric field must be ignored. `game_state`: 0 unknown, 1 driving, 2 paused. `game_kind`: 0 unknown, 1 ETS2, 2 ATS. `game_version` and `telemetry_version` use the SDK's `SCS_MAKE_VERSION` layout.
 
 **Seqlock protocol**:
 
@@ -60,7 +57,7 @@ cargo run -p telemetry-ipc --example press    # press a button of the running ga
 - `read` also returns `None` when the magic is wrong (publisher restarting) or `frame_sequence` is 0 (nothing published yet).
 - The latest frame only: shared memory holds no history. A reader that polls slower than the publisher skips frames; that is by design.
 
-**Compatibility**: `FrameReader::open` requires the magic, major version 1, a byte size of at least the whole region, and the exact payload description. A different payload size is refused (`UnsupportedPayload`) whatever the minor version says. The mapping name carries a version (`...Telemetry.v1`); a plugin and a desktop app of different versions do not see each other.
+**Compatibility**: `FrameReader::open` requires the magic, major version 2, a byte size of at least the whole region, and the exact payload description. A different payload size is refused (`UnsupportedPayload`) whatever the minor version says. The mapping name carries a version (`...Telemetry.v1`); a plugin and a desktop app of different versions do not see each other.
 
 **Restart and generation**: on (re)initialization the writer zeroes the magic, rewrites the header with a new `generation`, zeroes the payload, then sets the magic. A reader that sees a different generation treats it as a new session. If the companion still holds the mapping when the game restarts, the new plugin opens the same object (`created == false`) and re-initializes it. The generation is also the session id on the wire (16 hex digits) and the value written to the game log.
 

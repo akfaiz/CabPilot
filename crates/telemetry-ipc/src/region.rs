@@ -25,7 +25,7 @@ use crate::frame::{FRAME_WORDS, TelemetryFrame};
 pub const MAGIC: u64 = u64::from_le_bytes(*b"CABPILOT");
 
 /// Incompatible layout changes bump the major version.
-pub const VERSION_MAJOR: u16 = 1;
+pub const VERSION_MAJOR: u16 = 2;
 /// Compatible additions bump the minor version.
 pub const VERSION_MINOR: u16 = 0;
 
@@ -416,6 +416,7 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use super::*;
+    use crate::details::EventKind;
     use crate::frame::valid;
 
     fn frame_for(n: u64) -> TelemetryFrame {
@@ -425,24 +426,13 @@ mod tests {
             flags: n,
             game_state: n as u32,
             game_kind: n as u32,
-            game_version: n as u32,
-            telemetry_version: n as u32,
-            render_time_us: n,
-            simulation_time_us: n,
-            paused_simulation_time_us: n,
             position_x: n as f64,
             position_y: n as f64,
             position_z: n as f64,
             heading_turns: 0.0,
-            pitch_turns: 0.0,
-            roll_turns: 0.0,
             speed_mps: 0.0,
             engine_rpm: 0.0,
             engine_gear: 0,
-            steering: 0.0,
-            throttle: 0.0,
-            brake: 0.0,
-            clutch: 0.0,
             cruise_control_mps: 0.0,
             fuel_liters: 0.0,
             odometer_km: 0.0,
@@ -465,7 +455,7 @@ mod tests {
     #[test]
     fn region_layout_constants() {
         assert_eq!(HEADER_SIZE, 64);
-        assert_eq!(REGION_SIZE, 64 + 1056 + 8 + DETAILS_WORDS * 8);
+        assert_eq!(REGION_SIZE, 64 + 560 + 8 + DETAILS_WORDS * 8);
         assert_eq!(&MAGIC.to_le_bytes(), b"CABPILOT");
     }
 
@@ -538,7 +528,7 @@ mod tests {
 
         let mut details = TelemetryDetails::default();
         details.truck.set_text(0, "scania");
-        details.events[9].set_number(0, 3.0);
+        details.events[EventKind::ALL.len() - 1].set_number(0, 3.0);
         writer.publish_details(&details);
 
         let (revision, read) = reader.details().expect("published");

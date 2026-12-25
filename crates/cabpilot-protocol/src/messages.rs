@@ -209,9 +209,6 @@ pub struct Vehicle {
     pub trailer_connected: Option<bool>,
     #[serde(default)]
     pub engine_on: Option<bool>,
-    /// The truck's electrics are on.
-    #[serde(default)]
-    pub electrics_on: Option<bool>,
     #[serde(default)]
     pub wipers: Option<bool>,
     /// The engine brake is on.
@@ -226,11 +223,6 @@ pub struct Vehicle {
     pub mandatory_break_minutes: Option<i32>,
     /// The game's own odometer figure; it does not equal distance from positions.
     pub odometer_km: Option<f32>,
-    /// -1 (full left) to 1 (full right).
-    pub steering: Option<f32>,
-    pub throttle: Option<f32>,
-    pub brake: Option<f32>,
-    pub clutch: Option<f32>,
     pub cruise_control_mps: Option<f32>,
 }
 
@@ -246,8 +238,6 @@ pub struct Position {
     pub y: f64,
     pub z: f64,
     pub heading_rad: f64,
-    pub pitch_rad: f64,
-    pub roll_rad: f64,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -332,13 +322,9 @@ pub struct CoachStop {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub arrival_planned_minutes: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub arrived_minutes: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub departure_planned_minutes: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub departed_minutes: Option<u32>,
     /// How many passengers plan to get on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub boarding: Option<u32>,
@@ -969,8 +955,6 @@ mod tests {
                 y: 32.0,
                 z: -8210.2,
                 heading_rad: 0.72,
-                pitch_rad: 0.0,
-                roll_rad: 0.0,
             }),
             navigation: Navigation::default(),
             game_time_minutes: None,

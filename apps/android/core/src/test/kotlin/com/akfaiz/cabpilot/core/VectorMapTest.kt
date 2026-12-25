@@ -229,7 +229,7 @@ class VectorMapTest {
 
     private val snapshot = { manifest: VectorManifest, x: Double, z: Double, heading: Double ->
         TelemetrySnapshot(1, "test", 1, 0, GameStatus.DRIVING, GameKind.ETS2, Vehicle(),
-            Position(x, 0.0, z, 0.0, 0.0, 0.0).copy(headingRad = heading), Navigation(), sourceMapId = manifest.sourceMapId)
+            Position(x, 0.0, z, 0.0).copy(headingRad = heading), Navigation(), sourceMapId = manifest.sourceMapId)
     }
 
     @Test

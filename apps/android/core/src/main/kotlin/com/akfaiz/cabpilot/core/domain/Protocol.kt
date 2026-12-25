@@ -169,7 +169,6 @@ data class Vehicle(
     val trailerLiftAxle: Boolean? = null,
     val trailerConnected: Boolean? = null,
     val engineOn: Boolean? = null,
-    val electricsOn: Boolean? = null,
     val wipers: Boolean? = null,
     val engineBrake: Boolean? = null,
     /** The step the retarder is at; 0 is off. */
@@ -180,10 +179,6 @@ data class Vehicle(
     val mandatoryBreakMinutes: Int? = null,
     /** The game's own figure; it is not the distance between positions. */
     val odometerKm: Float? = null,
-    val steering: Float? = null,
-    val throttle: Float? = null,
-    val brake: Float? = null,
-    val clutch: Float? = null,
     val cruiseControlMps: Float? = null,
 )
 
@@ -198,8 +193,6 @@ data class Position(
     val y: Double,
     val z: Double,
     val headingRad: Double,
-    val pitchRad: Double,
-    val rollRad: Double,
 )
 
 @Serializable
@@ -271,13 +264,9 @@ data class CoachStop(
     /** In the game's language. */
     val name: String? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
-    val arrivalPlannedMinutes: Long? = null,
-    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val arrivedMinutes: Long? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val departurePlannedMinutes: Long? = null,
-    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
-    val departedMinutes: Long? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     /** How many passengers plan to get on. */
     val boarding: Int? = null,

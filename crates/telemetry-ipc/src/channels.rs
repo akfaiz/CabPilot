@@ -20,20 +20,13 @@ pub(crate) use slots;
 slots!(
     Float:
     LocalScale,
-    InputSteering,
-    InputThrottle,
-    InputBrake,
-    InputClutch,
     AirPressurePsi,
-    BrakeTemperatureC,
     FuelConsumptionLitersPerKm,
     AdblueLiters,
     AdblueConsumptionLitersPerKm,
     OilPressurePsi,
-    OilTemperatureC,
     WaterTemperatureC,
     BatteryVolts,
-    DashboardBacklight,
     WearEngine,
     WearTransmission,
     WearCabin,
@@ -47,21 +40,12 @@ slots!(
     /// Whole numbers. Signed ones are read with [`Channels::signed`].
     Int:
     GameTimeMinutes,
-    MultiplayerTimeOffsetMinutes,
     MandatoryBreakMinutes,
-    DisplayedGear,
-    ShifterSlot,
     RetarderLevel,
-    AuxFrontLights,
-    AuxRoofLights,
 );
 
 slots!(
     Bool:
-    ShifterSelector0,
-    ShifterSelector1,
-    ShifterSelector2,
-    ShifterSelector3,
     ParkingBrake,
     EngineBrake,
     AirPressureWarning,
@@ -70,7 +54,6 @@ slots!(
     OilPressureWarning,
     WaterTemperatureWarning,
     BatteryVoltageWarning,
-    ElectricOn,
     EngineOn,
     LeftBlinker,
     RightBlinker,
@@ -81,14 +64,11 @@ slots!(
     LowBeam,
     HighBeam,
     Beacon,
-    BrakeLight,
-    ReverseLight,
     Wipers,
     DifferentialLock,
     LiftAxle,
     LiftAxleIndicator,
     TrailerLiftAxle,
-    TrailerLiftAxleIndicator,
 );
 
 const FLOAT_SLOTS: usize = 32;
@@ -164,37 +144,25 @@ pub const TRAILERS: usize = 10;
 /// Bits of [`Trailer::present`].
 pub mod trailer {
     pub const CONNECTED: u32 = 1 << 0;
-    pub const CARGO_DAMAGE: u32 = 1 << 1;
-    pub const WEAR_BODY: u32 = 1 << 2;
-    pub const WEAR_CHASSIS: u32 = 1 << 3;
-    pub const WEAR_WHEELS: u32 = 1 << 4;
-    /// Position and orientation.
-    pub const POSE: u32 = 1 << 5;
+    pub const WEAR_BODY: u32 = 1 << 1;
+    pub const WEAR_CHASSIS: u32 = 1 << 2;
+    pub const WEAR_WHEELS: u32 = 1 << 3;
 }
 
 /// The live state of one trailer; the first is the one behind the truck.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Trailer {
-    pub position_x: f64,
-    pub position_y: f64,
-    pub position_z: f64,
     /// Which of the values below the game provides. See [`trailer`].
     pub present: u32,
     pub connected: u32,
-    pub cargo_damage: f32,
     pub wear_body: f32,
     pub wear_chassis: f32,
     pub wear_wheels: f32,
-    pub heading_turns: f32,
-    pub pitch_turns: f32,
-    pub roll_turns: f32,
-    /// Keeps the struct free of padding; zero.
-    pub reserved: u32,
 }
 
 const _: () = assert!(size_of::<Channels>() == 4 * 8 + FLOAT_SLOTS * 4 + INT_SLOTS * 4);
-const _: () = assert!(size_of::<Trailer>() == 3 * 8 + 10 * 4);
+const _: () = assert!(size_of::<Trailer>() == 5 * 4);
 
 #[cfg(test)]
 mod tests {

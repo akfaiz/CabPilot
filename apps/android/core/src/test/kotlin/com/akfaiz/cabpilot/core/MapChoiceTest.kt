@@ -25,7 +25,7 @@ class MapChoiceTest {
     }
 
     private fun snapshot(source: String?, profile: ProfileRef?, game: GameKind = GameKind.ETS2) = TelemetrySnapshot(
-        1, "s", 1, 0, GameStatus.DRIVING, game, Vehicle(), Position(0.0, 0.0, 0.0, 0.0, 0.0, 0.0), Navigation(),
+        1, "s", 1, 0, GameStatus.DRIVING, game, Vehicle(), Position(0.0, 0.0, 0.0, 0.0), Navigation(),
         sourceMapId = source, profile = profile,
     )
 

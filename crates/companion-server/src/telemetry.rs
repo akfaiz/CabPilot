@@ -120,19 +120,16 @@ pub fn snapshot_from_frame(
         .has(valid::POSE)
         .then(|| {
             let (x, y, z) = (frame.position_x, frame.position_y, frame.position_z);
-            let turns = [frame.heading_turns, frame.pitch_turns, frame.roll_turns].map(f64::from);
-            (x.is_finite() && y.is_finite() && z.is_finite() && turns.iter().all(|t| t.is_finite()))
-                .then(|| {
-                    Position {
-                        x,
-                        y,
-                        z,
-                        // Turns counterclockwise from north to radians in [0, 2pi). Same convention, new unit.
-                        heading_rad: (turns[0] * TAU).rem_euclid(TAU),
-                        pitch_rad: turns[1] * TAU,
-                        roll_rad: turns[2] * TAU,
-                    }
-                })
+            let turns = f64::from(frame.heading_turns);
+            (x.is_finite() && y.is_finite() && z.is_finite() && turns.is_finite()).then(|| {
+                Position {
+                    x,
+                    y,
+                    z,
+                    // Turns counterclockwise from north to radians in [0, 2pi). Same convention, new unit.
+                    heading_rad: (turns * TAU).rem_euclid(TAU),
+                }
+            })
         })
         .flatten();
 
@@ -196,7 +193,6 @@ pub fn snapshot_from_frame(
             trailer_lift_axle: frame.channels.bool(Bool::TrailerLiftAxle),
             trailer_connected: trailer_connected(frame),
             engine_on: frame.channels.bool(Bool::EngineOn),
-            electrics_on: frame.channels.bool(Bool::ElectricOn),
             wipers: frame.channels.bool(Bool::Wipers),
             engine_brake: frame.channels.bool(Bool::EngineBrake),
             retarder_level: frame.channels.int(Int::RetarderLevel),
@@ -205,10 +201,6 @@ pub fn snapshot_from_frame(
                 .then_some(frame.rest_stop_minutes),
             mandatory_break_minutes: frame.channels.signed(Int::MandatoryBreakMinutes),
             odometer_km: channel(frame, valid::ODOMETER, frame.odometer_km),
-            steering: channel(frame, valid::STEERING, frame.steering),
-            throttle: channel(frame, valid::THROTTLE, frame.throttle),
-            brake: channel(frame, valid::BRAKE, frame.brake),
-            clutch: channel(frame, valid::CLUTCH, frame.clutch),
             cruise_control_mps: channel(frame, valid::CRUISE_CONTROL, frame.cruise_control_mps),
         },
         position,
@@ -441,23 +433,23 @@ fn coach_job(details: &TelemetryDetails) -> Option<JobPlaces> {
         .map_or(0, |stage| stage.max(0.0) as usize)
         .min(stages.len() - 1);
 
+    let figure = |stage: usize, slot: StageNumber| whole(stages[stage].number(slot as usize));
+
     let mut stops = vec![CoachStop::default(); stages.len() + 1];
     for (i, record) in stages.iter().enumerate() {
         let text = |slot: StageText| record.text(slot as usize).map(str::to_owned);
-        let number = |slot: StageNumber| whole(record.number(slot as usize));
+        let number = |slot: StageNumber| figure(i, slot);
         if i == 0 {
             stops[0].kind = text(StageText::SourceType);
             stops[0].id = text(StageText::SourceId);
             stops[0].name = text(StageText::SourceName);
         }
         stops[i].departure_planned_minutes = number(StageNumber::DeparturePlannedMinutes);
-        stops[i].departed_minutes = number(StageNumber::DepartureActualMinutes);
         stops[i].boarding = number(StageNumber::EnteringPassengers);
         stops[i + 1] = CoachStop {
             kind: text(StageText::DestinationType),
             id: text(StageText::DestinationId),
             name: text(StageText::DestinationName),
-            arrival_planned_minutes: number(StageNumber::ArrivalPlannedMinutes),
             arrived_minutes: number(StageNumber::ArrivalActualMinutes),
             leaving: number(StageNumber::LeavingPassengers),
             ..CoachStop::default()
@@ -465,7 +457,7 @@ fn coach_job(details: &TelemetryDetails) -> Option<JobPlaces> {
     }
     // Only the first stop has to be driven to before a stage can begin: the coach
     // is at every other one already.
-    let on_board = stage > 0 || stops[0].departed_minutes.is_some();
+    let on_board = stage > 0 || figure(0, StageNumber::DepartureActualMinutes).is_some();
     let city = |stop: &CoachStop| {
         stop.id
             .clone()
@@ -477,7 +469,7 @@ fn coach_job(details: &TelemetryDetails) -> Option<JobPlaces> {
         source_city_name: from.name.clone(),
         destination_city: city(to),
         destination_city_name: to.name.clone(),
-        delivery_time_minutes: to.arrival_planned_minutes,
+        delivery_time_minutes: figure(stage, StageNumber::ArrivalPlannedMinutes),
         cargo_loaded: Some(on_board),
         income: job
             .number(JobNumber::Income as usize)
@@ -881,8 +873,6 @@ mod tests {
             position_y: 32.0,
             position_z: -105_000.0,
             heading_turns: 0.75,
-            pitch_turns: -0.01,
-            roll_turns: 0.0,
             speed_mps: 18.5,
             engine_gear: -1,
             nav_distance_m: 0.0,
@@ -898,7 +888,6 @@ mod tests {
         let position = snapshot.position.unwrap();
         // 0.75 turns counterclockwise from north is east.
         assert!((position.heading_rad - 3.0 * core::f64::consts::FRAC_PI_2).abs() < 1e-6);
-        assert!((position.pitch_rad - (-0.01 * TAU)).abs() < 1e-6);
         assert_eq!(snapshot.vehicle.speed_mps, Some(18.5));
         assert_eq!(snapshot.vehicle.gear, Some(-1));
         assert_eq!(snapshot.sequence, 7);
@@ -934,7 +923,6 @@ mod tests {
         );
         assert_eq!(snapshot.vehicle.engine_rpm, None);
         let text = serde_json::to_string(&snapshot).unwrap();
-        // The pitch in this frame is legitimately negative, so look at the speed field itself.
         assert!(text.contains("\"speedMps\":0.0,"), "{text}");
         assert!(text.contains("\"engineRpm\":null"), "{text}");
     }
@@ -1190,8 +1178,6 @@ mod tests {
         delivered.set_number(EventNumber::Sequence as usize, 2.0);
         delivered.set_number(EventNumber::Revenue as usize, 12_400.0);
         delivered.set_number(EventNumber::EarnedXp as usize, 310.0);
-        // A ferry is kept by the plugin and not told of.
-        details.events[EventKind::Ferry as usize].set_number(EventNumber::Sequence as usize, 4.0);
 
         assert_eq!(
             events_of(&details),
@@ -1371,11 +1357,8 @@ mod tests {
         assert_eq!(job.cargo_loaded, Some(true));
         let coach = job.coach.unwrap();
         assert_eq!((coach.stops.len(), coach.next), (3, 1));
-        assert_eq!(coach.stops[0].departed_minutes, Some(330_556));
-        assert_eq!(coach.stops[0].arrival_planned_minutes, None);
         let middle = &coach.stops[1];
         assert_eq!((middle.leaving, middle.boarding), (Some(4), Some(23)));
-        assert_eq!(middle.arrival_planned_minutes, Some(330_600));
         assert_eq!(middle.departure_planned_minutes, Some(330_655));
         assert_eq!(middle.arrived_minutes, None);
 

@@ -669,7 +669,7 @@ class GuidanceTest {
     private fun snapshot(x: Double, z: Double, sequence: Long) = TelemetrySnapshot(
         schemaVersion = 1, sessionId = "s", sequence = sequence, timestampMs = sequence, gameStatus = GameStatus.DRIVING,
         game = GameKind.ETS2, vehicle = Vehicle(speedMps = 20f),
-        position = Position(x, 0.0, z, 0.0, 0.0, 0.0),
+        position = Position(x, 0.0, z, 0.0),
         navigation = Navigation(),
     )
 

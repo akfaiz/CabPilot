@@ -27,22 +27,22 @@ All integers are **little-endian**. Floating-point values are IEEE 754. There is
 |---|---|---|---|
 | 0 | 8 | magic | ASCII `CABREC01` |
 | 8 | 4 | format version | `u32`, currently `1`. A reader must reject other values. |
-| 12 | 4 | frame size | `u32`, byte size of one `TelemetryFrame` (currently `1056`). A reader must reject a size it does not understand. |
+| 12 | 4 | frame size | `u32`, byte size of one `TelemetryFrame` (currently `560`). A reader must reject a size it does not understand. |
 | 16 | 2 | ipc major | `u16`, shared-memory layout the frames came from |
 | 18 | 2 | ipc minor | `u16` |
 | 20 | 4 | reserved | zero |
 | 24 | 8 | capabilities | `u64`, the publisher's channel bitmask (same bits as a frame's `valid`) |
 | 32 | 8 | created | `u64`, Unix time in milliseconds when recording started (0 for synthetic files) |
 
-### Records (1072 bytes each, until end of file)
+### Records (576 bytes each, until end of file)
 
 | Offset | Size | Field | Notes |
 |---|---|---|---|
 | 0 | 8 | elapsed | `u64` microseconds since the first recorded frame, recorder's monotonic clock |
 | 8 | 8 | sequence | `u64` publisher frame sequence; a jump larger than 1 means the recorder missed frames |
-| 16 | 1056 | frame | the 132 little-endian `u64` words of `TelemetryFrame`, exactly as `telemetry-ipc` defines them |
+| 16 | 560 | frame | the 70 little-endian `u64` words of `TelemetryFrame`, exactly as `telemetry-ipc` defines them |
 
-After the 40-byte header, every complete 1072-byte block is one record. Only frames are recorded: what the truck, trailers and jobs are, and gameplay events ([Registered channels](../../crates/telemetry-plugin/README.md#registered-channels)), are not. If the payload ends partway through a record, readers report the complete records and flag the file as truncated.
+After the 40-byte header, every complete 576-byte block is one record. Only frames are recorded: what the truck, trailers and jobs are, and gameplay events ([Registered channels](../../crates/telemetry-plugin/README.md#registered-channels)), are not. If the payload ends partway through a record, readers report the complete records and flag the file as truncated.
 
 ### Why this shape
 

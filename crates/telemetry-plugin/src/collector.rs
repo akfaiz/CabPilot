@@ -20,10 +20,6 @@ pub enum Channel {
     Speed,
     EngineRpm,
     EngineGear,
-    Steering,
-    Throttle,
-    Brake,
-    Clutch,
     CruiseControl,
     Fuel,
     Odometer,
@@ -36,15 +32,11 @@ pub enum Channel {
 }
 
 impl Channel {
-    pub const ALL: [Channel; 17] = [
+    pub const ALL: [Channel; 13] = [
         Channel::WorldPlacement,
         Channel::Speed,
         Channel::EngineRpm,
         Channel::EngineGear,
-        Channel::Steering,
-        Channel::Throttle,
-        Channel::Brake,
-        Channel::Clutch,
         Channel::CruiseControl,
         Channel::Fuel,
         Channel::Odometer,
@@ -68,10 +60,6 @@ impl Channel {
             Channel::Speed => valid::SPEED,
             Channel::EngineRpm => valid::ENGINE_RPM,
             Channel::EngineGear => valid::ENGINE_GEAR,
-            Channel::Steering => valid::STEERING,
-            Channel::Throttle => valid::THROTTLE,
-            Channel::Brake => valid::BRAKE,
-            Channel::Clutch => valid::CLUTCH,
             Channel::CruiseControl => valid::CRUISE_CONTROL,
             Channel::Fuel => valid::FUEL,
             Channel::Odometer => valid::ODOMETER,
@@ -98,8 +86,6 @@ pub enum Value {
         y: f64,
         z: f64,
         heading: f32,
-        pitch: f32,
-        roll: f32,
     },
 }
 
@@ -122,15 +108,13 @@ pub struct Collector {
 }
 
 impl Collector {
-    pub fn new(game_id: &str, game_version: u32, telemetry_version: u32) -> Self {
+    pub fn new(game_id: &str) -> Self {
         let frame = TelemetryFrame {
             game_kind: match game_id {
                 "eut2" => game_kind::ETS2,
                 "ats" => game_kind::ATS,
                 _ => game_kind::UNKNOWN,
             },
-            game_version,
-            telemetry_version,
             game_state: game_state::UNKNOWN,
             ..TelemetryFrame::default()
         };
@@ -145,17 +129,6 @@ impl Collector {
         registered
             .iter()
             .fold(0, |bits, channel| bits | channel.valid_bit())
-    }
-
-    pub fn on_frame_start(
-        &mut self,
-        render_us: u64,
-        simulation_us: u64,
-        paused_simulation_us: u64,
-    ) {
-        self.frame.render_time_us = render_us;
-        self.frame.simulation_time_us = simulation_us;
-        self.frame.paused_simulation_time_us = paused_simulation_us;
     }
 
     pub fn on_paused(&mut self) {
@@ -207,28 +180,14 @@ impl Collector {
     fn store(&mut self, channel: Channel, value: Value) -> bool {
         let frame = &mut self.frame;
         match (channel, value) {
-            (
-                Channel::WorldPlacement,
-                Value::Placement {
-                    x,
-                    y,
-                    z,
-                    heading,
-                    pitch,
-                    roll,
-                },
-            ) => {
-                if ![x, y, z].iter().all(|v| v.is_finite())
-                    || ![heading, pitch, roll].iter().all(|v| v.is_finite())
-                {
+            (Channel::WorldPlacement, Value::Placement { x, y, z, heading }) => {
+                if ![x, y, z].iter().all(|v| v.is_finite()) || !heading.is_finite() {
                     return false;
                 }
                 frame.position_x = x;
                 frame.position_y = y;
                 frame.position_z = z;
                 frame.heading_turns = heading;
-                frame.pitch_turns = pitch;
-                frame.roll_turns = roll;
                 true
             }
             (Channel::FuelWarning, Value::Bool(lit)) => {
@@ -251,10 +210,6 @@ impl Collector {
                 let slot = match channel {
                     Channel::Speed => &mut frame.speed_mps,
                     Channel::EngineRpm => &mut frame.engine_rpm,
-                    Channel::Steering => &mut frame.steering,
-                    Channel::Throttle => &mut frame.throttle,
-                    Channel::Brake => &mut frame.brake,
-                    Channel::Clutch => &mut frame.clutch,
                     Channel::CruiseControl => &mut frame.cruise_control_mps,
                     Channel::Fuel => &mut frame.fuel_liters,
                     Channel::Odometer => &mut frame.odometer_km,
@@ -312,8 +267,6 @@ impl Collector {
         };
         let bit = match field {
             TrailerField::Connected => trailer::CONNECTED,
-            TrailerField::CargoDamage => trailer::CARGO_DAMAGE,
-            TrailerField::Placement => trailer::POSE,
             TrailerField::WearBody => trailer::WEAR_BODY,
             TrailerField::WearChassis => trailer::WEAR_CHASSIS,
             TrailerField::WearWheels => trailer::WEAR_WHEELS,
@@ -395,33 +348,12 @@ fn store_trailer(state: &mut Trailer, field: TrailerField, value: Value) -> bool
             state.connected = u32::from(on);
             true
         }
-        (
-            TrailerField::Placement,
-            Value::Placement {
-                x,
-                y,
-                z,
-                heading,
-                pitch,
-                roll,
-            },
-        ) => {
-            if ![x, y, z].iter().all(|v| v.is_finite())
-                || ![heading, pitch, roll].iter().all(|v| v.is_finite())
-            {
-                return false;
-            }
-            (state.position_x, state.position_y, state.position_z) = (x, y, z);
-            (state.heading_turns, state.pitch_turns, state.roll_turns) = (heading, pitch, roll);
-            true
-        }
         (field, Value::Float(number)) if number.is_finite() => {
             let slot = match field {
-                TrailerField::CargoDamage => &mut state.cargo_damage,
                 TrailerField::WearBody => &mut state.wear_body,
                 TrailerField::WearChassis => &mut state.wear_chassis,
                 TrailerField::WearWheels => &mut state.wear_wheels,
-                TrailerField::Connected | TrailerField::Placement => return false,
+                TrailerField::Connected => return false,
             };
             *slot = number;
             true
@@ -435,18 +367,15 @@ mod tests {
     use super::*;
 
     fn collector() -> Collector {
-        Collector::new("eut2", 22, 0x0001_0001)
+        Collector::new("eut2")
     }
 
     #[test]
     fn identifies_the_game() {
         assert_eq!(collector().frame().game_kind, game_kind::ETS2);
+        assert_eq!(Collector::new("ats").frame().game_kind, game_kind::ATS);
         assert_eq!(
-            Collector::new("ats", 8, 0x0001_0001).frame().game_kind,
-            game_kind::ATS
-        );
-        assert_eq!(
-            Collector::new("future_game", 1, 0).frame().game_kind,
+            Collector::new("future_game").frame().game_kind,
             game_kind::UNKNOWN
         );
     }
@@ -487,8 +416,6 @@ mod tests {
                 y: 0.0,
                 z: 0.0,
                 heading: 0.0,
-                pitch: 0.0,
-                roll: 0.0,
             }),
         );
         assert!(!collector.frame().has(valid::POSE));
@@ -504,7 +431,7 @@ mod tests {
     }
 
     #[test]
-    fn placement_fills_position_and_orientation() {
+    fn placement_fills_position_and_heading() {
         let mut collector = collector();
         collector.set_channel(
             Channel::WorldPlacement,
@@ -513,8 +440,6 @@ mod tests {
                 y: 32.0,
                 z: -8210.2,
                 heading: 0.75,
-                pitch: -0.01,
-                roll: 0.02,
             }),
         );
         let frame = collector.frame();

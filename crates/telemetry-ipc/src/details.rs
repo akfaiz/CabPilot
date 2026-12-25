@@ -1,5 +1,5 @@
-//! What the game tells once in a while rather than every frame: what the truck,
-//! trailers and jobs are (its configurations) and what has happened (its
+//! What the game tells once in a while rather than every frame: what the truck
+//! and the jobs are (its configurations) and what has happened (its
 //! gameplay events). It has a block of its own in the shared region, written
 //! only when it changes, so the per-frame copy and recordings stay small.
 //!
@@ -7,7 +7,7 @@
 //! here. A number is stored as `f64`, which holds every SDK number used here
 //! exactly (flags are 0 or 1). New slots go at the end of their list.
 
-use crate::channels::{TRAILERS, slots};
+use crate::channels::slots;
 
 /// Longest text kept, in bytes. Longer ones are cut at a character.
 pub const TEXT_BYTES: usize = 64;
@@ -94,40 +94,19 @@ impl<const T: usize, const N: usize> Record<T, N> {
     }
 }
 
-slots!(TruckText: BrandId, Brand, Id, Name, LicensePlate, PlateCountryId, PlateCountry);
+slots!(TruckText: Id, Name);
 slots!(
     /// The tank size is in the frame, not here.
     TruckNumber:
     FuelWarningFactor,
     AdblueCapacityLiters,
-    AdblueWarningFactor,
     AirPressureWarningPsi,
-    AirPressureEmergencyPsi,
     OilPressureWarningPsi,
     WaterTemperatureWarningC,
     BatteryVoltageWarning,
-    RpmLimit,
-    DifferentialRatio,
-    ForwardGears,
-    ReverseGears,
-    RetarderSteps,
-);
-slots!(
-    TrailerText:
-    Id,
-    CargoAccessoryId,
-    BrandId,
-    Brand,
-    Name,
-    ChainType,
-    BodyType,
-    LicensePlate,
-    PlateCountryId,
-    PlateCountry,
 );
 slots!(
     JobText:
-    CargoId,
     Cargo,
     DestinationCityId,
     DestinationCity,
@@ -143,15 +122,9 @@ slots!(
     JobNumber:
     Income,
     CargoMassKg,
-    CargoUnitMassKg,
-    CargoUnitCount,
     DeliveryTimeMinutes,
     PlannedDistanceKm,
     CargoLoaded,
-    SpecialJob,
-    CustomerPrioCargo,
-    CustomerPrioTime,
-    CustomerPrioVehicle,
     BusStages,
     BusStage,
 );
@@ -165,38 +138,25 @@ slots!(
     EnteringPassengers,
     LeavingPassengers,
 );
-slots!(EventText: FineOffence, SourceName, TargetName, SourceId, TargetId);
+slots!(EventText: FineOffence);
 slots!(
     /// [`EventNumber::Sequence`] counts all events since the plugin started, so
     /// a reader can tell a new one from one it has seen.
     EventNumber:
     Sequence,
-    CancelPenalty,
     Revenue,
     EarnedXp,
-    CargoDamage,
-    VehicleDamage,
-    DistanceKm,
-    DeliveryTimeMinutes,
-    AutoParkUsed,
-    AutoLoadUsed,
-    PassengerSatisfaction,
     FineAmount,
     PayAmount,
 );
 slots!(
     /// The gameplay events; the last of each kind is kept.
     EventKind:
-    JobCancelled,
-    CarJobCancelled,
-    BusJobCancelled,
     JobDelivered,
     CarJobDelivered,
     BusJobCompleted,
     Fined,
     TollgatePaid,
-    Ferry,
-    Train,
 );
 slots!(
     /// Which of [`TelemetryDetails::jobs`].
@@ -205,13 +165,8 @@ slots!(
 
 /// Bus stops of a job that are kept.
 pub const STAGES: usize = 16;
-/// Slots of an H-shifter that are kept.
-pub const SHIFTER_SLOTS: usize = 32;
-pub const FORWARD_RATIOS: usize = 32;
-pub const REVERSE_RATIOS: usize = 8;
 
 pub type TruckRecord = Record<{ TruckText::ALL.len() }, { TruckNumber::ALL.len() }>;
-pub type TrailerRecord = Record<{ TrailerText::ALL.len() }, 0>;
 pub type JobRecord = Record<{ JobText::ALL.len() }, { JobNumber::ALL.len() }>;
 pub type StageRecord = Record<{ StageText::ALL.len() }, { StageNumber::ALL.len() }>;
 pub type EventRecord = Record<{ EventText::ALL.len() }, { EventNumber::ALL.len() }>;
@@ -220,24 +175,12 @@ pub type EventRecord = Record<{ EventText::ALL.len() }, { EventNumber::ALL.len()
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct TelemetryDetails {
     pub truck: TruckRecord,
-    /// Gear ratios by gear, forward and reverse.
-    pub forward_ratios: Record<0, FORWARD_RATIOS>,
-    pub reverse_ratios: Record<0, REVERSE_RATIOS>,
-    pub trailers: [TrailerRecord; TRAILERS],
     /// Indexed by [`JobKind`]. An empty one is no job.
-    pub jobs: [JobRecord; 3],
+    pub jobs: [JobRecord; JobKind::ALL.len()],
     /// The bus job's stops, by stage.
     pub stages: [StageRecord; STAGES],
-    /// The shifter's type, from the `controls` configuration.
-    pub controls: Record<1, 0>,
-    /// The H-shifter's selector count (number 0).
-    pub shifter: Record<0, 1>,
-    /// By shifter slot: the gear, the handle position and the selectors.
-    pub slot_gear: Record<0, SHIFTER_SLOTS>,
-    pub slot_handle: Record<0, SHIFTER_SLOTS>,
-    pub slot_selectors: Record<0, SHIFTER_SLOTS>,
     /// Indexed by [`EventKind`].
-    pub events: [EventRecord; 10],
+    pub events: [EventRecord; EventKind::ALL.len()],
 }
 
 pub const DETAILS_WORDS: usize = size_of::<TelemetryDetails>() / 8;
@@ -247,17 +190,10 @@ const _: () = assert!(size_of::<TelemetryDetails>() == DETAILS_WORDS * 8);
 const _: () = assert!(
     size_of::<TelemetryDetails>()
         == size_of::<TruckRecord>()
-            + size_of::<Record<0, FORWARD_RATIOS>>()
-            + size_of::<Record<0, REVERSE_RATIOS>>()
-            + size_of::<[TrailerRecord; TRAILERS]>()
-            + size_of::<[JobRecord; 3]>()
+            + size_of::<[JobRecord; JobKind::ALL.len()]>()
             + size_of::<[StageRecord; STAGES]>()
-            + size_of::<Record<1, 0>>()
-            + size_of::<Record<0, 1>>()
-            + 3 * size_of::<Record<0, SHIFTER_SLOTS>>()
-            + size_of::<[EventRecord; 10]>()
+            + size_of::<[EventRecord; EventKind::ALL.len()]>()
 );
-const _: () = assert!(EventKind::ALL.len() == 10 && JobKind::ALL.len() == 3);
 
 impl TelemetryDetails {
     /// The bytes as they cross the shared region.
@@ -293,10 +229,10 @@ mod tests {
     fn a_text_is_cut_at_a_character_and_empty_is_absent() {
         let long = "é".repeat(40);
         assert_eq!(Text::new(&long).as_str(), "é".repeat(32));
-        let mut record = TrailerRecord::default();
-        assert_eq!(record.text(TrailerText::Name as usize), None);
-        record.set_text(TrailerText::Name as usize, "Krone");
-        assert_eq!(record.text(TrailerText::Name as usize), Some("Krone"));
+        let mut record = TruckRecord::default();
+        assert_eq!(record.text(TruckText::Name as usize), None);
+        record.set_text(TruckText::Name as usize, "Scania R");
+        assert_eq!(record.text(TruckText::Name as usize), Some("Scania R"));
     }
 
     #[test]

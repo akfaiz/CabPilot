@@ -14,33 +14,29 @@ use core::mem::size_of;
 use crate::channels::{Channels, TRAILERS, Trailer};
 
 /// Number of 64-bit words in the payload.
-pub const FRAME_WORDS: usize = 132;
+pub const FRAME_WORDS: usize = 70;
 
 /// Bits of [`TelemetryFrame::valid`], one per channel group.
 pub mod valid {
-    /// Position (`x`, `y`, `z`) and orientation (`heading`, `pitch`, `roll`).
+    /// Position (`x`, `y`, `z`) and heading.
     pub const POSE: u64 = 1 << 0;
     pub const SPEED: u64 = 1 << 1;
     pub const ENGINE_RPM: u64 = 1 << 2;
     pub const ENGINE_GEAR: u64 = 1 << 3;
-    pub const STEERING: u64 = 1 << 4;
-    pub const THROTTLE: u64 = 1 << 5;
-    pub const BRAKE: u64 = 1 << 6;
-    pub const CLUTCH: u64 = 1 << 7;
-    pub const CRUISE_CONTROL: u64 = 1 << 8;
-    pub const FUEL: u64 = 1 << 9;
-    pub const ODOMETER: u64 = 1 << 10;
-    pub const NAV_DISTANCE: u64 = 1 << 11;
-    pub const NAV_TIME: u64 = 1 << 12;
-    pub const NAV_SPEED_LIMIT: u64 = 1 << 13;
+    pub const CRUISE_CONTROL: u64 = 1 << 4;
+    pub const FUEL: u64 = 1 << 5;
+    pub const ODOMETER: u64 = 1 << 6;
+    pub const NAV_DISTANCE: u64 = 1 << 7;
+    pub const NAV_TIME: u64 = 1 << 8;
+    pub const NAV_SPEED_LIMIT: u64 = 1 << 9;
     /// [`TelemetryFrame::job`] is meaningful: the game has sent its job
     /// configuration. A token of zero in it means the job has no such place.
-    pub const JOB: u64 = 1 << 14;
-    pub const FUEL_CAPACITY: u64 = 1 << 15;
-    pub const FUEL_RANGE: u64 = 1 << 16;
+    pub const JOB: u64 = 1 << 10;
+    pub const FUEL_CAPACITY: u64 = 1 << 11;
+    pub const FUEL_RANGE: u64 = 1 << 12;
     /// [`flag::FUEL_WARNING`](super::flag::FUEL_WARNING) is meaningful.
-    pub const FUEL_WARNING: u64 = 1 << 17;
-    pub const REST_STOP: u64 = 1 << 18;
+    pub const FUEL_WARNING: u64 = 1 << 13;
+    pub const REST_STOP: u64 = 1 << 14;
 }
 
 /// Bits of [`TelemetryFrame::flags`], one per boolean channel. A bit counts
@@ -125,35 +121,17 @@ pub struct TelemetryFrame {
     pub flags: u64,
     pub game_state: u32,
     pub game_kind: u32,
-    /// SDK game version for the telemetry API (`SCS_MAKE_VERSION` layout).
-    pub game_version: u32,
-    /// Negotiated telemetry API version (`SCS_MAKE_VERSION` layout).
-    pub telemetry_version: u32,
-    /// Microseconds. Render time controls visualization.
-    pub render_time_us: u64,
-    /// Microseconds. Physics time; keeps counting while paused.
-    pub simulation_time_us: u64,
-    /// Microseconds. Physics time; stops while paused.
-    pub paused_simulation_time_us: u64,
     /// World space: X east, Y up, Z south.
     pub position_x: f64,
     pub position_y: f64,
     pub position_z: f64,
     /// Turns in `0..1`, counterclockwise from north (0.25 is west).
     pub heading_turns: f32,
-    /// Turns in `-0.25..0.25`, positive pointing up.
-    pub pitch_turns: f32,
-    /// Turns in `-0.5..0.5`.
-    pub roll_turns: f32,
     /// Meters per second, negative when reversing.
     pub speed_mps: f32,
     pub engine_rpm: f32,
     /// `>0` forward, `0` neutral, `<0` reverse.
     pub engine_gear: i32,
-    pub steering: f32,
-    pub throttle: f32,
-    pub brake: f32,
-    pub clutch: f32,
     /// Meters per second; zero when cruise control is off.
     pub cruise_control_mps: f32,
     pub fuel_liters: f32,
@@ -234,28 +212,25 @@ mod tests {
 
     #[test]
     fn layout_is_stable_and_padding_free() {
-        assert_eq!(TelemetryFrame::SIZE, 1056);
+        assert_eq!(TelemetryFrame::SIZE, 560);
         assert_eq!(offset_of!(TelemetryFrame, valid), 0);
         assert_eq!(offset_of!(TelemetryFrame, flags), 8);
         assert_eq!(offset_of!(TelemetryFrame, game_state), 16);
-        assert_eq!(offset_of!(TelemetryFrame, telemetry_version), 28);
-        assert_eq!(offset_of!(TelemetryFrame, render_time_us), 32);
-        assert_eq!(offset_of!(TelemetryFrame, position_x), 56);
-        assert_eq!(offset_of!(TelemetryFrame, heading_turns), 80);
-        assert_eq!(offset_of!(TelemetryFrame, speed_mps), 92);
-        assert_eq!(offset_of!(TelemetryFrame, engine_gear), 100);
-        assert_eq!(offset_of!(TelemetryFrame, steering), 104);
-        assert_eq!(offset_of!(TelemetryFrame, cruise_control_mps), 120);
-        assert_eq!(offset_of!(TelemetryFrame, nav_speed_limit_mps), 140);
-        assert_eq!(offset_of!(TelemetryFrame, job), 144);
-        assert_eq!(offset_of!(TelemetryFrame, fuel_capacity_liters), 176);
-        assert_eq!(offset_of!(TelemetryFrame, fuel_range_km), 180);
+        assert_eq!(offset_of!(TelemetryFrame, position_x), 24);
+        assert_eq!(offset_of!(TelemetryFrame, heading_turns), 48);
+        assert_eq!(offset_of!(TelemetryFrame, speed_mps), 52);
+        assert_eq!(offset_of!(TelemetryFrame, engine_gear), 60);
+        assert_eq!(offset_of!(TelemetryFrame, cruise_control_mps), 64);
+        assert_eq!(offset_of!(TelemetryFrame, nav_speed_limit_mps), 84);
+        assert_eq!(offset_of!(TelemetryFrame, job), 88);
+        assert_eq!(offset_of!(TelemetryFrame, fuel_capacity_liters), 120);
+        assert_eq!(offset_of!(TelemetryFrame, fuel_range_km), 124);
+        assert_eq!(offset_of!(TelemetryFrame, rest_stop_minutes), 128);
+        assert_eq!(offset_of!(TelemetryFrame, reserved), 132);
+        assert_eq!(offset_of!(TelemetryFrame, channels), 136);
+        assert_eq!(offset_of!(TelemetryFrame, trailers), 360);
         // Last field ends exactly at the end of the struct: no tail padding.
-        assert_eq!(offset_of!(TelemetryFrame, rest_stop_minutes), 184);
-        assert_eq!(offset_of!(TelemetryFrame, reserved), 188);
-        assert_eq!(offset_of!(TelemetryFrame, channels), 192);
-        assert_eq!(offset_of!(TelemetryFrame, trailers), 416);
-        assert_eq!(416 + TRAILERS * 64, TelemetryFrame::SIZE);
+        assert_eq!(360 + TRAILERS * 20, TelemetryFrame::SIZE);
     }
 
     #[test]

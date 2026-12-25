@@ -394,21 +394,17 @@ fn with_coach_job(s: &mut cabpilot_protocol::messages::TelemetrySnapshot) {
             stops: vec![
                 CoachStop {
                     departure_planned_minutes: Some(3_800),
-                    departed_minutes: Some(3_801),
                     boarding: Some(31),
                     ..stop("calais", "Calais")
                 },
                 CoachStop {
-                    arrival_planned_minutes: Some(3_920),
                     arrived_minutes: Some(3_925),
                     departure_planned_minutes: Some(3_940),
-                    departed_minutes: Some(3_945),
                     leaving: Some(9),
                     boarding: Some(14),
                     ..stop("brussel", "Brussel")
                 },
                 CoachStop {
-                    arrival_planned_minutes: Some(4_090),
                     leaving: Some(36),
                     ..stop("rotterdam", "Rotterdam")
                 },
@@ -641,8 +637,6 @@ fn start_real_drive(
                         y: 0.0,
                         z: f64::from(a[1] + dz * t),
                         heading_rad: heading,
-                        pitch_rad: 0.0,
-                        roll_rad: 0.0,
                     });
                     if shown.job {
                         with_job(&mut s, kmh);
