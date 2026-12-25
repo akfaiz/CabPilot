@@ -158,6 +158,20 @@ Useful points: Calais `-31140,-5505`, Lille `-26839,-2930`, Brussels `-23504,-35
 - **Pinned UI crate.** The desktop UI crate is pinned to an exact version in `apps/desktop/Cargo.toml` (`gpui-kit = "=1.0.0"`); no git dependencies.
 - **Data.** Never commit game archives, mod files, extracted maps, textures, recordings made from them, or secrets. `*.scs`, `*.cabrec`, `*.apk`, keystores, `/local/`, `/tests/private/` and `/dist/` are git-ignored. Fixtures are synthetic (see [testing.md](testing.md)). No personal data (profile names, account ids, user names in paths) in code, tests, docs or logs.
 
+### Claude Code skills
+
+[`.claude/skills`](../.claude/skills) holds instructions that Claude Code loads when a task calls for them:
+
+| Skill | For | Source |
+|---|---|---|
+| `check-changes` | The checks below, picked by what changed and run side by side | CabPilot |
+| `e2e-android` | The Android app on an emulator against the real server | CabPilot |
+| `e2e-desktop` | The desktop app through its UI driver, with throwaway data | CabPilot |
+| `jetpack-compose-performance` | Finding and fixing slow Compose code | [android/skills](https://github.com/android/skills) at `c3391a1`, Apache-2.0 |
+| `maplibre-native-gl-js-parity` | Style features that MapLibre Native lacks or got late | [maplibre-agent-skills](https://github.com/maplibre/maplibre-agent-skills) at `fcad441`, MIT |
+
+The last two are unchanged copies with their license beside them; to update one, read the new version and replace the folder. They are not shipped in any app. Where a skill disagrees with this guide or `CLAUDE.md`, the project's own rules win.
+
 ### Before a pull request
 
 ```text
