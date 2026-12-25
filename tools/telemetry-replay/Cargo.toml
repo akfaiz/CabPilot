@@ -17,7 +17,7 @@ telemetry-ipc.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 # timeBeginPeriod, so the recorder can poll at about 1 ms; already in the tree.
-windows-sys = { version = "0.61", features = ["Win32_Media"] }
+windows-sys = { version = "0.101", features = ["Win32_Media"] }
 
 [lints]
 workspace = true

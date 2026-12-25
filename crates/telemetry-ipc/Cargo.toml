@@ -12,8 +12,8 @@ publish.workspace = true
 workspace = true
 
 [target.'cfg(windows)'.dependencies]
-# Named file mapping; already in the dependency tree via GPUI.
-windows-sys = { version = "0.61", features = [
+# Named file mapping.
+windows-sys = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_Security",
     "Win32_Storage_FileSystem",

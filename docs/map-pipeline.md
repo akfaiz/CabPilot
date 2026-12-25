@@ -15,7 +15,7 @@ Related documents: the file format is [protocol/map-package.md](protocol/map-pac
 | Zoom range | 6 to 14, or 4 to 14 where the map goes on to [the rest of the world](#the-rest-of-the-world); whole map, no region split |
 | One package per | game profile (its mods and map module) |
 | [Layers](protocol/map-package.md#layers) | `contours`, `coast`, `prefabs`, `buildings`, `routes`, `roads`, `pois`, `logos`, `places` |
-| Drawn by | MapLibre Native 13.8.0 on Android, from styles bundled in the APK; no network |
+| Drawn by | MapLibre Native 13.8.1 on Android, from styles bundled in the APK; no network |
 | Builder | `map-build` library, run by the desktop program as a child process of itself |
 
 The package is built on the player's PC from the player's own game installation and is not redistributable: it contains the game's artwork (company logos, facility icons, road shields). See [Contributing](../CONTRIBUTING.md#ground-rules).

@@ -194,17 +194,19 @@ fn load_icon() -> Result<Icon, TrayError> {
 /// Whether the desktop shows tray icons at all.
 #[cfg(target_os = "linux")]
 fn desktop_has_tray() -> Result<(), TrayError> {
-    let host = || -> zbus::Result<bool> {
-        let session = zbus::blocking::Connection::session()?;
-        zbus::blocking::Proxy::new(
+    let host = async {
+        let session = zbus::Connection::session().await?;
+        zbus::Proxy::new(
             &session,
             "org.kde.StatusNotifierWatcher",
             "/StatusNotifierWatcher",
             "org.kde.StatusNotifierWatcher",
-        )?
-        .get_property("IsStatusNotifierHostRegistered")
+        )
+        .await?
+        .get_property::<bool>("IsStatusNotifierHostRegistered")
+        .await
     };
-    match host() {
+    match zbus::block_on(host) {
         Ok(true) => Ok(()),
         Ok(false) => Err(TrayError::Build("the desktop has no tray".into())),
         Err(error) => Err(TrayError::Build(error.to_string())),

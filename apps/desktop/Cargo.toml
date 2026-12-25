@@ -25,15 +25,15 @@ map-tiles.workspace = true
 qrcode = { version = "0.15.0", default-features = false }
 # Exact pin (spike S1): GPUI, platform, base, components and default icons ship
 # as this one crate. No floating versions and no git main references.
-gpui-kit = "=1.0.0"
+gpui-kit = "=1.1.0"
 # Compile the desktop translation files into the executable (also used by GPUI Kit).
 rust-i18n = "4.2"
 # Notification-area icon (MIT OR Apache-2.0). On Linux it speaks D-Bus itself (ksni) instead of loading GTK.
-tray-icon = { version = "0.28", default-features = false, features = ["ksni"] }
+tray-icon = { version = "0.29", default-features = false, features = ["ksni"] }
 
 [target.'cfg(windows)'.dependencies]
-# Named mutex and event for the single-instance guard; already in the tree via GPUI.
-windows-sys = { version = "0.61", features = [
+# Named mutex and event for the single-instance guard.
+windows-sys = { version = "0.101", features = [
     "Win32_Graphics_Dwm",
     "Win32_Foundation",
     "Win32_Security",
@@ -50,10 +50,10 @@ raw-window-handle = "0.6"
 png = "0.18"
 # Lowers the map builder's priority; already in the tree through GPUI.
 rustix = { version = "1.1", features = ["process"] }
-# Asks the X server whether this is the Steam Deck's Game Mode; already in the tree through GPUI.
-x11rb = "0.13"
-# Asks the desktop whether it has a tray; already in the tree through GPUI and tray-icon.
-zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
+# Asks the X server whether this is the Steam Deck's Game Mode.
+x11rb = "0.14"
+# Asks the desktop whether it has a tray; already in the tree through GPUI.
+zbus = { version = "6", default-features = false, features = ["default-rt", "proxy"] }
 
 [build-dependencies]
 # Compiles the icon resource into the executable (MIT); already in the tree through GPUI.
@@ -61,7 +61,7 @@ embed-resource = "3"
 
 [dev-dependencies]
 # Same source and version as the normal dependency, plus headless test helpers.
-gpui-kit = { version = "=1.0.0", features = ["test-support"] }
+gpui-kit = { version = "=1.1.0", features = ["test-support"] }
 # Writes the tiles of the small package the preview tests open (same version as map-tiles uses).
 flate2 = "1"
 serde_json = "1"

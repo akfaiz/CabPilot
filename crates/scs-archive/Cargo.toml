@@ -11,7 +11,7 @@ publish.workspace = true
 [dependencies]
 flate2 = "1"
 # Reading only; no encryption or exotic methods (those entries are refused).
-zip = { version = "9.10.0", default-features = false, features = ["deflate-flate2"] }
+zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2"] }
 
 # GDeflate (compression method 3) is what HashFS version 2 uses for textures:
 # the C decoder of NVIDIA's libdeflate fork, vendored by this crate (MIT).
