@@ -796,6 +796,17 @@
             "kind": "fined",
             "amount": 550,
             "offence": "speeding_camera"
+          },
+          {
+            "sequence": 4,
+            "kind": "ferry",
+            "amount": 160,
+            "from": "Calais",
+            "to": "Dover"
+          },
+          {
+            "sequence": 5,
+            "kind": "train"
           }
         ]
       }

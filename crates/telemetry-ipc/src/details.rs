@@ -138,7 +138,10 @@ slots!(
     EnteringPassengers,
     LeavingPassengers,
 );
-slots!(EventText: FineOffence);
+slots!(
+    /// The names are the places a ferry or train line joins, in the game's language.
+    EventText: FineOffence, SourceName, TargetName,
+);
 slots!(
     /// [`EventNumber::Sequence`] counts all events since the plugin started, so
     /// a reader can tell a new one from one it has seen.
@@ -157,6 +160,8 @@ slots!(
     BusJobCompleted,
     Fined,
     TollgatePaid,
+    Ferry,
+    Train,
 );
 slots!(
     /// Which of [`TelemetryDetails::jobs`].

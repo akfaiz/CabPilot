@@ -655,6 +655,8 @@ data class Damage(
 enum class GameEventKind(val wire: String) {
     FINED("fined"),
     TOLLGATE_PAID("tollgate_paid"),
+    FERRY("ferry"),
+    TRAIN("train"),
     JOB_DELIVERED("job_delivered"),
     UNKNOWN("unknown"),
 }
@@ -669,11 +671,16 @@ data class GameEvent(
     val sequence: Long,
     val kind: GameEventKind,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
-    /** The fine, the toll or the pay, in the game's own currency. */
+    /** The fine, the toll, the fare or the pay, in the game's own currency. */
     val amount: Long? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     /** What a fine is for, as the game's id. */
     val offence: String? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    /** Where a ferry or train goes from and [to], by name in the game's language. */
+    val from: String? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val to: String? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val earnedXp: Int? = null,
 )

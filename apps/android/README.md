@@ -141,7 +141,7 @@ An upright screen has the map over the lamps, the two gauges, the small ones in 
 - the worst damage, once a part is damaged by a whole percent (red from 20 %);
 - the job, with its stops and passengers for a coach job;
 - on a route, the arrival: the time on the device's clock, the distance and time left ([how they are counted](../../docs/navigation.md#distance-and-time-on-the-panel)), and the destination, with a button to clear a chosen point;
-- for eight seconds, a fine, a toll or a delivery that happens while the app is connected.
+- for eight seconds, a fine, a toll, a crossing by ferry or train, or a delivery that happens while the app is connected.
 
 Pressing one of the first five, or the fuel reading, opens its details at the bottom right without dimming the map. Those of the break, the sleep and the fuel say whether what is left reaches the job's destination and offer a way to a rest place (not while already led to a chosen point) or a gas station; those of the damage offer a repair service.
 

@@ -152,9 +152,18 @@ internal fun eventWords(event: GameEvent, game: GameKind): String {
     return when (event.kind) {
         GameEventKind.FINED -> stringResource(R.string.event_fined, amount, stringResource(offenceName(event.offence)))
         GameEventKind.TOLLGATE_PAID -> stringResource(R.string.event_toll, amount)
+        GameEventKind.FERRY -> crossingWords(event, amount, R.string.event_ferry_line, R.string.event_ferry)
+        GameEventKind.TRAIN -> crossingWords(event, amount, R.string.event_train_line, R.string.event_train)
         GameEventKind.JOB_DELIVERED -> event.earnedXp?.let { stringResource(R.string.event_delivered_xp, amount, it) } ?: stringResource(R.string.event_delivered, amount)
         GameEventKind.UNKNOWN -> ""
     }
+}
+
+/** A ferry or train with the places it joins ([line]), or without them ([plain]) when the game does not name both. */
+@Composable
+private fun crossingWords(event: GameEvent, amount: String, line: Int, plain: Int): String {
+    val (from, to) = event.from to event.to
+    return if (from != null && to != null) stringResource(line, from, to, amount) else stringResource(plain, amount)
 }
 
 /** The words for a fine's offence as the game names it; one this app does not know is just a fine. */

@@ -555,6 +555,8 @@ fn events_of(details: &TelemetryDetails) -> Vec<GameEvent> {
             GameEventKind::TollgatePaid,
             EventNumber::PayAmount,
         ),
+        (Raw::Ferry, GameEventKind::Ferry, EventNumber::PayAmount),
+        (Raw::Train, GameEventKind::Train, EventNumber::PayAmount),
         (
             Raw::JobDelivered,
             GameEventKind::JobDelivered,
@@ -575,14 +577,15 @@ fn events_of(details: &TelemetryDetails) -> Vec<GameEvent> {
     .filter_map(|(raw, kind, amount)| {
         let record = &details.events[raw as usize];
         let number = |slot: EventNumber| record.number(slot as usize);
+        let text = |slot: EventText| record.text(slot as usize).map(str::to_owned);
         Some(GameEvent {
             // A record without one is no event.
             sequence: number(EventNumber::Sequence)? as u64,
             kind,
             amount: number(amount).map(|amount| amount as i64),
-            offence: record
-                .text(EventText::FineOffence as usize)
-                .map(str::to_owned),
+            offence: text(EventText::FineOffence),
+            from: text(EventText::SourceName),
+            to: text(EventText::TargetName),
             earned_xp: number(EventNumber::EarnedXp)
                 .filter(|xp| *xp >= 0.0)
                 .map(|xp| xp as u32),
@@ -1178,6 +1181,11 @@ mod tests {
         delivered.set_number(EventNumber::Sequence as usize, 2.0);
         delivered.set_number(EventNumber::Revenue as usize, 12_400.0);
         delivered.set_number(EventNumber::EarnedXp as usize, 310.0);
+        let ferry = &mut details.events[EventKind::Ferry as usize];
+        ferry.set_number(EventNumber::Sequence as usize, 4.0);
+        ferry.set_number(EventNumber::PayAmount as usize, 160.0);
+        ferry.set_text(EventText::SourceName as usize, "Calais");
+        ferry.set_text(EventText::TargetName as usize, "Dover");
 
         assert_eq!(
             events_of(&details),
@@ -1187,6 +1195,8 @@ mod tests {
                     kind: GameEventKind::JobDelivered,
                     amount: Some(12_400),
                     offence: None,
+                    from: None,
+                    to: None,
                     earned_xp: Some(310),
                 },
                 GameEvent {
@@ -1194,6 +1204,17 @@ mod tests {
                     kind: GameEventKind::Fined,
                     amount: Some(550),
                     offence: Some("speeding_camera".into()),
+                    from: None,
+                    to: None,
+                    earned_xp: None,
+                },
+                GameEvent {
+                    sequence: 4,
+                    kind: GameEventKind::Ferry,
+                    amount: Some(160),
+                    offence: None,
+                    from: Some("Calais".into()),
+                    to: Some("Dover".into()),
                     earned_xp: None,
                 },
             ]

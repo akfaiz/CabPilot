@@ -89,6 +89,6 @@ The table above is what has a field of its own in the frame. The plugin also col
 | Parking and engine brake, retarder, air, oil, water and battery with their warnings, AdBlue, average consumption, engine on, blinkers, lights, wipers, differential lock, lift axles, wear | frame, `channels` | `channels.rs`, `tables.rs` |
 | Up to 10 trailers: connected, wear (`trailer.0.` to `trailer.9.`) | frame, `trailers` | `channels.rs`, `tables.rs` |
 | Truck, job, car job and bus job configurations | details | `details.rs` of both crates |
-| Gameplay events (cargo, car and bus job done, fined, tollgate), the last of each kind | details | `details.rs` of both crates |
+| Gameplay events (cargo, car and bus job done, fined, tollgate, ferry, train), the last of each kind | details | `details.rs` of both crates |
 
 Only what is read is collected: a value goes into the plugin together with the feature that shows it. All of it reaches the [snapshot](../../docs/telemetry.md#normalized-data-model), except `local.scale`, the truck's name and the job's market, which only the `watch` example of `telemetry-ipc` prints.

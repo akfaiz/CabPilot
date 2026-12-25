@@ -421,6 +421,10 @@
     <string name="coach_stop">Halte</string>
     <string name="event_fined">Denda %1$s: %2$s</string>
     <string name="event_toll">Bayar tol: %1$s</string>
+    <string name="event_ferry">Feri: %1$s</string>
+    <string name="event_ferry_line">Feri %1$s → %2$s: %3$s</string>
+    <string name="event_train">Kereta: %1$s</string>
+    <string name="event_train_line">Kereta %1$s → %2$s: %3$s</string>
     <string name="event_delivered">Job selesai: %1$s</string>
     <string name="event_delivered_xp">Job selesai: %1$s, %2$d XP</string>
     <string name="offence_crash">tabrakan</string>
@@ -446,7 +450,7 @@
     <string name="widget_job">Job</string>
     <string name="widget_job_note">Muatan, tujuan, tenggat, dan bayaran</string>
     <string name="widget_events">Notifikasi kejadian</string>
-    <string name="widget_events_note">Denda, tol, dan job selesai</string>
+    <string name="widget_events_note">Denda, tol, feri, kereta, dan job selesai</string>
     <string name="signal_left">Sein kiri menyala</string>
     <string name="signal_right">Sein kanan menyala</string>
     <string name="signal_hazard">Lampu hazard menyala</string>

@@ -126,6 +126,8 @@ const EVENT: Table = &[
     number!(c"fine.amount", EventNumber::FineAmount),
     number!(c"pay.amount", EventNumber::PayAmount),
     text!(c"fine.offence", EventText::FineOffence),
+    text!(c"source.name", EventText::SourceName),
+    text!(c"target.name", EventText::TargetName),
 ];
 
 /// Put `attribute` where `table` says, if it says anything about it and the
@@ -195,6 +197,8 @@ pub fn gameplay(
         b"bus_job.completed" => EventKind::BusJobCompleted,
         b"player.fined" => EventKind::Fined,
         b"player.tollgate.paid" => EventKind::TollgatePaid,
+        b"player.use.ferry" => EventKind::Ferry,
+        b"player.use.train" => EventKind::Train,
         _ => return false,
     };
     let record = &mut details.events[kind as usize];
@@ -291,6 +295,20 @@ mod tests {
         assert_eq!(fine.number(EventNumber::Sequence as usize), Some(7.0));
         assert_eq!(fine.number(EventNumber::FineAmount as usize), Some(550.0));
         assert_eq!(fine.text(EventText::FineOffence as usize), Some("speeding"));
-        assert!(!gameplay(&mut details, b"player.use.ferry", &[], 8));
+        assert!(gameplay(
+            &mut details,
+            b"player.use.ferry",
+            &[
+                text(c"source.name", "Calais"),
+                text(c"target.name", "Dover"),
+                number(c"pay.amount", u32::MAX, 160.0),
+            ],
+            8,
+        ));
+        let ferry = &details.events[EventKind::Ferry as usize];
+        assert_eq!(ferry.text(EventText::SourceName as usize), Some("Calais"));
+        assert_eq!(ferry.text(EventText::TargetName as usize), Some("Dover"));
+        assert_eq!(ferry.number(EventNumber::PayAmount as usize), Some(160.0));
+        assert!(!gameplay(&mut details, b"player.sneezed", &[], 9));
     }
 }

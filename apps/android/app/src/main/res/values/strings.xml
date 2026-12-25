@@ -448,6 +448,10 @@
     <string name="coach_stop">Stop</string>
     <string name="event_fined">Fined %1$s: %2$s</string>
     <string name="event_toll">Toll paid: %1$s</string>
+    <string name="event_ferry">Ferry: %1$s</string>
+    <string name="event_ferry_line">Ferry %1$s → %2$s: %3$s</string>
+    <string name="event_train">Train: %1$s</string>
+    <string name="event_train_line">Train %1$s → %2$s: %3$s</string>
     <string name="event_delivered">Job delivered: %1$s</string>
     <string name="event_delivered_xp">Job delivered: %1$s, %2$d XP</string>
     <string name="offence_crash">crash</string>
@@ -473,7 +477,7 @@
     <string name="widget_job">Job</string>
     <string name="widget_job_note">Cargo, destination, deadline and pay</string>
     <string name="widget_events">Event notices</string>
-    <string name="widget_events_note">Fines, tolls and finished jobs</string>
+    <string name="widget_events_note">Fines, tolls, ferries, trains and finished jobs</string>
     <string name="signal_left">Left blinker on</string>
     <string name="signal_right">Right blinker on</string>
     <string name="signal_hazard">Hazard lights on</string>

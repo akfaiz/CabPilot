@@ -92,7 +92,7 @@ enum class TelemetryWidget(val key: String) {
     WARNINGS("warnings"),
     DAMAGE("damage"),
     JOB("job"),
-    /** A word when a fine, a toll or a delivery happens. */
+    /** A word when a fine, a toll, a crossing by ferry or train, or a delivery happens. */
     EVENTS("events"),
     /** The blinkers, the lights and what the driver locks or lifts of the axles. */
     SIGNALS("signals"),

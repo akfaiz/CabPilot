@@ -791,6 +791,8 @@ pub struct Damage {
 pub enum GameEventKind {
     Fined,
     TollgatePaid,
+    Ferry,
+    Train,
     /// A cargo or car job delivered, or a bus job completed.
     JobDelivered,
 }
@@ -803,12 +805,18 @@ pub struct GameEvent {
     /// Counts the events of a session; a later one has a greater number.
     pub sequence: u64,
     pub kind: GameEventKind,
-    /// The fine, the toll or the pay, in the game's own currency.
+    /// The fine, the toll, the fare or the pay, in the game's own currency.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub amount: Option<i64>,
     /// What a fine is for, as the game's id (such as `speeding_camera`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub offence: Option<String>,
+    /// Where a ferry or train goes from, by name in the game's language.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+    /// Where it goes to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub earned_xp: Option<u32>,
 }

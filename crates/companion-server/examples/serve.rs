@@ -16,7 +16,7 @@
 //! `--job` gives the truck a made-up cargo job and sets its cruise control.
 //! `--coach` gives it a made-up coach job of three stops instead, the last in Rotterdam.
 //! `--faults` lights warnings, wears parts and has something happen (a fine, a
-//! toll, a delivery) every few seconds. `--lights` works the blinkers, the high
+//! toll, a ferry, a train, a delivery) every few seconds. `--lights` works the blinkers, the high
 //! beam, the engine brake and the retarder in turn, and gives the coolant a temperature.
 //!
 //! `--synthetic-map` requires `--synthetic-drive` and builds a tiny matching
@@ -434,17 +434,22 @@ fn with_faults(s: &mut cabpilot_protocol::messages::TelemetrySnapshot, sequence:
     // 20 snapshots a second: one event every 12 seconds, each kind in turn.
     let number = sequence / 240;
     if number > 0 {
-        let (kind, amount, offence, earned_xp) = match number % 3 {
-            1 => (GameEventKind::Fined, 550, Some("speeding_camera"), None),
-            2 => (GameEventKind::TollgatePaid, 24, None, None),
-            _ => (GameEventKind::JobDelivered, 24_500, None, Some(310)),
+        let (kind, amount) = match number % 5 {
+            1 => (GameEventKind::Fined, 550),
+            2 => (GameEventKind::TollgatePaid, 24),
+            3 => (GameEventKind::Ferry, 160),
+            4 => (GameEventKind::Train, 175),
+            _ => (GameEventKind::JobDelivered, 24_500),
         };
+        let crossing = matches!(kind, GameEventKind::Ferry | GameEventKind::Train);
         s.events = vec![GameEvent {
             sequence: number,
             kind,
             amount: Some(amount),
-            offence: offence.map(Into::into),
-            earned_xp,
+            offence: (kind == GameEventKind::Fined).then(|| "speeding_camera".into()),
+            from: crossing.then(|| "Calais".into()),
+            to: crossing.then(|| "Dover".into()),
+            earned_xp: (kind == GameEventKind::JobDelivered).then_some(310),
         }];
     }
 }
