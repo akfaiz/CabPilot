@@ -5,7 +5,7 @@
 <h1 align="center">CabPilot</h1>
 
 <p align="center">
-  Live instruments, offline maps and turn-by-turn guidance on your Android phone or tablet for Euro Truck Simulator 2 and American Truck Simulator.
+  Turn your Android phone or tablet into a dashboard, GPS and button box<br>for Euro Truck Simulator 2 and American Truck Simulator.
 </p>
 
 <p align="center">
@@ -15,75 +15,78 @@
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
-CabPilot turns an Android phone or tablet into a second screen for your truck. A desktop app for Windows and Linux reads the game's telemetry, builds a map from your own game files and works out the route. The Android app shows it all over your home network, with no cloud service and no account.
+CabPilot is a second screen for your truck. A desktop app for Windows and Linux runs beside the game, builds a map from your own game and mods, and sends everything to your Android device over your home network. No cloud and no account.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/navigation.webp" alt="The map with the route, the next turn and its lanes, the speed and the arrival time"><br><sub>The map, with the next turn and the lanes to use</sub></td>
+    <td width="50%"><img src="docs/images/button-box.webp" alt="The button box open beside the map"><br><sub>The button box</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/dashboard-modern.webp" alt="Speed and engine gauges on both sides of a small map, with lamps above and small gauges below"><br><sub>The dashboard, Modern style</sub></td>
+    <td width="50%"><img src="docs/images/dashboard-retro.webp" alt="The same dashboard with round dials and needles"><br><sub>The dashboard, Retro style</sub></td>
+  </tr>
+</table>
 
 > [!NOTE]
-> **CabPilot is pre-alpha.** There is no published release yet, so you build it from source. It has been tested on a physical Android tablet during an active job in Euro Truck Simulator 2.
+> **CabPilot is pre-alpha.** There is no published release yet, so for now you build it yourself. It has been tested on an Android tablet during a job in Euro Truck Simulator 2; American Truck Simulator has had less testing.
 
 ## Features
 
-- **Live instruments.** Speed and speed limit, RPM, gear, fuel, and the time left until you must rest, over the map in one of three layouts or on a full dashboard. Units follow the game: miles in ATS, kilometers in ETS2.
-- **A map of your own game.** Built from the base game, your DLC and the active map mods of the profile you choose, in that profile's order, then kept on your Android device for offline use. It has company logos, 3D buildings, ferry and train lines and traffic lights.
-- **Turn-by-turn guidance.** A route to your job's destination or to any place you pick, with up to three stops, spoken directions, the lanes to use and roundabout exits.
-- **A button box.** Work the lights, brakes, radio, cameras and more from the Android device, with the buttons and the order you choose, and a light on those that are on.
-- **Places on the way.** Find the nearest gas station, rest stop, repair shop or garage, or search for a city or company.
+- **Live dashboard.** Speed, speed limit, gear, fuel and the time left until you must rest, over the map or on a full truck dashboard.
+- **Maps that match your game.** Built from your own game, DLC and map mods, and kept on your device for offline use.
+- **Turn-by-turn navigation.** Spoken directions, the lanes to use and up to three stops, to your job's destination or any place you pick.
+- **Button box.** Tap to work the lights, brakes, cruise control, radio, cameras and more. You choose the buttons and their order.
+- **Places nearby.** Find the nearest gas station, rest stop, repair shop or garage, or search for a city or company.
+- **Timely warnings.** Know when your fuel, your sleep or the delivery deadline will not last to the destination.
 - **English and Indonesian**, in both apps.
 
-The game's own GPS route is not available to other programs, so CabPilot's route can differ from it. See [Navigation](docs/navigation.md).
+CabPilot plans its own route, because other programs cannot read the one on the game's GPS. The two can differ.
 
 ## How it works
 
 ```mermaid
 flowchart LR
-    game["ETS2 / ATS"] --> plugin["Telemetry plugin"]
-    plugin -->|shared memory| desktop["Desktop app"]
-    files["Game, DLC and mod files"] -->|read only| desktop
-    desktop -->|local network, encrypted| android["Android app"]
+    game["ETS2 / ATS"] --> desktop["CabPilot on your PC"]
+    desktop -->|home network| android["CabPilot on your phone or tablet"]
 ```
 
-| Part | Role |
-|---|---|
-| [Telemetry plugin](crates/telemetry-plugin) | A small Rust library the game loads through the official SCS Telemetry SDK. It copies the truck's data to shared memory and does nothing else inside the game. |
-| [Desktop app](apps/desktop) | Installs the plugin when you ask it to, builds the maps, finds routes, pairs devices and serves them. It can stay in the tray. Written in Rust with GPUI. |
-| [Android app](apps/android) | Shows the instruments, the map and the guidance. It never touches the game's folders. Written in Kotlin with Jetpack Compose and MapLibre. |
+1. A small [plugin](crates/telemetry-plugin) in the game passes on what your truck is doing. The desktop app installs it when you ask.
+2. The [desktop app](apps/desktop) builds your map, plans the route and sends both to your device.
+3. The [Android app](apps/android) shows the map, the dashboard and the buttons.
 
-[Architecture](docs/architecture.md) describes the parts in detail.
+[Architecture](docs/architecture.md) has the technical details.
 
 ## Privacy and safety
 
-- **Local only.** No cloud, no account and no analytics. The server listens on private network addresses only.
-- **Your game stays as it is.** No memory scanning or injection, and no changes to game archives, saves or mod order. The plugin is the only thing CabPilot adds to the game's folder, and you can remove it from inside the app.
-- **Your content stays with you.** Maps and logos come from your own installation and are never part of this repository or a release.
-- **Paired devices only.** A device joins by QR code, and the connection is encrypted and pinned to your PC. See [Security](docs/security.md).
+- **It stays at home.** No cloud, no account and no analytics. Your data only goes from your PC to your own device.
+- **Your game stays as it is.** CabPilot never changes your saves, your mods or the game's files. It only adds its plugin, which you can remove from inside the app.
+- **Only your devices.** A device joins with a QR code and your approval on the PC, and the connection is encrypted. See [Security](docs/security.md).
 
 ## Getting started
 
-### Requirements
+You need:
 
-- Windows, with Euro Truck Simulator 2 or American Truck Simulator; or Linux, with the game running through Proton (made for the Steam Deck)
-- An Android phone or tablet with Android 8.0 or newer, on the same network as the PC
-- To build: Rust with the MSVC toolchain, Visual Studio Build Tools, JDK 17 or newer and the Android SDK. [Prerequisites](docs/development.md#prerequisites) has the details.
+- a PC with Euro Truck Simulator 2 or American Truck Simulator, on Windows, or on Linux through Proton (made for the Steam Deck);
+- a phone or tablet with Android 8.0 or newer, on the same network as the PC.
 
-### Build
+### Build it
 
-In PowerShell, from the repository root:
+Until the first release, build both apps on Windows. Install the [prerequisites](docs/development.md#prerequisites), then run in PowerShell, from the repository root:
 
 ```powershell
 .\scripts\build-installer.ps1
 .\scripts\build-android.ps1 -Target arm64-v8a
 ```
 
-Both write to `dist/`. The installer needs [NSIS](https://nsis.sourceforge.io) 3; `build-desktop.ps1` builds the app without one.
+The installer and the Android app are then in `dist/`. For Linux, `.\scripts\build-appimage.ps1` builds an AppImage in a container; [CabPilot on a Steam Deck](docs/development.md#cabpilot-on-a-steam-deck) has the setup.
 
-For Linux, `.\scripts\build-appimage.ps1` builds an AppImage in a container. [CabPilot on a Steam Deck](docs/development.md#cabpilot-on-a-steam-deck) has the setup.
+### Set it up
 
-### Set up
-
-1. Run `dist/cabpilot-<version>-windows-x86_64-setup.exe`, or open the app in `dist/cabpilot-desktop/`. Keep `cabpilot_telemetry.dll` beside it.
-2. Follow the checklist on the **Overview** page to install the plugin and build the map of your profile.
-3. Install the debug APK from `dist/` on your phone or tablet.
-4. On the PC, choose **Devices → Add device** and scan the QR code in the Android app.
-5. Download the map on your phone or tablet, start the game and drive.
+1. On the PC, run `cabpilot-<version>-windows-x86_64-setup.exe` and follow the checklist on the **Overview** page. It installs the plugin and builds your map.
+2. On your phone or tablet, install the `.apk` file.
+3. On the PC, choose **Devices → Add device** and scan the QR code with the Android app.
+4. Download the map on your device, start the game and drive.
 
 ## Documentation
 
@@ -99,8 +102,8 @@ For Linux, `.\scripts\build-appimage.ps1` builds an AppImage in a container. [Ca
 
 In order of priority:
 
-1. **First release:** GitHub releases with an unsigned Windows installer and an Android package signed with the project's own key (Android installs no unsigned APK), verified updates, and a user guide.
-2. **Maps and routes:** read map mods that are unpacked folders, find the gate of the depots that have none yet, and search for landmarks and dealers. See the [known limitations](docs/navigation.md#known-limitations).
+1. **First release:** ready-made downloads for Windows, Linux and Android, verified updates, and a user guide.
+2. **Maps and routes:** map mods that are unpacked folders, the gates of depots that have none yet, and search for landmarks and dealers. See the [known limitations](docs/navigation.md#known-limitations).
 3. **Later:** accessibility and security reviews, a layout editor, trip history, more interface languages, and support for macOS.
 
 ## Contributing
