@@ -139,7 +139,7 @@ Checklist, for what the change touches (say which you did not check):
    truck's position" banner and the dimmed figures; start it again and see it recover.
 8. **Crashes**: `adb logcat -d -s AndroidRuntime:E | tail` after the run; a crash is a failure.
 
-For a change in what the app says, check both languages (English, Indonesian) for the strings you touched.
+For a change in what the app says, check every language (English, Indonesian, German, Brazilian Portuguese) for the strings you touched.
 
 ## 6. Clean up
 

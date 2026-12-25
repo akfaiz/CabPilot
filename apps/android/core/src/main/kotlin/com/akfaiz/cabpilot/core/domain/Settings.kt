@@ -21,6 +21,8 @@ enum class AppLanguage(val key: String, val tag: String?) {
     SYSTEM("system", null),
     ENGLISH("en", "en"),
     INDONESIAN("id", "id"),
+    GERMAN("de", "de"),
+    PORTUGUESE_BRAZIL("pt-BR", "pt-BR"),
     ;
 
     companion object {

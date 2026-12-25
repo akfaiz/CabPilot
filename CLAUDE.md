@@ -74,7 +74,7 @@ Adding or changing a map layer touches `map-build`, `map-tiles/src/vtiler.rs` (b
 - Never commit game archives, mod files, extracted maps, textures, recordings or secrets; fixtures are synthetic. No personal data (profile names, account ids, user names in paths) or pairing links and tokens in code, tests, docs or logs.
 - New dependencies must be GPLv3-compatible and, if shipped, listed with exact version and license in [docs/licenses/README.md](docs/licenses/README.md). `gpui-kit` stays pinned exactly; no git dependencies.
 - On Linux the game is the Windows build under Proton: the plugin stays a Windows DLL and shares memory through a file in `/dev/shm`. Check Linux-only code (`cfg(target_os = "linux")`) with `build-appimage.ps1 -Check`; a Windows build does not compile it.
-- User-visible text goes in the catalogs: `apps/desktop/locales` (`en.json`, `id.json`) and Android `strings.xml`, both in English and Indonesian (on Android `StringsTest` rejects literals and drift).
+- User-visible text goes in the catalogs: `apps/desktop/locales` (`en.json`, `id.json`, `de.json`, `pt-BR.json`) and Android `strings.xml`, all in English, Indonesian, German and Brazilian Portuguese (on Android `StringsTest` rejects literals and drift).
 - Android `*CharacterizationTest` files record current behaviour, quirks included ([TESTING.md](apps/android/TESTING.md)). A refactor must not change them; change behaviour and test together on purpose.
 - Lint warnings are errors on Android, as are Kotlin warnings in `:core`.
 

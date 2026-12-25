@@ -56,9 +56,9 @@ class SpokenWordsTest {
 
     @Test
     fun a_language_without_phrases_of_its_own_is_spoken_in_english() {
-        assertEquals(Locale.ENGLISH, spokenLanguage(Locale.GERMANY))
+        assertEquals(Locale.ENGLISH, spokenLanguage(Locale.FRANCE))
         assertEquals("a voice of the country is kept", Locale.UK, spokenLanguage(Locale.UK))
-        listOf("id-ID", "in-ID").map(Locale::forLanguageTag).forEach { assertEquals(it, spokenLanguage(it)) }
+        listOf("id-ID", "in-ID", "de-DE", "pt-BR", "pt-PT").map(Locale::forLanguageTag).forEach { assertEquals(it, spokenLanguage(it)) }
     }
 
     @Test

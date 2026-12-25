@@ -70,7 +70,7 @@ For what the change touches, and say which you did not check:
 
 - the page at 780x560 and at the smallest window, 640x480: nothing cut, nothing over another part;
 - light and dark;
-- English and Indonesian, whose words are longer;
+- English, Indonesian, German and Brazilian Portuguese; the last three run longer than English;
 - the dialog's way out (Escape, Cancel) as well as its main action.
 
 ## 4. What this does not show

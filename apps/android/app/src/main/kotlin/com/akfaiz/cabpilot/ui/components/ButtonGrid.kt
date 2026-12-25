@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -78,6 +79,7 @@ fun ButtonFace(button: BoxButton, ink: Color, modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
     ) {
         BoxButtonGlyph(button, ink, 26.dp)
-        Text(stringResource(boxButtonName(button)), style = CabType.caption, color = ink, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        // Hyphenated, so that a long word breaks where its language would, not at whatever letter the tile ends.
+        Text(stringResource(boxButtonName(button)), style = CabType.caption.copy(hyphens = Hyphens.Auto), color = ink, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
     }
 }

@@ -400,6 +400,8 @@
     <string name="language_system">System</string>
     <string name="language_english">English</string>
     <string name="language_indonesian">Bahasa Indonesia</string>
+    <string name="language_german">Deutsch</string>
+    <string name="language_portuguese_brazil">Português (Brasil)</string>
     <string name="settings_keep_awake">Keep the screen on</string>
     <string name="settings_map_zoom">Map zoom</string>
     <string name="settings_map_zoom_note">While it follows the truck. Above 100% is closer, below shows more road.</string>

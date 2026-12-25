@@ -1,10 +1,10 @@
 #!/bin/sh
 # Drive the debug desktop app with a command file, away from the player's data.
-# Usage, from the repository root: drive.sh <commands.txt> [en|id] [light|dark] [WIDTHxHEIGHT]
+# Usage, from the repository root: drive.sh <commands.txt> [en|id|de|pt-BR] [light|dark] [WIDTHxHEIGHT]
 # "@shots" in the command file becomes the screenshot folder. Replies go to standard output, one JSON line each.
 set -eu
 [ -f Cargo.lock ] && [ -d apps/desktop ] || { echo "run this from the repository root" >&2; exit 2; }
-[ $# -ge 1 ] && [ -f "$1" ] || { echo "usage: drive.sh <commands.txt> [en|id] [light|dark] [WIDTHxHEIGHT]" >&2; exit 2; }
+[ $# -ge 1 ] && [ -f "$1" ] || { echo "usage: drive.sh <commands.txt> [en|id|de|pt-BR] [light|dark] [WIDTHxHEIGHT]" >&2; exit 2; }
 commands=$1 language=${2:-en} theme=${3:-light} size=${4:-780x560}
 
 run=target/e2e-desktop

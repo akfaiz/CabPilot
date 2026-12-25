@@ -261,6 +261,8 @@ private fun languageName(language: AppLanguage): Int = when (language) {
     AppLanguage.SYSTEM -> R.string.language_system
     AppLanguage.ENGLISH -> R.string.language_english
     AppLanguage.INDONESIAN -> R.string.language_indonesian
+    AppLanguage.GERMAN -> R.string.language_german
+    AppLanguage.PORTUGUESE_BRAZIL -> R.string.language_portuguese_brazil
 }
 
 private fun navigationModeName(mode: NavigationMode): Int = when (mode) {

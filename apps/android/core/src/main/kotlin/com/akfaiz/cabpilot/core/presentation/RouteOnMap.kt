@@ -15,7 +15,7 @@ import com.akfaiz.cabpilot.core.domain.Way
 
 /**
  * A length for people, in the units it was asked for. Not [long]: a whole [value] in metres or feet. [long]:
- * kilometres or miles, with one decimal below 100.
+ * kilometres or miles, with one decimal below 100, written as the default locale does: the app sets that to its language.
  */
 data class DistanceText(val value: String, val long: Boolean)
 
@@ -33,7 +33,7 @@ fun Display.distance(meters: Float, units: UnitSystem = UnitSystem.METRIC): Dist
             val short = if (imperial) meters * 3.28084f else meters
             DistanceText(((short / 10f).roundToInt() * 10).toString(), false)
         }
-        meters < 100f * longUnit -> DistanceText("%.1f".format(java.util.Locale.ROOT, meters / longUnit), true)
+        meters < 100f * longUnit -> DistanceText("%.1f".format(meters / longUnit), true)
         else -> DistanceText((meters / longUnit).roundToInt().toString(), true)
     }
 }

@@ -1,6 +1,7 @@
 {
   "_version": 1,
   "language_name": "Bahasa Indonesia",
+  "decimal_separator": ",",
   "app_name": "CabPilot",
   "nav_overview": "Ringkasan",
   "nav_maps": "Peta",

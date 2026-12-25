@@ -39,7 +39,7 @@ CabPilot is a second screen for your truck. A desktop app for Windows and Linux 
 - **Button box.** Tap to work the lights, brakes, cruise control, radio, cameras and more. You choose the buttons and their order.
 - **Places nearby.** Find the nearest gas station, rest stop, repair shop or garage, or search for a city or company.
 - **Timely warnings.** Know when your fuel, your sleep or the delivery deadline will not last to the destination.
-- **English and Indonesian**, in both apps.
+- **English, Indonesian, German and Brazilian Portuguese**, in both apps.
 
 CabPilot plans its own route, because other programs cannot read the one on the game's GPS. The two can differ.
 

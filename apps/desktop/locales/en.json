@@ -1,6 +1,7 @@
 {
   "_version": 1,
   "language_name": "English",
+  "decimal_separator": ".",
   "app_name": "CabPilot",
   "nav_overview": "Overview",
   "nav_maps": "Maps",

@@ -21,16 +21,25 @@ pub enum Language {
     #[default]
     English,
     Indonesian,
+    German,
+    BrazilianPortuguese,
 }
 
 impl Language {
-    pub const ALL: [Self; 2] = [Self::English, Self::Indonesian];
+    pub const ALL: [Self; 4] = [
+        Self::English,
+        Self::Indonesian,
+        Self::German,
+        Self::BrazilianPortuguese,
+    ];
 
     /// The locale identifier kept in the settings file.
     pub fn key(self) -> &'static str {
         match self {
             Self::English => "en",
             Self::Indonesian => "id",
+            Self::German => "de",
+            Self::BrazilianPortuguese => "pt-BR",
         }
     }
 
@@ -48,6 +57,11 @@ impl Language {
 
     pub fn app_name(self) -> SharedString {
         tr!(self, "app_name")
+    }
+
+    /// `value` with one decimal, written with this language's separator.
+    pub(crate) fn one_decimal(self, value: f64) -> String {
+        format!("{value:.1}").replace('.', &tr!(self, "decimal_separator"))
     }
 
     pub(crate) fn count(self, key: &str, n: u64) -> SharedString {
@@ -116,6 +130,18 @@ mod tests {
     }
 
     #[test]
+    fn a_decimal_is_written_as_the_language_writes_it() {
+        assert_eq!(Language::English.one_decimal(13.84), "13.8");
+        for language in [
+            Language::Indonesian,
+            Language::German,
+            Language::BrazilianPortuguese,
+        ] {
+            assert_eq!(language.one_decimal(13.84), "13,8", "{}", language.key());
+        }
+    }
+
+    #[test]
     fn the_locales_have_matching_keys_and_placeholders() {
         fn load(contents: &str) -> BTreeMap<String, String> {
             let mut values: BTreeMap<String, serde_json::Value> =
@@ -135,17 +161,31 @@ mod tests {
         }
 
         let english = load(include_str!("../../locales/en.json"));
-        let indonesian = load(include_str!("../../locales/id.json"));
-        assert!(english.keys().eq(indonesian.keys()));
-        for (key, text) in english {
-            let translated = &indonesian[&key];
-            assert!(
-                !text.trim().is_empty() && !translated.trim().is_empty(),
-                "{key}"
-            );
-            assert_eq!(placeholders(&text), placeholders(translated), "{key}");
-            assert_eq!(tr!(Language::English, &key).as_ref(), text);
-            assert_eq!(tr!(Language::Indonesian, &key).as_ref(), translated);
+        for (language, contents) in [
+            (Language::Indonesian, include_str!("../../locales/id.json")),
+            (Language::German, include_str!("../../locales/de.json")),
+            (
+                Language::BrazilianPortuguese,
+                include_str!("../../locales/pt-BR.json"),
+            ),
+        ] {
+            let key_of_language = language.key();
+            let translation = load(contents);
+            assert!(english.keys().eq(translation.keys()), "{key_of_language}");
+            for (key, text) in &english {
+                let translated = &translation[key];
+                assert!(
+                    !text.trim().is_empty() && !translated.trim().is_empty(),
+                    "{key_of_language}: {key}"
+                );
+                assert_eq!(
+                    placeholders(text),
+                    placeholders(translated),
+                    "{key_of_language}: {key}"
+                );
+                assert_eq!(tr!(Language::English, key).as_ref(), text);
+                assert_eq!(tr!(language, key).as_ref(), translated);
+            }
         }
     }
 }

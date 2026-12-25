@@ -43,6 +43,7 @@ import com.akfaiz.cabpilot.core.presentation.duration
 import com.akfaiz.cabpilot.core.presentation.length
 import com.akfaiz.cabpilot.core.presentation.lineOnMap
 import com.akfaiz.cabpilot.core.presentation.routeOnMap
+import java.util.Locale
 
 class RouteOnMapTest {
     private val manifest = manifestFor(ByteArray(8) { it.toByte() })
@@ -229,13 +230,21 @@ class RouteOnMapTest {
     fun distances_and_times_are_rounded_for_reading() {
         assertEquals(DistanceText("450", false), Display.distance(448f))
         assertEquals(DistanceText("0", false), Display.distance(2f))
-        assertEquals(DistanceText("12.3", true), Display.distance(12_340f))
+        assertEquals(DistanceText("12.3", true), inLocale(Locale.US) { Display.distance(12_340f) })
         assertEquals(DistanceText("123", true), Display.distance(123_400f))
         assertEquals(DistanceText("–", false), Display.distance(Float.NaN))
         assertEquals(DurationText(0, 1), Display.duration(1f))
         assertEquals(DurationText(0, 45), Display.duration(2700f))
         assertEquals(DurationText(2, 5), Display.duration(7500f))
         assertEquals(DurationText(0, 0), Display.duration(-3f))
+    }
+
+    @Test
+    fun a_distance_with_a_decimal_is_written_as_the_language_writes_it() {
+        for (tag in listOf("de", "id", "pt-BR")) {
+            assertEquals(DistanceText("12,3", true), inLocale(Locale.forLanguageTag(tag)) { Display.distance(12_340f) }, tag)
+        }
+        assertEquals(DistanceText("12.3", true), inLocale(Locale.ENGLISH) { Display.distance(12_340f) })
     }
 
     @Test

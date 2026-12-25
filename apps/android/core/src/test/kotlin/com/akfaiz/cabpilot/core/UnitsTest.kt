@@ -17,6 +17,7 @@ import com.akfaiz.cabpilot.core.presentation.volume
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import java.util.Locale
 
 class UnitsTest {
     @Test
@@ -53,8 +54,8 @@ class UnitsTest {
     fun distances_are_told_in_feet_up_close_and_in_miles_further_out() {
         val us = { meters: Float -> Display.distance(meters, UnitSystem.IMPERIAL) }
         assertEquals(DistanceText("490", false), us(150f))
-        assertEquals(DistanceText("0.2", true), us(305f))
-        assertEquals(DistanceText("7.7", true), us(12_340f))
+        assertEquals(DistanceText("0.2", true), inLocale(Locale.US) { us(305f) })
+        assertEquals(DistanceText("7.7", true), inLocale(Locale.US) { us(12_340f) })
         assertEquals(DistanceText("124", true), us(200_000f))
         assertEquals(DistanceText("–", false), us(-1f))
     }

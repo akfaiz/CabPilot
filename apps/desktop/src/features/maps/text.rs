@@ -41,11 +41,8 @@ pub fn package_line(
     let built = ago(now_ms, package.built_ms, t)
         .map(|when| tr!(t, "built_ago", when = &when))
         .unwrap_or_default();
-    format!(
-        "{game}{region}{profile}, {:.1} MB{built}",
-        package.size_bytes as f64 / 1_000_000.0
-    )
-    .into()
+    let megabytes = t.one_decimal(package.size_bytes as f64 / 1_000_000.0);
+    format!("{game}{region}{profile}, {megabytes} MB{built}").into()
 }
 
 /// What is known of a profile, in one line: whether it is in the game, what
@@ -106,7 +103,7 @@ pub fn map_build_text(state: &MapBuildState, t: Language) -> (SharedString, Shar
                 t,
                 "map_done_detail",
                 tiles = done.tiles,
-                megabytes = format_args!("{:.1}", done.size_bytes as f64 / 1_000_000.0),
+                megabytes = t.one_decimal(done.size_bytes as f64 / 1_000_000.0),
                 mods = t.count("profile_mods_count", done.mods as u64),
             )
             .to_string();

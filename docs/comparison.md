@@ -42,12 +42,12 @@ CabPilot's boundaries are described in [security.md](security.md).
 |---|---|---|---|
 | Route to the job and to a chosen place, with reroute | Yes | Yes | Yes |
 | Stops on the way | Up to 3 | Yes | Yes |
-| Spoken directions | Device text-to-speech with a choice of voice, English and Indonesian | Yes, with a choice of voice | Recorded English clips |
+| Spoken directions | Device text-to-speech with a choice of voice, English, Indonesian, German and Brazilian Portuguese | Yes, with a choice of voice | Recorded English clips |
 | Lane guidance | Yes | Yes | No |
 | Route preference | [Best, shortest or small roads](navigation.md#navigation-modes), as in the game | Fastest or shortest | Best, shortest or scenic |
 | Follow the in-game GPS | No | Optional, by reading the latest save | No |
 | Buttons for the game | [78 to choose from](security.md#the-button-box), with a light where the game tells the state | Yes | No |
-| Interface languages | English, Indonesian | 8 | 10 |
+| Interface languages | English, Indonesian, German, Brazilian Portuguese | 8 | 10 |
 | Metric and US units | Yes | Yes | Yes |
 
 Truck Dash also has in-game and OBS overlays, convoys, a public live map, TruckersMP players on the map, virtual companies, and an optional account that keeps trips. Truck Dash and Truck Nav can show the current job in Discord. CabPilot has none of these, no published release yet, and no screen on anything other than Android. Plans are in the [roadmap](../README.md#roadmap).
