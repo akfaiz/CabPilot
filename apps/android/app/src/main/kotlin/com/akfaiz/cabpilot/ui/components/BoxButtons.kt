@@ -90,7 +90,6 @@ private fun picture(button: BoxButton): Picture = when (button) {
     BoxButton.HORN -> Picture(R.drawable.ic_horn)
     BoxButton.AIR_HORN -> Picture(R.drawable.ic_air_horn)
     BoxButton.WIPERS -> Picture(R.drawable.ic_wipers)
-    BoxButton.WIPERS_BACK -> Picture(R.drawable.ic_wipers, "−")
     BoxButton.LEFT_WINDOW_OPEN -> Picture(R.drawable.ic_window_left_open)
     BoxButton.LEFT_WINDOW_CLOSE -> Picture(R.drawable.ic_window_left_close)
     BoxButton.RIGHT_WINDOW_OPEN -> Picture(R.drawable.ic_window_right_open)
@@ -174,7 +173,6 @@ fun boxButtonName(button: BoxButton): Int = when (button) {
     BoxButton.HORN -> R.string.box_horn
     BoxButton.AIR_HORN -> R.string.box_air_horn
     BoxButton.WIPERS -> R.string.box_wipers
-    BoxButton.WIPERS_BACK -> R.string.box_wipers_back
     BoxButton.LEFT_WINDOW_OPEN -> R.string.box_left_window_open
     BoxButton.LEFT_WINDOW_CLOSE -> R.string.box_left_window_close
     BoxButton.RIGHT_WINDOW_OPEN -> R.string.box_right_window_open

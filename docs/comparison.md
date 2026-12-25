@@ -46,7 +46,7 @@ CabPilot's boundaries are described in [security.md](security.md).
 | Lane guidance | Yes | Yes | No |
 | Route preference | [Best, shortest or small roads](navigation.md#navigation-modes), as in the game | Fastest or shortest | Best, shortest or scenic |
 | Follow the in-game GPS | No | Optional, by reading the latest save | No |
-| Buttons for the game | [79 to choose from](security.md#the-button-box), with a light where the game tells the state | Yes | No |
+| Buttons for the game | [78 to choose from](security.md#the-button-box), with a light where the game tells the state | Yes | No |
 | Interface languages | English, Indonesian | 8 | 10 |
 | Metric and US units | Yes | Yes | Yes |
 

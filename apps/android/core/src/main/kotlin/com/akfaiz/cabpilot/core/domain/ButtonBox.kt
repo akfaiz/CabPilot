@@ -62,7 +62,6 @@ enum class BoxButton(val group: ButtonGroup) {
     HORN(ButtonGroup.CABIN),
     AIR_HORN(ButtonGroup.CABIN),
     WIPERS(ButtonGroup.CABIN),
-    WIPERS_BACK(ButtonGroup.CABIN),
     LEFT_WINDOW_OPEN(ButtonGroup.CABIN),
     LEFT_WINDOW_CLOSE(ButtonGroup.CABIN),
     RIGHT_WINDOW_OPEN(ButtonGroup.CABIN),

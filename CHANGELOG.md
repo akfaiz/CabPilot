@@ -32,7 +32,7 @@ There is no published release yet. Everything below will be in the first one.
 
 **Button box**
 
-- A panel of buttons on the map and the dashboard that work the game: lights, brakes, gears, cruise control, axles and trailer, cabin, radio, cameras and more, 79 in all, without binding a key in the game.
+- A panel of buttons on the map and the dashboard that work the game: lights, brakes, gears, cruise control, axles and trailer, cabin, radio, cameras and more, 78 in all, without binding a key in the game.
 - You choose which buttons it shows and in what order.
 - A light on each button whose state the game tells, such as the lights, the parking brake or the differential lock.
 - One switch in the desktop app turns it off for all devices.

@@ -45,7 +45,6 @@
     { "id": "horn", "mix": "horn" },
     { "id": "air_horn", "mix": "airhorn" },
     { "id": "wipers", "mix": "wipers" },
-    { "id": "wipers_back", "mix": "wipersback" },
     { "id": "left_window_open", "mix": "lwinopen" },
     { "id": "left_window_close", "mix": "lwinclose" },
     { "id": "right_window_open", "mix": "rwinopen" },

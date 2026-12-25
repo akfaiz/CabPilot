@@ -91,7 +91,6 @@ buttons! {
     Horn, "horn", "horn", "Horn";
     AirHorn, "air_horn", "airhorn", "Air horn";
     Wipers, "wipers", "wipers", "Wipers";
-    WipersBack, "wipers_back", "wipersback", "Wipers back";
     LeftWindowOpen, "left_window_open", "lwinopen", "Left window open";
     LeftWindowClose, "left_window_close", "lwinclose", "Left window close";
     RightWindowOpen, "right_window_open", "rwinopen", "Right window open";
@@ -138,7 +137,7 @@ impl Button {
 const MAGIC: u64 = u64::from_le_bytes(*b"CABINPUT");
 /// `major << 48 | minor << 32 | byte size`. The major changes when the
 /// place of a [`Button`] does, so that no other one is pressed.
-const LAYOUT: u64 = 2 << 48 | INPUT_REGION_SIZE as u64;
+const LAYOUT: u64 = 3 << 48 | INPUT_REGION_SIZE as u64;
 
 const AT_MAGIC: usize = 0;
 const AT_LAYOUT: usize = 1;
@@ -512,6 +511,18 @@ mod tests {
         assert_eq!(game.frame(), []);
         sender.set(Button::Horn, true);
         assert_eq!(game.frame(), [(Button::Horn, true)]);
+    }
+
+    /// Only having such an input changes the game, as its help on these controls says: the engine then waits for the
+    /// electrics, the wipers no longer go off after the fastest speed, and trailer axles no longer slide by themselves.
+    #[test]
+    fn no_input_that_changes_the_players_own_keys_is_in_the_list() {
+        for mix in ["engineelect", "wipersback", "slideaxleman"] {
+            assert!(
+                Button::ALL.iter().all(|button| button.mix() != mix),
+                "{mix}"
+            );
+        }
     }
 
     #[test]

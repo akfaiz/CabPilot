@@ -90,7 +90,7 @@ A second mapping, `Local\CabPilot.Input.v1` (`DEFAULT_INPUT_MAPPING_NAME`), so t
 | Word | Field | Written by | Content |
 |---|---|---|---|
 | 0 | magic | plugin | ASCII `CABINPUT`; written last on init, zeroed first on re-init and when the plugin stops |
-| 1 | layout | plugin | major (2) in bits 48 to 63, byte size in bits 0 to 31; the companion refuses any other value |
+| 1 | layout | plugin | major (3) in bits 48 to 63, byte size in bits 0 to 31; the companion refuses any other value |
 | 2 | generation | plugin | Changes whenever the region is initialized |
 | 3 | buttons | plugin | How many buttons this plugin knows |
 | 4 | active | plugin | 1 while the game takes the device's events |
