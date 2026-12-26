@@ -11,7 +11,7 @@ use crate::router::{Fork, Router, Side};
 /// How far ahead the branches of a split are compared.
 const AHEAD_M: f32 = 120.0;
 /// Branches closer than this [`AHEAD_M`] on are lanes of one road.
-const APART_M: f32 = 12.0;
+pub(crate) const APART_M: f32 = 12.0;
 /// The direction of travel is taken over this much road before the split.
 const BEHIND_M: f32 = 40.0;
 /// A branch at a greater angle than this is a turning, not a split.
@@ -102,7 +102,7 @@ impl<'a> Line<'a> {
     }
 
     /// How far `p` is from the line between `from` and `to` meters along it.
-    fn distance(&self, p: Point, from: f32, to: f32) -> f32 {
+    pub(crate) fn distance(&self, p: Point, from: f32, to: f32) -> f32 {
         let mut best = f32::INFINITY;
         for (i, pair) in self.points.windows(2).enumerate() {
             if self.along[i + 1] < from || self.along[i] > to {

@@ -7,7 +7,7 @@ use crate::forks::Line;
 use crate::graph::{Crossing, Edge, EdgeKind, LineKind, RouteGraph, polyline_length};
 use crate::lanes::LaneHint;
 use crate::straight::{Others, only_passes};
-use crate::turns::{bend_over, with_turns};
+use crate::turns::{bend_over, turns_at, with_turns};
 
 /// A truck no farther into a junction than this has not chosen its way through.
 pub(super) const MOUTH_M: f32 = 5.0;
@@ -110,11 +110,13 @@ pub struct Stretch {
     pub kind: EdgeKind,
     /// For a roundabout, the exit it takes; 0 when not known.
     pub exit: u8,
+    /// Where it begins; of a junction as large as an interchange that the route turns
+    /// in, where it begins to turn.
     pub from_m: f32,
     pub to_m: f32,
     /// How far the road bends over it, from 30 m before to 30 m after, in degrees,
     /// positive to the right: of a crossing only where the route turns there, of a
-    /// roundabout always.
+    /// roundabout always. Of an interchange left by a loop, over the start of the loop.
     pub bend_deg: Option<f32>,
     /// For a roundabout, where the route turns off it, in meters along the route;
     /// `None` when not known.
@@ -186,7 +188,8 @@ impl Router {
         ranges.push((first, points.len() - 1));
         let ends: Vec<usize> = ranges.iter().map(|&(_, last)| last).collect();
         let forks = self.forks(&edges, &points, &ends);
-        let marks = self.marks_of(from, last, &edges, &ranges, &Line::new(&points));
+        let line = Line::new(&points);
+        let marks = self.marks_of(from, last, &edges, &ranges, &line);
         let lights = self.lights_of(from, last, &edges, &ranges);
         // `finish` drops double points, and `ends` counts them.
         let mut route = finish(points.clone(), time_s, &marks, &lights);
@@ -198,7 +201,56 @@ impl Router {
             .chain(route.forks.iter().map(|f| f.at_m))
             .collect();
         route.lanes = self.lane_hints(&edges, &points, &ends, &told);
+        self.tell_turns_where_they_are(&mut route, &line, &edges, &ends);
         route
+    }
+
+    /// Begins the turns of `route` in junctions as large as an interchange where the
+    /// route turns, and not where the junction begins, which can be some hundred meters
+    /// before. The lanes into such a junction go with it, as they are at the turn.
+    /// `edges` and `ends` are those of [`Router::forks`].
+    fn tell_turns_where_they_are(
+        &self,
+        route: &mut Route,
+        line: &Line,
+        edges: &[u32],
+        ends: &[usize],
+    ) {
+        let same = |a: f32, b: f32| (a - b).abs() < 0.1;
+        for stretch in &mut route.stretches {
+            let is_junction = stretch.kind == EdgeKind::Junction;
+            let Some(bend) = stretch.bend_deg.filter(|_| is_junction) else {
+                continue;
+            };
+            let Some((at, bend)) = turns_at(line, stretch.from_m, stretch.to_m, bend) else {
+                continue;
+            };
+            // A junction this long is one edge.
+            let taken = (1..edges.len()).find(|&k| {
+                self.graph.edge(edges[k]).kind == EdgeKind::Junction
+                    && same(line.along[ends[k - 1]], stretch.from_m)
+                    && same(line.along[ends[k]], stretch.to_m)
+            });
+            let Some(taken) = taken.map(|k| edges[k]) else {
+                continue;
+            };
+            // A ramp can run on straight for a while after it has left the road.
+            let at = self.last_choice(taken, line, (stretch.from_m, at));
+            let hint = (route.lanes.iter()).position(|hint| same(hint.at_m, stretch.from_m));
+            if let Some(hint) = hint {
+                let into = &mut route.lanes[hint];
+                into.at_m = at;
+                let span = (stretch.from_m, at);
+                if let Some(lanes) = self.lanes_at_turn(taken, &into.lanes, line, span, bend) {
+                    into.lanes = lanes;
+                }
+                if route.lanes[hint].lanes.is_empty() {
+                    route.lanes.remove(hint);
+                }
+            }
+            stretch.from_m = at;
+            stretch.bend_deg = Some(bend);
+        }
     }
 
     /// What of a route is not plain road. `edges` are all of its edges and `ranges` the points each has in the line.

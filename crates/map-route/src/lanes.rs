@@ -1,9 +1,11 @@
 //! Which lanes to use where a route comes to a junction, from the lanes each
 //! junction edge keeps (see [`crate::Lanes`]).
 
-use crate::forks::Line;
-use crate::graph::EdgeKind;
+use crate::forks::{APART_M, Line, length, sub};
+use crate::graph::{EdgeKind, RouteGraph};
 use crate::router::Router;
+use crate::straight::turns_back;
+use crate::turns::{STEP_M, TANGENT_M, turn};
 
 /// Junctions closer than this leave no time to change lanes between them: the
 /// lanes of the first are those that also serve the next.
@@ -13,6 +15,9 @@ const NEXT_M: f32 = 300.0;
 /// this far after it are for that.
 const BEFORE_TOLD_M: f32 = 100.0;
 const AFTER_TOLD_M: f32 = 60.0;
+
+/// Two ways that run side by side are no more than this apart in length.
+const BESIDE_WITHIN_M: f32 = 30.0;
 
 /// A way out that turns less than this goes straight on. The app draws the line
 /// between a turn and a bend at the same angles.
@@ -168,7 +173,105 @@ struct Wanted {
     at_m: f32,
 }
 
+/// Whether way `e` through a junction is the way back: it turns round, or its ramps
+/// lead to the road it came by.
+fn leads_back(graph: &RouteGraph, e: u32) -> bool {
+    let edge = graph.edge(e);
+    turns_back(graph, e) || length(sub(graph.vertex(edge.to), graph.vertex(edge.from))) < 1.0
+}
+
+/// Whether a way through a junction runs beside `p`, a place on another way through it
+/// `gone` meters from where both begin. It can pass near there again much further on.
+fn runs_beside(way: &Line, p: [f32; 2], gone: f32) -> bool {
+    way.distance(p, gone - BESIDE_WITHIN_M, gone + BESIDE_WITHIN_M) <= APART_M
+}
+
 impl Router {
+    /// The last place from `from` to `at` meters along the route where another way out of
+    /// junction `taken`, which begins at `from`, still runs beside it: there the driver
+    /// has to have chosen. `at` where there is no other way. One that no lane leads to
+    /// does not count beside those that have some.
+    pub(crate) fn last_choice(&self, taken: u32, route: &Line, (from, at): (f32, f32)) -> f32 {
+        let g = self.graph();
+        let others: Vec<Line> = (g.edges_from(g.edge(taken).from))
+            .filter(|&o| g.edge(o).to != g.edge(taken).to && !leads_back(g, o))
+            .filter(|&o| g.lanes(taken).is_none() || g.lanes(o).is_some())
+            .map(|o| Line::new(g.shape(o)))
+            .collect();
+        let steps = ((at - from) / STEP_M) as usize;
+        (0..=steps)
+            .map(|step| at - step as f32 * STEP_M)
+            .find(|&m| (others.iter()).any(|o| runs_beside(o, route.at(m), m - from)))
+            .unwrap_or(at)
+    }
+
+    /// `lanes` into junction `taken`, which begins `from` meters along the route, as they
+    /// are at `at`, where the route leaves the other ways to turn `bend_deg`: without the
+    /// ways that left the junction before that, and without the lanes that only led there.
+    /// Empty when those left leave no choice. `None` when all is as where the junction begins.
+    pub(crate) fn lanes_at_turn(
+        &self,
+        taken: u32,
+        lanes: &[LaneArrow],
+        route: &Line,
+        (from, at): (f32, f32),
+        bend_deg: f32,
+    ) -> Option<Vec<LaneArrow>> {
+        let g = self.graph();
+        let here = route.at(at);
+        let ahead = sub(here, route.at(at - TANGENT_M));
+        // The lanes that led to a way that is gone.
+        let mut gone: Option<u8> = None;
+        // Each way still there, with how far it turns from here and its place.
+        let mut ways = Vec::new();
+        let onward =
+            (g.edges_from(g.edge(taken).from)).filter(|&o| o == taken || !leads_back(g, o));
+        for o in onward {
+            let Some(of) = g.lanes(o).filter(|of| of.lanes.len() == lanes.len()) else {
+                continue;
+            };
+            let line = Line::new(g.shape(o));
+            if o != taken && !runs_beside(&line, here, at - from) {
+                let led = (of.lanes.iter().enumerate())
+                    .filter(|(_, lane)| lane.leads_to != 0)
+                    .fold(0, |bits, (i, _)| bits | 1 << i);
+                gone = Some(gone.unwrap_or(0) | led);
+                continue;
+            }
+            let end = line.at(line.end());
+            let turned = if o == taken {
+                bend_deg
+            } else {
+                turn(ahead, sub(end, line.at(line.end() - TANGENT_M)))
+            };
+            let toward = sub(end, here);
+            let place = if o == taken || length(toward) < 1.0 {
+                turned
+            } else {
+                turn(ahead, toward)
+            };
+            ways.push((of, (f64::from(turned), f64::from((turned + place) / 2.0))));
+        }
+        let gone = gone?;
+        let named = Way::of_exits(&ways.iter().map(|&(_, turns)| turns).collect::<Vec<_>>());
+        let left: Vec<LaneArrow> = (lanes.iter().enumerate())
+            .map(|(i, lane)| LaneArrow {
+                ways: (ways.iter().zip(&named))
+                    .filter(|((of, _), way)| of.lanes[i].leads_to != 0 && **way != Way::UTurn)
+                    .fold(0, |bits, (_, way)| bits | way.bit()),
+                used: lane.used,
+            })
+            .enumerate()
+            .filter(|(i, lane)| lane.used || lane.ways != 0 || gone & 1 << i == 0)
+            .map(|(_, lane)| lane)
+            .collect();
+        Some(if left.iter().all(|lane| lane.used) {
+            Vec::new()
+        } else {
+            left
+        })
+    }
+
     /// The lanes to use on a route made of `edges`, whose edge `k` ends at point
     /// `ends_at[k]` of `points`. A roundabout has them where it is entered. A junction
     /// with nothing but dead ends beside the route has none, unless it is at one of

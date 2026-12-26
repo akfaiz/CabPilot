@@ -55,7 +55,8 @@ fn turning(graph: &RouteGraph, e: u32) -> f32 {
     ends(graph.shape(e)).map_or(0.0, |(a, b)| turn(a, b).abs())
 }
 
-fn turns_back(graph: &RouteGraph, e: u32) -> bool {
+/// Whether edge `e` leads back the way it came.
+pub(crate) fn turns_back(graph: &RouteGraph, e: u32) -> bool {
     graph.edge(e).kind == EdgeKind::UTurn || turning(graph, e) >= BACK_DEG
 }
 

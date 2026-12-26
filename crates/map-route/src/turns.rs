@@ -9,11 +9,16 @@ pub(crate) const APPROACH_M: f32 = 30.0;
 /// A road shorter than this says nothing of its direction.
 const MIN_APPROACH_M: f32 = 5.0;
 /// A junction's own direction is taken over this much of its ends.
-const TANGENT_M: f32 = 3.0;
-/// The way round a roundabout is followed in steps of this.
-const ROUND_STEP_M: f32 = 2.0;
-/// No way round a roundabout is longer than this.
-const ROUND_MOST_M: f32 = 2000.0;
+pub(crate) const TANGENT_M: f32 = 3.0;
+/// The way through a roundabout or an interchange is followed in steps of this.
+pub(crate) const STEP_M: f32 = 2.0;
+/// No way through one is longer than this.
+const LONGEST_M: f32 = 2000.0;
+/// A ramp begins where the route bends this much over [`APPROACH_M`]: a curve of
+/// 170 m radius.
+const BEGINS_DEG: f32 = 10.0;
+/// Up to this much the route still goes the way it came.
+const STILL_STRAIGHT_DEG: f32 = 2.0;
 /// A route that bends this much over a crossing turns there.
 pub(crate) const TURN_DEG: f32 = 30.0;
 
@@ -65,36 +70,107 @@ fn bend_between(route: &Line, from: f32, to: f32, (floor, ceiling): (f32, f32)) 
     turn(approach(route, from, to, floor), after)
 }
 
+/// The longest turn to one side on a stretch of the route, by meters along it.
+struct Sweep {
+    /// In degrees, positive to the right.
+    turned: f32,
+    from: f32,
+    to: f32,
+}
+
+/// The direction of the route `m` meters along it.
+fn heading(route: &Line, m: f32) -> [f32; 2] {
+    sub(route.at(m + TANGENT_M), route.at(m - TANGENT_M))
+}
+
+/// The longest turn to one side between `from` and `to` meters along the route.
+fn longest_sweep(route: &Line, from: f32, to: f32) -> Sweep {
+    let steps = ((to - from) / STEP_M) as usize;
+    // Of the turn to the left and to the right: how far it was turned the other way
+    // before it began and where that was, the longest so far, where that began and ended.
+    let mut ways = [(0.0_f32, from, 0.0_f32, from, from); 2];
+    let (mut before, mut turned) = (heading(route, from), 0.0);
+    for step in 1..=steps {
+        let at = from + step as f32 * STEP_M;
+        let now = heading(route, at);
+        turned += turn(before, now);
+        before = now;
+        for (sign, (least, least_at, most, start, end)) in [-1.0, 1.0].into_iter().zip(&mut ways) {
+            let turned = turned * sign;
+            if turned < *least {
+                (*least, *least_at) = (turned, at);
+            }
+            if turned - *least > *most {
+                (*most, *start, *end) = (turned - *least, *least_at, at);
+            }
+        }
+    }
+    let [left, right] = ways;
+    let (sign, (_, _, most, from, to)) = if left.2 >= right.2 {
+        (-1.0, left)
+    } else {
+        (1.0, right)
+    };
+    Sweep {
+        turned: most * sign,
+        from,
+        to,
+    }
+}
+
 /// Where the route turns off a roundabout of one item from `from` to `to`, meters
 /// along it: the end of its longest turn to one side, which is the way round. A
 /// road curves the other way onto a roundabout and off it. `None` when it hardly
 /// goes round at all, and for the first exit, whose way round is too short to tell.
 fn turns_off(route: &Line, from: f32, to: f32, exit: u8) -> Option<f32> {
-    if exit < 2 || to - from > ROUND_MOST_M {
+    if exit < 2 || to - from > LONGEST_M {
         return None;
     }
-    let heading = |m: f32| sub(route.at(m + TANGENT_M), route.at(m - TANGENT_M));
-    let steps = ((to - from) / ROUND_STEP_M) as usize;
-    // Of the turn to the left and to the right: how far it was turned the other
-    // way before it began, the longest so far and where that ended.
-    let mut ways = [(0.0_f32, 0.0_f32, from); 2];
-    let (mut before, mut turned) = (heading(from), 0.0);
-    for step in 1..=steps {
-        let at = from + step as f32 * ROUND_STEP_M;
-        let now = heading(at);
-        turned += turn(before, now);
-        before = now;
-        for (sign, (start, most, end)) in [-1.0, 1.0].into_iter().zip(&mut ways) {
-            let turned = turned * sign;
-            *start = start.min(turned);
-            if turned - *start > *most {
-                (*most, *end) = (turned - *start, at);
-            }
-        }
+    let round = longest_sweep(route, from, to);
+    (round.turned.abs() >= TURN_DEG).then_some(round.to)
+}
+
+/// Where the route begins to turn in a junction from `from` to `to`, meters along
+/// it, and how far the road bends there: `bend_deg`, that over the whole junction,
+/// unless the way there is a loop that begins to the other side. The game builds whole interchanges as one junction, and a ramp can leave the
+/// road there some hundred meters after the junction begins. `None` in a junction
+/// no larger than a crossing, which turns where it begins.
+pub(crate) fn turns_at(route: &Line, from: f32, to: f32, bend_deg: f32) -> Option<(f32, f32)> {
+    let sweep = sweep_in(route, from, to)?;
+    let at = begins(route, &sweep)?;
+    let ramp = bend_over(route, at, to.min(at + CROSSING_REACH_M));
+    let is_loop = ramp.abs() >= TURN_DEG && ramp * bend_deg < 0.0 && ramp * sweep.turned > 0.0;
+    Some((at, if is_loop { ramp } else { bend_deg }))
+}
+
+/// The turn made in a junction as large as an interchange.
+fn sweep_in(route: &Line, from: f32, to: f32) -> Option<Sweep> {
+    if !(CROSSING_REACH_M..=LONGEST_M).contains(&(to - from)) {
+        return None;
     }
-    let [left, right] = ways;
-    let (_, most, end) = if left.1 >= right.1 { left } else { right };
-    (most >= TURN_DEG).then_some(end)
+    Some(longest_sweep(route, from, to)).filter(|sweep| sweep.turned.abs() >= TURN_DEG)
+}
+
+/// Where `sweep` begins, but for what the road swerves or curves before it.
+fn begins(route: &Line, sweep: &Sweep) -> Option<f32> {
+    let turned =
+        |a: f32, b: f32| turn(heading(route, a), heading(route, b)) * sweep.turned.signum();
+    // The road can swerve or curve a little to the same side long before the ramp, so
+    // it is looked for back from where the route has certainly turned.
+    let steps = ((sweep.to - sweep.from) / STEP_M) as usize;
+    let at = |step: usize| sweep.from + step as f32 * STEP_M;
+    let curves =
+        |step: &usize| turned(sweep.from.max(at(*step) - APPROACH_M), at(*step)) >= BEGINS_DEG;
+    let sure = (0..=steps).find(|&step| turned(sweep.from, at(step)) >= TURN_DEG)?;
+    let Some(bent) = (0..=sure).rev().take_while(curves).last().map(at) else {
+        return Some(sweep.from);
+    };
+    let start = sweep.from.max(bent - APPROACH_M);
+    let straight = (0..=(APPROACH_M / STEP_M) as usize)
+        .map(|step| start + step as f32 * STEP_M)
+        .take_while(|&at| at < bent && turned(start, at) < STILL_STRAIGHT_DEG)
+        .last();
+    Some(straight.unwrap_or(start))
 }
 
 /// What is known of a crossing while its junctions are put together.
@@ -225,6 +301,41 @@ mod tests {
         }
         let straight = Line::new(&[[0.0, 0.0], [100.0, 0.0]]);
         assert_eq!(turns_off(&straight, 20.0, 80.0, 2), None);
+    }
+
+    /// A road north with a swerve to the left and back 200 m on, that begins to turn
+    /// 340 m on and goes `degrees` round a ramp of 60 m radius, positive to the right.
+    fn ramp(degrees: i32) -> Vec<[f32; 2]> {
+        let mut points = vec![[0.0, 0.0], [0.0, -200.0], [-4.0, -220.0], [-4.0, -340.0]];
+        let mut heading = 0.0_f32;
+        for _ in 0..degrees.abs() / 10 {
+            heading += 10.0 * degrees.signum() as f32;
+            let [x, z] = points[points.len() - 1];
+            let (sin, cos) = heading.to_radians().sin_cos();
+            points.push([x + 10.5 * sin, z - 10.5 * cos]);
+        }
+        points
+    }
+
+    #[test]
+    fn an_interchange_turns_at_its_ramp_and_not_where_it_begins() {
+        let told = |degrees: i32, net: f32| {
+            let points = ramp(degrees);
+            let line = Line::new(&points);
+            turns_at(&line, 0.0, line.end(), net).expect("it turns")
+        };
+        for degrees in [-90, 90] {
+            let (at, bend) = told(degrees, degrees as f32);
+            assert!((at - 340.0).abs() < 10.0, "{degrees}: {at}");
+            assert_eq!(bend, degrees as f32);
+        }
+        // A loop to the left that comes out going right begins with a left turn.
+        let (at, bend) = told(-270, 90.0);
+        assert!((at - 340.0).abs() < 10.0, "{at}");
+        assert!((-110.0..=-60.0).contains(&bend), "{bend}");
+        // A crossing turns where it begins.
+        let corner = [[0.0, 0.0], [0.0, -25.0], [25.0, -25.0]];
+        assert_eq!(turns_at(&Line::new(&corner), 0.0, 50.0, 90.0), None);
     }
 
     const JUNCTION: EdgeKind = EdgeKind::Junction;

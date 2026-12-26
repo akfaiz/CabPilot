@@ -2008,6 +2008,7 @@ fn lanes(of: &[(u8, u8)], leaving: u8) -> Lanes {
 
 const ON: u8 = Way::Through as u8;
 const RIGHT: u8 = Way::Right as u8;
+const LEFT: u8 = Way::Left as u8;
 
 /// A road north over junctions of 30 m with the given lanes, `road` meters apart.
 fn over_junctions(kind: EdgeKind, road: f32, junctions: &[Lanes]) -> GraphBuilder {
@@ -2056,6 +2057,88 @@ fn lanes_are_named_where_not_every_one_leads_on() {
     assert_eq!(route(none), [], "no lane for a truck");
     let round = over_junctions(EdgeKind::Roundabout, 500.0, &[turn]);
     assert_eq!(named(round, 1000.0), [(499.0, vec![false, true])]);
+}
+
+#[test]
+fn an_interchange_built_as_one_junction_turns_with_its_lanes_where_the_ramp_leaves() {
+    // The junction begins 200 m up the road. A ramp to the left leaves it right away, and
+    // the one to the right 300 m on.
+    let mut b = GraphBuilder::new();
+    let mut vertex = |x: f32, z: f32| (b.add_vertex([x, z]), [x, z]);
+    let (start, into) = (vertex(0.0, 0.0), vertex(0.0, -200.0));
+    let (left, on, right) = (
+        vertex(-200.0, -250.0),
+        vertex(0.0, -800.0),
+        vertex(100.0, -520.0),
+    );
+    let ends = [
+        vertex(-900.0, -250.0),
+        vertex(0.0, -1500.0),
+        vertex(900.0, -520.0),
+    ];
+    let mut add = |kind: EdgeKind, from: (u32, [f32; 2]), to: (u32, [f32; 2]), by: &[[f32; 2]]| {
+        let shape = [&[from.1], by, &[to.1]].concat();
+        assert!(b.add_edge_of(kind, 0, from.0, to.0, shape, SPEED, 1.0));
+    };
+    add(EdgeKind::Road, start, into, &[]);
+    add(EdgeKind::Junction, into, left, &[[0.0, -230.0]]);
+    add(EdgeKind::Junction, into, on, &[]);
+    let ramp = [[0.0, -500.0], [20.0, -520.0]];
+    add(EdgeKind::Junction, into, right, &ramp);
+    for (from, to) in [left, on, right].into_iter().zip(ends) {
+        add(EdgeKind::Road, from, to, &[]);
+    }
+    // From left to right: only to the left, to the left or on, on or to the right.
+    let ways = [LEFT, LEFT | ON, ON | RIGHT];
+    for (to, leads) in [(left, [1, 1, 0]), (on, [0, 1, 1]), (right, [0, 0, 1])] {
+        let of: Vec<_> = ways.into_iter().zip(leads).collect();
+        b.set_lanes(into.0, to.0, lanes(&of, 1));
+    }
+    let route = way(&Router::new(b.finish("interchange")), [890.0, -520.0]);
+    let [turn] = route.stretches[..] else {
+        panic!("one turn: {:?}", route.stretches);
+    };
+    // `at_start` is a meter up the road.
+    assert!((turn.from_m - 499.0).abs() < 10.0, "{turn:?}");
+    assert!(turn.bend_deg.is_some_and(|bend| (bend - 90.0).abs() < 5.0));
+    // The ramp to the left is behind the truck there, and so is the lane that led only to it.
+    let [hint] = &route.lanes[..] else {
+        panic!("the lanes of the turn: {:?}", route.lanes);
+    };
+    assert_eq!(hint.at_m, turn.from_m);
+    let lanes: Vec<_> = hint.lanes.iter().map(|l| (l.ways, l.used)).collect();
+    assert_eq!(lanes, [(ON, false), (ON | RIGHT, true)]);
+}
+
+#[test]
+fn a_ramp_that_leaves_at_a_small_angle_is_told_where_it_leaves() {
+    // The ramp leaves the road at 6 degrees 200 m into the junction and turns 200 m later.
+    let mut b = GraphBuilder::new();
+    let line = [[0.0, 0.0], [0.0, -200.0], [0.0, -900.0], [0.0, -1500.0]];
+    let v = line.map(|p| b.add_vertex(p));
+    let (end, far) = ([120.0, -640.0], [900.0, -640.0]);
+    let (e, f) = (b.add_vertex(end), b.add_vertex(far));
+    let ramp = vec![line[1], [0.0, -400.0], [21.0, -600.0], [50.0, -640.0], end];
+    for (kind, from, to, shape) in [
+        (EdgeKind::Road, v[0], v[1], vec![line[0], line[1]]),
+        (EdgeKind::Junction, v[1], v[2], vec![line[1], line[2]]),
+        (EdgeKind::Road, v[2], v[3], vec![line[2], line[3]]),
+        (EdgeKind::Junction, v[1], e, ramp),
+        (EdgeKind::Road, e, f, vec![end, far]),
+    ] {
+        assert!(b.add_edge_of(kind, 0, from, to, shape, SPEED, 1.0));
+    }
+    b.set_lanes(v[1], v[2], lanes(&[(ON, 1), (RIGHT, 0)], 1));
+    b.set_lanes(v[1], e, lanes(&[(ON, 0), (RIGHT, 1)], 1));
+    let route = way(&Router::new(b.finish("ramp")), [890.0, -640.0]);
+    let turn = route.stretches[0];
+    assert!((400.0..530.0).contains(&turn.from_m), "{turn:?}");
+    let [hint] = &route.lanes[..] else {
+        panic!("the lanes of the turn: {:?}", route.lanes);
+    };
+    assert_eq!(hint.at_m, turn.from_m);
+    let lanes: Vec<_> = hint.lanes.iter().map(|l| (l.ways, l.used)).collect();
+    assert_eq!(lanes, [(ON, false), (RIGHT, true)]);
 }
 
 #[test]
