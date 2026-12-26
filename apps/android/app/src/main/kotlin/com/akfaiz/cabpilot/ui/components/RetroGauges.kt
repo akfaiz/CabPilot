@@ -80,15 +80,15 @@ private val HubLight = Color(0xFF47494C)
 private val Track = Color(0xFF3D3F42)
 
 /** Words and pictures of what the game warns of. */
-private val AlertInk = Color(0xFFFF6459)
+internal val AlertInk = Color(0xFFFF6459)
 private val CruiseGreen = Color(0xFF3BE07C)
 private val LampLit = Color(0xFFFF3B30)
 private val LampDark = Color(0xFF4A1C16)
 
 /** The displays: their glass, what is lit on it, and what is lit less. */
 private val Glass = Color(0xFF0A120B)
-private val GlassLit = Color(0xFF7BEA62)
-private val GlassQuiet = Color(0xFF5DAE50)
+internal val GlassLit = Color(0xFF7BEA62)
+internal val GlassQuiet = Color(0xFF5DAE50)
 
 /** Light from the top left on polished metal, which mirrors the dark of the cab too. */
 internal val Chrome = Brush.linearGradient(

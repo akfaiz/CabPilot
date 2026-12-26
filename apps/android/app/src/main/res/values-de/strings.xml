@@ -455,9 +455,13 @@
     <string name="job_late">Verspätet</string>
     <string name="job_distance">Geplante Strecke</string>
     <string name="job_income">Vergütung</string>
-    <string name="job_to_pick_up">Die Ladung muss noch abgeholt werden</string>
-    <string name="coach_to_pick_up">Die Fahrgäste müssen noch abgeholt werden</string>
+    <string name="job_to_pick_up">Ladung noch nicht abgeholt</string>
+    <string name="coach_to_pick_up">Fahrgäste noch nicht abgeholt</string>
     <string name="coach_on_board">Fahrgäste an Bord</string>
+    <plurals name="coach_passengers">
+        <item quantity="one">%1$d Fahrgast</item>
+        <item quantity="other">%1$d Fahrgäste</item>
+    </plurals>
     <string name="coach_satisfaction">Zufriedenheit</string>
     <string name="coach_departs">Abfahrt in</string>
     <string name="coach_boarding">Einsteigen: %1$d</string>

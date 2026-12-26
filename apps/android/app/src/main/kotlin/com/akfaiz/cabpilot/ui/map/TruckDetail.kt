@@ -1,10 +1,8 @@
 package com.akfaiz.cabpilot.ui.map
 
 import com.akfaiz.cabpilot.core.presentation.Display
-import com.akfaiz.cabpilot.core.presentation.pounds
 import com.akfaiz.cabpilot.core.presentation.roadLength
 import com.akfaiz.cabpilot.ui.components.longDistance
-import com.akfaiz.cabpilot.core.domain.UnitSystem
 import com.akfaiz.cabpilot.ui.components.LocalUnits
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.core.domain.GameEvent
@@ -25,6 +24,7 @@ import com.akfaiz.cabpilot.core.presentation.CoachFigures
 import com.akfaiz.cabpilot.core.presentation.DamageFigures
 import com.akfaiz.cabpilot.core.presentation.JobFigures
 import com.akfaiz.cabpilot.core.presentation.Lamp
+import com.akfaiz.cabpilot.core.presentation.TripWarning
 import com.akfaiz.cabpilot.core.presentation.money
 import com.akfaiz.cabpilot.ui.components.ActionButton
 import com.akfaiz.cabpilot.ui.components.CargoGlyph
@@ -32,11 +32,16 @@ import com.akfaiz.cabpilot.ui.components.CheckGlyph
 import com.akfaiz.cabpilot.ui.components.CoachGlyph
 import com.akfaiz.cabpilot.ui.components.LampGlyph
 import com.akfaiz.cabpilot.ui.components.PlaceGlyph
+import com.akfaiz.cabpilot.ui.components.Readings
 import com.akfaiz.cabpilot.ui.components.RepairGlyph
 import com.akfaiz.cabpilot.ui.components.Text
 import com.akfaiz.cabpilot.ui.components.WarningGlyph
 import com.akfaiz.cabpilot.ui.components.damageName
 import com.akfaiz.cabpilot.ui.components.lampName
+import com.akfaiz.cabpilot.ui.components.massWords
+import com.akfaiz.cabpilot.ui.components.minutesWords
+import com.akfaiz.cabpilot.ui.components.pickUpWords
+import com.akfaiz.cabpilot.ui.components.tripWarningWords
 import com.akfaiz.cabpilot.ui.theme.Cab
 import com.akfaiz.cabpilot.ui.theme.CabType
 import com.akfaiz.cabpilot.ui.theme.StatusColors
@@ -81,33 +86,30 @@ fun DamageDetail(damage: DamageFigures, fresh: Boolean, onFindRepair: (() -> Uni
 
 /** What is carried, from where to where, by when and for how much; for a coach, its stops and passengers. A figure the PC does not send is left out. */
 @Composable
-fun JobDetail(job: JobFigures, game: GameKind, fresh: Boolean, onDismiss: () -> Unit, right: () -> Int, bottom: () -> Int, modifier: Modifier = Modifier) {
-    DetailCard(stringResource(R.string.job_title), { color, size -> if (job.coach != null) CoachGlyph(color, size) else CargoGlyph(color, size) }, onDismiss, right, bottom, modifier) {
+fun JobDetail(job: JobFigures, readings: Readings, fresh: Boolean, onDismiss: () -> Unit, right: () -> Int, bottom: () -> Int, over: () -> IntRect?, modifier: Modifier = Modifier) {
+    DetailCard(stringResource(R.string.job_title), { color, size -> if (job.coach != null) CoachGlyph(color, size) else CargoGlyph(color, size) }, onDismiss, right, bottom, modifier, over = over) {
         Column(Modifier.dimmedWhenOld(fresh), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             val coach = job.coach
-            if (job.toPickUp) Text(stringResource(if (coach != null) R.string.coach_to_pick_up else R.string.job_to_pick_up), style = CabType.note, color = Cab.colors.inkQuiet)
+            if (job.toPickUp) Text(pickUpWords(job), style = CabType.note, color = Cab.colors.inkQuiet)
             job.cargo?.let { Words(stringResource(R.string.job_cargo), it) }
             if (coach != null) {
                 for (stop in coach.stops) CoachStopLine(stop)
                 coach.onBoard?.let { Figure(stringResource(R.string.coach_on_board), "%,d".format(it)) }
                 coach.satisfactionPercent?.let { Figure(stringResource(R.string.coach_satisfaction), stringResource(R.string.fuel_percent, it)) }
-                coach.departsInMinutes?.let { Figure(stringResource(R.string.coach_departs), restWordsOf(it), alert = it <= 0) }
+                coach.departsInMinutes?.let { Figure(stringResource(R.string.coach_departs), minutesWords(it), alert = it <= 0) }
             } else {
                 job.from?.let { Words(stringResource(R.string.job_from), it) }
                 job.to?.let { Words(stringResource(R.string.job_to), it) }
             }
             val units = LocalUnits.current
-            job.massKg?.let {
-                val mass = if (units == UnitSystem.IMPERIAL) stringResource(R.string.job_pounds, "%,d".format(Display.pounds(it)))
-                else stringResource(R.string.job_tonnes, "%.1f".format(it / 1000f))
-                Figure(stringResource(R.string.job_mass), mass)
-            }
+            job.massKg?.let { Figure(stringResource(R.string.job_mass), massWords(it)) }
             job.dueInMinutes?.let {
-                val left = if (job.late) stringResource(R.string.job_late) else restWordsOf(it)
-                Figure(stringResource(R.string.job_due), left, alert = job.late)
+                val left = if (job.late) stringResource(R.string.job_late) else minutesWords(it)
+                Figure(stringResource(R.string.job_due), left, alert = readings.jobAlert)
+                if (!job.late && readings.jobAlert) Text(tripWarningWords(TripWarning.DEADLINE, readings.electric), style = CabType.note, color = StatusColors.problem)
             }
             job.distanceKm?.let { Figure(stringResource(R.string.job_distance), stringResource(units.longDistance, "%,d".format(Display.roadLength(it, units)))) }
-            job.income?.let { Figure(stringResource(R.string.job_income), money(it, game)) }
+            job.income?.let { Figure(stringResource(R.string.job_income), money(it, readings.game)) }
         }
     }
 }
@@ -132,9 +134,6 @@ private fun CoachStopLine(stop: CoachFigures.Stop) {
         }
     }
 }
-
-@Composable
-private fun restWordsOf(minutes: Long): String = com.akfaiz.cabpilot.ui.components.restWords(minutes.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
 
 /** What something is, and under it the words for it, on as many lines as they take. */
 @Composable

@@ -1,10 +1,12 @@
 package com.akfaiz.cabpilot.ui.components
 
+import com.akfaiz.cabpilot.core.domain.JobPlaces
 import com.akfaiz.cabpilot.core.domain.StopKind
 import com.akfaiz.cabpilot.core.domain.TelemetryWidget
 import com.akfaiz.cabpilot.core.domain.UnitSystem
 import com.akfaiz.cabpilot.core.presentation.Instrument
 import com.akfaiz.cabpilot.core.presentation.InstrumentKind
+import com.akfaiz.cabpilot.core.presentation.JobFigures
 import com.akfaiz.cabpilot.core.presentation.TripWarning
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -56,6 +58,16 @@ class ReadingsTest {
         assertTrue(warned.copy(breakMinutes = 600).breakAlert)
         assertTrue(calm.copy(breakMinutes = 59).breakAlert)
         assertFalse(calm.warnedOf(setOf(TripWarning.DEADLINE)).run { fuelAlert || sleepAlert })
+    }
+
+    @Test
+    fun the_time_of_a_job_is_red_once_it_is_up_or_too_short() {
+        fun due(minutes: Long) = Readings.of(null, UnitSystem.METRIC, setOf(TelemetryWidget.JOB))
+            .copy(job = JobFigures.of(JobPlaces(cargo = "Yoghurt", deliveryTimeMinutes = 1_000 + minutes), gameTimeMinutes = 1_000))
+        assertFalse(due(600).jobAlert)
+        assertTrue(due(0).jobAlert)
+        assertTrue(due(600).warnedOf(setOf(TripWarning.DEADLINE)).jobAlert)
+        assertFalse(due(600).warnedOf(setOf(TripWarning.SLEEP)).jobAlert)
     }
 
     @Test

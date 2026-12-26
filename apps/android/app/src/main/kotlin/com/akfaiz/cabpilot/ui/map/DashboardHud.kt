@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
@@ -27,6 +28,7 @@ import com.akfaiz.cabpilot.ui.components.Aluminium
 import com.akfaiz.cabpilot.ui.components.ArrivalCard
 import com.akfaiz.cabpilot.ui.components.HudScale
 import com.akfaiz.cabpilot.ui.components.InstrumentRow
+import com.akfaiz.cabpilot.ui.components.JobCard
 import com.akfaiz.cabpilot.ui.components.LampBar
 import com.akfaiz.cabpilot.ui.components.LocalPanelStyle
 import com.akfaiz.cabpilot.ui.components.LocalSmallOverlay
@@ -124,7 +126,8 @@ internal fun DashboardHud(hud: Hud, fit: HudFit, style: DashboardStyle, leather:
                 if (!looking && !fit.crowded) HudScale {
                     CompositionLocalProvider(LocalPanelStyle provides style) {
                         RestPill(readings, fresh, actions.openRest, brief = true)
-                        TruckPills(readings, fresh, actions.openTruck, brief = fit.lowMap, cards = listOf(TruckCard.DAMAGE, TruckCard.JOB), jobDue = true)
+                        TruckPills(readings, fresh, actions.openTruck, cards = if (fit.lowMap) listOf(TruckCard.DAMAGE, TruckCard.JOB) else listOf(TruckCard.DAMAGE), jobTime = true)
+                        if (!fit.lowMap) JobCard(readings, fresh, { actions.openTruck(TruckCard.JOB) }, Modifier.widthIn(max = 280.dp))
                     }
                 }
             },

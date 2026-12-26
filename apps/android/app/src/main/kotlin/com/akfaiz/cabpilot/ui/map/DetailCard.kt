@@ -54,7 +54,8 @@ private val GrownCardWidth = 292.dp
  *
  * It covers the whole map without taking its touches, and places the card itself: its right edge at [right] and its
  * bottom over [bottom], the top of the cards (pixels on the screen). Where there is too little room over them, it
- * starts under the top of the screen and lies over them. Both are read while placing.
+ * starts under the top of the screen and lies over them. Where it grows out of a card [over] the map it covers that one
+ * instead ([DetailPlace]). All are read while placing.
  */
 @Composable
 internal fun DetailCard(
@@ -65,9 +66,10 @@ internal fun DetailCard(
     bottom: () -> Int,
     modifier: Modifier = Modifier,
     action: (@Composable () -> Unit)? = null,
+    over: () -> IntRect? = { null },
     content: @Composable () -> Unit,
 ) {
-    DetailPlace(right, bottom, modifier) {
+    DetailPlace(right, bottom, modifier, over) {
         Panel(Modifier.widthIn(max = DetailCardWidth).semantics { paneTitle = title }, shape = CabShapes.button, elevation = OverlayElevation) {
             Column(Modifier.padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

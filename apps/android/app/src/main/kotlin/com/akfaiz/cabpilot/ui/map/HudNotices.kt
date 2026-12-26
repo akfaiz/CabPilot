@@ -106,8 +106,8 @@ internal fun Notices(hud: Hud) {
     Forget(state, all)
     for (one in all) {
         val offered = one.about != null && one.about in hud.offers
-        Banner(one.words.takeUnless { offered || (one.about != null && it in state.told) }, one.problem, one.action)
-        Telling(state, one.words.takeIf { one.about != null })
+        Banner(one.words.takeUnless { offered || (one.brief && it in state.told) }, one.problem, one.action)
+        Telling(state, one.words.takeIf { one.brief })
     }
     // One that does not fit is left out.
     if (hud.offers.isNotEmpty()) WhatFits(8.dp) {
@@ -124,9 +124,9 @@ internal fun Notices(hud: Hud) {
 
 /**
  * Something to say in a [Banner]; null [words] have nothing to say. [lasting] is what stays true for long; [passing] is news,
- * which goes by itself. A stop of the kind it is [about] would settle it.
+ * which goes by itself. A stop of the kind it is [about] would settle it. What is [brief] a reading or a stop on offer says too.
  */
-internal class Said(val words: String?, val problem: Boolean = false, val lasting: Boolean = false, val passing: Boolean = false, val about: StopKind? = null, val action: (@Composable () -> Unit)? = null)
+internal class Said(val words: String?, val problem: Boolean = false, val lasting: Boolean = false, val passing: Boolean = false, val about: StopKind? = null, val brief: Boolean = false, val action: (@Composable () -> Unit)? = null)
 
 /** All that can be said, always as many and in the order of their weight. */
 @Composable
@@ -149,7 +149,7 @@ internal fun said(hud: Hud): List<Said> {
             TripWarning.SLEEP -> StopKind.REST
             TripWarning.FUEL -> StopKind.FUEL
         }
-        Said(if (warning in readings.warnings) tripWarningWords(warning, readings.electric) else null, lasting = true, about = about)
+        Said(if (warning in readings.warnings) tripWarningWords(warning, readings.electric) else null, lasting = true, about = about, brief = about != null || readings.showsJob)
     }
 }
 

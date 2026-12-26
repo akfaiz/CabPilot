@@ -37,7 +37,7 @@ internal fun MapDetails(hud: Hud, detail: MapDetail) {
         MapDetail.DAMAGE -> readings.damage?.takeIf { readings.showsDamage }?.let {
             DamageDetail(it, fresh, findStop(StopKind.REPAIR), close, room::detailRight, room::detailBottom)
         }
-        MapDetail.JOB -> readings.job?.takeIf { readings.showsJob }?.let { JobDetail(it, drive.game, fresh, close, room::detailRight, room::detailBottom) }
+        MapDetail.JOB -> readings.job?.takeIf { readings.showsJob }?.let { JobDetail(it, readings, fresh, close, room::detailRight, room::detailBottom, room::jobCard) }
         MapDetail.TRIP -> hud.trip?.takeUnless { it.arrived }?.let {
             TripDetail(it, fresh, drive.snapshot?.gameTimeMinutes, hud.actions.onRemoveStop.takeIf { drive.connected }, close, room::detailRight, room::detailBottom, room::arrival)
         }

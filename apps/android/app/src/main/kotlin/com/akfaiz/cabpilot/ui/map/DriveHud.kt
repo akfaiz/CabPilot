@@ -5,16 +5,20 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import com.akfaiz.cabpilot.core.domain.MapLayout
 import com.akfaiz.cabpilot.core.domain.TelemetryWidget
@@ -22,6 +26,7 @@ import com.akfaiz.cabpilot.core.presentation.RouteOnMap
 import com.akfaiz.cabpilot.ui.components.ArrivalCard
 import com.akfaiz.cabpilot.ui.components.GaugeCluster
 import com.akfaiz.cabpilot.ui.components.HudScale
+import com.akfaiz.cabpilot.ui.components.JobCard
 import com.akfaiz.cabpilot.ui.components.LocalSmallOverlay
 import com.akfaiz.cabpilot.ui.components.LowFuelPill
 import com.akfaiz.cabpilot.ui.components.Readings
@@ -34,6 +39,9 @@ private val CornerGap = 12.dp
 
 /** The least width the readings are left with beside the cards: the speed and the fuel at their smallest. */
 private val ReadingsRoom = 135.dp
+
+/** With this many other figures and pictures in its row, or fewer, there is room for the time of the job. */
+private const val MostByJob = 2
 
 /** What the turn card needs beside the cards to keep its usual size. */
 private val TurnRoom = 260.dp
@@ -84,10 +92,10 @@ fun MapCorners(
 }
 
 /**
- * The bottom right corner of a wide screen: low fuel, and the time left to the break and to the sleep, over the arrival.
+ * The bottom right corner of a wide screen: low fuel, the truck's cards and the time left to the break and to the sleep, over the job and the arrival.
  * On a [short] screen, a phone on its side, they are drawn small and share a row where it is wide enough, as figures
  * without words. [besidePanel] they keep narrower, for the readings to keep their size.
- * [arrival] goes on the arrival.
+ * [onJobPlaced] is told where the job's card is, null once there is none, and [arrival] on the arrival.
  */
 @Composable
 fun HudCards(
@@ -101,8 +109,10 @@ fun HudCards(
     onFuel: () -> Unit,
     onTruck: (TruckCard) -> Unit,
     short: Boolean,
+    low: Boolean,
     besidePanel: Boolean,
     modifier: Modifier = Modifier,
+    onJobPlaced: (IntRect?) -> Unit = {},
     arrival: Modifier = Modifier,
 ) {
     val small = short || layout == MapLayout.MINIMALIST
@@ -110,21 +120,34 @@ fun HudCards(
         HudScale {
             Column(modifier, horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(if (short) 8.dp else 10.dp)) {
                 val text = LocalDensity.current.fontScale
+                // Under many of these, or on a [low] screen any, the job's card would push the buttons at the top away: it is a figure among them then.
+                val warned = listOf(readings.showsLowFuel, readings.showsLamps, readings.showsDamage).count { it }
+                val jobCard = !short && readings.showsJob && warned < if (low) 1 else 3
                 if (short) {
                     Pills(Modifier.widthIn(max = if (besidePanel) 230.dp * text else 340.dp)) {
                         LowFuelPill(readings, fresh, onFuel, brief = true)
-                        TruckPills(readings, fresh, onTruck, brief = true)
+                        // The time left to deliver it, where that takes no second row.
+                        TruckPills(readings, fresh, onTruck, jobTime = !besidePanel && text <= 1.3f && readings.figuresByJob + (if (readings.showsLowFuel) 1 else 0) <= MostByJob)
                         RestPill(readings, fresh, onRest, brief = true)
                     }
                 } else {
                     LowFuelPill(readings, fresh, onFuel)
-                    Pills(Modifier.widthIn(max = 280.dp * text)) { TruckPills(readings, fresh, onTruck) }
-                    Pills(Modifier.widthIn(max = 280.dp * text)) { RestPill(readings, fresh, onRest) }
+                    Pills(Modifier.widthIn(max = 280.dp * text)) {
+                        TruckPills(readings, fresh, onTruck, cards = TruckCard.entries.filter { it != TruckCard.JOB || !jobCard }, jobTime = true)
+                        RestPill(readings, fresh, onRest)
+                    }
                 }
-                if (route != null) {
+                if (route != null || jobCard) {
                     // The next stop's name, its distance and the number of those after it share a line.
-                    val most = if (route.nextStop != null && !besidePanel) 304.dp else 280.dp
-                    ArrivalCard(route, fresh, onClear, onTrip, arrival.widthIn(min = if (small) 180.dp else 236.dp, max = most), brief = besidePanel)
+                    val most = if (route?.nextStop != null && !besidePanel) 304.dp else 280.dp
+                    // The job and the way to it, one as wide as the other.
+                    Column(Modifier.widthIn(min = if (small) 180.dp else 236.dp, max = most).width(IntrinsicSize.Max), verticalArrangement = Arrangement.spacedBy(if (short) 8.dp else 10.dp)) {
+                        if (jobCard) {
+                            DisposableEffect(Unit) { onDispose { onJobPlaced(null) } }
+                            JobCard(readings, fresh, { onTruck(TruckCard.JOB) }, Modifier.onPlaceInRoot(onJobPlaced).fillMaxWidth())
+                        }
+                        if (route != null) ArrivalCard(route, fresh, onClear, onTrip, arrival.fillMaxWidth(), brief = besidePanel)
+                    }
                 }
             }
         }
@@ -168,7 +191,7 @@ fun NarrowHud(
                         val withFuel = short && readings.showsLowFuel && (layout == MapLayout.MINIMALIST || readings.restFigures < 2)
                         val brief = readings.restFigures + (if (withFuel) 1 else 0) > 1
                         if (withFuel) LowFuelPill(readings, fresh, onFuel, brief)
-                        if (!inCorner) TruckPills(readings, fresh, onTruck, brief = true, tight = tight)
+                        if (!inCorner) TruckPills(readings, fresh, onTruck, tight = tight, jobTime = readings.figuresByJob + (if (withFuel) 1 else 0) <= MostByJob)
                         RestPill(readings, fresh, onRest, brief)
                     }
                 }

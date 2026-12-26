@@ -15,19 +15,18 @@ enum class TruckCard { WARNINGS, DAMAGE, JOB }
 
 /**
  * The truck's lit lamps, its damage and the job: a small card each, only while there is something to say and the driver
- * did not hide it. When [brief] the job is its picture alone. Where there is all but no room ([tight]) each is one
- * picture: a single warning sign for the lamps, and the damage without its figure. Only those in [cards] are shown; with
- * [jobDue] the job's card says how long is left to deliver it.
+ * did not hide it. The job is one figure here, the time left to deliver it, or its picture alone without [jobTime];
+ * [JobCard] says more. Where there is all but no room ([tight]) each is one picture: a single warning sign for the lamps,
+ * and the damage without its figure. Only those in [cards] are shown.
  */
 @Composable
 fun TruckPills(
     readings: Readings,
     fresh: Boolean,
     onOpen: (TruckCard) -> Unit,
-    brief: Boolean = false,
     tight: Boolean = false,
     cards: List<TruckCard> = TruckCard.entries,
-    jobDue: Boolean = false,
+    jobTime: Boolean = false,
 ) {
     if (readings.showsLamps && TruckCard.WARNINGS in cards) {
         val names = readings.lamps.map { stringResource(lampName(it)) }.joinToString()
@@ -41,13 +40,7 @@ fun TruckPills(
         val figure = stringResource(R.string.fuel_percent, damage.worst)
         FigurePill(figure.takeUnless { tight }, null, stringResource(R.string.damage_description, figure), alert = damage.high, fresh = fresh, onClick = { onOpen(TruckCard.DAMAGE) }, narrow = tight) { ink, size -> RepairGlyph(ink, size) }
     }
-    readings.job?.takeIf { readings.showsJob && TruckCard.JOB in cards }?.let { job ->
-        val words = job.cargo ?: job.to ?: stringResource(R.string.job_title)
-        val late = stringResource(R.string.job_late).takeIf { job.late }
-        val due = if (jobDue) late ?: job.dueInMinutes?.let { restWords(it.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) } else null
-        val description = listOfNotNull(stringResource(R.string.job_title), words, late ?: due?.let { "${stringResource(R.string.job_due)} $it" }).joinToString()
-        FigurePill(due, words.takeUnless { brief || tight }, description, alert = job.late, fresh = fresh, onClick = { onOpen(TruckCard.JOB) }, narrow = tight) { ink, size -> if (job.coach != null) CoachGlyph(ink, size) else CargoGlyph(ink, size) }
-    }
+    if (TruckCard.JOB in cards) JobPill(readings, fresh, { onOpen(TruckCard.JOB) }, brief = tight || !jobTime, narrow = tight)
 }
 
 fun lampName(lamp: Lamp): Int = when (lamp) {

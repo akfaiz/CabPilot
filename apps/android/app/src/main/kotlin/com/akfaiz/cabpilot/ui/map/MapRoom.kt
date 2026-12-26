@@ -36,6 +36,9 @@ internal class HudPlaces {
     /** Where the arrival is on the map: its details grow out of it. */
     var arrival by mutableStateOf<IntRect?>(null)
 
+    /** The card of the job; null where the job is only a figure among others. */
+    var job by mutableStateOf<IntRect?>(null)
+
     /** Where the middle is not free, the cards along the top may reach over the truck too: how far down they go. */
     var topCards by mutableIntStateOf(0)
 }
@@ -155,6 +158,9 @@ internal class MapRoom(
     /** The card on the map that the details of the trip cover; null on the dashboard, where they open as the others do. */
     fun arrival(): IntRect? = places.arrival.takeIf { slot == null }
 
+    /** The same of the card that the details of the job cover. */
+    fun jobCard(): IntRect? = places.job.takeIf { slot == null }
+
     private fun px(length: Dp): Int = with(density) { length.roundToPx() }
 }
 
@@ -168,6 +174,9 @@ internal class HudFit(width: Dp, height: Dp, room: MapRoom) {
      * (a narrow phone, or large text), the buttons take a row of their own above it.
      */
     val stackTop = !wide && width - room.buttonRun - EdgeMargin < (if (room.minimal) 72.dp + 80.dp * textScale else 78.dp + 100.dp * textScale)
+
+    /** Not tall enough, at this text size, for the job's card among other cards. */
+    val low = height < LowHeight * textScale
 
     /** Little height, a phone on its side or a small one upright: the cards at the bottom say less. */
     val short = height < if (wide) ShortHeight else ShortNarrowHeight + ShortNarrowText * textScale
@@ -200,6 +209,7 @@ private val PanelBesideWidth = 840.dp
 
 /** With less height than this between the edges, a wide screen is a phone on its side. */
 internal val ShortHeight = 360.dp
+private val LowHeight = 440.dp
 
 /** A narrow screen is short with less height than what floats on it takes: this, and this much at the normal text size. */
 private val ShortNarrowHeight = 450.dp

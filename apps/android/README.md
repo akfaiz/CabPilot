@@ -113,7 +113,7 @@ Cards, square buttons and round readings float over the map in neutral black on 
 | Top right | The game clock and the status pill, then Buttons, Navigate and Settings |
 | Right side | Voice (only when a route is shown), the compass, and Recenter (only after the map was moved by hand) |
 | Bottom left | The readings: speed, engine, fuel |
-| Bottom right | The cards for low fuel and for the break and the sleep, over the arrival card |
+| Bottom right | The cards for low fuel, the lamps, the damage and the break and the sleep, over those of the job and the arrival |
 
 **Units.** The wire is metric; the screen and the spoken directions are metric or US. **Units** in Settings (`UnitsChoice`) is By game by default: US while American Truck Simulator runs, or its map is open before the game is known, and metric otherwise. A battery stays in kWh. The conversions are in `presentation/Units.kt` in `:core`.
 
@@ -152,15 +152,15 @@ An upright screen has the map over the lamps, the two gauges, the small ones in 
 - low fuel, with the range;
 - the warning lamps that are lit;
 - the worst damage, once a part is damaged by a whole percent (red from 20 %);
-- the job, with its stops and passengers for a coach job;
+- the job (`JobCard`): the load and the pay, the time left to deliver it and the weight, and that it is still to be picked up; for a coach job its next stop and its passengers. The time is red once it is up or where it does not last to the destination. On a short or narrow screen, and among many other cards, it is one figure, the time, or its picture;
 - on a route, the arrival: the time on the device's clock, the destination, how much of [the trip](../../docs/navigation.md#the-trip) is done, in percent and as a line with its ferries and trains dotted, and the way left by road, ferry and train ([how it is counted](../../docs/navigation.md#distance-and-time-on-the-panel)), with a button to clear a chosen point;
 - for eight seconds, a fine, a toll, a crossing by ferry or train, or a delivery that happens while the app is connected.
 
-Pressing the arrival makes it grow into the details of the trip (`TripDetail`): its end and the time left, on the device's clock and the game's, and the stops on the way. Another press, or Back, closes them. Pressing one of the first five, or the fuel reading, opens its details at the bottom right without dimming the map. Those of the break, the sleep and the fuel say whether what is left reaches the job's destination and offer a way to a rest place (not while already led to a chosen point) or a gas station; those of the damage offer a repair service.
+Pressing the arrival makes it grow into the details of the trip (`TripDetail`): its end and the time left, on the device's clock and the game's, and the stops on the way. The job's card grows into its own details in the same way. Another press, or Back, closes them. Pressing one of the first five, or the fuel reading, opens its details at the bottom right without dimming the map. Those of the break, the sleep and the fuel say whether what is left reaches the job's destination and offer a way to a rest place (not while already led to a chosen point) or a gas station; those of the damage offer a repair service.
 
 **Offers.** **Find gas station** appears while the low fuel warning is lit and **Find rest stop** within the last hour before sleep or a break, each only where the widget of the fuel or the rest is hidden: a widget is red then and opens to the same button. Both are hidden while the truck is already led to a chosen point, a place is being looked at or the panel stands beside the map, and each while a stop of its kind is on the way.
 
-**Trip warnings.** That the sleep or the fuel does not last to the destination ([how it is judged](../../docs/navigation.md#distance-and-time-on-the-panel)) is said under the turn card for eight seconds, and again only once it was over for a minute; the red reading stays. It is not said beside the offer of the same stop. A missed delivery deadline, which no reading shows, is said for as long as it is true.
+**Trip warnings.** That the time to the sleep, the fuel or the time to the delivery does not last to the destination ([how it is judged](../../docs/navigation.md#distance-and-time-on-the-panel)) is said under the turn card for eight seconds, and again only once it was over for a minute; the red reading stays. It is not said beside the offer of the same stop. While the job is hidden no reading shows a delivery that will be late: that is said for as long as it is true.
 
 **Fitting the screen.** `MapCorners` measures each corner on its own: the bottom ones first, then each top one in the height its own side leaves. Below 600 dp of width the arrival card takes the whole width under the readings. On a short or narrow screen, or with large text, cards share a row, lose their words or give way, so that the turn card stays whole and no card covers another; there the lanes (`LaneArrows.kt`) take the place of the turn card's words, which a screen reader still says. Text follows the system size up to a cap (`HudMaxFontScale`). When data stops coming, what the cards and readings show is dimmed and their faces stay solid.
 

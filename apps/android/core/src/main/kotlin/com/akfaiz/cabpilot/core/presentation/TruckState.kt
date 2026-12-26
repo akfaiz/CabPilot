@@ -173,6 +173,9 @@ data class CoachFigures(
     val departsInMinutes: Long?,
     val satisfactionPercent: Int?,
 ) {
+    /** The name of the stop being driven to; null when all are made or it has none. */
+    val nextStop: String? get() = stops.firstOrNull { it.place == Place.NEXT }?.name
+
     data class Stop(val name: String?, val place: Place, val boarding: Int?, val leaving: Int?)
 
     /** Where a stop is on the way: left behind, the one being driven to, or after that. */

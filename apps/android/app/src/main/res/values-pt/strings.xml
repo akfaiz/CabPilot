@@ -457,9 +457,14 @@
     <string name="job_late">Atrasado</string>
     <string name="job_distance">Distância planejada</string>
     <string name="job_income">Pagamento</string>
-    <string name="job_to_pick_up">A carga ainda precisa ser coletada</string>
-    <string name="coach_to_pick_up">Os passageiros ainda precisam embarcar</string>
+    <string name="job_to_pick_up">Carga ainda não coletada</string>
+    <string name="coach_to_pick_up">Passageiros ainda não embarcaram</string>
     <string name="coach_on_board">Passageiros a bordo</string>
+    <plurals name="coach_passengers">
+        <item quantity="one">%1$d passageiro</item>
+        <item quantity="many">%1$d de passageiros</item>
+        <item quantity="other">%1$d passageiros</item>
+    </plurals>
     <string name="coach_satisfaction">Satisfação</string>
     <string name="coach_departs">Parte em</string>
     <string name="coach_boarding">Embarcando: %1$d</string>

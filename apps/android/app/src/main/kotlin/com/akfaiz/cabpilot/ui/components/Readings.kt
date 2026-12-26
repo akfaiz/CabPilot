@@ -1,5 +1,6 @@
 package com.akfaiz.cabpilot.ui.components
 
+import com.akfaiz.cabpilot.core.domain.GameKind
 import com.akfaiz.cabpilot.core.domain.StopKind
 import com.akfaiz.cabpilot.core.domain.TelemetrySnapshot
 import com.akfaiz.cabpilot.core.domain.TelemetryWidget
@@ -58,6 +59,7 @@ data class Readings(
     val shown: Set<TelemetryWidget> = TelemetryWidget.entries.toSet(),
     /** Why the truck will not get to the job's destination as it is going. */
     val warnings: Set<TripWarning> = emptySet(),
+    val game: GameKind = GameKind.UNKNOWN,
 ) {
     fun shows(widget: TelemetryWidget): Boolean = widget in shown
 
@@ -75,6 +77,9 @@ data class Readings(
 
     /** The same of the break, which a long way has several of: only within the last hour, or where it says the sleep too. */
     val breakAlert: Boolean get() = breakMinutes?.let(Display::restIsDue) == true || (restsMerged && sleepAlert)
+
+    /** The time to deliver the job is red: it is up, or it does not last to the destination. */
+    val jobAlert: Boolean get() = job?.late == true || TripWarning.DEADLINE in warnings
 
     /** Whether what a stop of this [kind] is for stands on the map, to be red there and to open to the way to one. */
     fun tells(kind: StopKind): Boolean = when (kind) {
@@ -97,6 +102,9 @@ data class Readings(
 
     /** Both times are there and read the same, so the break, which comes first, says both. Anything at or under zero reads alike. */
     val restsMerged: Boolean get() = showsBreak && showsSleep && breakMinutes?.coerceAtLeast(0) == sleepMinutes?.coerceAtLeast(0)
+
+    /** How many figures and pictures stand beside the job where the cards share a row: the lamps, the damage and the times left. */
+    val figuresByJob: Int get() = listOf(showsLamps, showsDamage).count { it } + restFigures
 
     /** How many figures the card of the times left has. */
     val restFigures: Int get() = if (restsMerged) 1 else listOf(showsBreak, showsSleep).count { it }
@@ -133,6 +141,7 @@ data class Readings(
                 instruments = Instrument.of(vehicle, units),
                 lampPlaces = Lamp.onDashboard(vehicle),
                 shown = shown,
+                game = snapshot?.game ?: GameKind.UNKNOWN,
             )
         }
     }

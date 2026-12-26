@@ -192,6 +192,7 @@ private fun WideHud(hud: Hud, fit: HudFit, layout: MapLayout) {
             if (!room.buttonsOver) HudCards(
                 drive.readings, layout, drive.fresh, hud.trip, hud.onClear, actions.openTrip, actions.openRest, actions.openFuel, actions.openTruck,
                 fit.short,
+                fit.low,
                 // Also over the buttons.
                 besidePanel = room.panelInset > 0,
                 modifier = Modifier.onPlaceInRoot {
@@ -199,6 +200,7 @@ private fun WideHud(hud: Hud, fit: HudFit, layout: MapLayout) {
                     hud.places.cardsLeft = it.left
                     hud.places.cardsRight = it.right
                 },
+                onJobPlaced = { hud.places.job = it },
                 arrival = Modifier.arrival(hud),
             )
         },
