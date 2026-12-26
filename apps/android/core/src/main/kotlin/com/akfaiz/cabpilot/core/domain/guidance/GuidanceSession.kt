@@ -182,8 +182,8 @@ class GuidanceSession {
             .takeIf { it >= 0 && route.straightsM[it] < next.atM && route.straightsM[it] - at <= STRAIGHT_AHEAD_M }
         val spoken = straight?.let { straightSpoken(route, it, at, from, nearM) } ?: run {
             if (told.of != "$name/$index") told = Told("$name/$index")
-            told.cue(listOf(FAR_M, MIDDLE_M, nearM), toGo, gap = next.atM - from)
-                ?.let { cue -> Spoken(cue.key, next.turn, next.exit, cue.inMeters, LaneChoice.of(next.lanes).takeIf { cue.first }, then.takeIf { cue.near }) }
+            told.cue(listOf(EARLY_M, nearM), toGo, gap = next.atM - from)
+                ?.let { cue -> Spoken(cue.key, next.turn, next.exit, cue.inMeters, LaneChoice.of(next.lanes).takeIf { cue.first }, then) }
         }
         // Of the crossings said and the places where only the lane matters the nearest is shown.
         val shown = route.straights.firstOrNull { it.doneM >= at - PASSED_M }?.takeIf { it.atM < next.atM && it.atM - at <= STRAIGHT_AHEAD_M }
@@ -229,16 +229,13 @@ class GuidanceSession {
     private class Cue(
         val key: String,
         val inMeters: Int?,
-        /** From [MIDDLE_M] on, when the lanes and what comes right after are named. */
-        val near: Boolean,
-        /** The first of those. */
+        /** The first of this maneuver, when the lanes are named. */
         val first: Boolean,
     )
 
     /** What was said of the maneuver or crossing [of]. */
     private class Told(val of: String) {
         private var last = -1
-        private var near = false
 
         /**
          * The cue due [toGo] meters before it, if it was not said yet. Of [cues], the farthest first, there are those that
@@ -251,22 +248,18 @@ class GuidanceSession {
             // A device that joins on the way comes to a cue late. Then the distance is the true one, and right before
             // the next cue there is nothing to say.
             val late = toGo < cues[due] * ON_TIME
-            if (due == cues.lastIndex) {
-                last = due
-                return Cue("$of/$due", null, near = true, first = !near).also { near = true }
-            }
-            if (late && toGo - cues[due + 1] < NEXT_CUE_M) return null
+            if (late && due < cues.lastIndex && toGo - cues[due + 1] < NEXT_CUE_M) return null
+            val first = last < 0
             last = due
-            val isNear = cues[due] <= MIDDLE_M
+            if (due == cues.lastIndex) return Cue("$of/$due", null, first)
             val meters = if (late) (toGo / ROUND_M).roundToInt() * ROUND_M.toInt() else cues[due].toInt()
-            return Cue("$of/$due", meters, isNear, first = isNear && !near).also { near = near || isNear }
+            return Cue("$of/$due", meters, first)
         }
     }
 
     private companion object {
         /** Where the spoken cues come before a maneuver; the last at [NEAR_S] by the speed of the truck, within these limits. */
-        const val FAR_M = 800.0
-        const val MIDDLE_M = 300.0
+        const val EARLY_M = 300.0
         const val NEAR_S = 6.0
         const val NEAR_M = 80.0
         const val NEAR_MOST_M = 160.0

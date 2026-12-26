@@ -236,7 +236,6 @@ class GuidanceTest {
         again.setRoute(update(line, stretches = listOf(junction(2, 3, -90.0))).copy(forks = listOf(RouteFork(1, ForkSide.STRAIGHT))))
         assertEquals(
             listOf(
-                420.0 to Said(Turn.LEFT, 0, 800),
                 700.0 to Said(Turn.STRAIGHT, 0, 300),
                 920.0 to Said(Turn.STRAIGHT, 0, null),
                 // Due at the same place, said right after it.
@@ -281,17 +280,16 @@ class GuidanceTest {
 
     @Test
     fun a_device_that_joins_on_the_way_is_told_the_true_distance() {
-        assertEquals(listOf(800 to 800, 300 to 300, 80 to null), heardFrom(2_000))
-        assertEquals(listOf(520 to 500, 300 to 300, 80 to null), heardFrom(520))
-        assertEquals(listOf(300 to 300, 80 to null), heardFrom(330), "right before the next cue nothing is said")
+        assertEquals(listOf(300 to 300, 80 to null), heardFrom(2_000), "nothing is said from farther")
+        assertEquals(listOf(300 to 300, 80 to null), heardFrom(520))
         assertEquals(listOf(230 to 250, 80 to null), heardFrom(230))
-        assertEquals(listOf(80 to null), heardFrom(150))
+        assertEquals(listOf(80 to null), heardFrom(150), "right before the next cue nothing is said")
         assertEquals(listOf(30 to null), heardFrom(30))
     }
 
     @Test
     fun the_last_cue_comes_sooner_to_a_fast_truck_and_nothing_is_said_again_when_it_slows_down() {
-        assertEquals(listOf(800 to 800, 300 to 300, 150 to null), heardFrom(2_000, speed = 25f))
+        assertEquals(listOf(300 to 300, 150 to null), heardFrom(2_000, speed = 25f))
         assertEquals(160 to null, heardFrom(2_000, speed = 60f).last())
         val session = GuidanceSession()
         session.setRoute(update(cornerLine, stretches = listOf(junction(1, 2, 90.0))))
@@ -317,7 +315,7 @@ class GuidanceTest {
             assertNotNull(near.state.value).also { it.spoken?.let { s -> said.add(s.inMeters to s.then) } }.then
         }
         val left = Then(Turn.LEFT)
-        assertEquals(listOf(800 to null, 300 to left, null to left), said)
+        assertEquals(listOf<Pair<Int?, Then?>>(300 to left, null to left), said)
         assertEquals(listOf(null, left, left), listOf(400, 500, 1_000).map { shown[it] })
         // Past the first the second is what is next, and the arrival is nothing to add.
         near.onSnapshot(snapshot(1_010.0, 30.0, 1))
@@ -373,7 +371,6 @@ class GuidanceTest {
             listOf<Triple<Turn?, Int?, LaneChoice?>>(
                 Triple(Turn.STRAIGHT, 300, LaneChoice(LaneChoice.Side.LEFT, 2)),
                 Triple(Turn.STRAIGHT, null, null),
-                Triple(Turn.LEFT, 800, null),
                 Triple(Turn.LEFT, 300, LaneChoice(LaneChoice.Side.LEFT, 1)),
                 Triple(Turn.LEFT, null, null),
             ),
@@ -545,7 +542,7 @@ class GuidanceTest {
             session.state.value?.spoken?.let { heard.add(Said(it.turn, it.exit, it.inMeters)) }
             x += 10
         }
-        assertEquals(Said(Turn.ROUNDABOUT, 2, 800), heard.first())
+        assertEquals(Said(Turn.ROUNDABOUT, 2, 300), heard.first())
         assertEquals(2, session.state.value!!.exit)
     }
 
@@ -565,7 +562,7 @@ class GuidanceTest {
             session.onSnapshot(snapshot(x.toDouble(), 0.0, sequence.toLong()))
             session.state.value?.spoken?.let { heard.add(it.lanes) }
         }
-        assertEquals(listOf(null, LaneChoice(LaneChoice.Side.LEFT, 1), null), heard)
+        assertEquals(listOf(LaneChoice(LaneChoice.Side.LEFT, 1), null), heard)
         assertEquals(turnLeft, session.state.value!!.lanes)
     }
 
@@ -753,13 +750,12 @@ class GuidanceTest {
         assertTrue(after.last().remainingM < 60.0, "${after.last().remainingM}")
         assertEquals(
             listOf(
-                Said(Turn.RIGHT, 0, 800),
                 Said(Turn.RIGHT, 0, 300),
                 Said(Turn.RIGHT, 0, null),
                 Said(null, 0, 300),
                 Said(null, 0, null),
             ),
-            heard.take(5),
+            heard.take(4),
             "$heard",
         )
         // Each is said once.
