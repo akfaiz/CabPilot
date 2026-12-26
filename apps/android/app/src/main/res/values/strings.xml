@@ -263,6 +263,8 @@
     <string name="nav_maneuver_roundabout">Roundabout</string>
     <string name="nav_maneuver_roundabout_exit">Roundabout, exit %1$d</string>
     <string name="nav_maneuver_arrive">Arrive</string>
+    <!-- What comes right after the maneuver on the card: this word and an arrow. -->
+    <string name="nav_then">Then</string>
     <string name="nav_voice_on">Turn voice guidance on</string>
     <string name="nav_voice_off">Turn voice guidance off</string>
     <!-- What the voice says: whole phrases, so a language can order its words its own way -->
@@ -298,6 +300,8 @@
     <string name="lanes_right" tools:ignore="PluralsCandidate">use the %1$d right lanes</string>
     <!-- For a screen reader: %1$s is one or more numbers, %2$d how many lanes there are. -->
     <string name="lanes_numbered">use lanes %1$s of %2$d, counted from the left</string>
+    <!-- Two turns close together: "turn right, then bear left". Both are phrases from above. -->
+    <string name="speak_then">%1$s, then %2$s</string>
     <!-- %1$s is what to do, as "turn right", %2$s one of the lines above. A distance goes in front: it is the way to the turn, and the lanes are for now. -->
     <string name="speak_with_lanes">%1$s. %2$s</string>
     <plurals name="speak_in_feet">

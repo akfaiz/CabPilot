@@ -1463,6 +1463,11 @@ fn traffic_lights_survive_the_file_and_damaged_ones_are_refused() {
 /// on to (0,-700), with `roads` off it: each to a side (x of its first point)
 /// and as long as it says.
 fn crossroads(roads: &[(f32, f32)], light: bool) -> Router {
+    crossroads_of(roads, light, 1.0)
+}
+
+/// The same with `roads` that cost `penalty`.
+fn crossroads_of(roads: &[(f32, f32)], light: bool, penalty: f32) -> Router {
     let mut b = GraphBuilder::new();
     let line = [[0.0, 0.0], [0.0, -200.0], [0.0, -230.0], [0.0, -700.0]];
     let v = line.map(|p| b.add_vertex(p));
@@ -1476,7 +1481,7 @@ fn crossroads(roads: &[(f32, f32)], light: bool) -> Router {
         let (g, e) = (b.add_vertex(gate), b.add_vertex(end));
         let shape = vec![line[1], [0.0, -210.0], gate];
         assert!(b.add_edge_of(EdgeKind::Junction, 0, v[1], g, shape, SPEED, 1.0));
-        assert!(b.add_edge(g, e, vec![gate, end], SPEED, 1.0));
+        assert!(b.add_edge(g, e, vec![gate, end], SPEED, penalty));
     }
     if light {
         b.set_lights(v[1], v[2], vec![0]);
@@ -1505,6 +1510,18 @@ fn a_crossing_gone_straight_over_is_told_of_where_it_could_be_mistaken() {
     assert_eq!(told(&[(15.0, 500.0)], false), [], "a side road passed");
     assert_eq!(told(&[(-15.0, 40.0), (15.0, 500.0)], false), [], "a drive");
     assert_eq!(told(&[], true), [], "nowhere else to go");
+}
+
+#[test]
+fn a_crossing_with_roads_the_map_hides_or_with_places_beside_it_is_passed_in_silence() {
+    let told = |length: f32, penalty: f32| {
+        let roads = [(-15.0, length), (15.0, length)];
+        let router = crossroads_of(&roads, false, penalty);
+        way(&router, [0.0, -690.0]).forks.len()
+    };
+    assert_eq!(told(500.0, 1.0), 1);
+    assert_eq!(told(500.0, HIDDEN_PENALTY), 0, "not on the map");
+    assert_eq!(told(40.0, SERVICE_PENALTY), 0, "a station on either side");
 }
 
 #[test]
@@ -1551,8 +1568,8 @@ fn a_bend_built_as_a_junction_is_road_and_a_corner_or_a_real_junction_is_not() {
         [215.0, -425.0],
     ];
     assert_eq!(built_as_junctions(&bend, false), []);
-    // With another way at the second the first is kept too: both tell the turn.
-    assert_eq!(built_as_junctions(&bend, true), [EdgeKind::Junction; 2]);
+    // With another way at the second it is a crossing, of which the first is a part.
+    assert_eq!(built_as_junctions(&bend, true), [EdgeKind::Junction]);
     let corner = [[0.0, -200.0], [10.0, -210.0], [300.0, -210.0]];
     assert_eq!(built_as_junctions(&corner, false), [EdgeKind::Junction]);
 }
@@ -1640,6 +1657,37 @@ fn a_bend_past_a_dead_end_is_no_turn_and_one_past_a_way_to_go_is() {
     assert_eq!(turning(400.0).stretches.len(), 1);
 }
 
+/// How many crossings are told where the route bends 40 degrees to the right over
+/// one it goes straight through, and the other way leaves 75 degrees to the left
+/// and then runs on `beyond` degrees to the left.
+fn parting(beyond: f32) -> usize {
+    let mut b = GraphBuilder::new();
+    let on = |p: [f32; 2], degrees: f32, meters: f32| {
+        let (sin, cos) = degrees.to_radians().sin_cos();
+        [p[0] + sin * meters, p[1] - cos * meters]
+    };
+    let crossing = [0.0, -200.0];
+    let start = b.add_vertex([0.0, 0.0]);
+    let begins = b.add_vertex(crossing);
+    assert!(b.add_edge(start, begins, vec![[0.0; 2]; 2], SPEED, 1.0));
+    let mut last = [0.0; 2];
+    for (inside, after) in [(-75.0, -beyond), (20.0, 40.0)] {
+        let mouth = on(crossing, inside, 20.0);
+        last = on(mouth, after, 400.0);
+        let (m, end) = (b.add_vertex(mouth), b.add_vertex(last));
+        let shape = vec![crossing, mouth];
+        assert!(b.add_edge_of(EdgeKind::Junction, 0, begins, m, shape, SPEED, 1.0));
+        assert!(b.add_edge(m, end, vec![mouth, last], SPEED, 1.0));
+    }
+    way(&Router::new(b.finish("parting")), last).stretches.len()
+}
+
+#[test]
+fn a_way_that_leaves_to_the_side_and_then_runs_beside_the_route_is_no_side_road() {
+    assert_eq!(parting(75.0), 0, "a side road");
+    assert_eq!(parting(30.0), 1, "the road parts");
+}
+
 #[test]
 fn a_light_passed_in_a_bend_of_the_road_is_straight_on() {
     let route = passed_in_a_bend(Some(-118.0), 0.0, true);
@@ -1718,6 +1766,10 @@ fn the_junctions_of_the_gates_a_route_leaves_and_enters_by_are_told() {
         assert!(out.from_m < 0.01 && out.to_m > mouth, "{out:?}");
         assert!((into.to_m - route.length_m).abs() < 0.01, "{into:?}");
         assert!(into.from_m < route.length_m - mouth, "{into:?}");
+        for turn in [out, into] {
+            let bend = turn.bend_deg.expect("a turn");
+            assert!((70.0..=91.0).contains(&bend), "to the right: {turn:?}");
+        }
     }
     // Begun or ended well inside a junction it is not driven whole.
     let router = between_gates(20.0);
@@ -1855,6 +1907,44 @@ fn lanes_are_named_where_not_every_one_leads_on() {
     assert_eq!(route(none), [], "no lane for a truck");
     let round = over_junctions(EdgeKind::Roundabout, 500.0, &[turn]);
     assert_eq!(named(round, 1000.0), [(499.0, vec![false, true])]);
+}
+
+#[test]
+fn lanes_beside_a_dead_end_are_not_named_unless_the_route_turns_there() {
+    let turn = lanes(&[(ON, 1), (RIGHT, 0)], 1);
+    let beside = |length: f32| {
+        let mut b = over_junctions(EdgeKind::Junction, 500.0, std::slice::from_ref(&turn));
+        let from = b.vertex_position(1);
+        let mouth = [from[0] + 20.0, from[1]];
+        let end = [mouth[0] + length, mouth[1]];
+        let (m, e) = (b.add_vertex(mouth), b.add_vertex(end));
+        assert!(b.add_edge_of(EdgeKind::Junction, 0, 1, m, vec![from, mouth], SPEED, 1.0));
+        assert!(b.add_edge(m, e, vec![mouth, end], SPEED, 1.0));
+        named(b, 1000.0)
+    };
+    assert_eq!(beside(400.0), [(499.0, vec![true, false])], "a road");
+    assert_eq!(beside(100.0), [], "a dead end");
+    let corner = way(&dead_end_at_a_corner(&turn), [400.0, -200.0]);
+    assert_eq!(corner.lanes.len(), 1, "{:?}", corner.stretches);
+}
+
+/// A road north that turns right at a junction 200 m on, whose way straight on ends after 100 m.
+fn dead_end_at_a_corner(of: &Lanes) -> Router {
+    let mut b = GraphBuilder::new();
+    let start = b.add_vertex([0.0, 0.0]);
+    let begins = b.add_vertex([0.0, -180.0]);
+    assert!(b.add_edge(start, begins, vec![[0.0; 2]; 2], SPEED, 1.0));
+    for (mouth, end) in [
+        ([20.0, -200.0], [400.0, -200.0]),
+        ([0.0, -220.0], [0.0, -320.0]),
+    ] {
+        let (m, e) = (b.add_vertex(mouth), b.add_vertex(end));
+        let shape = vec![[0.0, -180.0], [0.0, -200.0], mouth];
+        assert!(b.add_edge_of(EdgeKind::Junction, 0, begins, m, shape, SPEED, 1.0));
+        assert!(b.add_edge(m, e, vec![mouth, end], SPEED, 1.0));
+        b.set_lanes(begins, m, of.clone());
+    }
+    Router::new(b.finish("corner"))
 }
 
 #[test]

@@ -244,6 +244,7 @@
     <string name="nav_maneuver_roundabout">Bundaran</string>
     <string name="nav_maneuver_roundabout_exit">Bundaran, jalan keluar %1$d</string>
     <string name="nav_maneuver_arrive">Tiba</string>
+    <string name="nav_then">Lalu</string>
     <string name="nav_voice_on">Nyalakan panduan suara</string>
     <string name="nav_voice_off">Matikan panduan suara</string>
     <string name="speak_left">belok kiri</string>
@@ -275,6 +276,7 @@
     <string name="lanes_right_one">gunakan lajur kanan</string>
     <string name="lanes_right">gunakan %1$d lajur kanan</string>
     <string name="lanes_numbered">gunakan lajur %1$s dari %2$d, dihitung dari kiri</string>
+    <string name="speak_then">%1$s, lalu %2$s</string>
     <string name="speak_with_lanes">%1$s. %2$s</string>
     <plurals name="speak_in_feet">
         <item quantity="other">Dalam %1$d kaki, %2$s</item>

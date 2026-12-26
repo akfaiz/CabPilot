@@ -6,7 +6,8 @@ use super::{Router, Snap, dist};
 use crate::forks::Line;
 use crate::graph::{Crossing, Edge, EdgeKind, LineKind, RouteGraph, polyline_length};
 use crate::lanes::LaneHint;
-use crate::straight::{Others, bend_over, only_passes};
+use crate::straight::{Others, only_passes};
+use crate::turns::{bend_over, with_turns};
 
 /// A truck no farther into a junction than this has not chosen its way through.
 pub(super) const MOUTH_M: f32 = 5.0;
@@ -18,8 +19,7 @@ const SAME_EXIT_M: f32 = 5.0;
 pub(crate) const CORNER_DEG: f32 = 60.0;
 
 /// Junctions this close are one crossing, as long as it reaches no farther than
-/// [`CROSSING_REACH_M`]: a road with two carriageways is two of them. The app
-/// finds the turns by the same two.
+/// [`CROSSING_REACH_M`]: a road with two carriageways is two of them.
 pub(crate) const CROSSING_GAP_M: f32 = 30.0;
 pub(crate) const CROSSING_REACH_M: f32 = 60.0;
 
@@ -35,8 +35,8 @@ pub struct Route {
     pub points: Vec<[f32; 2]>,
     pub length_m: f32,
     pub time_s: f32,
-    /// Where the route leaves plain road: its junctions, roundabouts, lines and
-    /// turns round, in order along the route.
+    /// Where the route leaves plain road: its crossings, roundabouts, lines and
+    /// turns round, in order along the route. The junctions of one crossing are one.
     pub stretches: Vec<Stretch>,
     /// Where it takes one side of a split or goes straight on over a crossing, in
     /// order along the route.
@@ -110,6 +110,10 @@ pub struct Stretch {
     pub exit: u8,
     pub from_m: f32,
     pub to_m: f32,
+    /// How far the road bends over it, from 30 m before to 30 m after, in degrees,
+    /// positive to the right: of a crossing only where the route turns there, of a
+    /// roundabout always.
+    pub bend_deg: Option<f32>,
     /// For a ferry or train line, the game's figures of it; `None` when not known.
     pub crossing: Option<Crossing>,
     /// For a line, which of the two it is; `None` when not known.
@@ -181,7 +185,12 @@ impl Router {
         let mut route = finish(points.clone(), time_s, &marks, &lights);
         let straights = self.straights(&edges, &points, &ends, &route.lights_m);
         route.forks = with_straights(forks, straights);
-        route.lanes = self.lane_hints(&edges, &points, &ends);
+        let told: Vec<f32> = (route.stretches.iter())
+            .filter(|s| s.kind != EdgeKind::Junction || s.bend_deg.is_some())
+            .map(|s| s.from_m)
+            .chain(route.forks.iter().map(|f| f.at_m))
+            .collect();
+        route.lanes = self.lane_hints(&edges, &points, &ends, &told);
         route
     }
 
@@ -459,17 +468,16 @@ fn finish(
     // are less than a centimeter apart, so the distances stay the same.
     let line = Line::new(&points);
     let along = &line.along;
-    let stretches = with_choice(marks, &line)
-        .into_iter()
-        .map(|mark| Stretch {
-            kind: mark.kind,
-            exit: mark.exit,
-            from_m: along[mark.first],
-            to_m: along[mark.last],
-            crossing: mark.crossing,
-            line: mark.line,
-        })
-        .collect();
+    let stretches = with_choice(marks, &line).into_iter().map(|mark| Stretch {
+        kind: mark.kind,
+        exit: mark.exit,
+        from_m: along[mark.first],
+        to_m: along[mark.last],
+        bend_deg: None,
+        crossing: mark.crossing,
+        line: mark.line,
+    });
+    let stretches = with_turns(&line, stretches);
     let mut lights_m: Vec<f32> = lights.iter().map(|&(i, m)| along[i] + m).collect();
     one_light_a_stop(&mut lights_m);
     points.dedup_by(|a, b| dist(*a, *b) < 0.01);

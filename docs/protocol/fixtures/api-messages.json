@@ -555,7 +555,8 @@
             "kind": "roundabout",
             "firstPoint": 1,
             "lastPoint": 2,
-            "exit": 2
+            "exit": 2,
+            "bendRad": -0.5
           }
         ],
         "forks": [

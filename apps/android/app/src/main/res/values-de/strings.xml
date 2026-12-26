@@ -244,6 +244,7 @@
     <string name="nav_maneuver_roundabout">Kreisverkehr</string>
     <string name="nav_maneuver_roundabout_exit">Kreisverkehr, %1$d. Ausfahrt</string>
     <string name="nav_maneuver_arrive">Ankunft</string>
+    <string name="nav_then">Dann</string>
     <string name="nav_voice_on">Sprachführung einschalten</string>
     <string name="nav_voice_off">Sprachführung ausschalten</string>
     <string name="speak_left">links abbiegen</string>
@@ -275,6 +276,7 @@
     <string name="lanes_right_one">die rechte Spur benutzen</string>
     <string name="lanes_right" tools:ignore="PluralsCandidate">die %1$d rechten Spuren benutzen</string>
     <string name="lanes_numbered">Spur %1$s von %2$d benutzen, von links gezählt</string>
+    <string name="speak_then">%1$s, dann %2$s</string>
     <string name="speak_with_lanes">%1$s. %2$s</string>
     <plurals name="speak_in_feet">
         <item quantity="one">In %1$d Fuß %2$s</item>

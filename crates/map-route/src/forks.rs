@@ -115,10 +115,16 @@ fn round(kind: EdgeKind) -> bool {
 }
 
 impl Router {
-    /// The road that starts with `edge`, going the straightest way on, up to
-    /// twice the distance compared. `None` when it reaches a vertex of the
+    /// The road that starts with `edge`, going the straightest way on, for `far`
+    /// meters or more. `None` when it reaches a vertex of the
     /// route (`ahead_of_route`) or a roundabout: neither is a split.
-    fn branch(&self, edge: u32, ahead: Point, ahead_of_route: &HashSet<u32>) -> Option<Vec<Point>> {
+    pub(crate) fn branch(
+        &self,
+        edge: u32,
+        ahead: Point,
+        ahead_of_route: &HashSet<u32>,
+        far: f32,
+    ) -> Option<Vec<Point>> {
         let g = self.graph();
         let mut points = vec![g.vertex(g.edge(edge).from)];
         let (mut edge, mut heading, mut gone) = (edge, ahead, 0.0_f32);
@@ -137,7 +143,7 @@ impl Router {
                     points.push(p);
                 }
             }
-            if gone >= 2.0 * AHEAD_M {
+            if gone >= far {
                 break;
             }
             let onward = g
@@ -208,7 +214,7 @@ impl Router {
             let right = [-ahead[1], ahead[0]];
             let (mut to_right, mut to_left) = (false, false);
             for other in others {
-                let Some(branch) = self.branch(other, ahead, &onward) else {
+                let Some(branch) = self.branch(other, ahead, &onward, 2.0 * AHEAD_M) else {
                     continue;
                 };
                 let branch = Line::new(&branch);

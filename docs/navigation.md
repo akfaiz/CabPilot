@@ -12,7 +12,7 @@ Related: wire format in [protocol/lan-api-v1.md](protocol/lan-api-v1.md) (endpoi
 | Graph, file format, router | `crates/map-route` (std only) | `RouteGraph`, snapping, A*, `Guide` (progress along a route) ([file format](../crates/map-route/README.md#file-format), [routing](../crates/map-route/README.md#routing)) |
 | Speed limits | `crates/scs-map/src/speed_limits.rs` | Parses the game's lane speed classes and per-country limits |
 | Navigator | `crates/companion-server/src/navigation/` | Per snapshot: loads the graph, picks the destination, searches on a thread, follows and reroutes, fills `route` into snapshots |
-| Guidance | `apps/android/core/.../domain/guidance` | Finds turns on the received line, follows the truck along it, decides what to announce |
+| Guidance | `apps/android/core/.../domain/guidance` | Follows the truck along the received line, decides what to show and announce of the turns the PC names |
 | Voice and words | `apps/android/app/.../ui/speech/` | Device `TextToSpeech`, phrases from `strings.xml` |
 | Quality check | `tools/map-check` ([`route-sim`](../tools/map-check/README.md#route-quality-check-route-sim), `route`) | Repeatable measurement of the graph and router |
 
@@ -130,16 +130,16 @@ Time left is the route's total estimated time scaled by the share of its length 
 
 ## Turn by turn
 
-Turns are found in the app (`core/domain/guidance`), from the line and the stretches the PC sent. The PC names only what needs the roads the route does not take: splits and crossings gone straight over, both sent as `forks`, and the lanes into a junction, sent as `lanes`.
+The PC decides where the route turns, on the whole route line and before it is thinned, so what is told does not depend on how far that had to go. It names the turns (the `stretches` with a bend), the splits and the crossings gone straight over (both sent as `forks`) and the lanes into a junction (`lanes`). The app (`core/domain/guidance`) decides which of them to show and say, and when.
 
 **Splits** (`crates/map-route/src/forks.rs`). At each vertex with another road out, the two are compared 120 m on. A side is named when they are 12 m or more apart, neither is a turning (35 degrees for the other road, 50 for the route) and the route is not the straighter one by more than 3 degrees, so a motorway exit passed says nothing and one taken does. Where the road parts to both sides, the side is named even so. A branch that comes back to the route, a dead end (see below), a roundabout, ways off on both sides at once and a split within 100 m of the last one are not splits.
 
 **Crossings gone straight over** (`crates/map-route/src/straight.rs`). One is named when the route bends less than 30 degrees over it, or goes straight through it in a bend of the road (see below), and there is
 
 - a traffic light at it and any way off to a side, however short that way is;
-- or no light, and a road off to the left and another to the right, each of which goes on for 300 m or more.
+- or no light, and a road off to the left and another to the right, each of which goes on for 300 m or more over roads the game's map shows, with no more than 300 m of hidden road on the way.
 
-So a side road passed on an open road says nothing. In two builds, over 250 routes each, 0.9 (ETS2) and 1.6 (ATS) were named per 10 km, and about 5% of the lights on the way had no split, crossing or turn beside them.
+So a side road passed on an open road says nothing. In one ETS2 build (177 routes) 0.3 were named per 10 km, and in Grand Utopia (199 routes) 0.5.
 
 **Lanes** (`crates/map-route/src/lanes.rs`). The graph holds the lanes at the start of each way through a junction ([how they are read](../crates/map-build/README.md#what-becomes-an-edge)). A junction is named when a truck can go on from some of its lanes and not from others.
 
@@ -147,19 +147,20 @@ So a side road passed on an open road says nothing. In two builds, over 250 rout
 - Where a road only widens, nothing is shown, but the lanes wanted after it still count for the junction before it.
 - A roundabout has its lanes where it is entered, for the exit the route takes. A lane that comes to an exit only by going round again does not lead there: on the way round it would drive more than 1.75 times as far as the nearest lane (`AGAIN`; in one build the lanes that lead there drove at most 1.2 times as far, those that go round again 2.3 times or more). What comes after a roundabout does not narrow its lanes, as there is time to change on the way round.
 - Through a roundabout of several items each lane is followed from piece to piece to every way off (`round_lanes.rs`). Where the lanes of two pieces do not fit, none are named.
+- A junction with nothing but dead ends beside the route has none, unless a turn or a split follows within 100 m or began within 60 m before it: its lanes would only tell the driver to go on. In two builds this leaves out 5.1 junctions per route (139 routes in ETS2) and 0.5 (199 routes in Grand Utopia).
 - Which lane the truck is in is not known, so the app names the lanes to use and never says to move over.
 
 In two builds, over 300 routes each, 40 to 65 junctions per route had lanes to choose from; most are motorway exits and side lanes the route goes straight past.
 
-**From the graph's stretches:**
+**Turns** (`crates/map-route/src/turns.rs`, `straight.rs`):
 
 - The PC leaves out a junction in name only, a bend or a widening that the game builds as one: no other way leaves or joins along it but to turn back, and it bends less than 60 degrees. Left in, they were told as "bear left" or "bear right" about twice per route.
 - It also leaves out a junction where the road bends less than 60 degrees in all and
   - every other way is a dead end; or
-  - the route goes straight through the junction itself (less than 15 degrees inside it), past side roads only. A side road leaves the way through at 45 degrees or more, and the road that leads there by at least 30 degrees more than the route bends. Where the two are closer the road parts, and the turn is told.
+  - the route goes straight through the junction itself (less than 15 degrees inside it), past side roads only. A side road leaves the way through at 45 degrees or more, and the road that leads there by at least 30 degrees more than the route bends, both at its junction and over the 30 m after it. Where the two are closer the road parts, and the turn is told.
 - A way is a dead end unless, without turning round, it gets 300 m on over roads the game's map shows, or to a yard, a station, a parking or a ferry, with no more than 300 m of hidden road on the way (`Router::leads_somewhere`). A short road to a depot is therefore none, and a road that only hidden ones go on from is.
 - In one ETS2 build (235 routes) these two rules leave out about 2.8 turns per route, in Grand Utopia (397 routes) 0.8, and the dead ends 2.1 and 0.2 splits.
-- A junction is a turn when the road's direction 30 m before it and 30 m after it differs by 30 degrees or more: under 60 slight, 60 to 110 turn, 110 to 160 sharp, 160 or more U-turn. Junctions less than 30 m apart are one, as long as it reaches no more than 60 m and they do not turn opposite ways (a left and then a right would cancel out).
+- A junction is a turn when the road's direction 30 m before it and 30 m after it differs by 30 degrees or more: under 60 slight, 60 to 110 turn, 110 to 160 sharp, 160 or more U-turn. Junctions no more than 30 m apart are one, as long as it reaches no more than 60 m and they do not turn opposite ways (a left and then a right would cancel out).
 - A roundabout is one maneuver with its exit number, a U-turn is one, and so is boarding a ferry or a train.
 - The turn out of a yard and the turn into one are the very ends of a route and are told like any other.
 - A bend in open road is never a turn.
@@ -171,7 +172,9 @@ In two builds, over 300 routes each, 40 to 65 junctions per route had lanes to c
 
 **Lanes on the card.** Each lane is an arrow, forked when it leads more than one way. Those to use are bold, the others thin and faint, so it does not rest on color. A maneuver shows its lanes from 500 m before it: those of the first of its junctions whose arrows show the way it goes. At a roundabout, where one lane often leads to several exits, the arrow nearest to how far the road turns over it stands out. Lanes that belong to no maneuver, as beside a motorway exit the route goes past, take the place of the next maneuver on the card from 300 m before, as a crossing does, and are not spoken.
 
-**Announcements.** Cues come at 800, 300 and 80 m before a maneuver, each once, only at distances that fit the stretch since the previous one. A crossing to go straight over has cues at 300 and 80 m, and none when it is within 200 m of the last one, as in the blocks of a city. Where a crossing and a turn are due together the crossing is said first, and the voice finishes one announcement before the next. The lanes are named once for each maneuver, at 300 m or at the first cue after that when the way there is shorter, and only when those to use lie side by side at the left, at the right or in the very middle. They come after the turn, so the distance is that of the turn ("In 300 meters, turn right. Use the 2 right lanes."). What is announced is data (`Spoken`: turn, exit, distance, lanes); the words are in `strings.xml`.
+**Announcements.** Cues come at 800 m, 300 m and right before a maneuver, each once, only at distances that fit the stretch since the previous one. The last comes 6 s before it at the speed of the truck, but at 80 m at least and 160 m at most (from 96 km/h), and names no distance. A cue that comes late, as when the app joins on the way, names the true distance to the nearest 50 m, and is left out within 100 m of the next one. A crossing to go straight over has the cues from 300 m on, and none when it is within 200 m of the last one, as in the blocks of a city. Where a crossing and a turn are due together the crossing is said first, and the voice finishes one announcement before the next. The lanes are named once for each maneuver, at 300 m or at the first cue after that when the way there is shorter, and only when those to use lie side by side at the left, at the right or in the very middle. They come after the turn, so the distance is that of the turn ("In 300 meters, turn right. Use the 2 right lanes."). What is announced is data (`Spoken`: turn, exit, distance, lanes, what follows); the words are in `strings.xml`.
+
+**One right after another.** A maneuver that begins within 100 m of the end of the one before is told with it: on the card as "Then" and its arrow, from 500 m before the first, and in the cues from 300 m on ("In 300 meters, turn right, then bear left"). It still has its own cue once the first is done. The arrival is not told so, nor what comes after a ferry or a train. In two builds 280 of 2,278 maneuvers (70 routes in ETS2) and 594 of 3,462 (199 routes in Grand Utopia) follow that closely.
 
 **Language and voice.** Voice is off by default; the button on the map and the switch in Settings are the same choice, which is kept. The speech engine, its voice and the speed are chosen in [Settings](../apps/android/README.md#7-settings). It speaks the language of the app, which is the device's unless another is chosen in Settings. If the app has no translation to that language, or Android's `TextToSpeech` engine no voice for it, both the words and the voice are English. See the [Android string resources](../apps/android/README.md#9-strings-and-languages).
 

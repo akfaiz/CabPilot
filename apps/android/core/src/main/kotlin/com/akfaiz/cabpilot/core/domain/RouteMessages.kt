@@ -142,7 +142,8 @@ data class RouteLanes(val point: Int, val lanes: List<RouteLane> = emptyList())
 /**
  * A stretch of [RouteUpdate.line] that is not plain road, by the indices of its first and last point (so it still
  * fits after the line was thinned). [exit] is, for a roundabout, the exit taken (1 is the first after the entry);
- * 0 when not known. [train] is, for a line, whether it is a train and not a ferry; null when not known.
+ * 0 when not known. [bendRad] is how far the road bends over it, in radians, positive to the right: a junction has it
+ * only where the route turns there, a roundabout always. [train] is, for a line, whether it is a train and not a ferry; null when not known.
  */
 @Serializable
 data class RouteStretch(
@@ -151,6 +152,8 @@ data class RouteStretch(
     val lastPoint: Int,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val exit: Int = 0,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val bendRad: Float? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val train: Boolean? = null,
 )

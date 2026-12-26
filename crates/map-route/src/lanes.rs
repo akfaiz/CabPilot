@@ -9,6 +9,11 @@ use crate::router::Router;
 /// lanes of the first are those that also serve the next.
 const NEXT_M: f32 = 300.0;
 
+/// The lanes of a junction from this far before something told of on the way to
+/// this far after it are for that.
+const BEFORE_TOLD_M: f32 = 100.0;
+const AFTER_TOLD_M: f32 = 60.0;
+
 /// A way out that turns less than this goes straight on. The app draws the line
 /// between a turn and a bend at the same angles.
 const STRAIGHT_DEG: f64 = 30.0;
@@ -165,15 +170,19 @@ struct Wanted {
 
 impl Router {
     /// The lanes to use on a route made of `edges`, whose edge `k` ends at point
-    /// `ends_at[k]` of `points`. A roundabout has them where it is entered.
+    /// `ends_at[k]` of `points`. A roundabout has them where it is entered. A junction
+    /// with nothing but dead ends beside the route has none, unless it is at one of
+    /// the places of `told`, in meters along: the turns and splits.
     pub(crate) fn lane_hints(
         &self,
         edges: &[u32],
         points: &[[f32; 2]],
         ends_at: &[usize],
+        told: &[f32],
     ) -> Vec<LaneHint> {
         let g = self.graph();
-        let along = Line::new(points).along;
+        let line = Line::new(points);
+        let along = &line.along;
         let mut hints = Vec::new();
         let mut wanted: Option<Wanted> = None;
         // From the end, as what comes next decides between lanes that are all right.
@@ -257,6 +266,13 @@ impl Router {
             // Lanes that all lead one way, as where a road widens, are no choice to show.
             let ways = lanes.lanes.iter().fold(0, |ways, lane| ways | lane.ways);
             if able == every && ways.count_ones() < 2 {
+                continue;
+            }
+            let is_told =
+                || (told.iter()).any(|at| (at - BEFORE_TOLD_M..=at + AFTER_TOLD_M).contains(&from));
+            let at_dead_ends =
+                || !self.is_plain(edges[k]) && self.others(edges[k], &line, (from, to)).dead_ends;
+            if !round && !is_told() && at_dead_ends() {
                 continue;
             }
             hints.push(LaneHint {

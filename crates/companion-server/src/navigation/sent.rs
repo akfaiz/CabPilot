@@ -170,6 +170,7 @@ fn sent_line(route: &Route, max_points: usize) -> Sent {
                 first_point: mapped[2 * k] as u32,
                 last_point: mapped[2 * k + 1] as u32,
                 exit: s.exit,
+                bend_rad: s.bend_deg.map(f32::to_radians),
                 train: s.line.map(|line| line == LineKind::Train),
             })
         })

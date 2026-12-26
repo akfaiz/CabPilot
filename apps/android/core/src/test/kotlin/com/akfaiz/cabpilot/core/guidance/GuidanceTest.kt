@@ -34,6 +34,7 @@ import com.akfaiz.cabpilot.core.domain.guidance.GuidanceRoute
 import com.akfaiz.cabpilot.core.domain.guidance.GuidanceSession
 import com.akfaiz.cabpilot.core.domain.guidance.LaneChoice
 import com.akfaiz.cabpilot.core.domain.guidance.Maneuver
+import com.akfaiz.cabpilot.core.domain.guidance.Then
 import com.akfaiz.cabpilot.core.domain.guidance.Turn
 import com.akfaiz.cabpilot.core.domain.guidance.toFirstVia
 
@@ -87,12 +88,13 @@ class GuidanceTest {
         )
     }
 
-    /** The junctions of a [road]: where its line changes direction. */
+    /** The junctions of a [road] as the PC names them: where its line changes direction, and by how many degrees. */
     private fun corners(points: List<Pair<Double, Double>>): List<RouteStretch> {
         fun heading(i: Int) = Math.toDegrees(atan2(points[i + 1].first - points[i].first, points[i].second - points[i + 1].second))
-        val bent = (1 until points.lastIndex).filter { abs((heading(it) - heading(it - 1) + 540) % 360 - 180) > 1 }
+        fun change(from: Double, to: Double) = (to - from + 540) % 360 - 180
+        val bent = (1 until points.lastIndex).filter { abs(change(heading(it - 1), heading(it))) > 1 }
         val firsts = bent.filter { it - 1 !in bent }
-        return firsts.zip(bent.filter { it + 1 !in bent }, ::junction)
+        return firsts.zip(bent.filter { it + 1 !in bent }) { first, last -> junction(first, last, change(heading(first - 1), heading(last))) }
     }
 
     /** The route along a [road], with its corners named as junctions. */
@@ -166,7 +168,7 @@ class GuidanceTest {
         assertEquals(listOf(Turn.KEEP_LEFT, Turn.KEEP_RIGHT, null), maneuvers(route).map { it.turn })
         assertEquals(500.0, maneuvers(route).first().atM, 0.1)
 
-        val corner = update(cornerLine, stretches = listOf(junction(1, 2))).copy(forks = listOf(RouteFork(1, ForkSide.RIGHT)))
+        val corner = update(cornerLine, stretches = listOf(junction(1, 2, 90.0))).copy(forks = listOf(RouteFork(1, ForkSide.RIGHT)))
         assertEquals(listOf(Turn.RIGHT, null), maneuvers(corner).map { it.turn }, "the turn says it")
     }
 
@@ -207,7 +209,7 @@ class GuidanceTest {
         // The crossing at 1000 m, and a left turn 220 m after it.
         val line = listOf(0.0 to 0.0, 1_000.0 to 0.0, 1_220.0 to 0.0, 1_230.0 to -10.0, 1_230.0 to -900.0)
         val session = GuidanceSession()
-        session.setRoute(update(line, stretches = listOf(junction(2, 3))).copy(forks = listOf(RouteFork(1, ForkSide.STRAIGHT))))
+        session.setRoute(update(line, stretches = listOf(junction(2, 3, -90.0))).copy(forks = listOf(RouteFork(1, ForkSide.STRAIGHT))))
         fun at(x: Double): Pair<Turn?, Double> {
             session.onSnapshot(snapshot(x, 0.0, 1))
             return assertNotNull(session.state.value).let { it.turn to it.distanceToManeuverM }
@@ -218,7 +220,7 @@ class GuidanceTest {
         assertEquals(Turn.LEFT to 210.0, at(1_010.0))
 
         val again = GuidanceSession()
-        again.setRoute(update(line, stretches = listOf(junction(2, 3))).copy(forks = listOf(RouteFork(1, ForkSide.STRAIGHT))))
+        again.setRoute(update(line, stretches = listOf(junction(2, 3, -90.0))).copy(forks = listOf(RouteFork(1, ForkSide.STRAIGHT))))
         assertEquals(
             listOf(
                 420.0 to Said(Turn.LEFT, 0, 800),
@@ -237,7 +239,7 @@ class GuidanceTest {
         assertEquals(listOf(500.0), GuidanceRoute.build(crossings(1_000.0, 10.0, 500.0, 950.0))!!.straightsM)
         // A right turn at 890 m: too close before it, too close after it, and far enough.
         val line = listOf(-900.0 to 0.0, -110.0 to 0.0, -90.0 to 0.0, -10.0 to 0.0, 0.0 to 10.0, 0.0 to 40.0, 0.0 to 110.0, 0.0 to 610.0)
-        val route = update(line, stretches = listOf(junction(3, 4))).copy(forks = listOf(1, 2, 5, 6).map { RouteFork(it, ForkSide.STRAIGHT) })
+        val route = update(line, stretches = listOf(junction(3, 4, 90.0))).copy(forks = listOf(1, 2, 5, 6).map { RouteFork(it, ForkSide.STRAIGHT) })
         val built = assertNotNull(GuidanceRoute.build(route))
         assertEquals(listOf(Turn.RIGHT, null), built.maneuvers.map { it.turn }, "a crossing is no maneuver")
         assertEquals(2, built.straightsM.size, "${built.straightsM}")
@@ -254,6 +256,64 @@ class GuidanceTest {
         assertEquals(Turn.STRAIGHT to 40.0, assertNotNull(session.state.value).let { it.turn to it.distanceToManeuverM })
     }
 
+    /** What is said to a truck that joins [from] meters before a right turn and drives to it at [speed]: how far before the turn, and what distance is named. */
+    private fun heardFrom(from: Int, speed: Float = 10f): List<Pair<Int, Int?>> {
+        val session = GuidanceSession()
+        session.setRoute(update(listOf(0.0 to 0.0, 5_000.0 to 0.0, 5_010.0 to 10.0, 5_010.0 to 900.0), stretches = listOf(junction(1, 2, 90.0))))
+        return (from downTo 0).mapNotNull { toGo ->
+            session.onSnapshot(snapshot(5_000.0 - toGo, 0.0, 1, speed))
+            assertNotNull(session.state.value).spoken?.let { toGo to it.inMeters }
+        }
+    }
+
+    @Test
+    fun a_device_that_joins_on_the_way_is_told_the_true_distance() {
+        assertEquals(listOf(800 to 800, 300 to 300, 80 to null), heardFrom(2_000))
+        assertEquals(listOf(520 to 500, 300 to 300, 80 to null), heardFrom(520))
+        assertEquals(listOf(300 to 300, 80 to null), heardFrom(330), "right before the next cue nothing is said")
+        assertEquals(listOf(230 to 250, 80 to null), heardFrom(230))
+        assertEquals(listOf(80 to null), heardFrom(150))
+        assertEquals(listOf(30 to null), heardFrom(30))
+    }
+
+    @Test
+    fun the_last_cue_comes_sooner_to_a_fast_truck_and_nothing_is_said_again_when_it_slows_down() {
+        assertEquals(listOf(800 to 800, 300 to 300, 150 to null), heardFrom(2_000, speed = 25f))
+        assertEquals(160 to null, heardFrom(2_000, speed = 60f).last())
+        val session = GuidanceSession()
+        session.setRoute(update(cornerLine, stretches = listOf(junction(1, 2, 90.0))))
+        fun at(toGo: Double, speed: Float) = session.run {
+            onSnapshot(snapshot(-10.0 - toGo, 0.0, 1, speed))
+            assertNotNull(state.value).spoken != null
+        }
+        assertEquals(listOf(true, true, false, false), listOf(at(300.0, 25f), at(150.0, 25f), at(140.0, 5f), at(79.0, 5f)))
+    }
+
+    @Test
+    fun a_turn_close_behind_another_is_told_with_it() {
+        /** A right turn at 1000 m and then a left one, [apart] meters after the first is done. */
+        fun session(apart: Double): GuidanceSession {
+            val z = 10.0 + apart
+            val line = listOf(0.0 to 0.0, 1_000.0 to 0.0, 1_010.0 to 10.0, 1_010.0 to z, 1_020.0 to z + 10, 2_000.0 to z + 10)
+            return GuidanceSession().apply { setRoute(update(line, stretches = listOf(junction(1, 2, 90.0), junction(3, 4, -90.0)))) }
+        }
+        val near = session(50.0)
+        val said = ArrayList<Pair<Int?, Then?>>()
+        val shown = (100..1_000 step 10).associateWith { x ->
+            near.onSnapshot(snapshot(x.toDouble(), 0.0, 1))
+            assertNotNull(near.state.value).also { it.spoken?.let { s -> said.add(s.inMeters to s.then) } }.then
+        }
+        val left = Then(Turn.LEFT)
+        assertEquals(listOf(800 to null, 300 to left, null to left), said)
+        assertEquals(listOf(null, left, left), listOf(400, 500, 1_000).map { shown[it] })
+        // Past the first the second is what is next, and the arrival is nothing to add.
+        near.onSnapshot(snapshot(1_010.0, 30.0, 1))
+        assertEquals(Turn.LEFT to null, assertNotNull(near.state.value).let { it.turn to it.then })
+        val far = session(150.0)
+        far.onSnapshot(snapshot(950.0, 0.0, 1))
+        assertNull(assertNotNull(far.state.value).then)
+    }
+
     private fun lane(used: Boolean, vararg ways: LaneWay) = RouteLane(ways.toList(), used)
 
     /** Two lanes that go on and one that leaves to the right. */
@@ -264,7 +324,7 @@ class GuidanceTest {
     /** East, past an exit at 1000 m and over a crossing at 2000 m, and left at 3000 m through two junctions 20 m apart. */
     private val withLanes = update(
         listOf(0.0 to 0.0, 1_000.0 to 0.0, 2_000.0 to 0.0, 3_000.0 to 0.0, 3_010.0 to 0.0, 3_030.0 to 0.0, 3_040.0 to -10.0, 3_040.0 to -900.0),
-        stretches = listOf(junction(3, 4), junction(5, 6)),
+        stretches = listOf(junction(3, 6, -90.0)),
     ).copy(
         forks = listOf(RouteFork(2, ForkSide.STRAIGHT)),
         lanes = listOf(RouteLanes(1, exitOnTheRight), RouteLanes(2, leftTwo), RouteLanes(3, leftTwo), RouteLanes(5, turnLeft)),
@@ -311,7 +371,7 @@ class GuidanceTest {
     @Test
     fun a_turn_on_a_short_road_names_its_lanes_in_the_one_announcement_it_has() {
         val line = listOf(0.0 to 0.0, 200.0 to 0.0, 210.0 to -10.0, 210.0 to -600.0)
-        val route = update(line, stretches = listOf(junction(1, 2))).copy(lanes = listOf(RouteLanes(1, turnLeft)))
+        val route = update(line, stretches = listOf(junction(1, 2, -90.0))).copy(lanes = listOf(RouteLanes(1, turnLeft)))
         val session = GuidanceSession().apply { setRoute(route) }
         session.onSnapshot(snapshot(130.0, 0.0, 1))
         assertEquals(LaneChoice(LaneChoice.Side.LEFT, 1), assertNotNull(session.state.value?.spoken).lanes)
@@ -351,7 +411,7 @@ class GuidanceTest {
 
     @Test
     fun the_turns_out_of_a_gate_and_into_one_are_told_though_the_route_begins_and_ends_with_them() {
-        val built = assertNotNull(GuidanceRoute.build(update(gates, stretches = listOf(junction(0, 3), junction(4, 7)))))
+        val built = assertNotNull(GuidanceRoute.build(update(gates, stretches = listOf(junction(0, 3, -90.0), junction(4, 7, 90.0)))))
         assertEquals(listOf(Turn.LEFT, Turn.RIGHT, null), built.maneuvers.map { it.turn })
         assertEquals(0.0, built.maneuvers[0].atM)
     }
@@ -359,7 +419,7 @@ class GuidanceTest {
     @Test
     fun a_truck_in_a_yard_is_told_the_turn_at_the_gate_with_the_way_there() {
         val session = GuidanceSession()
-        session.setRoute(update(gates, stretches = listOf(junction(0, 3), junction(4, 7))))
+        session.setRoute(update(gates, stretches = listOf(junction(0, 3, -90.0), junction(4, 7, 90.0))))
         session.onSnapshot(snapshot(0.0, 45.0, 1))
         val inside = assertNotNull(session.state.value)
         assertEquals(Turn.LEFT to 45.0, inside.turn to inside.distanceToManeuverM)
@@ -373,7 +433,7 @@ class GuidanceTest {
     /** Out of a gate at the origin to a road north of the yard, right onto it and right again down past the fence, 150 m east of the gate. */
     private val pastTheFence = listOf(0.0 to 0.0, 0.0 to -20.0, 10.0 to -30.0, 140.0 to -30.0, 150.0 to -20.0, 150.0 to 400.0)
 
-    private fun pastTheFence(revision: Long) = update(pastTheFence, revision, stretches = listOf(junction(1, 2), junction(3, 4)))
+    private fun pastTheFence(revision: Long) = update(pastTheFence, revision, stretches = listOf(junction(1, 2, 90.0), junction(3, 4, 90.0)))
 
     @Test
     fun a_truck_deep_in_a_yard_is_guided_to_the_gate_and_not_from_the_road_beyond_the_fence() {
@@ -407,7 +467,7 @@ class GuidanceTest {
         session.onSnapshot(snapshot(0.0, 35.0, 2))
         assertNull(assertNotNull(session.state.value).spoken)
         // Another route is.
-        session.setRoute(update(gates, 3, stretches = listOf(junction(0, 3), junction(4, 7))))
+        session.setRoute(update(gates, 3, stretches = listOf(junction(0, 3, -90.0), junction(4, 7, 90.0))))
         session.onSnapshot(snapshot(0.0, 35.0, 3))
         assertNotNull(assertNotNull(session.state.value).spoken)
     }
@@ -425,14 +485,16 @@ class GuidanceTest {
         assertNull(far.state.value)
     }
 
-    private fun junction(first: Int, last: Int) = RouteStretch(StretchKind.JUNCTION, first, last)
+    /** A junction where the PC says the route turns by [degrees], or goes straight on. */
+    private fun junction(first: Int, last: Int, degrees: Double? = null) =
+        RouteStretch(StretchKind.JUNCTION, first, last, bendRad = degrees?.let(Math::toRadians)?.toFloat())
 
     /** East along z = 0 to a junction at x -10..0, then south: a right turn inside the junction. */
     private val cornerLine = listOf(-900.0 to 0.0, -10.0 to 0.0, 0.0 to 10.0, 0.0 to 610.0)
 
     @Test
     fun a_turn_is_taken_where_the_pc_says_the_junction_is() {
-        val built = assertNotNull(GuidanceRoute.build(update(cornerLine, stretches = listOf(junction(1, 2)))))
+        val built = assertNotNull(GuidanceRoute.build(update(cornerLine, stretches = listOf(junction(1, 2, 90.0)))))
         assertEquals(listOf(Turn.RIGHT, null), built.maneuvers.map { it.turn })
         assertEquals(890.0, built.maneuvers[0].atM, 0.5, "where the junction begins")
     }
@@ -443,48 +505,14 @@ class GuidanceTest {
     }
 
     @Test
-    fun a_junction_the_road_goes_straight_through_is_not_a_turn() {
-        val straight = listOf(-900.0 to 0.0, -10.0 to 0.0, 10.0 to 0.0, 600.0 to 0.0)
-        assertEquals(listOf<Turn?>(null), maneuvers(update(straight, stretches = listOf(junction(1, 2)))).map { it.turn })
+    fun a_junction_the_pc_gives_no_bend_is_not_a_turn() {
+        assertEquals(listOf<Turn?>(null), maneuvers(update(cornerLine, stretches = listOf(junction(1, 2)))).map { it.turn })
     }
 
     @Test
-    fun two_junctions_a_few_meters_apart_are_one_turn_and_far_apart_are_two() {
-        // East, then south through two junctions 11 m apart: one right turn.
-        val near = listOf(-900.0 to 0.0, -12.0 to 0.0, -2.0 to 0.0, 8.0 to 5.0, 8.0 to 15.0, 8.0 to 600.0)
-        assertEquals(
-            listOf(Turn.RIGHT, null),
-            maneuvers(update(near, stretches = listOf(junction(1, 2), junction(3, 4)))).map { it.turn },
-        )
-    }
-
-    @Test
-    fun a_left_and_a_right_a_few_meters_apart_stay_two_turns() {
-        // East, left to the north, 15 m on, right to the east again: together the direction does not change.
-        val jog = listOf(
-            -900.0 to 0.0, -10.0 to 0.0, -3.0 to -3.0, 0.0 to -10.0,
-            0.0 to -25.0, 3.0 to -32.0, 10.0 to -35.0, 600.0 to -35.0,
-        )
-        assertEquals(
-            listOf(Turn.LEFT, Turn.RIGHT, null),
-            maneuvers(update(jog, stretches = listOf(junction(1, 3), junction(4, 6)))).map { it.turn },
-        )
-        // The same with no road between the two.
-        val tight = listOf(-900.0 to 0.0, -10.0 to 0.0, -3.0 to -3.0, 0.0 to -10.0, 3.0 to -17.0, 10.0 to -20.0, 600.0 to -20.0)
-        assertEquals(
-            listOf(Turn.LEFT, Turn.RIGHT, null),
-            maneuvers(update(tight, stretches = listOf(junction(1, 3), junction(3, 5)))).map { it.turn },
-        )
-    }
-
-    @Test
-    fun junctions_that_reach_far_together_are_not_one() {
-        // East, right to the south, 28 m on, right again to the west: 80 m from the first junction to the last.
-        val points = listOf(-900.0 to 0.0, -12.0 to 0.0, 0.0 to 12.0, 0.0 to 40.0, 0.0 to 58.0, -12.0 to 70.0, -600.0 to 70.0)
-        assertEquals(
-            listOf(Turn.RIGHT, Turn.RIGHT, null),
-            maneuvers(update(points, stretches = listOf(junction(1, 2), junction(3, 5)))).map { it.turn },
-        )
+    fun how_a_turn_goes_is_as_the_pc_says_and_not_as_the_thinned_line_does() {
+        fun turn(degrees: Double) = maneuvers(update(cornerLine, stretches = listOf(junction(1, 2, degrees))))[0].turn
+        assertEquals(listOf(Turn.SLIGHT_LEFT, Turn.SHARP_RIGHT, Turn.UTURN), listOf(-31.0, 120.0, -175.0).map(::turn))
     }
 
     @Test
@@ -532,7 +560,7 @@ class GuidanceTest {
     fun a_roundabout_stays_next_until_the_truck_is_off_it() {
         // Entered at 500 m and left at 600 m, with a turn 200 m behind it.
         val line = listOf(0.0 to 0.0, 500.0 to 0.0, 600.0 to 0.0, 800.0 to 0.0, 830.0 to 30.0, 830.0 to 600.0)
-        val route = update(line, stretches = listOf(RouteStretch(StretchKind.ROUNDABOUT, 1, 2, exit = 2), junction(3, 4)))
+        val route = update(line, stretches = listOf(RouteStretch(StretchKind.ROUNDABOUT, 1, 2, exit = 2), junction(3, 4, 90.0)))
         val session = GuidanceSession()
         session.setRoute(route)
         val spoken = ArrayList<Pair<Int, Turn?>>()
@@ -569,7 +597,7 @@ class GuidanceTest {
         // and a split, each a junction of 40 m; and an interchange of 300 m, of which only the beginning counts.
         val turn = update(
             listOf(0.0 to 0.0, 500.0 to 0.0, 530.0 to 0.0, 540.0 to 10.0, 900.0 to 370.0),
-            stretches = listOf(junction(1, 3)),
+            stretches = listOf(junction(1, 3, 45.0)),
         )
         val turned = turns(turn, 490..530 step 10)
         assertEquals(Turn.SLIGHT_RIGHT to 10, turned[490])
@@ -595,21 +623,22 @@ class GuidanceTest {
             lane(true, LaneWay.SHARP_LEFT, LaneWay.LEFT, LaneWay.THROUGH),
             lane(true, LaneWay.LEFT, LaneWay.THROUGH, LaneWay.RIGHT),
         )
-        fun arrow(vararg way: Pair<Double, Double>, lanes: List<RouteLane> = every): LaneWay? {
-            val line = listOf(-900.0 to 0.0, -20.0 to 0.0, *way)
-            val route = update(line, stretches = listOf(RouteStretch(StretchKind.ROUNDABOUT, 1, 2, exit = 2)))
+        fun arrow(degrees: Double, lanes: List<RouteLane> = every): LaneWay? {
+            val line = listOf(-900.0 to 0.0, -20.0 to 0.0, 20.0 to 0.0, 600.0 to 0.0)
+            val bend = Math.toRadians(degrees).toFloat()
+            val route = update(line, stretches = listOf(RouteStretch(StretchKind.ROUNDABOUT, 1, 2, exit = 2, bendRad = bend)))
             val session = GuidanceSession()
             session.setRoute(route.copy(lanes = listOf(RouteLanes(1, lanes))))
             session.onSnapshot(snapshot(-200.0, 0.0, 1))
             return assertNotNull(session.state.value).arrow
         }
-        assertEquals(LaneWay.LEFT, arrow(0.0 to -20.0, 0.0 to -600.0))
-        assertEquals(LaneWay.THROUGH, arrow(20.0 to 0.0, 600.0 to 0.0))
+        assertEquals(LaneWay.LEFT, arrow(-90.0))
+        assertEquals(LaneWay.THROUGH, arrow(0.0))
         // A road that bends as much as a slight turn, where there is no such arrow; and one to the right, which only one
         // of the lanes to use has.
-        assertEquals(LaneWay.THROUGH, arrow(20.0 to -10.0, 600.0 to -390.0))
-        assertEquals(LaneWay.THROUGH, arrow(0.0 to 20.0, 0.0 to 600.0))
-        assertEquals(null, arrow(20.0 to 0.0, 600.0 to 0.0, lanes = emptyList()))
+        assertEquals(LaneWay.THROUGH, arrow(-34.0))
+        assertEquals(LaneWay.THROUGH, arrow(90.0))
+        assertEquals(null, arrow(0.0, lanes = emptyList()))
     }
 
     @Test
@@ -630,7 +659,7 @@ class GuidanceTest {
     fun boarding_a_ferry_stays_next_until_the_truck_is_over() {
         // 500 m of road, a pier of 100 m and 50 km of sea in one line, then a left turn 200 m after landing.
         val line = listOf(0.0 to 0.0, 500.0 to 0.0, 600.0 to 0.0, 50_600.0 to 0.0, 50_800.0 to 0.0, 50_810.0 to -10.0, 50_810.0 to -900.0)
-        val stretches = listOf(RouteStretch(StretchKind.LINE, 1, 3, train = false), RouteStretch(StretchKind.JUNCTION, 4, 5))
+        val stretches = listOf(RouteStretch(StretchKind.LINE, 1, 3, train = false), junction(4, 5, -90.0))
         val session = GuidanceSession()
         session.setRoute(update(line, stretches = stretches))
         fun at(x: Double): Guidance {
@@ -669,9 +698,10 @@ class GuidanceTest {
     /** What an announcement says, without its key: the words are the app's. */
     private data class Said(val turn: Turn?, val exit: Int, val inMeters: Int?)
 
-    private fun snapshot(x: Double, z: Double, sequence: Long) = TelemetrySnapshot(
+    /** Slow enough, unless told otherwise, for the last cue to come at 80 m. */
+    private fun snapshot(x: Double, z: Double, sequence: Long, speed: Float = 10f) = TelemetrySnapshot(
         schemaVersion = 1, sessionId = "s", sequence = sequence, timestampMs = sequence, gameStatus = GameStatus.DRIVING,
-        game = GameKind.ETS2, vehicle = Vehicle(speedMps = 20f),
+        game = GameKind.ETS2, vehicle = Vehicle(speedMps = speed),
         position = Position(x, 0.0, z, 0.0),
         navigation = Navigation(),
     )

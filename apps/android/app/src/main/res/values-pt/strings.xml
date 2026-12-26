@@ -244,6 +244,7 @@
     <string name="nav_maneuver_roundabout">Rotatória</string>
     <string name="nav_maneuver_roundabout_exit">Rotatória, saída %1$d</string>
     <string name="nav_maneuver_arrive">Chegada</string>
+    <string name="nav_then">Depois</string>
     <string name="nav_voice_on">Ativar orientação por voz</string>
     <string name="nav_voice_off">Desativar orientação por voz</string>
     <string name="speak_left">vire à esquerda</string>
@@ -275,6 +276,7 @@
     <string name="lanes_right_one">use a faixa da direita</string>
     <string name="lanes_right" tools:ignore="PluralsCandidate">use as %1$d faixas da direita</string>
     <string name="lanes_numbered">use as faixas %1$s de %2$d, contando da esquerda</string>
+    <string name="speak_then">%1$s, depois %2$s</string>
     <string name="speak_with_lanes">%1$s. %2$s</string>
     <plurals name="speak_in_feet">
         <item quantity="one">Em %1$d pé, %2$s</item>

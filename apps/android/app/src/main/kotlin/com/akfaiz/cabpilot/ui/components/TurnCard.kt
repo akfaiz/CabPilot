@@ -3,8 +3,10 @@ package com.akfaiz.cabpilot.ui.components
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -15,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -23,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.core.domain.guidance.Guidance
+import com.akfaiz.cabpilot.core.domain.guidance.Then
 import com.akfaiz.cabpilot.core.domain.guidance.Turn
 import com.akfaiz.cabpilot.core.presentation.RouteOnMap
 import com.akfaiz.cabpilot.core.presentation.distance
@@ -72,17 +76,19 @@ fun TurnCard(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, f
                         // At the terminal or aboard: there is no distance left to drive to it.
                         Text(maneuverWords(turn.turn, turn.exit), style = CabType.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     } else Column {
-                        // Never wrapped or cut: "13" for 130 m would be wrong, and the unit is part of the figure.
-                        Text(
-                            distanceWords(turn.distanceToManeuverM.toFloat()),
-                            style = TabularNumbers.copy(
-                                fontSize = if (small) 22.sp else if (compact) 32.sp else 38.sp,
-                                lineHeight = if (small) 26.sp else if (compact) 36.sp else 42.sp,
-                                fontWeight = FontWeight.Bold,
-                            ),
-                            maxLines = 1,
-                            softWrap = false,
-                        )
+                        WithThen(turn.then, small || compact) {
+                            // Never wrapped or cut: "13" for 130 m would be wrong, and the unit is part of the figure.
+                            Text(
+                                distanceWords(turn.distanceToManeuverM.toFloat()),
+                                style = TabularNumbers.copy(
+                                    fontSize = if (small) 22.sp else if (compact) 32.sp else 38.sp,
+                                    lineHeight = if (small) 26.sp else if (compact) 36.sp else 42.sp,
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
                         // Only what to do. Where the route ends is said with the arrival, not as if it were this exit's sign.
                         if (!brief) Text(
                             what,
@@ -112,7 +118,8 @@ fun TurnStrip(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, 
     val visibility = animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "turnStripFresh")
     BoxWithConstraints(modifier) {
         // The number of a roundabout's exit ends the longest of the words: it must not be cut.
-        val stacked = maxWidth < (if (small) 220.dp else 260.dp) * LocalDensity.current.fontScale
+        val words = (if (small) 220.dp else 260.dp) + (if (turn.then != null) 70.dp else 0.dp)
+        val stacked = maxWidth < words * LocalDensity.current.fontScale
         val side = if (small) 10.dp else 12.dp
         val laneSize = minOf(if (small) 28.dp else 34.dp, (maxWidth - side * 2) / maxOf(turn.lanes.size, 1))
         Panel(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, shape = CabShapes.button, elevation = OverlayElevation) {
@@ -122,7 +129,7 @@ fun TurnStrip(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, 
                     horizontalArrangement = Arrangement.spacedBy(if (small) 8.dp else 10.dp),
                 ) {
                     ManeuverGlyph(turn.turn, turn.exit, Cab.colors.ink, if (small) 28.dp else 36.dp)
-                    val words: @Composable (String, Modifier) -> Unit = { text, wordsModifier ->
+                    val what: @Composable (String, Modifier) -> Unit = { text, wordsModifier ->
                         Text(
                             text,
                             wordsModifier,
@@ -141,20 +148,42 @@ fun TurnStrip(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, 
                     }
                     when {
                         // The same two cases without a distance as on [TurnCard].
-                        route.arrived && turn.turn == null -> words(stringResource(R.string.nav_arrived), Modifier)
-                        turn.turn?.boards == true && turn.distanceToManeuverM <= 0.0 -> words(maneuverWords(turn.turn, turn.exit), Modifier)
+                        route.arrived && turn.turn == null -> what(stringResource(R.string.nav_arrived), Modifier)
+                        turn.turn?.boards == true && turn.distanceToManeuverM <= 0.0 -> what(maneuverWords(turn.turn, turn.exit), Modifier)
                         stacked -> Column {
-                            distance()
-                            words(maneuverWords(turn.turn, turn.exit), Modifier)
+                            WithThen(turn.then, small = true, distance)
+                            what(maneuverWords(turn.turn, turn.exit), Modifier)
                         }
                         else -> {
                             distance()
-                            words(maneuverWords(turn.turn, turn.exit), Modifier.weight(1f))
+                            what(maneuverWords(turn.turn, turn.exit), Modifier.weight(1f))
+                            turn.then?.let { ThenTurn(it, small = true) }
                         }
                     }
                 }
                 if (turn.lanes.isNotEmpty()) LaneArrows(turn.lanes, turn.turn, turn.arrow, laneSize)
             }
+        }
+    }
+}
+
+/** The [distance] to a maneuver and, on the same line where there is room, what comes right after it. */
+@Composable
+private fun WithThen(then: Then?, small: Boolean, distance: @Composable () -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(if (small) 10.dp else 16.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+        distance()
+        if (then != null) ThenTurn(then, small)
+    }
+}
+
+/** "Then" and the arrow of the maneuver that follows another one closely. */
+@Composable
+private fun ThenTurn(then: Then, small: Boolean) {
+    val what = maneuverWords(then.turn, then.exit)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(stringResource(R.string.nav_then), style = CabType.title.copy(fontWeight = FontWeight.Normal, fontSize = if (small) 14.sp else 18.sp), maxLines = 1, softWrap = false)
+        Box(Modifier.clearAndSetSemantics { contentDescription = what }) {
+            ManeuverGlyph(then.turn, then.exit, Cab.colors.ink, if (small) 24.dp else 32.dp)
         }
     }
 }

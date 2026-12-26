@@ -3,6 +3,7 @@ package com.akfaiz.cabpilot.ui.speech
 import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.core.domain.guidance.LaneChoice
 import com.akfaiz.cabpilot.core.domain.guidance.Spoken
+import com.akfaiz.cabpilot.core.domain.guidance.Then
 import com.akfaiz.cabpilot.core.domain.guidance.Turn
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -34,6 +35,15 @@ class SpokenWordsTest {
         val both = "${R.string.speak_with_lanes}[${R.string.speak_right}[], ${R.string.lanes_right}[2]]"
         assertEquals("${R.plurals.speak_in_meters}[300, $both]", words(twoRight))
         assertEquals(both, words(twoRight.copy(inMeters = null)))
+    }
+
+    @Test
+    fun what_comes_right_after_a_turn_goes_before_the_lanes() {
+        val spoken = said(Turn.RIGHT, inMeters = 300).copy(then = Then(Turn.ROUNDABOUT, exit = 2))
+        val both = "${R.string.speak_then}[${R.string.speak_right}[], ${R.string.speak_roundabout_exit_2}[]]"
+        assertEquals("${R.plurals.speak_in_meters}[300, $both]", words(spoken))
+        val lanes = "${R.string.speak_with_lanes}[$both, ${R.string.lanes_right}[2]]"
+        assertEquals("${R.plurals.speak_in_meters}[300, $lanes]", words(spoken.copy(lanes = LaneChoice(LaneChoice.Side.RIGHT, 2))))
     }
 
     @Test

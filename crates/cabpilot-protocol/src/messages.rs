@@ -455,10 +455,11 @@ pub enum StretchKind {
     UTurn,
 }
 
-/// A stretch of the route's `line` that is not plain road, by the indices of
+/// A stretch of the route's `line` that is not plain road (the junctions of one
+/// crossing are one), by the indices of
 /// its first and last point in `line` (not by coordinates or meters, so that it
 /// still fits after the line is thinned).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RouteStretch {
     pub kind: StretchKind,
@@ -468,6 +469,10 @@ pub struct RouteStretch {
     /// (left out) when not known.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub exit: u8,
+    /// How far the road bends over it, in radians, positive to the right. A junction
+    /// has it only where the route turns there, a roundabout always.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bend_rad: Option<f32>,
     /// For a line, whether it is a train and not a ferry; left out when the
     /// route data does not say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1037,6 +1042,7 @@ mod tests {
                         first_point: 0,
                         last_point: 1,
                         exit: 0,
+                        bend_rad: Some(-1.5),
                         train: None,
                     },
                     RouteStretch {
@@ -1044,6 +1050,7 @@ mod tests {
                         first_point: 1,
                         last_point: 1,
                         exit: 2,
+                        bend_rad: None,
                         train: None,
                     },
                 ],

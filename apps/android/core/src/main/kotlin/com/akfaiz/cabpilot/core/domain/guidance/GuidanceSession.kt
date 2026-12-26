@@ -6,6 +6,7 @@ import com.akfaiz.cabpilot.core.domain.RouteUpdate
 import com.akfaiz.cabpilot.core.domain.TelemetrySnapshot
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -37,7 +38,12 @@ data class Guidance(
     val lanes: List<RouteLane> = emptyList(),
     /** Which of their arrows shows the way through a roundabout; null for anything else, where [turn] says it. */
     val arrow: LaneWay? = null,
+    /** What to do right after it, once it is near enough; null when there is time to say that later. */
+    val then: Then? = null,
 )
+
+/** The maneuver that follows another one closely. For a roundabout, [exit] is the exit to take, 0 when not known. */
+data class Then(val turn: Turn, val exit: Int = 0)
 
 /**
  * One announcement, as what it says and not as words: the words belong to the app, which has them in the
@@ -53,6 +59,8 @@ data class Spoken(
     val inMeters: Int?,
     /** The lanes to use, named in one announcement of each maneuver. */
     val lanes: LaneChoice? = null,
+    /** What to do right after it. */
+    val then: Then? = null,
 )
 
 /**
@@ -71,8 +79,8 @@ class GuidanceSession {
     private var revision: Long? = null
     private var route: FollowedRoute? = null
     private var along: Double? = null
-    private var announced: String? = null
-    private var announcedStraight: String? = null
+    private var told = Told("")
+    private var toldStraight = Told("")
 
     /** What the keys of the announcements begin with: the revision the route first came as. */
     private var name: Long? = null
@@ -102,8 +110,8 @@ class GuidanceSession {
         // The PC can work out the same route again before the truck is on it: what was said of it is not said twice.
         if (awaited?.isAs(built) != true) {
             name = update.revision
-            announced = null
-            announcedStraight = null
+            told = Told("")
+            toldStraight = Told("")
         }
         awaited = built
         _state.value = null
@@ -114,10 +122,11 @@ class GuidanceSession {
         val followed = route ?: return
         val pose = snapshot.position ?: return
         if (!pose.x.isFinite() || !pose.z.isFinite()) return
+        val speed = snapshot.vehicle.speedMps
         if (awaited != null) {
             val toStart = toStartM(followed, pose.x, pose.z)
             if (toStart != null) {
-                _state.value = guidanceOf(followed, -toStart)
+                _state.value = guidanceOf(followed, -toStart, speed)
                 return
             }
         }
@@ -128,7 +137,7 @@ class GuidanceSession {
             return
         }
         along = at
-        _state.value = guidanceOf(followed, at)
+        _state.value = guidanceOf(followed, at, speed)
     }
 
     /**
@@ -155,30 +164,27 @@ class GuidanceSession {
     }
 
     /** What to show and say [at] meters along [route]; less than 0 for a truck that far from where it begins. */
-    private fun guidanceOf(route: FollowedRoute, at: Double): Guidance {
+    private fun guidanceOf(route: FollowedRoute, at: Double, speedMps: Float?): Guidance {
         val list = route.maneuvers
         val index = list.indexOfFirst { it.doneM >= at - PASSED_M }.let { if (it < 0) list.lastIndex else it }
         val next = list[index]
         val toGo = max(0.0, next.atM - at)
         // Where the way to it began: the end of the maneuver before, or where the truck was when the route came.
         val from = list.getOrNull(index - 1)?.endM ?: -(startGapM ?: 0.0)
-        val gap = next.atM - from
         val remaining = max(0.0, route.totalM - max(0.0, at))
+        val then = list.getOrNull(index + 1)?.takeIf { next.turn?.boards != true && it.atM - next.endM <= THEN_M }
+            ?.let { after -> after.turn?.let { Then(it, after.exit) } }
 
-        // What is said: at each distance that fits in the stretch, once; a short stretch gets one cue at its end.
-        val cue = cueAt(CUES_M, toGo, gap)
-        val key = cue?.let { "$name/$index/${it.toInt()}" }
+        val nearM = nearCueM(speedMps)
         // The turns are announced as if there were no crossings on the way. Where both are due the crossing, which is
         // nearer, is said first and the turn with the next snapshot.
         val straight = route.straightsM.indexOfFirst { it >= at - PASSED_M }
             .takeIf { it >= 0 && route.straightsM[it] < next.atM && route.straightsM[it] - at <= STRAIGHT_AHEAD_M }
-        val spoken = straight?.let { straightSpoken(route, it, at, from) }
-            ?: if (cue != null && key != null && key != announced) {
-                announced = key
-                Spoken(key, next.turn, next.exit, inMeters(cue, gap), lanesAt(CUES_M, cue, gap, next.lanes))
-            } else {
-                null
-            }
+        val spoken = straight?.let { straightSpoken(route, it, at, from, nearM) } ?: run {
+            if (told.of != "$name/$index") told = Told("$name/$index")
+            told.cue(listOf(FAR_M, MIDDLE_M, nearM), toGo, gap = next.atM - from)
+                ?.let { cue -> Spoken(cue.key, next.turn, next.exit, cue.inMeters, LaneChoice.of(next.lanes).takeIf { cue.first }, then.takeIf { cue.near }) }
+        }
         // Of the crossings said and the places where only the lane matters the nearest is shown.
         val shown = route.straights.firstOrNull { it.doneM >= at - PASSED_M }?.takeIf { it.atM < next.atM && it.atM - at <= STRAIGHT_AHEAD_M }
         return Guidance(
@@ -197,6 +203,7 @@ class GuidanceSession {
             distanceToLightM = route.lightsM.firstOrNull { it >= at }?.let { it - at }?.takeIf { it <= LIGHT_AHEAD_M },
             lanes = shown?.lanes ?: next.lanes.takeIf { toGo <= LANES_AHEAD_M }.orEmpty(),
             arrow = if (shown == null) next.arrow else null,
+            then = then.takeIf { shown == null && toGo <= LANES_AHEAD_M },
         )
     }
 
@@ -204,40 +211,80 @@ class GuidanceSession {
      * What to say of crossing [i] now, if anything. [from] is where the road to it began: the end of the maneuver before.
      * Of crossings one after another, as in the blocks of a city, only the first is said.
      */
-    private fun straightSpoken(route: FollowedRoute, i: Int, at: Double, from: Double): Spoken? {
+    private fun straightSpoken(route: FollowedRoute, i: Int, at: Double, from: Double, nearM: Double): Spoken? {
         val crossing = route.straightsM[i]
         val before = route.straightsM.getOrNull(i - 1)?.takeIf { it > from }
         if (before != null && crossing - before <= SAME_WAY_ON_M) return null
-        val gap = crossing - (before ?: from)
-        val cue = cueAt(STRAIGHT_CUES_M, max(0.0, crossing - at), gap) ?: return null
-        val key = "$name/straight $i/${cue.toInt()}"
-        if (key == announcedStraight) return null
-        announcedStraight = key
+        if (toldStraight.of != "$name/straight $i") toldStraight = Told("$name/straight $i")
+        val cue = toldStraight.cue(listOf(STRAIGHT_AHEAD_M, nearM), max(0.0, crossing - at), gap = crossing - (before ?: from)) ?: return null
         val lanes = route.straights.first { it.said && it.atM == crossing }.lanes
-        return Spoken(key, Turn.STRAIGHT, 0, inMeters(cue, gap), lanesAt(STRAIGHT_CUES_M, cue, gap, lanes))
+        return Spoken(cue.key, Turn.STRAIGHT, 0, cue.inMeters, LaneChoice.of(lanes).takeIf { cue.first })
     }
 
-    /** The cue that is due [toGo] meters before something, of those that fit in the [gap] before it; a short gap has one, due at once. */
-    private fun cueAt(cues: List<Double>, toGo: Double, gap: Double): Double? =
-        cues.filter { gap > it }.ifEmpty { listOf(max(gap, NEAR_M)) }.filter { toGo <= it }.minOrNull()
+    /** How far before a maneuver the last cue comes: time enough to brake for it at the speed the truck has. */
+    private fun nearCueM(speedMps: Float?): Double =
+        (speedMps?.toDouble()?.takeIf { it.isFinite() } ?: 0.0).times(NEAR_S).coerceIn(NEAR_M, NEAR_MOST_M)
 
-    /** [lanes] in words at the cue that names them: the first from [LANES_CUE_M] on, of those that fit in the [gap]. */
-    private fun lanesAt(cues: List<Double>, cue: Double, gap: Double, lanes: List<RouteLane>): LaneChoice? {
-        val first = cues.filter { gap > it && it <= LANES_CUE_M }.maxOrNull()
-        return if (first == null || cue == first) LaneChoice.of(lanes) else null
+    /** One announcement that is due. [inMeters] is null when it names no distance. */
+    private class Cue(
+        val key: String,
+        val inMeters: Int?,
+        /** From [MIDDLE_M] on, when the lanes and what comes right after are named. */
+        val near: Boolean,
+        /** The first of those. */
+        val first: Boolean,
+    )
+
+    /** What was said of the maneuver or crossing [of]. */
+    private class Told(val of: String) {
+        private var last = -1
+        private var near = false
+
+        /**
+         * The cue due [toGo] meters before it, if it was not said yet. Of [cues], the farthest first, there are those that
+         * fit in the [gap] before it; a short gap has only the last, due at once. The last names no distance.
+         */
+        fun cue(cues: List<Double>, toGo: Double, gap: Double): Cue? {
+            val fits = cues.indices.filter { gap > cues[it] }
+            val due = if (fits.isEmpty()) cues.lastIndex.takeIf { toGo <= max(gap, cues.last()) } else fits.lastOrNull { toGo <= cues[it] }
+            if (due == null || due <= last) return null
+            // A device that joins on the way comes to a cue late. Then the distance is the true one, and right before
+            // the next cue there is nothing to say.
+            val late = toGo < cues[due] * ON_TIME
+            if (due == cues.lastIndex) {
+                last = due
+                return Cue("$of/$due", null, near = true, first = !near).also { near = true }
+            }
+            if (late && toGo - cues[due + 1] < NEXT_CUE_M) return null
+            last = due
+            val isNear = cues[due] <= MIDDLE_M
+            val meters = if (late) (toGo / ROUND_M).roundToInt() * ROUND_M.toInt() else cues[due].toInt()
+            return Cue("$of/$due", meters, isNear, first = isNear && !near).also { near = near || isNear }
+        }
     }
-
-    /** The distance a cue names; the last cue of a stretch, and a stretch with no distance to name, name none. */
-    private fun inMeters(cue: Double, gap: Double): Int? = if (cue >= gap || cue <= NEAR_M) null else cue.toInt()
 
     private companion object {
-        /** Where the spoken cues come before a maneuver. */
-        val CUES_M = listOf(800.0, 300.0, 80.0)
+        /** Where the spoken cues come before a maneuver; the last at [NEAR_S] by the speed of the truck, within these limits. */
+        const val FAR_M = 800.0
+        const val MIDDLE_M = 300.0
+        const val NEAR_S = 6.0
         const val NEAR_M = 80.0
+        const val NEAR_MOST_M = 160.0
+
+        /** A cue this much of its distance before a maneuver, or more, is on time. */
+        const val ON_TIME = 0.9
+
+        /** A late cue is left out this close to the next one. */
+        const val NEXT_CUE_M = 100.0
+
+        /** The distance of a late cue is told to the nearest of these. */
+        const val ROUND_M = 50.0
+
+        /** A maneuver this close behind another is told with it. */
+        const val THEN_M = 100.0
 
         /** From this far before a crossing to go straight over it stands in for the turn after it. */
         const val STRAIGHT_AHEAD_M = 300.0
-        val STRAIGHT_CUES_M = listOf(STRAIGHT_AHEAD_M, NEAR_M)
 
         /** A crossing this close after the last one is the same way on, and is shown but not said. */
         const val SAME_WAY_ON_M = 200.0
@@ -257,8 +304,7 @@ class GuidanceSession {
         /** A traffic light is told of from this far before it. */
         const val LIGHT_AHEAD_M = 500.0
 
-        /** The lanes of a maneuver are shown from this far before it, and named from this far. */
+        /** The lanes of a maneuver, and what comes right after it, are shown from this far before it. */
         const val LANES_AHEAD_M = 500.0
-        const val LANES_CUE_M = 300.0
     }
 }

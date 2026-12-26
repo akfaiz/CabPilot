@@ -17,8 +17,16 @@ internal fun spokenWords(
     string: (id: Int, args: List<Any>) -> String,
     inMeters: (meters: Int, what: String) -> String,
 ): String {
-    val what = when (spoken.turn) {
-        null -> string(if (spoken.inMeters == null) R.string.speak_arriving else R.string.speak_arrive, emptyList())
+    val turn = turnWords(spoken.turn, spoken.exit, arrival = if (spoken.inMeters == null) R.string.speak_arriving else R.string.speak_arrive, string)
+    val what = spoken.then?.let { string(R.string.speak_then, listOf(turn, turnWords(it.turn, it.exit, R.string.speak_arrive, string))) } ?: turn
+    val whole = spoken.lanes?.let { string(R.string.speak_with_lanes, listOf(what, laneChoiceWords(it, string))) } ?: what
+    val meters = spoken.inMeters ?: return whole
+    return inMeters(meters, whole)
+}
+
+private fun turnWords(turn: Turn?, exit: Int, arrival: Int, string: (id: Int, args: List<Any>) -> String): String =
+    when (turn) {
+        null -> string(arrival, emptyList())
         Turn.LEFT -> string(R.string.speak_left, emptyList())
         Turn.RIGHT -> string(R.string.speak_right, emptyList())
         Turn.SLIGHT_LEFT -> string(R.string.speak_slight_left, emptyList())
@@ -32,20 +40,16 @@ internal fun spokenWords(
         Turn.KEEP_LEFT -> string(R.string.speak_keep_left, emptyList())
         Turn.KEEP_RIGHT -> string(R.string.speak_keep_right, emptyList())
         Turn.STRAIGHT -> string(R.string.speak_straight, emptyList())
-        Turn.ROUNDABOUT -> when (spoken.exit) {
+        Turn.ROUNDABOUT -> when (exit) {
             1 -> string(R.string.speak_roundabout_exit_1, emptyList())
             2 -> string(R.string.speak_roundabout_exit_2, emptyList())
             3 -> string(R.string.speak_roundabout_exit_3, emptyList())
             4 -> string(R.string.speak_roundabout_exit_4, emptyList())
             5 -> string(R.string.speak_roundabout_exit_5, emptyList())
-            in 6..Int.MAX_VALUE -> string(R.string.speak_roundabout_exit_n, listOf(spoken.exit))
+            in 6..Int.MAX_VALUE -> string(R.string.speak_roundabout_exit_n, listOf(exit))
             else -> string(R.string.speak_roundabout, emptyList())
         }
     }
-    val whole = spoken.lanes?.let { string(R.string.speak_with_lanes, listOf(what, laneChoiceWords(it, string))) } ?: what
-    val meters = spoken.inMeters ?: return whole
-    return inMeters(meters, whole)
-}
 
 /** The language to speak on a device set to [wanted]: that one when the phrases are translated to it, else English, which they then are in. */
 internal fun spokenLanguage(wanted: Locale): Locale {

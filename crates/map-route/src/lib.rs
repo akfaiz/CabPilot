@@ -21,6 +21,7 @@ mod round_lanes;
 mod router;
 mod search;
 mod straight;
+mod turns;
 
 pub use format::{FormatError, HEAD_BYTES, MAGIC, peek_source_map_id};
 pub use graph::{

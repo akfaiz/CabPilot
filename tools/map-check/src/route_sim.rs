@@ -123,143 +123,25 @@ pub fn retrace(points: &[[f32; 2]]) -> (f32, usize) {
     (total, events)
 }
 
-/// The point `s` meters along `points`.
-fn point_at(points: &[[f32; 2]], along: &[f32], s: f32) -> [f32; 2] {
-    let i = along
-        .partition_point(|&a| a <= s)
-        .clamp(1, points.len() - 1);
-    let span = along[i] - along[i - 1];
-    let t = if span <= 0.0 {
-        0.0
-    } else {
-        ((s - along[i - 1]) / span).clamp(0.0, 1.0)
-    };
-    [
-        points[i - 1][0] + (points[i][0] - points[i - 1][0]) * t,
-        points[i - 1][1] + (points[i][1] - points[i - 1][1]) * t,
-    ]
-}
-
-/// Clockwise degrees from north (up is -z) of the way from `a` to `b`.
-fn bearing(a: [f32; 2], b: [f32; 2]) -> f32 {
-    (f32::atan2(b[0] - a[0], -(b[1] - a[1])).to_degrees() + 360.0) % 360.0
-}
-
-/// A stretch with its neighbours merged in, as the app keeps it.
-struct Span {
-    kind: EdgeKind,
-    from: f32,
-    to: f32,
-    last_from: f32,
-    floor: f32,
-    ceiling: f32,
-}
-
-/// How many maneuvers the app would announce on a route: the rule of
-/// `GuidanceRoute.atStretches` in the Android core (junctions within 30 m are
-/// one, up to 60 m in all and unless they turn opposite ways; one counts when the road turns 30 degrees or more between 30 m before
-/// it and 30 m after it; every roundabout and turn round counts, and every
-/// ferry or train passage, lines within 30 m being one). A check of the rule on
-/// real roads, not the app's code.
-pub fn maneuvers(points: &[[f32; 2]], stretches: &[Stretch]) -> usize {
-    const MERGE_M: f32 = 30.0;
-    const APPROACH_M: f32 = 30.0;
-    const MIN_DEGREES: f32 = 30.0;
+/// How many maneuvers the app announces on a route `length_m` long, but for its
+/// splits and crossings: every turn, roundabout, ferry or train passage (lines
+/// within 30 m are one) and turn round.
+pub fn maneuvers(length_m: f32, stretches: &[Stretch]) -> usize {
+    const PASSAGE_M: f32 = 30.0;
     const FROM_ENDS_M: f32 = 20.0;
-    const MIN_APPROACH_M: f32 = 5.0;
-    const TANGENT_M: f32 = 3.0;
-    const MERGE_SPAN_M: f32 = 60.0;
-    if points.len() < 2 {
-        return 0;
-    }
-    let mut along = vec![0.0_f32];
-    for w in points.windows(2) {
-        along.push(along.last().copied().unwrap_or(0.0) + dist(w[0], w[1]));
-    }
-    let total = along[along.len() - 1];
-    let entry = |from: f32, to: f32| {
-        bearing(
-            point_at(points, &along, from),
-            point_at(points, &along, to.min(from + TANGENT_M)),
-        )
-    };
-    let exit = |from: f32, to: f32| {
-        bearing(
-            point_at(points, &along, from.max(to - TANGENT_M)),
-            point_at(points, &along, to),
-        )
-    };
-    let change = |before: f32, after: f32| (after - before + 540.0) % 360.0 - 180.0;
-    let own = |from: f32, to: f32| change(entry(from, to), exit(from, to));
-    // With neighbouring junctions merged, and neighbouring lines.
-    let mut spans: Vec<Span> = Vec::new();
-    for s in stretches {
-        let mut floor = 0.0;
-        if let Some(last) = spans.last_mut()
-            && matches!(s.kind, EdgeKind::Junction | EdgeKind::Line)
-            && last.kind == s.kind
-            && s.from_m - last.to <= MERGE_M
-            && (s.kind != EdgeKind::Junction || s.to_m - last.from <= MERGE_SPAN_M)
-        {
-            let (a, b) = (own(last.last_from, last.to), own(s.from_m, s.to_m));
-            let opposite = s.kind == EdgeKind::Junction
-                && a.abs() >= MIN_DEGREES
-                && b.abs() >= MIN_DEGREES
-                && (a > 0.0) != (b > 0.0);
-            if !opposite {
-                last.last_from = s.from_m;
-                last.to = s.to_m;
-                continue;
-            }
-            floor = last.to;
-            last.ceiling = s.from_m;
+    let mut last_line = f32::NEG_INFINITY;
+    let told = stretches.iter().filter(|s| match s.kind {
+        EdgeKind::Roundabout => true,
+        EdgeKind::Junction => s.bend_deg.is_some(),
+        EdgeKind::UTurn => (FROM_ENDS_M..=length_m - FROM_ENDS_M).contains(&s.from_m),
+        EdgeKind::Line => {
+            let boards = s.from_m - last_line > PASSAGE_M;
+            last_line = s.to_m;
+            boards
         }
-        spans.push(Span {
-            kind: s.kind,
-            from: s.from_m,
-            to: s.to_m,
-            last_from: s.from_m,
-            floor,
-            ceiling: total,
-        });
-    }
-    let mut count = 0;
-    for span in spans {
-        let Span { kind, from, to, .. } = span;
-        if kind == EdgeKind::UTurn && (from < FROM_ENDS_M || from > total - FROM_ENDS_M) {
-            continue;
-        }
-        match kind {
-            EdgeKind::Roundabout | EdgeKind::UTurn | EdgeKind::Line => count += 1,
-            // A route gives a whole ring as one roundabout.
-            EdgeKind::Ring => {}
-            EdgeKind::Junction => {
-                let start = span.floor.max(from - APPROACH_M);
-                let end = span.ceiling.min(to + APPROACH_M);
-                let before = if from - start < MIN_APPROACH_M {
-                    entry(from, to)
-                } else {
-                    bearing(
-                        point_at(points, &along, start.max(0.0)),
-                        point_at(points, &along, from),
-                    )
-                };
-                let after = if end - to < MIN_APPROACH_M {
-                    exit(from, to)
-                } else {
-                    bearing(
-                        point_at(points, &along, to),
-                        point_at(points, &along, end.min(total)),
-                    )
-                };
-                if change(before, after).abs() >= MIN_DEGREES {
-                    count += 1;
-                }
-            }
-            EdgeKind::Road => {}
-        }
-    }
-    count
+        EdgeKind::Road | EdgeKind::Ring => false,
+    });
+    told.count()
 }
 
 fn line_meters(points: &[[f32; 2]]) -> f32 {
@@ -459,7 +341,7 @@ fn run_pair(
             .unwrap_or_default(),
         announced: best
             .as_ref()
-            .map(|r| (r.length_m, maneuvers(&r.points, &r.stretches))),
+            .map(|r| (r.length_m, maneuvers(r.length_m, &r.stretches))),
         forks: choices.len() - straights,
         straights,
         lanes: best.as_ref().map_or(0, |r| r.lanes.len()),
