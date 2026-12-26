@@ -262,26 +262,35 @@ impl<'a> Network<'a> {
         let loading: Vec<[f32; 2]> = (company.nodes.iter())
             .filter_map(|(uid, _)| at(uid))
             .collect();
-        let is_known = yard.item.is_none() && gates.iter().any(|uid| yard.nodes.contains(uid));
-        let own = (yard.areas.iter().enumerate())
-            .filter(|(index, _)| !is_known || Some(*index) != yard.ground)
-            .map(|(index, area)| (Some(index) == yard.ground, area.clone()));
-        // Many a yard with lanes is but a bit of road, with its ground drawn on the map beside it.
-        let drawn = (sectors.map_areas.iter())
-            .filter(|_| yard.item.is_some())
-            .map(|area| (false, area.nodes.iter().filter_map(at).collect()));
         let ways_out: Vec<u32> = (gates.iter())
             .flat_map(|&uid| self.ports_at(uid))
             .map(|(enter, _)| enter)
             .collect();
-        for (is_ground, outline) in own.chain(drawn) {
-            let area = Yard {
-                outline,
-                gates: ways_out.clone(),
-            };
-            if is_ground || loading.iter().any(|p| area.contains(*p)) {
-                stats.yards += usize::from(self.graph.add_yard(area.outline, area.gates));
-            }
+        let area = |outline| Yard {
+            outline,
+            gates: ways_out.clone(),
+        };
+        let own: Vec<Yard> = yard.areas.iter().cloned().map(area).collect();
+        // Many a prefab is but the entrance, or a bit of road, with the ground of the yard drawn on the map beside it.
+        let beside: Vec<[f32; 2]> = (loading.iter().copied())
+            .filter(|p| !own.iter().any(|area| area.contains(*p)))
+            .collect();
+        let drawn = (sectors.map_areas.iter())
+            .filter(|_| !beside.is_empty())
+            .map(|drawn| area(drawn.nodes.iter().filter_map(at).collect()))
+            .filter(|area| beside.iter().any(|p| area.contains(*p)));
+        let is_known = yard.item.is_none() && gates.iter().any(|uid| yard.nodes.contains(uid));
+        let own = (own.iter().enumerate())
+            .filter(|(index, area)| {
+                if Some(*index) == yard.ground {
+                    !is_known
+                } else {
+                    loading.iter().any(|p| area.contains(*p))
+                }
+            })
+            .map(|(_, area)| area.clone());
+        for area in own.chain(drawn) {
+            stats.yards += usize::from(self.graph.add_yard(area.outline, area.gates));
         }
     }
 

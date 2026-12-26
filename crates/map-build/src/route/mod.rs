@@ -310,6 +310,31 @@ mod tests {
         assert!(graph.yards().is_empty());
     }
 
+    /// A company whose prefab is a small entrance, its ground drawn on the map behind it.
+    #[test]
+    fn a_yard_behind_its_entrance_is_the_ground_its_loading_points_are_on() {
+        let (library, mut sectors) = depot_map(false);
+        let corners = [(100.0, -50.0), (250.0, -50.0), (250.0, 50.0), (100.0, 50.0)];
+        let ring = (20..).zip(corners);
+        sectors
+            .nodes
+            .extend(ring.map(|(uid, (x, z))| node(uid, x, z)));
+        sectors.map_areas.push(scs_world::PlacedMapArea {
+            nodes: (20..24).collect(),
+            color: 0,
+            flags: 0,
+            hidden: false,
+        });
+        sectors.nodes.extend([node(40, 200.0, 10.0)]);
+        sectors.companies[0].nodes = vec![(40, 0xF1)];
+        let graph = build(&library, &sectors, "map").0;
+        let place = graph.find_place(7, COMPANY).expect("the company");
+        assert_eq!(place, [0.0, 0.0]);
+        let router = map_route::Router::new(graph);
+        assert!(router.snap_gate_at([200.0, 10.0], place).is_some());
+        assert_eq!(router.snap_gate_at([300.0, 10.0], place), None);
+    }
+
     /// A company whose prefab is 10 m of a road that goes on, its ground drawn on the map beside it.
     #[test]
     fn a_yard_with_lanes_is_the_ground_its_loading_points_are_on() {
