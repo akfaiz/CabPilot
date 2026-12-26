@@ -181,6 +181,9 @@ internal class HudFit(width: Dp, height: Dp, room: MapRoom) {
     /** On a small phone with large text the buttons under the turn card would reach its words. */
     val tightTurn = short && !wide && textScale > 1.1f
 
+    /** There they do reach the side of the card, so the next traffic light stands under it and not in it. */
+    val lightApart = tightTurn && !crowded
+
     /** The dashboard's text is large; its map between the gauges is then too low for buttons under the turn: they stand with the others. */
     private val largeText = room.density.fontScale > 1.15f
     val lowMap = wide && (short || largeText)

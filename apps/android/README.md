@@ -109,7 +109,7 @@ Cards, square buttons and round readings float over the map in neutral black on 
 
 | Where | What |
 |---|---|
-| Top left | The turn card with the lanes to use, under it the distance to the next traffic light on the route, the banners, and the offers of a stop |
+| Top left | The turn card, with the distance to the next traffic light on the route at its side and the lanes to use along its foot, under it the banners, and the offers of a stop |
 | Top right | The game clock and the status pill, then Buttons, Navigate and Settings |
 | Right side | Voice (only when a route is shown), the compass, and Recenter (only after the map was moved by hand) |
 | Bottom left | The readings: speed, engine, fuel |
@@ -226,7 +226,7 @@ Stored in a private SharedPreferences file `settings`. Under the link to the map
 | Map zoom | 100% | a slider (`SliderRow`) from 50% to 200% in steps, kept in `map_zoom`: how large the map is while it follows the truck, on the map and the dashboard alike |
 | Heading-up map | On | the map's starting orientation |
 | Secret roads | On | the dashed `secret-roads-*` layers; the switch changes their visibility at once, without loading the style again |
-| Traffic lights | On | the `traffic-lights` layer, switched the same way, and the card with the distance to the next light on the route |
+| Traffic lights | On | the `traffic-lights` layer, switched the same way, and the distance to the next light on the route |
 | Navigation mode | the PC's | Best, Shortest, Small roads ([Navigation modes](../../docs/navigation.md#navigation-modes)). Not in `settings`: the PC keeps it for all its devices, and the row shows the `mode` of its last `RouteUpdate`. It is disabled, and says why, while the PC is not connected or is too old to have modes; a mode the PC refused is told in its note |
 | Speak the directions | Off | the same as the Voice button on the map; kept in `voice_on` |
 | Speech engine | the device's | the engines installed on the device, by package in `speech_engine`; one that is gone means the device's. Another engine starts with its own voice. Shown only where there are several; Samsung's is left out from Android 15 on, as it then refuses other apps and Android then starts another without a word |
@@ -251,7 +251,7 @@ The app draws its own components on Compose's `foundation`; it does not use a Ma
 | `ui/components/Glyphs.kt`, `ManeuverGlyph.kt`, `LaneArrows.kt`, `Telltales.kt` | The drawn signs: those of the buttons, the next maneuver, the lanes and the lamps |
 | `ui/components/Page.kt` | The frame of every screen that is not the map: `Page` (with `toEdge` a list goes on under the navigation bar and ends with `pageEnd`), `ScreenHeader`, `SectionTitle`, `InfoCard`, `RowsCard`, `PageButton`, `Problem` |
 | `ui/components/MapOverlay.kt`, `Hud.kt` | What everything over the map is made of: the buttons, the status pill, the banners, and how its text grows (`HudScale`) |
-| `ui/components/TurnCard.kt`, `ArrivalCard.kt`, `TripLine.kt`, `Pills.kt`, `Lengths.kt` | The next turn, the arrival, the line of the trip, the pills for the next light, the fuel and the rest, and the words for a distance or a time |
+| `ui/components/TurnCard.kt`, `ArrivalCard.kt`, `TripLine.kt`, `Pills.kt`, `Lengths.kt` | The next turn, the arrival, the line of the trip, the pills for the next light (on the dashboard), the fuel and the rest, and the words for a distance or a time |
 | `ui/components/Readings.kt`, `Gauges.kt`, `Digital.kt`, `Chips.kt`, `ModernGauges.kt`, `RetroGauges.kt`, `Leather.kt`, `InstrumentRow.kt` | `Readings`, made once from a snapshot, and the ways to draw it: as dials, figures, chips and the dashboard's instruments |
 
 Teal is for the main action, what is on and the needles. Red is for danger and for what is over a limit, always with words or a sign beside it. A button is at least 48 dp, and 56 dp on the map (48 dp in the minimalist layout, whose faces are smaller than what they answer to).

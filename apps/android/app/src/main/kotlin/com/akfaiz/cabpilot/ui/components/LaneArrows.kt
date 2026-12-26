@@ -1,9 +1,14 @@
 package com.akfaiz.cabpilot.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -18,6 +23,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.core.domain.LaneWay
 import com.akfaiz.cabpilot.core.domain.RouteLane
@@ -29,17 +35,21 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * The lanes to choose from, as the arrows painted on them: one to use is solid and bold, another faint and thin, so
- * they differ by more than their color. Of a lane to use that leads several ways the one the
+ * The lanes to choose from side by side, over the whole width if they are to [fill] it, as the foot of a card, each with the arrow painted on it:
+ * one to use is solid and bold on a tint, another faint and thin, so they differ by more than their color. Of a lane to use that leads several ways the one the
  * route takes stands out: [arrow], or those for [turn].
  */
 @Composable
-internal fun LaneArrows(lanes: List<RouteLane>, turn: Turn?, arrow: LaneWay?, lane: Dp, modifier: Modifier = Modifier) {
+internal fun LaneArrows(lanes: List<RouteLane>, turn: Turn?, arrow: LaneWay?, size: Dp, modifier: Modifier = Modifier, fill: Boolean = true) {
     val words = laneWords(lanes) { id, args -> stringResource(id, *args.toTypedArray()) }
     val ink = Cab.colors.ink
-    Row(modifier.semantics { contentDescription = words }, horizontalArrangement = Arrangement.Start, verticalAlignment = Alignment.Bottom) {
-        for (one in lanes) {
-            Canvas(Modifier.size(lane)) {
+    Row(modifier.fillMaxWidth().semantics { contentDescription = words }, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        for (one in lanes) Box(
+            Modifier.weight(1f, fill).then(if (fill) Modifier else Modifier.width(size + 12.dp)).background(if (one.used) Cab.colors.accentSoft else Cab.colors.soft).padding(vertical = 2.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            // Where many lanes share a narrow card the arrows are as wide as their lane.
+            Canvas(Modifier.width(size).aspectRatio(1f)) {
                 val ways = one.ways.ifEmpty { listOf(LaneWay.THROUGH) }
                 val taken = ways.filter { one.used && if (arrow != null) it == arrow else it.isFor(turn) }.ifEmpty { ways.takeIf { one.used }.orEmpty() }
                 // The way taken last, over the others.

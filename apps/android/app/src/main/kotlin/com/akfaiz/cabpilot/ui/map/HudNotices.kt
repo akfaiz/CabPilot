@@ -47,6 +47,7 @@ import com.akfaiz.cabpilot.ui.components.TurnStrip
 internal fun TurnAndNotices(hud: Hud, fit: HudFit, modifier: Modifier = Modifier) {
     Column(modifier.topCards(hud), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         NextTurn(hud, fit)
+        if (fit.lightApart) NextLight(hud.drive)
         Notices(hud)
     }
 }
@@ -62,7 +63,11 @@ internal fun NextTurn(hud: Hud, fit: HudFit) {
     // The card keeps its last words while it leaves, so it never collapses mid-motion.
     var lastTurn by remember { mutableStateOf(turn) }
     var lastRoute by remember { mutableStateOf(route) }
-    if (turn != null) lastTurn = turn
+    var lastLight by remember { mutableStateOf(hud.drive.lightM) }
+    if (turn != null) {
+        lastTurn = turn
+        lastLight = hud.drive.lightM
+    }
     if (route != null) lastRoute = route
     AnimatedVisibility(
         visible = turn != null && route != null,
@@ -74,12 +79,12 @@ internal fun NextTurn(hud: Hud, fit: HudFit) {
         if (shownTurn != null && shownRoute != null) HudScale {
             // The room under the strip leaves with it.
             if (hud.room.dashboard) TurnStrip(shownTurn, shownRoute, Modifier.padding(bottom = 8.dp), hud.drive.fresh)
-            else TurnCard(shownTurn, shownRoute, fresh = hud.drive.fresh, tight = fit.tightTurn, low = fit.short && !fit.wide)
+            else TurnCard(shownTurn, shownRoute, fresh = hud.drive.fresh, lightM = lastLight.takeUnless { fit.lightApart }, low = fit.short && !fit.wide, leftOnly = fit.lightApart)
         }
     }
 }
 
-/** How far to the next traffic light on the route. The pill keeps its last distance while it leaves. */
+/** How far to the next traffic light on the route, where the turn does not say it itself. The pill keeps its last distance while it leaves. */
 @Composable
 internal fun NextLight(drive: Drive, visible: Boolean = true) {
     var last by remember { mutableStateOf(drive.lightM) }
@@ -87,10 +92,9 @@ internal fun NextLight(drive: Drive, visible: Boolean = true) {
     Appear(visible && drive.lightM != null) { last?.let { HudScale { TrafficLightPill(it, drive.fresh) } } }
 }
 
-/** What stands under the turn, or beside it on a short screen: the next light, all there is to say, and the stops to offer. */
+/** What stands under the turn, or beside it on a short screen: all there is to say, and the stops to offer. */
 @Composable
 internal fun Notices(hud: Hud) {
-    NextLight(hud.drive)
     for (one in said(hud)) Banner(one.words, one.problem, one.action)
     // One that does not fit is left out: the cards of the fuel and the rest open to the same search.
     if (hud.offers.isNotEmpty()) WhatFits(8.dp) {

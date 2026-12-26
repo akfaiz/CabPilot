@@ -7,9 +7,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -20,8 +22,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.akfaiz.cabpilot.R
@@ -36,22 +41,29 @@ import com.akfaiz.cabpilot.ui.theme.CabType
 import com.akfaiz.cabpilot.ui.theme.TabularNumbers
 
 /**
- * The next maneuver: its arrow, how far to it, what to do there and the lanes to do it from. On a [low] screen, where
- * other things stand right under it, the lanes take the place of the words, so that it grows no taller for them.
+ * The next maneuver: its arrow, how far to it and what to do there, at the side how far to the next traffic light
+ * ([lightM]), and along the foot the lanes to do it from. On a [low] screen, where other things stand right under it, the
+ * lanes take the place of the words, so that it grows no taller for them. With [leftOnly] they keep to the left of the
+ * foot, where buttons may reach over its right.
  */
 @Composable
-fun TurnCard(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, fresh: Boolean = true, tight: Boolean = false, low: Boolean = false) {
-    // Its width is its room, up to 440 dp; where that is under 260 dp, or [tight], the card draws smaller.
+fun TurnCard(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, fresh: Boolean = true, lightM: Double? = null, low: Boolean = false, leftOnly: Boolean = false) {
     BoxWithConstraints(modifier.widthIn(max = 440.dp)) {
         val small = LocalSmallOverlay.current
-        // Nor is it ever cut where a short screen leaves less than its two lines take.
-        val lowLanes = low && turn.lanes.isNotEmpty()
-        val compact = !small && (tight || lowLanes || maxWidth < 260.dp || maxHeight < 36.dp + 70.dp * LocalDensity.current.fontScale)
+        val lanes = turn.lanes
         // The lanes say it with the big arrow where there is no height for the words as well.
-        val brief = lowLanes || (turn.lanes.isNotEmpty() && maxHeight < 80.dp + 70.dp * LocalDensity.current.fontScale)
+        val brief = lanes.isNotEmpty() && (low || maxHeight < 68.dp + 58.dp * LocalDensity.current.fontScale)
         val what = maneuverWords(turn.turn, turn.exit)
-        val side = if (small) 14.dp else if (compact) 12.dp else 20.dp
-        val laneSize = minOf(if (small || lowLanes) 28.dp else if (compact) 34.dp else 46.dp, (maxWidth - side * 2) / maxOf(turn.lanes.size, 1))
+        val narrow = maxWidth < 260.dp
+        val side = if (narrow && !small) 12.dp else 14.dp
+        val gap = if (narrow && !small) 10.dp else 12.dp
+        val glyph = if (small) 32.dp else 44.dp
+        val distance = distanceWords(turn.distanceToManeuverM.toFloat())
+        val distanceStyle = TabularNumbers.copy(fontSize = if (small) 22.sp else 32.sp, lineHeight = if (small) 26.sp else 36.sp, fontWeight = FontWeight.Bold)
+        val light = lightM?.let { distanceWords(it.toFloat()) }
+        val lightStyle = TabularNumbers.copy(fontSize = if (small) 13.sp else 15.sp, lineHeight = if (small) 16.sp else 20.sp, fontWeight = FontWeight.SemiBold)
+        // Beside the distance only where both are whole; else under the words.
+        val lightBeside = light != null && side * 2 + glyph + gap * 2 + textWidth(distance, distanceStyle) + textWidth(light, lightStyle) <= maxWidth
         // The figures are old once the PC has gone quiet: dimmed as the dials' are, never as if they were current.
         val visibility = animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "turnCardFresh")
         Panel(
@@ -59,53 +71,77 @@ fun TurnCard(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, f
             shape = if (small) CabShapes.button else CabShapes.card,
             elevation = OverlayElevation,
         ) {
-            Column(
-                Modifier.padding(horizontal = side, vertical = if (small) 8.dp else if (compact) 12.dp else 18.dp).graphicsLayer { alpha = visibility.value },
-                verticalArrangement = Arrangement.spacedBy(if (small || compact) 4.dp else 10.dp),
-            ) {
+            // As wide as its widest line, for the lanes to share all of it.
+            Column(Modifier.width(IntrinsicSize.Max).graphicsLayer { alpha = visibility.value }) {
                 Row(
-                    if (brief) Modifier.semantics { contentDescription = what } else Modifier,
+                    Modifier.fillMaxWidth().padding(horizontal = side, vertical = if (small) 8.dp else 10.dp).then(if (brief) Modifier.semantics { contentDescription = what } else Modifier),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(if (small) 12.dp else if (compact) 10.dp else 22.dp),
+                    horizontalArrangement = Arrangement.spacedBy(gap),
                 ) {
-                    ManeuverGlyph(turn.turn, turn.exit, Cab.colors.ink, if (small) 32.dp else if (compact) 44.dp else 56.dp)
-                    // There, with no turn left to take: a distance would only contradict it.
-                    if (route.arrived && turn.turn == null) {
-                        Text(stringResource(R.string.nav_arrived), style = if (small) CabType.title else CabType.screen, maxLines = 2)
-                    } else if (turn.turn?.boards == true && turn.distanceToManeuverM <= 0.0) {
-                        // At the terminal or aboard: there is no distance left to drive to it.
-                        Text(maneuverWords(turn.turn, turn.exit), style = CabType.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    } else Column {
-                        WithThen(turn.then, small || compact) {
-                            // Never wrapped or cut: "13" for 130 m would be wrong, and the unit is part of the figure.
-                            Text(
-                                distanceWords(turn.distanceToManeuverM.toFloat()),
-                                style = TabularNumbers.copy(
-                                    fontSize = if (small) 22.sp else if (compact) 32.sp else 38.sp,
-                                    lineHeight = if (small) 26.sp else if (compact) 36.sp else 42.sp,
-                                    fontWeight = FontWeight.Bold,
+                    ManeuverGlyph(turn.turn, turn.exit, Cab.colors.ink, glyph)
+                    Column(Modifier.weight(1f)) {
+                        // There, with no turn left to take: a distance would only contradict it.
+                        if (route.arrived && turn.turn == null) {
+                            Text(stringResource(R.string.nav_arrived), style = CabType.title, maxLines = 2)
+                        } else if (turn.turn?.boards == true && turn.distanceToManeuverM <= 0.0) {
+                            // At the terminal or aboard: there is no distance left to drive to it.
+                            Text(what, style = CabType.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        } else {
+                            WithThen(turn.then, small = true) {
+                                // Never wrapped or cut: "13" for 130 m would be wrong, and the unit is part of the figure.
+                                Text(distance, style = distanceStyle, maxLines = 1, softWrap = false)
+                            }
+                            // Only what to do. Where the route ends is said with the arrival, not as if it were this exit's sign.
+                            if (!brief) Text(
+                                what,
+                                style = CabType.title.copy(
+                                    fontWeight = FontWeight.Normal,
+                                    fontSize = if (small) 15.sp else 17.sp,
+                                    lineHeight = if (small) 20.sp else 22.sp,
                                 ),
-                                maxLines = 1,
-                                softWrap = false,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        // Only what to do. Where the route ends is said with the arrival, not as if it were this exit's sign.
-                        if (!brief) Text(
-                            what,
-                            style = CabType.title.copy(
-                                fontWeight = FontWeight.Normal,
-                                fontSize = if (small) 15.sp else if (compact) 17.sp else 22.sp,
-                                lineHeight = if (small) 20.sp else if (compact) 22.sp else 28.sp,
-                            ),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        if (light != null && !lightBeside) NextLightRow(light, lightStyle)
                     }
+                    if (light != null && lightBeside) NextLightColumn(light, lightStyle, if (small) 18.dp else 22.dp)
                 }
-                if (turn.lanes.isNotEmpty()) LaneArrows(turn.lanes, turn.turn, turn.arrow, laneSize)
+                if (lanes.isNotEmpty()) LaneArrows(lanes, turn.turn, turn.arrow, if (small || brief) 28.dp else 38.dp, fill = !leftOnly)
             }
         }
     }
+}
+
+/** How far it is to the next traffic light on the route. What the light shows is not known, so nothing here says it. */
+@Composable
+private fun NextLightColumn(distance: String, style: TextStyle, glyph: Dp) {
+    val words = stringResource(R.string.nav_light_ahead, distance)
+    Column(Modifier.clearAndSetSemantics { contentDescription = words }, horizontalAlignment = Alignment.CenterHorizontally) {
+        TrafficLightGlyph(Cab.colors.ink, glyph)
+        Text(distance, style = style, maxLines = 1, softWrap = false)
+    }
+}
+
+/** The same in one line. */
+@Composable
+private fun NextLightRow(distance: String, style: TextStyle) {
+    val words = stringResource(R.string.nav_light_ahead, distance)
+    Row(
+        Modifier.clearAndSetSemantics { contentDescription = words },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        TrafficLightGlyph(Cab.colors.ink, 18.dp)
+        Text(distance, style = style, maxLines = 1, softWrap = false)
+    }
+}
+
+/** How wide [text] is on one line. */
+@Composable
+private fun textWidth(text: String, style: TextStyle): Dp {
+    val measurer = rememberTextMeasurer()
+    return with(LocalDensity.current) { measurer.measure(text, style, softWrap = false, maxLines = 1).size.width.toDp() }
 }
 
 /**
@@ -121,10 +157,10 @@ fun TurnStrip(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, 
         val words = (if (small) 220.dp else 260.dp) + (if (turn.then != null) 70.dp else 0.dp)
         val stacked = maxWidth < words * LocalDensity.current.fontScale
         val side = if (small) 10.dp else 12.dp
-        val laneSize = minOf(if (small) 28.dp else 34.dp, (maxWidth - side * 2) / maxOf(turn.lanes.size, 1))
         Panel(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, shape = CabShapes.button, elevation = OverlayElevation) {
-            Column(Modifier.padding(horizontal = side, vertical = if (small) 5.dp else 8.dp).graphicsLayer { alpha = visibility.value }) {
+            Column(Modifier.graphicsLayer { alpha = visibility.value }) {
                 Row(
+                    Modifier.padding(horizontal = side, vertical = if (small) 5.dp else 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(if (small) 8.dp else 10.dp),
                 ) {
@@ -161,7 +197,7 @@ fun TurnStrip(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, 
                         }
                     }
                 }
-                if (turn.lanes.isNotEmpty()) LaneArrows(turn.lanes, turn.turn, turn.arrow, laneSize)
+                if (turn.lanes.isNotEmpty()) LaneArrows(turn.lanes, turn.turn, turn.arrow, if (small) 24.dp else 30.dp)
             }
         }
     }
