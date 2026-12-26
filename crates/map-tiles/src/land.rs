@@ -373,6 +373,71 @@ impl Land {
         })
     }
 
+    /// This land with that of `other` added to it, such as the island of a map apart
+    /// from the world. The grid grows to hold it if it may (`grow`) and that fits;
+    /// what lies outside the grid is left out.
+    #[must_use]
+    pub fn with(mut self, other: &Self, grow: bool) -> Self {
+        let Some((lo, hi)) = other.land_bounds() else {
+            return self;
+        };
+        let (own_lo, own_hi) = self.inner_box();
+        let holds = (0..2).all(|k| own_lo[k] <= lo[k] && hi[k] <= own_hi[k]);
+        if grow && !holds {
+            self = self.grown((
+                [0, 1].map(|k| own_lo[k].min(lo[k])),
+                [0, 1].map(|k| own_hi[k].max(hi[k])),
+            ));
+        }
+        let cells = |v: f64, k: usize, most: usize| {
+            ((v - self.origin[k]) / self.cell).clamp(0.0, most as f64) as usize
+        };
+        for j in cells(lo[1], 1, self.nz)..cells(hi[1], 1, self.nz) {
+            let z = self.origin[1] + (j as f64 + 0.5) * self.cell;
+            for i in cells(lo[0], 0, self.nx)..cells(hi[0], 0, self.nx) {
+                let x = self.origin[0] + (i as f64 + 0.5) * self.cell;
+                if other.holds(x, z) {
+                    self.mask[j * self.nx + i] = true;
+                }
+            }
+        }
+        self
+    }
+
+    /// Whether the place is on land.
+    fn holds(&self, x: f64, z: f64) -> bool {
+        let i = ((x - self.origin[0]) / self.cell).floor();
+        let j = ((z - self.origin[1]) / self.cell).floor();
+        i >= 0.0
+            && j >= 0.0
+            && (i as usize) < self.nx
+            && (j as usize) < self.nz
+            && self.mask[j as usize * self.nx + i as usize]
+    }
+
+    /// The same land on a grid that holds the box with a sector of sea round it, or
+    /// as it is if that is too big.
+    fn grown(self, (lo, hi): Box2) -> Self {
+        // A corner on a sector line is inside the box, not in the next sector.
+        let inside = [hi[0] - self.cell / 2.0, hi[1] - self.cell / 2.0];
+        let Some((origin, cell, nx, nz)) = grid_for(lo, inside, self.cell, 1) else {
+            return self;
+        };
+        let by = [0, 1].map(|k| ((self.origin[k] - origin[k]) / cell).round() as usize);
+        let mut mask = vec![false; nx * nz];
+        for (j, row) in self.mask.chunks_exact(self.nx).enumerate() {
+            let at = (j + by[1]) * nx + by[0];
+            mask[at..at + self.nx].copy_from_slice(row);
+        }
+        Self {
+            origin,
+            cell,
+            nx,
+            nz,
+            mask,
+        }
+    }
+
     /// The grid without the sector at its border, `(low, high)` in game meters:
     /// its corners are sector corners, and land read from a coarser field is not
     /// bent there by the end of the grid.
@@ -1304,6 +1369,25 @@ mod tests {
         assert!(land_at(&land, 11_000.0, 11_000.0), "the empty middle");
         assert!(land_at(&land, 1000.0, 11_000.0), "the road");
         assert!(!land_at(&land, 30_000.0, 11_000.0), "the sea outside");
+    }
+
+    #[test]
+    fn a_map_apart_from_the_world_gets_land_and_the_grid_grows_only_if_it_may() {
+        let settings = LandSettings::default();
+        let land = |lines: &[Line]| Land::from_lines(lines, &[], &settings).unwrap();
+        let world = land(&loop_of_road(0.0, 0.0, 20_000.0, 20_000.0));
+        let island = land(&loop_of_road(-90_000.0, 70_000.0, -88_000.0, 72_000.0));
+        let both = world.clone().with(&island, true);
+        assert_eq!(both.land_cells(), world.land_cells() + island.land_cells());
+        assert!(land_at(&both, 10_000.0, 10_000.0) && land_at(&both, -89_000.0, 71_000.0));
+        assert!(!land_at(&both, -40_000.0, 40_000.0));
+        let (lo, hi) = both.inner_box();
+        assert!(lo[0] <= -91_000.0 && hi[1] >= 73_000.0, "{lo:?} {hi:?}");
+        // The grid of the world stays as it is where it may not grow, or has room.
+        assert_eq!(world.clone().with(&island, false).mask, world.mask);
+        let near = land(&loop_of_road(24_000.0, 0.0, 24_100.0, 100.0));
+        let same = both.clone().with(&near, false);
+        assert_eq!((same.nx, same.nz), (both.nx, both.nz));
     }
 
     #[test]

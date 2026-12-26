@@ -22,6 +22,28 @@ pub(super) struct Ground {
     pub(super) world: Option<Rest>,
 }
 
+impl Ground {
+    /// With land under roads that are not on the map's own land, as an island where
+    /// there is sea.
+    pub(super) fn with_island(self, roads: &[Line]) -> Self {
+        let Some(island) = Land::from_lines(roads, &[], &LandSettings::default()) else {
+            return self;
+        };
+        println!(
+            "coast: an island of {} cells for the roads apart",
+            island.land_cells()
+        );
+        Self {
+            // Past the map's own land the world's is drawn.
+            land: self.land.with(&island, self.world.is_none()),
+            world: self.world.map(|rest| Rest {
+                land: rest.land.with(&island, false),
+                ..rest
+            }),
+        }
+    }
+}
+
 /// The real world round a game's map.
 pub(super) struct Rest {
     /// The land of the whole world, in coarser cells.

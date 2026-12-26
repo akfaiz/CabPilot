@@ -16,10 +16,11 @@ use collect::{
     city_places, collect_buildings, collect_lines, collect_pois, collect_routes, collect_traffic,
     country_places, road_countries,
 };
+use map_tiles::Box2;
 use options::{CoastMode, Options, parse};
 use package::{Drawing, bounding_box, run_vector};
 use pictures::{collect_facility_icons, collect_logos, collect_shields, road_overlay_icons};
-use scs_world::{Library, Sectors, elevation_points, mounting};
+use scs_world::{Library, Sectors, elevation_points, external_maps, mounting};
 use std::path::PathBuf;
 use std::time::Instant;
 
@@ -57,7 +58,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let library = Library::load(&mut mounted.vfs)?;
     println!("library loaded");
     tell(&BuilderEvent::LibraryLoaded);
-    let sectors = Sectors::load(&mut mounted.vfs, &options.dir)?;
+    let mut sectors = Sectors::load(&mut mounted.vfs, &options.dir)?;
     println!(
         "{} sectors read ({} skipped), {} roads, {} prefabs",
         sectors.parsed,
@@ -65,6 +66,9 @@ pub fn run(args: &[String]) -> Result<(), String> {
         sectors.roads.len(),
         sectors.prefabs.len()
     );
+    // A map apart is one place with a name of its own, not a country.
+    let countries_with_roads = road_countries(&sectors);
+    let apart = join_maps_apart(&mut mounted.vfs, &options.module, &mut sectors);
     tell(&BuilderEvent::SectorsRead);
 
     write_route_graph(&options, &library, &sectors, &source_map_id)?;
@@ -79,7 +83,11 @@ pub fn run(args: &[String]) -> Result<(), String> {
     skipped.cities_without_name = unnamed;
     let backdrop = matches!(options.coast, CoastMode::Auto | CoastMode::Background)
         .then(|| game_backdrop(&mut mounted.vfs));
-    let countries = country_places(&library.countries, &road_countries(&sectors), &lines);
+    let own_lines: Vec<_> = (lines.iter())
+        .filter(|line| !is_apart(&apart, line.a))
+        .copied()
+        .collect();
+    let countries = country_places(&library.countries, &countries_with_roads, &own_lines);
     println!(
         "{} countries named, {} with no road left out",
         countries.len(),
@@ -188,11 +196,42 @@ pub fn run(args: &[String]) -> Result<(), String> {
             backdrop: backdrop.as_ref(),
             icons: &icons.images,
             logos: &logos,
+            apart: &apart,
         },
         skipped,
         source_map_id,
         started,
     )
+}
+
+/// Adds the maps the game loads beside this one to `sectors` and gives the box round
+/// each. One that cannot be read is left out: the map is whole without it.
+fn join_maps_apart(vfs: &mut scs_vfs::Vfs, module: &str, sectors: &mut Sectors) -> Vec<Box2> {
+    let mut apart = Vec::new();
+    for dir in external_maps(vfs, module) {
+        match Sectors::load(vfs, &dir) {
+            Ok(other) => {
+                println!(
+                    "{dir}, a map apart: {} sectors read ({} skipped), {} roads, {} prefabs",
+                    other.parsed,
+                    other.skipped,
+                    other.roads.len(),
+                    other.prefabs.len()
+                );
+                apart.extend(other.bounds());
+                sectors.join(other);
+            }
+            Err(why) => println!("a map apart is left out: {why}"),
+        }
+    }
+    apart
+}
+
+/// Whether a place is on one of the maps apart from the world.
+fn is_apart(apart: &[Box2], at: [f64; 2]) -> bool {
+    apart
+        .iter()
+        .any(|(lo, hi)| (0..2).all(|k| lo[k] <= at[k] && at[k] <= hi[k]))
 }
 
 /// Builds the road graph and writes it beside the package as `<package>.cabroute`.

@@ -15,7 +15,7 @@ use scs_archive::ArchiveError;
 use scs_map::{
     CityDef, ClassLimit, CountryDef, Detail, FerryConnection, ItemKind, LANE_TYPE_AREA,
     ModelBounds, Node, Placement, PrefabDef, PrefabDescriptor, RoadItem, RoadLook, Sector,
-    SemaphoreProfile, parse_city_defs, parse_company_defs, parse_country_defs,
+    SemaphoreProfile, parse_city_defs, parse_company_defs, parse_country_defs, parse_external_maps,
     parse_ferry_connection, parse_ferry_name, parse_localization, parse_model_defs,
     parse_photo_album, parse_prefab_defs, parse_road_looks, parse_semaphore_profiles,
     parse_speed_limits, parse_traffic_lane_classes, road_curve,
@@ -528,6 +528,17 @@ pub struct Sectors {
     pub skipped: usize,
 }
 
+/// The folders of the further maps the game loads with the map `module`: places that
+/// are not part of its world, each with sectors of its own. Most maps have none.
+pub fn external_maps(vfs: &mut Vfs, module: &str) -> Vec<String> {
+    let own = format!("map/{module}");
+    let mut folders = read_with_includes(vfs, &format!("{own}.external.sii"))
+        .map(|text| parse_external_maps(&text))
+        .unwrap_or_default();
+    folders.retain(|folder| *folder != own);
+    folders
+}
+
 impl Sectors {
     pub fn load(vfs: &mut Vfs, dir: &str) -> Result<Self, String> {
         let listing = vfs.list(dir).map_err(|e| format!("{dir}: {e}"))?;
@@ -641,6 +652,42 @@ impl Sectors {
             }
         }
         Ok(out)
+    }
+
+    /// The box round everything placed on a node, `(low, high)` as x and z in world
+    /// meters, or `None` with no node.
+    pub fn bounds(&self) -> Option<(Point, Point)> {
+        let mut found: Option<(Point, Point)> = None;
+        for node in self.nodes.values() {
+            let at = [node.position[0], node.position[2]].map(f64::from);
+            let (lo, hi) = found.get_or_insert((at, at));
+            for axis in 0..2 {
+                lo[axis] = lo[axis].min(at[axis]);
+                hi[axis] = hi[axis].max(at[axis]);
+            }
+        }
+        found
+    }
+
+    /// Adds what another map holds. Where both have a node of one uid this one's stays.
+    pub fn join(&mut self, other: Self) {
+        for (uid, node) in other.nodes {
+            self.nodes.entry(uid).or_insert(node);
+        }
+        self.cities.extend(other.cities);
+        self.companies.extend(other.companies);
+        self.services.extend(other.services);
+        self.overlays.extend(other.overlays);
+        self.triggers.extend(other.triggers);
+        self.ferries.extend(other.ferries);
+        self.bus_stops.extend(other.bus_stops);
+        self.viewpoints.extend(other.viewpoints);
+        self.roads.extend(other.roads);
+        self.prefabs.extend(other.prefabs);
+        self.map_areas.extend(other.map_areas);
+        self.models.extend(other.models);
+        self.parsed += other.parsed;
+        self.skipped += other.skipped;
     }
 
     /// The world nodes of a prefab item, if all are known and there are as
@@ -1143,6 +1190,20 @@ mod include_tests {
             MAX_INCLUDE_DEPTH
         );
         assert_eq!(read_with_includes(&mut vfs, "def/absent.sii"), None);
+        drop(vfs);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_map_names_the_further_maps_the_game_loads_with_it() {
+        let block =
+            |folder: &str| format!("external_map_data : .x {{\n map_root_path: \"{folder}\"\n}}\n");
+        let (mut vfs, root) = vfs(&[(
+            "map/europe.external.sii",
+            &(block("/map/winter") + &block("/map/europe")),
+        )]);
+        assert_eq!(external_maps(&mut vfs, "europe"), ["map/winter"]);
+        assert_eq!(external_maps(&mut vfs, "other"), [""; 0]);
         drop(vfs);
         let _ = std::fs::remove_dir_all(root);
     }

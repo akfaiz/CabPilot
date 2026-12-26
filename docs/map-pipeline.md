@@ -10,7 +10,7 @@ Related documents: the file format is [protocol/map-package.md](protocol/map-pac
 |---|---|
 | Output | `<name>.pmtiles` (PMTiles v3, gzip MVT, extent 4096) + `<name>.pmtiles.manifest.json` + `<name>.pmtiles.cabroute` (route graph) |
 | Manifest `schemaVersion` / PMTiles metadata `schema_version` | 1 |
-| Layer schema revision (`LAYER_SCHEMA_REVISION`) | 1 |
+| Layer schema revision (`LAYER_SCHEMA_REVISION`) | 2 |
 | Projection | `cabpilot-mercator-v1`, synthetic, 1 game meter = 1 Mercator meter, centered on longitude 0, latitude 0 |
 | Zoom range | 6 to 14, or 4 to 14 where the map goes on to [the rest of the world](#the-rest-of-the-world); whole map, no region split |
 | One package per | game profile (its mods and map module) |
@@ -28,7 +28,7 @@ flowchart TD
     B --> C[Source identity: sourceMapId]
     C --> D[Mount archives read-only in game order]
     D --> E[Library: definitions, prefab descriptors, road looks, cities, countries, ferries, models, localization]
-    E --> F[Sectors: .base and .aux of map/module]
+    E --> F[Sectors: .base and .aux of map/module and of the maps apart]
     F --> G[Route graph .cabroute]
     F --> H[Geometry: road lines, prefab shapes and areas, map areas, buildings, routes, facilities, logos, shields, heights]
     H --> I[Land and coast: game's backdrop picture and the world past it, else road-derived]
@@ -45,7 +45,7 @@ Stages in code order (`crates/map-build/src/build/`, `run` in `mod.rs`):
 
 1. **Resolve inputs.** A build always has a profile (the options are in [map-build](../crates/map-build/README.md#command-line)). `--bounds`, the zoom options and `--coast auto|background|roads` are for diagnostics; the desktop passes none of them.
 2. **Mount.** Archives are mounted read-only: base archives first, then the profile's mods in the profile's order. Later mounts win, as in the game. The module the profile plays must equal `--module`.
-3. **Parse.** `Library::load` reads the definitions, `Sectors::load` every `.base` and `.aux` sector of `map/<module>`. Sectors that cannot be read are counted and listed as a warning; the build does not guess.
+3. **Parse.** `Library::load` reads the definitions, `Sectors::load` every `.base` and `.aux` sector of `map/<module>` and of the [maps apart](#maps-apart-from-the-world). Sectors that cannot be read are counted and listed as a warning; the build does not guess.
 4. **Route graph.** Built from the same library and sectors and written before tiling starts ([navigation.md](navigation.md)).
 5. **Geometry.** Lines, areas, points and pictures are collected (next sections).
 6. **Land, coast, extent.** The land comes first, because the picture's land can extend beyond the roads and the extent must hold it.
@@ -157,6 +157,15 @@ All pictures are PNG, stored in the package after the tile data (index in the me
 
 One point per city at the mean of its city items, with its rank by population ([ranks and first zooms](protocol/map-package.md#layers)). `name` is the English text of the definition's `city_name_localized` key, else `city_name`; the route graph names the city the same way, so a search for `Copenhagen` finds it. Countries are places of rank `0`, with name and position from the country definition. A country is named only if a road is in it (by the country id of the road's nodes) or within 5 km of its label: a map also defines countries it has nothing in (ProMods has China, the base game a hidden winter land). Cities with no definition are left out and counted. Where the map goes on to [the rest of the world](#the-rest-of-the-world) the game's countries begin at zoom 5; the countries the game does not have are not named.
 
+### Maps apart from the world
+
+The game can load further maps with a module: `map/<module>.external.sii` names their folders (`external_map_data`, `map_root_path`). In the base game of ETS2 that is `map/event2023`, the Winterland of the yearly event: 331 roads round (-160000, 124000), past the southwest corner of the world, which the player gets to by a gate and not by road.
+
+- Their sectors are read like the module's and join them, so their roads, buildings, companies and cities are drawn, found and routed on in the same package, also outside the time of the event. No road or ferry leads there, so there is no route from the rest of the map.
+- One that cannot be read is left out and the build goes on.
+- They say nothing of how the world lies: their roads are not compared with the game's picture and do not widen `home`. Their land is derived from their roads and laid over the sea as an island.
+- They get no country name; their city has the same one.
+
 ## Land, coast and elevation
 
 The game has neither a coast line nor a height map. It has roads, a world picture under its own map screen, and heights on the nodes that roads and prefabs hang on.
@@ -194,7 +203,7 @@ The game's picture ends somewhere (in the base game at North Africa and western 
   - the land comes from the picture, the picture is not one in editor coordinates, and there is no `--bounds`;
   - `def/climate.sii` says `map_projection: lambert_conic` and gives its numbers;
   - at least 90 percent of the picture is land or sea as the real world is there, compared every 1000 m. Measured: 95.2 percent in the base game of ETS2, 97.7 in ATS with a background map mod.
-- **The part that counts.** A picture can be larger than what is painted on it (the ATS background map's land ends in a straight line across South America, with sea past it). Each side is moved in to where the most cells agree, but never nearer than 10 km to the roads. That part is the package's [`home`](protocol/map-package.md#manifest), which the apps show first.
+- **The part that counts.** A picture can be larger than what is painted on it (the ATS background map's land ends in a straight line across South America, with sea past it). Each side is moved in to where the most cells agree, but never nearer than 10 km to the roads. That part is the package's [`home`](protocol/map-package.md#manifest), which the apps show first. A map with a [map apart](#maps-apart-from-the-world) always has one: without a world past it, the box round its own land.
 - **Projection.** The game places the real world with a Lambert conformal conic projection: two standard parallels, an origin, an offset and degrees per game meter, all in `climate.sii` (the keys are spelled `standard_paralel_1` and `_2`; `map_offset` is x, then z, although the comment beside it says the opposite). A cone cannot show the whole world: the far south grows without end and there is a cut opposite the origin. So the game's own projection holds near the origin and turns smoothly into the Lambert azimuthal equal-area projection about the same point, which shows the whole world as one disk, about 1,340 km of game wide. The turn starts 40 degrees of arc from the origin and is complete at 60, sooner toward the cut and the pole (`crates/map-tiles/src/world.rs`). Far continents have the right area and are bent toward the rim.
 - **Where the two coasts meet.** Over the last 8 km inside the edge of the picture's part, the coast is a mix of both (their distances to the coast, weighted), so it has no step.
 - **Two grids.** The picture's land keeps its fine grid; the world has one of 250 m cells. The tiles take the picture's land in a box one sector inside its grid and the world's outside it. A coast is cut at that box and is two open lines there; the fine and the coarse line can be up to a cell apart.

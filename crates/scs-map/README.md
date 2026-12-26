@@ -35,6 +35,7 @@ Definitions are plain text: `unit_type : unit.name { key: value ... }`, with `#`
 | Ferry line | `def/ferry/connection/*.sii` | `ferry_connection : conn.<from>.<to>`: `connection_positions[n]`, `connection_directions[n]`, `distance`, `time` |
 | Photo album | `def/photo_album/viewpoints.sui`, `landmarks.sui` | `photo_album_item`: `name`, `objects_uid[]` |
 | Localization | `locale/en_us/*.sui`, `*.sii` | `key[]` / `val[]` pairs |
+| Maps apart | `map/<module>.external.sii` | `external_map_data`: `map_root_path: "/map/<folder>"` |
 | World picture | `def/map_data.sii`, `def/map_data/ui_map.sui`, `def/climate.sii` | see [The picture under the game map](../map-build/README.md#the-picture-under-the-game-map) |
 
 ## Tokens

@@ -51,7 +51,7 @@ header (127 bytes) | root directory | metadata (JSON) | leaf directories | tile 
 
 ## Layers
 
-Each layer is filled only where the game data provides it; an attribute with no data is omitted, never invented. The layer schema revision is **1** (`LAYER_SCHEMA_REVISION`); it goes up whenever the content of a layer changes, and it is part of `mapId`, so a map of another revision is built again.
+Each layer is filled only where the game data provides it; an attribute with no data is omitted, never invented. The layer schema revision is **2** (`LAYER_SCHEMA_REVISION`); it goes up whenever the content of a layer changes, and it is part of `mapId`, so a map of another revision is built again.
 
 | Layer | Geometry | Attributes and content |
 |---|---|---|
@@ -80,7 +80,7 @@ Stable game identifiers are kept apart from display labels. Geometry is clipped 
   "buildMode": "profile",
   "gameVersion": null,
   "parserVersion": "0.1.0",
-  "layerSchemaRevision": 1,
+  "layerSchemaRevision": 2,
   "projection": { "type": "cabpilot-mercator-v1", "originX": -93118.0, "originZ": -121962.0,
                   "span": 208896.0, "zPositive": "south", "earthRadiusM": 6378137 },
   "home": { "minX": -80000.0, "minZ": -110000.0, "maxX": 100000.0, "maxZ": 70000.0 },
@@ -101,7 +101,7 @@ The numbers are an illustration, not a real map. The profile is a made-up exampl
 - `mapId` is the BLAKE3 fingerprint of what produced the map: parser and **layer schema** revisions, profile, projection and zoom range, generator settings (simplification, extent), and the name, size and modification time of every archive in mount order. Opaque to Android. The Android **style is not part of it**: styles ship in the APK and change without a new map.
 - `sourceMapId` (also stored as `metadata.source_map_id`) is the identity of the loaded map inputs, independent of package projection, region, zoom and style. It hashes game, version, module, the ordered archives (name, size, nanosecond modification time, the folder a mod was mounted by; for an unpacked mod that carries map data, the path, size and time of every file) and the other folder mods by name with BLAKE3 and length-framed fields. Required: a manifest without it is not a package.
 - `profile` (required; also stored as `metadata.profile_id` and `metadata.profile_name`) is the game profile the package was built for: `id` is the profile's folder name (its name as upper-case hex of the UTF-8 bytes) and `name` what the player called it. It is a label, not part of `sourceMapId`: two profiles with the same mods draw the same map. It **is** part of `mapId`, so each profile has a package of its own. A client checks that the metadata agrees with the manifest, as for `source_map_id`.
-- `home` (optional; also an object in the metadata) is the game's own part of the map as a box in game meters, inside the extent. It is there when the package goes on far past the game's map, to [the whole world](../map-pipeline.md#the-rest-of-the-world), and says what to show first. A client without it, or with one that is not a box inside the extent, shows the whole extent. It has no part in the pose or identity checks.
+- `home` (optional; also an object in the metadata) is the game's own part of the map as a box in game meters, inside the extent. It is there when the package goes on far past the game's map, to [the whole world](../map-pipeline.md#the-rest-of-the-world) or to [a map apart](../map-pipeline.md#maps-apart-from-the-world), and says what to show first. A client without it, or with one that is not a box inside the extent, shows the whole extent. It has no part in the pose or identity checks.
 - `sha256` is of the whole `.pmtiles` file.
 - `layers` and `capabilities` report the layer IDs advertised by the builder. The `vector_layers` metadata describes those layers with package-wide zoom limits; a tile can omit a layer because of its zoom or because it has no features there.
 - `warnings` carries build warnings (for example a missing node, a city with no definition).

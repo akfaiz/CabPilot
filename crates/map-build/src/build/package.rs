@@ -4,7 +4,7 @@ use super::coast::{GameBackdrop, build_land, built_ground, home_box};
 use super::options::Options;
 use super::pictures::Logos;
 use super::report::{Skipped, warnings};
-use super::{DEFAULT_VECTOR_ZOOMS, WORLD_MIN_ZOOM, confirm_source};
+use super::{DEFAULT_VECTOR_ZOOMS, WORLD_MIN_ZOOM, confirm_source, is_apart};
 use crate::tell;
 use cabpilot_protocol::builder::BuilderEvent;
 use map_tiles::{
@@ -94,6 +94,8 @@ pub(super) struct Drawing<'a> {
     /// Pictures of the facility kinds, by image name.
     pub(super) icons: &'a [(String, Vec<u8>)],
     pub(super) logos: &'a Logos,
+    /// The boxes round the maps the game keeps apart from its world.
+    pub(super) apart: &'a [Box2],
 }
 
 /// Builds the vector tiles and writes them as a standard PMTiles package.
@@ -116,20 +118,26 @@ pub(super) fn run_vector(
         backdrop,
         icons,
         logos,
+        apart,
     } = *drawing;
     let polylines = chain(lines);
     // The land the roads imply: the bands lie on it and end at its coast.
     // It comes first: the picture's land goes on past the roads, and the map's
     // extent has to hold it.
     let beyond = options.bounds.is_none();
+    // A map apart is not on the game's picture and says nothing of how that lies: it
+    // gets an island of its own.
+    let (off, own): (Vec<Line>, Vec<Line>) = lines.iter().partition(|l| is_apart(apart, l.a));
     let ground = build_land(
         options.coast,
-        lines,
+        &own,
         routes,
         backdrop,
         &built_ground(buildings, areas),
         beyond,
     )?;
+    let own_land = ground.as_ref().and_then(|ground| ground.land.land_bounds());
+    let ground = ground.map(|ground| ground.with_island(&off));
     let (land, world) = match &ground {
         Some(ground) => (Some(&ground.land), ground.world.as_ref()),
         None => (None, None),
@@ -159,10 +167,17 @@ pub(super) fn run_vector(
     let whole = world.map_or(land, |world| Some(&world.land));
     let projection = fit_mercator(lines, areas, whole.and_then(Land::land_bounds))?;
     // The game's part always holds its roads, wherever its picture ends.
-    let home = world.map(|world| {
-        let (lo, hi) = world.home;
+    // With a map apart it is what is not that map.
+    let shown = match (world, own_land) {
+        (Some(world), _) => Some(world.home),
+        (None, own_land) if !off.is_empty() && !own.is_empty() => {
+            Some(own_land.unwrap_or_else(|| bounding_box(own.iter().flat_map(|l| [l.a, l.b]))))
+        }
+        _ => None,
+    };
+    let home = shown.map(|(lo, hi)| {
         home_box(bounding_box(
-            lines.iter().flat_map(|l| [l.a, l.b]).chain([lo, hi]),
+            own.iter().flat_map(|l| [l.a, l.b]).chain([lo, hi]),
         ))
     });
     let settings = VectorSettings::default();
