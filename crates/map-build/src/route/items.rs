@@ -58,6 +58,8 @@ pub(super) struct Items<'a> {
     pub(super) yards: Vec<(Vec<[f32; 2]>, &'a [u64])>,
     /// The prefabs that companies name as their yards, by uid.
     pub(super) company_yards: HashMap<u64, CompanyYard<'a>>,
+    /// The items the game's map does not show, by number.
+    pub(super) hidden: HashSet<u32>,
     /// For the direction check: the lanes a prefab node has, by world node uid.
     prefab_lanes: HashMap<u64, (bool, bool)>,
     items: u32,
@@ -144,6 +146,9 @@ impl<'a> Items<'a> {
                     }
                 }
             }
+            if prefab.hidden {
+                self.hidden.insert(item);
+            }
             stats.prefabs += 1;
             stats.prefab_turns += turns.len();
             self.pending.push(Pending::Prefab { item, turns });
@@ -203,6 +208,9 @@ impl<'a> Items<'a> {
             let item = self.next_item();
             for uid in [road.start_node, road.end_node] {
                 self.at_node.entry(uid).or_default().push(item);
+            }
+            if *hidden {
+                self.hidden.insert(item);
             }
             stats.roads += 1;
             if forward != backward {

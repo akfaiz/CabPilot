@@ -101,7 +101,7 @@ pub fn build(
     items.read_prefabs(library, sectors, &mut stats);
     items.read_roads(library, sectors, &mut stats);
 
-    let mut network = Network::new(sectors, &items.at_node);
+    let mut network = Network::new(sectors, &items.at_node, &items.hidden);
     network.add_items(items.pending);
     network.add_yards(items.yards, &mut stats);
     let terminals = ferry::terminals(&network, sectors, &items.piers, &mut stats);
@@ -308,6 +308,52 @@ mod tests {
         let graph = build_with_road_to(-120.0);
         assert_eq!(graph.find_place(7, COMPANY), Some([95.0, 30.0]), "too far");
         assert!(graph.yards().is_empty());
+    }
+
+    /// A road the game's map does not show is often closed, so its gate is not the one to come or go by.
+    #[test]
+    fn a_gate_on_a_road_the_map_shows_comes_before_a_nearer_one_on_a_hidden_road() {
+        let with_east_gate = |shown: bool| {
+            let (mut library, mut sectors) = depot_map(true);
+            let lanes = || vec!["traffic_lane.road.local".to_owned()];
+            let look = scs_map::RoadLook {
+                name: "look5".into(),
+                token: 5,
+                title: None,
+                lanes_left: lanes(),
+                lanes_right: lanes(),
+                size_left: None,
+                size_right: None,
+                offset: 0.0,
+            };
+            library.looks.insert(5, look);
+            let descriptor = library.descriptors.get_mut(&1).expect("the depot");
+            descriptor.nodes.push(scs_map::PrefabNode {
+                position: [100.0, 0.0],
+                direction: [1.0, 0.0],
+                lanes: 0,
+            });
+            descriptor.node_lanes.push(NodeLanes::default());
+            sectors
+                .nodes
+                .extend([node(12, 100.0, 0.0), node(13, 300.0, 0.0)]);
+            sectors.prefabs[0].nodes = vec![11, 12];
+            let (mut road, _, middle) = hidden_road(13, 12);
+            road.look = 5;
+            sectors.roads.push((road, !shown, middle));
+            // Nearest to the gate in the west, on the hidden road.
+            sectors.companies[0].position = [5.0, 0.0, 30.0];
+            build(&library, &sectors, "map").0
+        };
+        let graph = with_east_gate(true);
+        assert_eq!(graph.find_place(7, COMPANY), Some([100.0, 0.0]));
+        let yard = &graph.yards()[0];
+        assert!((yard.gates.iter()).all(|&gate| graph.vertex(gate) == [100.0, 0.0]));
+
+        // With nothing but hidden roads, the nearest is as good as any.
+        let graph = with_east_gate(false);
+        assert_eq!(graph.find_place(7, COMPANY), Some([0.0, 0.0]));
+        assert_eq!(graph.yards()[0].gates.len(), 2);
     }
 
     /// A company whose prefab is a small entrance, its ground drawn on the map behind it.

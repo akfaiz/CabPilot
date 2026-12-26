@@ -19,6 +19,8 @@ const GATE_REACH_M: f64 = 100.0;
 pub(super) struct Network<'a> {
     pub(super) graph: GraphBuilder,
     at_node: &'a BTreeMap<u64, Vec<u32>>,
+    /// The items the game's map does not show.
+    hidden: &'a HashSet<u32>,
     /// (item, node) -> (vertex traffic enters the item at, vertex it leaves at)
     ports: HashMap<(u32, u64), (u32, u32)>,
     /// The vertices traffic arrives on.
@@ -27,7 +29,11 @@ pub(super) struct Network<'a> {
 
 impl<'a> Network<'a> {
     /// The vertices: one per direction through a node where two items meet.
-    pub(super) fn new(sectors: &Sectors, at_node: &'a BTreeMap<u64, Vec<u32>>) -> Self {
+    pub(super) fn new(
+        sectors: &Sectors,
+        at_node: &'a BTreeMap<u64, Vec<u32>>,
+        hidden: &'a HashSet<u32>,
+    ) -> Self {
         let mut graph = GraphBuilder::new();
         let mut ports: HashMap<(u32, u64), (u32, u32)> = HashMap::new();
         for (uid, items) in at_node {
@@ -67,6 +73,7 @@ impl<'a> Network<'a> {
         Self {
             graph,
             at_node,
+            hidden,
             ports,
             arrivals: HashSet::new(),
         }
@@ -162,12 +169,23 @@ impl<'a> Network<'a> {
     ) {
         for (ground, nodes) in yards {
             // A yard is no item of the graph, so whatever else meets at one of its nodes is a way out.
-            let gates = (nodes.iter())
+            let gates = (self.shown_first(nodes.to_vec(), None).iter())
                 .flat_map(|&uid| self.ports_at(uid))
                 .map(|(enter, _)| enter)
                 .collect();
             stats.yards += usize::from(self.graph.add_yard(ground, gates));
         }
+    }
+
+    /// Of the `gates` of a yard, those on a road the game's map shows, where there are any: the other roads are often
+    /// closed. `item` is the yard itself.
+    fn shown_first(&self, gates: Vec<u64>, item: Option<u32>) -> Vec<u64> {
+        let is_shown = |uid: &u64| {
+            let mut items = self.at_node.get(uid).into_iter().flatten();
+            items.any(|other| Some(*other) != item && !self.hidden.contains(other))
+        };
+        let shown: Vec<u64> = gates.iter().copied().filter(is_shown).collect();
+        if shown.is_empty() { gates } else { shown }
     }
 
     /// Whether a road, or a prefab other than `item`, leads to this node.
@@ -190,7 +208,7 @@ impl<'a> Network<'a> {
             .filter(|&uid| self.is_led_to(uid, yard.item))
             .collect();
         if !own.is_empty() || yard.item.is_some() {
-            return own;
+            return self.shown_first(own, yard.item);
         }
         let of_yard = yard.nodes.iter().filter_map(|uid| sectors.nodes.get(uid));
         of_yard
