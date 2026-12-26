@@ -286,17 +286,17 @@ private fun BarRow(bar: ShownInstrument, height: Dp, electric: Boolean, modifier
 
 /** A figure of the trip, straight on the screen like the bars: a quiet picture, the figure, and what it is about. */
 @Composable
-internal fun ModernFigure(figure: String?, words: String?, description: String, alert: Boolean, fresh: Boolean, onClick: (() -> Unit)?, glyph: @Composable (Color, Dp) -> Unit) {
+internal fun ModernFigure(figures: List<PillFigure>, words: String?, description: String, fresh: Boolean, onClick: (() -> Unit)?) {
     val visibility = gaugeVisibility(fresh)
-    Row(
+    FigureRow(
+        figures, words,
         Modifier.clip(CabShapes.inner).pressable(onClick).describedButton(description, onClick).heightIn(min = 32.dp).padding(horizontal = 6.dp).graphicsLayer { alpha = visibility.value },
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        glyph(if (alert) DashboardRed else Cab.colors.inkQuiet, 20.dp)
-        if (figure != null) {
-            Text(figure, style = TabularNumbers.copy(fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold), color = if (alert) DashboardRed else Cab.colors.ink, maxLines = 1, softWrap = false)
+        gap = 8.dp,
+    ) { one, said ->
+        one.glyph(if (one.alert) DashboardRed else Cab.colors.inkQuiet, 20.dp)
+        if (one.figure != null) {
+            Text(one.figure, style = TabularNumbers.copy(fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold), color = if (one.alert) DashboardRed else Cab.colors.ink, maxLines = 1, softWrap = false)
         }
-        if (words != null) Text(words, style = CabType.caption, color = if (alert) DashboardRed else Cab.colors.inkQuiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (said != null) Text(said, style = CabType.caption, color = if (one.alert) DashboardRed else Cab.colors.inkQuiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

@@ -70,7 +70,7 @@ internal fun ReadingChips(readings: Readings, fresh: Boolean, tight: Boolean, mo
             }
         }
         if (readings.shows(TelemetryWidget.FUEL)) {
-            val fuelInk = if (readings.lowFuel) StatusColors.problem else Cab.colors.ink
+            val fuelInk = if (readings.fuelAlert) StatusColors.problem else Cab.colors.ink
             Chip(fuelDescription(readings), tight, visibility, onFuel) {
                 EnergyGlyph(readings.electric, fuelInk, 18.dp)
                 Text(fuelWords(readings), style = figure, color = fuelInk, maxLines = 1, softWrap = false)

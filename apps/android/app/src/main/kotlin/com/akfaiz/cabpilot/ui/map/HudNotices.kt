@@ -28,7 +28,6 @@ import com.akfaiz.cabpilot.core.domain.GameEventKind
 import com.akfaiz.cabpilot.core.domain.RouteStatus
 import com.akfaiz.cabpilot.core.domain.StopKind
 import com.akfaiz.cabpilot.core.domain.TelemetryWidget
-import com.akfaiz.cabpilot.core.presentation.Display
 import com.akfaiz.cabpilot.core.presentation.MapNotice
 import com.akfaiz.cabpilot.core.presentation.TripWarning
 import com.akfaiz.cabpilot.ui.asString
@@ -42,6 +41,7 @@ import com.akfaiz.cabpilot.ui.components.RestGlyph
 import com.akfaiz.cabpilot.ui.components.TrafficLightPill
 import com.akfaiz.cabpilot.ui.components.TurnCard
 import com.akfaiz.cabpilot.ui.components.TurnStrip
+import com.akfaiz.cabpilot.ui.components.tripWarningWords
 import kotlinx.coroutines.delay
 
 /** The next turn, and under it what there is to say. */
@@ -94,11 +94,22 @@ internal fun NextLight(drive: Drive) {
     Appear(drive.lightM != null) { last?.let { HudScale { TrafficLightPill(it, drive.fresh) } } }
 }
 
-/** What stands under the turn, or beside it on a short screen: all there is to say, and the stops to offer. */
+/**
+ * What stands under the turn, or beside it on a short screen: what there is to say, and the stops to offer. What a red
+ * reading or a stop on offer says as well is not kept over the road: a red reading is explained once, for as long as news
+ * is, and the button of a stop says it alone.
+ */
 @Composable
 internal fun Notices(hud: Hud) {
-    for (one in said(hud)) Banner(one.words, one.problem, one.action)
-    // One that does not fit is left out: the cards of the fuel and the rest open to the same search.
+    val state = hud.state
+    val all = said(hud)
+    Forget(state, all)
+    for (one in all) {
+        val offered = one.about != null && one.about in hud.offers
+        Banner(one.words.takeUnless { offered || (one.about != null && it in state.told) }, one.problem, one.action)
+        Telling(state, one.words.takeIf { one.about != null })
+    }
+    // One that does not fit is left out.
     if (hud.offers.isNotEmpty()) WhatFits(8.dp) {
         for (kind in hud.offers) {
             ActionButton(
@@ -113,9 +124,9 @@ internal fun Notices(hud: Hud) {
 
 /**
  * Something to say in a [Banner]; null [words] have nothing to say. [lasting] is what stays true for long; [passing] is news,
- * which goes by itself.
+ * which goes by itself. A stop of the kind it is [about] would settle it.
  */
-internal class Said(val words: String?, val problem: Boolean = false, val lasting: Boolean = false, val passing: Boolean = false, val action: (@Composable () -> Unit)? = null)
+internal class Said(val words: String?, val problem: Boolean = false, val lasting: Boolean = false, val passing: Boolean = false, val about: StopKind? = null, val action: (@Composable () -> Unit)? = null)
 
 /** All that can be said, always as many and in the order of their weight. */
 @Composable
@@ -123,14 +134,6 @@ internal fun said(hud: Hud): List<Said> {
     val drive = hud.drive
     val readings = drive.readings
     val live = drive.live
-    val warnings = Display.tripWarnings(
-        // Nothing to warn of once there.
-        drive.route?.takeUnless { it.arrived }?.game,
-        drive.snapshot?.gameTimeMinutes,
-        drive.snapshot?.job?.deliveryTimeMinutes,
-        readings.sleepMinutes,
-        drive.vehicle?.fuelRangeKm,
-    ).filterNot { drive.route?.settles(it) == true }
     return listOf(
         Said(noticeWords(drive.notice), action = mapAction(hud)),
         Said(routeWords(drive.routeStatus), action = routeAction(hud)),
@@ -141,7 +144,12 @@ internal fun said(hud: Hud): List<Said> {
     ) + GameEventKind.entries.map { kind ->
         Said(drive.news.lastOrNull { it.kind == kind }?.takeIf { readings.shows(TelemetryWidget.EVENTS) }?.let { eventWords(it, drive.game) }, passing = true)
     } + TripWarning.entries.map { warning ->
-        Said(if (warning in warnings) tripWarningWords(warning, readings.electric) else null, lasting = true)
+        val about = when (warning) {
+            TripWarning.DEADLINE -> null
+            TripWarning.SLEEP -> StopKind.REST
+            TripWarning.FUEL -> StopKind.FUEL
+        }
+        Said(if (warning in readings.warnings) tripWarningWords(warning, readings.electric) else null, lasting = true, about = about)
     }
 }
 
@@ -150,23 +158,31 @@ internal fun said(hud: Hud): List<Said> {
  * is said for as long as news is, and again only when it comes back after a while.
  */
 @Composable
-internal fun firstSaid(all: List<Said>, onlyOnce: Boolean): Said? {
-    var told by remember { mutableStateOf(emptySet<String>()) }
+internal fun firstSaid(state: MapScreenState, all: List<Said>, onlyOnce: Boolean): Said? {
+    Forget(state, all)
+    val first = all.firstOrNull { it.words != null && !(onlyOnce && it.lasting && it.words in state.told) }
+    Telling(state, first?.words?.takeIf { onlyOnce && first.lasting })
+    return first
+}
+
+/** Counts [words] as told once they have stood for as long as news does. */
+@Composable
+private fun Telling(state: MapScreenState, words: String?) = LaunchedEffect(words) {
+    if (words != null) {
+        delay(NEWS_MS)
+        state.told += words
+    }
+}
+
+/** What is over for a while may be told again. */
+@Composable
+private fun Forget(state: MapScreenState, all: List<Said>) {
     val standing = all.filter { it.lasting }.mapNotNull { it.words }.toSet()
     LaunchedEffect(standing) {
         // The fuel's range wavers: what is gone for a moment is not news when it is back.
         delay(FORGET_MS)
-        told = told intersect standing
+        state.told = state.told intersect standing
     }
-    val first = all.firstOrNull { it.words != null && !(onlyOnce && it.lasting && it.words in told) }
-    val telling = first?.words?.takeIf { onlyOnce && first.lasting }
-    LaunchedEffect(telling) {
-        if (telling != null) {
-            delay(NEWS_MS)
-            told = told + telling
-        }
-    }
-    return first
 }
 
 private const val FORGET_MS = 60_000L
@@ -224,15 +240,6 @@ private fun WhatFits(gap: Dp, content: @Composable () -> Unit) {
         }
     }
 }
-
-@Composable
-private fun tripWarningWords(warning: TripWarning, electric: Boolean): String = stringResource(
-    when (warning) {
-        TripWarning.DEADLINE -> R.string.nav_warn_deadline
-        TripWarning.SLEEP -> R.string.nav_warn_sleep
-        TripWarning.FUEL -> if (electric) R.string.nav_warn_battery else R.string.nav_warn_fuel
-    },
-)
 
 @Composable
 private fun noticeWords(notice: MapNotice): String? = when (notice) {

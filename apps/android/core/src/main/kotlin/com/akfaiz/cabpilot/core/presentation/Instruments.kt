@@ -29,7 +29,7 @@ data class Instrument(
     val low: Float? = null,
     /** The game warns above this; null when it does not say. */
     val high: Float? = null,
-    /** The game's warning is lit. */
+    /** It is red: the game's warning is lit, or the fuel does not last to the destination. */
     val alert: Boolean = false,
 ) {
     companion object {

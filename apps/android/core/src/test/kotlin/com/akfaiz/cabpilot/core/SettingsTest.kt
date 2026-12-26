@@ -98,6 +98,12 @@ class SettingsTest {
     }
 
     @Test
+    fun a_break_or_a_sleep_kept_apart_is_the_widget_of_both() {
+        for (keys in listOf("break", "sleep", "break,sleep")) assertEquals(setOf(TelemetryWidget.REST), TelemetryWidget.fromKeys(keys))
+        assertEquals("fuel,rest", TelemetryWidget.toKeys(TelemetryWidget.fromKeys("fuel,sleep")))
+    }
+
+    @Test
     fun unknown_or_missing_widget_keys_name_nothing() {
         assertEquals(emptySet(), TelemetryWidget.fromKeys(null))
         assertEquals(emptySet(), TelemetryWidget.fromKeys(""))

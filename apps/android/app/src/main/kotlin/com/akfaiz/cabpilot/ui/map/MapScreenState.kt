@@ -19,7 +19,6 @@ import com.akfaiz.cabpilot.core.domain.VectorManifest
 import com.akfaiz.cabpilot.core.presentation.Display
 import com.akfaiz.cabpilot.core.presentation.PlacePreview
 import com.akfaiz.cabpilot.ui.UiText
-import com.akfaiz.cabpilot.ui.components.RestTimes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -28,21 +27,7 @@ import kotlinx.coroutines.launch
 internal enum class SidePanel { SEARCH, BUTTONS }
 
 /** What a small card can be open about: the fuel, a time left to a rest, the lamps, the damage, the job or the trip. */
-internal enum class MapDetail(val rest: RestTimes?) {
-    FUEL(null),
-    BREAK(RestTimes.BREAK),
-    SLEEP(RestTimes.SLEEP),
-    BOTH(RestTimes.BOTH),
-    WARNINGS(null),
-    DAMAGE(null),
-    JOB(null),
-    TRIP(null),
-    ;
-
-    companion object {
-        fun of(times: RestTimes): MapDetail = entries.first { it.rest == times }
-    }
-}
+internal enum class MapDetail { FUEL, REST, WARNINGS, DAMAGE, JOB, TRIP }
 
 /** What the person has done with the map screen: how the map is looked at, the place looked at, and what is open over it. */
 @Stable
@@ -65,6 +50,9 @@ internal class MapScreenState(
 
     /** Why the last look for a stop found nothing. It goes with the next thing looked at or searched for. */
     var stopProblem by mutableStateOf<UiText?>(null)
+
+    /** The words that last and have been said for long enough. */
+    var told by mutableStateOf(emptySet<String>())
 
     /** What came of asking for the checkpoints of the game. The search panel says it while it is open, else a banner, for a while. */
     var checkpoints by mutableStateOf<CheckpointsAnswer?>(null)

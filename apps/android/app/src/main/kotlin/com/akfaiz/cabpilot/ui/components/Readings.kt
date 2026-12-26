@@ -1,14 +1,17 @@
 package com.akfaiz.cabpilot.ui.components
 
+import com.akfaiz.cabpilot.core.domain.StopKind
 import com.akfaiz.cabpilot.core.domain.TelemetrySnapshot
 import com.akfaiz.cabpilot.core.domain.TelemetryWidget
 import com.akfaiz.cabpilot.core.domain.UnitSystem
 import com.akfaiz.cabpilot.core.presentation.DamageFigures
 import com.akfaiz.cabpilot.core.presentation.Display
 import com.akfaiz.cabpilot.core.presentation.Instrument
+import com.akfaiz.cabpilot.core.presentation.InstrumentKind
 import com.akfaiz.cabpilot.core.presentation.JobFigures
 import com.akfaiz.cabpilot.core.presentation.Lamp
 import com.akfaiz.cabpilot.core.presentation.Signals
+import com.akfaiz.cabpilot.core.presentation.TripWarning
 import com.akfaiz.cabpilot.core.presentation.roadLength
 import com.akfaiz.cabpilot.core.presentation.speed
 import com.akfaiz.cabpilot.core.presentation.volume
@@ -53,13 +56,37 @@ data class Readings(
     val lampPlaces: List<Lamp> = emptyList(),
     /** What the driver does not want on the map. */
     val shown: Set<TelemetryWidget> = TelemetryWidget.entries.toSet(),
+    /** Why the truck will not get to the job's destination as it is going. */
+    val warnings: Set<TripWarning> = emptySet(),
 ) {
     fun shows(widget: TelemetryWidget): Boolean = widget in shown
 
+    /** The same with [warnings]: what does not last to the destination is red, as what the game warns of is. */
+    fun warnedOf(warnings: Set<TripWarning>): Readings = copy(
+        warnings = warnings,
+        instruments = instruments.map { if (it.kind == InstrumentKind.FUEL && TripWarning.FUEL in warnings) it.copy(alert = true) else it },
+    )
+
+    /** The fuel is red: the game warns, or it does not last to the destination. */
+    val fuelAlert: Boolean get() = lowFuel || TripWarning.FUEL in warnings
+
+    /** The time to the sleep is red: within the last hour, or it does not last to the destination. */
+    val sleepAlert: Boolean get() = sleepMinutes?.let(Display::restIsDue) == true || TripWarning.SLEEP in warnings
+
+    /** The same of the break, which a long way has several of: only within the last hour, or where it says the sleep too. */
+    val breakAlert: Boolean get() = breakMinutes?.let(Display::restIsDue) == true || (restsMerged && sleepAlert)
+
+    /** Whether what a stop of this [kind] is for stands on the map, to be red there and to open to the way to one. */
+    fun tells(kind: StopKind): Boolean = when (kind) {
+        StopKind.FUEL -> shows(TelemetryWidget.FUEL)
+        StopKind.REST -> shows(TelemetryWidget.REST)
+        else -> false
+    }
+
     /** Whether each card beside the readings is there: the game tells it, and the driver did not hide it. */
     val showsLowFuel: Boolean get() = lowFuel && shows(TelemetryWidget.FUEL)
-    val showsBreak: Boolean get() = breakMinutes != null && shows(TelemetryWidget.BREAK)
-    val showsSleep: Boolean get() = sleepMinutes != null && shows(TelemetryWidget.SLEEP)
+    val showsBreak: Boolean get() = breakMinutes != null && shows(TelemetryWidget.REST)
+    val showsSleep: Boolean get() = sleepMinutes != null && shows(TelemetryWidget.REST)
 
     /** The set speed stands by the speed, and goes where that goes. */
     val showsCruise: Boolean get() = cruise != null && shows(TelemetryWidget.CRUISE) && shows(TelemetryWidget.SPEED)
@@ -68,11 +95,11 @@ data class Readings(
     val shownInstruments: List<Instrument> get() = instruments.filter { shows(it.kind.widget) }
     val showsJob: Boolean get() = job != null && shows(TelemetryWidget.JOB)
 
-    /** Both times are there and read the same, so one card says both. Anything at or under zero reads alike. */
+    /** Both times are there and read the same, so the break, which comes first, says both. Anything at or under zero reads alike. */
     val restsMerged: Boolean get() = showsBreak && showsSleep && breakMinutes?.coerceAtLeast(0) == sleepMinutes?.coerceAtLeast(0)
 
-    /** How many cards the times left take. */
-    val restCards: Int get() = if (restsMerged) 1 else listOf(showsBreak, showsSleep).count { it }
+    /** How many figures the card of the times left has. */
+    val restFigures: Int get() = if (restsMerged) 1 else listOf(showsBreak, showsSleep).count { it }
 
     /** The truck is faster than the road allows. */
     val overLimit: Boolean get() = Display.isOverLimit(speed, limit)

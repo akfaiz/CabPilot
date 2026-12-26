@@ -387,10 +387,8 @@
     <string name="widget_engine">Putaran mesin</string>
     <string name="widget_gear">Gigi</string>
     <string name="widget_fuel">BBM</string>
-    <string name="widget_break">Istirahat wajib</string>
-    <string name="widget_break_note">Sisa waktu sampai istirahat berikutnya.</string>
-    <string name="widget_sleep">Tidur</string>
-    <string name="widget_sleep_note">Sisa waktu sampai sopir harus tidur.</string>
+    <string name="widget_rest">Istirahat dan tidur</string>
+    <string name="widget_rest_note">Sisa waktu sampai istirahat wajib dan sampai sopir harus tidur. Hanya istirahat jika keduanya sama.</string>
     <string name="widget_game_time">Jam game</string>
     <string name="settings_language">Bahasa</string>
     <string name="language_system">Sistem</string>

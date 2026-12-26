@@ -389,10 +389,8 @@
     <string name="widget_engine">Drehzahl</string>
     <string name="widget_gear">Gang</string>
     <string name="widget_fuel">Kraftstoff</string>
-    <string name="widget_break">Pflichtpause</string>
-    <string name="widget_break_note">Zeit bis zur nächsten.</string>
-    <string name="widget_sleep">Schlaf</string>
-    <string name="widget_sleep_note">Zeit, bis Ihr Fahrer schlafen muss.</string>
+    <string name="widget_rest">Pause und Schlaf</string>
+    <string name="widget_rest_note">Zeit bis zur Pflichtpause und bis Ihr Fahrer schlafen muss. Nur die Pause, wenn beide gleich sind.</string>
     <string name="widget_game_time">Spielzeit</string>
     <string name="settings_language">Sprache</string>
     <string name="language_system">System</string>

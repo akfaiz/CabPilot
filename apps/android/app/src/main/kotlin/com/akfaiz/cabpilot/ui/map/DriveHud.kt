@@ -25,8 +25,7 @@ import com.akfaiz.cabpilot.ui.components.HudScale
 import com.akfaiz.cabpilot.ui.components.LocalSmallOverlay
 import com.akfaiz.cabpilot.ui.components.LowFuelPill
 import com.akfaiz.cabpilot.ui.components.Readings
-import com.akfaiz.cabpilot.ui.components.RestPills
-import com.akfaiz.cabpilot.ui.components.RestTimes
+import com.akfaiz.cabpilot.ui.components.RestPill
 import com.akfaiz.cabpilot.ui.components.TruckCard
 import com.akfaiz.cabpilot.ui.components.TruckPills
 
@@ -86,8 +85,8 @@ fun MapCorners(
 
 /**
  * The bottom right corner of a wide screen: low fuel, and the time left to the break and to the sleep, over the arrival.
- * On a [short] screen, a phone on its side, they are drawn small and the three share a row where it is wide enough, as
- * figures without words. [besidePanel] they keep narrower, for the readings to keep their size.
+ * On a [short] screen, a phone on its side, they are drawn small and share a row where it is wide enough, as figures
+ * without words. [besidePanel] they keep narrower, for the readings to keep their size.
  * [arrival] goes on the arrival.
  */
 @Composable
@@ -98,7 +97,7 @@ fun HudCards(
     route: RouteOnMap?,
     onClear: (() -> Unit)?,
     onTrip: () -> Unit,
-    onRest: (RestTimes) -> Unit,
+    onRest: () -> Unit,
     onFuel: () -> Unit,
     onTruck: (TruckCard) -> Unit,
     short: Boolean,
@@ -115,12 +114,12 @@ fun HudCards(
                     Pills(Modifier.widthIn(max = if (besidePanel) 230.dp * text else 340.dp)) {
                         LowFuelPill(readings, fresh, onFuel, brief = true)
                         TruckPills(readings, fresh, onTruck, brief = true)
-                        RestPills(readings, fresh, onRest, brief = true)
+                        RestPill(readings, fresh, onRest, brief = true)
                     }
                 } else {
                     LowFuelPill(readings, fresh, onFuel)
                     Pills(Modifier.widthIn(max = 280.dp * text)) { TruckPills(readings, fresh, onTruck) }
-                    Pills(Modifier.widthIn(max = 280.dp * text)) { RestPills(readings, fresh, onRest) }
+                    Pills(Modifier.widthIn(max = 280.dp * text)) { RestPill(readings, fresh, onRest) }
                 }
                 if (route != null) {
                     // The next stop's name, its distance and the number of those after it share a line.
@@ -134,8 +133,7 @@ fun HudCards(
 
 /**
  * What floats along the bottom of a narrow screen: the warnings, the readings, and the arrival over the whole width.
- * Two cards of time left stand beside each other without words. On a [short] screen low fuel joins them where they
- * take one card at most, and they and the arrival are drawn small. Where large text leaves a short screen all but no
+ * On a [short] screen low fuel joins the times left where those are one figure at most, and they and the arrival are drawn small. Where large text leaves a short screen all but no
  * room ([tight]), the truck's cards shrink to their pictures and stand beside the speed's signs, taking no row of their
  * own. [gauges] goes on the readings and [arrival] on the arrival.
  */
@@ -147,7 +145,7 @@ fun NarrowHud(
     route: RouteOnMap?,
     onClear: (() -> Unit)?,
     onTrip: () -> Unit,
-    onRest: (RestTimes) -> Unit,
+    onRest: () -> Unit,
     onFuel: () -> Unit,
     onTruck: (TruckCard) -> Unit,
     short: Boolean,
@@ -167,11 +165,11 @@ fun NarrowHud(
                 CompositionLocalProvider(LocalSmallOverlay provides small) {
                     Pills {
                         // Three would take a second row, and with it the turn card's room: the fuel reading is red already.
-                        val withFuel = short && readings.showsLowFuel && (layout == MapLayout.MINIMALIST || readings.restCards < 2)
-                        val brief = readings.restCards + (if (withFuel) 1 else 0) > 1
+                        val withFuel = short && readings.showsLowFuel && (layout == MapLayout.MINIMALIST || readings.restFigures < 2)
+                        val brief = readings.restFigures + (if (withFuel) 1 else 0) > 1
                         if (withFuel) LowFuelPill(readings, fresh, onFuel, brief)
                         if (!inCorner) TruckPills(readings, fresh, onTruck, brief = true, tight = tight)
-                        RestPills(readings, fresh, onRest, brief)
+                        RestPill(readings, fresh, onRest, brief)
                     }
                 }
             }

@@ -1,9 +1,15 @@
 package com.akfaiz.cabpilot.ui.components
 
+import com.akfaiz.cabpilot.core.domain.StopKind
 import com.akfaiz.cabpilot.core.domain.TelemetryWidget
 import com.akfaiz.cabpilot.core.domain.UnitSystem
+import com.akfaiz.cabpilot.core.presentation.Instrument
+import com.akfaiz.cabpilot.core.presentation.InstrumentKind
+import com.akfaiz.cabpilot.core.presentation.TripWarning
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReadingsTest {
@@ -19,5 +25,43 @@ class ReadingsTest {
         assertNull(readings.odometer)
         assertFalse(readings.lowFuel)
         assertFalse(readings.overLimit)
+    }
+
+    @Test
+    fun the_break_says_both_times_where_they_are_the_same() {
+        fun rests(toBreak: Int?, toSleep: Int?, shown: Set<TelemetryWidget> = setOf(TelemetryWidget.REST)) =
+            Readings.of(null, UnitSystem.METRIC, shown).copy(breakMinutes = toBreak, sleepMinutes = toSleep)
+        assertEquals(2, rests(200, 600).restFigures)
+        assertFalse(rests(200, 600).restsMerged)
+        assertEquals(1, rests(200, 200).restFigures)
+        assertTrue(rests(200, 200).restsMerged)
+        // Both read "Now".
+        assertTrue(rests(0, -5).restsMerged)
+        assertEquals(1, rests(null, 600).restFigures)
+        assertTrue(rests(null, 600).showsSleep)
+        assertEquals(0, rests(200, 600, shown = emptySet()).restFigures)
+    }
+
+    @Test
+    fun what_does_not_last_to_the_destination_is_red() {
+        val calm = Readings.of(null, UnitSystem.METRIC, setOf(TelemetryWidget.REST)).copy(
+            breakMinutes = 200, sleepMinutes = 600, instruments = listOf(Instrument(InstrumentKind.FUEL, 50f, 0.5f), Instrument(InstrumentKind.ADBLUE, 50f, 0.5f)),
+        )
+        assertFalse(calm.fuelAlert || calm.breakAlert || calm.sleepAlert)
+        val warned = calm.warnedOf(setOf(TripWarning.SLEEP, TripWarning.FUEL))
+        assertTrue(warned.fuelAlert && warned.sleepAlert)
+        assertEquals(listOf(true, false), warned.instruments.map { it.alert })
+        // A long way has several breaks; one that says the sleep too is as red as that.
+        assertFalse(warned.breakAlert)
+        assertTrue(warned.copy(breakMinutes = 600).breakAlert)
+        assertTrue(calm.copy(breakMinutes = 59).breakAlert)
+        assertFalse(calm.warnedOf(setOf(TripWarning.DEADLINE)).run { fuelAlert || sleepAlert })
+    }
+
+    @Test
+    fun a_hidden_reading_does_not_tell_of_its_stop() {
+        val readings = Readings.of(null, UnitSystem.METRIC, setOf(TelemetryWidget.FUEL))
+        assertTrue(readings.tells(StopKind.FUEL))
+        assertFalse(readings.tells(StopKind.REST))
     }
 }

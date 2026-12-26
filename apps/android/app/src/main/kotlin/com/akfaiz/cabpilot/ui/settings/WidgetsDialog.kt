@@ -92,7 +92,7 @@ private val Groups = listOf(R.string.widgets_driving, R.string.widgets_truck, R.
 private fun groupName(widget: TelemetryWidget): Int = when (widget) {
     TelemetryWidget.SPEED, TelemetryWidget.SPEED_LIMIT, TelemetryWidget.CRUISE, TelemetryWidget.ENGINE, TelemetryWidget.GEAR -> R.string.widgets_driving
     TelemetryWidget.FUEL, TelemetryWidget.ADBLUE, TelemetryWidget.AIR_PRESSURE, TelemetryWidget.COOLANT, TelemetryWidget.OIL_PRESSURE, TelemetryWidget.BATTERY, TelemetryWidget.SIGNALS, TelemetryWidget.BRAKES, TelemetryWidget.WARNINGS, TelemetryWidget.DAMAGE -> R.string.widgets_truck
-    TelemetryWidget.BREAK, TelemetryWidget.SLEEP, TelemetryWidget.GAME_TIME, TelemetryWidget.JOB, TelemetryWidget.EVENTS -> R.string.widgets_trip
+    TelemetryWidget.REST, TelemetryWidget.GAME_TIME, TelemetryWidget.JOB, TelemetryWidget.EVENTS -> R.string.widgets_trip
 }
 
 private fun widgetName(widget: TelemetryWidget): Int = when (widget) {
@@ -101,8 +101,7 @@ private fun widgetName(widget: TelemetryWidget): Int = when (widget) {
     TelemetryWidget.ENGINE -> R.string.widget_engine
     TelemetryWidget.GEAR -> R.string.widget_gear
     TelemetryWidget.FUEL -> R.string.widget_fuel
-    TelemetryWidget.BREAK -> R.string.widget_break
-    TelemetryWidget.SLEEP -> R.string.widget_sleep
+    TelemetryWidget.REST -> R.string.widget_rest
     TelemetryWidget.GAME_TIME -> R.string.widget_game_time
     TelemetryWidget.CRUISE -> R.string.widget_cruise
     TelemetryWidget.WARNINGS -> R.string.widget_warnings
@@ -125,8 +124,7 @@ private fun widgetNote(widget: TelemetryWidget): Int? = when (widget) {
     TelemetryWidget.BRAKES -> R.string.widget_brakes_note
     TelemetryWidget.WARNINGS -> R.string.widget_warnings_note
     TelemetryWidget.DAMAGE -> R.string.widget_damage_note
-    TelemetryWidget.BREAK -> R.string.widget_break_note
-    TelemetryWidget.SLEEP -> R.string.widget_sleep_note
+    TelemetryWidget.REST -> R.string.widget_rest_note
     TelemetryWidget.JOB -> R.string.widget_job_note
     TelemetryWidget.EVENTS -> R.string.widget_events_note
     else -> null

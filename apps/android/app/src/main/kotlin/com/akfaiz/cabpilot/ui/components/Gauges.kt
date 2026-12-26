@@ -44,6 +44,7 @@ import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.core.domain.MapLayout
 import com.akfaiz.cabpilot.core.domain.TelemetryWidget
 import com.akfaiz.cabpilot.core.presentation.Display
+import com.akfaiz.cabpilot.core.presentation.TripWarning
 import com.akfaiz.cabpilot.ui.theme.Cab
 import com.akfaiz.cabpilot.ui.theme.CabShapes
 import com.akfaiz.cabpilot.ui.theme.StatusColors
@@ -217,8 +218,9 @@ internal fun engineDescription(readings: Readings): String =
 @Composable
 internal fun fuelDescription(readings: Readings): String {
     val range = readings.fuelRange?.let { stringResource(LocalUnits.current.longDistance, "%,d".format(it)) }
-    return if (range == null) stringResource(if (readings.electric) R.string.map_battery_description else R.string.map_fuel_description, fuelWords(readings))
+    val words = if (range == null) stringResource(if (readings.electric) R.string.map_battery_description else R.string.map_fuel_description, fuelWords(readings))
     else stringResource(if (readings.electric) R.string.map_battery_range_description else R.string.map_fuel_range_description, fuelWords(readings), range)
+    return if (TripWarning.FUEL in readings.warnings) "$words, ${tripWarningWords(TripWarning.FUEL, readings.electric)}" else words
 }
 
 /** Puts words on a dial with their middle at [x] and [y], shares of the dial's size. */
@@ -267,7 +269,7 @@ private fun FuelDial(readings: Readings, size: Dp, visibility: State<Float>, onC
     val empty = stringResource(R.string.fuel_dial_empty)
     val half = stringResource(R.string.fuel_dial_half)
     val full = stringResource(R.string.fuel_dial_full)
-    val ink = if (readings.lowFuel) StatusColors.problem else Cab.colors.ink
+    val ink = if (readings.fuelAlert) StatusColors.problem else Cab.colors.ink
     Dial(size, fuelDescription(readings), visibility, onClick = onClick) {
         Scale(FuelScale, size * 0.12f) {
             when (it) {
@@ -278,7 +280,7 @@ private fun FuelDial(readings: Readings, size: Dp, visibility: State<Float>, onC
         }
         // Under the hub, where the needle never goes.
         At(0.665f, size) { EnergyGlyph(readings.electric, ink, size * 0.17f) }
-        if (percent != null) Needle(FuelScale, percent.toFloat(), if (readings.lowFuel) StatusColors.problem else Cab.colors.accent)
+        if (percent != null) Needle(FuelScale, percent.toFloat(), if (readings.fuelAlert) StatusColors.problem else Cab.colors.accent)
         At(0.835f, size) { Text(fuelWords(readings), style = dialText(size * 0.165f, FontWeight.Bold), color = ink, maxLines = 1, softWrap = false) }
     }
 }

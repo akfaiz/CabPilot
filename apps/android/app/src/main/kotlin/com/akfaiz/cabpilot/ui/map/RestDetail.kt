@@ -13,10 +13,9 @@ import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.core.presentation.Display
 import com.akfaiz.cabpilot.core.presentation.GameFigures
 import com.akfaiz.cabpilot.ui.components.ActionButton
+import com.akfaiz.cabpilot.ui.components.BreakGlyph
 import com.akfaiz.cabpilot.ui.components.Readings
 import com.akfaiz.cabpilot.ui.components.RestGlyph
-import com.akfaiz.cabpilot.ui.components.RestTimes
-import com.akfaiz.cabpilot.ui.components.RestTimesGlyph
 import com.akfaiz.cabpilot.ui.components.Text
 import com.akfaiz.cabpilot.ui.components.durationWords
 import com.akfaiz.cabpilot.ui.components.restWords
@@ -25,13 +24,12 @@ import com.akfaiz.cabpilot.ui.theme.CabType
 import com.akfaiz.cabpilot.ui.theme.StatusColors
 
 /**
- * What a pressed time left is about: how long is left, when that is on the game's clock, how it compares with the way
+ * What the pressed times left are about: how long is left, when that is on the game's clock, how it compares with the way
  * to the job's destination, and a way to a place to rest ([onFindRest], null while there is none to ask for). It
- * follows the readings while it is open, and closes once the game stops telling the time it was about.
+ * follows the readings while it is open, and closes once the game tells neither time. Two that are the same are said once.
  */
 @Composable
 fun RestDetail(
-    times: RestTimes,
     readings: Readings,
     fresh: Boolean,
     gameTimeMinutes: Long?,
@@ -42,23 +40,17 @@ fun RestDetail(
     bottom: () -> Int,
     modifier: Modifier = Modifier,
 ) {
-    val breakMinutes = readings.breakMinutes?.takeIf { times != RestTimes.SLEEP && readings.showsBreak }
-    val sleepMinutes = readings.sleepMinutes?.takeIf { times != RestTimes.BREAK && readings.showsSleep }
+    val breakMinutes = readings.breakMinutes?.takeIf { readings.showsBreak }
+    val sleepMinutes = readings.sleepMinutes?.takeIf { readings.showsSleep }
     if (breakMinutes == null && sleepMinutes == null) {
         LaunchedEffect(Unit) { onDismiss() }
         return
     }
-    val together = times == RestTimes.BOTH && readings.restsMerged
-    val title = stringResource(
-        when (times) {
-            RestTimes.BREAK -> R.string.rest_detail_break
-            RestTimes.SLEEP -> R.string.rest_detail_sleep
-            RestTimes.BOTH -> R.string.rest_detail_both
-        },
-    )
+    val both = breakMinutes != null && sleepMinutes != null
+    val title = stringResource(if (both) R.string.rest_detail_both else if (breakMinutes != null) R.string.rest_detail_break else R.string.rest_detail_sleep)
     DetailCard(
         title = title,
-        glyph = { color, size -> RestTimesGlyph(times, color, size) },
+        glyph = { color, size -> if (breakMinutes != null) BreakGlyph(color, size) else RestGlyph(color, size) },
         onDismiss = onDismiss,
         right = right,
         bottom = bottom,
@@ -67,14 +59,10 @@ fun RestDetail(
     ) {
         // Old figures are dimmed, as on the cards.
         val figures = Modifier.alpha(if (fresh) 1f else 0.45f)
-        if (together) {
-            breakMinutes?.let { RestFigures(null, it, gameTimeMinutes, game, figures) }
-        } else {
-            // Two that have drifted apart while it was open are told apart by name.
-            val named = times == RestTimes.BOTH
-            breakMinutes?.let { RestFigures(if (named) stringResource(R.string.rest_detail_break) else null, it, gameTimeMinutes, game, figures) }
-            sleepMinutes?.let { RestFigures(if (named) stringResource(R.string.rest_detail_sleep) else null, it, gameTimeMinutes, game, figures) }
-        }
+        // Two that differ are told apart by name.
+        val named = both && !readings.restsMerged
+        breakMinutes?.let { RestFigures(if (named) stringResource(R.string.rest_detail_break) else null, it, gameTimeMinutes, game, figures) }
+        sleepMinutes?.takeUnless { readings.restsMerged }?.let { RestFigures(if (named) stringResource(R.string.rest_detail_sleep) else null, it, gameTimeMinutes, game, figures) }
     }
 }
 

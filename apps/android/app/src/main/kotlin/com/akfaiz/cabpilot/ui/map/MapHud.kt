@@ -36,7 +36,6 @@ import com.akfaiz.cabpilot.ui.components.GaugeCluster
 import com.akfaiz.cabpilot.ui.components.HudScale
 import com.akfaiz.cabpilot.ui.components.LocalSmallOverlay
 import com.akfaiz.cabpilot.ui.components.Readings
-import com.akfaiz.cabpilot.ui.components.RestTimes
 import com.akfaiz.cabpilot.ui.components.TruckCard
 
 /** What there is to show of the drive, of one moment. */
@@ -85,7 +84,7 @@ internal class HudActions(
     val open: (MapDetail) -> Unit,
     val onVoiceOn: (Boolean) -> Unit,
 ) {
-    val openRest: (RestTimes) -> Unit = { open(MapDetail.of(it)) }
+    val openRest: () -> Unit = { open(MapDetail.REST) }
     val openFuel: () -> Unit = { open(MapDetail.FUEL) }
     val openTrip: () -> Unit = { open(MapDetail.TRIP) }
     val openTruck: (TruckCard) -> Unit = {
@@ -112,12 +111,13 @@ internal class Hud(
     val actions: HudActions,
 ) {
     /**
-     * The stops worth offering now. Not while already led to a chosen point or looking at one, nor beside the panel, which has
+     * The stops worth offering now, where no reading on the map is red and opens to the same. Not while already led to a chosen point or looking at one, nor beside the panel, which has
      * buttons for the same stops, and only while the PC can be asked.
      */
     val offers: List<StopKind> =
         if (drive.canAsk && state.preview == null && !room.besidePanel && !room.buttonsOver && !drive.toChosen) {
-            Display.stopsToOffer(drive.readings.lowFuel, drive.readings.sleepMinutes, drive.readings.breakMinutes).filterNot { drive.route?.stopsFor(it) == true }
+            Display.stopsToOffer(drive.readings.lowFuel, drive.readings.sleepMinutes, drive.readings.breakMinutes)
+                .filterNot { drive.route?.stopsFor(it) == true || drive.readings.tells(it) }
         } else {
             emptyList()
         }

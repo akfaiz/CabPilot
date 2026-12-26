@@ -113,7 +113,7 @@ Cards, square buttons and round readings float over the map in neutral black on 
 | Top right | The game clock and the status pill, then Buttons, Navigate and Settings |
 | Right side | Voice (only when a route is shown), the compass, and Recenter (only after the map was moved by hand) |
 | Bottom left | The readings: speed, engine, fuel |
-| Bottom right | The cards for low fuel, the break and the sleep, over the arrival card |
+| Bottom right | The cards for low fuel and for the break and the sleep, over the arrival card |
 
 **Units.** The wire is metric; the screen and the spoken directions are metric or US. **Units** in Settings (`UnitsChoice`) is By game by default: US while American Truck Simulator runs, or its map is open before the game is known, and metric otherwise. A battery stays in kWh. The conversions are in `presentation/Units.kt` in `:core`.
 
@@ -121,8 +121,8 @@ Cards, square buttons and round readings float over the map in neutral black on 
 
 - The speed is red when faster than the road allows, and said so to a screen reader. The road's limit is its sign, with the cruise control's set speed beside it while that is on.
 - The engine's bands are the same for every truck, as the PC does not send the engine's own limit (ASSUMPTION: typical for a heavy diesel).
-- Fuel has no bar or ring while the size of the tank is not known, and is red while the game's low fuel warning is lit.
-- Each `TelemetryWidget` can be shown or hidden in Settings; the others take the room of a hidden one. Hiding fuel also hides the low fuel card, but not the offers of a stop and the trip warnings under the turn card.
+- Fuel has no bar or ring while the size of the tank is not known, and is red while the game's low fuel warning is lit or it does not last to the job's destination.
+- Each `TelemetryWidget` can be shown or hidden in Settings; the others take the room of a hidden one. Hiding fuel also hides the low fuel card, but not the trip warnings under the turn card, and the map then has the offer of a gas station in its place.
 
 **Dashboard.** The screen mode (`ScreenMode`) can make the driving screen a dashboard instead (`Dashboard.kt`), laid out as a truck's. It has colors of its own whatever the theme, and the layout above does not apply. Its style (`DashboardStyle`) is **Modern** (`ModernGauges.kt`: black, large figures in thin scales with a short pointer and a trail of light, bars for the small gauges, and the dark map in grays) or **Retro** (`RetroGauges.kt`: as in an American truck: black dials with red needles in chrome rims, the small ones in frames of aluminium, on a panel of dark leather (`Leather.kt`, which works out the grain itself: no picture is shipped), with green displays for the odometer, the gear and the trip, and the dark map in neutral grays). Both maps are the app's own styles with other colors (`MapRecolor` in `:core`).
 
@@ -148,7 +148,7 @@ An upright screen has the map over the lamps, the two gauges, the small ones in 
 
 **Cards.** Each is there only while there is something to say:
 
-- the game time left until the next mandatory break and until the driver has to sleep, red under one hour, one card where the two are the same;
+- the game time left until the next mandatory break and until the driver has to sleep, red under one hour, the sleep also where it comes before the job's destination: one card and one widget (`TelemetryWidget.REST`) for both, with only the break where the two are the same, as it comes first;
 - low fuel, with the range;
 - the warning lamps that are lit;
 - the worst damage, once a part is damaged by a whole percent (red from 20 %);
@@ -158,7 +158,9 @@ An upright screen has the map over the lamps, the two gauges, the small ones in 
 
 Pressing the arrival makes it grow into the details of the trip (`TripDetail`): its end and the time left, on the device's clock and the game's, and the stops on the way. Another press, or Back, closes them. Pressing one of the first five, or the fuel reading, opens its details at the bottom right without dimming the map. Those of the break, the sleep and the fuel say whether what is left reaches the job's destination and offer a way to a rest place (not while already led to a chosen point) or a gas station; those of the damage offer a repair service.
 
-**Offers.** **Find gas station** appears while the low fuel warning is lit and **Find rest stop** within the last hour before sleep or a break. Both are hidden while the truck is already led to a chosen point, a place is being looked at or the panel stands beside the map, and each while a stop of its kind is on the way.
+**Offers.** **Find gas station** appears while the low fuel warning is lit and **Find rest stop** within the last hour before sleep or a break, each only where the widget of the fuel or the rest is hidden: a widget is red then and opens to the same button. Both are hidden while the truck is already led to a chosen point, a place is being looked at or the panel stands beside the map, and each while a stop of its kind is on the way.
+
+**Trip warnings.** That the sleep or the fuel does not last to the destination ([how it is judged](../../docs/navigation.md#distance-and-time-on-the-panel)) is said under the turn card for eight seconds, and again only once it was over for a minute; the red reading stays. It is not said beside the offer of the same stop. A missed delivery deadline, which no reading shows, is said for as long as it is true.
 
 **Fitting the screen.** `MapCorners` measures each corner on its own: the bottom ones first, then each top one in the height its own side leaves. Below 600 dp of width the arrival card takes the whole width under the readings. On a short or narrow screen, or with large text, cards share a row, lose their words or give way, so that the turn card stays whole and no card covers another; there the lanes (`LaneArrows.kt`) take the place of the turn card's words, which a screen reader still says. Text follows the system size up to a cap (`HudMaxFontScale`). When data stops coming, what the cards and readings show is dimmed and their faces stay solid.
 

@@ -390,17 +390,17 @@ private fun Modifier.paddingUnlessEmpty(horizontal: Dp, vertical: Dp) = layout {
 
 /** A figure of the trip, lit on the display. */
 @Composable
-internal fun RetroFigure(figure: String?, words: String?, description: String, alert: Boolean, fresh: Boolean, onClick: (() -> Unit)?, glyph: @Composable (Color, Dp) -> Unit) {
+internal fun RetroFigure(figures: List<PillFigure>, words: String?, description: String, fresh: Boolean, onClick: (() -> Unit)?) {
     val visibility = gaugeVisibility(fresh)
-    Row(
+    FigureRow(
+        figures, words,
         Modifier.clip(GlassShape).pressable(onClick).describedButton(description, onClick).heightIn(min = 32.dp).padding(horizontal = 6.dp).graphicsLayer { alpha = visibility.value },
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        glyph(if (alert) AlertInk else GlassQuiet, 20.dp)
-        if (figure != null) {
-            Text(figure, style = TabularNumbers.copy(fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold), color = if (alert) AlertInk else GlassLit, maxLines = 1, softWrap = false)
+        gap = 7.dp,
+    ) { one, said ->
+        one.glyph(if (one.alert) AlertInk else GlassQuiet, 20.dp)
+        if (one.figure != null) {
+            Text(one.figure, style = TabularNumbers.copy(fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Bold), color = if (one.alert) AlertInk else GlassLit, maxLines = 1, softWrap = false)
         }
-        if (words != null) Text(words, style = CabType.caption, color = if (alert) AlertInk else GlassQuiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (said != null) Text(said, style = CabType.caption, color = if (one.alert) AlertInk else GlassQuiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

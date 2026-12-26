@@ -34,7 +34,7 @@ import com.akfaiz.cabpilot.ui.components.ModernEngine
 import com.akfaiz.cabpilot.ui.components.ModernSpeed
 import com.akfaiz.cabpilot.ui.components.NoticeBanner
 import com.akfaiz.cabpilot.ui.components.OverlayButtonSize
-import com.akfaiz.cabpilot.ui.components.RestPills
+import com.akfaiz.cabpilot.ui.components.RestPill
 import com.akfaiz.cabpilot.ui.components.RetroEngine
 import com.akfaiz.cabpilot.ui.components.RetroSpeed
 import com.akfaiz.cabpilot.ui.components.RetroTripDisplay
@@ -58,7 +58,7 @@ internal fun DashboardHud(hud: Hud, fit: HudFit, style: DashboardStyle, leather:
     val looking = state.preview != null
     // On a phone on its side there is no room for a warning between the turn and the arrival.
     val noRoom = fit.wide && fit.short && drive.route != null
-    val first = firstSaid(if (looking) emptyList() else said(hud), onlyOnce = noRoom)
+    val first = firstSaid(state, if (looking) emptyList() else said(hud), onlyOnce = noRoom)
     // News on a low map would cover the truck: it takes the place of the arrival until it has gone.
     val below = first?.takeIf { fit.lowMap && it.passing && drive.route != null || noRoom && it.lasting }
     // The words beside the gauges grow less than elsewhere: every line more is taken from the gauges and the map.
@@ -123,7 +123,7 @@ internal fun DashboardHud(hud: Hud, fit: HudFit, style: DashboardStyle, leather:
                 // A place looked at has the room of the trip too.
                 if (!looking && !fit.crowded) HudScale {
                     CompositionLocalProvider(LocalPanelStyle provides style) {
-                        RestPills(readings, fresh, actions.openRest, brief = true)
+                        RestPill(readings, fresh, actions.openRest, brief = true)
                         TruckPills(readings, fresh, actions.openTruck, brief = fit.lowMap, cards = listOf(TruckCard.DAMAGE, TruckCard.JOB), jobDue = true)
                     }
                 }

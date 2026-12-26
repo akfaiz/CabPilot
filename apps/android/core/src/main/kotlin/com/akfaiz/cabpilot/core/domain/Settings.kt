@@ -82,10 +82,8 @@ enum class TelemetryWidget(val key: String) {
     GEAR("gear"),
     /** The tank, and the card that says it is low. */
     FUEL("fuel"),
-    /** The time left to the next mandatory break. */
-    BREAK("break"),
-    /** The time left until the driver has to sleep. */
-    SLEEP("sleep"),
+    /** The times left to the next mandatory break and until the driver has to sleep. */
+    REST("rest"),
     /** The clock of the game, at the top of the map. */
     GAME_TIME("game_time"),
     /** The speed the cruise control holds, by the speed. */
@@ -122,14 +120,20 @@ enum class TelemetryWidget(val key: String) {
         /** What the dashboard shows until the driver chooses: a full one, as a truck's is, with every gauge and lamp, the clock, the times left and the job. The damage is left to who wants it. */
         val DashboardDefaults: Set<TelemetryWidget> = setOf(
             SPEED, SPEED_LIMIT, CRUISE, ENGINE, GEAR, FUEL, ADBLUE, AIR_PRESSURE, COOLANT, OIL_PRESSURE, BATTERY,
-            SIGNALS, BRAKES, WARNINGS, GAME_TIME, BREAK, SLEEP, JOB, EVENTS,
+            SIGNALS, BRAKES, WARNINGS, GAME_TIME, REST, JOB, EVENTS,
         )
 
         /** What [mode] shows until the driver chooses. */
         fun defaults(mode: ScreenMode): Set<TelemetryWidget> = if (mode == ScreenMode.DASHBOARD) DashboardDefaults else MapDefaults
 
+        /** The two that are [REST]: a preference may still name either. */
+        private val REST_KEYS = setOf("break", "sleep")
+
         /** Every widget named in [keys]; one that is not known is left out, so a damaged preference never breaks the app. */
-        fun fromKeys(keys: String?): Set<TelemetryWidget> = keys.orEmpty().split(',').let { named -> entries.filter { it.key in named }.toSet() }
+        fun fromKeys(keys: String?): Set<TelemetryWidget> {
+            val named = keys.orEmpty().split(',').map { if (it in REST_KEYS) REST.key else it }
+            return entries.filter { it.key in named }.toSet()
+        }
 
         fun toKeys(widgets: Set<TelemetryWidget>): String = entries.filter { it in widgets }.joinToString(",") { it.key }
     }

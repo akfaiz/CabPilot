@@ -23,19 +23,16 @@ internal fun MapDetails(hud: Hud, detail: MapDetail) {
         }.takeIf { drive.canAsk && !drive.toChosen && !hud.state.lookingUp }
     }
     when (detail) {
-        MapDetail.BREAK, MapDetail.SLEEP, MapDetail.BOTH -> detail.rest?.let { times ->
-            RestDetail(
-                times = times,
-                readings = readings,
-                fresh = fresh,
-                gameTimeMinutes = drive.snapshot?.gameTimeMinutes,
-                game = game,
-                onFindRest = findStop(StopKind.REST),
-                onDismiss = close,
-                right = room::detailRight,
-                bottom = room::detailBottom,
-            )
-        }
+        MapDetail.REST -> RestDetail(
+            readings = readings,
+            fresh = fresh,
+            gameTimeMinutes = drive.snapshot?.gameTimeMinutes,
+            game = game,
+            onFindRest = findStop(StopKind.REST),
+            onDismiss = close,
+            right = room::detailRight,
+            bottom = room::detailBottom,
+        )
         MapDetail.WARNINGS -> if (readings.showsLamps) LampDetail(readings.lamps, fresh, close, room::detailRight, room::detailBottom)
         MapDetail.DAMAGE -> readings.damage?.takeIf { readings.showsDamage }?.let {
             DamageDetail(it, fresh, findStop(StopKind.REPAIR), close, room::detailRight, room::detailBottom)

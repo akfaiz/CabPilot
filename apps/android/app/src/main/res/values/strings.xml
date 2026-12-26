@@ -421,10 +421,8 @@
     <string name="widget_engine">Engine speed</string>
     <string name="widget_gear">Gear</string>
     <string name="widget_fuel">Fuel</string>
-    <string name="widget_break">Mandatory break</string>
-    <string name="widget_break_note">Time left until the next one.</string>
-    <string name="widget_sleep">Sleep</string>
-    <string name="widget_sleep_note">Time left until your driver has to sleep.</string>
+    <string name="widget_rest">Break and sleep</string>
+    <string name="widget_rest_note">Time left to the mandatory break and until your driver has to sleep. Only the break where both are the same.</string>
     <string name="widget_game_time">Game time</string>
     <string name="settings_language">Language</string>
     <string name="language_system">System</string>

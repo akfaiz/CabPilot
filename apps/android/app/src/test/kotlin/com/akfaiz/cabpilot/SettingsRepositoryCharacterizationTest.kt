@@ -78,7 +78,7 @@ class SettingsRepositoryCharacterizationTest {
         repository.update { it.copy(theme = ThemeMode.LIGHT) }
         assertEquals(ThemeMode.LIGHT, repository.settings.value.theme)
         assertEquals(
-            mapOf("theme" to "light", "keep_screen_on" to true, "heading_up" to true, "language" to "system", "show_secret_roads" to true, "show_traffic_lights" to true, "layout" to "digital", "map_widgets" to "speed,speed_limit,fuel,cruise,warnings,events", "dashboard_widgets" to "speed,speed_limit,engine,gear,fuel,break,sleep,game_time,cruise,warnings,job,events,signals,brakes,coolant,adblue,air_pressure,oil_pressure,battery", "screen_mode" to "map", "dashboard_style" to "modern", "units" to "game", "map_zoom" to 100, "button_box" to "lights,high_beam,beacon,wipers,left_blinker,hazard_lights,right_blinker,engine_brake,parking_brake,differential_lock,trailer,horn", "voice_on" to false, "speech_engine" to "", "speech_voice" to "", "speech_rate" to "normal"),
+            mapOf("theme" to "light", "keep_screen_on" to true, "heading_up" to true, "language" to "system", "show_secret_roads" to true, "show_traffic_lights" to true, "layout" to "digital", "map_widgets" to "speed,speed_limit,fuel,cruise,warnings,events", "dashboard_widgets" to "speed,speed_limit,engine,gear,fuel,rest,game_time,cruise,warnings,job,events,signals,brakes,coolant,adblue,air_pressure,oil_pressure,battery", "screen_mode" to "map", "dashboard_style" to "modern", "units" to "game", "map_zoom" to 100, "button_box" to "lights,high_beam,beacon,wipers,left_blinker,hazard_lights,right_blinker,engine_brake,parking_brake,differential_lock,trailer,horn", "voice_on" to false, "speech_engine" to "", "speech_voice" to "", "speech_rate" to "normal"),
             prefs.values,
         )
         assertEquals(1, prefs.applies)
@@ -150,7 +150,7 @@ class SettingsRepositoryCharacterizationTest {
         assertTrue(viewModel.settings.value.keepScreenOn)
         assertFalse(viewModel.settings.value.headingUp)
         assertEquals(
-            mapOf("theme" to "dark", "keep_screen_on" to true, "heading_up" to false, "language" to "id", "show_secret_roads" to false, "show_traffic_lights" to false, "layout" to "classic", "map_widgets" to "speed,speed_limit,gear,cruise,warnings,events", "dashboard_widgets" to "speed,speed_limit,engine,gear,fuel,break,sleep,game_time,cruise,warnings,events,signals,brakes,coolant,adblue,air_pressure,oil_pressure,battery", "screen_mode" to "map", "dashboard_style" to "modern", "units" to "game", "map_zoom" to 60, "button_box" to "horn", "voice_on" to true, "speech_engine" to "", "speech_voice" to "", "speech_rate" to "normal"),
+            mapOf("theme" to "dark", "keep_screen_on" to true, "heading_up" to false, "language" to "id", "show_secret_roads" to false, "show_traffic_lights" to false, "layout" to "classic", "map_widgets" to "speed,speed_limit,gear,cruise,warnings,events", "dashboard_widgets" to "speed,speed_limit,engine,gear,fuel,rest,game_time,cruise,warnings,events,signals,brakes,coolant,adblue,air_pressure,oil_pressure,battery", "screen_mode" to "map", "dashboard_style" to "modern", "units" to "game", "map_zoom" to 60, "button_box" to "horn", "voice_on" to true, "speech_engine" to "", "speech_voice" to "", "speech_rate" to "normal"),
             app.prefs("settings").values,
         )
     }

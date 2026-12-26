@@ -91,8 +91,8 @@ internal fun GearPill(readings: Readings, engine: Dp, visibility: State<Float>) 
 internal fun DigitalFuel(readings: Readings, size: Dp, visibility: State<Float>, onClick: () -> Unit) {
     val percent = readings.fuelPercent
     val description = fuelDescription(readings)
-    val ink = if (readings.lowFuel) StatusColors.problem else Cab.colors.ink
-    val fill = if (readings.lowFuel) StatusColors.problem else Cab.colors.accent
+    val ink = if (readings.fuelAlert) StatusColors.problem else Cab.colors.ink
+    val fill = if (readings.fuelAlert) StatusColors.problem else Cab.colors.accent
     val track = Cab.colors.line
     Panel(Modifier.size(size, size * 1.05f).describedButton(description, onClick), elevation = OverlayElevation) {
         Column(

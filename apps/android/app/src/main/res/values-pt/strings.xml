@@ -391,10 +391,8 @@
     <string name="widget_engine">Rotação do motor</string>
     <string name="widget_gear">Marcha</string>
     <string name="widget_fuel">Combustível</string>
-    <string name="widget_break">Pausa obrigatória</string>
-    <string name="widget_break_note">Tempo até a próxima.</string>
-    <string name="widget_sleep">Sono</string>
-    <string name="widget_sleep_note">Tempo até o motorista precisar dormir.</string>
+    <string name="widget_rest">Pausa e sono</string>
+    <string name="widget_rest_note">Tempo até a pausa obrigatória e até o motorista precisar dormir. Só a pausa quando os dois são iguais.</string>
     <string name="widget_game_time">Hora do jogo</string>
     <string name="settings_language">Idioma</string>
     <string name="language_system">Sistema</string>

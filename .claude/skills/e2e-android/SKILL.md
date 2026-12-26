@@ -24,8 +24,8 @@ changed screen size, density, font scale or night mode.
 
 Prefer the real region for anything about navigation, stops, search, turn cards or the popups: the synthetic road is
 one straight line. Points in the region: Calais `-31140,-5505`, Lille `-26839,-2930`, Brussels `-23504,-3583`,
-Antwerp `-22265,-6197`, Rotterdam `-20545,-9305`. `--drive-kmh N`, `--low-fuel` (the game's low-fuel warning, which
-makes the app offer a fuel stop) and `--break-soon` (offers a rest stop) change the drive; `--job` or `--coach` gives a made-up cargo or coach job; `--lights` works the lamps, engine brake and retarder and fills the small gauges of the dashboard, `--faults` lights every warning. In the synthetic data, the
+Antwerp `-22265,-6197`, Rotterdam `-20545,-9305`. `--drive-kmh N`, `--low-fuel` (the game's low-fuel warning) and
+`--break-soon` (a break within the hour) turn the reading red, or offer a stop on the map where its widget is hidden; `--job` or `--coach` gives a made-up cargo or coach job; `--lights` works the lamps, engine brake and retarder and fills the small gauges of the dashboard, `--faults` lights every warning. In the synthetic data, the
 city is Lyon and the company is Tradeaux.
 
 ### 0b. The real region must exist
@@ -132,7 +132,8 @@ Checklist, for what the change touches (say which you did not check):
    Roundabouts show their exit number.
    With a route, the popup of another place also has **Add stop**: the line goes by way of it, the arrival card names it
    first, and a press on that card lists the stops with a button to remove each.
-5. **Warnings**: with `--low-fuel` the app offers a fuel stop on the map; with `--break-soon` a rest stop.
+5. **Warnings**: with `--low-fuel` the fuel is red and opens to a gas station; with `--break-soon` the rest card is red and opens to a
+   rest stop. With the widget hidden, a button on the map offers the stop instead.
 6. **Layouts**: wide and narrow; a phone on its side and a small one with a route, `--low-fuel` and `--break-soon` at once
    (turn card whole, no button over another, popup clear of the readings); large text (2.0: nothing cut, dials and arrival whole, buttons clear of them); dark theme.
 7. **Link loss**: stop the server (see below) and look at the status chip ("Connecting..."), the "waiting for your

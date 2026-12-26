@@ -250,6 +250,14 @@ private fun driveOn(manifest: VectorManifest, live: LiveState, readings: Reading
         if (fresh && route != null && snapshot != null) guidance.onSnapshot(snapshot)
     }
     val turn by guidance.state.collectAsStateWithLifecycle()
+    val warnings = Display.tripWarnings(
+        // Nothing to warn of once there.
+        route?.takeUnless { it.arrived }?.game,
+        snapshot?.gameTimeMinutes,
+        snapshot?.job?.deliveryTimeMinutes,
+        readings.sleepMinutes,
+        snapshot?.vehicle?.fuelRangeKm,
+    ).filterNot { route?.settles(it) == true }.toSet()
     val (statusWords, statusColor) = statusLabel(live)
     val game = snapshot?.game?.takeIf { it != GameKind.UNKNOWN }?.wire?.uppercase()
     return Drive(
@@ -259,7 +267,7 @@ private fun driveOn(manifest: VectorManifest, live: LiveState, readings: Reading
         route = route,
         routeStatus = if (manifest.matchesMap(snapshot)) live.route?.status else null,
         turn = turn,
-        readings = readings,
+        readings = readings.warnedOf(warnings),
         news = newsOf(live),
         // While all is well a word is enough; anything else is said in full, with the game it is about.
         status = if (game == null || statusColor == StatusColors.live) statusWords else stringResource(R.string.map_status_line, game, statusWords),
