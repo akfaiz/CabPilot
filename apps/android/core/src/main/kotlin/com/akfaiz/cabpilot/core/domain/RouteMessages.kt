@@ -104,9 +104,12 @@ object ForkSideSerializer : FallbackEnumSerializer<ForkSide>(
     "ForkSide", ForkSide.entries, { it.wire }, ForkSide.UNKNOWN,
 )
 
-/** A split of the road on the route or a crossing it goes straight over, by the index of its point of [RouteUpdate.line]. */
+/**
+ * A split of the road on the route or a crossing it goes straight over, by the index of its point of [RouteUpdate.line].
+ * At an [exit] the route leaves a motorway or another large road, which goes on without it.
+ */
 @Serializable
-data class RouteFork(val point: Int, val side: ForkSide)
+data class RouteFork(val point: Int, val side: ForkSide, val exit: Boolean = false)
 
 /** A direction a lane leads in. */
 @Serializable(with = LaneWaySerializer::class)

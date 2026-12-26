@@ -249,6 +249,8 @@
     <string name="nav_maneuver_crossing">Embarque na balsa ou no trem</string>
     <string name="nav_maneuver_keep_left">Mantenha-se à esquerda</string>
     <string name="nav_maneuver_keep_right">Mantenha-se à direita</string>
+    <string name="nav_maneuver_exit_left">Saída à esquerda</string>
+    <string name="nav_maneuver_exit_right">Saída à direita</string>
     <string name="nav_maneuver_straight">Siga em frente</string>
     <string name="nav_maneuver_roundabout">Rotatória</string>
     <string name="nav_maneuver_roundabout_exit">Rotatória, saída %1$d</string>
@@ -268,6 +270,8 @@
     <string name="speak_crossing">embarque na balsa ou no trem</string>
     <string name="speak_keep_left">mantenha-se à esquerda</string>
     <string name="speak_keep_right">mantenha-se à direita</string>
+    <string name="speak_exit_left">pegue a saída à esquerda</string>
+    <string name="speak_exit_right">pegue a saída à direita</string>
     <string name="speak_straight">siga em frente</string>
     <string name="speak_roundabout">entre na rotatória</string>
     <string name="speak_roundabout_exit_1">na rotatória, pegue a primeira saída</string>

@@ -271,6 +271,8 @@
     <string name="nav_maneuver_crossing">Board the ferry or train</string>
     <string name="nav_maneuver_keep_left">Keep left</string>
     <string name="nav_maneuver_keep_right">Keep right</string>
+    <string name="nav_maneuver_exit_left">Exit left</string>
+    <string name="nav_maneuver_exit_right">Exit right</string>
     <string name="nav_maneuver_straight">Go straight</string>
     <string name="nav_maneuver_roundabout">Roundabout</string>
     <string name="nav_maneuver_roundabout_exit">Roundabout, exit %1$d</string>
@@ -292,6 +294,8 @@
     <string name="speak_crossing">board the ferry or train</string>
     <string name="speak_keep_left">keep left</string>
     <string name="speak_keep_right">keep right</string>
+    <string name="speak_exit_left">take the exit on the left</string>
+    <string name="speak_exit_right">take the exit on the right</string>
     <string name="speak_straight">go straight</string>
     <string name="speak_roundabout">enter the roundabout</string>
     <string name="speak_roundabout_exit_1">at the roundabout, take the first exit</string>

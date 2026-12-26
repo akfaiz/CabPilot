@@ -1060,6 +1060,96 @@ fn an_exit_taken_names_its_side_and_one_passed_says_nothing() {
     assert_eq!(split(EdgeKind::Road, &left, true), [Side::Left]);
 }
 
+/// What is told where a road of `class` north from (0,0) splits at (0,-200) and the route takes
+/// `ramp`: the side, and whether it is an exit. `off` and `on` are the lanes the ramp and the
+/// road straight on come out in, of `into` lanes.
+fn leaving(
+    class: RoadClass,
+    ramp: &[[f32; 2]],
+    main: [f32; 2],
+    (into, off, on): (usize, u8, u8),
+    crossing: bool,
+) -> Vec<(Side, bool)> {
+    let mut b = GraphBuilder::new();
+    let (start, at) = ([0.0, 0.0], [0.0, -200.0]);
+    let tip = ramp[ramp.len() - 1];
+    let v: Vec<u32> = [start, at, tip, main, [-400.0, -200.0]]
+        .iter()
+        .map(|&p| b.add_vertex(p))
+        .collect();
+    assert!(b.add_road(v[0], v[1], vec![start, at], SPEED, 1.0, class));
+    let mut shape = vec![at];
+    shape.extend_from_slice(ramp);
+    assert!(b.add_edge_of(EdgeKind::Junction, 0, v[1], v[2], shape, SPEED, 1.0));
+    assert!(b.add_edge_of(
+        EdgeKind::Junction,
+        0,
+        v[1],
+        v[3],
+        vec![at, main],
+        SPEED,
+        1.0
+    ));
+    if crossing {
+        let side = vec![at, [-400.0, -200.0]];
+        assert!(b.add_edge_of(EdgeKind::Junction, 0, v[1], v[4], side, SPEED, 1.0));
+    }
+    if into > 0 {
+        b.set_lanes(v[1], v[2], lanes(&vec![(ON, 1); into], off));
+        b.set_lanes(v[1], v[3], lanes(&vec![(ON, 1); into], on));
+    }
+    let router = Router::new(b.finish("test-map"));
+    let to = router.snap_all(tip, 3.0, 0.5);
+    let route = router
+        .route(at_start(&router), &to, RouteMode::Best)
+        .expect("a route");
+    route.forks.iter().map(|f| (f.side, f.exit)).collect()
+}
+
+#[test]
+fn a_route_that_leaves_a_large_road_which_goes_on_takes_an_exit() {
+    use RoadClass::{Highway, Local};
+    let on = [0.0, -600.0];
+    let (exit, keep) = ([(Side::Right, true)], [(Side::Right, false)]);
+    // The lanes tell, on a road of any class.
+    assert_eq!(leaving(Local, &EXIT, on, (3, 1, 2), false), exit);
+    // Without them the class does, where the route is clearly not the way straight on.
+    let ramp = [[8.0, -240.0], [30.0, -280.0], [120.0, -380.0]];
+    assert_eq!(leaving(Highway, &ramp, on, (0, 0, 0), false), exit);
+    assert_eq!(leaving(Local, &ramp, on, (0, 0, 0), false), keep);
+    // Two and two lanes: the road parts. More lanes: the route is on the main road.
+    assert_eq!(leaving(Highway, &ramp, on, (4, 2, 2), false), keep);
+    assert_eq!(leaving(Highway, &EXIT, on, (3, 2, 1), false), keep);
+    // One and one: the route bends hardly more than the other.
+    assert_eq!(leaving(Highway, &EXIT, on, (2, 1, 1), false), keep);
+    // At a crossing there is no exit.
+    assert_eq!(leaving(Local, &EXIT, on, (3, 1, 2), true), keep);
+}
+
+#[test]
+fn a_loop_is_an_exit_and_a_wide_corner_is_not() {
+    let on = [0.0, -600.0];
+    // 75 degrees off the road 120 m on, but beside it at first.
+    let ramp = [
+        [6.0, -240.0],
+        [25.0, -262.0],
+        [70.0, -262.0],
+        [400.0, -180.0],
+    ];
+    let lanes = (3, 1, 2);
+    assert_eq!(
+        leaving(RoadClass::Highway, &ramp, on, lanes, false),
+        [(Side::Right, true)]
+    );
+    let corner = [
+        [4.0, -215.0],
+        [15.0, -226.0],
+        [30.0, -230.0],
+        [400.0, -230.0],
+    ];
+    assert_eq!(leaving(RoadClass::Highway, &corner, on, lanes, false), []);
+}
+
 #[test]
 fn a_ramp_that_keeps_curving_is_still_an_exit() {
     // 43 degrees off the road 120 m on: more than another road may be.

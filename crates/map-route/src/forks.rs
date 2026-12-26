@@ -5,7 +5,7 @@
 
 use std::collections::HashSet;
 
-use crate::graph::EdgeKind;
+use crate::graph::{EdgeKind, RoadClass};
 use crate::router::{Fork, Router, Side};
 
 /// How far ahead the branches of a split are compared.
@@ -26,6 +26,17 @@ const STRAIGHTER_DEG: f32 = 3.0;
 const STRAIGHT_ON_DEG: f32 = 8.0;
 /// Splits closer than this to the last one named are part of it.
 const AGAIN_M: f32 = 100.0;
+
+/// An exit may curve this much, as a loop does: that it leaves the main road says what it is.
+const EXIT_MAX_DEG: f32 = 150.0;
+/// Where one lane leaves and one stays, the route leaves the main road when it bends
+/// this much more than the other branch. Closer than that a road parts in two.
+const EXIT_BENDS_MORE_DEG: f32 = 15.0;
+/// Where the fewer lanes leave, that is enough, but for a route that is clearly the straighter way.
+const EXIT_BENDS_LESS_DEG: f32 = 6.0;
+/// An exit begins beside the main road. What is at an angle of [`SPLIT_MAX_DEG`] so soon
+/// is a corner, and there a crossing.
+const CORNER_WITHIN_M: f32 = 60.0;
 
 type Point = [f32; 2];
 
@@ -168,6 +179,43 @@ impl Router {
         Some(points)
     }
 
+    /// Whether a route that came by `before` and goes on by `taken`, bending `bend`
+    /// degrees, leaves a large road that goes on as `main` (an edge, and how much it
+    /// bends): the lanes tell, and where they do not, which of the two is the way
+    /// straight on. The class of the ramp says nothing, as most have that of the road.
+    fn leaves_main_road(
+        &self,
+        before: &[u32],
+        taken: u32,
+        bend: f32,
+        (main, main_bend): (u32, f32),
+    ) -> bool {
+        let g = self.graph();
+        if g.edge(taken).kind == EdgeKind::Line || g.edge(main).kind == EdgeKind::Line {
+            return false;
+        }
+        let class = (before.iter().rev().take(64))
+            .map(|&e| g.edge(e))
+            .find(|e| e.kind == EdgeKind::Road && e.length_m > 1.0)
+            .map(|e| e.class);
+        let (off, on) = (g.lanes(taken), g.lanes(main));
+        let is_large = matches!(class, Some(RoadClass::Divided | RoadClass::Highway))
+            || off.is_some_and(|off| off.lanes.len() >= 2);
+        let more = off.zip(on).map_or(0, |(off, on)| {
+            i16::from(on.leaving) - i16::from(off.leaving)
+        });
+        is_large
+            && match more {
+                1.. => bend + EXIT_BENDS_LESS_DEG >= main_bend,
+                // Of two and two lanes neither is the main road.
+                0 => {
+                    off.is_none_or(|off| off.leaving == 1)
+                        && bend >= main_bend + EXIT_BENDS_MORE_DEG
+                }
+                _ => false,
+            }
+    }
+
     /// The splits of a route made of `edges`, whose line is `points` and whose
     /// edge `k` ends at point `ends[k]`.
     pub(crate) fn forks(&self, edges: &[u32], points: &[Point], ends: &[usize]) -> Vec<Fork> {
@@ -194,7 +242,7 @@ impl Router {
             let ahead = sub(here, route.at(at - BEHIND_M));
             let on = route.at(at + AHEAD_M);
             let bend = angle(ahead, sub(on, here));
-            if length(ahead) < 1.0 || bend > ROUTE_MAX_DEG {
+            if length(ahead) < 1.0 || bend > EXIT_MAX_DEG {
                 continue;
             }
             // The route's own way on, for as far as a branch is followed.
@@ -213,7 +261,9 @@ impl Router {
             // To the right of the direction of travel, x east and z south.
             let right = [-ahead[1], ahead[0]];
             let (mut to_right, mut to_left) = (false, false);
-            for other in others {
+            // The straightest of the other branches, and how much it bends.
+            let mut main: Option<(u32, f32)> = None;
+            for &other in &others {
                 let Some(branch) = self.branch(other, ahead, &onward, 2.0 * AHEAD_M) else {
                     continue;
                 };
@@ -234,6 +284,9 @@ impl Router {
                 {
                     continue;
                 }
+                if main.is_none_or(|(_, least)| other_bend < least) {
+                    main = Some((other, other_bend));
+                }
                 let side = sub(on, there);
                 if dot(right, side) > 0.0 {
                     to_right = true;
@@ -247,7 +300,19 @@ impl Router {
                 (false, true) => Side::Left,
                 _ => continue,
             };
-            forks.push((at, Fork { at_m: at, side }));
+            let corner = |p: Point| angle(ahead, sub(p, here)) > SPLIT_MAX_DEG;
+            let exit = main
+                .is_some_and(|main| self.leaves_main_road(&edges[..=k], edges[k + 1], bend, main))
+                && !corner(route.at(at + CORNER_WITHIN_M))
+                && !others.iter().any(|&other| {
+                    self.branch(other, ahead, &HashSet::new(), CORNER_WITHIN_M)
+                        .is_some_and(|way| corner(Line::new(&way).at(CORNER_WITHIN_M)))
+                });
+            if bend > ROUTE_MAX_DEG && !exit {
+                continue;
+            }
+            let at_m = at;
+            forks.push((at, Fork { at_m, side, exit }));
         }
         forks.into_iter().map(|(_, fork)| fork).collect()
     }

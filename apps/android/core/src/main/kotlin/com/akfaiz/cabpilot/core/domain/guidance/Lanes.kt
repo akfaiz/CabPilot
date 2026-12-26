@@ -34,8 +34,8 @@ private val rightWays = setOf(LaneWay.SHARP_RIGHT, LaneWay.RIGHT, LaneWay.SLIGHT
 
 /** Whether an arrow this way is one for [turn]: to the same side, however sharp each of the two says it is. */
 fun LaneWay.isFor(turn: Turn?): Boolean = when (turn) {
-    Turn.LEFT, Turn.SLIGHT_LEFT, Turn.SHARP_LEFT, Turn.KEEP_LEFT -> this in leftWays
-    Turn.RIGHT, Turn.SLIGHT_RIGHT, Turn.SHARP_RIGHT, Turn.KEEP_RIGHT -> this in rightWays
+    Turn.LEFT, Turn.SLIGHT_LEFT, Turn.SHARP_LEFT, Turn.KEEP_LEFT, Turn.EXIT_LEFT -> this in leftWays
+    Turn.RIGHT, Turn.SLIGHT_RIGHT, Turn.SHARP_RIGHT, Turn.KEEP_RIGHT, Turn.EXIT_RIGHT -> this in rightWays
     Turn.UTURN -> this == LaneWay.UTURN
     Turn.STRAIGHT -> this == LaneWay.THROUGH
     Turn.ROUNDABOUT, Turn.FERRY, Turn.TRAIN, Turn.CROSSING, null -> false

@@ -294,6 +294,7 @@ impl Router {
                     // A junction can begin well before the line to stop at.
                     at_m: light.map_or(from, |m| m.max(from)),
                     side: Side::Straight,
+                    exit: false,
                 });
             }
         }

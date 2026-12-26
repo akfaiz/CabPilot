@@ -34,9 +34,13 @@ enum class Turn {
     /** Board one of the two, where the PC does not know which. */
     CROSSING,
 
-    /** Take the left side where the road parts: an exit, or a split. */
+    /** Take the left side where the road parts. */
     KEEP_LEFT,
     KEEP_RIGHT,
+
+    /** Leave a motorway or another large road by an exit on the left. */
+    EXIT_LEFT,
+    EXIT_RIGHT,
 
     /** Go straight on over a crossing. */
     STRAIGHT,
@@ -300,7 +304,8 @@ object GuidanceRoute {
     }
 
     /**
-     * [turns] with the splits the PC named added, in order. A split beside a turn says nothing the turn does not.
+     * [turns] with the splits the PC named added, in order. A split beside a turn says nothing the turn does not, but
+     * an exit says more than a slight turn to its side.
      */
     private fun withForks(shell: FollowedRoute, turns: List<Maneuver>, forks: List<RouteFork>, stretches: List<RouteStretch>): List<Maneuver> {
         val all = ArrayList(turns)
@@ -309,9 +314,13 @@ object GuidanceRoute {
             val at = shell.alongAt(fork.point)
             if (at < GRAPH_FROM_ENDS_M || at > shell.totalM - GRAPH_FROM_ENDS_M) continue
             val turn = when (fork.side) {
-                ForkSide.LEFT -> Turn.KEEP_LEFT
-                ForkSide.RIGHT -> Turn.KEEP_RIGHT
+                ForkSide.LEFT -> if (fork.exit) Turn.EXIT_LEFT else Turn.KEEP_LEFT
+                ForkSide.RIGHT -> if (fork.exit) Turn.EXIT_RIGHT else Turn.KEEP_RIGHT
                 ForkSide.STRAIGHT, ForkSide.UNKNOWN -> continue
+            }
+            if (fork.exit) {
+                val slight = if (turn == Turn.EXIT_LEFT) Turn.SLIGHT_LEFT else Turn.SLIGHT_RIGHT
+                all.removeAll { it.turn == slight && abs(it.atM - at) < MIN_BETWEEN_TURNS_M }
             }
             if (all.none { abs(it.atM - at) < MIN_BETWEEN_TURNS_M }) {
                 val through = throughJunction(shell, stretches, at)

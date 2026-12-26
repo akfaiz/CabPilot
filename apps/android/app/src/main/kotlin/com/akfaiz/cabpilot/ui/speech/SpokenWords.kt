@@ -39,6 +39,8 @@ private fun turnWords(turn: Turn?, exit: Int, arrival: Int, string: (id: Int, ar
         Turn.CROSSING -> string(R.string.speak_crossing, emptyList())
         Turn.KEEP_LEFT -> string(R.string.speak_keep_left, emptyList())
         Turn.KEEP_RIGHT -> string(R.string.speak_keep_right, emptyList())
+        Turn.EXIT_LEFT -> string(R.string.speak_exit_left, emptyList())
+        Turn.EXIT_RIGHT -> string(R.string.speak_exit_right, emptyList())
         Turn.STRAIGHT -> string(R.string.speak_straight, emptyList())
         Turn.ROUNDABOUT -> when (exit) {
             1 -> string(R.string.speak_roundabout_exit_1, emptyList())

@@ -100,6 +100,8 @@ pub struct Fork {
     /// traffic light, where it has one).
     pub at_m: f32,
     pub side: Side,
+    /// The route leaves a large road there, which goes on without it.
+    pub exit: bool,
 }
 
 /// A stretch of a route that is not plain road, by meters along it.

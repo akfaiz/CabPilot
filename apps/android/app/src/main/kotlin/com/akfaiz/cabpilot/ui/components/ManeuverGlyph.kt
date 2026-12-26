@@ -40,6 +40,10 @@ fun ManeuverGlyph(turn: Turn?, exit: Int, color: Color, size: Dp = ManeuverSize)
         ForkGlyph(right = turn == Turn.KEEP_RIGHT, color, size)
         return
     }
+    if (turn == Turn.EXIT_LEFT || turn == Turn.EXIT_RIGHT) {
+        ExitGlyph(right = turn == Turn.EXIT_RIGHT, color, size)
+        return
+    }
     val degrees = when (turn) {
         Turn.RIGHT -> 90f
         Turn.LEFT -> -90f
@@ -48,7 +52,7 @@ fun ManeuverGlyph(turn: Turn?, exit: Int, color: Color, size: Dp = ManeuverSize)
         Turn.SHARP_RIGHT -> 135f
         Turn.SHARP_LEFT -> -135f
         Turn.UTURN -> 180f
-        Turn.ROUNDABOUT, Turn.FERRY, Turn.TRAIN, Turn.CROSSING, Turn.KEEP_LEFT, Turn.KEEP_RIGHT, Turn.STRAIGHT, null -> 0f
+        Turn.ROUNDABOUT, Turn.FERRY, Turn.TRAIN, Turn.CROSSING, Turn.KEEP_LEFT, Turn.KEEP_RIGHT, Turn.EXIT_LEFT, Turn.EXIT_RIGHT, Turn.STRAIGHT, null -> 0f
     }
     Canvas(Modifier.size(size)) {
         val w = this.size.width
@@ -85,6 +89,29 @@ private fun ForkGlyph(right: Boolean, color: Color, size: Dp) {
                 moveTo(w * 0.86f, w * 0.05f)
                 lineTo(w * 0.88f, w * 0.42f)
                 lineTo(w * 0.57f, w * 0.22f)
+                close()
+            }
+            drawPath(head, color)
+        }
+    }
+}
+
+/** The main road going straight on, faint, and the way off it beside, solid with an arrowhead. */
+@Composable
+private fun ExitGlyph(right: Boolean, color: Color, size: Dp) {
+    Canvas(Modifier.size(size)) {
+        val w = this.size.width
+        val stroke = w * 0.13f
+        val leaves = Offset(w * 0.32f, w * 0.66f)
+        // Mirrored for the left side: the drawing is of the right one.
+        scale(if (right) 1f else -1f, 1f) {
+            drawLine(color.copy(alpha = 0.3f), leaves, Offset(w * 0.32f, w * 0.1f), strokeWidth = stroke, cap = StrokeCap.Round)
+            drawLine(color, Offset(w * 0.32f, w * 0.94f), leaves, strokeWidth = stroke, cap = StrokeCap.Round)
+            drawLine(color, leaves, Offset(w * 0.68f, w * 0.38f), strokeWidth = stroke, cap = StrokeCap.Round)
+            val head = Path().apply {
+                moveTo(w * 0.93f, w * 0.18f)
+                lineTo(w * 0.84f, w * 0.56f)
+                lineTo(w * 0.55f, w * 0.18f)
                 close()
             }
             drawPath(head, color)

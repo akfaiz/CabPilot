@@ -186,6 +186,7 @@ fn sent_line(route: &Route, max_points: usize) -> Sent {
                 Side::Right => ForkSide::Right,
                 Side::Straight => ForkSide::Straight,
             },
+            exit: fork.exit,
         })
         .collect();
     let before = 2 * route.stretches.len() + route.forks.len();

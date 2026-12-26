@@ -249,6 +249,8 @@
     <string name="nav_maneuver_crossing">Auf Fähre oder Zug</string>
     <string name="nav_maneuver_keep_left">Links halten</string>
     <string name="nav_maneuver_keep_right">Rechts halten</string>
+    <string name="nav_maneuver_exit_left">Ausfahrt links</string>
+    <string name="nav_maneuver_exit_right">Ausfahrt rechts</string>
     <string name="nav_maneuver_straight">Geradeaus</string>
     <string name="nav_maneuver_roundabout">Kreisverkehr</string>
     <string name="nav_maneuver_roundabout_exit">Kreisverkehr, %1$d. Ausfahrt</string>
@@ -268,6 +270,8 @@
     <string name="speak_crossing">auf die Fähre oder den Zug fahren</string>
     <string name="speak_keep_left">links halten</string>
     <string name="speak_keep_right">rechts halten</string>
+    <string name="speak_exit_left">die Ausfahrt links nehmen</string>
+    <string name="speak_exit_right">die Ausfahrt rechts nehmen</string>
     <string name="speak_straight">geradeaus fahren</string>
     <string name="speak_roundabout">in den Kreisverkehr einfahren</string>
     <string name="speak_roundabout_exit_1">im Kreisverkehr die erste Ausfahrt nehmen</string>

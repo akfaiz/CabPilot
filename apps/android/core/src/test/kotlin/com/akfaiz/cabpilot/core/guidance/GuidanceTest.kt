@@ -173,6 +173,19 @@ class GuidanceTest {
     }
 
     @Test
+    fun an_exit_is_told_as_one_and_in_place_of_a_slight_turn_to_its_side() {
+        val line = listOf(0.0 to 0.0, 500.0 to 0.0, 1_000.0 to 0.0, 1_500.0 to 0.0)
+        fun turns(degrees: Double?, side: ForkSide) = maneuvers(
+            update(line, stretches = listOfNotNull(degrees?.let { junction(1, 2, it) })).copy(forks = listOf(RouteFork(1, side, exit = true))),
+        ).map { it.turn }
+        assertEquals(listOf(Turn.EXIT_RIGHT, null), turns(null, ForkSide.RIGHT))
+        assertEquals(listOf(Turn.EXIT_LEFT, null), turns(null, ForkSide.LEFT))
+        assertEquals(listOf(Turn.EXIT_RIGHT, null), turns(45.0, ForkSide.RIGHT))
+        assertEquals(listOf(Turn.RIGHT, null), turns(80.0, ForkSide.RIGHT), "a real turn says more")
+        assertEquals(listOf(Turn.SLIGHT_LEFT, null), turns(-45.0, ForkSide.RIGHT), "it goes the other way")
+    }
+
+    @Test
     fun the_next_traffic_light_is_told_of_from_500_m_before_it_until_the_truck_is_past() {
         val line = listOf(0.0 to 0.0, 1_000.0 to 0.0, 1_200.0 to 0.0, 3_000.0 to 0.0)
         // An index that is not in the line is left out.

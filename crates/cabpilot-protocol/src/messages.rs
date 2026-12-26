@@ -571,6 +571,10 @@ pub enum ForkSide {
 pub struct RouteFork {
     pub point: u32,
     pub side: ForkSide,
+    /// The route leaves a motorway or another large road there, which goes on
+    /// without it. Left out when not.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub exit: bool,
 }
 
 /// A direction a lane leads in.
