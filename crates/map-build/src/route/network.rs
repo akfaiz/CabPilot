@@ -3,14 +3,17 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use map_route::{GraphBuilder, PoiKind, StopKind};
-use scs_world::{FacilityKind, Library, Sectors, coach_stops, facilities};
+use map_route::{GraphBuilder, PoiKind, StopKind, Yard};
+use scs_world::{FacilityKind, Library, PlacedCompany, Sectors, coach_stops, facilities};
 
-use super::items::Pending;
+use super::items::{CompanyYard, Pending};
 use super::{RouteStats, point};
 
 /// The speed through a junction, as those of [`super::roads`].
 const JUNCTION_MPS: f32 = 15.0;
+/// The road to a yard that nothing meets ends this near one of its nodes (meters): the node of
+/// many a depot is in its middle, up to 83 m from the gate in one build.
+const GATE_REACH_M: f64 = 100.0;
 
 /// The graph while it is built, and where the items of the map meet it.
 pub(super) struct Network<'a> {
@@ -167,24 +170,59 @@ impl<'a> Network<'a> {
         }
     }
 
-    /// The companies and cities a route can lead to. `without_lanes` are the nodes of the
-    /// prefabs without lanes, by their uid.
+    /// Whether a road, or a prefab other than `item`, leads to this node.
+    fn is_led_to(&self, uid: u64, item: Option<u32>) -> bool {
+        (self.at_node.get(&uid).into_iter().flatten())
+            .filter(|&&other| Some(other) != item)
+            .filter_map(|&other| self.ports.get(&(other, uid)))
+            .any(|(_, leave)| self.arrivals.contains(leave))
+    }
+
+    /// The nodes where a road leads to `yard`, its gates. Where nothing meets a yard without lanes, it is the
+    /// nearest of `road_ends`, the nodes that something leads to.
+    fn gates_of(
+        &self,
+        sectors: &Sectors,
+        yard: &CompanyYard,
+        road_ends: &[(u64, [f64; 3])],
+    ) -> Vec<u64> {
+        let own: Vec<u64> = (yard.nodes.iter().copied())
+            .filter(|&uid| self.is_led_to(uid, yard.item))
+            .collect();
+        if !own.is_empty() || yard.item.is_some() {
+            return own;
+        }
+        let of_yard = yard.nodes.iter().filter_map(|uid| sectors.nodes.get(uid));
+        of_yard
+            .flat_map(|node| {
+                let [x, _, z] = node.position;
+                (road_ends.iter()).map(move |(uid, p)| (*uid, (p[0] - x).hypot(p[2] - z)))
+            })
+            .filter(|(_, far)| *far <= GATE_REACH_M)
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(uid, _)| uid)
+            .into_iter()
+            .collect()
+    }
+
+    /// The companies and cities a route can lead to. `yards` are the prefabs of the companies, by their uid.
     pub(super) fn add_places(
         &mut self,
         sectors: &Sectors,
-        without_lanes: &HashMap<u64, &[u64]>,
+        yards: &HashMap<u64, CompanyYard>,
         stats: &mut RouteStats,
     ) {
+        let road_ends: Vec<(u64, [f64; 3])> = (self.nodes())
+            .filter(|&uid| self.is_led_to(uid, None))
+            .filter_map(|uid| Some((uid, sectors.nodes.get(&uid)?.position)))
+            .collect();
         for company in &sectors.companies {
             let site = [company.position[0], company.position[2]];
             // A road beyond the fence can be nearer to the site than the one that leads in, so the place is the gate of
             // its yard: of several, the nearest one to the site that a road leads to.
-            let nodes = without_lanes.get(&company.prefab).copied();
-            let gate = (nodes.unwrap_or_default().iter())
-                .filter(|uid| {
-                    self.ports_at(**uid)
-                        .any(|(_, leave)| self.arrivals.contains(&leave))
-                })
+            let yard = yards.get(&company.prefab);
+            let gates = yard.map_or_else(Vec::new, |yard| self.gates_of(sectors, yard, &road_ends));
+            let gate = (gates.iter())
                 .filter_map(|uid| sectors.nodes.get(uid))
                 .map(|node| point([node.position[0], node.position[2]]))
                 .min_by(|a, b| {
@@ -194,6 +232,9 @@ impl<'a> Network<'a> {
             self.graph
                 .add_place(company.city, company.token, gate.unwrap_or(site));
             stats.companies_by_gate += usize::from(gate.is_some());
+            if let Some(yard) = yard {
+                self.add_company_yard(sectors, company, yard, &gates, stats);
+            }
             stats.companies += 1;
             stats.places += 1;
         }
@@ -201,6 +242,46 @@ impl<'a> Network<'a> {
             self.graph
                 .add_place(city.token, 0, [city.position[0], city.position[2]]);
             stats.places += 1;
+        }
+    }
+
+    /// The ground of a company that [`add_yards`](Self::add_yards) leaves out. A yard with lanes, or one that nothing
+    /// meets, is not there at all, and of the others only the largest area: a company's loading points can be on more.
+    fn add_company_yard(
+        &mut self,
+        sectors: &Sectors,
+        company: &PlacedCompany,
+        yard: &CompanyYard,
+        gates: &[u64],
+        stats: &mut RouteStats,
+    ) {
+        let at = |uid: &u64| {
+            let node = sectors.nodes.get(uid)?;
+            Some(point([node.position[0], node.position[2]]))
+        };
+        let loading: Vec<[f32; 2]> = (company.nodes.iter())
+            .filter_map(|(uid, _)| at(uid))
+            .collect();
+        let is_known = yard.item.is_none() && gates.iter().any(|uid| yard.nodes.contains(uid));
+        let own = (yard.areas.iter().enumerate())
+            .filter(|(index, _)| !is_known || Some(*index) != yard.ground)
+            .map(|(index, area)| (Some(index) == yard.ground, area.clone()));
+        // Many a yard with lanes is but a bit of road, with its ground drawn on the map beside it.
+        let drawn = (sectors.map_areas.iter())
+            .filter(|_| yard.item.is_some())
+            .map(|area| (false, area.nodes.iter().filter_map(at).collect()));
+        let ways_out: Vec<u32> = (gates.iter())
+            .flat_map(|&uid| self.ports_at(uid))
+            .map(|(enter, _)| enter)
+            .collect();
+        for (is_ground, outline) in own.chain(drawn) {
+            let area = Yard {
+                outline,
+                gates: ways_out.clone(),
+            };
+            if is_ground || loading.iter().any(|p| area.contains(*p)) {
+                stats.yards += usize::from(self.graph.add_yard(area.outline, area.gates));
+            }
         }
     }
 

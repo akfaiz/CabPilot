@@ -232,6 +232,22 @@ impl Router {
         (!on_a_road).then_some(way)
     }
 
+    /// The gate at `place` of the yard a vehicle at `p` stands in. `None` when it is in no yard with a gate there.
+    pub fn snap_gate_at(&self, p: [f32; 2], place: [f32; 2]) -> Option<Snap> {
+        let yards = self.graph.yards().iter().filter(|yard| yard.contains(p));
+        yards
+            .flat_map(|yard| &yard.gates)
+            .filter(|&&gate| dist(self.graph.vertex(gate), place) < 1.0)
+            .flat_map(|&gate| self.graph.edges_from(gate))
+            .map(|edge| Snap {
+                edge,
+                offset_m: 0.0,
+                point: self.graph.shape(edge)[0],
+                distance_m: dist(p, place),
+            })
+            .next()
+    }
+
     /// How much of its edge is still ahead of a vehicle at `snap`, from 0 to 1.
     pub(super) fn after(&self, snap: &Snap) -> f32 {
         let length_m = self.graph.edge(snap.edge).length_m;

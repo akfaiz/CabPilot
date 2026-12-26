@@ -580,6 +580,45 @@ fn a_yard_is_left_by_its_gate_and_not_by_the_nearer_road_beyond_the_fence() {
     );
 }
 
+/// A yard whose gate is on a road that goes on both ways, with a second gate nearer to where the truck stands.
+#[test]
+fn a_yard_beside_a_road_is_left_either_way() {
+    let mut b = GraphBuilder::new();
+    let at = |i: u16| [f32::from(i) * 10.0, 0.0];
+    // One vertex for each direction, as where two roads meet: nobody turns round on the way.
+    let east: Vec<u32> = (0..1200).map(|i| b.add_vertex(at(i))).collect();
+    let west: Vec<u32> = (0..1200).map(|i| b.add_vertex(at(i))).collect();
+    for (i, pair) in (0..).zip(east.windows(2)) {
+        assert!(b.add_edge(pair[0], pair[1], vec![at(i), at(i + 1)], 20.0, 1.0));
+    }
+    for (i, pair) in (0..).zip(west.windows(2)) {
+        assert!(b.add_edge(pair[1], pair[0], vec![at(i + 1), at(i)], 20.0, 1.0));
+    }
+    assert!(b.add_turn_round(east[1199], west[1199]));
+    assert!(b.add_turn_round(west[0], east[0]));
+    let ground = vec![[500.0, 5.0], [900.0, 5.0], [900.0, 200.0], [500.0, 200.0]];
+    assert!(b.add_yard(ground, vec![east[60], west[60], east[80], west[80]]));
+    let router = Router::new(b.finish("map"));
+
+    let here = [780.0, 100.0];
+    let gate = router.snap_yard_gate(here).expect("in the yard");
+    assert_eq!(gate.point, [800.0, 0.0], "the nearest gate");
+    let length = |from, target| {
+        router
+            .route_near(from, target, 100.0, 3.0, RouteMode::Best)
+            .expect("a route")
+            .length_m
+    };
+    assert_eq!(length(gate, [0.0, 0.0]).round(), 800.0);
+    assert_eq!(length(gate, [2000.0, 0.0]).round(), 1200.0);
+
+    // Bound for the other gate it is there already, not a drive round the fence away.
+    let own = router.snap_gate_at(here, [600.0, 0.0]).expect("its gate");
+    assert_eq!(length(own, [600.0, 0.0]), 0.0);
+    assert_eq!(router.snap_gate_at(here, [700.0, 0.0]), None, "no gate");
+    assert_eq!(router.snap_gate_at([780.0, 300.0], [600.0, 0.0]), None);
+}
+
 #[test]
 fn yards_round_trip_and_damage_to_them_is_refused() {
     let graph = road_and_yard();

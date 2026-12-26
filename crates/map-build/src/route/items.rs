@@ -1,7 +1,7 @@
 //! What the map has to drive on: its prefabs with the ways through them, its roads, and the
 //! prefabs without lanes.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use map_route::HIDDEN_PENALTY;
 use scs_map::{PrefabDescriptor, RoadItem};
@@ -33,6 +33,17 @@ pub(super) enum Pending {
     },
 }
 
+/// The prefab a company names as its yard.
+pub(super) struct CompanyYard<'a> {
+    pub(super) nodes: &'a [u64],
+    /// Its item in the graph; `None` when it has no lanes.
+    pub(super) item: Option<u32>,
+    /// The outlines of its own areas: its ground, and the buildings and lawns on it.
+    pub(super) areas: Vec<Vec<[f32; 2]>>,
+    /// Which of them is its ground, where trucks stop on it.
+    pub(super) ground: Option<usize>,
+}
+
 /// The items of a map, numbered in the order they are read.
 #[derive(Default)]
 pub(super) struct Items<'a> {
@@ -45,8 +56,8 @@ pub(super) struct Items<'a> {
     pub(super) piers: Vec<[u64; 2]>,
     /// Yards without lanes: their ground, and their nodes, some of which are gates.
     pub(super) yards: Vec<(Vec<[f32; 2]>, &'a [u64])>,
-    /// The nodes of every prefab without lanes, by its uid: a company names its own.
-    pub(super) without_lanes: HashMap<u64, &'a [u64]>,
+    /// The prefabs that companies name as their yards, by uid.
+    pub(super) company_yards: HashMap<u64, CompanyYard<'a>>,
     /// For the direction check: the lanes a prefab node has, by world node uid.
     prefab_lanes: HashMap<u64, (bool, bool)>,
     items: u32,
@@ -65,6 +76,7 @@ impl<'a> Items<'a> {
         stats: &mut RouteStats,
     ) {
         let mut roundabouts: HashMap<u64, bool> = HashMap::new();
+        let of_companies: HashSet<u64> = sectors.companies.iter().map(|c| c.prefab).collect();
         for prefab in &sectors.prefabs {
             if prefab.secret {
                 continue;
@@ -73,15 +85,13 @@ impl<'a> Items<'a> {
                 stats.prefabs_skipped += 1;
                 continue;
             };
+            let of_company = of_companies.contains(&prefab.uid);
             if descriptor.curves.is_empty() {
-                self.without_lanes.insert(prefab.uid, &prefab.nodes);
                 // A pier: drawn as a road between two nodes, with no lanes to drive.
                 if let [a, b] = prefab.nodes[..] {
                     self.piers.push([a, b]);
                 }
-                if let Some(ground) = yard_ground(sectors, prefab, descriptor) {
-                    self.yards.push((ground, &prefab.nodes));
-                }
+                self.add_yard(sectors, prefab, descriptor, None, of_company);
                 if descriptor.nodes.len() >= 2 && !prefab.hidden {
                     stats.prefabs_without_lanes += 1;
                 }
@@ -120,15 +130,12 @@ impl<'a> Items<'a> {
                 .count();
             stats.roundabouts += usize::from(roundabout && !turns.is_empty());
             stats.roundabout_turns_numbered += turns.iter().filter(|t| t.exit > 0).count();
-            if turns.is_empty() {
-                self.without_lanes.insert(prefab.uid, &prefab.nodes);
-                if let Some(ground) = yard_ground(sectors, prefab, descriptor) {
-                    self.yards.push((ground, &prefab.nodes));
-                }
+            let item = (!turns.is_empty()).then(|| self.next_item());
+            self.add_yard(sectors, prefab, descriptor, item, of_company);
+            let Some(item) = item else {
                 stats.prefabs_without_lanes += 1;
                 continue;
-            }
-            let item = self.next_item();
+            };
             for turn in &turns {
                 for uid in [turn.enter, turn.leave] {
                     let list = self.at_node.entry(uid).or_default();
@@ -140,6 +147,35 @@ impl<'a> Items<'a> {
             stats.prefabs += 1;
             stats.prefab_turns += turns.len();
             self.pending.push(Pending::Prefab { item, turns });
+        }
+    }
+
+    /// Keeps `prefab` as a yard if it is one. With lanes (`item`) only that of a company is.
+    fn add_yard(
+        &mut self,
+        sectors: &Sectors,
+        prefab: &'a PlacedPrefab,
+        descriptor: &PrefabDescriptor,
+        item: Option<u32>,
+        of_company: bool,
+    ) {
+        if item.is_some() && !of_company {
+            return;
+        }
+        let areas = areas_of(sectors, prefab, descriptor);
+        let ground = yard_ground(descriptor, &areas);
+        let nodes = &prefab.nodes[..];
+        if let (None, Some(ground)) = (item, ground) {
+            self.yards.push((areas[ground].clone(), nodes));
+        }
+        if of_company {
+            let yard = CompanyYard {
+                nodes,
+                item,
+                areas,
+                ground,
+            };
+            self.company_yards.insert(prefab.uid, yard);
         }
     }
 
@@ -245,28 +281,39 @@ fn road_traffic(
     ))
 }
 
-/// The ground of a prefab where trucks stop (it has spawn points): the largest of its areas, the others being the
-/// buildings and lawns on it. `None` for any other prefab.
-fn yard_ground(
+/// The outlines of a placed prefab's areas.
+fn areas_of(
     sectors: &Sectors,
     prefab: &PlacedPrefab,
     descriptor: &PrefabDescriptor,
-) -> Option<Vec<[f32; 2]>> {
+) -> Vec<Vec<[f32; 2]>> {
+    let world = sectors.nodes_of(prefab, descriptor);
+    let placement = world.and_then(|world| place(descriptor, &world, prefab.origin));
+    placement.map_or_else(Vec::new, |placement| {
+        let areas = shape_of(descriptor, &placement).areas.into_iter();
+        areas
+            .map(|(ring, _)| ring.into_iter().map(point).collect())
+            .collect()
+    })
+}
+
+/// Which of the `areas` of a prefab is its ground: the largest, the others being the buildings and lawns on it. `None`
+/// where trucks do not stop (it has no spawn points).
+fn yard_ground(descriptor: &PrefabDescriptor, areas: &[Vec<[f32; 2]>]) -> Option<usize> {
     if descriptor.spawn_points.is_empty() {
         return None;
     }
-    let world = sectors.nodes_of(prefab, descriptor)?;
-    let placement = place(descriptor, &world, prefab.origin)?;
-    let areas = shape_of(descriptor, &placement).areas.into_iter();
-    let (ground, _) = areas.max_by(|(a, _), (b, _)| ring_area(a).total_cmp(&ring_area(b)))?;
-    Some(ground.into_iter().map(point).collect())
+    let areas = areas.iter().map(|ring| ring_area(ring)).enumerate();
+    areas
+        .max_by(|(_, a), (_, b)| a.total_cmp(b))
+        .map(|(index, _)| index)
 }
 
 /// The area inside a closed outline.
-fn ring_area(ring: &[[f64; 2]]) -> f64 {
-    let next = ring.iter().cycle().skip(1);
-    let twice: f64 = ring
-        .iter()
+fn ring_area(ring: &[[f32; 2]]) -> f64 {
+    let ring = || ring.iter().map(|p| p.map(f64::from));
+    let next = ring().cycle().skip(1);
+    let twice: f64 = ring()
         .zip(next)
         .map(|(a, b)| a[0] * b[1] - b[0] * a[1])
         .sum();

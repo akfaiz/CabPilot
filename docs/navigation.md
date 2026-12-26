@@ -55,7 +55,8 @@ Shortest was longer than Best on 76 of the 839, by up to 2.6 km on the map. The 
 
 `Router::snap` finds the edges near a point, nearest first, and with a heading prefers a straighter road to a nearer crossing one. Where a route begins:
 
-- **In a yard** at the nearest gate that leads out (`Router::snap_yard_gate`), however far and whichever way the truck faces: a road beyond the fence can be nearer (in a third of 11,835 points tried in the yards of one build it was). This does not hold within 8 m of a road that itself runs over the yard.
+- **In the yard it leads to** (the job's company, or a chosen point at its gate) at that gate, however many nearer ones there are (`Router::snap_gate_at`): nothing is left to drive.
+- **In a yard** at the nearest gate that leads out (`Router::snap_yard_gate`), however far and whichever way the truck faces: a road beyond the fence can be nearer (in a third of 11,835 points tried in the yards of one build it was). This does not hold within 8 m of a road that itself runs over the yard. Where the road at the gate goes on both ways, the route takes the better one.
 - **From 2 m/s** within 40 m by the direction of travel (the heading, flipped in reverse), or within 150 m with no heading when that finds nothing.
 - **Slower or standing** on the nearest road within 150 m, and the way the cab faces chooses among the edges within 5 m of that distance, so a truck that has stopped is not routed backwards.
 - **Off the network** (a road that leads to fewer than 1,000 vertices) on the nearest road within 150 m that leads out.
@@ -191,7 +192,7 @@ In two builds, over 300 routes each, 40 to 65 junctions per route had lanes to c
 
 ## Known limitations
 
-- **Destination is a gate of the company's yard, not the place the load is left**, which the SDK does not give. ASSUMPTION: of several gates the one nearest to the company's site is the right one; one yard with one gate was compared with the game's own route (2,496 m against the game's 2,528 m). A company without a known gate (289 of 1,899 in one ETS2 build, 234 of 2,186 in one ATS build) is led to by the nearest road within 1.5 km that can be driven to, which can be another than the one that leads in. To judge a change, record a drive with `telemetry-replay record` while the game shows a route to a job and run `map-check route <graph> <recording>`.
+- **Destination is a gate of the company's yard, not the place the load is left**, which the SDK does not give. ASSUMPTION: of several gates the one nearest to the company's site is the right one; one yard with one gate was compared with the game's own route (2,496 m against the game's 2,528 m). A company without a known gate (none of 1,899 in one ETS2 build, 1 of 2,186 in one ATS build) is led to by the nearest road within 1.5 km that can be driven to, which can be another than the one that leads in. A truck at a loading point that is on no known ground of the yard is taken to be on the nearest road, and can be told to drive round to the gate: so it was at 6 of the 289 ETS2 companies whose gate is not simply a node of a prefab without lanes, and at 37 of 233 in ATS. To judge a change, record a drive with `telemetry-replay record` while the game shows a route to a job and run `map-check route <graph> <recording>`.
 - **Places off the main network** (graph pieces a truck cannot enter or leave; cause not confirmed). A route to one ends on the nearest road that can be driven to, and there is none when no such road is within 1.5 km.
 - **Speed limits:** the limit the app shows is the one the game reports; the graph's own limits only set the route's times. Urban limits are not used.
 - **Restrictions** exist only as the lanes a prefab offers and the directions of a road look.

@@ -108,7 +108,7 @@ pub fn build(
     // Before the lines, so that it sees the roads and junctions alone.
     stats.rings = network.graph.mark_rings();
     ferry::add_lines(&mut network, library, &terminals, &mut stats);
-    network.add_places(sectors, &items.without_lanes, &mut stats);
+    network.add_places(sectors, &items.company_yards, &mut stats);
     network.add_names(library, sectors);
     network.add_stops(library, sectors, &mut stats);
 
@@ -144,6 +144,33 @@ mod tests {
 
     /// A depot 100 m square with a building on it and no lanes, its gate where a road from the west ends.
     fn depot(spawns: bool) -> RouteGraph {
+        let (library, sectors) = depot_map(spawns);
+        build(&library, &sectors, "map").0
+    }
+
+    fn node(uid: u64, x: f64, z: f64) -> (u64, Node) {
+        let node = Node {
+            uid,
+            position: [x, 0.0, z],
+            rotation: [1.0, 0.0, 0.0, 0.0],
+            flags: 0,
+        };
+        (uid, node)
+    }
+
+    fn hidden_road(start_node: u64, end_node: u64) -> (scs_map::RoadItem, bool, [f32; 3]) {
+        let road = scs_map::RoadItem {
+            look: 0,
+            start_node,
+            end_node,
+            secret: false,
+            variants: [0; 2],
+        };
+        // Hidden, so that it needs no look.
+        (road, true, [0.0; 3])
+    }
+
+    fn depot_map(spawns: bool) -> (Library, Sectors) {
         let mut bytes = vec![0_u8; 0x60];
         bytes[0] = 25;
         let mut descriptor = PrefabDescriptor::parse(&bytes).expect("an empty descriptor");
@@ -176,15 +203,9 @@ mod tests {
         let mut library = Library::default();
         library.descriptors.insert(1, descriptor);
         let mut sectors = Sectors::default();
-        for (uid, x) in [(10, -200.0), (11, 0.0)] {
-            let node = Node {
-                uid,
-                position: [x, 0.0, 0.0],
-                rotation: [1.0, 0.0, 0.0, 0.0],
-                flags: 0,
-            };
-            sectors.nodes.insert(uid, node);
-        }
+        sectors
+            .nodes
+            .extend([node(10, -200.0, 0.0), node(11, 0.0, 0.0)]);
         sectors.prefabs.push(PlacedPrefab {
             uid: 0,
             token: 1,
@@ -196,15 +217,7 @@ mod tests {
             semaphore_profile: 0,
             position: [0.0; 3],
         });
-        let road = scs_map::RoadItem {
-            look: 0,
-            start_node: 10,
-            end_node: 11,
-            secret: false,
-            variants: [0; 2],
-        };
-        // Hidden, so that it needs no look.
-        sectors.roads.push((road, true, [0.0; 3]));
+        sectors.roads.push(hidden_road(10, 11));
         // Two companies at the far end of the ground, the second without a yard on the map.
         for (token, prefab) in [(COMPANY, 0), (COMPANY + 1, 404)] {
             sectors.companies.push(scs_world::PlacedCompany {
@@ -215,7 +228,7 @@ mod tests {
                 nodes: Vec::new(),
             });
         }
-        build(&library, &sectors, "map").0
+        (library, sectors)
     }
 
     #[test]
@@ -273,6 +286,108 @@ mod tests {
             .route_near(inside, gate, 1500.0, 3.0, map_route::RouteMode::Best)
             .unwrap();
         assert!(left.length_m.abs() < 0.01, "{}", left.length_m);
+    }
+
+    #[test]
+    fn a_yard_that_nothing_meets_has_its_gate_where_the_nearest_road_ends() {
+        let build_with_road_to = |x: f64| {
+            let (library, mut sectors) = depot_map(true);
+            sectors.nodes.extend([node(12, x, 0.0)]);
+            sectors.roads[0] = hidden_road(10, 12);
+            build(&library, &sectors, "map").0
+        };
+        let graph = build_with_road_to(-40.0);
+        assert_eq!(graph.find_place(7, COMPANY), Some([-40.0, 0.0]));
+        let [yard] = graph.yards() else {
+            panic!("{:?}", graph.yards());
+        };
+        assert!(yard.contains([90.0, 40.0]));
+        assert!(!yard.gates.is_empty());
+        assert!((yard.gates.iter()).all(|&gate| graph.vertex(gate) == [-40.0, 0.0]));
+
+        let graph = build_with_road_to(-120.0);
+        assert_eq!(graph.find_place(7, COMPANY), Some([95.0, 30.0]), "too far");
+        assert!(graph.yards().is_empty());
+    }
+
+    /// A company whose prefab is 10 m of a road that goes on, its ground drawn on the map beside it.
+    #[test]
+    fn a_yard_with_lanes_is_the_ground_its_loading_points_are_on() {
+        let (mut library, mut sectors) = depot_map(false);
+        let descriptor = library.descriptors.get_mut(&1).expect("the depot");
+        descriptor.map_points.clear();
+        descriptor.nodes[0].direction = [-1.0, 0.0];
+        descriptor.nodes.push(scs_map::PrefabNode {
+            position: [10.0, 0.0],
+            direction: [1.0, 0.0],
+            lanes: 0,
+        });
+        descriptor.node_lanes.clear();
+        for (i, (from, to)) in (0..).zip([(0.0, 10.0), (10.0, 0.0)]) {
+            descriptor.curves.push(scs_map::NavCurve {
+                start: [from, 0.0],
+                end: [to, 0.0],
+                start_rotation: [1.0, 0.0, 0.0, 0.0],
+                end_rotation: [1.0, 0.0, 0.0, 0.0],
+                length: 10.0,
+                next: Vec::new(),
+                flags: 0,
+                semaphore: None,
+            });
+            descriptor.node_lanes.push(NodeLanes {
+                inputs: vec![i],
+                outputs: vec![1 - i],
+            });
+        }
+        sectors
+            .nodes
+            .extend([node(12, 10.0, 0.0), node(13, 300.0, 0.0)]);
+        sectors.prefabs[0].nodes = vec![11, 12];
+        sectors.roads.push(hidden_road(12, 13));
+        // The ground of the company, and that of a neighbour.
+        for (first, x) in [(20, 0.0), (30, 200.0)] {
+            let corners = [(x, 5.0), (x + 100.0, 5.0), (x + 100.0, 80.0), (x, 80.0)];
+            let ring = (first..).zip(corners);
+            sectors
+                .nodes
+                .extend(ring.map(|(uid, (x, z))| node(uid, x, z)));
+            sectors.map_areas.push(scs_world::PlacedMapArea {
+                nodes: (first..first + 4).collect(),
+                color: 0,
+                flags: 0,
+                hidden: false,
+            });
+        }
+        sectors.nodes.extend([node(40, 60.0, 50.0)]);
+        // The site, where the logo is, is across the road.
+        sectors.companies[0].position = [5.0, 0.0, -60.0];
+        sectors.companies[0].nodes = vec![(40, 0xF1)];
+
+        let (graph, stats) = build(&library, &sectors, "map");
+        assert_eq!((stats.companies, stats.companies_by_gate), (2, 1));
+        let place = graph.find_place(7, COMPANY).expect("the company");
+        assert_eq!(place[1], 0.0, "{place:?}");
+        let [yard] = graph.yards() else {
+            panic!("{:?}", graph.yards());
+        };
+        assert!(yard.contains([60.0, 50.0]) && !yard.contains([260.0, 50.0]));
+
+        // Standing by the load, the truck is there; the road goes on both ways from the gate.
+        let router = map_route::Router::new(graph);
+        let gate = router.snap_gate_at([60.0, 50.0], place).expect("its gate");
+        for (target, length) in [(place, 0.0), ([-200.0, 0.0], 200.0), ([300.0, 0.0], 300.0)] {
+            let route = router
+                .route_near(gate, target, 1500.0, 3.0, map_route::RouteMode::Best)
+                .expect("a route");
+            // The roads are curved: their ends face north.
+            let longest = length * 1.2 + 10.0;
+            assert!(
+                (length - 11.0..=longest).contains(&route.length_m),
+                "{target:?}: {}",
+                route.length_m
+            );
+        }
+        assert_eq!(router.snap_gate_at([260.0, 50.0], place), None);
     }
 
     #[test]

@@ -217,7 +217,9 @@ impl RoadAndDepot {
         two_way(&mut b, corner, road[0]);
         if yard {
             let ground = vec![[100.0, 30.0], [300.0, 30.0], [300.0, 200.0], [100.0, 200.0]];
-            assert!(b.add_yard(ground, vec![gate]));
+            // It is entered by the first gate; the second is on the road.
+            assert!(b.add_yard(ground, vec![gate, road[45]]));
+            b.add_place(token("lyon"), token("tradeaux"), GATE);
         }
         Arc::new(Self(Arc::new(Router::new(b.finish(MAP)))))
     }
@@ -285,6 +287,42 @@ async fn a_truck_in_a_depot_is_led_out_by_the_gate_not_through_the_fence() {
             panic!("the route was looked for again: {update:?}");
         }
     }
+}
+
+#[tokio::test]
+async fn a_truck_in_the_yard_of_its_destination_has_arrived() {
+    // 165 m from another gate, 220 m from the one the company is reached by.
+    let at_the_depot = || {
+        let mut s = standing(290.0, 40.0);
+        s.game_status = GameStatus::Paused;
+        s.job = to_tradeaux();
+        s
+    };
+    let (server, input, token) = started_on(RoadAndDepot::new(true)).await;
+    let client = server.client();
+    let mut socket = client.websocket(Some(&token)).await.unwrap();
+    let ready = loop {
+        let route = route_message(&mut socket, &input, at_the_depot).await;
+        if route.status == RouteStatus::Ready {
+            break route;
+        }
+    };
+    assert_eq!(ready.length_m, Some(0.0), "{ready:?}");
+    let until = std::time::Instant::now() + Duration::from_secs(5);
+    let mut arrived = false;
+    while std::time::Instant::now() < until {
+        input.publish(at_the_depot());
+        match next_message(&mut socket, Duration::from_millis(150)).await {
+            Some(StreamMessage::Route(update)) => {
+                panic!("the route was looked for again: {update:?}")
+            }
+            Some(StreamMessage::Snapshot(s)) => {
+                arrived |= s.route.is_some_and(|route| route.arrived);
+            }
+            _ => {}
+        }
+    }
+    assert!(arrived);
 }
 
 #[tokio::test]

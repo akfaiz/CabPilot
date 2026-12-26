@@ -314,20 +314,27 @@ impl Router {
     /// lie on one another along the pier, those that come in too, so which one is nearest says nothing of where the
     /// truck is going: on one that leaves it takes the ship, on one that comes in it drives off the pier. At the
     /// mouth of a junction, such as the gate of a company, it is every way through: the truck has taken none yet, and
-    /// how it stands there says nothing of where it should turn.
+    /// how it stands there says nothing of where it should turn. So too at the gate of a yard beside a road that goes on
+    /// both ways: it is either of them.
     fn starts(&self, from: Snap) -> Vec<Snap> {
         let own = *self.graph.edge(from.edge);
+        let at_gate = from.offset_m == 0.0 && self.is_gate(own.from);
         let radius_m = match own.kind {
             EdgeKind::Line => SAME_PIER_M,
             EdgeKind::Junction if from.offset_m <= MOUTH_M => MOUTH_M,
+            _ if at_gate => MOUTH_M,
             _ => return vec![from],
         };
         let others = self.candidates(from.point, radius_m).into_iter();
         let others = others.map(|(snap, _)| snap).filter(|snap| {
             let edge = self.graph.edge(snap.edge);
-            snap.edge != from.edge
-                && edge.kind == own.kind
-                && (own.kind == EdgeKind::Line || edge.from == own.from)
+            let alike =
+                edge.kind == own.kind && (own.kind == EdgeKind::Line || edge.from == own.from);
+            let of_gate = at_gate
+                && snap.offset_m == 0.0
+                && edge.kind != EdgeKind::UTurn
+                && self.is_gate(edge.from);
+            snap.edge != from.edge && (alike || of_gate)
         });
         std::iter::once(from).chain(others).collect()
     }

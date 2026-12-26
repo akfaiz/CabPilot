@@ -6,7 +6,7 @@ use cabpilot_protocol::messages::RouteProgress;
 use map_route::{Fix, Guide, Route, Router};
 
 use super::SEARCH_EVERY;
-use super::truck::{Truck, start_at};
+use super::truck::{Truck, start_for};
 
 /// How far from the route line the truck may be before the route is called lost.
 const OFF_ROUTE_M: f32 = 45.0;
@@ -65,12 +65,13 @@ impl Active {
     }
 
     /// Whether a new route is needed for a truck that is at `fix` on this one. `driving` is
-    /// false while the game is paused.
+    /// false while the game is paused, and `target` is where the leg being driven leads.
     pub(super) fn is_lost(
         &mut self,
         fix: &Fix,
         router: &Router,
         truck: Truck,
+        target: [f32; 2],
         driving: bool,
         now: Instant,
     ) -> bool {
@@ -101,7 +102,7 @@ impl Active {
             let checked = *self.start_checked_at.get_or_insert(now);
             if now.duration_since(checked) >= SEARCH_EVERY {
                 self.start_checked_at = Some(now);
-                let start = start_at(router, truck);
+                let start = start_for(router, truck, target);
                 lost |= start.is_some_and(|s| s.distance_m + NEARER_START_M < fix.off_route_m);
             }
         }

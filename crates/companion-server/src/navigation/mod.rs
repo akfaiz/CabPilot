@@ -38,7 +38,7 @@ use tokio::sync::watch;
 use crate::telemetry::JobNames;
 use follow::Active;
 use mode::{read_mode, route_mode, write_mode};
-use truck::{Truck, start_at};
+use truck::{Truck, start_for};
 use want::{Via, Want, clean_label, is_position};
 
 pub use checkpoints::{CheckpointSource, NoCheckpoints, SavedCheckpoints};
@@ -324,7 +324,7 @@ impl Navigator {
         if let Some(active) = &mut state.active {
             let fix = active.guide.locate(truck.here);
             let driving = snapshot.game_status == GameStatus::Driving;
-            if active.is_lost(&fix, &router, truck, driving, now) {
+            if active.is_lost(&fix, &router, truck, want.next_point(), driving, now) {
                 state.active = None;
             } else {
                 let progress = active.progress(&fix);
@@ -447,7 +447,7 @@ fn search(
     targets: &[[f32; 2]],
     mode: RouteMode,
 ) -> Option<Vec<Route>> {
-    let from = start_at(router, truck)?;
+    let from = start_for(router, truck, *targets.first()?)?;
     router.route_through(
         from,
         targets,

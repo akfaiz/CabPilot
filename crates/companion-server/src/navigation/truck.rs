@@ -73,6 +73,14 @@ pub(super) fn start_at(router: &Router, truck: Truck) -> Option<Snap> {
         .or(Some(road))
 }
 
+/// Where a route to `target` begins: for a truck in the yard whose gate that is, at the gate, so that no way is left.
+/// Else as [`start_at`]: another gate can be nearer, or a road beyond the fence.
+pub(super) fn start_for(router: &Router, truck: Truck, target: [f32; 2]) -> Option<Snap> {
+    router
+        .snap_gate_at(truck.here, target)
+        .or_else(|| start_at(router, truck))
+}
+
 /// The road of [`start_at`], whether it leads out or not.
 fn road_at(router: &Router, here: [f32; 2], course: Option<Course>) -> Option<Snap> {
     let nearest = || router.snap(here, SnapOptions::anywhere(ORIGIN_RADIUS_ANY_M));

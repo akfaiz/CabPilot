@@ -31,6 +31,13 @@ pub(super) struct Want {
     pub(super) label: Option<String>,
 }
 
+impl Want {
+    /// Where the truck is to go first: the next stop, else the destination.
+    pub(super) fn next_point(&self) -> [f32; 2] {
+        self.vias.first().map_or(self.point, |via| via.point)
+    }
+}
+
 impl State {
     /// The destination wanted now: a chosen point, else the job's, else the
     /// last of the stops; and the stops before it.
