@@ -212,6 +212,12 @@
     <string name="nav_next_stop">Next stop: %1$s</string>
     <string name="nav_more_stops">+%1$d</string>
     <string name="nav_stops_full">Stop limit reached (%1$d)</string>
+    <string name="trip_title">Trip</string>
+    <string name="trip_left">Left</string>
+    <string name="trip_real_clock">Real</string>
+    <string name="trip_game_clock">Game</string>
+    <string name="trip_day_and_time">%1$s %2$s</string>
+    <string name="trip_done_description">%1$d%% of the trip done</string>
     <string name="stops_detail_title">Stops on the way</string>
     <string name="stops_detail_remove">Remove %1$s</string>
     <string name="nav_no_route_data">This map has no route data on the PC. Build the map again on the PC.</string>

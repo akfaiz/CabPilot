@@ -193,6 +193,12 @@
     <string name="nav_next_stop">Nächster Stopp: %1$s</string>
     <string name="nav_more_stops">+%1$d</string>
     <string name="nav_stops_full">Maximale Zahl an Stopps erreicht (%1$d)</string>
+    <string name="trip_title">Fahrt</string>
+    <string name="trip_left">Noch</string>
+    <string name="trip_real_clock">Echt</string>
+    <string name="trip_game_clock">Spiel</string>
+    <string name="trip_day_and_time">%1$s %2$s</string>
+    <string name="trip_done_description">%1$d %% der Fahrt geschafft</string>
     <string name="stops_detail_title">Zwischenstopps</string>
     <string name="stops_detail_remove">%1$s entfernen</string>
     <string name="nav_no_route_data">Diese Karte hat auf dem PC keine Routendaten. Erstellen Sie die Karte am PC neu.</string>

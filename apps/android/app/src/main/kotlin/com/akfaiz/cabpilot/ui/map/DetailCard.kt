@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.akfaiz.cabpilot.R
@@ -42,6 +43,9 @@ import com.akfaiz.cabpilot.ui.theme.TabularNumbers
 /** How wide the card grows, and how far it stands off the cards under it and the top of the screen. */
 internal val DetailCardWidth = 264.dp
 internal val DetailCardGap = 8.dp
+
+/** How wide a card is at least that has grown out of the one pressed. */
+private val GrownCardWidth = 292.dp
 
 /**
  * The small card at the bottom right of the map that says more about what was pressed: its picture and [title], a button
@@ -63,32 +67,40 @@ internal fun DetailCard(
     action: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
+    DetailPlace(right, bottom, modifier) {
+        Panel(Modifier.widthIn(max = DetailCardWidth).semantics { paneTitle = title }, shape = CabShapes.button, elevation = OverlayElevation) {
+            Column(Modifier.padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    glyph(Cab.colors.ink, 20.dp)
+                    Text(title, style = CabType.label, modifier = Modifier.weight(1f))
+                    GlyphButton(stringResource(R.string.nav_panel_close), onDismiss, color = Cab.colors.inkQuiet) { CloseGlyph(it) }
+                }
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+                if (action != null) Box(Modifier.padding(horizontal = 14.dp)) { action() }
+            }
+        }
+    }
+}
+
+/**
+ * Places a [card] of details as [DetailCard] tells. Where it grows out of a card [over] the map, it stands on the bottom of
+ * that one instead and covers it, as wide or [GrownCardWidth].
+ */
+@Composable
+internal fun DetailPlace(right: () -> Int, bottom: () -> Int, modifier: Modifier = Modifier, over: () -> IntRect? = { null }, card: @Composable () -> Unit) {
     val density = LocalDensity.current
     val gap = with(density) { DetailCardGap.roundToPx() }
     val top = WindowInsets.safeDrawing.getTop(density) + gap
-    Layout(
-        content = {
-            HudScale {
-                Panel(Modifier.widthIn(max = DetailCardWidth).semantics { paneTitle = title }, shape = CabShapes.button, elevation = OverlayElevation) {
-                    Column(Modifier.padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(Modifier.padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            glyph(Cab.colors.ink, 20.dp)
-                            Text(title, style = CabType.label, modifier = Modifier.weight(1f))
-                            GlyphButton(stringResource(R.string.nav_panel_close), onDismiss, color = Cab.colors.inkQuiet) { CloseGlyph(it) }
-                        }
-                        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
-                        if (action != null) Box(Modifier.padding(horizontal = 14.dp)) { action() }
-                    }
-                }
-            }
-        },
-        modifier = modifier.fillMaxSize(),
-    ) { measurables, constraints ->
-        val room = (constraints.maxHeight - top - gap).coerceAtLeast(0)
-        val card = measurables.single().measure(Constraints(maxWidth = constraints.maxWidth, maxHeight = room))
+    Layout(content = { HudScale { card() } }, modifier = modifier.fillMaxSize()) { measurables, constraints ->
+        val under = over()
+        val end = under?.right ?: right()
+        val foot = under?.bottom ?: (bottom() - gap)
+        val room = (if (under != null) foot - top else constraints.maxHeight - top - gap).coerceAtLeast(0)
+        val width = under?.let { maxOf(it.width, GrownCardWidth.roundToPx()).coerceAtMost(constraints.maxWidth) }
+        val placed = measurables.single().measure(Constraints(minWidth = width ?: 0, maxWidth = width ?: constraints.maxWidth, maxHeight = room))
         layout(constraints.maxWidth, constraints.maxHeight) {
-            val left = (right() - card.width).coerceIn(0, maxOf(0, constraints.maxWidth - card.width))
-            card.place(left, (bottom() - gap - card.height).coerceAtLeast(top))
+            val left = (end - placed.width).coerceIn(0, maxOf(0, constraints.maxWidth - placed.width))
+            placed.place(left, (foot - placed.height).coerceAtLeast(top))
         }
     }
 }

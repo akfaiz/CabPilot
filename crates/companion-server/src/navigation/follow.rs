@@ -28,7 +28,7 @@ pub(super) struct Active {
     /// The legs after it. They are not followed yet: a leg may come back along
     /// the road of the last one, and the truck would seem to be on it already.
     pub(super) later: Vec<Route>,
-    revision: u64,
+    pub(super) revision: u64,
     lost_since: Option<Instant>,
     wrong_way_since: Option<Instant>,
     /// How far off the line the truck may be. More than [`OFF_ROUTE_M`] while

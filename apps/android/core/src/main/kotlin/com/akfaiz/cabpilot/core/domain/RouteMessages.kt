@@ -209,9 +209,19 @@ data class RouteUpdate(
     /** How much of [ferryLengthM] is on trains; null when the PC does not know which of the two a line is. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val trainLengthM: Float? = null,
+    /** The trip this route is a part of; null while there is no line, and from a PC that does not tell of it. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val trip: Trip? = null,
 ) {
     val isReady get() = status == RouteStatus.READY && line.size >= 4 && line.size % 2 == 0
 }
+
+/** The way to a destination from where it began, over all the routes there. */
+@Serializable
+data class Trip(
+    /** What had been driven of it when this route began, in game meters as [RouteUpdate.lengthM]. */
+    val doneM: Float,
+)
 
 /** How many stops the PC keeps before a destination. */
 const val MAX_VIAS = 3

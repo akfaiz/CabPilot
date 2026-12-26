@@ -130,12 +130,12 @@ internal fun DashboardHud(hud: Hud, fit: HudFit, style: DashboardStyle, leather:
                 val looked = state.preview
                 if (looked != null) {
                     HudScale { PlaceStrip(looked, choice, brief = fit.short) }
-                } else if (drive.route != null) {
+                } else if (hud.trip != null) {
                     HudScale {
                         CompositionLocalProvider(LocalSmallOverlay provides fit.compact) {
                             AnimatedContent(below?.words, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(140)) }, contentAlignment = Alignment.BottomStart, label = "dashboardNews") { told ->
                                 if (told != null) NoticeBanner(told, Modifier.fillMaxWidth().padding(top = 8.dp))
-                                else ArrivalCard(drive.route, fresh, hud.onClear, actions.openStops, Modifier.fillMaxWidth().padding(top = 8.dp), brief = true, strip = true)
+                                else ArrivalCard(hud.trip, fresh, hud.onClear, actions.openTrip, Modifier.fillMaxWidth().padding(top = 8.dp), brief = true, strip = true)
                             }
                         }
                     }

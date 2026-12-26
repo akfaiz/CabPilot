@@ -4,7 +4,7 @@
 mod support;
 
 use std::sync::Arc;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use cabpilot_protocol::messages::{
     CoachJob, CoachStop, DestinationSource, GameKind, GameStatus, JobPlaces, LaneWay,
@@ -1724,6 +1724,43 @@ fn the_navigation_mode_is_kept_and_a_damaged_file_means_the_default() {
     nowhere.set_mode(NavigationMode::Shortest);
     assert_eq!(mode(&nowhere), NavigationMode::Shortest);
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// Drives to `x` on the way to the job at Tradeaux due at `due`, with `left_km` of its 100 km left, until its route is
+/// there, and gives what had been driven when that began.
+fn trip_done(navigator: &Navigator, x: f64, due: u32, left_km: f32) -> f32 {
+    let mut now = Instant::now();
+    for _ in 0..200 {
+        let job = to_tradeaux().map(|job| JobPlaces {
+            delivery_time_minutes: Some(due),
+            planned_distance_km: Some(100),
+            ..job
+        });
+        let mut snapshot = driving(x, Some(MAP), job);
+        snapshot.navigation.remaining_distance_m = Some(left_km * 1000.0);
+        navigator.observe(&mut snapshot, now);
+        if let Some(progress) = snapshot.route {
+            let route = navigator.current();
+            assert_eq!(
+                route.revision, progress.revision,
+                "the progress of the route told last"
+            );
+            return route.trip.expect("a trip").done_m;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+        now += Duration::from_secs(1);
+    }
+    panic!("no route from {x}");
+}
+
+#[test]
+fn a_job_under_way_when_first_seen_is_not_at_its_start() {
+    let navigator = Navigator::new(OneRoad::new());
+    // 1,400 m of the map are the 25 km left, so the 75 behind are three times that.
+    let done = trip_done(&navigator, 1100.0, 900, 25.0);
+    assert!((done - 4200.0).abs() < 15.0, "{done}");
+    // The next job leads to the same place, and is told of too.
+    assert_eq!(trip_done(&navigator, 1100.0, 2000, 100.0), 0.0);
 }
 
 const CHECKPOINTS: &str = "/api/v1/navigation/checkpoints";

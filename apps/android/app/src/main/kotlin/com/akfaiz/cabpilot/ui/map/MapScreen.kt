@@ -68,6 +68,7 @@ import com.akfaiz.cabpilot.core.presentation.noticeFor
 import com.akfaiz.cabpilot.core.presentation.routeOnMap
 import com.akfaiz.cabpilot.ui.components.LocalSmallOverlay
 import com.akfaiz.cabpilot.ui.components.Readings
+import com.akfaiz.cabpilot.ui.components.lastLive
 import com.akfaiz.cabpilot.ui.components.rememberLeatherPanel
 import com.akfaiz.cabpilot.ui.speech.Voice
 import com.akfaiz.cabpilot.ui.statusLabel
@@ -136,7 +137,7 @@ fun MapScreen(
 
     val lookUp: (StopKind) -> Unit = { state.lookUp(it, manifest, scope, onFindStops) }
     val hud = Hud(
-        state, drive, room, places, voice.on,
+        state, drive, drive.route?.let { lastLive(it, drive.fresh) }, room, places, voice.on,
         HudActions(onMaps, onSettings, onClearDestination, onRemoveStop, lookUp, byCheckpoints = { state.byCheckpoints(scope, banner = room.panelStays, onCheckpoints) }, open = { state.open(it, room) }, onVoiceOn = { onVoice(voice.copy(on = it)) }),
     )
     LaunchedEffect(state.checkpoints, state.side) {

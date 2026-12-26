@@ -100,7 +100,7 @@
     <string name="rest_detail_both">Istirahat dan tidur</string>
     <string name="rest_detail_left">Sisa waktu</string>
     <string name="rest_detail_due">Batas, jam game</string>
-    <string name="game_clock">%1$02d:%2$02d</string>
+    <string name="game_clock">%1$02d.%2$02d</string>
     <string name="game_clock_description">Jam game %1$s</string>
     <string name="rest_detail_spare">Anda tiba %1$s sebelum batas waktu</string>
     <string name="rest_detail_late">Batas waktunya %1$s sebelum Anda tiba</string>
@@ -193,6 +193,12 @@
     <string name="nav_next_stop">Singgah berikutnya: %1$s</string>
     <string name="nav_more_stops">+%1$d</string>
     <string name="nav_stops_full">Maksimal %1$d singgah</string>
+    <string name="trip_title">Perjalanan</string>
+    <string name="trip_left">Sisa</string>
+    <string name="trip_real_clock">Nyata</string>
+    <string name="trip_game_clock">Game</string>
+    <string name="trip_day_and_time">%1$s %2$s</string>
+    <string name="trip_done_description">%1$d%% perjalanan selesai</string>
     <string name="stops_detail_title">Persinggahan</string>
     <string name="stops_detail_remove">Hapus %1$s</string>
     <string name="nav_no_route_data">Peta ini tidak punya data rute di PC. Buat ulang peta di PC.</string>

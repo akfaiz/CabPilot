@@ -1,5 +1,6 @@
 package com.akfaiz.cabpilot.core.presentation
 
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 import com.akfaiz.cabpilot.core.domain.DestinationSource
 import com.akfaiz.cabpilot.core.domain.GamePoint
@@ -9,6 +10,7 @@ import com.akfaiz.cabpilot.core.domain.RouteUpdate
 import com.akfaiz.cabpilot.core.domain.StopKind
 import com.akfaiz.cabpilot.core.domain.StretchKind
 import com.akfaiz.cabpilot.core.domain.TelemetrySnapshot
+import com.akfaiz.cabpilot.core.domain.Trip
 import com.akfaiz.cabpilot.core.domain.UnitSystem
 import com.akfaiz.cabpilot.core.domain.VectorManifest
 import com.akfaiz.cabpilot.core.domain.Way
@@ -100,7 +102,18 @@ class RouteLine(
     val destination: LonLat?,
     /** The stops still to make before the destination, in order. */
     val stops: List<StopOnRoute>,
+    /** Where it is on ferries and trains, in shares of its length from its start. */
+    val crossings: List<ClosedFloatingPointRange<Float>> = emptyList(),
 )
+
+/**
+ * A trip as a line from its start (0) to its end (1): how much of it is [done], and where it is on ferries and trains.
+ * By meters on the map, like the line drawn there, and not by the game's own count.
+ */
+data class TripShare(val done: Float, val crossings: List<ClosedFloatingPointRange<Float>>) {
+    /** Rounded down, so that it is not all done before the truck is there. */
+    val percent: Int get() = (done * 100f).toInt()
+}
 
 /** The route on the map: what is [drawn] of it, and what the card says. */
 class RouteOnMap(
@@ -121,7 +134,21 @@ class RouteOnMap(
     val ferryLengthM: Float? = null,
     /** How much of [ferryLengthM] is on trains; null when the PC does not know. */
     val trainLengthM: Float? = null,
+    /** Null when the PC does not tell of it. */
+    val trip: Trip? = null,
 ) {
+    /** How far the trip has come; null when the PC does not tell of it. */
+    val tripShare: TripShare?
+        get() {
+            val length = lengthM ?: return null
+            val before = trip?.doneM ?: return null
+            val whole = before + length
+            if (!whole.isFinite() || whole <= 0f) return null
+            fun share(meters: Float) = (meters / whole).coerceIn(0f, 1f)
+            val left = progress?.remainingDistanceM ?: length
+            return TripShare(share(whole - left), drawn.crossings.map { share(before + it.start * length)..share(before + it.endInclusive * length) })
+        }
+
     /** The stops still to make before the destination, in order. */
     val stops: List<StopOnRoute> get() = drawn.stops
 
@@ -204,7 +231,24 @@ fun VectorManifest.lineOnMap(route: RouteUpdate?): RouteLine? {
     }
     if (points.size < 2) return null
     val stops = route.vias.map { StopOnRoute(it.id, it.label, it.stopKind, projection.toLonLat(it.x, it.z)) }
-    return RouteLine(points, route.destination?.let { projection.toLonLat(it.x, it.z) }, stops)
+    return RouteLine(points, route.destination?.let { projection.toLonLat(it.x, it.z) }, stops, crossingsOf(route))
+}
+
+/** Where the line of [route] is on ferries and trains, in shares of its length. */
+private fun crossingsOf(route: RouteUpdate): List<ClosedFloatingPointRange<Float>> {
+    val lines = route.stretches.filter { it.kind == StretchKind.LINE }
+    if (lines.isEmpty()) return emptyList()
+    val along = FloatArray(route.line.size / 2)
+    for (i in 1 until along.size) {
+        along[i] = along[i - 1] + hypot(route.line[2 * i] - route.line[2 * i - 2], route.line[2 * i + 1] - route.line[2 * i - 1])
+    }
+    val whole = along.last()
+    if (!whole.isFinite() || whole <= 0f) return emptyList()
+    return lines.mapNotNull {
+        val from = along.getOrNull(it.firstPoint) ?: return@mapNotNull null
+        val to = along.getOrNull(it.lastPoint) ?: return@mapNotNull null
+        (from / whole..to / whole).takeIf { to > from }
+    }
 }
 
 /**
@@ -227,7 +271,7 @@ fun VectorManifest.routeOnMap(
         val time = it.remainingTimeS
         if (distance != null && time != null && distance > 0f && time > 0f) GameFigures(distance, time, roadOf(distance, time, route, progress)) else null
     }
-    return RouteOnMap(drawn, route.destination?.label, route.destination?.source, progress, route.lengthM, route.timeS, game, route.ferryLengthM, route.trainLengthM)
+    return RouteOnMap(drawn, route.destination?.label, route.destination?.source, progress, route.lengthM, route.timeS, game, route.ferryLengthM, route.trainLengthM, route.trip)
 }
 
 /**

@@ -534,6 +534,17 @@ pub struct RouteUpdate {
     /// The stops still to make before the destination, in order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub vias: Vec<RouteVia>,
+    /// The trip this route is a part of; absent unless `ready`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trip: Option<Trip>,
+}
+
+/// The way to a destination from where it began, over all the routes there.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Trip {
+    /// What had been driven of it when this route began, in game meters as `length_m`.
+    pub done_m: f32,
 }
 
 /// How many stops a route may make before its destination.
@@ -637,6 +648,7 @@ impl RouteUpdate {
             lights: Vec::new(),
             lanes: Vec::new(),
             vias: Vec::new(),
+            trip: None,
         }
     }
 }
@@ -1061,6 +1073,7 @@ mod tests {
                 lights: Vec::new(),
                 lanes: Vec::new(),
                 vias: Vec::new(),
+                trip: Some(Trip { done_m: 12.5 }),
                 stretches: vec![
                     RouteStretch {
                         kind: StretchKind::Junction,

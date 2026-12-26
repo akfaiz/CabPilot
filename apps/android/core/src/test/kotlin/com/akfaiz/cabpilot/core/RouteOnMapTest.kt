@@ -27,6 +27,7 @@ import com.akfaiz.cabpilot.core.domain.StopKind
 import com.akfaiz.cabpilot.core.domain.StreamEvent
 import com.akfaiz.cabpilot.core.domain.StretchKind
 import com.akfaiz.cabpilot.core.domain.TelemetrySnapshot
+import com.akfaiz.cabpilot.core.domain.Trip
 import com.akfaiz.cabpilot.core.domain.Vehicle
 import com.akfaiz.cabpilot.core.domain.Way
 import com.akfaiz.cabpilot.core.domain.decodeStreamEvent
@@ -35,6 +36,7 @@ import com.akfaiz.cabpilot.core.presentation.DistanceText
 import com.akfaiz.cabpilot.core.presentation.DurationText
 import com.akfaiz.cabpilot.core.presentation.GameFigures
 import com.akfaiz.cabpilot.core.presentation.RoadFigures
+import com.akfaiz.cabpilot.core.presentation.TripShare
 import com.akfaiz.cabpilot.core.presentation.TripWarning
 import com.akfaiz.cabpilot.core.presentation.WayLength
 import com.akfaiz.cabpilot.core.presentation.destinationAt
@@ -244,6 +246,32 @@ class RouteOnMapTest {
             assertEquals(DistanceText("12,3", true), inLocale(Locale.forLanguageTag(tag)) { Display.distance(12_340f) }, tag)
         }
         assertEquals(DistanceText("12.3", true), inLocale(Locale.ENGLISH) { Display.distance(12_340f) })
+    }
+
+    @Test
+    fun the_trip_goes_on_from_what_was_driven_before_this_route() {
+        fun shown(route: RouteUpdate, progress: RouteProgress? = null) = assertNotNull(manifest.routeOnMap(snapshot(progress = progress), route, fresh = true)).tripShare
+        assertNull(shown(route()), "a PC that does not tell of the trip")
+        val trip = route().copy(trip = Trip(doneM = 1500f))
+        assertEquals(TripShare(0.375f, emptyList()), shown(trip))
+        assertEquals(0.7f, assertNotNull(shown(trip, progress)).done, 1e-6f)
+        assertEquals(70, assertNotNull(shown(trip, progress.copy(remainingDistanceM = 1199f))).percent)
+        assertEquals(99, assertNotNull(shown(trip, progress.copy(remainingDistanceM = 1f))).percent, "not there yet")
+        assertEquals(100, assertNotNull(shown(trip, progress.copy(remainingDistanceM = 0f))).percent)
+        assertNull(shown(trip.copy(lengthM = 0f, trip = Trip(doneM = 0f))))
+    }
+
+    @Test
+    fun the_ferries_stand_on_the_trip_where_they_are_on_the_line() {
+        // 100 m of road, 300 m of ferry and 100 m of road: a line of 500 m, on a trip that had driven as much before.
+        val line = listOf(0f, 0f, 100f, 0f, 100f, 300f, 200f, 300f)
+        val ferry = RouteStretch(StretchKind.LINE, 1, 2)
+        val route = route(line = line).copy(lengthM = 500f, stretches = listOf(RouteStretch(StretchKind.JUNCTION, 0, 1), ferry), trip = Trip(doneM = 500f))
+        val crossing = assertNotNull(manifest.routeOnMap(snapshot(), route, fresh = true)?.tripShare).crossings.single()
+        assertEquals(0.6f, crossing.start, 1e-6f)
+        assertEquals(0.9f, crossing.endInclusive, 1e-6f)
+        val broken = route.copy(stretches = listOf(ferry.copy(lastPoint = 9)))
+        assertEquals(emptyList(), assertNotNull(manifest.routeOnMap(snapshot(), broken, fresh = true)?.tripShare).crossings)
     }
 
     @Test

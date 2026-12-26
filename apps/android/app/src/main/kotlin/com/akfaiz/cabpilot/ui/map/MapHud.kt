@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.akfaiz.cabpilot.connection.LiveState
@@ -86,7 +87,7 @@ internal class HudActions(
 ) {
     val openRest: (RestTimes) -> Unit = { open(MapDetail.of(it)) }
     val openFuel: () -> Unit = { open(MapDetail.FUEL) }
-    val openStops: () -> Unit = { open(MapDetail.STOPS) }
+    val openTrip: () -> Unit = { open(MapDetail.TRIP) }
     val openTruck: (TruckCard) -> Unit = {
         open(
             when (it) {
@@ -102,6 +103,8 @@ internal class HudActions(
 internal class Hud(
     val state: MapScreenState,
     val drive: Drive,
+    /** The route as last heard of while the truck was, for the arrival and its details. */
+    val trip: RouteOnMap?,
     val room: MapRoom,
     val places: HudPlaces,
     /** The directions are spoken. */
@@ -134,6 +137,10 @@ private fun Modifier.gauges(hud: Hud): Modifier = onPlaceInRoot {
     hud.places.gaugesTop = it.top
     hud.places.gaugesRight = it.right
 }
+
+/** Tells where the arrival is. Its details cover it while they are open, so it is not drawn then. */
+private fun Modifier.arrival(hud: Hud): Modifier =
+    onPlaceInRoot { hud.places.arrival = it }.alpha(if (hud.state.detail == MapDetail.TRIP) 0f else 1f)
 
 @Composable
 private fun WideHud(hud: Hud, fit: HudFit, layout: MapLayout) {
@@ -181,7 +188,7 @@ private fun WideHud(hud: Hud, fit: HudFit, layout: MapLayout) {
         readings = { HudScale { GaugeCluster(drive.readings, layout, drive.fresh, actions.openFuel, dials = Modifier.gauges(hud)) } },
         cards = {
             if (!room.buttonsOver) HudCards(
-                drive.readings, layout, drive.fresh, drive.route, hud.onClear, actions.openStops, actions.openRest, actions.openFuel, actions.openTruck,
+                drive.readings, layout, drive.fresh, hud.trip, hud.onClear, actions.openTrip, actions.openRest, actions.openFuel, actions.openTruck,
                 fit.short,
                 // Also over the buttons.
                 besidePanel = room.panelInset > 0,
@@ -190,6 +197,7 @@ private fun WideHud(hud: Hud, fit: HudFit, layout: MapLayout) {
                     hud.places.cardsLeft = it.left
                     hud.places.cardsRight = it.right
                 },
+                arrival = Modifier.arrival(hud),
             )
         },
         modifier = Modifier.fillMaxSize(),
@@ -221,8 +229,8 @@ private fun UprightHud(hud: Hud, fit: HudFit, layout: MapLayout) {
             }
         }
         NarrowHud(
-            drive.readings, layout, drive.fresh, drive.route.takeUnless { fit.crowded },
-            hud.onClear, actions.openStops, actions.openRest, actions.openFuel, actions.openTruck,
+            drive.readings, layout, drive.fresh, hud.trip.takeUnless { fit.crowded },
+            hud.onClear, actions.openTrip, actions.openRest, actions.openFuel, actions.openTruck,
             fit.short,
             tight = fit.tightTurn,
             Modifier.onPlaceInRoot {
@@ -230,6 +238,7 @@ private fun UprightHud(hud: Hud, fit: HudFit, layout: MapLayout) {
                 hud.places.cardsRight = it.right
             },
             Modifier.gauges(hud),
+            Modifier.arrival(hud),
         )
     }
 }

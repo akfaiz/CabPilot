@@ -27,7 +27,7 @@ import kotlinx.coroutines.launch
 /** What stands at the side of the screen: the search for a place, or the buttons of the game. */
 internal enum class SidePanel { SEARCH, BUTTONS }
 
-/** What a small card can be open about: the fuel, a time left to a rest, the lamps, the damage, the job or the stops. */
+/** What a small card can be open about: the fuel, a time left to a rest, the lamps, the damage, the job or the trip. */
 internal enum class MapDetail(val rest: RestTimes?) {
     FUEL(null),
     BREAK(RestTimes.BREAK),
@@ -36,7 +36,7 @@ internal enum class MapDetail(val rest: RestTimes?) {
     WARNINGS(null),
     DAMAGE(null),
     JOB(null),
-    STOPS(null),
+    TRIP(null),
     ;
 
     companion object {

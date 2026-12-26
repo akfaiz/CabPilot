@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.akfaiz.cabpilot.core.domain.LonLat
@@ -31,6 +32,9 @@ internal class HudPlaces {
     var cardsTop by mutableIntStateOf(Int.MAX_VALUE)
     var cardsLeft by mutableIntStateOf(Int.MAX_VALUE)
     var cardsRight by mutableIntStateOf(0)
+
+    /** Where the arrival is on the map: its details grow out of it. */
+    var arrival by mutableStateOf<IntRect?>(null)
 
     /** Where the middle is not free, the cards along the top may reach over the truck too: how far down they go. */
     var topCards by mutableIntStateOf(0)
@@ -147,6 +151,9 @@ internal class MapRoom(
         screen.width > screen.height -> places.dashboardBottom + px(DetailCardGap)
         else -> slot.bottom.roundToInt() + px(DetailCardGap)
     }
+
+    /** The card on the map that the details of the trip cover; null on the dashboard, where they open as the others do. */
+    fun arrival(): IntRect? = places.arrival.takeIf { slot == null }
 
     private fun px(length: Dp): Int = with(density) { length.roundToPx() }
 }

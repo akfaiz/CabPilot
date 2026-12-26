@@ -41,8 +41,8 @@ internal fun MapDetails(hud: Hud, detail: MapDetail) {
             DamageDetail(it, fresh, findStop(StopKind.REPAIR), close, room::detailRight, room::detailBottom)
         }
         MapDetail.JOB -> readings.job?.takeIf { readings.showsJob }?.let { JobDetail(it, drive.game, fresh, close, room::detailRight, room::detailBottom) }
-        MapDetail.STOPS -> drive.route?.takeIf { it.nextStop != null }?.let {
-            StopsDetail(it, hud.actions.onRemoveStop.takeIf { drive.connected }, close, room::detailRight, room::detailBottom)
+        MapDetail.TRIP -> hud.trip?.takeUnless { it.arrived }?.let {
+            TripDetail(it, fresh, drive.snapshot?.gameTimeMinutes, hud.actions.onRemoveStop.takeIf { drive.connected }, close, room::detailRight, room::detailBottom, room::arrival)
         }
         MapDetail.FUEL -> if (readings.shows(TelemetryWidget.FUEL)) FuelDetail(
             readings = readings,
@@ -58,11 +58,11 @@ internal fun MapDetails(hud: Hud, detail: MapDetail) {
     }
 }
 
-/** What the open details are about is over: the last lamp out, the truck repaired, the job done, the stops made. */
+/** What the open details are about is over: the last lamp out, the truck repaired, the job done, the trip made. */
 internal fun MapDetail?.isOver(drive: Drive): Boolean = when (this) {
     MapDetail.WARNINGS -> !drive.readings.showsLamps
     MapDetail.DAMAGE -> !drive.readings.showsDamage
     MapDetail.JOB -> !drive.readings.showsJob
-    MapDetail.STOPS -> drive.route != null && drive.route.nextStop == null
+    MapDetail.TRIP -> drive.route?.arrived == true
     else -> false
 }

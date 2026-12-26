@@ -19,6 +19,7 @@ mod mode;
 mod places;
 mod sent;
 mod source;
+mod trip;
 mod truck;
 mod want;
 
@@ -38,6 +39,7 @@ use tokio::sync::watch;
 use crate::telemetry::JobNames;
 use follow::Active;
 use mode::{read_mode, route_mode, write_mode};
+use trip::Trips;
 use truck::{Truck, start_for};
 use want::{Via, Want, clean_label, is_position};
 
@@ -97,6 +99,9 @@ struct State {
     asked_at: Option<Instant>,
     /// Where the truck last was.
     truck: Option<Truck>,
+    trips: Trips,
+    /// The destination or the job changed since the trip was last looked at.
+    trip_due: bool,
 }
 
 impl State {
@@ -160,6 +165,8 @@ impl Navigator {
                 router: None,
                 asked_at: None,
                 truck: None,
+                trips: Trips::default(),
+                trip_due: true,
             }),
             updates,
             mode_file: mode_file.map(Mutex::new),
@@ -295,18 +302,29 @@ impl Navigator {
         self.refresh_router(state, snapshot.source_map_id.as_deref(), now);
         if state.job != snapshot.job {
             state.job.clone_from(&snapshot.job);
+            state.trip_due = true;
         }
+        state.trip_due |= state.trips.see(snapshot);
         let want = state.want(snapshot.job.as_ref());
         if state.want != want {
             state.want = want.clone();
+            state.trip_due = true;
             state.start_over();
             if want.is_none() && state.current.status != RouteStatus::Idle {
                 self.publish(state, RouteUpdate::idle(0));
             }
         }
+        if want.is_none() {
+            state.trips.stand_still();
+        }
         let (Some(mut want), Some(truck)) = (want, state.truck) else {
             return;
         };
+        if std::mem::take(&mut state.trip_due) && state.trips.set_out(&want, snapshot.job.as_ref())
+        {
+            // The devices hear of a trip with its route, also where the last one led to the same place.
+            state.start_over();
+        }
         let Some(router) = state.router.clone() else {
             // A destination and no route data (or still loading it).
             let update = sent::update(RouteStatus::NoRouteData, &want);
@@ -327,7 +345,16 @@ impl Navigator {
             if active.is_lost(&fix, &router, truck, want.next_point(), driving, now) {
                 state.active = None;
             } else {
-                let progress = active.progress(&fix);
+                let mut progress = active.progress(&fix);
+                if let Some(trip) = state.trips.drive(want.source, &progress) {
+                    active.revision = state.revision + 1;
+                    progress.revision = active.revision;
+                    let update = RouteUpdate {
+                        trip: Some(trip),
+                        ..(*state.current).clone()
+                    };
+                    self.publish(state, update);
+                }
                 snapshot.route = Some(progress);
                 if progress.arrived && want.source == DestinationSource::User {
                     // A point a device chose is done once reached.
@@ -414,7 +441,10 @@ impl Navigator {
     /// the destination, for a truck at `here`.
     fn lead(&self, state: &mut State, want: &Want, legs: Vec<Route>, here: [f32; 2]) {
         if !legs.is_empty() {
-            self.publish(state, sent::ready(want, &legs));
+            let mut update = sent::ready(want, &legs);
+            let length_m = update.length_m.unwrap_or_default();
+            update.trip = state.trips.on_route(want.source, length_m);
+            self.publish(state, update);
         }
         state.active = Active::new(legs, state.revision, here);
     }

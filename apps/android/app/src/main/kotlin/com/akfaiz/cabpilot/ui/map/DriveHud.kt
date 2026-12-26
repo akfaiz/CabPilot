@@ -88,6 +88,7 @@ fun MapCorners(
  * The bottom right corner of a wide screen: low fuel, and the time left to the break and to the sleep, over the arrival.
  * On a [short] screen, a phone on its side, they are drawn small and the three share a row where it is wide enough, as
  * figures without words. [besidePanel] they keep narrower, for the readings to keep their size.
+ * [arrival] goes on the arrival.
  */
 @Composable
 fun HudCards(
@@ -96,13 +97,14 @@ fun HudCards(
     fresh: Boolean,
     route: RouteOnMap?,
     onClear: (() -> Unit)?,
-    onStops: () -> Unit,
+    onTrip: () -> Unit,
     onRest: (RestTimes) -> Unit,
     onFuel: () -> Unit,
     onTruck: (TruckCard) -> Unit,
     short: Boolean,
     besidePanel: Boolean,
     modifier: Modifier = Modifier,
+    arrival: Modifier = Modifier,
 ) {
     val small = short || layout == MapLayout.MINIMALIST
     CompositionLocalProvider(LocalSmallOverlay provides small) {
@@ -123,7 +125,7 @@ fun HudCards(
                 if (route != null) {
                     // The next stop's name, its distance and the number of those after it share a line.
                     val most = if (route.nextStop != null && !besidePanel) 304.dp else 280.dp
-                    ArrivalCard(route, fresh, onClear, onStops, Modifier.widthIn(min = if (small) 150.dp else 190.dp, max = most), brief = besidePanel)
+                    ArrivalCard(route, fresh, onClear, onTrip, arrival.widthIn(min = if (small) 180.dp else 236.dp, max = most), brief = besidePanel)
                 }
             }
         }
@@ -135,7 +137,7 @@ fun HudCards(
  * Two cards of time left stand beside each other without words. On a [short] screen low fuel joins them where they
  * take one card at most, and they and the arrival are drawn small. Where large text leaves a short screen all but no
  * room ([tight]), the truck's cards shrink to their pictures and stand beside the speed's signs, taking no row of their
- * own. [gauges] goes on the readings.
+ * own. [gauges] goes on the readings and [arrival] on the arrival.
  */
 @Composable
 fun NarrowHud(
@@ -144,7 +146,7 @@ fun NarrowHud(
     fresh: Boolean,
     route: RouteOnMap?,
     onClear: (() -> Unit)?,
-    onStops: () -> Unit,
+    onTrip: () -> Unit,
     onRest: (RestTimes) -> Unit,
     onFuel: () -> Unit,
     onTruck: (TruckCard) -> Unit,
@@ -152,6 +154,7 @@ fun NarrowHud(
     tight: Boolean,
     modifier: Modifier = Modifier,
     gauges: Modifier = Modifier,
+    arrival: Modifier = Modifier,
 ) {
     HudScale {
         Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -178,7 +181,7 @@ fun NarrowHud(
                 if (inCorner) CompositionLocalProvider(LocalSmallOverlay provides true) { Pills { TruckPills(readings, fresh, onTruck, tight = true) } }
             }
             RestOverReadings(roomBeside, gearAbove, readings.showsCruise, warnings, corner, { GaugeCluster(readings, layout, fresh, onFuel, Modifier.fillMaxWidth(), gauges) })
-            if (route != null) CompositionLocalProvider(LocalSmallOverlay provides small) { ArrivalCard(route, fresh, onClear, onStops, Modifier.fillMaxWidth()) }
+            if (route != null) CompositionLocalProvider(LocalSmallOverlay provides small) { ArrivalCard(route, fresh, onClear, onTrip, arrival.fillMaxWidth()) }
         }
     }
 }

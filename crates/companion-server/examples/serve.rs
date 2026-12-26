@@ -369,11 +369,14 @@ fn real_drive(
     })
 }
 
-/// A made-up cargo job, with the cruise control set.
-fn with_job(s: &mut cabpilot_protocol::messages::TelemetrySnapshot, kmh: f32) {
+/// A made-up cargo job, with the cruise control set and `left_m` meters of the map still to go: 19 times that by the
+/// game's own count, at 70 km/h.
+fn with_job(s: &mut cabpilot_protocol::messages::TelemetrySnapshot, kmh: f32, left_m: f32) {
     use cabpilot_protocol::messages::JobPlaces;
     s.vehicle.cruise_control_mps = Some(kmh / 3.6);
     s.game_time_minutes = Some(4_000);
+    s.navigation.remaining_distance_m = Some(left_m * 19.0);
+    s.navigation.remaining_time_s = Some(left_m * 19.0 / (70.0 / 3.6));
     s.job = Some(JobPlaces {
         destination_city: Some("rotterdam".into()),
         destination_city_name: Some("Rotterdam".into()),
@@ -615,6 +618,7 @@ fn start_real_drive(
         loop {
             // Walks the polyline, carrying the rest of a step over each corner.
             let mut carry = 0.0_f32;
+            let mut left = drive.route.length_m;
             for pair in points.windows(2) {
                 let [a, b] = [pair[0], pair[1]];
                 let (dx, dz) = (b[0] - a[0], b[1] - a[1]);
@@ -665,7 +669,7 @@ fn start_real_drive(
                         heading_rad: heading,
                     });
                     if shown.job {
-                        with_job(&mut s, kmh);
+                        with_job(&mut s, kmh, (left - at).max(0.0));
                     }
                     if shown.coach {
                         with_coach_job(&mut s);
@@ -682,6 +686,7 @@ fn start_real_drive(
                     at += step;
                 }
                 carry = at - length;
+                left -= length;
             }
         }
     });

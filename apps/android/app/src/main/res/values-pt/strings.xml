@@ -193,6 +193,12 @@
     <string name="nav_next_stop">Próxima parada: %1$s</string>
     <string name="nav_more_stops">+%1$d</string>
     <string name="nav_stops_full">Limite de paradas atingido (%1$d)</string>
+    <string name="trip_title">Viagem</string>
+    <string name="trip_left">Falta</string>
+    <string name="trip_real_clock">Real</string>
+    <string name="trip_game_clock">Jogo</string>
+    <string name="trip_day_and_time">%1$s %2$s</string>
+    <string name="trip_done_description">%1$d%% da viagem concluída</string>
     <string name="stops_detail_title">Paradas no caminho</string>
     <string name="stops_detail_remove">Remover %1$s</string>
     <string name="nav_no_route_data">Este mapa não tem dados de rota no PC. Crie o mapa de novo no PC.</string>

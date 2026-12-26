@@ -179,6 +179,15 @@ class DisplayTest {
     }
 
     @Test
+    fun the_week_of_the_game_begins_on_a_monday() {
+        assertEquals(1, Display.gameDayOfWeek(0))
+        assertEquals(1, Display.gameDayOfWeek(1439))
+        assertEquals(2, Display.gameDayOfWeek(1440))
+        assertEquals(7, Display.gameDayOfWeek(7 * 1440L - 1))
+        assertEquals(1, Display.gameDayOfWeek(7 * 1440L))
+    }
+
+    @Test
     fun following_zooms_out_with_speed_and_back_in_before_a_maneuver() {
         fun zoom(speed: Int?, toManeuver: Double? = null) = Display.followZoom(speed, toManeuver)
         assertEquals(Display.STREET_ZOOM, zoom(null), 1e-9)

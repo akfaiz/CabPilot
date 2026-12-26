@@ -153,16 +153,16 @@ An upright screen has the map over the lamps, the two gauges, the small ones in 
 - the warning lamps that are lit;
 - the worst damage, once a part is damaged by a whole percent (red from 20 %);
 - the job, with its stops and passengers for a coach job;
-- on a route, the arrival: the time on the device's clock, the distance and time left ([how they are counted](../../docs/navigation.md#distance-and-time-on-the-panel)), and the destination, with a button to clear a chosen point;
+- on a route, the arrival: the time on the device's clock, the destination, how much of [the trip](../../docs/navigation.md#the-trip) is done, in percent and as a line with its ferries and trains dotted, and the way left by road, ferry and train ([how it is counted](../../docs/navigation.md#distance-and-time-on-the-panel)), with a button to clear a chosen point;
 - for eight seconds, a fine, a toll, a crossing by ferry or train, or a delivery that happens while the app is connected.
 
-Pressing one of the first five, or the fuel reading, opens its details at the bottom right without dimming the map. Those of the break, the sleep and the fuel say whether what is left reaches the job's destination and offer a way to a rest place (not while already led to a chosen point) or a gas station; those of the damage offer a repair service.
+Pressing the arrival makes it grow into the details of the trip (`TripDetail`): its end and the time left, on the device's clock and the game's, and the stops on the way. Another press, or Back, closes them. Pressing one of the first five, or the fuel reading, opens its details at the bottom right without dimming the map. Those of the break, the sleep and the fuel say whether what is left reaches the job's destination and offer a way to a rest place (not while already led to a chosen point) or a gas station; those of the damage offer a repair service.
 
 **Offers.** **Find gas station** appears while the low fuel warning is lit and **Find rest stop** within the last hour before sleep or a break. Both are hidden while the truck is already led to a chosen point, a place is being looked at or the panel stands beside the map, and each while a stop of its kind is on the way.
 
 **Fitting the screen.** `MapCorners` measures each corner on its own: the bottom ones first, then each top one in the height its own side leaves. Below 600 dp of width the arrival card takes the whole width under the readings. On a short or narrow screen, or with large text, cards share a row, lose their words or give way, so that the turn card stays whole and no card covers another; there the lanes (`LaneArrows.kt`) take the place of the turn card's words, which a screen reader still says. Text follows the system size up to a cap (`HudMaxFontScale`). When data stops coming, what the cards and readings show is dimmed and their faces stay solid.
 
-**Stops on the way.** While the truck is led somewhere, the popup over a place also has **Add stop**; **Navigate here** leads straight to the place and drops the stops. On the way to a job's destination **Add stop** is the highlighted one, and the job's route itself has no clear button. The next stop stands first on the arrival card, and pressing that card lists them with a button to remove each. When no road leads to one, the banner that says so has a button that removes the stop added last. The rules of stops are in [Destination](../../docs/navigation.md#destination).
+**Stops on the way.** While the truck is led somewhere, the popup over a place also has **Add stop**; **Navigate here** leads straight to the place and drops the stops. On the way to a job's destination **Add stop** is the highlighted one, and the job's route itself has no clear button. The next stop stands first on the arrival card, and the details of the trip list them with a button to remove each. When no road leads to one, the banner that says so has a button that removes the stop added last. The rules of stops are in [Destination](../../docs/navigation.md#destination).
 
 ### Finding a place
 
@@ -251,7 +251,7 @@ The app draws its own components on Compose's `foundation`; it does not use a Ma
 | `ui/components/Glyphs.kt`, `ManeuverGlyph.kt`, `LaneArrows.kt`, `Telltales.kt` | The drawn signs: those of the buttons, the next maneuver, the lanes and the lamps |
 | `ui/components/Page.kt` | The frame of every screen that is not the map: `Page` (with `toEdge` a list goes on under the navigation bar and ends with `pageEnd`), `ScreenHeader`, `SectionTitle`, `InfoCard`, `RowsCard`, `PageButton`, `Problem` |
 | `ui/components/MapOverlay.kt`, `Hud.kt` | What everything over the map is made of: the buttons, the status pill, the banners, and how its text grows (`HudScale`) |
-| `ui/components/TurnCard.kt`, `ArrivalCard.kt`, `Pills.kt`, `Lengths.kt` | The next turn, the arrival, the pills for the next light, the fuel and the rest, and the words for a distance or a time |
+| `ui/components/TurnCard.kt`, `ArrivalCard.kt`, `TripLine.kt`, `Pills.kt`, `Lengths.kt` | The next turn, the arrival, the line of the trip, the pills for the next light, the fuel and the rest, and the words for a distance or a time |
 | `ui/components/Readings.kt`, `Gauges.kt`, `Digital.kt`, `Chips.kt`, `ModernGauges.kt`, `RetroGauges.kt`, `Leather.kt`, `InstrumentRow.kt` | `Readings`, made once from a snapshot, and the ways to draw it: as dials, figures, chips and the dashboard's instruments |
 
 Teal is for the main action, what is on and the needles. Red is for danger and for what is over a limit, always with words or a sign beside it. A button is at least 48 dp, and 56 dp on the map (48 dp in the minimalist layout, whose faces are smaller than what they answer to).

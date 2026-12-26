@@ -5,8 +5,11 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,21 +51,17 @@ internal fun placeWords(route: RouteOnMap): String = route.label ?: stringResour
  * chosen point, or near the end) they are the PC's route's. A ferry or train is told apart from the road. Before the
  * truck's progress is known the planned ones stand, said so. There, it says only that and where. A point the player chose can be cleared, while the PC can be
  * asked to ([onClear] is null otherwise). While stops are to be made on the way, the next one stands first with how far it
- * is by the PC's route, and a press ([onStops]) tells of them all; [brief] leaves its
- * name to its picture. As a [strip] it is low and as wide as its room, the rest beside the time: the next stop then
- * stands in the place of where the route ends.
+ * is by the PC's route; [brief] leaves its name to its picture. The card says only how far the trip has come and what is
+ * left of the way: a press ([onTrip]) tells of the times and the stops. As a [strip] it is low and as wide as its room, the
+ * rest beside the time: the next stop then stands in the place of where the route ends.
  */
 @Composable
-fun ArrivalCard(current: RouteOnMap, fresh: Boolean, onClear: (() -> Unit)?, onStops: () -> Unit, modifier: Modifier = Modifier, brief: Boolean = false, strip: Boolean = false) {
-    // Old progress stays, dimmed: without it the arrival would jump back to the whole planned route.
-    var lastLive by remember { mutableStateOf(current) }
-    if (fresh) lastLive = current
-    val route = if (fresh) current else lastLive
+fun ArrivalCard(route: RouteOnMap, fresh: Boolean, onClear: (() -> Unit)?, onTrip: () -> Unit, modifier: Modifier = Modifier, brief: Boolean = false, strip: Boolean = false) {
     val visibility = animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "arrivalFresh")
 
     val progress = route.progress
     val time = progress?.remainingTimeS ?: route.timeS
-    val arrives = time?.let { DateFormat.getTimeFormat(LocalContext.current).format(Date(System.currentTimeMillis() + (it * 1000).toLong())) }
+    val arrives = arrivalClock(route)
     // How far and how long, as the truck's own dashboard counts them where it can.
     val game = route.panelGame
     val far = route.wayLeft?.let { wayWords(it) }
@@ -92,8 +91,10 @@ fun ArrivalCard(current: RouteOnMap, fresh: Boolean, onClear: (() -> Unit)?, onS
         else -> nextFar
     }
     val nextWords = nextName?.let { name -> stringResource(R.string.nav_next_stop, nextFar?.let { stringResource(R.string.nav_summary, name, it) } ?: name) }
-    val openStops = onStops.takeIf { next != null }
-    val description = listOfNotNull(nextWords, clock ?: stringResource(R.string.nav_arrived).takeIf { route.arrived }, line.takeIf { route.offRoute }, whole).joinToString()
+    val openTrip = onTrip.takeUnless { route.arrived }
+    val share = route.tripShare.takeUnless { route.arrived }
+    val done = share?.let { stringResource(R.string.trip_done_description, it.percent) }
+    val description = listOfNotNull(nextWords, clock ?: stringResource(R.string.nav_arrived).takeIf { route.arrived }, line.takeIf { route.offRoute }, whole, done).joinToString()
     val small = LocalSmallOverlay.current
     val lines = if (small) CabType.note else CabType.body
     val nextStop: @Composable () -> Unit = {
@@ -115,11 +116,11 @@ fun ArrivalCard(current: RouteOnMap, fresh: Boolean, onClear: (() -> Unit)?, onS
     }
     if (strip) {
         Panel(modifier, shape = CabShapes.button, elevation = OverlayElevation) {
-            Row(Modifier.pressable(openStops), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.pressable(openTrip), verticalAlignment = Alignment.CenterVertically) {
                 val side = if (small) 10.dp else 14.dp
                 Row(
                     // The clear button has room of its own around its cross.
-                    Modifier.weight(1f).padding(start = side, end = if (clearing == null) side else 0.dp).padding(vertical = if (small) 5.dp else 8.dp).graphicsLayer { alpha = visibility.value }.describedButton(description, openStops),
+                    Modifier.weight(1f).padding(start = side, end = if (clearing == null) side else 0.dp).padding(vertical = if (small) 5.dp else 8.dp).graphicsLayer { alpha = visibility.value }.describedButton(description, openTrip),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -144,29 +145,77 @@ fun ArrivalCard(current: RouteOnMap, fresh: Boolean, onClear: (() -> Unit)?, onS
         return
     }
     Panel(modifier, shape = if (small) CabShapes.button else CabShapes.card, elevation = OverlayElevation) {
-        Row(Modifier.pressable(openStops), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(Modifier.width(IntrinsicSize.Max).pressable(openTrip), verticalAlignment = Alignment.Top) {
             Column(
-                Modifier.weight(1f, fill = false)
-                    .padding(horizontal = if (small) 14.dp else 20.dp)
-                    .padding(top = if (small) 9.dp else 14.dp, bottom = if (small) 10.dp else 16.dp)
+                // As wide as its widest line, which the trip's line then fills.
+                Modifier.weight(1f)
+                    .padding(start = if (small) 12.dp else 16.dp, end = if (clearing != null) 0.dp else if (small) 12.dp else 16.dp)
+                    .padding(top = if (small) 7.dp else 12.dp, bottom = if (small) 8.dp else 13.dp)
                     .graphicsLayer { alpha = visibility.value }
-                    .describedButton(description, openStops),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                    .describedButton(description, openTrip),
+                verticalArrangement = Arrangement.spacedBy(if (small) 2.dp else 4.dp),
             ) {
                 nextStop()
                 if (nextBelow != null) Text(nextBelow, style = if (small) CabType.caption else CabType.label, color = Cab.colors.accent, maxLines = 2)
                 if (route.arrived) {
                     Text(stringResource(R.string.nav_arrived), style = CabType.title, maxLines = 2)
+                    Text(place, style = lines, color = Cab.colors.inkQuiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 } else {
                     if (planned) Text(stringResource(R.string.nav_planned), style = CabType.caption, color = Cab.colors.accent)
-                    Text(arrives ?: "–", style = TabularNumbers.copy(fontSize = if (small) 22.sp else 28.sp, lineHeight = if (small) 27.sp else 34.sp, fontWeight = FontWeight.Bold), maxLines = 1, softWrap = false)
+                    TripHead(arrives, share?.percent, place, small)
+                    if (share != null) TripLine(share)
+                    val way = route.wayLeft
+                    if (route.offRoute) Text(stringResource(R.string.nav_off_route), style = lines, color = Cab.colors.inkQuiet, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    else if (way != null) WayFigures(way, small, named = false)
                 }
-                if (line != null) Text(line, style = lines, color = Cab.colors.inkQuiet, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                // On a line of its own, as a long name is what gets cut off.
-                Text(place, style = lines, color = Cab.colors.inkQuiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             clear(if (small) Modifier else Modifier.padding(top = 6.dp, end = 6.dp))
         }
+    }
+}
+
+/**
+ * The route the arrival and its details tell of. Old progress stays while nothing comes, to be dimmed: without it the
+ * arrival would jump back to the whole planned route.
+ */
+@Composable
+internal fun lastLive(current: RouteOnMap, fresh: Boolean): RouteOnMap {
+    var last by remember { mutableStateOf(current) }
+    if (fresh) last = current
+    return if (fresh) current else last
+}
+
+/** When the truck gets there on the device's clock, by the PC's own route; null while that is not known. */
+@Composable
+internal fun arrivalClock(route: RouteOnMap): String? = (route.progress?.remainingTimeS ?: route.timeS)?.let {
+    DateFormat.getTimeFormat(LocalContext.current).format(Date(System.currentTimeMillis() + (it * 1000).toLong()))
+}
+
+/** When the truck [arrives], how many [percent] of the trip are done, and under them the [place] it leads to. */
+@Composable
+internal fun TripHead(arrives: String?, percent: Int?, place: String, small: Boolean) {
+    Column {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(
+                arrives ?: "–",
+                Modifier.alignByBaseline(),
+                style = TabularNumbers.copy(fontSize = if (small) 22.sp else 28.sp, lineHeight = if (small) 27.sp else 34.sp, fontWeight = FontWeight.Bold),
+                maxLines = 1,
+                softWrap = false,
+            )
+            if (percent != null) {
+                Text(
+                    stringResource(R.string.fuel_percent, percent),
+                    Modifier.alignByBaseline().padding(start = 12.dp),
+                    style = TabularNumbers.copy(fontSize = if (small) 15.sp else 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
+                    color = Cab.colors.accent,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
+        // On a line of its own, as a long name is what gets cut off.
+        Text(place, style = if (small) CabType.caption else CabType.note, color = Cab.colors.inkQuiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

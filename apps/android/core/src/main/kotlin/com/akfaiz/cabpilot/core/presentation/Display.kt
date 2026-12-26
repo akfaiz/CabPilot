@@ -100,6 +100,12 @@ object Display {
     fun gameMinuteOfDay(gameTimeMinutes: Long?, inMinutes: Int): Int? =
         gameTimeMinutes?.let { (it + inMinutes.coerceAtLeast(0)).mod(MINUTES_PER_DAY) }
 
+    /**
+     * The day of the week on the game's clock at [gameMinutes], 1 for Monday to 7 for Sunday. ASSUMPTION: its first day is a
+     * Monday, as the game's own clock shows it.
+     */
+    fun gameDayOfWeek(gameMinutes: Long): Int = gameMinutes.floorDiv(MINUTES_PER_DAY.toLong()).mod(7) + 1
+
     private const val MINUTES_PER_DAY = 24 * 60
 
     /** How full the tank is, 0 to 100; null when either figure is missing or the tank size cannot be. */
