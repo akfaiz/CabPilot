@@ -80,6 +80,7 @@ impl AdminApi for CompanionService {
             pairing: live.pairing.clone(),
             approval,
             button_box: shared.controls.is_enabled(),
+            game_checkpoints: shared.checkpoints.switch.is_on(),
             map_build: shared
                 .map_builder
                 .as_ref()
@@ -225,7 +226,15 @@ impl AdminApi for CompanionService {
         self.shared
             .controls
             .set_enabled(on)
-            .map_err(|_| CommandError::ButtonBoxNotSaved)
+            .map_err(|_| CommandError::SwitchNotSaved)
+    }
+
+    fn set_game_checkpoints(&self, on: bool) -> Result<(), CommandError> {
+        self.shared
+            .checkpoints
+            .switch
+            .set(on)
+            .map_err(|_| CommandError::SwitchNotSaved)
     }
 
     fn revoke_device(&self, id: &str) -> Result<(), CommandError> {

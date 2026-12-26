@@ -78,6 +78,8 @@ internal class HudActions(
     val onRemoveStop: (id: Long) -> Unit,
     /** Shows the nearest stops of a kind. */
     val lookUp: (StopKind) -> Unit,
+    /** Lead by the checkpoints of the in-game map. */
+    val byCheckpoints: () -> Unit,
     /** Opens the details of what was pressed, or closes them. */
     val open: (MapDetail) -> Unit,
     val onVoiceOn: (Boolean) -> Unit,

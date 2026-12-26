@@ -623,7 +623,7 @@ fn phase_of(event: &BuilderEvent) -> Option<MapBuildPhase> {
         | BuilderEvent::TilingStarted { .. }
         | BuilderEvent::ZoomBuilt { .. } => Some(MapBuildPhase::Tiling),
         BuilderEvent::PackageWritten => Some(MapBuildPhase::Publishing),
-        BuilderEvent::Profile(_) => None,
+        BuilderEvent::Profile(_) | BuilderEvent::Checkpoints { .. } => None,
     }
 }
 

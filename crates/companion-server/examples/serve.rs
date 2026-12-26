@@ -7,6 +7,7 @@
 //!                                                  [--synthetic-drive] [--synthetic-map]
 //!                                                  [--real-map DIR --drive-from X,Z --drive-to X,Z
 //!                                                   [--drive-kmh N] [--low-fuel] [--break-soon]
+//!                                                   [--checkpoints X,Z;X,Z...]
 //!                                                   [--job | --coach] [--faults] [--lights]]
 //!
 //! `--real-map DIR` serves the package and route graph found in `DIR` (a map
@@ -15,6 +16,7 @@
 //! two points of the map, in game meters, again and again. It needs `--loopback`.
 //! `--job` gives the truck a made-up cargo job and sets its cruise control.
 //! `--coach` gives it a made-up coach job of three stops instead, the last in Rotterdam.
+//! `--checkpoints` are those a made-up save has of the in-game map, for the app to lead by.
 //! `--faults` lights warnings, wears parts and has something happen (a fine, a
 //! toll, a ferry, a train, a delivery) every few seconds. `--lights` works the blinkers, the high
 //! beam, the engine brake and the retarder in turn, and gives the coolant a temperature.
@@ -42,6 +44,7 @@ use std::sync::{Arc, Mutex};
 use companion_server::controls::{ButtonLink, Controls};
 use companion_server::devices::DeviceRegistry;
 use companion_server::identity::Identity;
+use companion_server::navigation::{CheckpointSource, SavedCheckpoints};
 use companion_server::pairing::{
     ApprovalRequest, Approver, AutoApprove, BoxFuture, PairingManager,
 };
@@ -292,6 +295,22 @@ fn point(text: &str) -> Result<[f32; 2], Box<dyn std::error::Error>> {
         .split_once(',')
         .ok_or("a point is written x,z in game meters")?;
     Ok([x.trim().parse()?, z.trim().parse()?])
+}
+
+/// Checkpoints as if the game had been saved two minutes ago.
+#[derive(Debug)]
+struct MadeUpCheckpoints(Vec<[f64; 2]>);
+
+impl CheckpointSource for MadeUpCheckpoints {
+    fn checkpoints(
+        &self,
+        _now: &cabpilot_protocol::messages::TelemetrySnapshot,
+    ) -> Option<SavedCheckpoints> {
+        Some(SavedCheckpoints {
+            saved_at: std::time::SystemTime::now() - std::time::Duration::from_secs(120),
+            points: self.0.clone(),
+        })
+    }
 }
 
 /// What `--real-map` drives: where the truck is told it is, on which map.
@@ -752,6 +771,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         #[cfg(not(any(windows, target_os = "linux")))]
         None
     });
+    let checkpoints: Arc<dyn CheckpointSource> = match option(&args, "--checkpoints") {
+        Some(points) => {
+            let points: Result<Vec<_>, _> = points.split(';').map(point).collect();
+            Arc::new(MadeUpCheckpoints(
+                points?.into_iter().map(|p| p.map(f64::from)).collect(),
+            ))
+        }
+        None => Arc::new(companion_server::navigation::NoCheckpoints),
+    };
     let server = tls::start(
         ServerOptions {
             display_name: "CabPilot example".into(),
@@ -773,6 +801,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 real_map.clone().unwrap_or_else(|| data_dir.join("maps")),
             )),
             navigator: Arc::clone(&navigator),
+            checkpoints,
             controls,
         },
     )

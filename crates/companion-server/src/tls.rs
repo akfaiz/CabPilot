@@ -125,6 +125,8 @@ pub struct Services {
     pub maps: Arc<dyn MapCatalog>,
     /// The CabPilot route to the job or to a chosen point.
     pub navigator: Arc<crate::navigation::Navigator>,
+    /// The checkpoints of the in-game map.
+    pub checkpoints: Arc<dyn crate::navigation::CheckpointSource>,
     /// The game's buttons devices may press.
     pub controls: Arc<Controls>,
 }
@@ -199,6 +201,8 @@ pub async fn start(options: ServerOptions, services: Services) -> io::Result<Run
         approver: services.approver,
         maps: services.maps,
         navigator: services.navigator,
+        checkpoints: services.checkpoints,
+        checkpoint_slot: Arc::new(Semaphore::new(1)),
         controls: services.controls,
         download_slots: Arc::new(Semaphore::new(options.max_downloads)),
         anonymous: Arc::new(PeerLimit::new(

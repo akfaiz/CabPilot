@@ -95,7 +95,7 @@ Every app installs a telemetry plugin in the game's folder.
 
 | | CabPilot | Truck Dash | Truck Nav | TruckSim GPS |
 |---|---|---|---|---|
-| Game files it reads | Game archives, mods, profiles and the game log | Key bindings, the game log and, for a map built on the PC, archives and mods; the latest save if allowed | None listed | Profiles, saves, mods, settings and logs, as the app asks for them |
+| Game files it reads | Game archives, mods, profiles, the game log and, when asked for its checkpoints, the latest save | Key bindings, the game log and, for a map built on the PC, archives and mods; the latest save if allowed | None listed | Profiles, saves, mods, settings and logs, as the app asks for them |
 | Changes saves or mods | No | No | Not listed | Not listed |
 | Sends input to the game | Buttons, through the game's input SDK | Buttons, through the game's input SDK or as key presses | No | Not listed |
 
@@ -108,7 +108,7 @@ Every app installs a telemetry plugin in the game's folder.
 | Languages of spoken directions | 4, in the device's voices | 8 | English, recorded clips | 19 |
 | Lane guidance | Yes | Yes | No | Yes |
 | Route preference | Best, shortest or small roads | Fastest or shortest | Best, shortest or scenic | Not listed |
-| Uses the in-game GPS | No | Optional, by reading the latest save | No | Takes its waypoint as the destination |
+| Uses the in-game GPS | Its checkpoints, on request, by reading the latest save | Optional, by reading the latest save | No | Takes its waypoint as the destination |
 | Dashboard | Full dashboard in two styles, or readings over the map | Full dashboard in several styles, or readings over the map | Cards for speed, fuel, rest, damage and the job | Speed, fuel, gear and compass over the map; a trip card |
 | Fuel, rest and deadline warnings | Yes | Yes | Yes | Shown on the trip card; warnings not listed |
 | Alerts for the road ahead | No | Distance to the next traffic light and level crossing | No | Speed cameras, speed limit drops, railway crossings, weigh stations, tolls and more |

@@ -9,10 +9,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use cabpilot_protocol::messages::TelemetrySnapshot;
 use companion_server::controls::{ButtonLink, Controls};
 use companion_server::devices::DeviceRegistry;
 use companion_server::identity::{Identity, crypto_provider};
-use companion_server::navigation::{Navigator, NoRoutes, RouteSource};
+use companion_server::navigation::{
+    CheckpointSource, Navigator, NoRoutes, RouteSource, SavedCheckpoints,
+};
 use companion_server::pairing::{Approver, PairingManager};
 use companion_server::protect::Unprotected;
 use companion_server::telemetry::TelemetryHub;
@@ -275,6 +278,23 @@ pub async fn next_message(
     }
 }
 
+/// Stands in for the saves of the game: a test says what is in the newest.
+#[derive(Debug, Default)]
+pub struct MadeUpCheckpoints {
+    pub saved: std::sync::Mutex<Option<SavedCheckpoints>>,
+    pub off: std::sync::atomic::AtomicBool,
+}
+
+impl CheckpointSource for MadeUpCheckpoints {
+    fn is_on(&self) -> bool {
+        !self.off.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    fn checkpoints(&self, _now: &TelemetrySnapshot) -> Option<SavedCheckpoints> {
+        self.saved.lock().unwrap().clone()
+    }
+}
+
 pub struct Harness {
     pub dir: PathBuf,
     pub server: Option<RunningServer>,
@@ -283,6 +303,7 @@ pub struct Harness {
     pub registry: Arc<DeviceRegistry>,
     pub pairing: Arc<PairingManager>,
     pub hub: Arc<TelemetryHub>,
+    pub checkpoints: Arc<MadeUpCheckpoints>,
     pub navigator: Arc<Navigator>,
     pub controls: Arc<Controls>,
     /// Where the plugin of a test's game takes presses from.
@@ -325,6 +346,7 @@ impl Harness {
             let sender = InputSender::open(Arc::clone(&region)).ok()?;
             Some(Box::new(sender) as Box<dyn ButtonLink>)
         });
+        let checkpoints = Arc::new(MadeUpCheckpoints::default());
         let identity =
             Arc::new(Identity::load_or_create(&dir.join("identity"), &Unprotected).unwrap());
         let registry = Arc::new(DeviceRegistry::open(dir.join("devices.json")).unwrap());
@@ -349,6 +371,7 @@ impl Harness {
                 approver: Arc::new(approver),
                 maps: Arc::new(companion_server::maps::FolderMaps::new(dir.join("maps"))),
                 navigator: Arc::clone(&navigator),
+                checkpoints: Arc::clone(&checkpoints) as _,
                 controls: Arc::clone(&controls),
             },
         )
@@ -364,6 +387,7 @@ impl Harness {
             pairing,
             hub,
             navigator,
+            checkpoints,
             controls,
             buttons,
         }

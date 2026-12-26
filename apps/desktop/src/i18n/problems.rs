@@ -237,7 +237,7 @@ impl Language {
             CommandError::PairingCodeFailed => tr!(self, "command.pairing_code_failed"),
             CommandError::DeviceAlreadyRemoved => tr!(self, "command.device_already_removed"),
             CommandError::DeviceListNotSaved => tr!(self, "command.device_list_not_saved"),
-            CommandError::ButtonBoxNotSaved => tr!(self, "command.button_box_not_saved"),
+            CommandError::SwitchNotSaved => tr!(self, "command.switch_not_saved"),
             CommandError::BuildAlreadyRunning => tr!(self, "command.build_already_running"),
             CommandError::BuildNotStarted { detail } => {
                 tr!(self, "command.build_not_started", detail = detail)

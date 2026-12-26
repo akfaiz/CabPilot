@@ -73,6 +73,9 @@ class ActiveLink internal constructor(
     /** Leave out the stop [id]. */
     suspend fun removeVia(id: Long) = api.removeVia(token, id)
 
+    /** Lead by the checkpoints of the in-game map, as the game's newest save has them. The route arrives on the stream. */
+    suspend fun leadByCheckpoints() = api.leadByCheckpoints(token)
+
     /** The stops of [kind] that are quickest to reach, the quickest first, to choose among. */
     suspend fun nearbyStops(kind: StopKind) = api.nearbyStops(token, kind)
 

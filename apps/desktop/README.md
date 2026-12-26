@@ -25,7 +25,7 @@ It runs on Windows and on Linux (x86_64, Wayland or X11, Vulkan), where the game
 
 **Quit** in the sidebar and the Windows close button open the same confirmation. Its checkbox remembers the choice for the close button, which then keeps CabPilot in the tray or quits without asking; the Settings page changes it back. The sidebar always asks. **Keep in tray** closes the window and frees its GPU surface while the service keeps running. **Quit CabPilot** removes the tray icon, releases the instance guard, calls `shutdown()` on the service (closing streams and withdrawing the mDNS announcement), and quits GPUI. **Cancel** or Escape keeps the window open. If the tray icon could not be created, only Cancel and Quit CabPilot are offered.
 
-Data folder contents: `identity/`, `devices.json`, `navigation.json`, `controls.json`, `maps/`, `maps-build/` (staging), `desktop-settings.txt`.
+Data folder contents: `identity/`, `devices.json`, `navigation.json`, `controls.json`, `checkpoints.json`, `maps/`, `maps-build/` (staging), `desktop-settings.txt`.
 
 ## 3. Tray
 
@@ -51,7 +51,7 @@ Sidebar (208 px): app name, pages in this order, and Quit at the bottom.
 | Overview | game connection, devices connected, server status, map identity, and the setup checklist until it is finished |
 | Maps | build progress and result, then a section per game with its profiles (each with its Build button and maps) and its other maps, preview |
 | Devices | server note, paired devices, Add device, Remove |
-| Settings | theme, language, closing the window, the button box, each game's folders and plugin, About |
+| Settings | theme, language, closing the window, the button box, the game's checkpoints, each game's folders and plugin, About |
 
 There is no Logs page and no Games page. The shell has the service status re-read every 250 ms and the views redraw only when it changed; the Devices page also redraws every 20 s so "paired 3 min ago" stays right.
 
@@ -96,6 +96,7 @@ From top to bottom: the build's status (only once a build has been started), one
 - **Appearance:** theme (System, Light or Dark; default System) and language (English or Bahasa Indonesia; default English). The language changes the window and tray without a restart.
 - **Closing the window:** what the close button does (ask, keep in tray or quit; default ask).
 - **Button box:** one switch, on by default, that lets paired devices press the game's buttons ([what bounds it](../../docs/security.md#the-button-box)). It applies at once.
+- **Game checkpoints:** one switch, on by default, that lets paired devices be led by the checkpoints of the in-game map ([what is read](../../docs/navigation.md#destination)). It applies at once; while it is off no save is read.
 - **Games:** a card for Euro Truck Simulator 2 and one for American Truck Simulator, with the game’s folders and its plugin. Each installation folder defaults to Steam library discovery, and each user folder with profiles and mods to Windows Documents, or on Linux to the Documents folder in the game's Proton prefix. A change applies at the next start; while one is waiting, that game’s card has a button that restarts the app. The plugin is removed here, after a question.
 - **About:** the version, from `CARGO_PKG_VERSION`.
 

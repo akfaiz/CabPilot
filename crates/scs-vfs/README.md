@@ -9,6 +9,7 @@ The game's file system over several archives, and what the game mounted: a path 
 | `installation` | The map inputs of an installation and a profile |
 | `mods` | Which mods the game had active, from its log |
 | `profile`, `profile_sii` | Finding profiles, and reading name, map module and mods from `profile.sii` |
+| `save` | The [checkpoints](#checkpoints-in-a-saved-game) of the in-game map in the newest saved game |
 | `active_map` | The [map identity](../../docs/map-pipeline.md#two-identities) of a planned build or of a running game |
 
 What was measured on, shared conventions and the limits are in [Game file formats](../../docs/game-formats.md).
@@ -99,3 +100,26 @@ Limits: file at most 4 MiB, inflated text at most 16 MiB, at most 1000 mods, at 
 Verified on four real profiles of the measurement machine: the mods read from a profile that was played in the session matched the log's list in the same order. Not verified: a game update could change the container or the key; then the read fails and the profile is reported as unreadable.
 
 What a profile file cannot prove: which mods a running game actually mounted (the file is rewritten while the game runs and lists mods the game may have skipped). The log is the source for the live match.
+
+## Checkpoints in a saved game
+
+The game writes a save to `<profile folder>/save/<slot>/game.sii`. Of a profile found in several places, the newest `game.sii` of all its slots is used, autosaves and quick saves included. It is only read. It is a `ScsC` container as above, and what is inside is a `BSII` file: little-endian, `BSII`, the version (`u32`, only 3 is read), then blocks that begin with a `u32`:
+
+- 0: the description of a kind of unit. A byte (0 ends the file), the number of the kind (`u32`), its name, then for each field its type (`u32`, 0 ends the list) and its name. Type 0x37 is followed by a count and that many pairs of a `u32` and the word it stands for. A string is a `u32` length and its bytes.
+- Any other number: a unit of that kind. Its id, then the values of its fields in the order described. An id is a byte `n` and `n` numbers of 8 bytes; with `n` 0xFF, one number.
+
+| Type | Value |
+|---|---|
+| 0x01 | string |
+| 0x35 | 1 byte |
+| 0x29, 0x2B | 2 bytes |
+| 0x05, 0x25, 0x27, 0x2F, 0x37 | 4 bytes |
+| 0x03, 0x07, 0x31, 0x33, 0x41 | 8 bytes |
+| 0x09, 0x11 | 12 bytes (0x11: three `i32`) |
+| 0x17 / 0x19 | 16 / 32 bytes |
+| 0x39, 0x3B, 0x3D | id |
+| any of these and 1 | a `u32` count and that many |
+
+Two fields are read: `stored_gps_ahead_waypoints` (0x3A), the ids of the checkpoints still ahead in order, and `nav_node_position` (0x11) of the units they name, x, y and z in 1/256 m. An unknown type, another version or a file that ends early is an error. A save written as text (the game's `g_save_format 2`) is refused.
+
+Checked against the newest saves of three ETS2 profiles: a checkpoint placed at a ferry port was read back as that port, on a point of the route graph to the centimeter. ATS saves were not read (ASSUMPTION: the same).

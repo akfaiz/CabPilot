@@ -22,6 +22,7 @@ mod logged_path;
 mod mods;
 mod profile;
 mod profile_sii;
+mod save;
 mod subdir;
 
 pub use game::Game;
@@ -30,7 +31,7 @@ pub use profile::{FoundProfile, Profile, find_profiles};
 pub use profile_sii::{
     ProfileFile, ProfileFileError, ProfileMod, parse_profile_bytes, read_profile_file,
 };
-
+pub use save::{newest_save, read_checkpoints};
 pub use subdir::valid_subdir;
 
 pub use mods::{

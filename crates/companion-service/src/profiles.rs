@@ -81,6 +81,27 @@ impl GameSource {
         self.user_dir.is_dir() || !self.profile_roots.is_empty() || self.installation().is_some()
     }
 
+    /// The folders that hold one folder per profile, as arguments of the tool.
+    fn roots(&self, game_dir: Option<&Path>) -> Vec<OsString> {
+        [
+            self.user_dir.join("profiles"),
+            self.user_dir.join("steam_profiles"),
+        ]
+        .into_iter()
+        .chain(self.profile_roots.iter().cloned())
+        .chain(steam_cloud_roots(self.game, game_dir))
+        .flat_map(|root| ["--root".into(), root.into()])
+        .collect()
+    }
+
+    /// What asks the tool for the checkpoints in the newest save of `profile`.
+    pub(crate) fn checkpoint_arguments(&self, profile: &str) -> Vec<OsString> {
+        let mut args: Vec<OsString> =
+            vec!["checkpoints".into(), "--profile".into(), profile.into()];
+        args.extend(self.roots(self.installation().as_deref()));
+        args
+    }
+
     fn arguments(&self, only: Option<&str>) -> Vec<OsString> {
         let game_dir = self.installation();
         let mut args: Vec<OsString> = vec![
@@ -88,17 +109,7 @@ impl GameSource {
             "--user-dir".into(),
             self.user_dir.clone().into(),
         ];
-        let roots = [
-            self.user_dir.join("profiles"),
-            self.user_dir.join("steam_profiles"),
-        ]
-        .into_iter()
-        .chain(self.profile_roots.iter().cloned())
-        .chain(steam_cloud_roots(self.game, game_dir.as_deref()));
-        for root in roots {
-            args.push("--root".into());
-            args.push(root.into());
-        }
+        args.extend(self.roots(game_dir.as_deref()));
         if let Some(game_dir) = game_dir {
             args.push("--game-dir".into());
             args.push(game_dir.into());

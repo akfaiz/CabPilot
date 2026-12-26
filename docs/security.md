@@ -23,6 +23,7 @@ Out of scope (ASSUMPTION: accepted for a home setup with one user): malware that
 
 - **Touch the game's memory.** No scanning, no injection. Telemetry comes only from a plugin for the official SCS SDK, and the companion opens its shared memory read-only.
 - **Change the game's data.** Archives, saves, profiles and load order are only read. The one write outside CabPilot's own data folder is its plugin, when the user clicks Install, Update or Remove; [the installer](../crates/companion-service/README.md#plugin-installer) checks the file by SHA-256, puts the old one back on a failure and touches nothing else.
+- **Tell a device what is in a save.** When a paired device asks to be led by the checkpoints of the in-game map, the newest save of the running profile is read for them alone. The device names no file or profile; it is told the age of the save and how many checkpoints were taken, and gets the places as its route. The switch **Game checkpoints** in the desktop's Settings, on by default, ends that for all devices: while it is off no save is opened. A file with the switch that cannot be read counts as off.
 - **Send free input to the PC or the game.** What a paired device can do in the game is press the buttons of a fixed list, through the SDK's own input API ([below](#the-button-box)). No keyboard or mouse input is made, and no other program is reached.
 - **Call home.** The Android app talks to the paired PC and nothing else. Maps, logos and road data go from the player's PC to the player's own device only.
 - **Log secrets or put them in URLs.** Tokens travel only in the `Authorization` header, and the pairing link stays in memory.
@@ -93,7 +94,7 @@ If a token, pairing link or key ends up in a log, issue or chat, treat it as exp
 
 ## 6. Untrusted input
 
-Profiles and archives are opened only in the map-build child process, never in the desktop app or the server. The limits for archives, profiles and the game log are in [Game formats](game-formats.md#limits-for-untrusted-input).
+Profiles, saves and archives are opened only in the map-build child process, never in the desktop app or the server. The limits for archives, profiles, saves and the game log are in [Game formats](game-formats.md#limits-for-untrusted-input).
 
 | Input | Limit |
 |---|---|

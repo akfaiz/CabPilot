@@ -36,6 +36,7 @@ import com.akfaiz.cabpilot.core.domain.ApiError
 import com.akfaiz.cabpilot.core.domain.AvailableMap
 import com.akfaiz.cabpilot.core.domain.ControlsInput
 import com.akfaiz.cabpilot.core.domain.Credential
+import com.akfaiz.cabpilot.core.domain.GameCheckpoints
 import com.akfaiz.cabpilot.core.domain.GameStatusReport
 import com.akfaiz.cabpilot.core.domain.LanApi
 import com.akfaiz.cabpilot.core.domain.LanException
@@ -126,6 +127,9 @@ class LanClient(
         val body = ProtocolJson.encodeToString(PlaceSearch.serializer(), PlaceSearch(query))
         return post("/api/v1/navigation/search", token, body, PlaceList.serializer()).places
     }
+
+    override suspend fun leadByCheckpoints(token: String): GameCheckpoints =
+        post("/api/v1/navigation/checkpoints", token, "", GameCheckpoints.serializer())
 
     override suspend fun nearbyStops(token: String, kind: StopKind): List<FoundStop> {
         val body = ProtocolJson.encodeToString(NearbyStops.serializer(), NearbyStops(kind))

@@ -222,6 +222,18 @@
     <string name="nav_panel_close">Close</string>
     <string name="nav_panel_unavailable">Connect to the PC and drive on this map to navigate.</string>
     <string name="nav_nearest">Find nearby</string>
+    <string name="nav_checkpoints_title">In-game map</string>
+    <string name="nav_checkpoints_use">Use the game’s checkpoints</string>
+    <string name="nav_checkpoints_note">Save the game first: they are read from its newest save.</string>
+    <!-- %1$d is how many checkpoints, %2$s how long ago, as "5 min". -->
+    <string name="nav_checkpoints_all" tools:ignore="PluralsCandidate">Following %1$d of the game’s checkpoints, saved %2$s ago</string>
+    <!-- %1$d were taken of %2$d; %3$s is how long ago, as "5 min". -->
+    <string name="nav_checkpoints_some" tools:ignore="PluralsCandidate">Following %1$d of %2$d checkpoints, saved %3$s ago. The others are off this map, or too many for one route.</string>
+    <!-- %1$s is how long ago the game was saved, as "5 min". The same in the next one. -->
+    <string name="nav_checkpoints_none">No checkpoints in the newest save, from %1$s ago. Save the game and try again.</string>
+    <string name="nav_checkpoints_off_map">The checkpoints in the newest save, from %1$s ago, are all off this map.</string>
+    <string name="nav_checkpoints_unreadable">The PC can’t read the game’s checkpoints. Save the game and try again. The PC may also need a newer CabPilot, or the map built again.</string>
+    <string name="nav_checkpoints_off">Reading the game’s checkpoints is turned off on the PC. Turn it on in CabPilot there, under Settings.</string>
     <string name="nav_search_field">Place or company</string>
     <string name="nav_search_action">Search</string>
     <string name="nav_search_clear">Clear search</string>

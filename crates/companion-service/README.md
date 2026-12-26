@@ -10,6 +10,7 @@ What the desktop app does, without its UI. `CompanionService` owns the LAN serve
 | `map_build`, `map_progress` | The [map build job](#map-build-job) and its progress |
 | `map_identity` | Attaches the identity of the running game's map to the telemetry |
 | `profiles` | The game profiles, their mods and their maps |
+| `checkpoints` | The checkpoints of the in-game map, asked of the tool (`checkpoints --profile <ID> --root <profiles folder>`) when a device wants to be led by them |
 | `plugin_install` | The [plugin installer](#plugin-installer) |
 | `paths` | Where the service keeps its data, and where Steam and the games are |
 

@@ -8,14 +8,12 @@
 
 use std::collections::HashMap;
 use std::fmt;
-use std::fs;
-use std::io::{self, Read as _};
-use std::path::{Path, PathBuf};
+use std::io;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use cabpilot_protocol::messages::{ButtonAction, ControlsState, GameStatus, TelemetrySnapshot};
-use serde::{Deserialize, Serialize};
 use telemetry_ipc::input::{Button, InputBacking, InputSender};
 
 /// How long a button stays down without hearing of it from its device. The
@@ -27,8 +25,6 @@ const LOOK_EVERY: Duration = Duration::from_secs(1);
 /// hold, press and release stay far below.
 const MESSAGES: u32 = 120;
 const MESSAGE_WINDOW: Duration = Duration::from_secs(1);
-/// The most that is read of the file that keeps the switch.
-const FILE_BYTES: u64 = 1024;
 
 /// The game's end of the buttons.
 pub trait ButtonLink: Send {
@@ -114,12 +110,6 @@ impl Inner {
     }
 }
 
-/// The switch as it is kept on the disk.
-#[derive(Serialize, Deserialize)]
-struct Kept {
-    enabled: bool,
-}
-
 /// The button box of all devices. One per game connection.
 pub struct Controls {
     open: Box<OpenLink>,
@@ -147,7 +137,7 @@ impl Controls {
         path: impl Into<PathBuf>,
     ) -> Arc<Self> {
         let path = path.into();
-        let enabled = read_switch(&path);
+        let enabled = crate::switch::read(&path);
         Self::with(open, Some(path), enabled)
     }
 
@@ -188,8 +178,7 @@ impl Controls {
         let Some(path) = &self.file else {
             return Ok(());
         };
-        let bytes = serde_json::to_vec(&Kept { enabled })?;
-        crate::identity::write_atomic(path, &bytes)
+        crate::switch::write(path, enabled)
     }
 
     /// The buttons of one more stream.
@@ -310,20 +299,10 @@ impl Drop for ButtonBox {
     }
 }
 
-/// On, unless the file at `path` says otherwise. A file that is there and
-/// cannot be read is off: the player may have switched it off.
-fn read_switch(path: &Path) -> bool {
-    let file = match fs::File::open(path) {
-        Ok(file) => file,
-        Err(error) => return error.kind() == io::ErrorKind::NotFound,
-    };
-    let mut bytes = Vec::new();
-    file.take(FILE_BYTES).read_to_end(&mut bytes).is_ok()
-        && serde_json::from_slice::<Kept>(&bytes).is_ok_and(|kept| kept.enabled)
-}
-
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use telemetry_ipc::input::{HeapInput, InputReceiver};
 
     use super::*;

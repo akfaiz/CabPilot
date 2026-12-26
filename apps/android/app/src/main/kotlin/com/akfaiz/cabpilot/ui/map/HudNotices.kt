@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.akfaiz.cabpilot.R
+import com.akfaiz.cabpilot.connection.CheckpointsAnswer
 import com.akfaiz.cabpilot.core.domain.DestinationSource
 import com.akfaiz.cabpilot.core.domain.GameEventKind
 import com.akfaiz.cabpilot.core.domain.RouteStatus
@@ -130,6 +131,7 @@ internal fun said(hud: Hud): List<Said> {
         Said(hud.state.problem?.asString(), problem = true),
         Said(hud.state.stopProblem?.asString(), problem = true),
         Said(live.routeProblem?.asString(), problem = true),
+        Said(hud.state.checkpoints?.takeIf { hud.state.side != SidePanel.SEARCH }?.words?.asString(), problem = hud.state.checkpoints is CheckpointsAnswer.Problem, passing = true),
     ) + GameEventKind.entries.map { kind ->
         Said(drive.news.lastOrNull { it.kind == kind }?.takeIf { readings.shows(TelemetryWidget.EVENTS) }?.let { eventWords(it, drive.game) }, passing = true)
     } + TripWarning.entries.map { warning ->

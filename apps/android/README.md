@@ -168,7 +168,9 @@ Pressing one of the first five, or the fuel reading, opens its details at the bo
 
 **Navigate** opens a panel that works with or without a job. On a wide screen it stands down the right edge, beside the map; on a narrower one it takes the whole width and is gone once something is picked. It says so when the PC cannot be asked (not connected, or another map than the game runs). It holds a search for a city, company, truck dealer or landmark, whose words and results stay until they are cleared or a place is chosen, and under "Find nearby" a button each for gas stations, rest stops, repair shops and garages.
 
-Nothing it offers is led to at once. A search result, a nearest-stop button or a long press puts a pin on the map, flies the camera to it and opens a popup above the pin (a low card under the panel while that stands beside the map) with:
+Under "In-game map" one button leads at once by the checkpoints the driver put on the game's own map, as its newest save has them. When all were taken the panel closes, and a banner says for a while how many there are and how old the save is; on a narrow screen the panel says it for 4 seconds and then closes. Otherwise it stays open and says what was left out or what went wrong: no checkpoints in the save, all off this map, no save the PC can read, or the switch for it off on the PC.
+
+Nothing else it offers is led to at once. A search result, a nearest-stop button or a long press puts a pin on the map, flies the camera to it and opens a popup above the pin (a low card under the panel while that stands beside the map) with:
 
 - its name, and its distance by road and by ferry or train;
 - for a pressed point and each nearest stop, where it is: "Near Lyon, France", only the city when the map does not say the country;

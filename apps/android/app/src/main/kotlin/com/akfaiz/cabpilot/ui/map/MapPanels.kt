@@ -45,7 +45,10 @@ internal class SidePanels(
 internal fun SearchPanel(hud: Hud, manifest: VectorManifest, onSearch: (query: String) -> Unit, modifier: Modifier, narrow: Boolean) {
     val state = hud.state
     // A narrow screen has no room for the panel beside what was picked in it, so it gives way.
-    val giveWay = { if (!hud.room.panelStays) state.side = null }
+    val giveWay = {
+        state.checkpoints = null
+        if (!hud.room.panelStays) state.side = null
+    }
     NavigationPanel(
         search = hud.drive.live.search,
         // As for a long press: only on the map the game runs, and while the PC is there to answer.
@@ -53,6 +56,7 @@ internal fun SearchPanel(hud: Hud, manifest: VectorManifest, onSearch: (query: S
         busy = state.lookingUp,
         onSearch = { query ->
             state.stopProblem = null
+            state.checkpoints = null
             onSearch(query)
         },
         // What is picked is shown on the map, with the popup that leads there.
@@ -64,12 +68,17 @@ internal fun SearchPanel(hud: Hud, manifest: VectorManifest, onSearch: (query: S
             giveWay()
             hud.actions.lookUp(kind)
         },
+        checkpoints = state.checkpoints,
+        onCheckpoints = hud.actions.byCheckpoints,
         // The pin of a result goes with the results.
         onClear = {
             onSearch("")
             if (state.preview?.current?.subject is PreviewSubject.Named) state.putDown(hud.room.dashboard)
         },
-        onDismiss = { state.side = null },
+        onDismiss = {
+            state.checkpoints = null
+            state.side = null
+        },
         modifier = modifier,
         narrow = narrow,
     )

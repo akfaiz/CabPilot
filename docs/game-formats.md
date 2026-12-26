@@ -20,7 +20,7 @@ How they become a map package is in [map-pipeline.md](map-pipeline.md). Input-ha
 - All integers are little-endian. `u8/u16/u32/u64` unsigned, `i32` signed, `f32` IEEE single.
 - Every file read here is untrusted input (mods can ship anything). Each parser bounds-checks reads, checks counts against the file length before allocating, and returns a named error instead of guessing. Limits are collected in [Limits for untrusted input](#limits-for-untrusted-input).
 - Nothing in these crates writes to disk or extracts archives to disk.
-- Crates: `scs-archive` (containers and textures), `scs-vfs` (mounts, game log, profile), `scs-map` (sector, descriptor and definition parsers), `scs-world` (definitions library, placement, facilities).
+- Crates: `scs-archive` (containers and textures), `scs-vfs` (mounts, game log, profile, saved game), `scs-map` (sector, descriptor and definition parsers), `scs-world` (definitions library, placement, facilities).
 
 ## Units and coordinate conventions
 
@@ -58,6 +58,7 @@ Other limits:
 |---|---|
 | Game log | 32 MiB, newline-terminated, unchanged while read |
 | `profile.sii` file / inflated text | 4 MiB / 16 MiB |
+| Saved game (`game.sii`) file / inflated data | 32 MiB / 256 MiB; 1000 slots looked at, 100 checkpoints taken |
 | Mods per profile / bytes per mod entry | 1000 / 512 |
 | Profile name | 40 characters; 64 profiles listed |
 | Prefab descriptor spawn, trigger, nav-curve tables | 10,000 entries each (more reads as empty) |

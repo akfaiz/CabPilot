@@ -170,7 +170,7 @@ pub enum CommandError {
     DeviceAlreadyRemoved,
     DeviceListNotSaved,
     /// The switch is in force, but only until the app closes.
-    ButtonBoxNotSaved,
+    SwitchNotSaved,
     BuildAlreadyRunning,
     BuildNotStarted {
         detail: String,

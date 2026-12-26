@@ -36,10 +36,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.akfaiz.cabpilot.R
+import com.akfaiz.cabpilot.connection.CheckpointsAnswer
 import com.akfaiz.cabpilot.connection.PlaceSearchState
 import com.akfaiz.cabpilot.core.domain.FoundPlace
 import com.akfaiz.cabpilot.core.domain.PlaceKind
 import com.akfaiz.cabpilot.core.domain.StopKind
+import com.akfaiz.cabpilot.ui.asString
+import com.akfaiz.cabpilot.ui.components.ActionButton
+import com.akfaiz.cabpilot.ui.components.ActionKind
 import com.akfaiz.cabpilot.ui.components.BackGlyph
 import com.akfaiz.cabpilot.ui.components.BusyBar
 import com.akfaiz.cabpilot.ui.components.CloseGlyph
@@ -48,6 +52,7 @@ import com.akfaiz.cabpilot.ui.components.GlyphButton
 import com.akfaiz.cabpilot.ui.components.HudScale
 import com.akfaiz.cabpilot.ui.components.OverlayElevation
 import com.akfaiz.cabpilot.ui.components.Panel
+import com.akfaiz.cabpilot.ui.components.PlaceGlyph
 import com.akfaiz.cabpilot.ui.components.Problem
 import com.akfaiz.cabpilot.ui.components.StopGlyph
 import com.akfaiz.cabpilot.ui.components.RowLine
@@ -67,7 +72,8 @@ val NavigationPanelWidth: Dp = 380.dp
 /**
  * Where to drive, apart from the job, in a panel down the right edge of the map as in a maps app: the nearest fuel,
  * rest place, repair service or garage, and a city or company found by name. It chooses nothing itself: what the driver taps
- * is shown on the map, with a popup that leads there ([onPick], [onFindStop]). [canAsk] is false while the PC cannot
+ * is shown on the map, with a popup that leads there ([onPick], [onFindStop]). Only the checkpoints the driver put on the
+ * in-game map are led to at once ([onCheckpoints]), for they were chosen there. [canAsk] is false while the PC cannot
  * answer; the panel then says so. [busy] is while the PC looks for the nearest stops. The search stays at the top, and
  * what it found takes the place of the nearest stops until it is cleared ([onClear]). It comes back with its words when
  * the panel is opened again. A [narrow] panel, beside the dashboard's map, has one button in its search, to look or to
@@ -81,6 +87,9 @@ fun NavigationPanel(
     onSearch: (query: String) -> Unit,
     onPick: (FoundPlace) -> Unit,
     onFindStop: (StopKind) -> Unit,
+    /** What came of the last [onCheckpoints], if there is something to say of it here. */
+    checkpoints: CheckpointsAnswer?,
+    onCheckpoints: () -> Unit,
     onClear: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
@@ -150,6 +159,20 @@ fun NavigationPanel(
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+                if (places.isEmpty() && !search.searching) {
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(stringResource(R.string.nav_checkpoints_title), style = CabType.label)
+                            when (checkpoints) {
+                                is CheckpointsAnswer.Problem -> Problem(checkpoints.words)
+                                is CheckpointsAnswer.Led -> Text(checkpoints.words.asString())
+                                null -> {}
+                            }
+                            ActionButton(stringResource(R.string.nav_checkpoints_use), onCheckpoints, Modifier.fillMaxWidth(), kind = ActionKind.QUIET, enabled = canAsk && !busy, snug = narrow) { PlaceGlyph(it, 24.dp) }
+                            Text(stringResource(R.string.nav_checkpoints_note), style = CabType.note, color = Cab.colors.inkQuiet)
                         }
                     }
                 }

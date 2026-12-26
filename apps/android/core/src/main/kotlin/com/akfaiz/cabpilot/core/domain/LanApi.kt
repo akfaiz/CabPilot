@@ -35,6 +35,9 @@ interface LanApi {
     /** Leave out the stop [id]; no error when it is already gone. */
     suspend fun removeVia(token: String, id: Long)
 
+    /** Lead by the checkpoints of the in-game map, as the game's newest save has them. */
+    suspend fun leadByCheckpoints(token: String): GameCheckpoints
+
     /** The stops of [kind] that are quickest to reach, the quickest first. Leads nowhere. */
     suspend fun nearbyStops(token: String, kind: StopKind): List<FoundStop>
 

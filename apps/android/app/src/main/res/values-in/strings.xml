@@ -203,6 +203,15 @@
     <string name="nav_panel_close">Tutup</string>
     <string name="nav_panel_unavailable">Hubungkan ke PC dan berkendara di peta ini untuk memakai navigasi.</string>
     <string name="nav_nearest">Cari di sekitar</string>
+    <string name="nav_checkpoints_title">Peta di game</string>
+    <string name="nav_checkpoints_use">Pakai checkpoint dari game</string>
+    <string name="nav_checkpoints_note">Simpan game dulu: checkpoint dibaca dari save terbaru.</string>
+    <string name="nav_checkpoints_all">Mengikuti %1$d checkpoint dari game, disimpan %2$s lalu</string>
+    <string name="nav_checkpoints_some">Mengikuti %1$d dari %2$d checkpoint, disimpan %3$s lalu. Sisanya di luar peta ini, atau terlalu banyak untuk satu rute.</string>
+    <string name="nav_checkpoints_none">Tidak ada checkpoint di save terbaru, %1$s lalu. Simpan game lalu coba lagi.</string>
+    <string name="nav_checkpoints_off_map">Semua checkpoint di save terbaru, %1$s lalu, berada di luar peta ini.</string>
+    <string name="nav_checkpoints_unreadable">PC tidak bisa membaca checkpoint dari game. Simpan game lalu coba lagi. PC mungkin juga perlu CabPilot yang lebih baru, atau peta dibangun ulang.</string>
+    <string name="nav_checkpoints_off">Membaca checkpoint dari game dinonaktifkan di PC. Aktifkan di CabPilot pada PC, di menu Pengaturan.</string>
     <string name="nav_search_field">Tempat atau perusahaan</string>
     <string name="nav_search_action">Cari</string>
     <string name="nav_search_clear">Hapus pencarian</string>

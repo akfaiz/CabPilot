@@ -49,7 +49,7 @@ impl ProgressTracker {
             }
             BuilderEvent::ZoomBuilt { zoom } => self.after_zoom(*zoom),
             BuilderEvent::PackageWritten => WRITTEN,
-            BuilderEvent::Profile(_) => return None,
+            BuilderEvent::Profile(_) | BuilderEvent::Checkpoints { .. } => return None,
         };
         if target > self.percent {
             self.percent = target;

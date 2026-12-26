@@ -56,7 +56,7 @@ pub struct ProfileFile {
     pub active_mods: Vec<ProfileMod>,
 }
 
-/// Why a profile file could not be read.
+/// Why a profile file or a saved game could not be read.
 #[derive(Debug)]
 pub enum ProfileFileError {
     Io(std::io::Error),
@@ -69,7 +69,7 @@ impl fmt::Display for ProfileFileError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Io(e) => write!(f, "{e}"),
-            Self::TooLarge => f.write_str("the profile file is too large"),
+            Self::TooLarge => f.write_str("the file is too large"),
             Self::Format(what) => f.write_str(what),
         }
     }
@@ -94,7 +94,7 @@ pub fn read_profile_file(path: &Path) -> Result<ProfileFile, ProfileFileError> {
 /// The profile in the bytes of a `profile.sii`, plain or `ScsC`.
 pub fn parse_profile_bytes(bytes: &[u8]) -> Result<ProfileFile, ProfileFileError> {
     let text = if bytes.starts_with(b"ScsC") {
-        decrypt(bytes)?
+        unpack(bytes, MAX_TEXT_BYTES)?
     } else if bytes.starts_with(b"BSII") {
         return Err(ProfileFileError::Format(
             "the profile is in the binary format",
@@ -112,9 +112,10 @@ pub fn parse_profile_bytes(bytes: &[u8]) -> Result<ProfileFile, ProfileFileError
     Ok(parse_text(text))
 }
 
-fn decrypt(bytes: &[u8]) -> Result<Vec<u8>, ProfileFileError> {
+/// What is inside a `ScsC` container, up to `max_bytes` of it.
+pub(crate) fn unpack(bytes: &[u8], max_bytes: u64) -> Result<Vec<u8>, ProfileFileError> {
     if bytes.len() <= HEADER {
-        return Err(ProfileFileError::Format("the profile file is cut short"));
+        return Err(ProfileFileError::Format("the file is cut short"));
     }
     let iv = &bytes[0x24..0x34];
     let body = &bytes[HEADER..];
@@ -122,16 +123,16 @@ fn decrypt(bytes: &[u8]) -> Result<Vec<u8>, ProfileFileError> {
     let body = &body[..body.len() - body.len() % 16];
     let mut buffer = body.to_vec();
     cbc::Decryptor::<Aes256>::new_from_slices(&KEY, iv)
-        .map_err(|_| ProfileFileError::Format("the profile file has a bad header"))?
+        .map_err(|_| ProfileFileError::Format("the file has a bad header"))?
         .decrypt_padded::<NoPadding>(&mut buffer)
-        .map_err(|_| ProfileFileError::Format("the profile file cannot be decrypted"))?;
+        .map_err(|_| ProfileFileError::Format("the file cannot be decrypted"))?;
     let mut text = Vec::new();
     // Zero padding follows the zlib stream; the decoder stops at its end.
     ZlibDecoder::new(buffer.as_slice())
-        .take(MAX_TEXT_BYTES + 1)
+        .take(max_bytes + 1)
         .read_to_end(&mut text)
-        .map_err(|_| ProfileFileError::Format("the profile file is damaged"))?;
-    if text.len() as u64 > MAX_TEXT_BYTES {
+        .map_err(|_| ProfileFileError::Format("the file is damaged"))?;
+    if text.len() as u64 > max_bytes {
         return Err(ProfileFileError::TooLarge);
     }
     Ok(text)

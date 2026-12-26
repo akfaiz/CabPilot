@@ -65,7 +65,10 @@ impl State {
         })
     }
 
-    fn job_destination(&self, job: Option<&JobPlaces>) -> Option<([f32; 2], Option<String>)> {
+    pub(super) fn job_destination(
+        &self,
+        job: Option<&JobPlaces>,
+    ) -> Option<([f32; 2], Option<String>)> {
         if let Some(coach) = job.and_then(|j| j.coach.as_ref()) {
             return self.coach_destination(coach.stops.get(coach.next as usize)?);
         }

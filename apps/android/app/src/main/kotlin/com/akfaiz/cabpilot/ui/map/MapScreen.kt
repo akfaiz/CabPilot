@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.connection.LiveState
+import com.akfaiz.cabpilot.connection.CheckpointsAnswer
 import com.akfaiz.cabpilot.connection.StopsAnswer
 import com.akfaiz.cabpilot.core.data.VectorPackage
 import com.akfaiz.cabpilot.core.domain.BoxButton
@@ -104,6 +105,8 @@ fun MapScreen(
     onAddStop: (x: Double, z: Double, label: String?, kind: StopKind?) -> Unit,
     onRemoveStop: (id: Long) -> Unit,
     onFindStops: suspend (StopKind) -> StopsAnswer,
+    /** Lead by the checkpoints of the in-game map. */
+    onCheckpoints: suspend () -> CheckpointsAnswer,
     /** The city nearest to a place and its country, for the popup; null when the PC cannot say. */
     onWhereIs: suspend (Double, Double) -> Whereabouts?,
     /** How far a place is from the truck by road and by ferry, for the popup; null when the PC cannot say. */
@@ -134,8 +137,14 @@ fun MapScreen(
     val lookUp: (StopKind) -> Unit = { state.lookUp(it, manifest, scope, onFindStops) }
     val hud = Hud(
         state, drive, room, places, voice.on,
-        HudActions(onMaps, onSettings, onClearDestination, onRemoveStop, lookUp, open = { state.open(it, room) }, onVoiceOn = { onVoice(voice.copy(on = it)) }),
+        HudActions(onMaps, onSettings, onClearDestination, onRemoveStop, lookUp, byCheckpoints = { state.byCheckpoints(scope, banner = room.panelStays, onCheckpoints) }, open = { state.open(it, room) }, onVoiceOn = { onVoice(voice.copy(on = it)) }),
     )
+    LaunchedEffect(state.checkpoints, state.side) {
+        if (state.checkpoints != null && state.side != SidePanel.SEARCH) {
+            delay(NEWS_MS)
+            state.checkpoints = null
+        }
+    }
     MoreOfPlace(state, drive.connected, onWhereIs, onWayTo)
     // Back puts the place down first, as the navigate panel (below, so it answers first) does for itself.
     BackHandler(enabled = state.preview != null) { state.putDown(dashboard) }

@@ -30,7 +30,7 @@ struct Match {
     checked_at: Instant,
 }
 
-fn game_of(kind: GameKind) -> Option<Game> {
+pub(crate) fn game_of(kind: GameKind) -> Option<Game> {
     match kind {
         GameKind::Ets2 => Some(Game::Ets2),
         GameKind::Ats => Some(Game::Ats),

@@ -120,6 +120,7 @@ async fn start_on(shared: &Arc<Shared>, addresses: &[Ipv4Addr]) -> Result<Starte
             config.data_dir.join("maps"),
         )),
         navigator: Arc::clone(&shared.navigator),
+        checkpoints: Arc::clone(&shared.checkpoints) as _,
         controls: Arc::clone(&shared.controls),
     };
     let server = tls::start(options, services)

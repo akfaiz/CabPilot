@@ -80,6 +80,8 @@ pub mod error_code {
     pub const RANGE_NOT_SATISFIABLE: &str = "range_not_satisfiable";
     pub const TOO_MANY_DOWNLOADS: &str = "too_many_downloads";
     pub const MAP_CHANGED: &str = "map_changed";
+    /// The administrator switched leading by the checkpoints of the game off.
+    pub const CHECKPOINTS_OFF: &str = "checkpoints_off";
     pub const TOO_MANY_VIAS: &str = "too_many_vias";
     pub const TOO_MANY_REQUESTS: &str = "too_many_requests";
     pub const INTERNAL: &str = "internal_error";
@@ -757,6 +759,21 @@ pub struct StopList {
     pub stops: Vec<FoundStop>,
 }
 
+/// The answer to `POST /api/v1/navigation/checkpoints`: what was taken of the checkpoints ahead in the game's
+/// newest save. With none taken the route stays as it was.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameCheckpoints {
+    /// Seconds since the game was saved: what was changed on its map after that is not known.
+    pub saved_ago_s: u64,
+    /// How many are led to now, the destination among them.
+    pub taken: u32,
+    /// How many have no road of the map near them.
+    pub off_map: u32,
+    /// How many were too many for one route.
+    pub left_out: u32,
+}
+
 /// `POST /api/v1/navigation/locate`: where a point of the map is, in world meters (x east, z south);
 /// `POST /api/v1/navigation/distance`: the [`Way`] there.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -1165,6 +1182,20 @@ mod tests {
             }]
         );
         assert_eq!(serde_json::to_value(&list).unwrap(), json);
+    }
+
+    #[test]
+    fn an_answer_about_checkpoints_counts_them() {
+        let answer = GameCheckpoints {
+            saved_ago_s: 75,
+            taken: 4,
+            off_map: 1,
+            left_out: 2,
+        };
+        assert_eq!(
+            serde_json::to_value(answer).unwrap(),
+            serde_json::json!({"savedAgoS":75,"taken":4,"offMap":1,"leftOut":2})
+        );
     }
 
     #[test]

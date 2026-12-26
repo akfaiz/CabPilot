@@ -94,6 +94,8 @@ struct Shared {
     hub: Arc<TelemetryHub>,
     /// The CabPilot route; it also feeds route progress into `hub`.
     navigator: Arc<companion_server::navigation::Navigator>,
+    /// Reads the checkpoints of the in-game map from the game's saves.
+    checkpoints: Arc<crate::checkpoints::GameSaves>,
     /// The buttons of the game that devices press.
     controls: Arc<companion_server::controls::Controls>,
     approvals: Arc<ApprovalSlot>,
@@ -179,7 +181,18 @@ impl CompanionService {
             .plugin_source
             .clone()
             .unwrap_or_else(crate::plugin_install::PluginInstaller::bundled_beside_current_exe);
+        let process = config
+            .map_build_process
+            .clone()
+            .unwrap_or_else(|| Arc::new(crate::map_build::ToolProcess::this_program()));
         let shared = Arc::new(Shared {
+            checkpoints: Arc::new(crate::checkpoints::GameSaves::new(
+                sources.clone(),
+                Arc::clone(&process),
+                companion_server::switch::KeptSwitch::open(
+                    config.data_dir.join("checkpoints.json"),
+                ),
+            )),
             approvals: ApprovalSlot::new(config.approval_timeout),
             pairing: Arc::new(PairingManager::new(config.pairing_lifetime)),
             identity: Arc::new(identity),
@@ -211,10 +224,7 @@ impl CompanionService {
                         maps_dir: config.data_dir.join("maps"),
                         staging_dir: config.data_dir.join("maps-build"),
                     },
-                    config
-                        .map_build_process
-                        .clone()
-                        .unwrap_or_else(|| Arc::new(crate::map_build::ToolProcess::this_program())),
+                    process,
                 )
             }),
             identity_problem: Arc::default(),

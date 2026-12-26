@@ -180,6 +180,8 @@ pub struct AdminStatus {
     pub approval: Option<ApprovalPrompt>,
     /// Paired devices may press the game's buttons.
     pub button_box: bool,
+    /// Paired devices may be led by the checkpoints of the in-game map, which are read from a save.
+    pub game_checkpoints: bool,
     /// The map package build job.
     pub map_build: crate::map_build::MapBuildState,
     /// How far the running build is, 0 to 100 (an estimate from the steps the tool announces).

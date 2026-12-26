@@ -35,8 +35,8 @@ use crate::ui::page::{page_title, scrollable_page, with_scrollbar};
 use crate::ui::plugin::plugin_text;
 use crate::ui::theme::{self, CONTENT_WIDTH};
 
-/// Where the games' cards start on the page: after the title, the appearance, the closing and the button box.
-const FIRST_GAME_CARD: usize = 4;
+/// Where the games' cards start on the page: after the title, the appearance, the closing and the two switches.
+const FIRST_GAME_CARD: usize = 5;
 
 pub struct SettingsPage {
     model: Entity<ServiceModel>,
@@ -45,6 +45,8 @@ pub struct SettingsPage {
     removal: Option<(Game, Result<(), CommandError>)>,
     /// Why the last change of the button box switch was not kept.
     button_box_error: Option<CommandError>,
+    /// The same of the switch for the checkpoints of the game.
+    checkpoints_error: Option<CommandError>,
     /// Each game's Remove button, to scroll to the one that gets the keyboard.
     remove_focus: [FocusHandle; 2],
     _reveal_remove: [Subscription; 2],
@@ -125,6 +127,7 @@ impl SettingsPage {
             _status: status,
             removal: None,
             button_box_error: None,
+            checkpoints_error: None,
             remove_focus,
             _reveal_remove: reveal_remove,
             scroll: ScrollHandle::new(),
@@ -267,6 +270,12 @@ impl SettingsPage {
 
     fn set_button_box(&mut self, on: bool, cx: &mut Context<Self>) {
         self.button_box_error = self.model.read(cx).api().set_button_box(on).err();
+        self.model.update(cx, |model, cx| model.refresh(cx));
+        cx.notify();
+    }
+
+    fn set_checkpoints(&mut self, on: bool, cx: &mut Context<Self>) {
+        self.checkpoints_error = self.model.read(cx).api().set_game_checkpoints(on).err();
         self.model.update(cx, |model, cx| model.refresh(cx));
         cx.notify();
     }
@@ -510,6 +519,27 @@ impl Render for SettingsPage {
                     .map(|error| inline_error("button-box-error", t.command_error(error), cx)),
             );
 
+        let checkpoints =
+            card(cx)
+                .max_w(px(CONTENT_WIDTH))
+                .child(
+                    div()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(tr!(t, "checkpoints_heading")),
+                )
+                .child(note(cx).child(tr!(t, "checkpoints_note")))
+                .child(
+                    Switch::new("game-checkpoints")
+                        .checked(status.game_checkpoints)
+                        .label(tr!(t, "checkpoints_label"))
+                        .on_change(cx.listener(|page, &on: &bool, _, cx| {
+                            page.set_checkpoints(on, cx);
+                        })),
+                )
+                .children(self.checkpoints_error.as_ref().map(|error| {
+                    inline_error("game-checkpoints-error", t.command_error(error), cx)
+                }));
+
         let close_choices = RadioGroup::vertical("close-choices")
             .selected_index(
                 CloseAction::ALL
@@ -565,6 +595,7 @@ impl Render for SettingsPage {
             .child(appearance)
             .child(closing)
             .child(button_box)
+            .child(checkpoints)
             .children(games)
             .child(about);
         with_scrollbar(page, &self.scroll)

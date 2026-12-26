@@ -28,6 +28,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import com.akfaiz.cabpilot.connection.CheckpointsAnswer
 import com.akfaiz.cabpilot.connection.AppUiState
 import com.akfaiz.cabpilot.connection.ConnectionViewModel
 import com.akfaiz.cabpilot.ui.UiText
@@ -650,6 +651,29 @@ class ConnectionViewModelCharacterizationTest {
         answer = 204
         vm.setNavigationMode(NavigationMode.SHORTEST)
         awaitUntil(message = "the problem cleared") { state.live.modeProblem == null }
+    }
+
+    @Test
+    fun the_answer_about_the_games_checkpoints_says_how_many_and_how_old() {
+        streamAnswers({ upgrade { it.send(hello()) } })
+        var answer = """{"code":"not_found"}"""
+        routes.on("/api/v1/navigation/checkpoints") { routes.json(if ("code" in answer) 404 else 200, answer) }
+        connect()
+        awaitUntil(message = "connected") { state.live.link == LinkState.CONNECTED }
+        fun ask(json: String): CheckpointsAnswer {
+            answer = json
+            return kotlinx.coroutines.runBlocking { vm.leadByCheckpoints() }
+        }
+        fun found(savedAgoS: Int, taken: Int, offMap: Int, leftOut: Int) = ask("""{"savedAgoS":$savedAgoS,"taken":$taken,"offMap":$offMap,"leftOut":$leftOut}""")
+        assertEquals(CheckpointsAnswer.Problem(uiText(R.string.nav_checkpoints_unreadable)), ask(answer))
+        assertEquals("POST", routes.requests.last().method)
+        assertEquals(CheckpointsAnswer.Problem(uiText(R.string.nav_checkpoints_off)), ask("""{"code":"checkpoints_off"}"""))
+        val minute = uiText(R.string.nav_time_min, 1L)
+        assertEquals(CheckpointsAnswer.Led(uiText(R.string.nav_checkpoints_all, 2, minute), all = true), found(5, 2, 0, 0))
+        val hours = uiText(R.string.nav_time_h_min, 2L, 5L)
+        assertEquals(CheckpointsAnswer.Led(uiText(R.string.nav_checkpoints_some, 4, 7, hours), all = false), found(7_530, 4, 1, 2))
+        assertEquals(CheckpointsAnswer.Problem(uiText(R.string.nav_checkpoints_none, minute)), found(60, 0, 0, 0))
+        assertEquals(CheckpointsAnswer.Problem(uiText(R.string.nav_checkpoints_off_map, minute)), found(60, 0, 1, 0))
     }
 
     @Test

@@ -74,6 +74,22 @@ data class FoundStop(
 data class StopList(val stops: List<FoundStop>)
 
 /**
+ * The answer to `POST /api/v1/navigation/checkpoints`: what was taken of the checkpoints ahead in the game's newest save.
+ * With none taken the route stays as it was.
+ */
+@Serializable
+data class GameCheckpoints(
+    /** Seconds since the game was saved: what was changed on its map after that is not known. */
+    val savedAgoS: Long,
+    /** How many are led to now, the destination among them. */
+    val taken: Int,
+    /** How many have no road of the map near them. */
+    val offMap: Int,
+    /** How many were too many for one route. */
+    val leftOut: Int,
+)
+
+/**
  * The body of `POST /api/v1/navigation/locate` and `POST /api/v1/navigation/distance`: a point of the map (world meters:
  * x east, z south).
  */

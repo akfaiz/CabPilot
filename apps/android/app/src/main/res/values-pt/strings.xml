@@ -203,6 +203,15 @@
     <string name="nav_panel_close">Fechar</string>
     <string name="nav_panel_unavailable">Conecte ao PC e dirija neste mapa para navegar.</string>
     <string name="nav_nearest">Procurar por perto</string>
+    <string name="nav_checkpoints_title">Mapa do jogo</string>
+    <string name="nav_checkpoints_use">Usar os checkpoints do jogo</string>
+    <string name="nav_checkpoints_note">Salve o jogo antes: eles são lidos do save mais recente.</string>
+    <string name="nav_checkpoints_all">Checkpoints do jogo: %1$d, salvos há %2$s</string>
+    <string name="nav_checkpoints_some">Seguindo %1$d de %2$d checkpoints, salvos há %3$s. Os outros estão fora deste mapa ou são demais para uma rota.</string>
+    <string name="nav_checkpoints_none">Nenhum checkpoint no save mais recente, de %1$s atrás. Salve o jogo e tente de novo.</string>
+    <string name="nav_checkpoints_off_map">Todos os checkpoints do save mais recente, de %1$s atrás, estão fora deste mapa.</string>
+    <string name="nav_checkpoints_unreadable">O PC não consegue ler os checkpoints do jogo. Salve o jogo e tente de novo. O PC talvez também precise de um CabPilot mais novo, ou o mapa precise ser recriado.</string>
+    <string name="nav_checkpoints_off">A leitura dos checkpoints do jogo está desligada no PC. Ligue-a no CabPilot do PC, em Configurações.</string>
     <string name="nav_search_field">Lugar ou empresa</string>
     <string name="nav_search_action">Buscar</string>
     <string name="nav_search_clear">Limpar busca</string>

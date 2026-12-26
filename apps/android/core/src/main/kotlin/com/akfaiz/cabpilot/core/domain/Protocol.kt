@@ -70,6 +70,7 @@ object ErrorCode {
     const val TOO_MANY_CONNECTIONS = "too_many_connections"
     const val TOO_MANY_DOWNLOADS = "too_many_downloads"
     const val NOT_FOUND = "not_found"
+    const val CHECKPOINTS_OFF = "checkpoints_off"
     const val TOO_MANY_VIAS = "too_many_vias"
     const val TOO_MANY_REQUESTS = "too_many_requests"
     const val INTERNAL = "internal_error"

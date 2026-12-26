@@ -26,9 +26,10 @@ use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post, put};
 use cabpilot_protocol::messages::{
-    AddVia, ApiError, ClientMessage, Credential, GameStatusReport, NearbyStops, PairRequest,
-    PlaceList, PlaceSearch, RouteUpdate, ServerInfo, SetDestination, SetNavigationMode, StopList,
-    StreamMessage, TelemetrySnapshot, Way, WhereIs, Whereabouts, error_code,
+    AddVia, ApiError, ClientMessage, Credential, GameCheckpoints, GameStatusReport, NearbyStops,
+    PairRequest, PlaceList, PlaceSearch, RouteUpdate, ServerInfo, SetDestination,
+    SetNavigationMode, StopList, StreamMessage, TelemetrySnapshot, Way, WhereIs, Whereabouts,
+    error_code,
 };
 use cabpilot_protocol::{API_MAJOR, SCHEMA_VERSION};
 use futures_util::StreamExt as _;
@@ -39,7 +40,7 @@ use crate::controls::{ButtonBox, Controls};
 use crate::devices::{DeviceError, DeviceRegistry};
 use crate::limit::PeerLimit;
 use crate::maps::{self, MapCatalog, MapEntry, MapSummary, RangeOutcome};
-use crate::navigation::{Navigator, ViaOutcome};
+use crate::navigation::{CheckpointSource, Navigator, ViaOutcome};
 use crate::pairing::{ApprovalRequest, Approver, MAX_WRONG_ATTEMPTS, PairingManager, RedeemError};
 use crate::telemetry::{TelemetryHub, status_report};
 
@@ -77,6 +78,9 @@ pub struct AppState {
     pub maps: Arc<dyn MapCatalog>,
     pub download_slots: Arc<Semaphore>,
     pub navigator: Arc<Navigator>,
+    pub checkpoints: Arc<dyn CheckpointSource>,
+    /// A save is read for one device at a time.
+    pub checkpoint_slot: Arc<Semaphore>,
     pub controls: Arc<Controls>,
     /// Requests without a credential, by address.
     pub anonymous: Arc<PeerLimit>,
@@ -107,6 +111,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/navigation/mode", put(set_navigation_mode))
         .route("/api/v1/navigation/via", post(add_via))
         .route("/api/v1/navigation/via/{id}", delete(remove_via))
+        .route("/api/v1/navigation/checkpoints", post(lead_by_checkpoints))
         .route("/api/v1/navigation/stops", post(nearby_stops))
         .route("/api/v1/navigation/search", post(search_places))
         .route("/api/v1/navigation/locate", post(locate_point))
@@ -564,6 +569,42 @@ async fn nearby_stops(
             "no stop of this kind can be reached",
         )),
     }
+}
+
+/// `POST /api/v1/navigation/checkpoints`: lead by the checkpoints of the in-game
+/// map, as the newest save of the running profile has them.
+async fn lead_by_checkpoints(
+    State(state): State<AppState>,
+    _auth: Authed,
+) -> Result<Json<GameCheckpoints>, Failure> {
+    let slot = Arc::clone(&state.checkpoint_slot)
+        .acquire_owned()
+        .await
+        .map_err(|_| Failure::internal())?;
+    if !state.checkpoints.is_on() {
+        return Err(Failure::new(
+            StatusCode::FORBIDDEN,
+            error_code::CHECKPOINTS_OFF,
+            "switched off on the PC",
+        ));
+    }
+    let now = state.hub.current();
+    let source = Arc::clone(&state.checkpoints);
+    let navigator = Arc::clone(&state.navigator);
+    let answer = tokio::task::spawn_blocking(move || {
+        // Held until the save is read, also when the device has gone.
+        let _slot = slot;
+        navigator.lead_by(&source.checkpoints(&now)?)
+    })
+    .await
+    .map_err(|_| Failure::internal())?;
+    answer.map(Json).ok_or_else(|| {
+        Failure::new(
+            StatusCode::NOT_FOUND,
+            error_code::NOT_FOUND,
+            "no save of the running profile can be read, or the map has no route data",
+        )
+    })
 }
 
 /// The longest search, in characters.

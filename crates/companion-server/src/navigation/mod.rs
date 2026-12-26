@@ -13,6 +13,7 @@
 //! later call. The route line goes to devices as a [`RouteUpdate`] when it
 //! changes; progress along it rides in every snapshot.
 
+mod checkpoints;
 mod follow;
 mod mode;
 mod places;
@@ -28,7 +29,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use cabpilot_protocol::messages::{
-    DestinationSource, GameStatus, MAX_VIAS, NavigationMode, RouteProgress, RouteStatus,
+    DestinationSource, GameStatus, JobPlaces, MAX_VIAS, NavigationMode, RouteProgress, RouteStatus,
     RouteUpdate, StopKind, TelemetrySnapshot,
 };
 use map_route::{Route, RouteMode, Router};
@@ -40,6 +41,7 @@ use mode::{read_mode, route_mode, write_mode};
 use truck::{Truck, start_at};
 use want::{Via, Want, clean_label, is_position};
 
+pub use checkpoints::{CheckpointSource, NoCheckpoints, SavedCheckpoints};
 pub use source::{FolderRoutes, GRAPH_SUFFIX, NoRoutes, RouteSource, graph_source};
 
 /// Shortest wait between two searches, so a truck that cannot be placed on a
@@ -82,6 +84,8 @@ struct State {
     last_via: u32,
     /// What the game calls the places of the job.
     names: JobNames,
+    /// The job of the last snapshot.
+    job: Option<JobPlaces>,
     revision: u64,
     current: Arc<RouteUpdate>,
     want: Option<Want>,
@@ -145,6 +149,7 @@ impl Navigator {
                 vias: Vec::new(),
                 last_via: 0,
                 names: JobNames::default(),
+                job: None,
                 revision: 0,
                 current,
                 want: None,
@@ -288,6 +293,9 @@ impl Navigator {
             .map(|p| Truck::new([p.x as f32, p.z as f32], p.heading_rad, speed));
 
         self.refresh_router(state, snapshot.source_map_id.as_deref(), now);
+        if state.job != snapshot.job {
+            state.job.clone_from(&snapshot.job);
+        }
         let want = state.want(snapshot.job.as_ref());
         if state.want != want {
             state.want = want.clone();

@@ -69,7 +69,7 @@ Live path, in order:
 
 The way back is the button box: a press on the device goes over the same WebSocket to `companion-server` (`controls`), into a second shared-memory region, and from there the plugin hands it to the game in its next frame. The two regions are apart so that the telemetry stays read-only to the desktop process.
 
-Map path, in order: the service starts the same executable with `--map-build`. With `profiles` the child reads the game's profiles and the mods they name, for the list on the Maps page; with `build` it builds one. The child reads archives through `scs-vfs`, assembles geometry with `scs-world`, and writes the package (`map-tiles`) and route graph (`map-route`). The service moves the files into `maps` with the manifest last. Android downloads and verifies the map package for offline use; the server uses the route graph locally.
+Map path, in order: the service starts the same executable with `--map-build`. With `profiles` the child reads the game's profiles and the mods they name, for the list on the Maps page; with `build` it builds one; with `checkpoints` it reads those of the in-game map from the newest save, when a device asks to be led by them. The child reads archives through `scs-vfs`, assembles geometry with `scs-world`, and writes the package (`map-tiles`) and route graph (`map-route`). The service moves the files into `maps` with the manifest last. Android downloads and verifies the map package for offline use; the server uses the route graph locally.
 
 ## 4. Process boundaries
 
@@ -77,7 +77,7 @@ Map path, in order: the service starts the same executable with `--map-build`. W
 |---|---|---|
 | Game (ETS2 or ATS) | The plugin, on the game's thread | Short callbacks only. No database, no network, no archive work. No panic may cross the FFI boundary. |
 | Desktop (`cabpilot.exe`) | GPUI UI thread, the service's Tokio runtime, the telemetry source thread, tray and single-instance guard | A per-user process, not an elevated service. A second launch signals the first and exits. A close request lets the user keep the process in the tray or quit it; the tray option is available only when the tray icon was created. |
-| Map build (child) | The same `cabpilot.exe`, started with `--map-build` plus the tool's arguments (`profiles` or `build`) | `main` checks the flag first, before the single-instance guard, the service or any window. The child opens profiles and archives and parses them outside the desktop process; it runs with no console window at a lower priority. It tells the service what it finds and how far it is in messages on standard output (`cabpilot-protocol`, `builder.rs`). |
+| Map build (child) | The same `cabpilot.exe`, started with `--map-build` plus the tool's arguments (`profiles`, `build` or `checkpoints`) | `main` checks the flag first, before the single-instance guard, the service or any window. The child opens profiles, saves and archives and parses them outside the desktop process; it runs with no console window at a lower priority. It tells the service what it finds and how far it is in messages on standard output (`cabpilot-protocol`, `builder.rs`). |
 | Android app | Client of the LAN API | Stores verified map packages locally and draws the live overlay. Has no access to the PC's game folders. |
 
 Telemetry keeps working when a map build fails or is cancelled; a build is a separate process and cannot stall the server.
@@ -123,7 +123,7 @@ flowchart TD
 - **Service threads**: a Tokio multi-thread runtime with 2 workers named `cabpilot-service` runs the supervisor (refreshes live counts every 250 ms and checks the PC's private addresses every 5 s, restarting the server on a change), the server and the discovery announcement. The telemetry source is a plain thread (`telemetry-source`), not a Tokio task. Map identity resolution polls the game log every 2 s on a blocking worker.
 - **Map preview**: `features/maps/preview` reads vector tiles with `map-tiles` and paints them with GPUI. Reading and decoding happen off the UI thread.
 - **Platform**: `apps/desktop/src/platform` holds what differs between Windows and Linux: the tray (`tray-icon`), the single-instance guard, the game's Documents folder and the restart. Other targets are not supported. The desktop UI supports English and Bahasa Indonesia.
-- **Data folder**: `%LOCALAPPDATA%\CabPilot`, on Linux `~/.local/share/cabpilot` (`paths::default_data_dir`): server identity (`server.key` and certificate), `devices.json`, `navigation.json` (the [navigation mode](navigation.md#navigation-modes)), `controls.json` (whether devices may press the game's buttons), `desktop-settings.txt`, `maps/` (published packages), `maps-build/` (staging).
+- **Data folder**: `%LOCALAPPDATA%\CabPilot`, on Linux `~/.local/share/cabpilot` (`paths::default_data_dir`): server identity (`server.key` and certificate), `devices.json`, `navigation.json` (the [navigation mode](navigation.md#navigation-modes)), `controls.json` (whether devices may press the game's buttons), `checkpoints.json` (whether they may be led by the game's checkpoints), `desktop-settings.txt`, `maps/` (published packages), `maps-build/` (staging).
 - **Development**: the `driver` feature lets a scripted UI driver run the app with its own data folder (`CABPILOT_DATA_DIR`) and loopback-only service (`CABPILOT_LOOPBACK_ONLY`). Ordinary builds ignore both variables.
 
 ## 7. LAN API at a glance
@@ -150,7 +150,7 @@ The desktop builds a PMTiles package and manifest per profile. The route graph s
 
 - Windows and Linux (x86_64) only for the desktop app. On Linux only the games' Windows builds under Proton are supported, not their Linux builds.
 - One service serves both games. Each has its own plugin installation, game folders, profiles and maps; a profile is told apart by game and id, as profile ids repeat across games. Map identity reads the log of the game whose telemetry is running.
-- The in-game GPS route and waypoint cannot be read through the SDK; CabPilot routes are its own and may differ ([navigation.md](navigation.md)).
+- The in-game GPS route and waypoint cannot be read through the SDK, only the checkpoints from a save; CabPilot routes are its own and may differ ([navigation.md](navigation.md)).
 - The Windows installer is not signed and there is no updater ([Release artifacts](development.md#release-artifacts)). `cabpilot_telemetry.dll` must stay beside the app.
 
 See the [documentation index](README.md) for component guides and specifications.

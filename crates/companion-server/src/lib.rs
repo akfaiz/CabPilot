@@ -22,6 +22,7 @@ pub mod maps;
 pub mod navigation;
 pub mod pairing;
 pub mod protect;
+pub mod switch;
 pub mod telemetry;
 pub mod tls;
 

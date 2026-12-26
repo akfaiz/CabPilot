@@ -307,6 +307,22 @@ fn the_button_box_is_on_until_it_is_switched_off_and_stays_off_after_a_restart()
 }
 
 #[test]
+fn the_checkpoints_of_the_game_are_on_until_switched_off_and_stay_off_after_a_restart() {
+    let dir = TempDir::new("checkpoints");
+    {
+        let service = CompanionService::start(config(&dir)).unwrap();
+        assert!(service.status().game_checkpoints);
+        service.set_game_checkpoints(false).unwrap();
+        assert!(!service.status().game_checkpoints);
+    }
+    let service = CompanionService::start(config(&dir)).unwrap();
+    assert!(!service.status().game_checkpoints);
+    assert!(service.status().button_box, "a switch of its own");
+    service.set_game_checkpoints(true).unwrap();
+    assert!(service.status().game_checkpoints);
+}
+
+#[test]
 fn pairing_needs_a_running_server_and_says_why_it_cannot() {
     let dir = TempDir::new("norun");
     // Explicit with no usable address: nothing to listen on.

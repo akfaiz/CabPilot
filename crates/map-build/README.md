@@ -7,6 +7,7 @@ Builds a map package, its manifest and the route graph from the game's files, wi
 | `build` | `map-build build`: collects shapes (`collect`), pictures (`pictures`), which road passes over which (`levels`) and the coast (`coast`), writes the package (`package`) and says what was left out (`report`) |
 | `route` | The route graph: which way traffic can drive |
 | `profiles` | `map-build profiles`: the game profiles, what each plays with and the map each would make |
+| `checkpoints` | `map-build checkpoints`: the checkpoints ahead in the newest saved game of a profile |
 | `icons` | The game's map icons |
 
 It always runs in a process of its own, because archives and profiles are untrusted. The stages, the inputs and what is drawn are in [Map pipeline](../../docs/map-pipeline.md); adding a layer is in [Extending the map](../../docs/development.md#extending-the-map).
@@ -24,6 +25,7 @@ map-build build <game folder> --out <package.pmtiles> --user-dir <game user fold
           [--dir map/europe] [--module europe] [--bounds minx,minz,maxx,maxz]
           [--min-zoom N] [--max-zoom N] [--coast auto|background|roads]
 map-build profiles --user-dir <game user folder> --root <profiles folder> [--root ...] [--game-dir <game folder>] [--only <ID>]
+map-build checkpoints --profile <ID> --root <profiles folder> [--root ...]
 map-build identity <game.log.txt>
 map-build profile <profile.sii>
 ```
@@ -31,6 +33,7 @@ map-build profile <profile.sii>
 - `build` needs `--user-dir`, `--profile` and `--profile-file` together; there is no `--mod` option (a profile's mods come from its own `profile.sii`). `<ID>` is the profile's folder name (the hex of its UTF-8 name). Defaults: `--dir map/europe`, `--module europe`, zoom 6 to 14, or 4 to 14 for a map that goes on to the whole world (maximum allowed 24), whole map when `--bounds` is absent (game meters, x east, z south), `--coast auto`.
 - Output: `<out>` (PMTiles v3), its manifest `<out>.manifest.json`, and the route graph `<out>.cabroute`. Details in [map-pipeline.md](../../docs/map-pipeline.md) and [navigation.md](../../docs/navigation.md). The build fails if the profile's mods or game files change while it runs.
 - `profiles` is what the service runs to list profiles: it looks only in the `--root` folders and prints one `@cabpilot` message per profile, with profile names and paths in it.
+- `checkpoints` is what the service runs when a device asks to be led by the checkpoints of the in-game map. It prints one `@cabpilot` message with the time of the save and the points.
 - `identity` prints the module, archive counts and the `sourceMapId` the game log implies; `profile` lists a profile file's map module and active mods.
 - Exit code 2 and a message on stderr on any error.
 

@@ -203,6 +203,15 @@
     <string name="nav_panel_close">Schließen</string>
     <string name="nav_panel_unavailable">Verbinden Sie sich mit dem PC und fahren Sie auf dieser Karte, um zu navigieren.</string>
     <string name="nav_nearest">In der Nähe suchen</string>
+    <string name="nav_checkpoints_title">Karte im Spiel</string>
+    <string name="nav_checkpoints_use">Wegpunkte aus dem Spiel nutzen</string>
+    <string name="nav_checkpoints_note">Speichern Sie zuerst das Spiel: Sie werden aus dem neuesten Spielstand gelesen.</string>
+    <string name="nav_checkpoints_all">Wegpunkte aus dem Spiel: %1$d, gespeichert vor %2$s</string>
+    <string name="nav_checkpoints_some">%1$d von %2$d Wegpunkten übernommen, gespeichert vor %3$s. Die übrigen liegen außerhalb dieser Karte oder sind zu viele für eine Route.</string>
+    <string name="nav_checkpoints_none">Der neueste Spielstand, vor %1$s, enthält keine Wegpunkte. Speichern Sie das Spiel und versuchen Sie es erneut.</string>
+    <string name="nav_checkpoints_off_map">Alle Wegpunkte im neuesten Spielstand, vor %1$s, liegen außerhalb dieser Karte.</string>
+    <string name="nav_checkpoints_unreadable">Der PC kann die Wegpunkte des Spiels nicht lesen. Speichern Sie das Spiel und versuchen Sie es erneut. Vielleicht braucht der PC auch ein neueres CabPilot oder die Karte muss neu erstellt werden.</string>
+    <string name="nav_checkpoints_off">Das Lesen der Wegpunkte aus dem Spiel ist am PC ausgeschaltet. Schalten Sie es dort in CabPilot unter „Einstellungen“ ein.</string>
     <string name="nav_search_field">Ort oder Firma</string>
     <string name="nav_search_action">Suchen</string>
     <string name="nav_search_clear">Suche leeren</string>

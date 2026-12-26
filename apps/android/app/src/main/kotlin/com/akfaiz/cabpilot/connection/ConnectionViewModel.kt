@@ -14,6 +14,7 @@ import com.akfaiz.cabpilot.core.presentation.PlacePreview
 import com.akfaiz.cabpilot.core.domain.StopKind
 import com.akfaiz.cabpilot.core.domain.Freshness
 import com.akfaiz.cabpilot.core.domain.HostPort
+import com.akfaiz.cabpilot.core.domain.GameCheckpoints
 import com.akfaiz.cabpilot.core.domain.LanApiFactory
 import com.akfaiz.cabpilot.core.domain.LanException
 import com.akfaiz.cabpilot.core.domain.LinkState
@@ -52,6 +53,15 @@ data class PlaceSearchState(
 )
 
 /** What the PC said to a request for the stops of one kind. */
+sealed interface CheckpointsAnswer {
+    val words: UiText
+
+    /** They are led to, [all] or some; [words] say how many, and how old the save is they are from. */
+    data class Led(override val words: UiText, val all: Boolean) : CheckpointsAnswer
+
+    data class Problem(override val words: UiText) : CheckpointsAnswer
+}
+
 sealed interface StopsAnswer {
     data class Found(val preview: PlacePreview) : StopsAnswer
 
@@ -325,6 +335,38 @@ class ConnectionViewModel(
             // A PC that does not know the kind refuses the request as a bad one.
             val missing = error is LanException.Api && (error.code == ErrorCode.NOT_FOUND || error.code == ErrorCode.BAD_REQUEST)
             StopsAnswer.Problem(if (missing) uiText(R.string.nav_no_stop) else describe(error))
+        }
+    }
+
+    /**
+     * Lead by the checkpoints the player put on the in-game map. The PC reads them from the game's newest save, so the
+     * answer says how old that is.
+     */
+    suspend fun leadByCheckpoints(): CheckpointsAnswer {
+        val link = connections.activeLink() ?: return CheckpointsAnswer.Problem(uiText(R.string.error_unreachable))
+        return try {
+            answerOf(link.leadByCheckpoints())
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            val words = when ((error as? LanException.Api)?.code) {
+                ErrorCode.NOT_FOUND -> uiText(R.string.nav_checkpoints_unreadable)
+                ErrorCode.CHECKPOINTS_OFF -> uiText(R.string.nav_checkpoints_off)
+                else -> describe(error)
+            }
+            CheckpointsAnswer.Problem(words)
+        }
+    }
+
+    private fun answerOf(found: GameCheckpoints): CheckpointsAnswer {
+        val minutes = (found.savedAgoS / 60).coerceAtLeast(1)
+        val ago = if (minutes < 60) uiText(R.string.nav_time_min, minutes) else uiText(R.string.nav_time_h_min, minutes / 60, minutes % 60)
+        val all = found.taken + found.offMap + found.leftOut
+        return when {
+            all == 0 -> CheckpointsAnswer.Problem(uiText(R.string.nav_checkpoints_none, ago))
+            found.taken == 0 -> CheckpointsAnswer.Problem(uiText(R.string.nav_checkpoints_off_map, ago))
+            found.taken < all -> CheckpointsAnswer.Led(uiText(R.string.nav_checkpoints_some, found.taken, all, ago), all = false)
+            else -> CheckpointsAnswer.Led(uiText(R.string.nav_checkpoints_all, all, ago), all = true)
         }
     }
 
