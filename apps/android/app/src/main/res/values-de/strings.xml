@@ -280,6 +280,7 @@
     <string name="speak_roundabout_exit_4">im Kreisverkehr die vierte Ausfahrt nehmen</string>
     <string name="speak_roundabout_exit_5">im Kreisverkehr die fünfte Ausfahrt nehmen</string>
     <string name="speak_roundabout_exit_n">im Kreisverkehr Ausfahrt Nummer %1$d nehmen</string>
+    <string name="speak_leave_now">jetzt ausfahren</string>
     <string name="speak_arrive">erreichen Sie Ihr Ziel</string>
     <string name="speak_arriving">Sie sind gleich da</string>
     <string name="lanes_left_one">die linke Spur benutzen</string>

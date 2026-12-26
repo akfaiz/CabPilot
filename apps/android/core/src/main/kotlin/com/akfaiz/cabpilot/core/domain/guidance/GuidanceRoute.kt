@@ -74,7 +74,8 @@ enum class Turn {
  * for a ferry or train that is over the water, as the way to the ship is part of its line, and for a junction or
  * roundabout where the truck is through it. The road goes on at [endM].
  * [lanes] are those to choose from, from left to right; none when any will do or the PC does not know. [arrow] is the one
- * of their arrows that shows the way through a roundabout, which the [turn] does not say.
+ * of their arrows that shows the way through a roundabout, which the [turn] does not say. [offM] is where the route turns
+ * off a roundabout, null when the PC does not know.
  */
 class Maneuver(
     val atM: Double,
@@ -84,11 +85,12 @@ class Maneuver(
     val endM: Double = atM,
     val lanes: List<RouteLane> = emptyList(),
     val arrow: LaneWay? = null,
+    val offM: Double? = null,
     /** How far the road turns over a roundabout, in degrees, positive to the right. */
     private val degrees: Double? = null,
 ) {
     internal fun with(lanes: List<RouteLane>) =
-        Maneuver(atM, turn, exit, doneM, endM, lanes, degrees?.let { arrowFor(it, lanes) }, degrees)
+        Maneuver(atM, turn, exit, doneM, endM, lanes, degrees?.let { arrowFor(it, lanes) }, offM, degrees)
 }
 
 /**
@@ -264,8 +266,9 @@ object GuidanceRoute {
             val degrees = stretch.bendRad?.toDouble()?.takeIf { it.isFinite() }?.let(Math::toDegrees)
             when (stretch.kind) {
                 StretchKind.ROUNDABOUT -> {
-                    val off = throughAt(shell, from, to)
-                    turns.add(Maneuver(from, Turn.ROUNDABOUT, stretch.exit, doneM = off, endM = off, degrees = degrees))
+                    val through = throughAt(shell, from, to)
+                    val off = stretch.offPoint?.takeIf { it in stretch.firstPoint..stretch.lastPoint }?.let(shell::alongAt)
+                    turns.add(Maneuver(from, Turn.ROUNDABOUT, stretch.exit, doneM = through, endM = through, offM = off, degrees = degrees))
                 }
                 // The turn out of a yard and the one into it are at the very ends, and a route worked out at the terminal
                 // begins with the ferry. The place to turn round is not told so near them.

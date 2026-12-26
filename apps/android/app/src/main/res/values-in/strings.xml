@@ -280,6 +280,7 @@
     <string name="speak_roundabout_exit_4">di bundaran, ambil jalan keluar keempat</string>
     <string name="speak_roundabout_exit_5">di bundaran, ambil jalan keluar kelima</string>
     <string name="speak_roundabout_exit_n">di bundaran, ambil jalan keluar nomor %1$d</string>
+    <string name="speak_leave_now">keluar sekarang</string>
     <string name="speak_arrive">Anda akan tiba</string>
     <string name="speak_arriving">Anda hampir tiba</string>
     <string name="lanes_left_one">gunakan lajur kiri</string>

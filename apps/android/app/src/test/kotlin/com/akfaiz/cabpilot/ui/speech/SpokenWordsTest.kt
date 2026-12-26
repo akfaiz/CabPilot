@@ -72,6 +72,11 @@ class SpokenWordsTest {
     }
 
     @Test
+    fun the_word_to_leave_a_roundabout_is_said_alone() {
+        assertEquals("${R.string.speak_leave_now}[]", words(said(Turn.ROUNDABOUT, exit = 2).copy(leaveNow = true)))
+    }
+
+    @Test
     fun a_roundabout_names_its_exit_by_a_whole_phrase() {
         assertEquals("${R.string.speak_roundabout_exit_1}[]", words(said(Turn.ROUNDABOUT, 1)))
         assertEquals("${R.string.speak_roundabout_exit_2}[]", words(said(Turn.ROUNDABOUT, 2)))

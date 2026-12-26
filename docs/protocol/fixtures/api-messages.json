@@ -556,6 +556,7 @@
             "firstPoint": 1,
             "lastPoint": 2,
             "exit": 2,
+            "offPoint": 1,
             "bendRad": -0.5
           }
         ],

@@ -592,6 +592,37 @@ class GuidanceTest {
         assertEquals(null, at(609).first)
     }
 
+    /** Where on a roundabout entered at 500 m and left at [off] meters the driver is told to leave it, at [speed]. */
+    private fun toldToLeave(off: Double, speed: Float): List<Int> {
+        val line = listOf(0.0 to 0.0, 500.0 to 0.0, off to 0.0, 620.0 to 0.0, 1_500.0 to 0.0)
+        val session = GuidanceSession()
+        session.setRoute(update(line, stretches = listOf(RouteStretch(StretchKind.ROUNDABOUT, 1, 3, exit = 2, offPoint = 2))))
+        return (0..1_000).filter { x ->
+            session.onSnapshot(snapshot(x.toDouble(), 0.0, x.toLong(), speed))
+            assertNotNull(session.state.value).spoken?.leaveNow == true
+        }
+    }
+
+    @Test
+    fun on_a_roundabout_the_driver_is_told_once_right_before_its_exit_to_leave() {
+        assertEquals(listOf(584), toldToLeave(600.0, speed = 8f), "2 s before it")
+        assertEquals(listOf(588), toldToLeave(600.0, speed = 0f), "never nearer than 12 m")
+        assertEquals(listOf(575), toldToLeave(600.0, speed = 30f), "never farther than 25 m")
+        assertEquals(emptyList(), toldToLeave(520.0, speed = 8f), "left as soon as it is entered")
+    }
+
+    @Test
+    fun a_device_that_joins_on_a_roundabout_hears_nothing_of_it_after_the_word_to_leave() {
+        val line = listOf(0.0 to 0.0, 500.0 to 0.0, 600.0 to 0.0, 620.0 to 0.0, 1_500.0 to 0.0)
+        val session = GuidanceSession()
+        session.setRoute(update(line, stretches = listOf(RouteStretch(StretchKind.ROUNDABOUT, 1, 3, exit = 2, offPoint = 2))))
+        val said = (590..620).mapNotNull { x ->
+            session.onSnapshot(snapshot(x.toDouble(), 0.0, x.toLong()))
+            assertNotNull(session.state.value).spoken?.leaveNow
+        }
+        assertEquals(listOf(true), said)
+    }
+
     @Test
     fun a_junction_stays_next_until_the_truck_is_through_it() {
         /** What the card says at each of [xs] on a road east, with [route]. */

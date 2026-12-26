@@ -61,6 +61,8 @@ data class Spoken(
     val lanes: LaneChoice? = null,
     /** What to do right after it. */
     val then: Then? = null,
+    /** On a roundabout, right before its exit: leave it now. Worth nothing late, so it waits for no other announcement. */
+    val leaveNow: Boolean = false,
 )
 
 /**
@@ -81,6 +83,9 @@ class GuidanceSession {
     private var along: Double? = null
     private var told = Told("")
     private var toldStraight = Told("")
+
+    /** The key of the last roundabout the driver was told to leave. */
+    private var toldToLeave = ""
 
     /** What the keys of the announcements begin with: the revision the route first came as. */
     private var name: Long? = null
@@ -182,8 +187,9 @@ class GuidanceSession {
             .takeIf { it >= 0 && route.straightsM[it] < next.atM && route.straightsM[it] - at <= STRAIGHT_AHEAD_M }
         val spoken = straight?.let { straightSpoken(route, it, at, from, nearM) } ?: run {
             if (told.of != "$name/$index") told = Told("$name/$index")
-            told.cue(listOf(EARLY_M, nearM), toGo, gap = next.atM - from)
-                ?.let { cue -> Spoken(cue.key, next.turn, next.exit, cue.inMeters, LaneChoice.of(next.lanes).takeIf { cue.first }, then) }
+            val cue = told.cue(listOf(EARLY_M, nearM), toGo, gap = next.atM - from)
+            leaveSpoken(next, "$name/$index/off", at, speedMps)
+                ?: cue?.let { Spoken(it.key, next.turn, next.exit, it.inMeters, LaneChoice.of(next.lanes).takeIf { _ -> it.first }, then) }
         }
         // Of the crossings said and the places where only the lane matters the nearest is shown.
         val shown = route.straights.firstOrNull { it.doneM >= at - PASSED_M }?.takeIf { it.atM < next.atM && it.atM - at <= STRAIGHT_AHEAD_M }
@@ -221,9 +227,24 @@ class GuidanceSession {
         return Spoken(cue.key, Turn.STRAIGHT, 0, cue.inMeters, LaneChoice.of(lanes).takeIf { cue.first })
     }
 
+    /**
+     * On a roundabout, the word to leave it, right before the place where the route does. On one left as soon as it is
+     * entered the cue before it is enough.
+     */
+    private fun leaveSpoken(roundabout: Maneuver, key: String, at: Double, speedMps: Float?): Spoken? {
+        val off = roundabout.offM?.takeIf { it - roundabout.atM >= LEAVE_AFTER_M } ?: return null
+        if (toldToLeave == key || at <= roundabout.atM || at >= off || off - at > aheadM(speedMps, LEAVE_S, LEAVE_M, LEAVE_MOST_M)) return null
+        toldToLeave = key
+        return Spoken(key, roundabout.turn, roundabout.exit, null, leaveNow = true)
+    }
+
     /** How far before a maneuver the last cue comes: time enough to brake for it at the speed the truck has. */
     private fun nearCueM(speedMps: Float?): Double =
-        (speedMps?.toDouble()?.takeIf { it.isFinite() } ?: 0.0).times(NEAR_S).coerceIn(NEAR_M, NEAR_MOST_M)
+        aheadM(speedMps, NEAR_S, NEAR_M, NEAR_MOST_M)
+
+    /** How far the truck goes in [seconds], but at [least] and at [most] so many meters. */
+    private fun aheadM(speedMps: Float?, seconds: Double, least: Double, most: Double): Double =
+        (speedMps?.toDouble()?.takeIf { it.isFinite() } ?: 0.0).times(seconds).coerceIn(least, most)
 
     /** One announcement that is due. [inMeters] is null when it names no distance. */
     private class Cue(
@@ -263,6 +284,17 @@ class GuidanceSession {
         const val NEAR_S = 6.0
         const val NEAR_M = 80.0
         const val NEAR_MOST_M = 160.0
+
+        /**
+         * The word to leave a roundabout comes [LEAVE_S] before the place, within these limits: time to hear it and signal,
+         * and so near that the exit before is passed.
+         */
+        const val LEAVE_S = 2.0
+        const val LEAVE_M = 12.0
+        const val LEAVE_MOST_M = 25.0
+
+        /** A roundabout left sooner than this after it is entered has no such word. */
+        const val LEAVE_AFTER_M = 30.0
 
         /** A cue this much of its distance before a maneuver, or more, is on time. */
         const val ON_TIME = 0.9

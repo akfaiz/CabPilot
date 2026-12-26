@@ -10,6 +10,10 @@ pub(crate) const APPROACH_M: f32 = 30.0;
 const MIN_APPROACH_M: f32 = 5.0;
 /// A junction's own direction is taken over this much of its ends.
 const TANGENT_M: f32 = 3.0;
+/// The way round a roundabout is followed in steps of this.
+const ROUND_STEP_M: f32 = 2.0;
+/// No way round a roundabout is longer than this.
+const ROUND_MOST_M: f32 = 2000.0;
 /// A route that bends this much over a crossing turns there.
 pub(crate) const TURN_DEG: f32 = 30.0;
 
@@ -59,6 +63,38 @@ fn bend_between(route: &Line, from: f32, to: f32, (floor, ceiling): (f32, f32)) 
         sub(route.at(end), route.at(to))
     };
     turn(approach(route, from, to, floor), after)
+}
+
+/// Where the route turns off a roundabout of one item from `from` to `to`, meters
+/// along it: the end of its longest turn to one side, which is the way round. A
+/// road curves the other way onto a roundabout and off it. `None` when it hardly
+/// goes round at all, and for the first exit, whose way round is too short to tell.
+fn turns_off(route: &Line, from: f32, to: f32, exit: u8) -> Option<f32> {
+    if exit < 2 || to - from > ROUND_MOST_M {
+        return None;
+    }
+    let heading = |m: f32| sub(route.at(m + TANGENT_M), route.at(m - TANGENT_M));
+    let steps = ((to - from) / ROUND_STEP_M) as usize;
+    // Of the turn to the left and to the right: how far it was turned the other
+    // way before it began, the longest so far and where that ended.
+    let mut ways = [(0.0_f32, 0.0_f32, from); 2];
+    let (mut before, mut turned) = (heading(from), 0.0);
+    for step in 1..=steps {
+        let at = from + step as f32 * ROUND_STEP_M;
+        let now = heading(at);
+        turned += turn(before, now);
+        before = now;
+        for (sign, (start, most, end)) in [-1.0, 1.0].into_iter().zip(&mut ways) {
+            let turned = turned * sign;
+            *start = start.min(turned);
+            if turned - *start > *most {
+                (*most, *end) = (turned - *start, at);
+            }
+        }
+    }
+    let [left, right] = ways;
+    let (_, most, end) = if left.1 >= right.1 { left } else { right };
+    (most >= TURN_DEG).then_some(end)
 }
 
 /// What is known of a crossing while its junctions are put together.
@@ -111,8 +147,13 @@ pub(crate) fn with_turns(route: &Line, stretches: impl Iterator<Item = Stretch>)
                 EdgeKind::Roundabout => Some(bend()),
                 _ => None,
             };
+            let off_m = stretch.off_m.or_else(|| {
+                (stretch.kind == EdgeKind::Roundabout)
+                    .then(|| turns_off(route, stretch.from_m, stretch.to_m, stretch.exit))?
+            });
             Stretch {
                 bend_deg,
+                off_m,
                 ..stretch
             }
         })
@@ -132,12 +173,58 @@ mod tests {
             from_m: route.along[first],
             to_m: route.along[last],
             bend_deg: None,
+            off_m: None,
             crossing: None,
             line: None,
         });
         (with_turns(&route, stretches).iter())
             .map(|s| s.bend_deg.map(|bend| bend.round() as i32))
             .collect()
+    }
+
+    /// A way round a roundabout of radius 20 m, entered from the south and left `degrees` round it, sampled every 15
+    /// degrees. It bends 45 degrees the other way onto it and off it. With `mirrored` it goes round to the right.
+    fn round(degrees: i32, mirrored: bool) -> Vec<[f32; 2]> {
+        let mut points = vec![[0.0, 100.0]];
+        let mut heading = 0.0_f32;
+        let mut go = |turn: f32, times: i32, step: f32| {
+            for _ in 0..times {
+                heading += turn;
+                let [x, z] = points[points.len() - 1];
+                let (sin, cos) = heading.to_radians().sin_cos();
+                points.push([x + step * sin, z - step * cos]);
+            }
+        };
+        let step = 20.0 * 15.0_f32.to_radians();
+        go(0.0, 1, 50.0);
+        go(15.0, 3, 5.0);
+        go(-15.0, degrees / 15, step);
+        go(15.0, 3, 5.0);
+        go(0.0, 1, 50.0);
+        if mirrored {
+            points.iter_mut().for_each(|p| p[0] = -p[0]);
+        }
+        points
+    }
+
+    #[test]
+    fn a_roundabout_is_left_where_the_way_round_it_ends() {
+        for (degrees, mirrored) in [(90, false), (180, false), (270, false), (180, true)] {
+            let points = round(degrees, mirrored);
+            let line = Line::new(&points);
+            let (first, last) = (1, points.len() - 2);
+            let off = turns_off(&line, line.along[first], line.along[last], 2);
+            // The last point on the ring.
+            let end = line.along[last - 3];
+            let off = off.expect("it goes round");
+            assert!((off - end).abs() < 5.0, "{degrees}: {off} and not {end}");
+            assert_eq!(
+                turns_off(&line, line.along[first], line.along[last], 1),
+                None
+            );
+        }
+        let straight = Line::new(&[[0.0, 0.0], [100.0, 0.0]]);
+        assert_eq!(turns_off(&straight, 20.0, 80.0, 2), None);
     }
 
     const JUNCTION: EdgeKind = EdgeKind::Junction;

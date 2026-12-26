@@ -59,6 +59,7 @@ pub(super) fn ready(want: &Want, legs: &[Route]) -> RouteUpdate {
         stretches.extend(sent.stretches.into_iter().map(|s| RouteStretch {
             first_point: at(s.first_point),
             last_point: at(s.last_point),
+            off_point: s.off_point.map(at),
             ..s
         }));
         update
@@ -116,7 +117,8 @@ fn sent_lane(lane: &LaneArrow) -> RouteLane {
 
 /// The line to send: the route's points thinned to within
 /// [`LINE_TOLERANCE_M`] (further while it has more than `max_points`), with the ends
-/// of every junction, roundabout, line and turn round kept and every split,
+/// of every junction, roundabout, line and turn round kept, every place a
+/// roundabout is turned off at and every split,
 /// traffic light and junction whose lanes are named, and those by the indices
 /// of their points in the thinned line.
 fn sent_line(route: &Route, max_points: usize) -> Sent {
@@ -146,6 +148,7 @@ fn sent_line(route: &Route, max_points: usize) -> Sent {
         .chain(route.forks.iter().map(|f| nearest(f.at_m)))
         .chain(route.lights_m.iter().map(|&m| nearest(m)))
         .chain(route.lanes.iter().map(|hint| nearest(hint.at_m)))
+        .chain(route.stretches.iter().filter_map(|s| s.off_m).map(nearest))
         .collect();
     let mut tolerance = LINE_TOLERANCE_M;
     let (mut line, mut mapped) = simplify_keeping(&route.points, tolerance, &keep);
@@ -153,6 +156,9 @@ fn sent_line(route: &Route, max_points: usize) -> Sent {
         tolerance *= 2.0;
         (line, mapped) = simplify_keeping(&route.points, tolerance, &keep);
     }
+    // The places the roundabouts are turned off at are the last of those kept.
+    let offs = route.stretches.iter().filter(|s| s.off_m.is_some()).count();
+    let mut offs = mapped[mapped.len() - offs..].iter();
     let stretches = route
         .stretches
         .iter()
@@ -170,6 +176,7 @@ fn sent_line(route: &Route, max_points: usize) -> Sent {
                 first_point: mapped[2 * k] as u32,
                 last_point: mapped[2 * k + 1] as u32,
                 exit: s.exit,
+                off_point: s.off_m.and_then(|_| offs.next()).map(|&p| p as u32),
                 bend_rad: s.bend_deg.map(f32::to_radians),
                 train: s.line.map(|line| line == LineKind::Train),
             })
@@ -202,5 +209,62 @@ fn sent_line(route: &Route, max_points: usize) -> Sent {
         line,
         stretches,
         forks,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use map_route::{LaneArrow, LaneHint, Stretch, Way};
+
+    use super::*;
+
+    #[test]
+    fn the_places_on_a_route_are_kept_on_the_thinned_line() {
+        // A point every 10 m of a straight road: thinning drops all that are not named.
+        let points: Vec<[f32; 2]> = (0..=100).map(|i| [i as f32 * 10.0, 0.0]).collect();
+        let roundabout = |from_m: f32, off_m: Option<f32>, to_m: f32| Stretch {
+            kind: EdgeKind::Roundabout,
+            exit: 2,
+            from_m,
+            to_m,
+            bend_deg: None,
+            off_m,
+            crossing: None,
+            line: None,
+        };
+        let route = Route {
+            points,
+            length_m: 1000.0,
+            time_s: 100.0,
+            stretches: vec![
+                roundabout(100.0, Some(150.0), 180.0),
+                roundabout(300.0, None, 380.0),
+                roundabout(500.0, Some(560.0), 580.0),
+            ],
+            forks: Vec::new(),
+            lights_m: vec![90.0],
+            lanes: vec![LaneHint {
+                at_m: 490.0,
+                lanes: vec![LaneArrow {
+                    ways: Way::Left.bit(),
+                    used: true,
+                }],
+            }],
+        };
+        let sent = sent_line(&route, LINE_MAX_POINTS);
+        let x = |point: u32| sent.line[point as usize][0];
+        let places: Vec<_> = (sent.stretches.iter())
+            .map(|s| (x(s.first_point), s.off_point.map(x), x(s.last_point)))
+            .collect();
+        assert_eq!(
+            places,
+            [
+                (100.0, Some(150.0), 180.0),
+                (300.0, None, 380.0),
+                (500.0, Some(560.0), 580.0)
+            ]
+        );
+        assert_eq!((x(sent.lights[0]), x(sent.lanes[0].point)), (90.0, 490.0));
+        assert_eq!(sent.line.len(), 12, "{:?}", sent.line);
     }
 }

@@ -116,6 +116,9 @@ pub struct Stretch {
     /// positive to the right: of a crossing only where the route turns there, of a
     /// roundabout always.
     pub bend_deg: Option<f32>,
+    /// For a roundabout, where the route turns off it, in meters along the route;
+    /// `None` when not known.
+    pub off_m: Option<f32>,
     /// For a ferry or train line, the game's figures of it; `None` when not known.
     pub crossing: Option<Crossing>,
     /// For a line, which of the two it is; `None` when not known.
@@ -128,6 +131,8 @@ struct Mark {
     exit: u8,
     first: usize,
     last: usize,
+    /// Of a roundabout of several items, the point where the route leaves the ring.
+    off: Option<usize>,
     crossing: Option<Crossing>,
     line: Option<LineKind>,
     /// A junction in name only, see [`plain_junctions`](crate::straight::plain_junctions).
@@ -225,6 +230,7 @@ impl Router {
                     exit: from_edge.exit,
                     first: ranges[0].0,
                     last: ranges[0].1,
+                    off: None,
                     crossing: g.crossing(from.edge),
                     line: g.line_kind(from.edge),
                     plain: false,
@@ -315,6 +321,7 @@ impl Router {
                 exit,
                 first: ranges[lead_in].0,
                 last: ranges[lead_out].1,
+                off: (exit > 0).then_some(ranges[end].1),
                 crossing: None,
                 line: None,
                 plain: false,
@@ -343,6 +350,7 @@ impl Router {
                 exit: edge.exit,
                 first: ranges[k].0,
                 last: ranges[k].1,
+                off: None,
                 crossing: self.graph.crossing(edges[k]),
                 line: self.graph.line_kind(edges[k]),
                 plain: self.plain[edges[k] as usize],
@@ -476,6 +484,7 @@ fn finish(
         from_m: along[mark.first],
         to_m: along[mark.last],
         bend_deg: None,
+        off_m: mark.off.map(|point| along[point]),
         crossing: mark.crossing,
         line: mark.line,
     });

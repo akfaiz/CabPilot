@@ -56,7 +56,7 @@ internal class Speech private constructor(
      * the other. With [atOnce] it cuts that short.
      */
     fun say(spoken: Spoken, units: UnitSystem, atOnce: Boolean = false) {
-        engine.speak(wordsOf(spoken, units), if (atOnce) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, spoken.key)
+        engine.speak(wordsOf(spoken, units), if (atOnce || spoken.leaveNow) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, spoken.key)
     }
 
     private fun wordsOf(spoken: Spoken, units: UnitSystem): String = spokenWords(

@@ -304,6 +304,8 @@
     <string name="speak_roundabout_exit_4">at the roundabout, take the fourth exit</string>
     <string name="speak_roundabout_exit_5">at the roundabout, take the fifth exit</string>
     <string name="speak_roundabout_exit_n">at the roundabout, take exit %1$d</string>
+    <!-- Said on a roundabout, right before the exit to take. -->
+    <string name="speak_leave_now">exit now</string>
     <string name="speak_arrive">you will arrive</string>
     <!-- Said close to the end or to a stop on the way, without a distance. -->
     <string name="speak_arriving">you are arriving</string>

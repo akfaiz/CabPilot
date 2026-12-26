@@ -815,12 +815,32 @@ fn a_roundabout_built_of_several_pieces_is_one_stretch_with_its_exit() {
             (EdgeKind::Roundabout, exit),
             "off at {arm}"
         );
+        // The ring is entered at 45 degrees; a quarter of it is 31 m.
+        let off = stretch.off_m.expect("where it leaves the ring");
+        let left = round(20.0, arm);
+        let at = point_along(&route, off);
+        assert!((at[0] - left[0]).hypot(at[1] - left[1]) < 0.5, "{at:?}");
         // From the turn onto the ring to the turn off it.
         assert!(
             stretch.from_m > 40.0 && stretch.to_m < route.length_m - 40.0,
             "{stretch:?}"
         );
     }
+}
+
+/// The point `m` meters along a route.
+fn point_along(route: &Route, m: f32) -> [f32; 2] {
+    let mut at = 0.0;
+    for pair in route.points.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        let span = (b[0] - a[0]).hypot(b[1] - a[1]);
+        if at + span >= m {
+            let t = (m - at) / span;
+            return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+        }
+        at += span;
+    }
+    *route.points.last().unwrap()
 }
 
 #[test]

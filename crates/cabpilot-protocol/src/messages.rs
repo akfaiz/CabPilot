@@ -475,6 +475,10 @@ pub struct RouteStretch {
     /// has it only where the route turns there, a roundabout always.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bend_rad: Option<f32>,
+    /// For a roundabout, the point of the line where the route turns off it, between
+    /// the other two; left out when not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub off_point: Option<u32>,
     /// For a line, whether it is a train and not a ferry; left out when the
     /// route data does not say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1064,6 +1068,7 @@ mod tests {
                         last_point: 1,
                         exit: 0,
                         bend_rad: Some(-1.5),
+                        off_point: None,
                         train: None,
                     },
                     RouteStretch {
@@ -1072,6 +1077,7 @@ mod tests {
                         last_point: 1,
                         exit: 2,
                         bend_rad: None,
+                        off_point: Some(1),
                         train: None,
                     },
                 ],

@@ -17,6 +17,7 @@ internal fun spokenWords(
     string: (id: Int, args: List<Any>) -> String,
     inMeters: (meters: Int, what: String) -> String,
 ): String {
+    if (spoken.leaveNow) return string(R.string.speak_leave_now, emptyList())
     val turn = turnWords(spoken.turn, spoken.exit, arrival = if (spoken.inMeters == null) R.string.speak_arriving else R.string.speak_arrive, string)
     val what = spoken.then?.let { string(R.string.speak_then, listOf(turn, turnWords(it.turn, it.exit, R.string.speak_arrive, string))) } ?: turn
     val whole = spoken.lanes?.let { string(R.string.speak_with_lanes, listOf(what, laneChoiceWords(it, string))) } ?: what

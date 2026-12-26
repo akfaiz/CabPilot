@@ -157,6 +157,9 @@ data class RouteStretch(
     val exit: Int = 0,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val bendRad: Float? = null,
+    /** For a roundabout, the point where the route turns off it; null when not known. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val offPoint: Int? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val train: Boolean? = null,
 )

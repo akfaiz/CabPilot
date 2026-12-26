@@ -280,6 +280,7 @@
     <string name="speak_roundabout_exit_4">na rotatória, pegue a quarta saída</string>
     <string name="speak_roundabout_exit_5">na rotatória, pegue a quinta saída</string>
     <string name="speak_roundabout_exit_n">na rotatória, pegue a saída %1$d</string>
+    <string name="speak_leave_now">saia agora</string>
     <string name="speak_arrive">você chegará ao destino</string>
     <string name="speak_arriving">você está chegando</string>
     <string name="lanes_left_one">use a faixa da esquerda</string>
