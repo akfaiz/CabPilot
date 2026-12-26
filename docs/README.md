@@ -18,7 +18,7 @@ The docs describe the project as it is now. When behavior, a format or a protoco
 | Implement a client of the LAN API | [protocol/lan-api-v1.md](protocol/lan-api-v1.md) |
 | Read or write a map package | [protocol/map-package.md](protocol/map-package.md) |
 | Check third-party licenses | [licenses/README.md](licenses/README.md) |
-| See how CabPilot differs from other companion apps | [comparison.md](comparison.md) |
+| Compare companion apps for ETS2 and ATS | [comparison.md](comparison.md) |
 
 ## Crates and tools
 
