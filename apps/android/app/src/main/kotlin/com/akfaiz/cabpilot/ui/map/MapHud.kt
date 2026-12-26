@@ -138,9 +138,11 @@ private fun Modifier.gauges(hud: Hud): Modifier = onPlaceInRoot {
     hud.places.gaugesRight = it.right
 }
 
-/** Tells where the arrival is. Its details cover it while they are open, so it is not drawn then. */
-private fun Modifier.arrival(hud: Hud): Modifier =
-    onPlaceInRoot { hud.places.arrival = it }.alpha(if (hud.state.detail == MapDetail.TRIP) 0f else 1f)
+/** Tells where the arrival is. */
+private fun Modifier.arrival(hud: Hud): Modifier = onPlaceInRoot { hud.places.arrival = it }.underDetails(hud)
+
+/** The details of the trip cover the arrival while they are open, so it is not drawn then. */
+internal fun Modifier.underDetails(hud: Hud): Modifier = alpha(if (hud.state.detail == MapDetail.TRIP) 0f else 1f)
 
 @Composable
 private fun WideHud(hud: Hud, fit: HudFit, layout: MapLayout) {

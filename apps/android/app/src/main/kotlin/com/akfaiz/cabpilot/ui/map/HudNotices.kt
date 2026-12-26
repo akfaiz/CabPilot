@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,6 +42,7 @@ import com.akfaiz.cabpilot.ui.components.RestGlyph
 import com.akfaiz.cabpilot.ui.components.TrafficLightPill
 import com.akfaiz.cabpilot.ui.components.TurnCard
 import com.akfaiz.cabpilot.ui.components.TurnStrip
+import kotlinx.coroutines.delay
 
 /** The next turn, and under it what there is to say. */
 @Composable
@@ -78,7 +80,7 @@ internal fun NextTurn(hud: Hud, fit: HudFit) {
         val shownRoute = lastRoute
         if (shownTurn != null && shownRoute != null) HudScale {
             // The room under the strip leaves with it.
-            if (hud.room.dashboard) TurnStrip(shownTurn, shownRoute, Modifier.padding(bottom = 8.dp), hud.drive.fresh)
+            if (hud.room.dashboard) TurnStrip(shownTurn, shownRoute, Modifier.padding(bottom = 8.dp), hud.drive.fresh, lastLight, low = fit.short && fit.wide)
             else TurnCard(shownTurn, shownRoute, fresh = hud.drive.fresh, lightM = lastLight.takeUnless { fit.lightApart }, low = fit.short && !fit.wide, leftOnly = fit.lightApart)
         }
     }
@@ -86,10 +88,10 @@ internal fun NextTurn(hud: Hud, fit: HudFit) {
 
 /** How far to the next traffic light on the route, where the turn does not say it itself. The pill keeps its last distance while it leaves. */
 @Composable
-internal fun NextLight(drive: Drive, visible: Boolean = true) {
+internal fun NextLight(drive: Drive) {
     var last by remember { mutableStateOf(drive.lightM) }
     if (drive.lightM != null) last = drive.lightM
-    Appear(visible && drive.lightM != null) { last?.let { HudScale { TrafficLightPill(it, drive.fresh) } } }
+    Appear(drive.lightM != null) { last?.let { HudScale { TrafficLightPill(it, drive.fresh) } } }
 }
 
 /** What stands under the turn, or beside it on a short screen: all there is to say, and the stops to offer. */
@@ -110,8 +112,8 @@ internal fun Notices(hud: Hud) {
 }
 
 /**
- * Something to say in a [Banner]; null [words] have nothing to say. [lasting] is what stays true for long, and can wait for what
- * does not; [passing] is news, which goes by itself.
+ * Something to say in a [Banner]; null [words] have nothing to say. [lasting] is what stays true for long; [passing] is news,
+ * which goes by itself.
  */
 internal class Said(val words: String?, val problem: Boolean = false, val lasting: Boolean = false, val passing: Boolean = false, val action: (@Composable () -> Unit)? = null)
 
@@ -142,6 +144,32 @@ internal fun said(hud: Hud): List<Said> {
         Said(if (warning in warnings) tripWarningWords(warning, readings.electric) else null, lasting = true)
     }
 }
+
+/**
+ * The first of [all] that has something to say. With [onlyOnce], where it stands in the way of something else, what lasts
+ * is said for as long as news is, and again only when it comes back after a while.
+ */
+@Composable
+internal fun firstSaid(all: List<Said>, onlyOnce: Boolean): Said? {
+    var told by remember { mutableStateOf(emptySet<String>()) }
+    val standing = all.filter { it.lasting }.mapNotNull { it.words }.toSet()
+    LaunchedEffect(standing) {
+        // The fuel's range wavers: what is gone for a moment is not news when it is back.
+        delay(FORGET_MS)
+        told = told intersect standing
+    }
+    val first = all.firstOrNull { it.words != null && !(onlyOnce && it.lasting && it.words in told) }
+    val telling = first?.words?.takeIf { onlyOnce && first.lasting }
+    LaunchedEffect(telling) {
+        if (telling != null) {
+            delay(NEWS_MS)
+            told = told + telling
+        }
+    }
+    return first
+}
+
+private const val FORGET_MS = 60_000L
 
 /** Another map is chosen here, where it is found to be the wrong one; otherwise the maps are in Settings. */
 private fun mapAction(hud: Hud): (@Composable () -> Unit)? {

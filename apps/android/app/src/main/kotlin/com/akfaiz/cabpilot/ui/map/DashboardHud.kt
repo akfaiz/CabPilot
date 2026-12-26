@@ -56,9 +56,11 @@ internal fun DashboardHud(hud: Hud, fit: HudFit, style: DashboardStyle, leather:
     val retro = style == DashboardStyle.RETRO
     // One thing at a time. A place looked at has the rest of the map.
     val looking = state.preview != null
-    val first = if (looking) null else said(hud).firstOrNull { it.words != null }
+    // On a phone on its side there is no room for a warning between the turn and the arrival.
+    val noRoom = fit.wide && fit.short && drive.route != null
+    val first = firstSaid(if (looking) emptyList() else said(hud), onlyOnce = noRoom)
     // News on a low map would cover the truck: it takes the place of the arrival until it has gone.
-    val below = first?.takeIf { fit.lowMap && it.passing && drive.route != null }
+    val below = first?.takeIf { fit.lowMap && it.passing && drive.route != null || noRoom && it.lasting }
     // The words beside the gauges grow less than elsewhere: every line more is taken from the gauges and the map.
     val words = Density(hud.room.density.density, minOf(hud.room.density.fontScale, DashboardFontScale))
     CompositionLocalProvider(LocalDensity provides words) {
@@ -89,11 +91,9 @@ internal fun DashboardHud(hud: Hud, fit: HudFit, style: DashboardStyle, leather:
             // of what runs out opens to the same button.
             overMapTop = {
                 CompositionLocalProvider(LocalSmallOverlay provides fit.compact) {
-                    val top = first?.takeIf { below == null }?.takeUnless { fit.compact && it.lasting && drive.lightM != null }
-                        // Nor is there room for one under the lanes on a low map.
-                        ?.takeUnless { fit.lowMap && drive.turn?.lanes?.isNotEmpty() == true }
-                    Column(Modifier.padding(end = if (fit.wide) 0.dp else OverlayButtonSize + ButtonGap), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        NextLight(drive, visible = !looking && (!fit.compact || top == null))
+                    // There is no room for one under the lanes on a low map.
+                    val top = first?.takeIf { below == null }?.takeUnless { fit.lowMap && drive.turn?.lanes?.isNotEmpty() == true }
+                    Column(Modifier.padding(end = if (fit.wide) 0.dp else OverlayButtonSize + ButtonGap)) {
                         Banner(top?.words, top?.problem == true, top?.action)
                     }
                 }
@@ -103,10 +103,12 @@ internal fun DashboardHud(hud: Hud, fit: HudFit, style: DashboardStyle, leather:
             overMapEnd = {
                 // The map is small: its buttons are too.
                 if (!fit.lowMap) CompositionLocalProvider(LocalSmallOverlay provides true) {
-                    Column {
+                    val both: @Composable () -> Unit = {
                         VoiceButton(hud, visible = !looking)
                         Appear(!looking) { CompassButton(state) }
                     }
+                    // On an upright screen the map is wide but low: one over the other they would reach the turn's strip.
+                    if (fit.wide) Column { both() } else Row { both() }
                 }
             },
             mapRim = Aluminium.takeIf { retro },
@@ -135,7 +137,7 @@ internal fun DashboardHud(hud: Hud, fit: HudFit, style: DashboardStyle, leather:
                         CompositionLocalProvider(LocalSmallOverlay provides fit.compact) {
                             AnimatedContent(below?.words, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(140)) }, contentAlignment = Alignment.BottomStart, label = "dashboardNews") { told ->
                                 if (told != null) NoticeBanner(told, Modifier.fillMaxWidth().padding(top = 8.dp))
-                                else ArrivalCard(hud.trip, fresh, hud.onClear, actions.openTrip, Modifier.fillMaxWidth().padding(top = 8.dp), brief = true, strip = true)
+                                else ArrivalCard(hud.trip, fresh, hud.onClear, actions.openTrip, Modifier.fillMaxWidth().padding(top = 8.dp).underDetails(hud), brief = true, strip = true)
                             }
                         }
                     }

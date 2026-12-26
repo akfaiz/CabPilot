@@ -26,6 +26,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -144,57 +145,67 @@ private fun textWidth(text: String, style: TextStyle): Dp {
     return with(LocalDensity.current) { measurer.measure(text, style, softWrap = false, maxLines = 1).size.width.toDp() }
 }
 
+/** Whether [text] is whole in two lines of [width], with no word broken. */
+@Composable
+private fun fitsTwoLines(text: String, style: TextStyle, width: Dp): Boolean {
+    if (width <= 0.dp || text.split(' ').any { textWidth(it, style) > width }) return false
+    val room = Constraints(maxWidth = with(LocalDensity.current) { width.roundToPx() })
+    return !rememberTextMeasurer().measure(text, style, maxLines = 2, constraints = room).hasVisualOverflow
+}
+
 /**
  * The next maneuver in one line, as wide as its room: for the top of the dashboard's map, where the road ahead has to
- * stay in sight. What to do goes under the distance where the two do not fit beside each other.
+ * stay in sight. The next traffic light ([lightM]) and the lanes are where [TurnCard] has them. What to do goes under the
+ * distance where the two do not fit beside each other; on a small map the lanes take its place then, and always on a [low]
+ * one, where the strip leaves little of the road.
  */
 @Composable
-fun TurnStrip(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, fresh: Boolean = true) {
+fun TurnStrip(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, fresh: Boolean = true, lightM: Double? = null, low: Boolean = false) {
     val small = LocalSmallOverlay.current
     val visibility = animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "turnStripFresh")
     BoxWithConstraints(modifier) {
-        // The number of a roundabout's exit ends the longest of the words: it must not be cut.
-        val words = (if (small) 220.dp else 260.dp) + (if (turn.then != null) 70.dp else 0.dp)
-        val stacked = maxWidth < words * LocalDensity.current.fontScale
         val side = if (small) 10.dp else 12.dp
+        val gap = if (small) 8.dp else 10.dp
+        val glyph = if (small) 28.dp else 36.dp
+        val what = maneuverWords(turn.turn, turn.exit)
+        val whatStyle = CabType.title.copy(fontWeight = FontWeight.Normal, fontSize = if (small) 14.sp else 15.sp, lineHeight = if (small) 17.sp else 19.sp)
+        val distance = distanceWords(turn.distanceToManeuverM.toFloat())
+        val distanceStyle = TabularNumbers.copy(fontSize = if (small) 22.sp else 28.sp, lineHeight = if (small) 26.sp else 33.sp, fontWeight = FontWeight.Bold)
+        val light = lightM?.let { distanceWords(it.toFloat()) }
+        val lightStyle = TabularNumbers.copy(fontSize = if (small) 13.sp else 14.sp, lineHeight = if (small) 16.sp else 18.sp, fontWeight = FontWeight.SemiBold)
+        val besides = (if (light != null) gap + textWidth(light, lightStyle) else 0.dp) + (if (turn.then != null) gap + thenWidth() else 0.dp)
+        // The number of a roundabout's exit ends the longest of the words: it must not be cut.
+        val beside = fitsTwoLines(what, whatStyle, maxWidth - side * 2 - glyph - gap * 2 - textWidth(distance, distanceStyle) - besides)
+        val brief = turn.lanes.isNotEmpty() && (low || small && !beside)
         Panel(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, shape = CabShapes.button, elevation = OverlayElevation) {
             Column(Modifier.graphicsLayer { alpha = visibility.value }) {
                 Row(
-                    Modifier.padding(horizontal = side, vertical = if (small) 5.dp else 8.dp),
+                    Modifier.padding(horizontal = side, vertical = if (small) 5.dp else 8.dp).then(if (brief) Modifier.semantics { contentDescription = what } else Modifier),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(if (small) 8.dp else 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(gap),
                 ) {
-                    ManeuverGlyph(turn.turn, turn.exit, Cab.colors.ink, if (small) 28.dp else 36.dp)
-                    val what: @Composable (String, Modifier) -> Unit = { text, wordsModifier ->
-                        Text(
-                            text,
-                            wordsModifier,
-                            style = CabType.title.copy(fontWeight = FontWeight.Normal, fontSize = if (small) 14.sp else 15.sp, lineHeight = if (small) 17.sp else 19.sp),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                    ManeuverGlyph(turn.turn, turn.exit, Cab.colors.ink, glyph)
+                    val words: @Composable (String, Modifier) -> Unit = { text, wordsModifier ->
+                        Text(text, wordsModifier, style = whatStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
-                    val distance: @Composable () -> Unit = {
-                        Text(
-                            distanceWords(turn.distanceToManeuverM.toFloat()),
-                            style = TabularNumbers.copy(fontSize = if (small) 22.sp else 28.sp, lineHeight = if (small) 26.sp else 33.sp, fontWeight = FontWeight.Bold),
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    }
+                    val figure: @Composable () -> Unit = { Text(distance, style = distanceStyle, maxLines = 1, softWrap = false) }
                     when {
                         // The same two cases without a distance as on [TurnCard].
-                        route.arrived && turn.turn == null -> what(stringResource(R.string.nav_arrived), Modifier)
-                        turn.turn?.boards == true && turn.distanceToManeuverM <= 0.0 -> what(maneuverWords(turn.turn, turn.exit), Modifier)
-                        stacked -> Column {
-                            WithThen(turn.then, small = true, distance)
-                            what(maneuverWords(turn.turn, turn.exit), Modifier)
-                        }
-                        else -> {
-                            distance()
-                            what(maneuverWords(turn.turn, turn.exit), Modifier.weight(1f))
+                        route.arrived && turn.turn == null -> words(stringResource(R.string.nav_arrived), Modifier.weight(1f))
+                        turn.turn?.boards == true && turn.distanceToManeuverM <= 0.0 -> words(what, Modifier.weight(1f))
+                        beside && !brief -> {
+                            figure()
+                            words(what, Modifier.weight(1f))
                             turn.then?.let { ThenTurn(it, small = true) }
                         }
+                        else -> Column(Modifier.weight(1f)) {
+                            WithThen(turn.then, small = true, figure)
+                            if (!brief) words(what, Modifier)
+                        }
+                    }
+                    if (light != null) {
+                        // In one line it makes the strip no taller than the distance does.
+                        if (brief && turn.then == null) NextLightRow(light, lightStyle) else NextLightColumn(light, lightStyle, if (small) 16.dp else 20.dp)
                     }
                 }
                 if (turn.lanes.isNotEmpty()) LaneArrows(turn.lanes, turn.turn, turn.arrow, if (small) 24.dp else 30.dp)
@@ -217,12 +228,18 @@ private fun WithThen(then: Then?, small: Boolean, distance: @Composable () -> Un
 private fun ThenTurn(then: Then, small: Boolean) {
     val what = maneuverWords(then.turn, then.exit)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(stringResource(R.string.nav_then), style = CabType.title.copy(fontWeight = FontWeight.Normal, fontSize = if (small) 14.sp else 18.sp), maxLines = 1, softWrap = false)
+        Text(stringResource(R.string.nav_then), style = thenStyle(small), maxLines = 1, softWrap = false)
         Box(Modifier.clearAndSetSemantics { contentDescription = what }) {
             ManeuverGlyph(then.turn, then.exit, Cab.colors.ink, if (small) 24.dp else 32.dp)
         }
     }
 }
+
+private fun thenStyle(small: Boolean) = CabType.title.copy(fontWeight = FontWeight.Normal, fontSize = if (small) 14.sp else 18.sp)
+
+/** How wide a small [ThenTurn] is. */
+@Composable
+private fun thenWidth(): Dp = textWidth(stringResource(R.string.nav_then), thenStyle(small = true)) + 4.dp + 24.dp
 
 @Composable
 private fun maneuverWords(turn: Turn?, exit: Int): String {

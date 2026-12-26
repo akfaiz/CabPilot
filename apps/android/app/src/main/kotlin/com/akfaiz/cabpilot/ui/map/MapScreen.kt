@@ -350,4 +350,4 @@ private fun Modifier.within(slot: Rect): Modifier = with(LocalDensity.current) {
 }
 
 /** How long something that happened is said. */
-private const val NEWS_MS = 8_000L
+internal const val NEWS_MS = 8_000L

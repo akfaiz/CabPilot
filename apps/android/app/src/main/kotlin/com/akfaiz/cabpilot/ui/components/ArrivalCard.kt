@@ -4,12 +4,15 @@ import android.text.format.DateFormat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,11 +21,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -52,8 +55,9 @@ internal fun placeWords(route: RouteOnMap): String = route.label ?: stringResour
  * truck's progress is known the planned ones stand, said so. There, it says only that and where. A point the player chose can be cleared, while the PC can be
  * asked to ([onClear] is null otherwise). While stops are to be made on the way, the next one stands first with how far it
  * is by the PC's route; [brief] leaves its name to its picture. The card says only how far the trip has come and what is
- * left of the way: a press ([onTrip]) tells of the times and the stops. As a [strip] it is low and as wide as its room, the
- * rest beside the time: the next stop then stands in the place of where the route ends.
+ * left of the way: a press ([onTrip]) tells of the times and the stops. As a [strip] it is low and as wide as its room, in
+ * two lines: the place beside the time, and the way left beside the line of the trip. The next stop then stands in the place of
+ * where the route ends.
  */
 @Composable
 fun ArrivalCard(route: RouteOnMap, fresh: Boolean, onClear: (() -> Unit)?, onTrip: () -> Unit, modifier: Modifier = Modifier, brief: Boolean = false, strip: Boolean = false) {
@@ -66,12 +70,7 @@ fun ArrivalCard(route: RouteOnMap, fresh: Boolean, onClear: (() -> Unit)?, onTri
     val game = route.panelGame
     val far = route.wayLeft?.let { wayWords(it) }
     val long = game?.let { stringResource(R.string.nav_game_time, durationWords(it.timeS)) } ?: time?.let { durationWords(it) }
-    val line = when {
-        route.arrived -> null
-        route.offRoute -> stringResource(R.string.nav_off_route)
-        far != null && long != null -> stringResource(R.string.nav_summary, far, long)
-        else -> null
-    }
+    val offRoute = if (route.offRoute && !route.arrived) stringResource(R.string.nav_off_route) else null
     val place = placeWords(route)
     val planned = progress == null && !route.arrived
     val whole = if (!route.arrived && far != null && long != null) stringResource(R.string.nav_summary_description, place, far, long) else place
@@ -94,7 +93,7 @@ fun ArrivalCard(route: RouteOnMap, fresh: Boolean, onClear: (() -> Unit)?, onTri
     val openTrip = onTrip.takeUnless { route.arrived }
     val share = route.tripShare.takeUnless { route.arrived }
     val done = share?.let { stringResource(R.string.trip_done_description, it.percent) }
-    val description = listOfNotNull(nextWords, clock ?: stringResource(R.string.nav_arrived).takeIf { route.arrived }, line.takeIf { route.offRoute }, whole, done).joinToString()
+    val description = listOfNotNull(nextWords, clock ?: stringResource(R.string.nav_arrived).takeIf { route.arrived }, offRoute, whole, done).joinToString()
     val small = LocalSmallOverlay.current
     val lines = if (small) CabType.note else CabType.body
     val nextStop: @Composable () -> Unit = {
@@ -118,25 +117,36 @@ fun ArrivalCard(route: RouteOnMap, fresh: Boolean, onClear: (() -> Unit)?, onTri
         Panel(modifier, shape = CabShapes.button, elevation = OverlayElevation) {
             Row(Modifier.pressable(openTrip), verticalAlignment = Alignment.CenterVertically) {
                 val side = if (small) 10.dp else 14.dp
-                Row(
+                BoxWithConstraints(
                     // The clear button has room of its own around its cross.
                     Modifier.weight(1f).padding(start = side, end = if (clearing == null) side else 0.dp).padding(vertical = if (small) 5.dp else 8.dp).graphicsLayer { alpha = visibility.value }.describedButton(description, openTrip),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    if (route.arrived) {
-                        Text(stringResource(R.string.nav_arrived), style = CabType.label, maxLines = 1)
-                    } else {
-                        Column {
-                            if (planned) Text(stringResource(R.string.nav_planned), style = CabType.note, color = Cab.colors.accent, maxLines = 1)
-                            ClockFigure(arrives ?: "–", small)
+                    val way = route.wayLeft.takeIf { !route.arrived && offRoute == null }
+                    // A ferry's figure beside the road's leaves the line too little of a narrow map.
+                    val wayBeside = way?.crosses != true || maxWidth >= (if (small) 200.dp else 300.dp) * LocalDensity.current.fontScale
+                    val mostWay = maxWidth * 0.65f
+                    Column {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            if (route.arrived) {
+                                Text(stringResource(R.string.nav_arrived), Modifier.alignByBaseline(), style = CabType.label, maxLines = 1)
+                            } else {
+                                Column(Modifier.alignBy(LastBaseline)) {
+                                    if (planned) Text(stringResource(R.string.nav_planned), style = CabType.note, color = Cab.colors.accent, maxLines = 1)
+                                    ClockFigure(arrives ?: "–", small)
+                                }
+                            }
+                            Box(Modifier.weight(1f).alignByBaseline()) {
+                                if (next != null) nextStop()
+                                else Text(place, style = if (small) CabType.caption else CabType.note, color = Cab.colors.inkQuiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            if (share != null) SharePercent(share.percent, small, Modifier.alignByBaseline())
                         }
-                    }
-                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                        nextStop()
-                        // Where it takes a second line, a figure keeps its unit.
-                        if (line != null) Text(line.replace(FigureAndUnit, "$1\u00A0"), style = CabType.caption, color = Cab.colors.inkQuiet, textAlign = TextAlign.End, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        if (next == null) Text(place, style = CabType.caption, color = Cab.colors.inkQuiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (offRoute != null) Text(offRoute, style = CabType.caption, color = Cab.colors.inkQuiet, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (share != null || way != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            if (share != null) TripLine(share, Modifier.weight(1f))
+                            if (way != null && wayBeside) WayFigures(way, small, named = false, Modifier.widthIn(max = mostWay))
+                        }
+                        if (way != null && !wayBeside) WayFigures(way, small, named = false)
                     }
                 }
                 clear(Modifier)
@@ -203,24 +213,23 @@ internal fun TripHead(arrives: String?, percent: Int?, place: String, small: Boo
                 maxLines = 1,
                 softWrap = false,
             )
-            if (percent != null) {
-                Text(
-                    stringResource(R.string.fuel_percent, percent),
-                    Modifier.alignByBaseline().padding(start = 12.dp),
-                    style = TabularNumbers.copy(fontSize = if (small) 15.sp else 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
-                    color = Cab.colors.accent,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
+            if (percent != null) SharePercent(percent, small, Modifier.alignByBaseline().padding(start = 12.dp))
         }
         // On a line of its own, as a long name is what gets cut off.
         Text(place, style = if (small) CabType.caption else CabType.note, color = Cab.colors.inkQuiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
-/** A figure and the space before its unit. */
-private val FigureAndUnit = Regex("(\\d) ")
+/** How many [percent] of the trip are done. */
+@Composable
+private fun SharePercent(percent: Int, small: Boolean, modifier: Modifier) = Text(
+    stringResource(R.string.fuel_percent, percent),
+    modifier,
+    style = TabularNumbers.copy(fontSize = if (small) 15.sp else 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
+    color = Cab.colors.accent,
+    maxLines = 1,
+    softWrap = false,
+)
 
 /** A time of day in large figures, its AM or PM, where the device's clock ends with them, smaller. */
 @Composable
