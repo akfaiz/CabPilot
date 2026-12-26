@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
+use map_route::HIDDEN_PENALTY;
 use scs_map::{PrefabDescriptor, RoadItem};
 use scs_world::{Library, PlacedPrefab, Sectors, place, road_polyline, shape_of, traffic_lights};
 
@@ -11,7 +12,7 @@ use super::roads::{
     CountryMap, any_carries_trucks, class_speed, directions, drawn_class, road_class,
     truck_limit_mps,
 };
-use super::{HIDDEN_PENALTY, RouteStats, point, thin};
+use super::{RouteStats, point, thin};
 
 /// An item of the map whose edges wait for the vertices at its nodes.
 pub(super) enum Pending {

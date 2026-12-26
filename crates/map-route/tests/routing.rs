@@ -1,9 +1,10 @@
 //! Routing on small graphs built by hand, the file format and following a route.
 
 use map_route::{
-    Crossing, EdgeKind, FormatError, FoundKind, GraphBuilder, Guide, HEAD_BYTES, Lane, Lanes,
-    LineKind, MAGIC, PoiKind, Reach, RoadClass, Route, RouteGraph, RouteMode, Router, Side,
-    SnapOptions, StopKind, Way, peek_source_map_id, simplify, simplify_keeping,
+    Crossing, EdgeKind, FormatError, FoundKind, GraphBuilder, Guide, HEAD_BYTES, HIDDEN_PENALTY,
+    Lane, Lanes, LineKind, MAGIC, PoiKind, Reach, RoadClass, Route, RouteGraph, RouteMode, Router,
+    SERVICE_PENALTY, Side, SnapOptions, StopKind, Way, peek_source_map_id, simplify,
+    simplify_keeping,
 };
 
 const SPEED: f32 = 10.0;
@@ -1554,6 +1555,97 @@ fn a_bend_built_as_a_junction_is_road_and_a_corner_or_a_real_junction_is_not() {
     assert_eq!(built_as_junctions(&bend, true), [EdgeKind::Junction; 2]);
     let corner = [[0.0, -200.0], [10.0, -210.0], [300.0, -210.0]];
     assert_eq!(built_as_junctions(&corner, false), [EdgeKind::Junction]);
+}
+
+/// A road that bends 40 degrees to the right around a junction it runs straight
+/// through, from 20 degrees before it to 20 after it, and its way on. `side` leaves
+/// where the junction begins, that many degrees to the right of straight on.
+fn passed_in_a_bend(side: Option<f32>, inside: f32, light: bool) -> map_route::Route {
+    beside(side, inside, light, 400.0, 1.0, false)
+}
+
+/// The same with a side road `length` meters long that costs `penalty`, to the gate of a `yard` or to nowhere.
+fn beside(
+    side: Option<f32>,
+    inside: f32,
+    light: bool,
+    length: f32,
+    penalty: f32,
+    yard: bool,
+) -> map_route::Route {
+    let mut b = GraphBuilder::new();
+    let on = |p: [f32; 2], degrees: f32, meters: f32| {
+        let (sin, cos) = degrees.to_radians().sin_cos();
+        [p[0] + sin * meters, p[1] - cos * meters]
+    };
+    let begins = on([0.0, 0.0], -20.0, 200.0);
+    let middle = on(begins, -inside / 2.0, 10.0);
+    let ends = on(middle, inside / 2.0, 10.0);
+    let last = on(ends, 20.0, 400.0);
+    let v = [[0.0, 0.0], begins, ends, last].map(|p| b.add_vertex(p));
+    assert!(b.add_edge(v[0], v[1], vec![[0.0, 0.0], begins], SPEED, 1.0));
+    let through = vec![begins, middle, ends];
+    assert!(b.add_edge_of(EdgeKind::Junction, 0, v[1], v[2], through, SPEED, 1.0));
+    assert!(b.add_edge(v[2], v[3], vec![ends, last], SPEED, 1.0));
+    if let Some(degrees) = side {
+        let mouth = on(begins, 0.0, 5.0);
+        let (gate, end) = (on(mouth, degrees, 10.0), on(mouth, degrees, 10.0 + length));
+        let (g, e) = (b.add_vertex(gate), b.add_vertex(end));
+        let shape = vec![begins, mouth, gate];
+        assert!(b.add_edge_of(EdgeKind::Junction, 0, v[1], g, shape, SPEED, 1.0));
+        assert!(b.add_edge(g, e, vec![gate, end], SPEED, penalty));
+        let back = b.add_vertex(end);
+        assert!(b.add_turn_round(e, back));
+        assert!(b.add_edge(back, g, vec![end, gate], SPEED, penalty));
+        if yard {
+            let ground = vec![end, on(end, degrees, 50.0), on(end, degrees + 90.0, 50.0)];
+            assert!(b.add_yard(ground, vec![back]));
+        }
+    }
+    if light {
+        b.set_lights(v[1], v[2], vec![0]);
+    }
+    way(&Router::new(b.finish("passed")), last)
+}
+
+#[test]
+fn a_side_road_passed_in_a_bend_of_the_road_is_no_turn() {
+    let told =
+        |side: Option<f32>, inside: f32| passed_in_a_bend(side, inside, false).stretches.len();
+    assert_eq!(told(Some(-118.0), 0.0), 0, "back to the left");
+    assert_eq!(told(Some(90.0), 0.0), 0, "off to the right");
+    assert_eq!(told(Some(-30.0), 0.0), 1, "it could be the way on");
+    assert_eq!(told(Some(-50.0), 0.0), 1, "ahead where the road came from");
+    // From the road before it 60 degrees to the left, and the route 40 to the right.
+    assert_eq!(told(Some(-80.0), 0.0), 1, "the road parts");
+    assert_eq!(told(Some(-118.0), 40.0), 1, "the junction itself turns");
+}
+
+#[test]
+fn a_bend_past_a_dead_end_is_no_turn_and_one_past_a_way_to_go_is() {
+    // The road goes on 40 degrees to the right, and the other way nearly straight ahead.
+    let told = |length: f32, penalty: f32, yard: bool| {
+        let route = beside(Some(-30.0), 0.0, false, length, penalty, yard);
+        (route.stretches.len(), route.forks.len())
+    };
+    assert_eq!(told(400.0, 1.0, false), (1, 1), "a road");
+    assert_eq!(told(150.0, 1.0, false), (0, 0), "a dead end");
+    assert_eq!(told(400.0, HIDDEN_PENALTY, false), (0, 0), "not on the map");
+    assert_eq!(told(150.0, 1.0, true).0, 1, "the way to a depot");
+    assert_eq!(told(150.0, HIDDEN_PENALTY, true).0, 1, "the same, hidden");
+    assert_eq!(told(150.0, SERVICE_PENALTY, false).0, 1, "a parking");
+    // The junction itself turns: told of only where there is somewhere else to go.
+    let turning = |length| beside(Some(-118.0), 40.0, false, length, 1.0, false);
+    assert_eq!(turning(150.0).stretches, []);
+    assert_eq!(turning(400.0).stretches.len(), 1);
+}
+
+#[test]
+fn a_light_passed_in_a_bend_of_the_road_is_straight_on() {
+    let route = passed_in_a_bend(Some(-118.0), 0.0, true);
+    assert_eq!(route.stretches, []);
+    let told: Vec<_> = route.forks.iter().map(|f| f.side).collect();
+    assert_eq!(told, [Side::Straight]);
 }
 
 /// A yard's gate at (0,0), a junction of `mouth` meters north to a road going

@@ -6,7 +6,7 @@ use super::{Router, Snap, dist};
 use crate::forks::Line;
 use crate::graph::{Crossing, Edge, EdgeKind, LineKind, RouteGraph, polyline_length};
 use crate::lanes::LaneHint;
-use crate::straight::bend_over;
+use crate::straight::{Others, bend_over, only_passes};
 
 /// A truck no farther into a junction than this has not chosen its way through.
 pub(super) const MOUTH_M: f32 = 5.0;
@@ -126,6 +126,8 @@ struct Mark {
     line: Option<LineKind>,
     /// A junction in name only, see [`plain_junctions`](crate::straight::plain_junctions).
     plain: bool,
+    /// Of a junction, the other ways where it begins.
+    others: Others,
 }
 
 impl Router {
@@ -173,7 +175,7 @@ impl Router {
         ranges.push((first, points.len() - 1));
         let ends: Vec<usize> = ranges.iter().map(|&(_, last)| last).collect();
         let forks = self.forks(&edges, &points, &ends);
-        let marks = self.marks_of(from, last, &edges, &ranges);
+        let marks = self.marks_of(from, last, &edges, &ranges, &Line::new(&points));
         let lights = self.lights_of(from, last, &edges, &ranges);
         // `finish` drops double points, and `ends` counts them.
         let mut route = finish(points.clone(), time_s, &marks, &lights);
@@ -190,6 +192,7 @@ impl Router {
         last: Snap,
         edges: &[u32],
         ranges: &[(usize, usize)],
+        line: &Line,
     ) -> Vec<Mark> {
         let g = &self.graph;
         // The edges at the ends count when the route drives them whole, as those
@@ -202,7 +205,7 @@ impl Router {
         let leaves = is_whole(from_edge, from.offset_m);
         let enters = is_whole(last_edge, last_edge.length_m - last.offset_m);
         let whole = usize::from(!leaves)..edges.len() - usize::from(!enters);
-        let mut marks = self.marks(edges, ranges, whole);
+        let mut marks = self.marks(edges, ranges, line, whole);
         if self.boards(&from) {
             marks.insert(
                 0,
@@ -214,6 +217,7 @@ impl Router {
                     crossing: g.crossing(from.edge),
                     line: g.line_kind(from.edge),
                     plain: false,
+                    others: Others::NONE,
                 },
             );
         }
@@ -252,7 +256,13 @@ impl Router {
     /// The point range of each part of the route that is not plain road. The
     /// edges on the way into a roundabout of several items, round it and out
     /// of it are one part. `whole` are the edges the route drives from end to end.
-    fn marks(&self, edges: &[u32], ranges: &[(usize, usize)], whole: Range<usize>) -> Vec<Mark> {
+    fn marks(
+        &self,
+        edges: &[u32],
+        ranges: &[(usize, usize)],
+        line: &Line,
+        whole: Range<usize>,
+    ) -> Vec<Mark> {
         let g = &self.graph;
         let ring = |k: usize| g.edge(edges[k]).kind == EdgeKind::Ring;
         // The turn that leads onto or off a ring, past any joint of no length.
@@ -288,7 +298,7 @@ impl Router {
             } else {
                 0
             };
-            marks.extend(self.plain_marks(edges, ranges, covered.max(whole.start)..lead_in));
+            marks.extend(self.plain_marks(edges, ranges, line, covered.max(whole.start)..lead_in));
             marks.push(Mark {
                 kind: EdgeKind::Roundabout,
                 exit,
@@ -297,11 +307,12 @@ impl Router {
                 crossing: None,
                 line: None,
                 plain: false,
+                others: Others::NONE,
             });
             covered = lead_out + 1;
             k = end + 1;
         }
-        marks.extend(self.plain_marks(edges, ranges, covered.max(whole.start)..whole.end));
+        marks.extend(self.plain_marks(edges, ranges, line, covered.max(whole.start)..whole.end));
         marks
     }
 
@@ -310,10 +321,12 @@ impl Router {
         &'a self,
         edges: &'a [u32],
         ranges: &'a [(usize, usize)],
+        line: &'a Line,
         which: Range<usize>,
     ) -> impl Iterator<Item = Mark> + 'a {
         which.filter_map(|k| {
             let edge = self.graph.edge(edges[k]);
+            let span = (line.along[ranges[k].0], line.along[ranges[k].1]);
             (edge.kind != EdgeKind::Road).then_some(Mark {
                 kind: edge.kind,
                 exit: edge.exit,
@@ -322,6 +335,11 @@ impl Router {
                 crossing: self.graph.crossing(edges[k]),
                 line: self.graph.line_kind(edges[k]),
                 plain: self.plain[edges[k] as usize],
+                others: if edge.kind == EdgeKind::Junction {
+                    self.others(edges[k], line, span)
+                } else {
+                    Others::NONE
+                },
             })
         })
     }
@@ -383,21 +401,27 @@ fn with_straights(mut forks: Vec<Fork>, straights: Vec<Fork>) -> Vec<Fork> {
     forks
 }
 
-/// `marks` without the crossings that are junctions in name only all through and
-/// no more than a bend. One with a real junction in it is kept whole, as the way
-/// in and the way out are both needed to tell which way the route turns, and so
-/// is a corner or a turn round.
+/// `marks` without the crossings that are no more than a bend: those that are
+/// junctions in name only all through, those with nothing but dead ends beside the
+/// route, and those gone straight through in a bend of the road past side roads. Any other is kept whole,
+/// as the way in and the way out are both needed to tell which way the route
+/// turns, and so is a corner or a turn round.
 fn with_choice<'a>(marks: &'a [Mark], line: &Line) -> Vec<&'a Mark> {
     let along = &line.along;
     let mut kept: Vec<&Mark> = Vec::with_capacity(marks.len());
     // Where the crossing at the end of `kept` begins, in meters and in `kept`.
     let mut crossing: Option<(f32, usize)> = None;
-    let drop_plain = |kept: &mut Vec<&Mark>, first: usize| {
+    let drop_bend = |kept: &mut Vec<&Mark>, first: usize| {
         let Some((start, end)) = kept.get(first).zip(kept.last()) else {
             return;
         };
-        let bend = bend_over(line, along[start.first], along[end.last]);
-        if bend.abs() < CORNER_DEG && kept[first..].iter().all(|mark| mark.plain) {
+        let (from, to) = (along[start.first], along[end.last]);
+        let crossing = &kept[first..];
+        let in_name_only =
+            bend_over(line, from, to).abs() < CORNER_DEG && crossing.iter().all(|mark| mark.plain);
+        let others = (crossing.iter()).fold(Others::NONE, |all, mark| all.and(mark.others));
+        let passed = only_passes(line, from, to, others);
+        if in_name_only || passed {
             kept.truncate(first);
         }
     };
@@ -410,7 +434,7 @@ fn with_choice<'a>(marks: &'a [Mark], line: &Line) -> Vec<&'a Mark> {
             });
         if !joins {
             if let Some((_, first)) = crossing.take() {
-                drop_plain(&mut kept, first);
+                drop_bend(&mut kept, first);
             }
             if mark.kind == EdgeKind::Junction {
                 crossing = Some((from, kept.len()));
@@ -419,7 +443,7 @@ fn with_choice<'a>(marks: &'a [Mark], line: &Line) -> Vec<&'a Mark> {
         kept.push(mark);
     }
     if let Some((_, first)) = crossing {
-        drop_plain(&mut kept, first);
+        drop_bend(&mut kept, first);
     }
     kept
 }

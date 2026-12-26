@@ -96,6 +96,12 @@ impl RoadClass {
 /// beside a crossing and out again instead of turning there.
 pub const TURN_ROUND_S: f32 = 60.0;
 
+/// The penalty of a hidden road or junction: a real road the game's map leaves
+/// out, driven only when it saves a lot.
+pub const HIDDEN_PENALTY: f32 = 2.5;
+/// The penalty of a way through a depot, station or parking: a destination, not a way through.
+pub const SERVICE_PENALTY: f32 = 4.0;
+
 /// A directed edge: one way along a road, or one lane path through a junction.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Edge {

@@ -1,7 +1,7 @@
 //! Where a route takes one side of a split that could be mistaken: a motorway
 //! exit taken, or a road parting in two. A turn at a junction is not one of
 //! these, and neither is a way off that is merely passed, a lane that comes
-//! back to the route, or the way into a roundabout.
+//! back to the route, a dead end, or the way into a roundabout.
 
 use std::collections::HashSet;
 
@@ -172,7 +172,7 @@ impl Router {
             let vertex = g.edge(edges[k]).to;
             let others: Vec<u32> = g
                 .edges_from(vertex)
-                .filter(|&o| o != edges[k + 1])
+                .filter(|&o| o != edges[k + 1] && self.leads_somewhere(o))
                 .collect();
             if others.is_empty() {
                 continue;

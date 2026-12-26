@@ -5,6 +5,8 @@ mod route;
 mod search;
 mod snap;
 
+use std::collections::HashSet;
+
 use crate::graph::{EdgeKind, RouteGraph, TURN_ROUND_S};
 use crate::straight::plain_junctions;
 
@@ -23,6 +25,8 @@ pub struct Router {
     plain: Vec<bool>,
     /// How many times traffic waits at a light along each edge.
     lights: Vec<u8>,
+    /// The vertices at the gates of the yards, for traffic that leaves and that comes.
+    gates: HashSet<u32>,
 }
 
 impl Router {
@@ -41,16 +45,36 @@ impl Router {
                 at.len().min(usize::from(u8::MAX)) as u8
             })
             .collect();
+        let mut gates: HashSet<u32> = (graph.yards.iter())
+            .flat_map(|yard| yard.gates.iter().copied())
+            .collect();
+        let rounds = graph.edges.iter().filter(|e| e.kind == EdgeKind::UTurn);
+        let coming: Vec<u32> = rounds
+            .filter(|e| gates.contains(&e.to))
+            .map(|e| e.from)
+            .collect();
+        gates.extend(coming);
         Self {
             graph,
             cells,
             plain,
             lights,
+            gates,
         }
     }
 
     pub fn graph(&self) -> &RouteGraph {
         &self.graph
+    }
+
+    /// Whether edge `e` is a junction in name only.
+    pub(crate) fn is_plain(&self, e: u32) -> bool {
+        self.plain[e as usize]
+    }
+
+    /// Whether vertex `v` is at the gate of a yard.
+    pub(crate) fn is_gate(&self, v: u32) -> bool {
+        self.gates.contains(&v)
     }
 }
 

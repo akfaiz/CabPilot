@@ -3,16 +3,13 @@
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap, HashSet};
 
-use map_route::{EdgeKind, Lanes};
+use map_route::{EdgeKind, HIDDEN_PENALTY, Lanes, SERVICE_PENALTY};
 use scs_map::{Node, NodeLanes, Placement, PrefabDescriptor, road_curve};
 use scs_world::PlacedPrefab;
 
-use super::{HIDDEN_PENALTY, thin};
+use super::thin;
 use crate::lanes::lanes_from;
 
-/// Prefabs with spawn points are depots, stations and parkings: a destination,
-/// not a way through.
-const SERVICE_PENALTY: f32 = 4.0;
 /// A way through a junction that has lanes for small vehicles only: a truck can
 /// drive it, but the game sends no truck there.
 const SMALL_LANE_PENALTY: f32 = 10.0;
@@ -53,6 +50,7 @@ pub(super) fn prefab_turns(
     } else if descriptor.spawn_points.is_empty() {
         1.0
     } else {
+        // Depots, stations and parkings have spawn points.
         SERVICE_PENALTY
     };
     let mut turns: Vec<Turn> = Vec::new();

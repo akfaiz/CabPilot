@@ -7,7 +7,7 @@ use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashSet};
 
 use crate::forks::{Line, dot, length, sub};
-use crate::graph::{EdgeKind, RouteGraph};
+use crate::graph::{Edge, EdgeKind, HIDDEN_PENALTY, RouteGraph, SERVICE_PENALTY};
 use crate::router::{CORNER_DEG, CROSSING_GAP_M, CROSSING_REACH_M, Fork, Router, Side};
 
 /// The road is looked at over this much before a crossing and after it.
@@ -18,6 +18,15 @@ const MIN_APPROACH_M: f32 = 5.0;
 const TANGENT_M: f32 = 3.0;
 /// A route that bends this much over a crossing turns there.
 const TURN_DEG: f32 = 30.0;
+/// From here on the app may find [`TURN_DEG`] on its line, which is thinned.
+const NEARLY_TURN_DEG: f32 = 25.0;
+/// A route that turns less than this from where a crossing begins to where it
+/// ends goes straight through it.
+const THROUGH_DEG: f32 = 15.0;
+/// Where the route bends, a way off is a side road only when it leaves the
+/// direction of travel by this much more than the route does. Otherwise the road
+/// parts, and neither way is the way on.
+const ASIDE_DEG: f32 = 30.0;
 /// A way off at this angle or more leads to the side.
 const SIDE_DEG: f32 = 45.0;
 /// A crossing this close to the last one named is part of it.
@@ -34,21 +43,46 @@ fn turn(a: [f32; 2], b: [f32; 2]) -> f32 {
     (a[0] * b[1] - a[1] * b[0]).atan2(dot(a, b)).to_degrees()
 }
 
+/// The direction in which a junction from `from` to `to` meters along the route is entered.
+fn entry(route: &Line, from: f32, to: f32) -> [f32; 2] {
+    sub(route.at(to.min(from + TANGENT_M)), route.at(from))
+}
+
+/// The direction in which it is left.
+fn exit(route: &Line, from: f32, to: f32) -> [f32; 2] {
+    sub(route.at(to), route.at(from.max(to - TANGENT_M)))
+}
+
+/// The direction of the road before it.
+fn approach(route: &Line, from: f32, to: f32) -> [f32; 2] {
+    if from < MIN_APPROACH_M {
+        entry(route, from, to)
+    } else {
+        sub(route.at(from), route.at(from - APPROACH_M))
+    }
+}
+
 /// How much the road turns from [`APPROACH_M`] before `from` to as far after `to`,
 /// meters along the route, in degrees, positive to the right. At an end of the
 /// route there is no road to look at, only the junction's own.
 pub(crate) fn bend_over(route: &Line, from: f32, to: f32) -> f32 {
-    let before = if from < MIN_APPROACH_M {
-        sub(route.at(to.min(from + TANGENT_M)), route.at(from))
-    } else {
-        sub(route.at(from), route.at(from - APPROACH_M))
-    };
     let after = if route.end() - to < MIN_APPROACH_M {
-        sub(route.at(to), route.at(from.max(to - TANGENT_M)))
+        exit(route, from, to)
     } else {
         sub(route.at(to + APPROACH_M), route.at(to))
     };
-    turn(before, after)
+    turn(approach(route, from, to), after)
+}
+
+/// Whether a crossing that would be a turn by its angle is only a bend of the
+/// road: `others` are nothing but dead ends, or the road bends before it and after
+/// it and the route goes straight through the crossing itself, past side roads. A
+/// corner is told of all the same.
+pub(crate) fn only_passes(route: &Line, from: f32, to: f32, others: Others) -> bool {
+    let bend = bend_over(route, from, to).abs();
+    let within = turn(entry(route, from, to), exit(route, from, to));
+    (NEARLY_TURN_DEG..CORNER_DEG).contains(&bend)
+        && (others.dead_ends || (within.abs() < THROUGH_DEG && others.aside >= bend + ASIDE_DEG))
 }
 
 /// The direction at the start and at the end of a shape; `None` for a joint of no length.
@@ -68,6 +102,34 @@ fn turning(graph: &RouteGraph, e: u32) -> f32 {
 
 fn turns_back(graph: &RouteGraph, e: u32) -> bool {
     graph.edge(e).kind == EdgeKind::UTurn || turning(graph, e) >= BACK_DEG
+}
+
+/// The other ways that leave where a junction of a route begins, but for those that turn back.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Others {
+    /// How far to the side of the road before it the nearest of those that
+    /// [lead somewhere](Router::leads_somewhere) goes, in degrees: infinite when
+    /// there is none, and 0 when one could be taken for the route's own.
+    aside: f32,
+    /// Whether there are only dead ends, or it is a junction in name only.
+    dead_ends: bool,
+}
+
+impl Others {
+    /// Before any junction is looked at.
+    pub(crate) const NONE: Self = Self {
+        aside: f32::INFINITY,
+        dead_ends: true,
+    };
+
+    /// Those of two junctions of one crossing.
+    #[must_use]
+    pub(crate) fn and(self, other: Self) -> Self {
+        Self {
+            aside: self.aside.min(other.aside),
+            dead_ends: self.dead_ends && other.dead_ends,
+        }
+    }
 }
 
 /// For every edge whether it is a junction in name only: no other way leaves
@@ -100,9 +162,86 @@ struct Cluster {
     to: f32,
     /// The ways off, each with its angle from the direction of travel.
     ways: Vec<(u32, f32)>,
+    others: Others,
 }
 
 impl Router {
+    /// The other ways where junction `e` begins, which goes from `from` to `to` meters along the route.
+    pub(crate) fn others(&self, e: u32, route: &Line, (from, to): (f32, f32)) -> Others {
+        let g = self.graph();
+        let edge = g.edge(e);
+        let before = approach(route, from, to);
+        let ahead = ends(g.shape(e)).map(|(start, _)| start);
+        let (mut any, mut aside) = (false, f32::INFINITY);
+        for o in g.edges_from(edge.from) {
+            if o == e || g.edge(o).to == edge.to || turns_back(g, o) {
+                continue;
+            }
+            any = true;
+            if !self.leads_somewhere(o) {
+                continue;
+            }
+            let to_side = match (ahead, ends(g.shape(o))) {
+                (Some(ahead), Some((_, end)))
+                    if g.edge(o).kind == EdgeKind::Junction
+                        && turn(ahead, end).abs() >= SIDE_DEG =>
+                {
+                    turn(before, end).abs()
+                }
+                _ => 0.0,
+            };
+            aside = aside.min(to_side);
+        }
+        let dead_ends = any && aside.is_infinite() && turning(g, e) < CORNER_DEG;
+        Others {
+            aside,
+            dead_ends: dead_ends || self.is_plain(e),
+        }
+    }
+
+    /// Whether `edge` is a way to go for a driver who sees the game's map: without
+    /// turning round it gets [`ROAD_M`] on over roads shown there, or to a depot, a
+    /// station, a parking or a ferry. No more than [`ROAD_M`] of hidden road may
+    /// lie on the way. Any other is a dead end.
+    pub(crate) fn leads_somewhere(&self, edge: u32) -> bool {
+        let g = self.graph();
+        // Whole centimeters, as a heap needs an order: those gone, and those of them on hidden roads.
+        let far = (ROAD_M * 100.0) as u32;
+        let mut seen = HashSet::new();
+        let mut open = BinaryHeap::new();
+        let step = |e: &Edge, gone: u32, hidden: u32| {
+            let length = (e.length_m.min(ROAD_M) * 100.0) as u32;
+            let on_hidden = if e.penalty == HIDDEN_PENALTY {
+                length
+            } else {
+                0
+            };
+            (Reverse(gone + length), hidden + on_hidden, e.to)
+        };
+        let is_place = |e: &Edge| e.kind == EdgeKind::Line || e.penalty == SERVICE_PENALTY;
+        if is_place(g.edge(edge)) {
+            return true;
+        }
+        open.push(step(g.edge(edge), 0, 0));
+        while let Some((Reverse(gone), hidden, vertex)) = open.pop() {
+            if hidden >= far || !seen.insert(vertex) {
+                continue;
+            }
+            if gone - hidden >= far || self.is_gate(vertex) {
+                return true;
+            }
+            for next in g.edges_from(vertex).map(|e| g.edge(e)) {
+                if is_place(next) {
+                    return true;
+                }
+                if next.kind != EdgeKind::UTurn {
+                    open.push(step(next, gone, hidden));
+                }
+            }
+        }
+        false
+    }
+
     /// Whether a truck that takes `edge` gets [`ROAD_M`] on without turning round.
     fn leads_on(&self, edge: u32) -> bool {
         let g = self.graph();
@@ -154,12 +293,14 @@ impl Router {
                     from,
                     to,
                     ways: Vec::new(),
+                    others: Others::NONE,
                 });
             }
             let Some(cluster) = clusters.last_mut() else {
                 continue;
             };
             cluster.to = to;
+            cluster.others = (cluster.others).and(self.others(edges[k], &route, (from, to)));
             let ahead = sub(route.at(from), route.at(from - APPROACH_M));
             let others = g.edges_from(edge.from).filter(|&o| {
                 // A lane beside the route's own leads to where the route goes.
@@ -172,10 +313,16 @@ impl Router {
         }
 
         let mut straights: Vec<Fork> = Vec::new();
-        for Cluster { from, to, ways } in clusters {
-            if bend_over(&route, from, to).abs() >= TURN_DEG
-                || straights.last().is_some_and(|s| from - s.at_m < AGAIN_M)
-            {
+        for Cluster {
+            from,
+            to,
+            ways,
+            others,
+        } in clusters
+        {
+            let turns = bend_over(&route, from, to).abs() >= TURN_DEG
+                && !only_passes(&route, from, to, others);
+            if turns || straights.last().is_some_and(|s| from - s.at_m < AGAIN_M) {
                 continue;
             }
             let light = lights_m

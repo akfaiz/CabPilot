@@ -132,9 +132,9 @@ Time left is the route's total estimated time scaled by the share of its length 
 
 Turns are found in the app (`core/domain/guidance`), from the line and the stretches the PC sent. The PC names only what needs the roads the route does not take: splits and crossings gone straight over, both sent as `forks`, and the lanes into a junction, sent as `lanes`.
 
-**Splits** (`crates/map-route/src/forks.rs`). At each vertex with another road out, the two are compared 120 m on. A side is named when they are 12 m or more apart, neither is a turning (35 degrees for the other road, 50 for the route) and the route is not the straighter one by more than 3 degrees, so a motorway exit passed says nothing and one taken does. Where the road parts to both sides, the side is named even so. A branch that comes back to the route, a roundabout, ways off on both sides at once and a split within 100 m of the last one are not splits.
+**Splits** (`crates/map-route/src/forks.rs`). At each vertex with another road out, the two are compared 120 m on. A side is named when they are 12 m or more apart, neither is a turning (35 degrees for the other road, 50 for the route) and the route is not the straighter one by more than 3 degrees, so a motorway exit passed says nothing and one taken does. Where the road parts to both sides, the side is named even so. A branch that comes back to the route, a dead end (see below), a roundabout, ways off on both sides at once and a split within 100 m of the last one are not splits.
 
-**Crossings gone straight over** (`crates/map-route/src/straight.rs`). One is named when the route bends less than 30 degrees over it and there is
+**Crossings gone straight over** (`crates/map-route/src/straight.rs`). One is named when the route bends less than 30 degrees over it, or goes straight through it in a bend of the road (see below), and there is
 
 - a traffic light at it and any way off to a side, however short that way is;
 - or no light, and a road off to the left and another to the right, each of which goes on for 300 m or more.
@@ -154,6 +154,11 @@ In two builds, over 300 routes each, 40 to 65 junctions per route had lanes to c
 **From the graph's stretches:**
 
 - The PC leaves out a junction in name only, a bend or a widening that the game builds as one: no other way leaves or joins along it but to turn back, and it bends less than 60 degrees. Left in, they were told as "bear left" or "bear right" about twice per route.
+- It also leaves out a junction where the road bends less than 60 degrees in all and
+  - every other way is a dead end; or
+  - the route goes straight through the junction itself (less than 15 degrees inside it), past side roads only. A side road leaves the way through at 45 degrees or more, and the road that leads there by at least 30 degrees more than the route bends. Where the two are closer the road parts, and the turn is told.
+- A way is a dead end unless, without turning round, it gets 300 m on over roads the game's map shows, or to a yard, a station, a parking or a ferry, with no more than 300 m of hidden road on the way (`Router::leads_somewhere`). A short road to a depot is therefore none, and a road that only hidden ones go on from is.
+- In one ETS2 build (235 routes) these two rules leave out about 2.8 turns per route, in Grand Utopia (397 routes) 0.8, and the dead ends 2.1 and 0.2 splits.
 - A junction is a turn when the road's direction 30 m before it and 30 m after it differs by 30 degrees or more: under 60 slight, 60 to 110 turn, 110 to 160 sharp, 160 or more U-turn. Junctions less than 30 m apart are one, as long as it reaches no more than 60 m and they do not turn opposite ways (a left and then a right would cancel out).
 - A roundabout is one maneuver with its exit number, a U-turn is one, and so is boarding a ferry or a train.
 - The turn out of a yard and the turn into one are the very ends of a route and are told like any other.

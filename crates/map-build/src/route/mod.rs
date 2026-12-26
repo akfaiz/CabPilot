@@ -31,10 +31,6 @@ use network::Network;
 pub use ferry::ferry_curve;
 pub(crate) use roads::drawn_class;
 
-/// Hidden roads are real roads the game's map leaves out; they are driven
-/// only when it saves a lot.
-const HIDDEN_PENALTY: f32 = 2.5;
-
 /// What was read and what was left out, for the build's log.
 #[derive(Debug, Default)]
 pub struct RouteStats {
