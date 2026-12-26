@@ -73,7 +73,7 @@ The app shows the parts side by side ("2.5 km road + 2.7 km train") wherever it 
 
 The requests are in the [LAN API](protocol/lan-api-v1.md#4-endpoints); how the app offers them is in [Finding a place](../apps/android/README.md#finding-a-place).
 
-- **Cargo or car job.** `find_place(city, company)` returns that company's depot in that city, else the only depot of that company, else the city center; if none, the route stays idle. A depot's place is the gate of its yard, so the route comes in by the road that leads in. A truck inside the yard has arrived.
+- **Cargo or car job.** `find_place(city, company)` returns that company's depot in that city, else the only depot of that company, else the city center; if none, the route stays idle. While `job.cargoLoaded` is false the company and city are the source's, and the route changes to the destination's once it is true (see [telemetry.md](telemetry.md)). A depot's place is the gate of its yard, so the route comes in by the road that leads in. A truck inside the yard has arrived.
 - **Coach job.** The route leads to the stop being driven to (`job.coach.next`), one stop at a time: a city's coach station, else the city center, or the stop at a viewpoint. ASSUMPTION: the id of such a tourist stop ends in the name of its viewpoint in the photo album, as in the game's `def/tourist_bus_stop`; only city stops were seen in the running game. Times are worked out with the speed limits for trucks.
 - **Chosen point.** A device sends a point. It wins over the job and is forgotten on arrival or when the device clears it.
 - **Stops on the way.** At most 3 (`MAX_VIAS`), in the order they were added; the server does not look for a better one. With no destination the last stop is it.
@@ -103,7 +103,7 @@ The arrival time is the clock time now plus the time left on CabPilot's route. B
 - Turn distances are always meters on the map.
 - **Near the end**, below 300 m of CabPilot's route, the panel shows that route's meters, as the turn card does: the game's figure is scaled (3 times the map in a yard), so the two would disagree on one screen.
 - **Reached.** The destination of a job is reached within 60 m of its point (the PC's own `arrived` is 35 m, and is what clears a chosen point). The card and the panel then show no figures and no warnings; a turn still ahead stays on the card.
-- While `job.cargoLoaded` is false the game's GPS leads to the load, so its figures are not shown beside the destination (ASSUMPTION).
+- While `job.cargoLoaded` is false the game's GPS and CabPilot's route both lead to the load, so the figures are those of the way there.
 
 With the game's figures the app also warns, and is silent about whatever the game does not say:
 

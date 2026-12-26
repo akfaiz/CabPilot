@@ -92,8 +92,7 @@ class RouteOnMapTest {
         assertNull(manifest.routeOnMap(snapshot(), route(), fresh = true)?.game, "the game says nothing")
         val half = snapshot().copy(navigation = Navigation(remainingDistanceM = 1_054_000f, remainingTimeS = 0f))
         assertNull(manifest.routeOnMap(half, route(), fresh = true)?.game)
-        assertNull(manifest.routeOnMap(told.copy(job = JobPlaces(cargoLoaded = false)), route(), fresh = true)?.game, "still to be picked up")
-        assertNotNull(manifest.routeOnMap(told.copy(job = JobPlaces(cargoLoaded = true)), route(), fresh = true)?.game)
+        assertNotNull(manifest.routeOnMap(told.copy(job = JobPlaces(cargoLoaded = false)), route(), fresh = true)?.game, "the way to the load")
         val chosen = route().copy(destination = Destination(200.0, 50.0, DestinationSource.USER))
         assertNull(manifest.routeOnMap(told, chosen, fresh = true)?.game, "the game does not lead to a chosen point")
     }

@@ -39,6 +39,7 @@ impl OneRoad {
         }
         b.add_place(token("lyon"), token("tradeaux"), [2500.0, 6.0]);
         b.add_place(token("lyon"), 0, [2600.0, 0.0]);
+        b.add_place(token("paris"), token("posped"), [900.0, 6.0]);
         b.add_stop(map_route::StopKind::Fuel, [900.0, 5.0]);
         b.add_stop(map_route::StopKind::Fuel, [1700.0, 5.0]);
         b.add_stop(map_route::StopKind::Garage, [2300.0, 5.0]);
@@ -456,6 +457,50 @@ async fn the_jobs_destination_is_led_to_and_a_chosen_point_wins_over_it() {
         }
     };
     assert!(idle.line.is_empty() && idle.destination.is_none());
+}
+
+#[tokio::test]
+async fn a_load_still_to_be_picked_up_is_led_to_first() {
+    let (server, input, token) = started().await;
+    let client = server.client();
+    let mut socket = client.websocket(Some(&token)).await.unwrap();
+    let job = |loaded| {
+        Some(JobPlaces {
+            destination_city: Some("lyon".into()),
+            destination_company: Some("tradeaux".into()),
+            source_city: Some("paris".into()),
+            source_company: Some("posped".into()),
+            cargo_loaded: Some(loaded),
+            ..JobPlaces::default()
+        })
+    };
+    let pickup = loop {
+        let route = route_message(&mut socket, &input, || {
+            driving(100.0, Some(MAP), job(false))
+        })
+        .await;
+        if route.status == RouteStatus::Ready {
+            break route;
+        }
+    };
+    let destination = pickup.destination.unwrap();
+    assert_eq!(destination.source, DestinationSource::Job);
+    assert_eq!(destination.label.as_deref(), Some("Posped, Paris"));
+    assert_eq!((destination.x, destination.z), (900.0, 6.0));
+
+    let delivery = loop {
+        let route =
+            route_message(&mut socket, &input, || driving(100.0, Some(MAP), job(true))).await;
+        if route.status == RouteStatus::Ready
+            && route.destination.as_ref().is_some_and(|d| d.x == 2500.0)
+        {
+            break route;
+        }
+    };
+    assert_eq!(
+        delivery.destination.unwrap().label.as_deref(),
+        Some("Tradeaux, Lyon")
+    );
 }
 
 fn to_tradeaux() -> Option<JobPlaces> {

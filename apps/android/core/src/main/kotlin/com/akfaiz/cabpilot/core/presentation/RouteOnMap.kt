@@ -221,7 +221,7 @@ fun VectorManifest.routeOnMap(
 ): RouteOnMap? {
     if (route == null || drawn == null || !matchesMap(snapshot)) return null
     val progress = snapshot?.route?.takeIf { fresh && it.revision == route.revision }
-    val toJob = fresh && route.destination?.source == DestinationSource.JOB && snapshot?.job?.cargoLoaded != false
+    val toJob = fresh && route.destination?.source == DestinationSource.JOB
     val game = snapshot?.navigation?.takeIf { toJob }?.let {
         val distance = it.remainingDistanceM
         val time = it.remainingTimeS

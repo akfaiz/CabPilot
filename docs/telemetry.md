@@ -52,6 +52,10 @@ A cargo job wins when the game reports both.
 
 ### Car jobs
 
+The game's `cargo.loaded` is true for a company's trailer that still stands in the source's yard (seen in the running game: an `external_contracts` job, `cargo.loaded` true and `trailer.0.connected` false), so `cargoLoaded` of a cargo job is also false until a trailer has been coupled during that job (`Pickup` in `companion-server`). Unhitching later does not change it back. The server keeps this in memory only: started anew while the trailer is left somewhere on the way, it reads false until the trailer is coupled again. A cargo job whose trailer the game never reports as `connected` stays not loaded.
+
+A job without a deadline has no `deliveryTimeMinutes`: the game's `delivery.time` is then 0, or 4294967295 for an external contract (seen in the running game).
+
 A delivery driven with a car (`car_job` configuration) has the same attributes as a cargo job. The frame carries the places of a cargo job only, so `car_job` in `companion-server` makes the whole `job` from the configuration. It has no `coach` part and nothing else that tells it from a cargo job. A cargo job wins over it. Seen in the running game (ATS): the job has no `cargo.loaded` and no `cargo.mass`, so `cargoLoaded` and `cargoMassKg` are absent, and it can lead from one company to another in the same city.
 
 Rules: SI units everywhere (the UI converts to km/h or mph); absent is `null`, never `0`; a stopped engine is not a disconnected game; clients ignore unknown fields.

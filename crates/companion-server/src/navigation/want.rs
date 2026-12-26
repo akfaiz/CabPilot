@@ -70,18 +70,19 @@ impl State {
             return self.coach_destination(coach.stops.get(coach.next as usize)?);
         }
         let places = job.filter(|j| j.has_destination())?;
-        let token = |name: &Option<String>| name.as_deref().map_or(0, job::token);
-        let (city, company) = (
-            token(&places.destination_city),
-            token(&places.destination_company),
-        );
-        let point = self.router.as_ref()?.graph().find_place(city, company)?;
-        let label = label_of(
-            &self.names,
-            places.destination_city.as_deref(),
-            places.destination_company.as_deref(),
-        );
-        Some((point, label))
+        // A load still to be picked up is led to first.
+        let to_source = places.cargo_loaded == Some(false)
+            && (places.source_city.is_some() || places.source_company.is_some());
+        let (city, company) = if to_source {
+            (&places.source_city, &places.source_company)
+        } else {
+            (&places.destination_city, &places.destination_company)
+        };
+        let (city, company) = (city.as_deref(), company.as_deref());
+        let token = |name: Option<&str>| name.map_or(0, job::token);
+        let graph = self.router.as_ref()?.graph();
+        let point = graph.find_place(token(city), token(company))?;
+        Some((point, label_of(&self.names, city, company)))
     }
 
     /// Where a coach stops. The game names a stop by its city, or a tourist stop

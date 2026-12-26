@@ -168,7 +168,7 @@ The snapshot also carries `job`, absent when the PC cannot read one:
 
 - `destinationCity?`, `destinationCompany?`, `sourceCity?`, `sourceCompany?`: the game's own ids, such as `lyon`;
 - `destinationCityName?`, `destinationCompanyName?`, `sourceCityName?`, `sourceCompanyName?`: their names in the game's language;
-- `deliveryTimeMinutes?` (read against the snapshot's `gameTimeMinutes`, the game's clock), `cargoLoaded?`, `cargo?`, `cargoMassKg?`, `income?`, `plannedDistanceKm?`;
+- `deliveryTimeMinutes?` (read against the snapshot's `gameTimeMinutes`, the game's clock; absent for a job without a deadline), `cargoLoaded?` (false while the load is still to be picked up at the source), `cargo?`, `cargoMassKg?`, `income?`, `plannedDistanceKm?`;
 - `coach?`, only for a coach job: `{stops: [...], next}`, its stops in order and the index of the one being driven to. The fields above are then about the current stage. The fields of a stop are in [Coach jobs](../telemetry.md#coach-jobs).
 
 `passengerSatisfaction?`, beside `job`, is a share from 0 to 1.

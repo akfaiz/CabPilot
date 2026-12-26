@@ -260,13 +260,14 @@ pub fn status_report(snapshot: &TelemetrySnapshot) -> GameStatusReport {
     }
 }
 
-/// What the game calls the destination of the current cargo or car job, in its own
+/// What the game calls the places of the current cargo or car job, in its own
 /// language, each beside the id it belongs to. A snapshot carries only ids, so a
 /// name is used only for the id it came with: a late or old one labels nothing.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct JobNames {
-    city: Option<(String, String)>,
-    company: Option<(String, String)>,
+    /// Of the destination and of the source.
+    cities: [Option<(String, String)>; 2],
+    companies: [Option<(String, String)>; 2],
 }
 
 impl JobNames {
@@ -285,22 +286,30 @@ impl JobNames {
             ))
         };
         Self {
-            city: pair(JobText::DestinationCityId, JobText::DestinationCity),
-            company: pair(JobText::DestinationCompanyId, JobText::DestinationCompany),
+            cities: [
+                pair(JobText::DestinationCityId, JobText::DestinationCity),
+                pair(JobText::SourceCityId, JobText::SourceCity),
+            ],
+            companies: [
+                pair(JobText::DestinationCompanyId, JobText::DestinationCompany),
+                pair(JobText::SourceCompanyId, JobText::SourceCompany),
+            ],
         }
     }
 
     pub fn city(&self, id: &str) -> Option<&str> {
-        Self::named(&self.city, id)
+        Self::named(&self.cities, id)
     }
 
     pub fn company(&self, id: &str) -> Option<&str> {
-        Self::named(&self.company, id)
+        Self::named(&self.companies, id)
     }
 
-    fn named<'a>(pair: &'a Option<(String, String)>, id: &str) -> Option<&'a str> {
-        pair.as_ref()
-            .filter(|(known, _)| known == id)
+    fn named<'a>(pairs: &'a [Option<(String, String)>], id: &str) -> Option<&'a str> {
+        pairs
+            .iter()
+            .flatten()
+            .find(|(known, _)| known == id)
             .map(|(_, name)| name.as_str())
     }
 }
@@ -366,8 +375,9 @@ impl JobTerms {
         };
         Some(Self {
             city: job.text(JobText::DestinationCityId as usize)?.to_owned(),
-            // 0 is how a job without a deadline reads.
-            delivery_time_minutes: whole(JobNumber::DeliveryTimeMinutes),
+            // A job without a deadline reads 0, an external contract the largest number.
+            delivery_time_minutes: whole(JobNumber::DeliveryTimeMinutes)
+                .filter(|&minutes| minutes != u32::MAX),
             cargo_loaded: job
                 .number(JobNumber::CargoLoaded as usize)
                 .map(|loaded| loaded != 0.0),
@@ -407,6 +417,43 @@ impl JobTerms {
         job.source_city_name.clone_from(&self.source_city_name);
         job.source_company_name
             .clone_from(&self.source_company_name);
+    }
+}
+
+/// Whether the trailer of the cargo job has been picked up. The game calls a company's
+/// trailer loaded while it still stands in the source's yard, so until a trailer has been
+/// coupled the job counts as not loaded. Once it has, leaving the trailer somewhere on the
+/// way changes nothing.
+#[derive(Default)]
+struct Pickup {
+    /// The places of the job whose trailer has been coupled.
+    coupled: Option<[Option<String>; 4]>,
+}
+
+impl Pickup {
+    fn add_to(&mut self, snapshot: &mut TelemetrySnapshot) {
+        // A lost connection says nothing of the job.
+        if snapshot.game_status == GameStatus::Disconnected {
+            return;
+        }
+        let connected = snapshot.vehicle.trailer_connected;
+        let Some(job) = snapshot.job.as_mut().filter(|job| job.has_destination()) else {
+            self.coupled = None;
+            return;
+        };
+        let places = [
+            job.source_city.clone(),
+            job.source_company.clone(),
+            job.destination_city.clone(),
+            job.destination_company.clone(),
+        ];
+        match connected {
+            Some(true) => self.coupled = Some(places),
+            Some(false) if self.coupled.as_ref() != Some(&places) => {
+                job.cargo_loaded = Some(false);
+            }
+            _ => {}
+        }
     }
 }
 
@@ -787,6 +834,7 @@ where
             let mut other: Option<JobPlaces> = None;
             let mut tanks = TankTerms::default();
             let mut events = Vec::new();
+            let mut pickup = Pickup::default();
             while !thread_stop.load(Ordering::Acquire) {
                 let now = Instant::now();
                 let due =
@@ -810,6 +858,7 @@ where
                                 other = None;
                                 tanks = TankTerms::default();
                                 events = Vec::new();
+                                pickup = Pickup::default();
                             }
                             let revision = reader.details_revision();
                             if revision != 0
@@ -832,6 +881,8 @@ where
                     if let Some(terms) = &terms {
                         terms.add_to(&mut snapshot);
                     }
+                    // Before the other jobs, which have no trailer to pick up.
+                    pickup.add_to(&mut snapshot);
                     if let Some(other) = &other
                         && snapshot.game_status != GameStatus::Disconnected
                         && !(snapshot.job.as_ref()).is_some_and(JobPlaces::has_destination)
@@ -966,6 +1017,11 @@ mod tests {
         assert_eq!(terms.cargo_loaded, None, "not said");
 
         let cargo = &mut details.jobs[JobKind::Cargo as usize];
+        cargo.set_number(JobNumber::DeliveryTimeMinutes as usize, f64::from(u32::MAX));
+        let terms = JobTerms::from_details(&details).unwrap();
+        assert_eq!(terms.delivery_time_minutes, None, "external contract");
+
+        let cargo = &mut details.jobs[JobKind::Cargo as usize];
         cargo.set_number(JobNumber::DeliveryTimeMinutes as usize, 322_575.0);
         cargo.set_number(JobNumber::CargoLoaded as usize, 0.0);
         let terms = JobTerms::from_details(&details).unwrap();
@@ -982,6 +1038,31 @@ mod tests {
         assert_eq!(to("lyon").cargo_loaded, Some(false));
         assert_eq!(to("paris").delivery_time_minutes, None);
         assert_eq!(to("paris").cargo_loaded, None);
+    }
+
+    #[test]
+    fn a_job_is_not_loaded_until_its_trailer_has_been_coupled() {
+        let mut pickup = Pickup::default();
+        let mut loaded = |city: Option<&str>, connected| {
+            let mut snapshot = disconnected_snapshot(0);
+            snapshot.game_status = GameStatus::Driving;
+            snapshot.vehicle.trailer_connected = connected;
+            snapshot.job = Some(JobPlaces {
+                destination_city: city.map(str::to_owned),
+                cargo_loaded: Some(true),
+                ..JobPlaces::default()
+            });
+            pickup.add_to(&mut snapshot);
+            snapshot.job.unwrap().cargo_loaded
+        };
+        assert_eq!(loaded(Some("lyon"), None), Some(true), "not said");
+        assert_eq!(loaded(Some("lyon"), Some(false)), Some(false));
+        assert_eq!(loaded(Some("lyon"), Some(true)), Some(true));
+        assert_eq!(loaded(Some("lyon"), Some(false)), Some(true), "left");
+        assert_eq!(loaded(Some("paris"), Some(false)), Some(false), "next");
+        loaded(Some("lyon"), Some(true));
+        loaded(None, Some(false));
+        assert_eq!(loaded(Some("lyon"), Some(false)), Some(false), "again");
     }
 
     #[test]
