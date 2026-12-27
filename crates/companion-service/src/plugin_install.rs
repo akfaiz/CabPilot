@@ -13,7 +13,7 @@
 use std::fs;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 
 use scs_vfs::Game;
 use sha2::{Digest, Sha256};
@@ -63,6 +63,13 @@ impl Plugins {
     }
 }
 
+/// What the last look at the disk found.
+#[derive(Clone, Debug, Default)]
+struct Seen {
+    state: PluginState,
+    installation: Option<PathBuf>,
+}
+
 /// Looks at, installs and removes the plugin for one game's installation. The same
 /// plugin file serves both games.
 #[derive(Debug)]
@@ -71,7 +78,7 @@ pub struct PluginInstaller {
     game_dir: Option<PathBuf>,
     bundled: PathBuf,
     steam_roots: Vec<PathBuf>,
-    seen: Mutex<PluginState>,
+    seen: Mutex<Seen>,
     /// Held across a look and its storing, so an older look never replaces a newer one.
     looking: Mutex<()>,
 }
@@ -110,8 +117,16 @@ impl PluginInstaller {
 
     /// The state as of the last look, without touching the disk. [`PluginState::Unknown`] before the first.
     pub fn state(&self) -> PluginState {
-        *self
-            .seen
+        self.seen().state
+    }
+
+    /// Where the game is, as of the last look. `None` if it was not found.
+    pub fn installation(&self) -> Option<PathBuf> {
+        self.seen().installation.clone()
+    }
+
+    fn seen(&self) -> MutexGuard<'_, Seen> {
+        self.seen
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
@@ -122,29 +137,34 @@ impl PluginInstaller {
             .looking
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let state = self.look();
-        *self
-            .seen
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = state;
+        let seen = self.look();
+        *self.seen() = seen;
     }
 
     fn game_dir(&self) -> Option<PathBuf> {
         crate::paths::find_game_dir(self.game, self.game_dir.as_deref(), &self.steam_roots)
     }
 
-    fn look(&self) -> PluginState {
+    fn look(&self) -> Seen {
+        let installation = self.game_dir();
+        Seen {
+            state: self.look_in(installation.as_deref()),
+            installation,
+        }
+    }
+
+    fn look_in(&self, installation: Option<&Path>) -> PluginState {
         let Some(bundled) = digest(&self.bundled) else {
             return PluginState::BundleMissing;
         };
-        let Some(game) = self.game_dir() else {
+        let Some(game) = installation else {
             return if self.game_dir.is_some() {
                 PluginState::ChosenFolderInvalid
             } else {
                 PluginState::GameNotFound
             };
         };
-        let installed = plugins_dir(&game).join(PLUGIN_FILE);
+        let installed = plugins_dir(game).join(PLUGIN_FILE);
         if !installed.exists() {
             return PluginState::NotInstalled;
         }
@@ -334,16 +354,28 @@ mod tests {
     }
 
     #[test]
+    fn a_look_says_which_installation_folder_is_in_use() {
+        let f = Fixture::new("folder");
+        let installer = f.installer();
+        assert_eq!(installer.installation(), None, "not looked yet");
+        installer.refresh();
+        assert_eq!(installer.installation(), Some(f.game.clone()));
+        fs::remove_dir_all(&f.game).unwrap();
+        installer.refresh();
+        assert_eq!(installer.installation(), None);
+    }
+
+    #[test]
     fn the_state_follows_what_is_in_the_plugins_folder() {
         let f = Fixture::new("states");
-        assert_eq!(f.installer().look(), PluginState::NotInstalled);
+        assert_eq!(f.installer().look().state, PluginState::NotInstalled);
         fs::create_dir_all(plugins_dir(&f.game)).unwrap();
         fs::write(f.installed(), b"old plugin").unwrap();
-        assert_eq!(f.installer().look(), PluginState::Outdated);
+        assert_eq!(f.installer().look().state, PluginState::Outdated);
         fs::write(f.installed(), b"new plugin").unwrap();
-        assert_eq!(f.installer().look(), PluginState::Current);
+        assert_eq!(f.installer().look().state, PluginState::Current);
         fs::remove_file(&f.bundled).unwrap();
-        assert_eq!(f.installer().look(), PluginState::BundleMissing);
+        assert_eq!(f.installer().look().state, PluginState::BundleMissing);
     }
 
     #[test]
@@ -379,7 +411,7 @@ mod tests {
         );
 
         fs::write(&f.bundled, b"newer plugin").unwrap();
-        assert_eq!(f.installer().look(), PluginState::Outdated);
+        assert_eq!(f.installer().look().state, PluginState::Outdated);
         installer.install(false).unwrap();
         assert_eq!(fs::read(f.installed()).unwrap(), b"newer plugin");
         let leftovers: Vec<_> = fs::read_dir(plugins_dir(&f.game))
@@ -485,7 +517,7 @@ mod tests {
             PluginInstaller::new(Game::Ets2, Some(f.root.join("missing")), f.bundled.clone())
                 .with_steam_roots(vec![steam.clone()]);
         assert_eq!(
-            invalid.look(),
+            invalid.look().state,
             PluginState::ChosenFolderInvalid,
             "an invalid override must not install into a different copy"
         );
@@ -495,11 +527,11 @@ mod tests {
         let ats = f.root.join("steamapps/common/American Truck Simulator");
         let installer =
             PluginInstaller::new(Game::Ats, None, f.bundled.clone()).with_steam_roots(vec![steam]);
-        assert_eq!(installer.look(), PluginState::GameNotFound);
+        assert_eq!(installer.look().state, PluginState::GameNotFound);
         fs::create_dir_all(ats.join("bin/win_x64")).unwrap();
         fs::write(ats.join("base.scs"), b"x").unwrap();
         fs::write(ats.join("bin/win_x64/amtrucks.exe"), b"x").unwrap();
-        assert_eq!(installer.look(), PluginState::NotInstalled);
+        assert_eq!(installer.look().state, PluginState::NotInstalled);
         installer.install(false).unwrap();
         assert_eq!(
             fs::read(plugins_dir(&ats).join(PLUGIN_FILE)).unwrap(),

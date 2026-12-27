@@ -81,9 +81,17 @@ impl RunningFolders {
     #[must_use]
     pub fn differ(&self, settings: &Settings, game: Game) -> bool {
         GameFolder::ALL
+            .into_iter()
+            .any(|folder| folder.game == game && self.folder_differs(settings, folder))
+    }
+
+    /// The same of one folder.
+    #[must_use]
+    pub fn folder_differs(&self, settings: &Settings, folder: GameFolder) -> bool {
+        GameFolder::ALL
             .iter()
             .zip(&self.0)
-            .any(|(folder, running)| folder.game == game && folder.path(settings) != running)
+            .any(|(of, running)| *of == folder && folder.path(settings) != running)
     }
 }
 

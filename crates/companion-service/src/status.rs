@@ -6,6 +6,7 @@
 
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr};
+use std::path::PathBuf;
 use std::time::Instant;
 
 use scs_vfs::Game;
@@ -163,9 +164,19 @@ pub enum MapIdentityState {
 /// Where the identity worker leaves its latest problem for [`AdminStatus`].
 pub(crate) type IdentityProblemSlot = std::sync::Arc<std::sync::Mutex<Option<MapIdentityProblem>>>;
 
+/// The folders of a game as of the last look: chosen ones, or those that were found. `None` for one that is not there.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FoundFolders {
+    pub installation: Option<PathBuf>,
+    /// Where the profiles and mods are.
+    pub user_data: Option<PathBuf>,
+}
+
 /// Everything the UI shows about the companion service.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AdminStatus {
+    /// The folders of each game that are in use, in [`Game::ALL`] order.
+    pub folders: [FoundFolders; 2],
     pub game: GameConnection,
     /// Which game that connection is or was last with. None while disconnected, and for a game that says no name.
     pub connected_game: Option<Game>,
@@ -202,6 +213,14 @@ pub struct AdminStatus {
 }
 
 impl AdminStatus {
+    pub fn folders(&self, game: Game) -> &FoundFolders {
+        let [ets2, ats] = &self.folders;
+        match game {
+            Game::Ets2 => ets2,
+            Game::Ats => ats,
+        }
+    }
+
     pub fn server_running(&self) -> bool {
         matches!(self.server, ServerState::Running { .. })
     }

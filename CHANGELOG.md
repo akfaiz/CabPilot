@@ -8,6 +8,10 @@ What changed in CabPilot for the people who use it. The format follows [Keep a C
 
 - Both apps can update themselves. Once a day they ask GitHub whether there is a newer version, show it, and at your word download it, check it and install it. The desktop app restarts by itself; on Android the system asks you first. A switch in Settings turns the daily look off. Version 0.1.0 cannot do this yet: install the next version over it by hand, once.
 
+### Changed
+
+- The Settings page of the desktop app is shorter and in five groups. It shows which folders of each game were found, and can install or update the game plugin too.
+
 ## [0.1.0] - 2026-12-27
 
 The first release.

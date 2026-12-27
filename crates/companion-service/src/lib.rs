@@ -37,7 +37,7 @@ pub use profiles::{GameSource, ProfileListing, ProfileMap, ProfileStatus, defaul
 pub use scs_vfs::Game;
 pub use service::{CompanionService, ServiceConfig, StartError, UnavailableService};
 pub use status::{
-    AdminStatus, ApprovalPrompt, DeviceEntry, DiscoveryState, GameConnection, MapIdentityState,
-    PairingCode, PairingEnd, PairingState, ServerState,
+    AdminStatus, ApprovalPrompt, DeviceEntry, DiscoveryState, FoundFolders, GameConnection,
+    MapIdentityState, PairingCode, PairingEnd, PairingState, ServerState,
 };
 pub use update::{ReadyUpdate, UpdateState, UpdateStatus, UpdateTarget, release_page};
