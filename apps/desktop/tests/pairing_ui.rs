@@ -6,7 +6,7 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use cabpilot_desktop::i18n::Language;
+use cabpilot_desktop::i18n::{self, Language};
 use cabpilot_desktop::platform::take_quit_request;
 use cabpilot_desktop::settings::{self, CloseAction, ThemePreference};
 use cabpilot_desktop::shell::{Page, Shell};
@@ -732,4 +732,41 @@ async fn without_a_tray_the_exit_dialog_can_cancel_or_request_quit(cx: &mut Test
     click(cx, handle, "nav-quit");
     click(cx, handle, "exit-quit");
     assert!(take_quit_request());
+}
+
+#[gpui_kit::test]
+async fn settings_show_and_change_what_closing_the_window_does(cx: &mut TestAppContext) {
+    let (handle, _) = open_shell(cx, Fake::new(running())).await;
+    click(cx, handle, "nav-settings");
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        assert_eq!(window.find("settings-close").value(), Some("Ask me"));
+        // Changed elsewhere, as by the question at closing, and in another language.
+        i18n::set_language(Language::German, cx);
+        let changed = settings::Settings {
+            language: Language::German,
+            close: CloseAction::Tray,
+            ..settings::current(cx)
+        };
+        cx.set_global(changed);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        assert_eq!(
+            window.find("settings-close").value(),
+            Some("Im Infobereich behalten")
+        );
+        window.within("settings-close").click("input", cx);
+        window.render_frame(cx);
+        window.press("down", cx);
+        window.press("enter", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    assert_eq!(
+        cx.update(|cx| settings::current(cx).close),
+        CloseAction::Quit
+    );
 }

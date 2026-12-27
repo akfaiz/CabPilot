@@ -51,7 +51,7 @@ Sidebar (208 px): app name, pages in this order, and Quit at the bottom.
 | Overview | game connection, devices connected, server status, map identity, and the setup checklist until it is finished |
 | Maps | build progress and result, then a section per game with its profiles (each with its Build button and maps) and its other maps, preview |
 | Devices | server note, paired devices, Add device, Remove |
-| Settings | theme, language, closing the window, the button box, the game's checkpoints, each game's folders and plugin, updates, About |
+| Settings | theme, language and closing the window, what paired devices may do, each game's folders and plugin, the version and updates |
 
 There is no Logs page and no Games page. The shell has the service status re-read every 250 ms and the views redraw only when it changed; the Devices page also redraws every 20 s so "paired 3 min ago" stays right.
 
@@ -95,13 +95,12 @@ From top to bottom: the build's status (only once a build has been started), one
 
 ### Settings
 
-- **Appearance:** theme (System, Light or Dark; default System) and language (English or Bahasa Indonesia; default English). The language changes the window and tray without a restart.
-- **Closing the window:** what the close button does (ask, keep in tray or quit; default ask).
-- **Button box:** one switch, on by default, that lets paired devices press the game's buttons ([what bounds it](../../docs/security.md#the-button-box)). It applies at once.
-- **Game checkpoints:** one switch, on by default, that lets paired devices be led by the checkpoints of the in-game map ([what is read](../../docs/navigation.md#destination)). It applies at once; while it is off no save is read.
-- **Games:** a card for Euro Truck Simulator 2 and one for American Truck Simulator, with the game’s folders and its plugin. Each installation folder defaults to Steam library discovery, and each user folder with profiles and mods to Windows Documents, or on Linux to the Documents folder in the game's Proton prefix. A change applies at the next start; while one is waiting, that game’s card has a button that restarts the app. The plugin is removed here, after a question.
-- **Updates:** a switch, on by default, for looking for a newer version once a day, what was found, and buttons to look now, update and read what is new. A copy that cannot [update itself](../../crates/companion-service/README.md#updater) has a link to the download page instead.
-- **About:** the version, from `CARGO_PKG_VERSION`.
+Cards of rows (`ui/setting.rs`): the name and explanation of a setting at the left, what changes it at the right, or under the words where both do not fit. The page scrolls to the card that gets the keyboard.
+
+- **General:** theme (System, Light or Dark; default System), language (English, Bahasa Indonesia, Deutsch or Português (Brasil); default English) and what the close button does (ask, keep in tray or quit; default ask). The language changes the window and tray without a restart.
+- **Paired devices:** two switches, on by default, that apply at once. **Button box** lets devices press the game's buttons ([what bounds it](../../docs/security.md#the-button-box)). **Game checkpoints** lets them be led by the checkpoints of the in-game map ([what is read](../../docs/navigation.md#destination)); while it is off no save is read.
+- **Euro Truck Simulator 2** and **American Truck Simulator:** the game's folders and its plugin. Each installation folder defaults to Steam library discovery, and each user folder with profiles and mods to Windows Documents, or on Linux to the Documents folder in the game's Proton prefix. The row says which folder was found, or that there is none. A change applies at the next start; while one is waiting, that game's card has a button that restarts the app. The plugin can be installed and updated here as on the Overview, and removed, after a question.
+- **About and updates:** the version, from `CARGO_PKG_VERSION`, whether it is the newest, and a button to look now; a newer version with the buttons to install it and to read what is new; and a switch, on by default, for looking once a day. A copy that cannot [update itself](../../crates/companion-service/README.md#updater) has a link to the download page instead.
 
 ## 5. Plugin installation
 

@@ -16,6 +16,7 @@ use std::collections::HashSet;
 use std::fmt;
 use std::io;
 use std::net::Ipv4Addr;
+use std::path::PathBuf;
 use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
@@ -111,6 +112,8 @@ struct Shared {
     identity_problem: crate::status::IdentityProblemSlot,
     /// One per game, in [`scs_vfs::Game::ALL`] order.
     plugins: [crate::plugin_install::PluginInstaller; 2],
+    /// The user folder of each game, in the same order, as of the last look; `None` while it is not there.
+    user_dirs: Mutex<[Option<PathBuf>; 2]>,
     /// Absent when this copy of the app cannot update itself.
     updater: Option<Arc<crate::update::Updater>>,
 }
@@ -122,11 +125,20 @@ impl Shared {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// Re-read what the status reports from disk: the plugin in the game folder and the maps folder.
+    /// Re-read what the status reports from disk: the games' folders, the plugin in them and the maps folder.
     fn look_at_disk(&self) {
         for plugin in &self.plugins {
             plugin.refresh();
         }
+        let user_dirs = self
+            .config
+            .games
+            .each_ref()
+            .map(|game| game.user_dir.clone().filter(|dir| dir.is_dir()));
+        *self
+            .user_dirs
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = user_dirs;
         if let Some(builder) = &self.map_builder {
             builder.refresh_published();
         }
@@ -241,6 +253,7 @@ impl CompanionService {
                     plugin_source.clone(),
                 )
             }),
+            user_dirs: Mutex::default(),
             updater: config.update_target.clone().and_then(|target| {
                 crate::update::Updater::new(
                     target,

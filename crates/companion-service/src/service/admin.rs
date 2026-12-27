@@ -91,6 +91,19 @@ impl AdminApi for CompanionService {
                 .map_builder
                 .as_ref()
                 .map_or(0, crate::map_build::MapBuilder::percent),
+            folders: {
+                let [ets2, ats] = shared
+                    .user_dirs
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .clone();
+                [(Game::Ets2, ets2), (Game::Ats, ats)].map(|(game, user_data)| {
+                    crate::status::FoundFolders {
+                        installation: shared.plugin(game).installation(),
+                        user_data,
+                    }
+                })
+            },
             plugins: {
                 let [ets2, ats] = &shared.plugins;
                 crate::plugin_install::Plugins {

@@ -9,9 +9,9 @@ use cabpilot_desktop::features::overview::{Overview, OverviewEvent};
 use cabpilot_desktop::features::settings::SettingsPage;
 use cabpilot_desktop::model::ServiceModel;
 use companion_service::{
-    AdminApi, AdminStatus, CommandError, Game, GameConnection, MapBuildPhase, MapBuildProblem,
-    MapBuildState, MapIdentityProblem, MapIdentityState, PluginProblem, PluginState, Plugins,
-    PublishedMap, UpdateProblem, UpdateState, UpdateStatus,
+    AdminApi, AdminStatus, CommandError, FoundFolders, Game, GameConnection, MapBuildPhase,
+    MapBuildProblem, MapBuildState, MapIdentityProblem, MapIdentityState, PluginProblem,
+    PluginState, Plugins, PublishedMap, UpdateProblem, UpdateState, UpdateStatus,
 };
 use gpui_kit::test::{TestQueryExt as _, TestWindowExt};
 use gpui_kit::{
@@ -505,9 +505,7 @@ async fn a_plugin_is_removed_in_settings_only_after_the_question(cx: &mut TestAp
         window.render_frame(cx);
         assert_eq!(
             window.find("plugin-ets2").label(),
-            Some(
-                "Euro Truck Simulator 2 no longer sends your truck’s data. You can install the plugin again on the Overview page."
-            )
+            Some("Euro Truck Simulator 2 no longer sends your truck’s data.")
         );
         assert!(window.try_find("remove-plugin-ets2").is_none());
     })
@@ -1272,4 +1270,94 @@ async fn updates_are_looked_for_and_switched_off_in_settings(cx: &mut TestAppCon
     })
     .unwrap();
     assert_eq!(*api.0.lock().unwrap(), ["check", "off"]);
+}
+
+#[gpui_kit::test]
+async fn a_missing_plugin_is_installed_in_settings_too(cx: &mut TestAppContext) {
+    let api = Arc::new(PluginApi::default());
+    let status = |ets2| AdminStatus {
+        plugins: Plugins {
+            ets2,
+            ats: PluginState::GameNotFound,
+        },
+        ..AdminStatus::default()
+    };
+    let (handle, settings) = open_screen(
+        cx,
+        status(PluginState::NotInstalled),
+        api.clone(),
+        SettingsPage::new,
+    )
+    .await;
+
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        assert!(window.try_find("install-plugin-ats").is_none());
+        *api.refuse.lock().unwrap() =
+            Some(CommandError::Plugin(PluginProblem::GameRunning(Game::Ets2)));
+        window.click("install-plugin-ets2", cx);
+        window.render_frame(cx);
+        assert_eq!(window.find("plugin-error-ets2").label(), Some(GAME_RUNNING));
+
+        *api.refuse.lock().unwrap() = None;
+        window.click("install-plugin-ets2", cx);
+        // An old one can be brought up to date or taken out.
+        settings.show(cx, status(PluginState::Outdated));
+        window.render_frame(cx);
+        assert!(window.try_find("plugin-error-ets2").is_none());
+        assert!(window.find("install-plugin-ets2").visible());
+        assert!(window.find("remove-plugin-ets2").visible());
+
+        settings.show(cx, status(PluginState::Current));
+        window.render_frame(cx);
+        assert!(window.try_find("install-plugin-ets2").is_none());
+    })
+    .unwrap();
+    assert_eq!(*api.installs.lock().unwrap(), 2);
+}
+
+#[gpui_kit::test]
+async fn settings_say_which_folder_of_a_game_is_in_use(cx: &mut TestAppContext) {
+    let status = |ets2, installation: Option<&str>| AdminStatus {
+        folders: [
+            FoundFolders {
+                installation: installation.map(Into::into),
+                user_data: None,
+            },
+            FoundFolders::default(),
+        ],
+        plugins: Plugins {
+            ets2,
+            ats: PluginState::Unknown,
+        },
+        ..AdminStatus::default()
+    };
+    let (handle, settings) = open_screen(
+        cx,
+        status(PluginState::Current, Some("D:/Steam/ETS2")),
+        Arc::new(PluginApi::default()),
+        SettingsPage::new,
+    )
+    .await;
+
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        assert_eq!(
+            window.find("folder-ets2-install").label(),
+            Some("Automatic: D:/Steam/ETS2")
+        );
+        assert!(window.try_find("reset-ets2-install").is_none());
+        // Not looked at yet is not the same as not there.
+        assert_eq!(
+            window.find("folder-ats-install").label(),
+            Some("Automatic: looking in the Steam libraries…")
+        );
+        settings.show(cx, status(PluginState::GameNotFound, None));
+        window.render_frame(cx);
+        assert_eq!(
+            window.find("folder-ets2-install").label(),
+            Some("Automatic: not found in the Steam libraries")
+        );
+    })
+    .unwrap();
 }

@@ -10,11 +10,12 @@ use gpui_kit::component::{
     v_flex,
 };
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Entity, SharedString};
+use gpui_kit::{App, Entity, Role, SharedString, TestSupportExt as _};
 
 use crate::i18n::{self, Language, tr};
 use crate::model::ServiceModel;
 use crate::ui::feedback::status_text;
+use crate::ui::setting::{note, row};
 
 const DOWNLOADS: &str = "https://github.com/akfaiz/CabPilot/releases/latest";
 
@@ -69,14 +70,8 @@ fn words(status: &AdminStatus, t: Language) -> (SharedString, Option<SharedStrin
     }
 }
 
-/// The state in words and its buttons.
-pub(crate) fn update_line(
-    model: &Entity<ServiceModel>,
-    status: &AdminStatus,
-    cx: &App,
-) -> impl IntoElement {
-    let t = i18n::current(cx);
-    let (headline, detail) = words(status, t);
+/// What can be done about the state.
+fn buttons(model: &Entity<ServiceModel>, status: &AdminStatus, t: Language) -> Vec<Button> {
     let install = |label| {
         let model = model.clone();
         Button::new("install-update")
@@ -120,7 +115,7 @@ pub(crate) fn update_line(
             DOWNLOADS.to_owned(),
         )
     };
-    let buttons = match &status.update.state {
+    match &status.update.state {
         UpdateState::Unsupported => vec![downloads()],
         UpdateState::Unknown | UpdateState::Current => vec![look(tr!(t, "update_check"))],
         UpdateState::Available { version } => {
@@ -135,11 +130,53 @@ pub(crate) fn update_line(
         UpdateState::Checking
         | UpdateState::Downloading { .. }
         | UpdateState::Restarting { .. } => Vec::new(),
-    };
+    }
+}
+
+/// A newer version, or what became of installing it, with its buttons.
+pub(crate) fn update_line(
+    model: &Entity<ServiceModel>,
+    status: &AdminStatus,
+    cx: &App,
+) -> impl IntoElement {
+    let t = i18n::current(cx);
+    let (headline, detail) = words(status, t);
+    let buttons = buttons(model, status, t);
     v_flex()
         .gap_3()
         .child(status_text("update-status", headline, detail, cx))
         .when(!buttons.is_empty(), |line| {
             line.child(h_flex().gap_2().flex_wrap().children(buttons))
         })
+}
+
+/// The version that runs, with whether it is the newest and the button to look for another. [`update_line`] tells of a
+/// newer one.
+pub(crate) fn version_row(
+    model: &Entity<ServiceModel>,
+    status: &AdminStatus,
+    cx: &App,
+) -> impl IntoElement {
+    let t = i18n::current(cx);
+    let version = tr!(t, "version_line", version = env!("CARGO_PKG_VERSION"));
+    if concerns(&status.update.state) {
+        return row(version, None, None);
+    }
+    let (headline, detail) = words(status, t);
+    let state = v_flex()
+        .id("update-status")
+        .role(Role::Status)
+        .test_support()
+        .aria_label(headline.clone())
+        .child(note(cx).child(headline))
+        .children(detail.map(|detail| note(cx).child(detail)));
+    let buttons = buttons(model, status, t);
+    let control = (!buttons.is_empty()).then(|| {
+        h_flex()
+            .gap_2()
+            .flex_wrap()
+            .children(buttons)
+            .into_any_element()
+    });
+    row(version, Some(state.into_any_element()), control)
 }
