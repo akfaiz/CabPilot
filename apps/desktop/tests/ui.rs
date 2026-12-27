@@ -1400,3 +1400,23 @@ async fn settings_say_which_folder_of_a_game_is_in_use(cx: &mut TestAppContext) 
     })
     .unwrap();
 }
+
+#[gpui_kit::test]
+async fn settings_open_the_source_code_in_the_browser(cx: &mut TestAppContext) {
+    let (handle, _) = open_screen(
+        cx,
+        AdminStatus::default(),
+        Arc::new(PluginApi::default()),
+        SettingsPage::new,
+    )
+    .await;
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.click("open-source-code", cx);
+    })
+    .unwrap();
+    assert_eq!(
+        cx.opened_url().as_deref(),
+        Some("https://github.com/akfaiz/CabPilot")
+    );
+}
