@@ -24,6 +24,8 @@ data class LiveConnection(
     val freshness: Freshness = Freshness.OFFLINE,
     /** The CabPilot route the PC works out; null until the stream has sent it. */
     val route: RouteUpdate? = null,
+    /** The turn announcements made on this connection that still hold, oldest first, numbered over all connections. */
+    val cues: List<Cue> = emptyList(),
     /** Whether the PC can press buttons in the game; null until the stream has told, which a PC without a button box never does. */
     val controls: ControlsState? = null,
     /** The last attempt was turned away because the PC already serves as many devices as it takes. */
@@ -106,6 +108,7 @@ class ConnectionManager(
     private val discoveryMs: Long = DISCOVERY_MS,
 ) {
     private val tracker = TelemetryTracker(clockMs)
+    private val cues = CueTracker()
     private val _state = MutableStateFlow(LiveConnection())
     val state: StateFlow<LiveConnection> = _state.asStateFlow()
 
@@ -243,8 +246,9 @@ class ConnectionManager(
                     when (event) {
                         is StreamEvent.Hello -> {
                             active = ActiveLink(client, token, inputs)
-                            _state.update { it.copy(route = null, controls = null) }
+                            _state.update { it.copy(route = null, cues = emptyList(), controls = null) }
                             tracker.beginConnection()
+                            cues.beginConnection()
                             onConnected()
                             setLink(LinkState.CONNECTED)
                             selector.connected(address)?.let(onMoved)
@@ -289,10 +293,10 @@ class ConnectionManager(
     private fun setLink(link: LinkState) = _state.update { it.copy(link = link) }
 
     private fun publish(snapshot: TelemetrySnapshot?) {
-        if (snapshot != null) tracker.accept(snapshot)
+        val said = snapshot?.takeIf(tracker::accept)?.let { cues.accept(it.guidance?.cues.orEmpty()) }
         val freshness = tracker.freshness()
         val latest = tracker.snapshot
-        _state.update { it.copy(snapshot = latest, freshness = freshness) }
+        _state.update { it.copy(snapshot = latest, freshness = freshness, cues = said ?: it.cues) }
     }
 
     companion object {

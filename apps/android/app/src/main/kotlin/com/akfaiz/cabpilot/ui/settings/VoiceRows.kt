@@ -20,9 +20,9 @@ import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.core.domain.SpeechRate
 import com.akfaiz.cabpilot.core.domain.UnitSystem
 import com.akfaiz.cabpilot.core.domain.VoiceSettings
-import com.akfaiz.cabpilot.core.domain.guidance.LaneChoice
-import com.akfaiz.cabpilot.core.domain.guidance.Spoken
-import com.akfaiz.cabpilot.core.domain.guidance.Turn
+import com.akfaiz.cabpilot.core.domain.LaneChoice
+import com.akfaiz.cabpilot.core.domain.Cue
+import com.akfaiz.cabpilot.core.domain.Turn
 import com.akfaiz.cabpilot.ui.components.ActionButton
 import com.akfaiz.cabpilot.ui.components.ActionKind
 import com.akfaiz.cabpilot.ui.components.DropdownRow
@@ -87,7 +87,7 @@ private fun SpeechRows(voice: VoiceSettings, units: UnitSystem, onVoice: (VoiceS
 }
 
 /** An announcement with all it can have: a distance, a turn and the lanes. */
-private val Sample = Spoken("sample", Turn.RIGHT, exit = 0, inMeters = 300, lanes = LaneChoice(LaneChoice.Side.RIGHT, 2))
+private val Sample = Cue(sequence = 0, Turn.RIGHT, inMeters = 300, lanes = LaneChoice(LaneChoice.Side.RIGHT, 2))
 
 /** A number, after the country where the language is spoken in several. */
 @Composable

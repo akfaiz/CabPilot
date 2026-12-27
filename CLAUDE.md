@@ -27,7 +27,7 @@ Android, from `apps/android` (`.\gradlew.bat` in PowerShell):
 ```sh
 ./gradlew :core:test :app:testDebugUnitTest :app:lintDebug
 ./gradlew :app:checkLicense --no-configuration-cache
-./gradlew :core:test --tests '*GuidanceTest'         # one test class; add --rerun to force a real run
+./gradlew :core:test --tests '*RouteOnMapTest'       # one test class; add --rerun to force a real run
 ```
 
 Distribution builds go to `dist/`: `scripts\build-desktop.ps1` (refuses to run while a copy from `dist` is open), `scripts\build-installer.ps1` (the same build packed with NSIS), `scripts\build-appimage.ps1` (Linux AppImage, built in a container; `-Check` runs clippy and the tests on Linux and the plugin's tests under Wine) and `scripts\build-android.ps1 -Target arm64-v8a`.

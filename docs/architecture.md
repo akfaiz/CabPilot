@@ -85,7 +85,7 @@ The desktop process opens no profile and no archive. To identify the running map
 | Paths | Responsibility |
 |---|---|
 | `apps/desktop` | GPUI app, tray, single-instance guard, settings, and map preview. |
-| `apps/android` | `app` integrates Compose, Android permissions, camera and MapLibre. `core` implements the Kotlin/JVM client, local map library and guidance. |
+| `apps/android` | `app` integrates Compose, Android permissions, camera and MapLibre. `core` implements the Kotlin/JVM client and local map library. |
 | `crates` | The Rust libraries and the plugin. [crates/README.md](../crates/README.md) says what each does, what depends on what, and which dependencies are not allowed. |
 | `tools` | [Developer tools](development.md#developer-tools) for map checks, archive inspection, recording or replaying drives, and making the world map in `map-tiles`. |
 | `packaging` | The NSIS definition of the Windows installer, and the container that builds and checks the Linux AppImage. |

@@ -27,9 +27,8 @@ import androidx.compose.ui.unit.dp
 import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.core.domain.LaneWay
 import com.akfaiz.cabpilot.core.domain.RouteLane
-import com.akfaiz.cabpilot.core.domain.guidance.LaneChoice
-import com.akfaiz.cabpilot.core.domain.guidance.Turn
-import com.akfaiz.cabpilot.core.domain.guidance.isFor
+import com.akfaiz.cabpilot.core.domain.LaneChoice
+import com.akfaiz.cabpilot.core.domain.Turn
 import com.akfaiz.cabpilot.ui.theme.Cab
 import kotlin.math.cos
 import kotlin.math.sin
@@ -37,11 +36,11 @@ import kotlin.math.sin
 /**
  * The lanes to choose from side by side, over the whole width if they are to [fill] it, as the foot of a card, each with the arrow painted on it:
  * one to use is solid and bold on a tint, another faint and thin, so they differ by more than their color. Of a lane to use that leads several ways the one the
- * route takes stands out: [arrow], or those for [turn].
+ * route takes stands out: [arrow], or those for [turn]. [choice] names the lanes to use where they lie together.
  */
 @Composable
-internal fun LaneArrows(lanes: List<RouteLane>, turn: Turn?, arrow: LaneWay?, size: Dp, modifier: Modifier = Modifier, fill: Boolean = true) {
-    val words = laneWords(lanes) { id, args -> stringResource(id, *args.toTypedArray()) }
+internal fun LaneArrows(lanes: List<RouteLane>, choice: LaneChoice?, turn: Turn, arrow: LaneWay?, size: Dp, modifier: Modifier = Modifier, fill: Boolean = true) {
+    val words = laneWords(lanes, choice) { id, args -> stringResource(id, *args.toTypedArray()) }
     val ink = Cab.colors.ink
     Row(modifier.fillMaxWidth().semantics { contentDescription = words }, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         for (one in lanes) Box(
@@ -125,21 +124,33 @@ private fun DrawScope.laneArrow(way: LaneWay, several: Boolean, color: Color, bo
     )
 }
 
-/** Which of [lanes] to use, in words. [string] turns a string resource and its arguments into text. */
-internal inline fun laneWords(lanes: List<RouteLane>, string: (id: Int, args: List<Any>) -> String): String {
-    val choice = LaneChoice.of(lanes)
-    if (choice != null) return laneChoiceWords(choice, string)
+private val leftWays = setOf(LaneWay.SHARP_LEFT, LaneWay.LEFT, LaneWay.SLIGHT_LEFT)
+private val rightWays = setOf(LaneWay.SHARP_RIGHT, LaneWay.RIGHT, LaneWay.SLIGHT_RIGHT)
+
+/** Whether an arrow this way is one for [turn]: to the same side, however sharp each of the two says it is. */
+private fun LaneWay.isFor(turn: Turn): Boolean = when (turn) {
+    Turn.LEFT, Turn.SLIGHT_LEFT, Turn.SHARP_LEFT, Turn.KEEP_LEFT, Turn.EXIT_LEFT -> this in leftWays
+    Turn.RIGHT, Turn.SLIGHT_RIGHT, Turn.SHARP_RIGHT, Turn.KEEP_RIGHT, Turn.EXIT_RIGHT -> this in rightWays
+    Turn.UTURN -> this == LaneWay.UTURN
+    Turn.STRAIGHT -> this == LaneWay.THROUGH
+    Turn.ROUNDABOUT, Turn.FERRY, Turn.TRAIN, Turn.CROSSING, Turn.ARRIVE, Turn.UNKNOWN -> false
+}
+
+/** Which of [lanes] to use, in words: [choice] where there is one. [string] turns a string resource and its arguments into text. */
+internal inline fun laneWords(lanes: List<RouteLane>, choice: LaneChoice?, string: (id: Int, args: List<Any>) -> String): String {
+    choice?.let { laneChoiceWords(it, string) }?.let { return it }
     val used = lanes.indices.filter { lanes[it].used }.joinToString { "${it + 1}" }
     return string(R.string.lanes_numbered, listOf(used, lanes.size))
 }
 
-/** The same for lanes that lie together: "use the 2 right lanes". */
-internal inline fun laneChoiceWords(choice: LaneChoice, string: (id: Int, args: List<Any>) -> String): String {
+/** The same for lanes that lie together: "use the 2 right lanes". Null for a side this app does not know. */
+internal inline fun laneChoiceWords(choice: LaneChoice, string: (id: Int, args: List<Any>) -> String): String? {
     val one = choice.count == 1
     val phrase = when (choice.side) {
         LaneChoice.Side.LEFT -> if (one) R.string.lanes_left_one else R.string.lanes_left
         LaneChoice.Side.MIDDLE -> if (one) R.string.lanes_middle_one else R.string.lanes_middle
         LaneChoice.Side.RIGHT -> if (one) R.string.lanes_right_one else R.string.lanes_right
+        LaneChoice.Side.UNKNOWN -> return null
     }
     return string(phrase, if (one) emptyList() else listOf(choice.count))
 }

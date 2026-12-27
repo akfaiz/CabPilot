@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,7 +32,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.connection.LiveState
 import com.akfaiz.cabpilot.connection.CheckpointsAnswer
@@ -44,6 +42,7 @@ import com.akfaiz.cabpilot.core.domain.DashboardStyle
 import com.akfaiz.cabpilot.core.domain.DestinationSource
 import com.akfaiz.cabpilot.core.domain.GameEvent
 import com.akfaiz.cabpilot.core.domain.GameKind
+import com.akfaiz.cabpilot.core.domain.Guidance
 import com.akfaiz.cabpilot.core.domain.LinkState
 import com.akfaiz.cabpilot.core.domain.MAX_VIAS
 import com.akfaiz.cabpilot.core.domain.MapLayout
@@ -55,13 +54,13 @@ import com.akfaiz.cabpilot.core.domain.VoiceSettings
 import com.akfaiz.cabpilot.core.domain.VectorManifest
 import com.akfaiz.cabpilot.core.domain.Way
 import com.akfaiz.cabpilot.core.domain.Whereabouts
-import com.akfaiz.cabpilot.core.domain.guidance.GuidanceSession
 import com.akfaiz.cabpilot.core.presentation.Display
 import com.akfaiz.cabpilot.core.presentation.EventNotices
 import com.akfaiz.cabpilot.core.presentation.MapRecolor
 import com.akfaiz.cabpilot.core.presentation.PlacePreview
 import com.akfaiz.cabpilot.core.presentation.PreviewItem
 import com.akfaiz.cabpilot.core.presentation.PreviewSubject
+import com.akfaiz.cabpilot.core.presentation.RouteOnMap
 import com.akfaiz.cabpilot.core.presentation.destinationAt
 import com.akfaiz.cabpilot.core.presentation.lineOnMap
 import com.akfaiz.cabpilot.core.presentation.noticeFor
@@ -133,7 +132,7 @@ fun MapScreen(
         ?: GameKind.entries.firstOrNull { it.wire == manifest.game } ?: GameKind.UNKNOWN
     val unitSystem = units.unitsFor(played)
     val drive = driveOn(manifest, live, Readings.of(live.snapshot, unitSystem, shownWidgets), showTrafficLights)
-    Voice(drive.turn?.spoken, voice, unitSystem)
+    Voice(if (drive.fresh && drive.turn != null) live.cues else emptyList(), voice, unitSystem)
 
     val lookUp: (StopKind) -> Unit = { state.lookUp(it, manifest, scope, onFindStops) }
     val hud = Hud(
@@ -195,7 +194,7 @@ fun MapScreen(
                 showSecretRoads = showSecretRoads,
                 showTrafficLights = showTrafficLights,
                 // How close the camera follows goes by km/h whatever is shown.
-                followZoom = Display.followZoom(drive.vehicle?.speedMps?.let { Display.speedKmh(it) }, drive.turn?.distanceToManeuverM, mapZoom),
+                followZoom = Display.followZoom(drive.vehicle?.speedMps?.let { Display.speedKmh(it) }, drive.turn?.distanceM?.toDouble(), mapZoom),
                 bottomInsetPx = room.truckBottomInset,
                 topInsetPx = room.truckTopInset,
                 rightInsetPx = room.panelInset,
@@ -234,7 +233,7 @@ fun MapScreen(
     }
 }
 
-/** What there is to show of the drive on this map. It follows the route the PC sent, turn by turn, and what happens in the game. */
+/** What there is to show of the drive on this map. */
 @Composable
 private fun driveOn(manifest: VectorManifest, live: LiveState, readings: Readings, showTrafficLights: Boolean): Drive {
     val fresh = live.isFresh
@@ -243,13 +242,6 @@ private fun driveOn(manifest: VectorManifest, live: LiveState, readings: Reading
     // Many snapshots come for one route: its line is made, and given to the map, only when the PC sends another route.
     val routeLine = remember(manifest, live.route) { manifest.lineOnMap(live.route) }
     val route = manifest.routeOnMap(snapshot, live.route, fresh, routeLine)
-    // Turn by turn: the turns of the route the PC sent. Only on the map the game runs.
-    val guidance = remember { GuidanceSession() }
-    SideEffect(guidance, route != null, live.route?.revision) { guidance.setRoute(if (route != null) live.route else null) }
-    SideEffect(guidance, snapshot?.sequence, fresh) {
-        if (fresh && route != null && snapshot != null) guidance.onSnapshot(snapshot)
-    }
-    val turn by guidance.state.collectAsStateWithLifecycle()
     val warnings = Display.tripWarnings(
         // Nothing to warn of once there.
         route?.takeUnless { it.arrived }?.game,
@@ -266,7 +258,7 @@ private fun driveOn(manifest: VectorManifest, live: LiveState, readings: Reading
         notice = manifest.noticeFor(snapshot, fresh, marker),
         route = route,
         routeStatus = if (manifest.matchesMap(snapshot)) live.route?.status else null,
-        turn = turn,
+        turn = nextTurn(live, route),
         readings = readings.warnedOf(warnings),
         news = newsOf(live),
         // While all is well a word is enough; anything else is said in full, with the game it is about.
@@ -274,6 +266,17 @@ private fun driveOn(manifest: VectorManifest, live: LiveState, readings: Reading
         statusColor = statusColor,
         showTrafficLights = showTrafficLights,
     )
+}
+
+/**
+ * What to do next on the [route] that is drawn: only on the map the game runs, and only of the route the PC sent last.
+ * While the PC is quiet the last one stays, as old as the rest of the figures.
+ */
+@Composable
+private fun nextTurn(live: LiveState, route: RouteOnMap?): Guidance? {
+    var last by remember { mutableStateOf(live.snapshot?.guidance) }
+    if (live.isFresh) last = live.snapshot?.guidance
+    return last?.takeIf { route != null && it.revision == live.route?.revision }
 }
 
 /** What has just happened, for a while: only what the PC tells of while it is being listened to. */

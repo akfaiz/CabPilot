@@ -26,7 +26,6 @@ import com.akfaiz.cabpilot.core.domain.ProtocolException
 import com.akfaiz.cabpilot.core.domain.ProtocolJson
 import com.akfaiz.cabpilot.core.domain.RouteStatus
 import com.akfaiz.cabpilot.core.domain.RouteStatusSerializer
-import com.akfaiz.cabpilot.core.domain.RouteStretch
 import com.akfaiz.cabpilot.core.domain.RouteUpdate
 import com.akfaiz.cabpilot.core.domain.SetDestination
 import com.akfaiz.cabpilot.core.domain.StreamEvent
@@ -98,12 +97,6 @@ class ProtocolCharacterizationTest {
         val written = ProtocolJson.encodeToJsonElement(RouteUpdate.serializer(), route).jsonObject
         assertEquals(setOf("revision", "status", "line"), written.keys)
         assertEquals("[]", written.getValue("line").toString())
-    }
-
-    @Test
-    fun a_stretch_without_an_exit_leaves_the_exit_out() {
-        val written = ProtocolJson.encodeToJsonElement(RouteStretch.serializer(), RouteStretch(StretchKind.JUNCTION, 1, 2)).jsonObject
-        assertEquals(setOf("kind", "firstPoint", "lastPoint"), written.keys)
     }
 
     @Test

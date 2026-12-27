@@ -19,7 +19,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.core.domain.UnitSystem
 import com.akfaiz.cabpilot.core.domain.VoiceSettings
-import com.akfaiz.cabpilot.core.domain.guidance.Spoken
+import com.akfaiz.cabpilot.core.domain.Cue
 import com.akfaiz.cabpilot.core.presentation.Display
 import com.akfaiz.cabpilot.core.presentation.spokenFeet
 import java.util.Locale
@@ -52,15 +52,15 @@ internal class Speech private constructor(
     }
 
     /**
-     * Says [spoken] after what is being said: a crossing and the turn behind it can be due together, and neither may cut
+     * Says [cue] after what is being said: a crossing and the turn behind it can be due together, and neither may cut
      * the other. With [atOnce] it cuts that short.
      */
-    fun say(spoken: Spoken, units: UnitSystem, atOnce: Boolean = false) {
-        engine.speak(wordsOf(spoken, units), if (atOnce || spoken.leaveNow) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, spoken.key)
+    fun say(cue: Cue, units: UnitSystem, atOnce: Boolean = false) {
+        engine.speak(wordsOf(cue, units), if (atOnce || cue.leaveNow) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, cue.sequence.toString())
     }
 
-    private fun wordsOf(spoken: Spoken, units: UnitSystem): String = spokenWords(
-        spoken,
+    private fun wordsOf(cue: Cue, units: UnitSystem): String = spokenWords(
+        cue,
         string = { id, args -> resources.getString(id, *args.toTypedArray()) },
         inMeters = { meters, what ->
             if (units == UnitSystem.METRIC) {

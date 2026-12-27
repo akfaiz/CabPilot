@@ -361,6 +361,7 @@
             { "ways": ["through", "slight_right"], "use": true },
             { "ways": ["slight_right"], "use": true }
           ],
+          "laneChoice": { "side": "right", "count": 2 },
           "then": { "turn": "keep_left" },
           "cues": [
             { "sequence": 6, "turn": "straight" },
@@ -455,6 +456,7 @@
           "exit": 2,
           "distanceM": 14.5,
           "lanes": [{ "ways": ["left"] }, { "ways": ["left", "through"], "use": true }],
+          "laneChoice": { "side": "right", "count": 1 },
           "arrow": "through",
           "then": { "turn": "roundabout", "exit": 3 },
           "cues": [{ "sequence": 9, "turn": "roundabout", "exit": 2, "leaveNow": true }]
@@ -1232,26 +1234,29 @@
       "expectRoute": true
     },
     {
-      "name": "a direction of a lane from a newer server",
+      "name": "maneuvers, a lane and a side from a newer server",
       "kind": "stream",
       "json": {
-        "type": "navigation.route",
-        "revision": 6,
-        "status": "ready",
-        "line": [0.0, 0.0, 5.0, 5.0],
-        "lanes": [
-          {
-            "point": 1,
-            "lanes": [
-              {
-                "ways": ["through", "loop_the_loop"],
-                "use": true
-              }
-            ]
-          }
-        ]
+        "type": "telemetry.snapshot",
+        "schemaVersion": 1,
+        "sessionId": "000000000000000b",
+        "sequence": 1,
+        "timestampMs": 1797670000000,
+        "gameStatus": "driving",
+        "game": "ets2",
+        "vehicle": {},
+        "navigation": {},
+        "guidance": {
+          "revision": 6,
+          "turn": "loop_the_loop",
+          "distanceM": 80.5,
+          "lanes": [{ "ways": ["through", "loop_the_loop"], "use": true }],
+          "laneChoice": { "side": "overhead", "count": 1 },
+          "then": { "turn": "take_off" },
+          "cues": [{ "sequence": 2, "turn": "loop_the_loop", "mood": "calm" }]
+        }
       },
-      "expectLaneWays": ["through", "unknown"]
+      "expectUnknownTurn": true
     },
     {
       "name": "a kind of place from a newer server",

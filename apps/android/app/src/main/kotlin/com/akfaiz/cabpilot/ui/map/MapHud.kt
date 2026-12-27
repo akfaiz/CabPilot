@@ -28,7 +28,7 @@ import com.akfaiz.cabpilot.core.domain.RouteStatus
 import com.akfaiz.cabpilot.core.domain.StopKind
 import com.akfaiz.cabpilot.core.domain.TelemetrySnapshot
 import com.akfaiz.cabpilot.core.domain.Vehicle
-import com.akfaiz.cabpilot.core.domain.guidance.Guidance
+import com.akfaiz.cabpilot.core.domain.Guidance
 import com.akfaiz.cabpilot.core.presentation.Display
 import com.akfaiz.cabpilot.core.presentation.MapNotice
 import com.akfaiz.cabpilot.core.presentation.RouteOnMap
@@ -67,7 +67,7 @@ internal class Drive(
 
     /** On the way to a point that was chosen here, and not to where the job or the game leads. */
     val toChosen: Boolean = route?.source == DestinationSource.USER
-    val lightM: Double? = turn?.distanceToLightM.takeIf { showTrafficLights && route != null }
+    val lightM: Float? = turn?.lightDistanceM.takeIf { showTrafficLights && route != null }
 }
 
 /** What a press on something over the map does, where that is more than [MapScreenState] alone can do. */

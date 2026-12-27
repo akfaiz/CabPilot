@@ -230,14 +230,15 @@ A snapshot carries `guidance` while the truck is on the CabPilot route or on its
 | `distanceM` | Along the route to it, in meters on the map. On a roundabout to its exit, and `0` from a ferry's or train's terminal until the truck is over |
 | `lightDistanceM?` | Along the route to the next traffic light, while one is near |
 | `lanes?` | The lanes to choose from there, once it is near, as the `lanes` of an entry in section 5.1 |
-| `arrow?` | Which direction of those lanes is the way through a roundabout |
+| `laneChoice?` | Those of `lanes` to use in a few words, `{side, count}` as in a cue; left out when they do not lie together |
+| `arrow?` | Which direction of those lanes is the way through a roundabout. For any other turn it is those to the side of `turn` |
 | `then?` | `{turn, exit?}`: what to do right after it, when the two are close |
 | `cues?` | The announcements that still hold, oldest first |
 
 A cue is `{sequence, turn, exit?, inMeters?, lanes?, then?, leaveNow?}`:
 
 - `inMeters` is the distance to say; without it the turn is said plainly.
-- `lanes` is `{side, count}`, with `side` `left`, `middle` or `right`: "use the two left lanes".
+- `lanes` is `{side, count}`, with `side` `left`, `middle` or `right`: "use the two left lanes". A client leaves out one with an unknown `side`.
 - `leaveNow` is `true` right before the exit of a roundabout. It is worth nothing late, so it cuts off what is being said.
 
 A cue stays in the snapshots until another of the same turn takes its place or the turn is passed, because a slow client skips snapshots. **Say each once:** those with a `sequence` greater than any seen before on this connection, oldest first. The numbers start over when the PC restarts, so each connection starts over too. What the first snapshot after `hello` carries was said before and is only noted, also when that is nothing.

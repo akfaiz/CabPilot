@@ -1,4 +1,4 @@
-//! The same cases, by the same names, as `GuidanceTest` of the Android app, and those of how announcements are held.
+//! What is shown and said along made-up routes, and how announcements are held.
 
 use std::borrow::Cow;
 
@@ -577,6 +577,7 @@ fn lanes_are_shown_with_the_turn_the_crossing_and_the_exit_passed_they_belong_to
         let guidance = device.at(x, 0.0).0;
         assert_eq!((guidance.turn, guidance.distance_m), (turn, distance_m));
         assert_eq!(guidance.lanes, lanes, "at {x}");
+        assert_eq!(guidance.lane_choice, choice(lanes), "at {x}");
     };
     shown(650.0, TurnKind::Left, 2350.0, &[]);
     shown(750.0, TurnKind::Straight, 250.0, &exit_on_the_right());

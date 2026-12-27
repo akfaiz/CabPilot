@@ -260,6 +260,7 @@
     <string name="nav_maneuver_roundabout">Bundaran</string>
     <string name="nav_maneuver_roundabout_exit">Bundaran, jalan keluar %1$d</string>
     <string name="nav_maneuver_arrive">Tiba</string>
+    <string name="nav_maneuver_unknown">Lihat peta</string>
     <string name="nav_then">Lalu</string>
     <string name="nav_voice_on">Aktifkan panduan suara</string>
     <string name="nav_voice_off">Nonaktifkan panduan suara</string>
@@ -278,6 +279,7 @@
     <string name="speak_exit_left">ambil jalan keluar di kiri</string>
     <string name="speak_exit_right">ambil jalan keluar di kanan</string>
     <string name="speak_straight">tetap lurus</string>
+    <string name="speak_unknown">lihat peta</string>
     <string name="speak_roundabout">masuk ke bundaran</string>
     <string name="speak_roundabout_exit_1">di bundaran, ambil jalan keluar pertama</string>
     <string name="speak_roundabout_exit_2">di bundaran, ambil jalan keluar kedua</string>

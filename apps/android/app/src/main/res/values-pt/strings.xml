@@ -260,6 +260,7 @@
     <string name="nav_maneuver_roundabout">Rotatória</string>
     <string name="nav_maneuver_roundabout_exit">Rotatória, saída %1$d</string>
     <string name="nav_maneuver_arrive">Chegada</string>
+    <string name="nav_maneuver_unknown">Confira o mapa</string>
     <string name="nav_then">Depois</string>
     <string name="nav_voice_on">Ativar orientação por voz</string>
     <string name="nav_voice_off">Desativar orientação por voz</string>
@@ -278,6 +279,7 @@
     <string name="speak_exit_left">pegue a saída à esquerda</string>
     <string name="speak_exit_right">pegue a saída à direita</string>
     <string name="speak_straight">siga em frente</string>
+    <string name="speak_unknown">confira o mapa</string>
     <string name="speak_roundabout">entre na rotatória</string>
     <string name="speak_roundabout_exit_1">na rotatória, pegue a primeira saída</string>
     <string name="speak_roundabout_exit_2">na rotatória, pegue a segunda saída</string>
