@@ -6,6 +6,7 @@
 use std::collections::HashSet;
 
 use crate::graph::{EdgeKind, RoadClass};
+use crate::jogs::Step;
 use crate::router::{Fork, Router, Side};
 
 /// How far ahead the branches of a split are compared.
@@ -26,6 +27,11 @@ const STRAIGHTER_DEG: f32 = 3.0;
 const STRAIGHT_ON_DEG: f32 = 8.0;
 /// Splits closer than this to the last one named are part of it.
 const AGAIN_M: f32 = 100.0;
+/// After an exit only those closer than this are: the way off can part again soon, as
+/// before the loop of a cloverleaf.
+const AGAIN_AFTER_EXIT_M: f32 = 40.0;
+/// This far after an exit the driver still keeps to its side.
+const AFTER_EXIT_M: f32 = 250.0;
 
 /// An exit may curve this much, as a loop does: that it leaves the main road says what it is.
 const EXIT_MAX_DEG: f32 = 150.0;
@@ -38,7 +44,10 @@ const EXIT_BENDS_LESS_DEG: f32 = 6.0;
 /// is a corner, and there a crossing.
 const CORNER_WITHIN_M: f32 = 60.0;
 
-type Point = [f32; 2];
+pub(crate) type Point = [f32; 2];
+
+/// So much of a way shows how it begins.
+const BEGINNING_M: f32 = 10.0;
 
 pub(crate) fn sub(a: Point, b: Point) -> Point {
     [a[0] - b[0], a[1] - b[1]]
@@ -216,9 +225,27 @@ impl Router {
             }
     }
 
+    /// The first meters of the other ways on where edge `k` of a route ends, which is
+    /// reached in direction `ahead`.
+    pub(crate) fn other_ways(&self, edges: &[u32], k: usize, ahead: Point) -> Vec<Vec<Point>> {
+        let Some(&next) = edges.get(k + 1) else {
+            return Vec::new();
+        };
+        (self.graph().edges_from(self.graph().edge(edges[k]).to))
+            .filter(|&other| other != next && self.leads_somewhere(other))
+            .filter_map(|other| self.branch(other, ahead, &HashSet::new(), BEGINNING_M))
+            .collect()
+    }
+
     /// The splits of a route made of `edges`, whose line is `points` and whose
-    /// edge `k` ends at point `ends[k]`.
-    pub(crate) fn forks(&self, edges: &[u32], points: &[Point], ends: &[usize]) -> Vec<Fork> {
+    /// edge `k` ends at point `ends[k]`. `steps` are the sideways steps taken out of it.
+    pub(crate) fn forks(
+        &self,
+        edges: &[u32],
+        points: &[Point],
+        ends: &[usize],
+        steps: &[Step],
+    ) -> Vec<Fork> {
         let g = self.graph();
         let route = Line::new(points);
         let mut forks: Vec<(f32, Fork)> = Vec::new();
@@ -232,15 +259,38 @@ impl Router {
                 continue;
             }
             let at = route.along[ends[k]];
-            if at < BEHIND_M
-                || at + AHEAD_M > route.end()
-                || forks.last().is_some_and(|(last, _)| at - last < AGAIN_M)
-            {
+            let again = |&(last, fork): &(f32, Fork)| {
+                at - last
+                    < if fork.exit {
+                        AGAIN_AFTER_EXIT_M
+                    } else {
+                        AGAIN_M
+                    }
+            };
+            if at < BEHIND_M || at + AHEAD_M > route.end() || forks.last().is_some_and(again) {
                 continue;
             }
-            let here = g.vertex(vertex);
-            let ahead = sub(here, route.at(at - BEHIND_M));
-            let on = route.at(at + AHEAD_M);
+            // In a step and right after it the line is at an angle to the road.
+            let step = steps
+                .iter()
+                .find(|step| route.along[step.from] < at && at < route.along[step.to] + BEHIND_M);
+            let mut here = route.at(at);
+            let mut ahead = sub(here, route.at(at - BEHIND_M));
+            if let Some(step) = step {
+                ahead = step.way();
+                if at < route.along[step.to] {
+                    here = step.on_road(here);
+                }
+            }
+            let mut on = route.at(at + AHEAD_M);
+            // One farther on is not where the ways part.
+            for step in steps {
+                let (from, to) = (route.along[step.from], route.along[step.to]);
+                if from >= at && from < at + AHEAD_M {
+                    let share = (at + AHEAD_M - from) / (to - from).max(0.1);
+                    on = step.undone(on, share.min(1.0));
+                }
+            }
             let bend = angle(ahead, sub(on, here));
             if length(ahead) < 1.0 || bend > EXIT_MAX_DEG {
                 continue;
@@ -261,6 +311,11 @@ impl Router {
             // To the right of the direction of travel, x east and z south.
             let right = [-ahead[1], ahead[0]];
             let (mut to_right, mut to_left) = (false, false);
+            // The exit just taken: the side the driver keeps to unless told otherwise.
+            let exited = (forks.last())
+                .filter(|(last, fork)| fork.exit && at - last <= AFTER_EXIT_M)
+                .map(|(_, fork)| fork.side);
+            let mut only_after_exit = true;
             // The straightest of the other branches, and how much it bends.
             let mut main: Option<(u32, f32)> = None;
             for &other in &others {
@@ -277,8 +332,16 @@ impl Router {
                 // has to be named even when it bends a little less.
                 let parts = bend >= STRAIGHT_ON_DEG
                     && dot(right, sub(on, here)) * dot(right, sub(there, here)) < 0.0;
+                let on_right = dot(right, sub(on, there)) > 0.0;
+                // The way straight on, where the other one leaves to the side of the exit.
+                let is_straighter = !parts && bend + STRAIGHTER_DEG < other_bend;
+                let leaves_that_side = match exited {
+                    Some(Side::Right) => !on_right,
+                    Some(Side::Left) => on_right,
+                    _ => false,
+                };
                 if other_bend > SPLIT_MAX_DEG
-                    || (!parts && bend + STRAIGHTER_DEG < other_bend)
+                    || (is_straighter && !leaves_that_side)
                     // Sideways: a branch that is merely longer is not apart.
                     || route.distance(there, at, at + 2.0 * AHEAD_M) < APART_M
                 {
@@ -287,8 +350,8 @@ impl Router {
                 if main.is_none_or(|(_, least)| other_bend < least) {
                     main = Some((other, other_bend));
                 }
-                let side = sub(on, there);
-                if dot(right, side) > 0.0 {
+                only_after_exit &= is_straighter;
+                if on_right {
                     to_right = true;
                 } else {
                     to_left = true;
@@ -301,8 +364,10 @@ impl Router {
                 _ => continue,
             };
             let corner = |p: Point| angle(ahead, sub(p, here)) > SPLIT_MAX_DEG;
-            let exit = main
-                .is_some_and(|main| self.leaves_main_road(&edges[..=k], edges[k + 1], bend, main))
+            let exit = !only_after_exit
+                && main.is_some_and(|main| {
+                    self.leaves_main_road(&edges[..=k], edges[k + 1], bend, main)
+                })
                 && !corner(route.at(at + CORNER_WITHIN_M))
                 && !others.iter().any(|&other| {
                     self.branch(other, ahead, &HashSet::new(), CORNER_WITHIN_M)

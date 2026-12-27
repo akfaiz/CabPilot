@@ -889,6 +889,44 @@ fn a_large_roundabout_of_pieces_is_found_but_not_a_ring_road() {
     assert_eq!(ring_scaled(false, 10.0).mark_rings(), 0);
 }
 
+/// A one-way loop of four straight streets of `side` meters and corners of `radius`, with a way off at each corner.
+fn block(side: f32, radius: f32) -> GraphBuilder {
+    let mut b = GraphBuilder::new();
+    let half = side / 2.0;
+    // The corner to the north-east, from the end of the street before it to the start of the next.
+    let corner: Vec<[f32; 2]> = (0..=6)
+        .map(|i| round(radius, i as f32 * 15.0))
+        .map(|[x, z]| [x + half, z - half])
+        .collect();
+    let turned = |[x, z]: [f32; 2], quarter: usize| match quarter {
+        0 => [x, z],
+        1 => [z, -x],
+        2 => [-x, -z],
+        _ => [-z, x],
+    };
+    let v: Vec<[u32; 2]> = (0..4)
+        .map(|q| [corner[0], corner[6]].map(|p| b.add_vertex(turned(p, q))))
+        .collect();
+    for q in 0..4 {
+        let shape: Vec<[f32; 2]> = corner.iter().map(|&p| turned(p, q)).collect();
+        let (end, start) = (shape[6], turned(corner[0], (q + 1) % 4));
+        let kind = EdgeKind::Junction;
+        assert!(b.add_edge_of(kind, 0, v[q][0], v[q][1], shape, 10.0, 1.0));
+        assert!(b.add_edge(v[q][1], v[(q + 1) % 4][0], vec![end, start], 10.0, 1.0));
+        let off = [end[0] * 3.0, end[1] * 3.0];
+        let last = b.add_vertex(off);
+        assert!(b.add_edge_of(kind, 0, v[q][1], last, vec![end, off], 10.0, 1.0));
+    }
+    b
+}
+
+#[test]
+fn a_block_of_one_way_streets_with_wide_corners_is_no_roundabout() {
+    assert_eq!(block(70.0, 18.0).mark_rings(), 0);
+    // Hardly any street between the corners: this one is driven as a roundabout.
+    assert_eq!(block(15.0, 30.0).mark_rings(), 1);
+}
+
 #[test]
 fn a_ring_road_or_a_square_block_is_no_roundabout() {
     assert_eq!(ring_of_pieces(true).mark_rings(), 0, "both ways round");
@@ -1183,6 +1221,219 @@ fn a_route_that_leaves_a_large_road_which_goes_on_takes_an_exit() {
     assert_eq!(leaving(Highway, &EXIT, on, (2, 1, 1), false), keep);
     // At a crossing there is no exit.
     assert_eq!(leaving(Local, &EXIT, on, (3, 1, 2), true), keep);
+}
+
+/// What is told where a motorway north from (0,0) has an exit at (0,-200) to a lane beside it, which parts
+/// `gap` meters further: straight on, and a ramp to the side of the exit. `mirror` is -1 for an exit to the left.
+fn after_an_exit(gap: f32, mirror: f32, take_ramp: bool) -> Vec<(Side, bool)> {
+    let mut b = GraphBuilder::new();
+    let at = |x: f32, z: f32| [x * mirror, z];
+    let (start, exit, main) = (at(0.0, 0.0), at(0.0, -200.0), at(0.0, -900.0));
+    let parts = at(20.0, -200.0 - gap);
+    let on = at(20.0, parts[1] - 400.0);
+    let ramp = [
+        parts,
+        at(32.0, parts[1] - 50.0),
+        at(70.0, parts[1] - 120.0),
+        at(250.0, parts[1] - 400.0),
+    ];
+    let v = [start, exit, main, parts, on, ramp[3]].map(|p| b.add_vertex(p));
+    let class = RoadClass::Highway;
+    assert!(b.add_road(v[0], v[1], vec![start, exit], SPEED, 1.0, class));
+    for (from, to, shape) in [
+        (1, 2, vec![exit, main]),
+        (1, 3, vec![exit, at(20.0, -230.0), parts]),
+        (3, 4, vec![parts, on]),
+        (3, 5, ramp.to_vec()),
+    ] {
+        assert!(b.add_edge_of(EdgeKind::Junction, 0, v[from], v[to], shape, SPEED, 1.0));
+    }
+    b.set_lanes(v[1], v[3], lanes(&[(ON, 1); 3], 1));
+    b.set_lanes(v[1], v[2], lanes(&[(ON, 1); 3], 2));
+    let router = Router::new(b.finish("test-map"));
+    let route = way(&router, if take_ramp { ramp[3] } else { on });
+    route.forks.iter().map(|f| (f.side, f.exit)).collect()
+}
+
+#[test]
+fn a_way_off_that_parts_again_is_told_whichever_way_the_route_goes() {
+    use Side::{Left, Right};
+    for gap in [60.0, 95.0, 150.0] {
+        // Straight on, but the driver was just told to go right.
+        assert_eq!(
+            after_an_exit(gap, 1.0, false),
+            [(Right, true), (Left, false)],
+            "{gap}"
+        );
+        assert_eq!(
+            after_an_exit(gap, -1.0, false),
+            [(Left, true), (Right, false)],
+            "{gap}"
+        );
+        let sides = |mirror| after_an_exit(gap, mirror, true).into_iter().map(|f| f.0);
+        assert!(sides(1.0).eq([Right, Right]), "{gap}");
+        assert!(sides(-1.0).eq([Left, Left]), "{gap}");
+    }
+    // Far from the exit a ramp passed says nothing again.
+    assert_eq!(after_an_exit(400.0, 1.0, false), [(Right, true)]);
+}
+
+/// A road north from (0,0) through `shapes`, one after another: a junction where `true`, else road.
+/// `ramp` leaves where the shape of that number begins. The route goes to the end, or to that of the ramp.
+fn along(shapes: &[(bool, &[[f32; 2]])], ramp: Option<(usize, &[[f32; 2]], bool)>) -> Route {
+    let mut b = GraphBuilder::new();
+    let mut at = b.add_vertex(shapes[0].1[0]);
+    let mut to = [0.0; 2];
+    for (i, &(junction, shape)) in shapes.iter().enumerate() {
+        let kind = |junction| {
+            if junction {
+                EdgeKind::Junction
+            } else {
+                EdgeKind::Road
+            }
+        };
+        if let Some((_, ramp, taken)) = ramp.filter(|r| r.0 == i) {
+            let end = b.add_vertex(ramp[ramp.len() - 1]);
+            assert!(b.add_edge_of(kind(true), 0, at, end, ramp.to_vec(), SPEED, 1.0));
+            if taken {
+                to = ramp[ramp.len() - 1];
+            }
+        }
+        let next = b.add_vertex(shape[shape.len() - 1]);
+        assert!(b.add_edge_of(kind(junction), 0, at, next, shape.to_vec(), SPEED, 1.0));
+        at = next;
+    }
+    if to == [0.0; 2] {
+        let last = shapes[shapes.len() - 1].1;
+        to = last[last.len() - 1];
+    }
+    way(&Router::new(b.finish("along")), to)
+}
+
+/// The most the line of a route turns at one point, in degrees.
+fn sharpest(route: &Route) -> f32 {
+    let headings = route.points.windows(2);
+    let headings = headings.map(|w| (w[1][0] - w[0][0]).atan2(w[0][1] - w[1][1]));
+    let headings: Vec<f32> = headings.collect();
+    (headings.windows(2)).fold(0.0, |most, w| most.max((w[1] - w[0]).to_degrees().abs()))
+}
+
+/// To the middle of the road, 15 m sideways to a carriageway of its own, and on.
+const TO_THE_SIDE: [(bool, &[[f32; 2]]); 3] = [
+    (false, &[[0.0, 0.0], [0.0, -200.0]]),
+    (true, &[[0.0, -200.0], [15.0, -204.0]]),
+    (true, &[[15.0, -204.0], [15.0, -700.0]]),
+];
+
+#[test]
+fn a_step_sideways_to_another_carriageway_is_no_turn() {
+    let route = along(&TO_THE_SIDE, None);
+    assert_eq!((route.stretches.len(), route.forks.len()), (0, 0));
+    assert!(sharpest(&route) < 15.0, "{:?}", route.points);
+    // There and back, over a middle that both ways share.
+    let back: [(bool, &[[f32; 2]]); 4] = [
+        (false, &[[0.0, 0.0], [0.0, -200.0]]),
+        (true, &[[0.0, -200.0], [-15.0, -205.0]]),
+        (true, &[[-15.0, -205.0], [0.0, -210.0], [0.0, -300.0]]),
+        (false, &[[0.0, -300.0], [0.0, -700.0]]),
+    ];
+    let route = along(&back, None);
+    assert!(route.stretches.iter().all(|s| s.bend_deg.is_none()));
+    assert!(sharpest(&route) < 15.0, "{:?}", route.points);
+}
+
+#[test]
+fn an_exit_beside_a_step_sideways_is_told_only_to_those_who_take_it() {
+    // From the carriageway, right after the step.
+    let ramp = [
+        [15.0, -204.0],
+        [23.0, -264.0],
+        [50.0, -334.0],
+        [135.0, -474.0],
+    ];
+    assert_eq!(along(&TO_THE_SIDE, Some((2, &ramp, false))).forks, []);
+    let taken = along(&TO_THE_SIDE, Some((2, &ramp, true))).forks;
+    assert_eq!(
+        taken.iter().map(|f| f.side).collect::<Vec<_>>(),
+        [Side::Right]
+    );
+    // One that is passed before the road goes over to the other side.
+    let before: [(bool, &[[f32; 2]]); 4] = [
+        (false, &[[0.0, 0.0], [0.0, -200.0]]),
+        (true, &[[0.0, -200.0], [0.0, -270.0]]),
+        (true, &[[0.0, -270.0], [-15.0, -274.0]]),
+        (false, &[[-15.0, -274.0], [-15.0, -900.0]]),
+    ];
+    assert_eq!(along(&before, Some((1, &EXIT, false))).forks, []);
+}
+
+#[test]
+fn a_ramp_that_begins_with_a_corner_and_a_staggered_crossing_stay_as_they_are() {
+    // The road goes straight on beside it, so the corner is the ramp's own.
+    let straight: [(bool, &[[f32; 2]]); 2] = [
+        (false, &[[0.0, 0.0], [0.0, -200.0]]),
+        (true, &[[0.0, -200.0], [0.0, -700.0]]),
+    ];
+    let ramp = [
+        [0.0, -200.0],
+        [6.0, -206.0],
+        [10.0, -260.0],
+        [40.0, -330.0],
+        [120.0, -470.0],
+    ];
+    let route = along(&straight, Some((1, &ramp, true)));
+    let told: Vec<_> = route.forks.iter().map(|f| f.side).collect();
+    assert_eq!(told, [Side::Right]);
+    assert!(route.points.contains(&ramp[1]));
+    // To the right and to the left again, each turn in the direction of the road.
+    let staggered: [(bool, &[[f32; 2]]); 4] = [
+        (false, &[[0.0, 0.0], [0.0, -200.0]]),
+        (
+            true,
+            &[[0.0, -200.0], [1.0, -205.0], [5.0, -209.0], [10.0, -210.0]],
+        ),
+        (
+            true,
+            &[
+                [10.0, -210.0],
+                [15.0, -211.0],
+                [19.0, -215.0],
+                [20.0, -220.0],
+            ],
+        ),
+        (false, &[[20.0, -220.0], [20.0, -700.0]]),
+    ];
+    let bends: Vec<i32> = (along(&staggered, None).stretches.iter())
+        .filter_map(|s| s.bend_deg.map(|bend| bend.signum() as i32))
+        .collect();
+    assert_eq!(bends, [1, -1]);
+}
+
+/// What is told where a road north joins another in a junction that bends 45 degrees to
+/// the right. With `choice` another way leaves where it begins.
+fn joining(choice: bool) -> usize {
+    let mut b = GraphBuilder::new();
+    let (start, begins, ends) = ([0.0, 0.0], [0.0, -200.0], [10.0, -220.0]);
+    let (last, other, ahead) = ([310.0, -520.0], [-290.0, 80.0], [0.0, -600.0]);
+    let v = [start, begins, ends, last, other, ahead].map(|p| b.add_vertex(p));
+    assert!(b.add_edge(v[0], v[1], vec![start, begins], SPEED, 1.0));
+    let mut junction = |from: usize, to: usize, shape| {
+        assert!(b.add_edge_of(EdgeKind::Junction, 0, v[from], v[to], shape, SPEED, 1.0));
+    };
+    junction(1, 2, vec![begins, [2.0, -212.0], ends]);
+    junction(4, 2, vec![other, ends]);
+    if choice {
+        junction(1, 5, vec![begins, ahead]);
+    }
+    assert!(b.add_edge(v[2], v[3], vec![ends, last], SPEED, 1.0));
+    let route = way(&Router::new(b.finish("joining")), last);
+    route.stretches.len()
+}
+
+#[test]
+fn a_ramp_that_joins_a_road_is_no_turn_where_there_is_no_other_way() {
+    assert_eq!(joining(false), 0);
+    assert_eq!(joining(true), 1);
 }
 
 #[test]

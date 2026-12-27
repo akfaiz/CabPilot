@@ -30,13 +30,13 @@ const ROAD_M: f32 = 300.0;
 const BACK_DEG: f32 = 150.0;
 
 /// Whether a crossing that would be a turn by its angle is only a bend of the
-/// road: `others` are nothing but dead ends, or the road bends before it and after
-/// it and the route goes straight through the crossing itself, past side roads. A
-/// corner is told of all the same.
+/// road: no other way leads anywhere, or the road bends before it and after it and
+/// the route goes straight through the crossing itself, past side roads. A corner is
+/// told of all the same.
 pub(crate) fn only_passes(route: &Line, from: f32, to: f32, others: Others) -> bool {
     let bend = bend_over(route, from, to).abs();
     (TURN_DEG..CORNER_DEG).contains(&bend)
-        && (others.dead_ends
+        && (others.no_choice
             || (within(route, from, to).abs() < THROUGH_DEG && others.aside >= bend + ASIDE_DEG))
 }
 
@@ -69,6 +69,8 @@ pub(crate) struct Others {
     aside: f32,
     /// Whether there are only dead ends, or it is a junction in name only.
     pub(crate) dead_ends: bool,
+    /// That, or no other way leaves at all, as where a ramp joins a road.
+    no_choice: bool,
 }
 
 impl Others {
@@ -76,6 +78,7 @@ impl Others {
     pub(crate) const NONE: Self = Self {
         aside: f32::INFINITY,
         dead_ends: true,
+        no_choice: true,
     };
 
     /// Those of two junctions of one crossing.
@@ -84,6 +87,7 @@ impl Others {
         Self {
             aside: self.aside.min(other.aside),
             dead_ends: self.dead_ends && other.dead_ends,
+            no_choice: self.no_choice && other.no_choice,
         }
     }
 }
@@ -150,10 +154,12 @@ impl Router {
             });
             aside = aside.min(to_side);
         }
-        let dead_ends = any && aside.is_infinite() && turning(g, e) < CORNER_DEG;
+        let nowhere_else = aside.is_infinite() && turning(g, e) < CORNER_DEG;
+        let dead_ends = any && nowhere_else;
         Others {
             aside,
             dead_ends: dead_ends || self.is_plain(e),
+            no_choice: nowhere_else || self.is_plain(e),
         }
     }
 

@@ -308,10 +308,12 @@ object GuidanceRoute {
 
     /**
      * [turns] with the splits the PC named added, in order. A split beside a turn says nothing the turn does not, but
-     * an exit says more than a slight turn to its side.
+     * an exit says more than a slight turn to its side. Splits are not held against each other: the PC names two this
+     * close only where the way off of an exit parts again.
      */
     private fun withForks(shell: FollowedRoute, turns: List<Maneuver>, forks: List<RouteFork>, stretches: List<RouteStretch>): List<Maneuver> {
         val all = ArrayList(turns)
+        val splits = ArrayList<Maneuver>()
         for (fork in forks) {
             if (fork.point !in 0 until shell.pointCount) continue
             val at = shell.alongAt(fork.point)
@@ -327,10 +329,10 @@ object GuidanceRoute {
             }
             if (all.none { abs(it.atM - at) < MIN_BETWEEN_TURNS_M }) {
                 val through = throughJunction(shell, stretches, at)
-                all.add(Maneuver(at, turn, doneM = through, endM = through))
+                splits.add(Maneuver(at, turn, doneM = through, endM = through))
             }
         }
-        return all.sortedBy { it.atM }
+        return (all + splits).sortedBy { it.atM }
     }
 
     /**

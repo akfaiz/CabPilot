@@ -5,6 +5,7 @@ use std::ops::Range;
 use super::{Router, Snap, dist};
 use crate::forks::Line;
 use crate::graph::{Crossing, Edge, EdgeKind, LineKind, RouteGraph, polyline_length};
+use crate::jogs::{Step, straighten};
 use crate::lanes::LaneHint;
 use crate::straight::{Others, only_passes};
 use crate::turns::{bend_over, turns_at, with_turns};
@@ -186,8 +187,9 @@ impl Router {
         points.push(last.point);
         edges.push(last.edge);
         ranges.push((first, points.len() - 1));
+        let steps = self.straighten_steps(&edges, &mut points, &mut ranges);
         let ends: Vec<usize> = ranges.iter().map(|&(_, last)| last).collect();
-        let forks = self.forks(&edges, &points, &ends);
+        let forks = self.forks(&edges, &points, &ends, &steps);
         let line = Line::new(&points);
         let marks = self.marks_of(from, last, &edges, &ranges, &line);
         let lights = self.lights_of(from, last, &edges, &ranges);
@@ -203,6 +205,48 @@ impl Router {
         route.lanes = self.lane_hints(&edges, &points, &ends, &told);
         self.tell_turns_where_they_are(&mut route, &line, &edges, &ends);
         route
+    }
+
+    /// Takes the sideways steps between carriageways out of the line of a route, see
+    /// [`straighten`], and gives where they were. Roundabouts stay as they are: the way
+    /// onto a ring can be sharp.
+    fn straighten_steps(
+        &self,
+        edges: &[u32],
+        points: &mut Vec<[f32; 2]>,
+        ranges: &mut [(usize, usize)],
+    ) -> Vec<Step> {
+        let on_road = |k: &usize| {
+            let kind = self.graph.edge(edges[*k]).kind;
+            matches!(kind, EdgeKind::Road | EdgeKind::Junction)
+        };
+        let old = std::mem::take(points);
+        let mut steps = Vec::new();
+        let mut k = 0;
+        while k < edges.len() {
+            let start = points.len();
+            let count = (k..edges.len()).take_while(on_road).count();
+            if count == 0 {
+                let (first, last) = ranges[k];
+                points.extend_from_slice(&old[first..=last]);
+                ranges[k] = (start, points.len() - 1);
+                k += 1;
+                continue;
+            }
+            let run = &mut ranges[k..k + count];
+            let (first, last) = (run[0].0, run[count - 1].1);
+            let ends: Vec<usize> = run.iter().map(|&(_, end)| end - first).collect();
+            let others = |j: usize, ahead: [f32; 2]| self.other_ways(edges, k + j, ahead);
+            let new = straighten(&old[first..=last], &ends, others);
+            for (from, to) in run {
+                *from = start + new.now[*from - first];
+                *to = start + new.now[*to - first];
+            }
+            points.extend(new.points);
+            steps.extend(new.steps.into_iter().map(|step| step.after(start)));
+            k += count;
+        }
+        steps
     }
 
     /// Begins the turns of `route` in junctions as large as an interchange where the

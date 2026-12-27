@@ -186,6 +186,20 @@ class GuidanceTest {
     }
 
     @Test
+    fun an_exit_whose_way_off_parts_again_is_told_with_the_side_to_keep_to() {
+        val line = listOf(0.0 to 0.0, 1_000.0 to 0.0, 1_050.0 to 0.0, 1_100.0 to 0.0, 3_000.0 to 0.0)
+        val route = update(line, stretches = listOf(junction(1, 2, 45.0), junction(2, 3, null))).copy(
+            forks = listOf(RouteFork(1, ForkSide.RIGHT, exit = true), RouteFork(2, ForkSide.LEFT)),
+        )
+        assertEquals(listOf(Turn.EXIT_RIGHT, Turn.KEEP_LEFT, null), maneuvers(route).map { it.turn })
+        val session = GuidanceSession().apply { setRoute(route) }
+        session.onSnapshot(snapshot(700.0, 0.0, 1))
+        assertEquals(Turn.EXIT_RIGHT to Then(Turn.KEEP_LEFT), assertNotNull(session.state.value?.spoken).let { it.turn to it.then })
+        session.onSnapshot(snapshot(1_060.0, 0.0, 1))
+        assertEquals(Turn.KEEP_LEFT, assertNotNull(session.state.value).turn)
+    }
+
+    @Test
     fun the_next_traffic_light_is_told_of_from_500_m_before_it_until_the_truck_is_past() {
         val line = listOf(0.0 to 0.0, 1_000.0 to 0.0, 1_200.0 to 0.0, 3_000.0 to 0.0)
         // An index that is not in the line is left out.

@@ -9,7 +9,9 @@
 use std::collections::HashSet;
 use std::f32::consts::TAU;
 
+use crate::forks::{Line, sub};
 use crate::graph::{EdgeKind, GraphBuilder};
+use crate::turns::turn;
 
 /// Longest and shortest way round, meters.
 const MAX_AROUND_M: f32 = 800.0;
@@ -23,10 +25,49 @@ const MIN_ROUNDNESS: f32 = 0.85;
 /// The nearest point of the loop to its middle, as a share of the farthest.
 const MIN_EVENNESS: f32 = 0.6;
 const MIN_ARMS: usize = 3;
+/// A block of one-way streets with wide corners can be as round as that, but most of the
+/// way round it is straight, in sides that are each this share of it or more.
+const SIDE_SHARE: f32 = 0.12;
+const MAX_STRAIGHT_SHARE: f32 = 0.6;
+/// A side is straight as long as it bends no more than this.
+const SIDE_BENDS_DEG: f32 = 10.0;
+/// The way round is looked at in steps of this many meters, and its direction over some.
+const LOOK_M: f32 = 2.0;
+const LOOK_STEPS: usize = 4;
 /// Vertices closer than this are one place on the loop.
 const SAME_PLACE_M: f32 = 5.0;
 /// The search from one edge gives up after this many steps.
 const MAX_STEPS: usize = 2000;
+
+/// Whether the closed line through `points` is a block with straight sides.
+fn is_block(points: &[[f32; 2]]) -> bool {
+    let closed: Vec<[f32; 2]> = points.iter().chain(points.first()).copied().collect();
+    let line = Line::new(&closed);
+    let count = (line.end() / LOOK_M) as usize;
+    if count == 0 {
+        return false;
+    }
+    let at = |step: usize| line.at((step % count) as f32 * LOOK_M);
+    let heading = |step: usize| sub(at(step + LOOK_STEPS), at(step));
+    // From the sharpest bend on, as the loop can begin in the middle of a side.
+    let bend = |step: usize| turn(heading(step), heading(step + LOOK_STEPS)).abs();
+    let corner = (0..count)
+        .max_by(|&a, &b| bend(a).total_cmp(&bend(b)))
+        .unwrap_or(0);
+    let (mut straight, mut step) = (0, corner);
+    while step < corner + count {
+        let side = (step..corner + count)
+            .take_while(|&on| turn(heading(step), heading(on)).abs() <= SIDE_BENDS_DEG)
+            .count();
+        if side as f32 >= SIDE_SHARE * count as f32 {
+            straight += side;
+            step += side;
+        } else {
+            step += 1;
+        }
+    }
+    straight as f32 >= MAX_STRAIGHT_SHARE * count as f32
+}
 
 struct Piece {
     length: f32,
@@ -186,7 +227,7 @@ impl Search<'_> {
         let middle = [origin[0] + sum[0] / around, origin[1] + sum[1] / around];
         let radii = points.iter().map(|&p| distance(p, middle));
         let (near, far) = radii.fold((f32::MAX, 0.0_f32), |(n, f), r| (n.min(r), f.max(r)));
-        if near < far * MIN_EVENNESS {
+        if near < far * MIN_EVENNESS || is_block(&points) {
             return false;
         }
         let mut arms: Vec<[f32; 2]> = Vec::new();
