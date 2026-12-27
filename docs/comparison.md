@@ -9,7 +9,6 @@ Four apps that put a map, directions and truck data from Euro Truck Simulator 2 
 
 | If this matters most | Apps that offer it |
 |---|---|
-| Installing a released app | Truck Dash, Truck Nav, TruckSim GPS |
 | iPhone or iPad | TruckSim GPS (native app); Truck Dash and Truck Nav (browser) |
 | Linux gaming PC | CabPilot, Truck Dash; Truck Nav through a community branch |
 | Use away from the home network | Truck Dash, TruckSim GPS |
@@ -31,7 +30,7 @@ Four apps that put a map, directions and truck data from Euro Truck Simulator 2 
 An Android app with a desktop program that builds the map and plans the route on the gaming PC.
 
 - **Strengths:** works entirely on the home network with no account; the map follows the active mods of a profile; lane guidance and a button box.
-- **Limits:** a first release; Android only; no use away from home; no multiplayer features or trip history; less tested in American Truck Simulator.
+- **Limits:** new, with its first release on 2026-12-27; updated by hand on Windows and Android; Android only; no use away from home; no multiplayer features or trip history; less tested in American Truck Simulator.
 
 ### Truck Dash
 
@@ -72,7 +71,7 @@ Pro is a subscription bought in the app, which shows the price for your country,
 |---|---|---|---|---|
 | Price | Free | Free | Free (no price listed) | Free with ads and limits; Pro by subscription |
 | Source code | Open, GPL-3.0-or-later | Open, AGPL-3.0 (parts under other licenses) | Open, GPL-3.0 | App closed; PC program open, GPL-3.0 |
-| State | First release, 0.1.0 | Released; native Android app in beta | Released, work in progress | Released |
+| State | Released; 0.1.0 is the first version | Released; native Android app in beta | Released, work in progress | Released |
 | Viewing device | Android 8.0 or newer | Any browser; Android 7 or newer | Any browser; Android 7 or newer; an iOS build workflow | Android 7.1 or newer; iOS or iPadOS 15 or newer |
 | Gaming PC | Windows; Linux through Proton | Windows; Linux through Proton | Windows; a macOS build workflow; Linux through a community branch | Windows 10 or 11 |
 

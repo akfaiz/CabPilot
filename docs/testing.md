@@ -1,6 +1,6 @@
 # Testing
 
-The automated suites run on synthetic data and shared fixtures, without the game. CabPilot has also been used on a physical Android tablet during an active ETS2 job, and [on a Steam Deck](development.md#cabpilot-on-a-steam-deck). In ATS, the drawn map, coordinates and routes have been checked on a few jobs.
+The automated suites run on synthetic data and shared fixtures, without the game. CabPilot has also been used on a physical Android tablet during an active ETS2 job, and [on a Steam Deck](development.md#cabpilot-on-a-steam-deck). The Windows installer and an Android APK of release 0.1.0 have been installed from the release page and work, on a Windows 11 PC and a phone (2026-12-27). In ATS, the drawn map, coordinates and routes have been checked on a few jobs.
 
 ## Run everything
 

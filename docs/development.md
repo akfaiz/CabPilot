@@ -252,13 +252,13 @@ A version is `MAJOR.MINOR.PATCH` with 0 to 99 in the last two numbers, or one be
 
 ### Make a release
 
-1. In `CHANGELOG.md` rename `## [Unreleased]` to `## [0.1.0] - <date>` and add an empty `## [Unreleased]` above it. Without that section the workflow stops before it builds.
+1. In `CHANGELOG.md` rename `## [Unreleased]` to `## [<version>] - <date>` and add an empty `## [Unreleased]` above it. Without that section the workflow stops before it builds. At the end of the file add the address of the new version and let that of `[Unreleased]` compare with its tag.
 2. Commit, push to `main` and wait for CI. The release workflow does not run the tests again, and a change to Markdown alone does not start CI.
 3. Push the tag:
 
    ```text
-   git tag v0.1.0
-   git push origin v0.1.0
+   git tag v<version>
+   git push origin v<version>
    ```
 
 **Run workflow** on the Actions tab, on a branch, is a rehearsal: it builds and signs everything with the version in `Cargo.toml`, keeps the files with the run and publishes nothing.
@@ -267,7 +267,7 @@ A version is `MAJOR.MINOR.PATCH` with 0 to 99 in the last two numbers, or one be
 
 Used on a Steam Deck with SteamOS 3.9 and Euro Truck Simulator 2 under Proton 11: the Android app finds the Deck by itself and shows live data. The tray icon works in Desktop Mode, and the text fits the screen in Game Mode. American Truck Simulator has not been tried there.
 
-1. In Desktop Mode copy the AppImage to a folder of its own in the home folder, allow it to run (Properties, Permissions, **Is executable**) and open it.
+1. In Desktop Mode download the AppImage from the [latest release](https://github.com/akfaiz/CabPilot/releases/latest) to a folder of its own in the home folder, allow it to run (Properties, Permissions, **Is executable**) and open it.
 2. The game must run under Proton 9 or newer ([why](../crates/telemetry-plugin/README.md#plugin-entry-points-and-ffi-rules)): in Steam, Properties, Compatibility, **Force the use of a specific Steam Play compatibility tool**. Start it once, so that its Documents folder exists, then quit it and restart CabPilot.
 3. Install the plugin on the **Overview** page and build the map with the game closed; a large set of map mods can take several GB of memory ([Build time and memory](map-pipeline.md#build-time-and-memory)).
 4. Pair the Android device.
