@@ -37,6 +37,9 @@ use crate::ui::setting::{note, row, section};
 use crate::ui::theme;
 use crate::ui::update::{self, update_line, version_row};
 
+/// Where the program's source is.
+const SOURCE_CODE: &str = "https://github.com/akfaiz/CabPilot";
+
 /// The cards of the page in their order, each with the place it has among the page's children: the title comes first.
 #[derive(Clone, Copy)]
 enum Section {
@@ -714,6 +717,18 @@ impl SettingsPage {
                 cx,
             ));
         }
+        let open = Button::new("open-source-code")
+            .outline()
+            .label(tr!(t, "source_open"))
+            .on_click(|_, _, cx| cx.open_url(SOURCE_CODE));
+        rows.push(
+            row(
+                tr!(t, "source_heading"),
+                Some(note(cx).child(tr!(t, "source_note")).into_any_element()),
+                Some(open.into_any_element()),
+            )
+            .into_any_element(),
+        );
         rows
     }
 }
