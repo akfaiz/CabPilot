@@ -26,11 +26,7 @@ The desktop has no driving UI: no instruments and no live map. Its Maps page can
 
 ### License
 
-First-party code is licensed under `GPL-3.0-or-later`; see [LICENSE](../LICENSE) and [CONTRIBUTING.md](../CONTRIBUTING.md). Dependencies must be GPLv3-compatible; `deny.toml` enforces it for Rust (`cargo deny check`), a Gradle license report does the same for Android. `scs-sdk-sys` is `GPL-3.0-or-later AND MIT` because it carries the MIT-licensed SCS SDK notice (`crates/scs-sdk-sys/SDK_LICENSE.txt`).
-
-The license covers CabPilot's own code only. It does not cover game archives, mod content, extracted maps or SCS trademarks, and CabPilot is not affiliated with SCS Software. Per-component review status: [licenses/README.md](licenses/README.md).
-
-The plugin is GPL code that runs inside a game that is not, so [PLUGIN-EXCEPTION.txt](../PLUGIN-EXCEPTION.txt) gives an additional permission under section 7 of the GPL to load it into ETS2 and ATS and to distribute it for that. It covers `telemetry-plugin`, `telemetry-ipc` and `scs-sdk-sys`, and nothing else. The desktop build ships the file beside `LICENSE.txt`.
+CabPilot is `GPL-3.0-or-later`; the rules for dependencies are in [CONTRIBUTING.md](../CONTRIBUTING.md) and the reviewed components in [licenses/README.md](licenses/README.md). The plugin is GPL code that runs inside a game that is not, so [PLUGIN-EXCEPTION.txt](../PLUGIN-EXCEPTION.txt) allows loading it into ETS2 and ATS and distributing it for that. It covers `telemetry-plugin`, `telemetry-ipc` and `scs-sdk-sys`, and nothing else; the last also carries the MIT notice of the SCS SDK.
 
 ## 3. Components and data flow
 
@@ -65,11 +61,11 @@ Live path, in order:
 2. The telemetry source thread of the desktop process polls the region every 50 ms (20 Hz), converts the newest frame to a wire `TelemetrySnapshot` and tracks staleness and restarts.
 3. The map identity stage attaches `sourceMapId` and `profile` when the game log proves which map the running session loaded.
 4. The route stage attaches route progress and computes the CabPilot route.
-5. The result lands in `TelemetryHub`, a `tokio::sync::watch` holder of the latest snapshot. Each connected device gets the newest snapshot on its WebSocket at most 20 times per second.
+5. The result lands in `TelemetryHub`, a `tokio::sync::watch` holder of the latest snapshot. Each connected device gets the newest snapshot on its WebSocket at most 20 times per second ([LAN API](protocol/lan-api-v1.md)).
 
 The way back is the button box: a press on the device goes over the same WebSocket to `companion-server` (`controls`), into a second shared-memory region, and from there the plugin hands it to the game in its next frame. The two regions are apart so that the telemetry stays read-only to the desktop process.
 
-Map path, in order: the service starts the same executable with `--map-build`. With `profiles` the child reads the game's profiles and the mods they name, for the list on the Maps page; with `build` it builds one; with `checkpoints` it reads those of the in-game map from the newest save, when a device asks to be led by them. The child reads archives through `scs-vfs`, assembles geometry with `scs-world`, and writes the package (`map-tiles`) and route graph (`map-route`). The service moves the files into `maps` with the manifest last. Android downloads and verifies the map package for offline use; the server uses the route graph locally.
+Map path, in order: the service starts the same executable with `--map-build`. With `profiles` the child reads the game's profiles and the mods they name, for the list on the Maps page; with `build` it builds one; with `checkpoints` it reads those of the in-game map from the newest save, when a device asks to be led by them. The child reads archives through `scs-vfs`, assembles geometry with `scs-world`, and writes the package (`map-tiles`, [format](protocol/map-package.md)) and route graph (`map-route`); the [map pipeline](map-pipeline.md) has the steps. The service moves the files into `maps` with the manifest last. Android downloads and verifies the map package for offline use; the server uses the route graph locally.
 
 ## 4. Process boundaries
 
@@ -90,20 +86,12 @@ The desktop process opens no profile and no archive. To identify the running map
 |---|---|
 | `apps/desktop` | GPUI app, tray, single-instance guard, settings, and map preview. |
 | `apps/android` | `app` integrates Compose, Android permissions, camera and MapLibre. `core` implements the Kotlin/JVM client, local map library and guidance. |
-| `crates/cabpilot-protocol` | Shared Rust wire types, pairing and discovery formats, and the messages of the map-build child. |
-| `crates/scs-sdk-sys`, `crates/telemetry-ipc`, `crates/telemetry-plugin` | SDK bindings, shared-memory ABI, and plugin callbacks respectively. |
-| `crates/companion-service`, `crates/companion-server` | The service owns admin actions, the map build job and server lifecycle. The server handles the LAN API, telemetry normalization and route updates. |
-| `crates/scs-archive`, `crates/scs-vfs`, `crates/scs-map`, `crates/scs-world` | Read-only archives and ordered mounts, game log and profile inputs, map parsing, and geometry assembly. |
-| `crates/map-tiles`, `crates/map-route` | Map projection, vector tiles and PMTiles; road graph format, snapping and routing. |
-| `crates/map-build` | Map builder and profile reader: a library embedded in the desktop app, and the `map-build` command line that calls it. |
-| `tools/map-check`, `tools/scs-inspect`, `tools/telemetry-replay`, `tools/world-data` | [Developer tools](development.md#developer-tools) for map checks, archive inspection, recording or replaying drives, and making the world map in `map-tiles`. |
-| `packaging/windows` | The NSIS definition of the Windows installer and its picture. |
-| `packaging/linux` | The container that builds and checks the Linux AppImage. |
+| `crates` | The Rust libraries and the plugin. [crates/README.md](../crates/README.md) says what each does, what depends on what, and which dependencies are not allowed. |
+| `tools` | [Developer tools](development.md#developer-tools) for map checks, archive inspection, recording or replaying drives, and making the world map in `map-tiles`. |
+| `packaging` | The NSIS definition of the Windows installer, and the container that builds and checks the Linux AppImage. |
 | `scripts`, `docs` | Distribution builds and documentation, including protocol specifications and shared fixtures. |
 
-Each crate and tool has a README with its modules and the reference that belongs to it alone. [crates/README.md](../crates/README.md) has the dependency diagram.
-
-Direction rule: `map-route`, `map-tiles`, `scs-*`, `telemetry-ipc` and `cabpilot-protocol` never depend on the server, the service or the UI. `companion-service` never depends on GPUI. `telemetry-plugin` depends only on `scs-sdk-sys` and `telemetry-ipc`, so the game process loads no network, TLS or parser code.
+Each app, crate and tool has a README with its modules and the reference that belongs to it alone.
 
 ## 6. Desktop runtime model
 
@@ -122,19 +110,11 @@ flowchart TD
 - **The seam**: `AdminApi` is a small synchronous trait; every method is quick and never waits on the network, so it is safe on the UI thread. `AdminStatus` is plain data, with problems as values that the desktop catalogue puts into words, and never carries the 20 Hz telemetry stream, so the UI cannot be driven by it. Privileged actions (pairing, approval, plugin install, map build, revoking a device) exist only here, not on the LAN API.
 - **Service threads**: a Tokio multi-thread runtime with 2 workers named `cabpilot-service` runs the supervisor (refreshes live counts every 250 ms and checks the PC's private addresses every 5 s, restarting the server on a change), the server and the discovery announcement. The telemetry source is a plain thread (`telemetry-source`), not a Tokio task. Map identity resolution polls the game log every 2 s on a blocking worker.
 - **Map preview**: `features/maps/preview` reads vector tiles with `map-tiles` and paints them with GPUI. Reading and decoding happen off the UI thread.
-- **Platform**: `apps/desktop/src/platform` holds what differs between Windows and Linux: the tray (`tray-icon`), the single-instance guard, the game's Documents folder and the restart. Other targets are not supported. The desktop UI supports English and Bahasa Indonesia.
+- **Platform**: `apps/desktop/src/platform` holds what differs between Windows and Linux: the tray (`tray-icon`), the single-instance guard, the game's Documents folder and the restart. Other targets are not supported.
 - **Data folder**: `%LOCALAPPDATA%\CabPilot`, on Linux `~/.local/share/cabpilot` (`paths::default_data_dir`): server identity (`server.key` and certificate), `devices.json`, `navigation.json` (the [navigation mode](navigation.md#navigation-modes)), `controls.json` (whether devices may press the game's buttons), `checkpoints.json` (whether they may be led by the game's checkpoints), `desktop-settings.txt`, `maps/` (published packages), `maps-build/` (staging).
 - **Development**: the `driver` feature lets a scripted UI driver run the app with its own data folder (`CABPILOT_DATA_DIR`) and loopback-only service (`CABPILOT_LOOPBACK_ONLY`). Ordinary builds ignore both variables.
 
-## 7. LAN API at a glance
-
-Android pairs with the PC over a pinned connection and uses its device credential for telemetry, navigation and map downloads. See the [LAN API contract](protocol/lan-api-v1.md) for endpoints, limits and message formats, and [Security](security.md) for the trust boundaries.
-
-## 8. Map package at a glance
-
-The desktop builds a PMTiles package and manifest per profile. The route graph stays on the PC. Android draws offline with the style and glyphs bundled in its APK and the tiles and map artwork in the package. The live marker requires the map to match the running game. See the [package specification](protocol/map-package.md) and [build pipeline](map-pipeline.md).
-
-## 9. Cross-cutting rules
+## 7. Cross-cutting rules
 
 | Rule | Detail |
 |---|---|
@@ -146,11 +126,11 @@ The desktop builds a PMTiles package and manifest per profile. The route graph s
 | Fail visible, not silent | An unsupported record or game version produces a named error or a labelled degraded result, not a misleading map. A missing channel is `null`, not zero. A failed install puts the old plugin back and says what to do. |
 | No cross-language re-derivation | Conventions that two languages must agree on (heading, projection, pairing link grammar, discovery records, message shapes) live in a fixture that both test suites read. |
 
-## 10. Known limits
+## 8. Known limits
 
 - Windows and Linux (x86_64) only for the desktop app. On Linux only the games' Windows builds under Proton are supported, not their Linux builds.
 - One service serves both games. Each has its own plugin installation, game folders, profiles and maps; a profile is told apart by game and id, as profile ids repeat across games. Map identity reads the log of the game whose telemetry is running.
-- The in-game GPS route and waypoint cannot be read through the SDK, only the checkpoints from a save; CabPilot routes are its own and may differ ([navigation.md](navigation.md)).
-- The Windows installer is not signed and there is no updater ([Release artifacts](development.md#release-artifacts)). `cabpilot_telemetry.dll` must stay beside the app.
+
+Those of routes and maps are in [Navigation](navigation.md#known-limitations) and [Map pipeline](map-pipeline.md#known-limitations-and-open-items), and those of the installer and updates in [Release artifacts](development.md#release-artifacts).
 
 See the [documentation index](README.md) for component guides and specifications.

@@ -25,33 +25,10 @@ Four apps that put a map, directions and truck data from Euro Truck Simulator 2 
 
 ## The apps
 
-### CabPilot
-
-An Android app with a desktop program that builds the map and plans the route on the gaming PC.
-
-- **Strengths:** works entirely on the home network with no account; the map follows the active mods of a profile; lane guidance and a button box.
-- **Limits:** new, with its first release on 2026-12-27; updated by hand on Windows and Android; Android only; no use away from home; no multiplayer features or trip history; less tested in American Truck Simulator.
-
-### Truck Dash
-
-A web dashboard that runs in any browser, fed by a small program on the PC through a hosted relay.
-
-- **Strengths:** works on any device with a browser and from any network; button box, convoys, in-game and OBS overlays, and a trip logbook with an optional account; free with no ads.
-- **Limits:** use away from home depends on the project's relay; the direct LAN mode has no pairing and is not encrypted; the native Android app is in beta.
-
-### Truck Nav
-
-A GPS-style app that connects to the PC directly and downloads ready-made maps.
-
-- **Strengths:** no account or relay; warnings for fuel, rest and the delivery deadline; map packages for popular mod combinations; a scenic route option; 10 interface languages.
-- **Limits:** no lane guidance or button box; you enter the PC's IP address by hand, and the connection is not encrypted; its README calls it work in progress and says that gaps in the map can cause some wrong routes.
-
-### TruckSim GPS
-
-A commercial app for Android, iPhone and iPad, with maps and routes from its own servers.
-
-- **Strengths:** in both app stores; the longest list of map mods, detected from the game profile; voices in 19 languages; TruckersMP and HaulMP players on the map; alerts ahead of speed cameras, railway crossings and tolls.
-- **Limits:** needs internet while driving; the free version has ads, a daily route limit and one destination; the app is closed source and collects usage analytics; the home network connection is not encrypted; the gaming PC must run Windows.
+- **CabPilot** is an Android app with a desktop program that builds the map from the active mods of a profile and plans the route on the gaming PC. It is new, with its first release on 2026-12-27, and less tested in American Truck Simulator.
+- **Truck Dash** is a web dashboard that runs in any browser, fed by a small program on the PC through a hosted relay, or directly in its LAN mode. It has no ads.
+- **Truck Nav** is a GPS-style app that connects to the PC directly and downloads ready-made maps. Its README calls it work in progress and says that gaps in the map can cause some wrong routes.
+- **TruckSim GPS** is a commercial app, in both app stores, with maps and routes from its own servers. It detects the map mods from the game profile.
 
 | TruckSim GPS plan | Free | Pro |
 |---|---|---|
@@ -61,7 +38,7 @@ A commercial app for Android, iPhone and iPad, with maps and routes from its own
 | Ads | Yes | No |
 | Lane guidance, all map mods and DLC | Yes | Yes |
 
-Pro is a subscription bought in the app, which shows the price for your country, or comes with a Patreon membership. The yearly plan starts with 7 free days.
+Pro of TruckSim GPS is a subscription bought in the app, which shows the price for your country, or comes with a Patreon membership. The yearly plan starts with 7 free days.
 
 ## Side by side
 
