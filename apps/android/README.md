@@ -238,7 +238,7 @@ Stored in a private SharedPreferences file `settings`. Under the link to the map
 | Speaking speed | Normal | Slow, Normal, Fast, against the speed the device is set to. **Try the voice** says a sample as it would be heard on the way |
 | Theme | System | System, Light, Dark; both from the brand palette (section 8). The dashboard keeps its own colors, and the page says so while it is on |
 | Keep the screen on | On | applies while paired |
-| Look for new versions | On | in About; kept in `check_for_updates` ([Update the app](#update-the-app)) |
+| Check for updates automatically | On | in About; kept in `check_for_updates` ([Update the app](#update-the-app)) |
 
 The screen also has a "Forget PC" action (confirm dialog; clears the credential and resets the maps view model, saved maps stay) and the app version.
 

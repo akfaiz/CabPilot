@@ -20,14 +20,14 @@
     <string name="onboarding_step_1">On your PC, open CabPilot and go to Devices.</string>
     <string name="onboarding_step_2">Choose Add device. A code appears.</string>
     <string name="onboarding_step_3">Tap “Scan the code” below and aim the camera at it.</string>
-    <string name="onboarding_same_wifi">Both devices must be on the same Wi-Fi.</string>
+    <string name="onboarding_same_wifi">Both devices must be on the same network.</string>
     <string name="onboarding_scan">Scan the code</string>
     <string name="onboarding_reaching">Reaching the PC…</string>
     <string name="onboarding_paste_heading">No camera? Enter the pairing link instead</string>
     <string name="onboarding_link_label">Pairing link</string>
     <string name="onboarding_link_hint">On your PC, choose “Copy pairing link” under the code and send the link to this device.</string>
     <string name="onboarding_address_label">PC address (optional)</string>
-    <string name="onboarding_address_hint">Only needed if the address in the code does not work.</string>
+    <string name="onboarding_address_hint">Only needed if the address in the code doesn’t work.</string>
     <string name="scan_hint">Point the camera at the code on your PC</string>
     <string name="confirm_title">Pair with “%1$s”?</string>
     <string name="confirm_body">Tap “Pair with this PC”, then approve the request that appears in CabPilot on your PC. After that, this device can show your truck’s live data.</string>
@@ -35,7 +35,7 @@
     <string name="confirm_address">Address %1$s:%2$d</string>
     <string name="confirm_waiting">Waiting for you to approve it on the PC…</string>
     <string name="permission_title">Allow access to devices on your network</string>
-    <string name="permission_body">Android asks before an app can talk to other devices on your Wi-Fi. CabPilot only talks to your PC, and nothing leaves your home network.</string>
+    <string name="permission_body">Android asks before an app can communicate with other devices on your network. CabPilot only communicates with your PC, and nothing leaves your home network.</string>
     <string name="permission_denied">CabPilot needs permission to reach devices on your network. Try again and allow it. If Android no longer asks, allow it for CabPilot in Android’s settings.</string>
     <string name="permission_open_settings">Open Android settings</string>
     <string name="camera_denied">CabPilot needs the camera to scan the code. Allow it in Android settings, or enter the pairing link instead.</string>
@@ -43,16 +43,16 @@
     <!-- Problems while connecting -->
     <string name="error_wrong_pc">This code was made for a different PC.</string>
     <string name="error_pin_mismatch">This PC doesn’t match the one in the code. Make a new code on the PC.</string>
-    <string name="error_unreachable">Can’t reach the PC. Check that both are on the same Wi-Fi and that CabPilot is running on the PC.</string>
+    <string name="error_unreachable">Can’t reach the PC. Check that both are on the same network and that CabPilot is running on the PC.</string>
     <string name="error_pairing_unavailable">This code has expired or was already used. Make a new code on the PC.</string>
     <string name="error_pairing_rejected">The code wasn’t accepted. Make a new code on the PC.</string>
     <string name="error_pairing_denied">The PC didn’t approve this device. Try again and choose Allow on the PC.</string>
     <string name="error_too_many_devices">The PC can’t pair any more devices. Remove one under Devices on the PC, then make a new code.</string>
     <string name="error_too_many_connections">The PC is busy. Try again in a moment.</string>
-    <string name="error_too_many_requests">Too many tries. Wait two minutes, then try again.</string>
+    <string name="error_too_many_requests">Too many attempts. Wait two minutes, then try again.</string>
     <string name="error_refused">The PC refused the request (%1$d).</string>
-    <string name="error_protocol">That doesn’t look like a CabPilot PC.</string>
-    <string name="error_generic">Something unexpected went wrong. Try again. If it keeps happening, close CabPilot and open it again.</string>
+    <string name="error_protocol">No PC running CabPilot was found at this address.</string>
+    <string name="error_generic">An unexpected error occurred. Try again. If it keeps happening, close CabPilot and open it again.</string>
     <string name="error_pairing_not_saved">The PC approved this device, but the pairing couldn’t be saved here. Make a new code on the PC and pair again.</string>
     <string name="error_not_pairing_code">That isn’t a CabPilot pairing code.</string>
     <string name="error_damaged_code">That pairing code is damaged or from a newer version.</string>
@@ -229,21 +229,21 @@
     <string name="nav_nearest">Find nearby</string>
     <string name="nav_checkpoints_title">In-game map</string>
     <string name="nav_checkpoints_use">Use the game’s checkpoints</string>
-    <string name="nav_checkpoints_note">Save the game first: they are read from its newest save.</string>
+    <string name="nav_checkpoints_note">Save the game first: they are read from its latest save.</string>
     <!-- %1$d is how many checkpoints, %2$s how long ago, as "5 min". -->
     <string name="nav_checkpoints_all" tools:ignore="PluralsCandidate">Following %1$d of the game’s checkpoints, saved %2$s ago</string>
     <!-- %1$d were taken of %2$d; %3$s is how long ago, as "5 min". -->
     <string name="nav_checkpoints_some" tools:ignore="PluralsCandidate">Following %1$d of %2$d checkpoints, saved %3$s ago. The others are off this map, or too many for one route.</string>
     <!-- %1$s is how long ago the game was saved, as "5 min". The same in the next one. -->
-    <string name="nav_checkpoints_none">No checkpoints in the newest save, from %1$s ago. Save the game and try again.</string>
-    <string name="nav_checkpoints_off_map">The checkpoints in the newest save, from %1$s ago, are all off this map.</string>
+    <string name="nav_checkpoints_none">No checkpoints in the latest save, from %1$s ago. Save the game and try again.</string>
+    <string name="nav_checkpoints_off_map">The checkpoints in the latest save, from %1$s ago, are all off this map.</string>
     <string name="nav_checkpoints_unreadable">The PC can’t read the game’s checkpoints. Save the game and try again. The PC may also need a newer CabPilot, or the map built again.</string>
     <string name="nav_checkpoints_off">Reading the game’s checkpoints is turned off on the PC. Turn it on in CabPilot there, under Settings.</string>
     <string name="nav_search_field">Place or company</string>
     <string name="nav_search_action">Search</string>
     <string name="nav_search_clear">Clear search</string>
     <string name="nav_search_nothing">Nothing found</string>
-    <string name="nav_no_search">The map cannot be searched. The PC may need a newer CabPilot, or the map built again.</string>
+    <string name="nav_no_search">The map can’t be searched. The PC may need a newer CabPilot, or the map built again.</string>
     <string name="place_preview_navigate">Navigate here</string>
     <string name="place_preview_add_stop">Add stop</string>
     <string name="place_preview_previous">Previous place</string>
@@ -370,7 +370,7 @@
     <string name="dashboard_style_modern">Modern</string>
     <string name="dashboard_style_retro">Retro</string>
     <string name="settings_layout">Map gauges</string>
-    <string name="settings_layout_note">Classic uses dials with needles. Minimalist keeps everything small.</string>
+    <string name="settings_layout_note">“Classic” uses dials with needles. “Minimalist” keeps everything small.</string>
     <string name="settings_navigation">Navigation and voice</string>
     <string name="settings_navigation_mode">Navigation mode</string>
     <string name="navigation_mode_best">Best</string>
@@ -379,11 +379,11 @@
     <string name="navigation_mode_best_note">Balances time and distance, and avoids traffic lights where it can. Applies to all your paired devices.</string>
     <string name="navigation_mode_shortest_note">The shortest way, even if it takes longer. Applies to all your paired devices.</string>
     <string name="navigation_mode_small_roads_note">Stays off highways where there is another way. Applies to all your paired devices.</string>
-    <string name="navigation_mode_unknown_note">Your PC uses a mode this app does not know. Choose one here to change it.</string>
+    <string name="navigation_mode_unknown_note">Your PC uses a mode this app doesn’t know. Choose one here to change it.</string>
     <string name="navigation_mode_offline_note">Connect to your PC to change this.</string>
     <string name="navigation_mode_old_pc_note">Update CabPilot on your PC to change this.</string>
     <string name="settings_voice_on">Speak the directions</string>
-    <string name="settings_voice_on_note">The same as the speaker button on the map. It stays as you leave it.</string>
+    <string name="settings_voice_on_note">The same as the speaker button on the map. Your last choice is saved.</string>
     <string name="settings_speech_engine">Speech engine</string>
     <string name="speech_engine_default">Device default</string>
     <string name="settings_speech_voice">Voice</string>
@@ -400,7 +400,7 @@
     <string name="speech_english_note">This speech engine has no voice for the language of the app, so the directions are in English.</string>
     <string name="speech_online_note">There is no offline voice for this language on the device yet, so the directions may need the internet. You can add one in Android’s text-to-speech settings.</string>
     <string name="settings_units">Units</string>
-    <string name="settings_units_note">By game shows miles in American Truck Simulator and kilometers in Euro Truck Simulator 2.</string>
+    <string name="settings_units_note">“By game” shows miles in American Truck Simulator and kilometers in Euro Truck Simulator 2.</string>
     <string name="units_game">By game</string>
     <string name="units_metric">km</string>
     <string name="units_imperial">Miles</string>
@@ -455,13 +455,13 @@
     <string name="update_downloading">Downloading… %1$d%%</string>
     <string name="update_install">Download and install</string>
     <string name="update_notes">What’s new</string>
-    <string name="update_automatic">Look for new versions</string>
-    <string name="update_automatic_note">Asks GitHub which release is the newest. Nothing is downloaded until you choose to.</string>
+    <string name="update_automatic">Check for updates automatically</string>
+    <string name="update_automatic_note">Checks GitHub for the latest release. Nothing is downloaded until you choose to.</string>
     <string name="update_check">Check for updates</string>
-    <string name="update_checking">Looking for a new version…</string>
-    <string name="update_current">You have the newest version.</string>
+    <string name="update_checking">Checking for updates…</string>
+    <string name="update_current">You have the latest version.</string>
     <string name="update_unreachable">GitHub couldn’t be reached. Check the internet connection, then try again.</string>
-    <string name="update_unreadable">GitHub’s answer couldn’t be used. Try again later.</string>
+    <string name="update_unreadable">The response from GitHub couldn’t be processed. Try again later.</string>
     <string name="update_damaged">The download was damaged, so it was deleted. Try again.</string>
     <string name="update_no_space">Not enough space on this device for the update.</string>
     <string name="update_cannot_install">Android’s installer couldn’t be opened.</string>
@@ -535,7 +535,7 @@
     <string name="offence_illegal_border_crossing">illegal border crossing</string>
     <string name="offence_hard_shoulder_violation">driving on the shoulder</string>
     <string name="offence_damaged_vehicle_usage">damaged vehicle</string>
-    <string name="offence_generic">offence</string>
+    <string name="offence_generic">offense</string>
     <string name="widget_cruise">Cruise control</string>
     <string name="widget_cruise_note">Shown with the speed.</string>
     <string name="widget_warnings">Warning lamps</string>
@@ -591,8 +591,8 @@
     <string name="button_box_off">The buttons are switched off in CabPilot’s settings on the PC.</string>
     <string name="button_box_no_game">Start the game to use the buttons.</string>
     <string name="button_box_plugin_outdated">Update the plugin on the PC, with the game closed, then start the game again.</string>
-    <string name="button_box_inactive">The game is not taking buttons now. Go back to driving.</string>
-    <string name="button_box_unavailable">The buttons cannot be used now.</string>
+    <string name="button_box_inactive">The buttons are inactive right now. Return to driving in the game.</string>
+    <string name="button_box_unavailable">The buttons can’t be used now.</string>
     <string name="button_on">On</string>
     <string name="button_off">Off</string>
     <string name="button_step">Step %1$d</string>
@@ -623,7 +623,7 @@
     <string name="box_beacon">Beacon</string>
     <string name="box_cabin_light">Cabin light</string>
     <string name="box_parking_brake">Parking brake</string>
-    <string name="box_engine_brake">Engine brake, held</string>
+    <string name="box_engine_brake">Engine brake (hold)</string>
     <string name="box_engine_brake_toggle">Engine brake</string>
     <string name="box_engine_brake_up">Engine brake stronger</string>
     <string name="box_engine_brake_down">Engine brake weaker</string>

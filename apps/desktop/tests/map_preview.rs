@@ -369,7 +369,7 @@ async fn a_map_that_cannot_be_opened_says_so(cx: &mut TestAppContext) {
         assert!(
             message
                 .label()
-                .is_some_and(|text| text.starts_with("The map could not be opened:")),
+                .is_some_and(|text| text.starts_with("The map couldn’t be opened:")),
             "{:?}",
             message.label()
         );

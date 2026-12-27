@@ -391,7 +391,7 @@ async fn the_overview_says_why_the_map_is_not_identified(cx: &mut TestAppContext
         window.render_frame(cx);
         for label in [
             "Game map recognized",
-            "The game log does not show the CabPilot plugin.",
+            "The game log doesn’t show the CabPilot plugin.",
         ] {
             assert!(window.try_find_by_label(label).is_none());
         }
@@ -404,7 +404,7 @@ async fn the_overview_says_why_the_map_is_not_identified(cx: &mut TestAppContext
         window.render_frame(cx);
         assert_eq!(
             window.find("map-identity").label(),
-            Some("The game log does not show the CabPilot plugin.")
+            Some("The game log doesn’t show the CabPilot plugin.")
         );
     })
     .unwrap();
@@ -1294,7 +1294,7 @@ async fn updates_are_looked_for_and_switched_off_in_settings(cx: &mut TestAppCon
         window.render_frame(cx);
         assert_eq!(
             window.find("update-status").label(),
-            Some("You have the newest version.")
+            Some("You have the latest version.")
         );
         window.click("check-update", cx);
         window.click("update-check", cx);

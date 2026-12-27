@@ -156,7 +156,7 @@ mod tests {
             &MapBuildState::Failed(MapBuildProblem::GameNotFound(Game::Ets2)),
             t,
         );
-        assert_eq!(headline, "The map could not be built");
+        assert_eq!(headline, "The map couldn’t be built");
         assert_eq!(
             detail,
             "The Euro Truck Simulator 2 installation was not found. Install the game through Steam or choose its installation folder in Settings."
@@ -255,7 +255,7 @@ mod tests {
         assert!(!can_build(&p));
         assert_eq!(
             profile_blocked(&p, t).unwrap(),
-            "The profile Alex cannot be mapped: the mod x cannot be used. Turn that mod off in the profile, or reinstall it, then try again."
+            "The profile Alex can’t be mapped: the mod x cannot be used. Turn that mod off in the profile, or reinstall it, then try again."
         );
     }
 
