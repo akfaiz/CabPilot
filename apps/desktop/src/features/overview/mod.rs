@@ -21,10 +21,12 @@ use gpui_kit::{
 
 use crate::i18n::{self, Language, tr};
 use crate::model::ServiceModel;
+use crate::ui::card::card;
 use crate::ui::feedback::{inline_error, status_text};
 use crate::ui::page::{page_title, scrollable_page, with_scrollbar};
 use crate::ui::plugin::plugin_text;
 use crate::ui::server_problem::server_problem;
+use crate::ui::update;
 
 mod text;
 use text::{
@@ -583,6 +585,10 @@ impl Render for Overview {
                     })
                     .when(status.startup_problem.is_none(), |header| {
                         header.child(Self::status_summary(&status, cx))
+                    })
+                    // Part of the header, so that the steps below keep their places for the scrolling above.
+                    .when(update::concerns(&status.update.state), |header| {
+                        header.child(card(cx).child(update::update_line(&self.model, &status, cx)))
                     }),
             );
         if status.startup_problem.is_none() {

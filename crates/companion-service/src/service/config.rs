@@ -59,6 +59,7 @@ pub struct ServiceConfig {
     pub(super) games: [GameConfig; 2],
     pub(super) map_build_process: Option<Arc<dyn crate::map_build::BuildProcess>>,
     pub(super) plugin_source: Option<PathBuf>,
+    pub(super) update_target: Option<crate::update::UpdateTarget>,
 }
 
 impl ServiceConfig {
@@ -79,12 +80,20 @@ impl ServiceConfig {
             games: Game::ALL.map(GameConfig::new),
             map_build_process: None,
             plugin_source: None,
+            update_target: None,
         }
     }
 
     /// Where the plugin to install comes from. By default the app's own folder.
     pub fn plugin_source(mut self, path: PathBuf) -> Self {
         self.plugin_source = Some(path);
+        self
+    }
+
+    /// Look for newer versions of the app on GitHub, and update this copy of it. Without this the service never
+    /// goes to the Internet.
+    pub fn update_target(mut self, target: crate::update::UpdateTarget) -> Self {
+        self.update_target = Some(target);
         self
     }
 
@@ -100,6 +109,7 @@ impl ServiceConfig {
     pub fn loopback_only(mut self) -> Self {
         self.bind = BindPolicy::Loopback;
         self.announce = false;
+        self.update_target = None;
         self
     }
 

@@ -149,6 +149,23 @@ pub enum PluginProblem {
     InstalledMismatch,
 }
 
+/// Why there is no word of a newer version, or it was not installed. The app is as it was.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum UpdateProblem {
+    /// GitHub did not answer, or refused.
+    Unreachable {
+        detail: String,
+    },
+    /// The answer is not what GitHub's releases look like.
+    Unreadable,
+    /// What was downloaded is not the file of the release.
+    Damaged,
+    NotWritten {
+        folder: PathBuf,
+        detail: String,
+    },
+}
+
 /// A command could not be carried out.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CommandError {
@@ -182,6 +199,8 @@ pub enum CommandError {
         detail: String,
     },
     Plugin(PluginProblem),
+    /// There is no newer version to install, or it is being installed.
+    UpdateUnavailable,
 }
 
 /// For logs. What a person reads comes from the app's catalog.

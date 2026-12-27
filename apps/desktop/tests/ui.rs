@@ -11,7 +11,7 @@ use cabpilot_desktop::model::ServiceModel;
 use companion_service::{
     AdminApi, AdminStatus, CommandError, Game, GameConnection, MapBuildPhase, MapBuildProblem,
     MapBuildState, MapIdentityProblem, MapIdentityState, PluginProblem, PluginState, Plugins,
-    PublishedMap,
+    PublishedMap, UpdateProblem, UpdateState, UpdateStatus,
 };
 use gpui_kit::test::{TestQueryExt as _, TestWindowExt};
 use gpui_kit::{
@@ -73,6 +73,18 @@ impl AdminApi for Service {
     fn set_game_checkpoints(&self, on: bool) -> Result<(), CommandError> {
         self.commands.set_game_checkpoints(on)
     }
+
+    fn check_for_update(&self) {
+        self.commands.check_for_update();
+    }
+
+    fn set_update_check(&self, on: bool) -> Result<(), CommandError> {
+        self.commands.set_update_check(on)
+    }
+
+    fn install_update(&self) -> Result<(), CommandError> {
+        self.commands.install_update()
+    }
 }
 
 /// A screen over a model, and the status its service reports.
@@ -111,7 +123,7 @@ async fn open_screen<V: Render>(
                     window_bounds: Some(WindowBounds::Windowed(Bounds::new(
                         Default::default(),
                         // Tall enough for every card: the page scrolls in a small window.
-                        size(px(760.), px(1400.)),
+                        size(px(760.), px(2400.)),
                     ))),
                     ..Default::default()
                 },
@@ -1118,4 +1130,146 @@ async fn a_chosen_folder_without_the_game_is_told_beside_the_other_game(cx: &mut
         assert_eq!(window.find("setup-progress").label(), Some("0 of 3 done"));
     })
     .unwrap();
+}
+
+/// Records what is asked of the updater.
+#[derive(Default)]
+struct UpdateApi(Mutex<Vec<&'static str>>);
+
+impl AdminApi for UpdateApi {
+    fn status(&self) -> AdminStatus {
+        AdminStatus::default()
+    }
+
+    fn begin_pairing(&self, _: Option<Ipv4Addr>) -> Result<(), CommandError> {
+        Ok(())
+    }
+
+    fn cancel_pairing(&self) {}
+
+    fn answer_approval(&self, _: u64, _: bool) -> bool {
+        false
+    }
+
+    fn revoke_device(&self, _: &str) -> Result<(), CommandError> {
+        Ok(())
+    }
+
+    fn check_for_update(&self) {
+        self.0.lock().unwrap().push("check");
+    }
+
+    fn set_update_check(&self, on: bool) -> Result<(), CommandError> {
+        self.0.lock().unwrap().push(if on { "on" } else { "off" });
+        Err(CommandError::SwitchNotSaved)
+    }
+
+    fn install_update(&self) -> Result<(), CommandError> {
+        self.0.lock().unwrap().push("install");
+        Ok(())
+    }
+}
+
+fn with_update(state: UpdateState) -> AdminStatus {
+    AdminStatus {
+        update: UpdateStatus {
+            state,
+            automatic: true,
+        },
+        ..AdminStatus::default()
+    }
+}
+
+#[gpui_kit::test]
+async fn the_overview_offers_a_newer_version_and_is_silent_without_one(cx: &mut TestAppContext) {
+    let api = Arc::new(UpdateApi::default());
+    let version = || "0.2.0".to_owned();
+    let (handle, overview) = open_overview_with(
+        cx,
+        with_update(UpdateState::Current),
+        Some(api.clone() as Arc<dyn AdminApi>),
+    )
+    .await;
+
+    cx.update_window(handle, |_, window, cx| {
+        // Neither the newest version nor a look that failed is news for the Overview.
+        for quiet in [
+            UpdateState::Current,
+            UpdateState::Checking,
+            UpdateState::Unsupported,
+            UpdateState::Failed {
+                version: None,
+                problem: UpdateProblem::Unreadable,
+            },
+        ] {
+            overview.show(cx, with_update(quiet));
+            window.render_frame(cx);
+            assert!(window.try_find("update-status").is_none());
+        }
+
+        overview.show(
+            cx,
+            with_update(UpdateState::Available { version: version() }),
+        );
+        window.render_frame(cx);
+        assert_eq!(
+            window.find("update-status").label(),
+            Some("CabPilot 0.2.0 is available")
+        );
+        window.click("install-update", cx);
+
+        let downloading = UpdateState::Downloading {
+            version: version(),
+            percent: 40,
+        };
+        overview.show(cx, with_update(downloading));
+        window.render_frame(cx);
+        assert_eq!(
+            window.find("update-status").label(),
+            Some("Downloading CabPilot 0.2.0: 40%")
+        );
+        assert!(window.try_find("install-update").is_none());
+
+        let failed = UpdateState::Failed {
+            version: Some(version()),
+            problem: UpdateProblem::Damaged,
+        };
+        overview.show(cx, with_update(failed));
+        window.render_frame(cx);
+        window.click("install-update", cx);
+    })
+    .unwrap();
+    assert_eq!(*api.0.lock().unwrap(), ["install", "install"]);
+}
+
+#[gpui_kit::test]
+async fn updates_are_looked_for_and_switched_off_in_settings(cx: &mut TestAppContext) {
+    let api = Arc::new(UpdateApi::default());
+    let (handle, settings) = open_screen(
+        cx,
+        with_update(UpdateState::Current),
+        api.clone(),
+        SettingsPage::new,
+    )
+    .await;
+
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        assert_eq!(
+            window.find("update-status").label(),
+            Some("You have the newest version.")
+        );
+        window.click("check-update", cx);
+        window.click("update-check", cx);
+        window.render_frame(cx);
+        assert!(window.try_find("update-check-error").is_some());
+
+        // A copy that was built by hand has nothing to switch.
+        settings.show(cx, with_update(UpdateState::Unsupported));
+        window.render_frame(cx);
+        assert!(window.try_find("update-check").is_none());
+        assert!(window.try_find("update-downloads").is_some());
+    })
+    .unwrap();
+    assert_eq!(*api.0.lock().unwrap(), ["check", "off"]);
 }

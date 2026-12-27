@@ -21,7 +21,7 @@ use cabpilot_desktop::platform::game_mode;
 use cabpilot_desktop::platform::single_instance::{self, Acquired};
 use cabpilot_desktop::platform::tray::{Tray, TrayCommand};
 use cabpilot_desktop::platform::{
-    lower_priority, program_to_restart, restart_requested, take_quit_request,
+    lower_priority, program_to_restart, restart_requested, take_quit_request, update_target,
 };
 use cabpilot_desktop::settings::{
     self, FolderKind, GameFolder, RunningFolders, Settings, SettingsDir,
@@ -132,14 +132,28 @@ fn run_app() {
                     }
                     last_prompt = prompt;
 
-                    if quit {
+                    // A newer version was downloaded at the administrator's wish and waits for this one to close.
+                    let update = api.ready_update();
+                    if quit || update.is_some() {
                         // Remove the icon and release the instance name before
                         // the process exits so no ghost icon is left behind.
                         drop(tray.take());
                         drop(instance.take());
                         // Withdraw the network announcement so devices see the PC leave at once.
                         api.shutdown();
-                        if restart_requested()
+                        // If the update does not start, this version comes back.
+                        let restart = restart_requested() || update.is_some();
+                        let updating = update.is_some_and(|update| {
+                            Command::new(&update.program)
+                                .args(&update.arguments)
+                                .spawn()
+                                .inspect_err(|error| {
+                                    eprintln!("cabpilot: could not start the update ({error})");
+                                })
+                                .is_ok()
+                        });
+                        if restart
+                            && !updating
                             && let Err(error) = program_to_restart()
                                 .and_then(|program| Command::new(program).spawn())
                         {
@@ -199,6 +213,9 @@ fn start_service(
                 None => config,
             },
         };
+    }
+    if let Some(target) = update_target() {
+        config = config.update_target(target);
     }
     if loopback {
         config = config.loopback_only();

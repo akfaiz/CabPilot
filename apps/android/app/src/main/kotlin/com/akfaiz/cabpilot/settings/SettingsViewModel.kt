@@ -29,6 +29,7 @@ class SettingsViewModel(private val repository: SettingsRepository) : ViewModel(
     fun setButtonBox(buttons: List<BoxButton>) = repository.update { it.copy(buttonBox = buttons) }
     fun setUnits(units: UnitsChoice) = repository.update { it.copy(units = units) }
     fun setVoice(voice: VoiceSettings) = repository.update { it.copy(voice = voice) }
+    fun setCheckForUpdates(on: Boolean) = repository.update { it.copy(checkForUpdates = on) }
 
     /** On the screen as it is now: the map and the dashboard each have their own. */
     fun setWidgetShown(widget: TelemetryWidget, shown: Boolean) =

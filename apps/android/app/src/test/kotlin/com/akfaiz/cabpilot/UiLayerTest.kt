@@ -15,6 +15,7 @@ class UiLayerTest {
     private val forbidden = listOf(
         "PairedServer", "PairedSession", "CredentialRepository", "CredentialStore",
         "LanClient", "LanApi", "LanApiFactory", "ConnectionManager", "MapLibrary", "ServerEndpoint",
+        "GitHubReleases", "AppReleases",
     )
 
     @Test

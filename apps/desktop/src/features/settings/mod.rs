@@ -5,7 +5,7 @@
 
 use std::path::PathBuf;
 
-use companion_service::{AdminStatus, CommandError, Game, PluginState};
+use companion_service::{AdminStatus, CommandError, Game, PluginState, UpdateState};
 use gpui_kit::component::{
     ActiveTheme as _, IndexPath, WindowExt as _,
     button::{Button, ButtonVariants as _},
@@ -34,6 +34,7 @@ use crate::ui::feedback::inline_error;
 use crate::ui::page::{page_title, scrollable_page, with_scrollbar};
 use crate::ui::plugin::plugin_text;
 use crate::ui::theme::{self, CONTENT_WIDTH};
+use crate::ui::update::update_line;
 
 /// Where the games' cards start on the page: after the title, the appearance, the closing and the two switches.
 const FIRST_GAME_CARD: usize = 5;
@@ -47,6 +48,8 @@ pub struct SettingsPage {
     button_box_error: Option<CommandError>,
     /// The same of the switch for the checkpoints of the game.
     checkpoints_error: Option<CommandError>,
+    /// The same of the switch for looking for a newer version.
+    update_error: Option<CommandError>,
     /// Each game's Remove button, to scroll to the one that gets the keyboard.
     remove_focus: [FocusHandle; 2],
     _reveal_remove: [Subscription; 2],
@@ -128,6 +131,7 @@ impl SettingsPage {
             removal: None,
             button_box_error: None,
             checkpoints_error: None,
+            update_error: None,
             remove_focus,
             _reveal_remove: reveal_remove,
             scroll: ScrollHandle::new(),
@@ -276,6 +280,12 @@ impl SettingsPage {
 
     fn set_checkpoints(&mut self, on: bool, cx: &mut Context<Self>) {
         self.checkpoints_error = self.model.read(cx).api().set_game_checkpoints(on).err();
+        self.model.update(cx, |model, cx| model.refresh(cx));
+        cx.notify();
+    }
+
+    fn set_update_check(&mut self, on: bool, cx: &mut Context<Self>) {
+        self.update_error = self.model.read(cx).api().set_update_check(on).err();
         self.model.update(cx, |model, cx| model.refresh(cx));
         cx.notify();
     }
@@ -568,6 +578,30 @@ impl Render for SettingsPage {
             .child(note(cx).child(tr!(t, "close_note")))
             .child(close_choices);
 
+        let updates = card(cx)
+            .max_w(px(CONTENT_WIDTH))
+            .child(
+                div()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(tr!(t, "update_heading")),
+            )
+            .when(status.update.state != UpdateState::Unsupported, |card| {
+                card.child(note(cx).child(tr!(t, "update_note"))).child(
+                    Switch::new("update-check")
+                        .checked(status.update.automatic)
+                        .label(tr!(t, "update_label"))
+                        .on_change(cx.listener(|page, &on: &bool, _, cx| {
+                            page.set_update_check(on, cx);
+                        })),
+                )
+            })
+            .children(
+                self.update_error
+                    .as_ref()
+                    .map(|error| inline_error("update-check-error", t.command_error(error), cx)),
+            )
+            .child(update_line(&self.model, &status, cx));
+
         let about = card(cx)
             .max_w(px(CONTENT_WIDTH))
             .child(
@@ -597,6 +631,7 @@ impl Render for SettingsPage {
             .child(button_box)
             .child(checkpoints)
             .children(games)
+            .child(updates)
             .child(about);
         with_scrollbar(page, &self.scroll)
     }

@@ -2,7 +2,7 @@
 
 use companion_service::{
     CommandError, MapBuildProblem, MapIdentityProblem, PLUGIN_FILE, PackageCheck, PluginProblem,
-    PluginStep, ServerProblem,
+    PluginStep, ServerProblem, UpdateProblem,
 };
 use gpui_kit::SharedString;
 
@@ -248,6 +248,23 @@ impl Language {
                 tr!(self, "command.map_not_deleted", detail = detail)
             }
             CommandError::Plugin(problem) => self.plugin_problem(problem),
+            CommandError::UpdateUnavailable => tr!(self, "command.update_unavailable"),
+        }
+    }
+
+    pub fn update_problem(self, problem: &UpdateProblem) -> SharedString {
+        match problem {
+            UpdateProblem::Unreachable { detail } => {
+                tr!(self, "update.unreachable", detail = detail)
+            }
+            UpdateProblem::Unreadable => tr!(self, "update.unreadable"),
+            UpdateProblem::Damaged => tr!(self, "update.damaged"),
+            UpdateProblem::NotWritten { folder, detail } => tr!(
+                self,
+                "update.not_written",
+                folder = folder.display(),
+                detail = detail,
+            ),
         }
     }
 

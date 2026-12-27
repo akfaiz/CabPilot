@@ -21,11 +21,11 @@ It runs on Windows and on Linux (x86_64, Wayland or X11, Vulkan), where the game
 5. Start the service. If it fails (damaged identity or device file, no private network, port in use), the app still opens with a placeholder service and the Overview and Devices pages say why and what to do. The service reports the reason as a value (`ServerProblem`); the words are the desktop catalogue's.
 6. Start GPUI with an explicit quit mode, then language, theme, tray and the main window.
 7. The window is 780 x 560, centred, minimum 640 x 480, titled from the catalogue (`app_name`).
-8. A 100 ms shell loop handles second-launch activations, tray commands (Open, Quit), confirmed quit requests, and pending pairing approvals (which open the window).
+8. A 100 ms shell loop handles second-launch activations, tray commands (Open, Quit), confirmed quit requests, and pending pairing approvals (which open the window), and a downloaded update, for which the app quits and starts it.
 
 **Quit** in the sidebar and the Windows close button open the same confirmation. Its checkbox remembers the choice for the close button, which then keeps CabPilot in the tray or quits without asking; the Settings page changes it back. The sidebar always asks. **Keep in tray** closes the window and frees its GPU surface while the service keeps running. **Quit CabPilot** removes the tray icon, releases the instance guard, calls `shutdown()` on the service (closing streams and withdrawing the mDNS announcement), and quits GPUI. **Cancel** or Escape keeps the window open. If the tray icon could not be created, only Cancel and Quit CabPilot are offered.
 
-Data folder contents: `identity/`, `devices.json`, `navigation.json`, `controls.json`, `checkpoints.json`, `maps/`, `maps-build/` (staging), `desktop-settings.txt`.
+Data folder contents: `identity/`, `devices.json`, `navigation.json`, `controls.json`, `checkpoints.json`, `maps/`, `maps-build/` (staging), `updates/`, `update-check.json`, `desktop-settings.txt`.
 
 ## 3. Tray
 
@@ -51,7 +51,7 @@ Sidebar (208 px): app name, pages in this order, and Quit at the bottom.
 | Overview | game connection, devices connected, server status, map identity, and the setup checklist until it is finished |
 | Maps | build progress and result, then a section per game with its profiles (each with its Build button and maps) and its other maps, preview |
 | Devices | server note, paired devices, Add device, Remove |
-| Settings | theme, language, closing the window, the button box, the game's checkpoints, each game's folders and plugin, About |
+| Settings | theme, language, closing the window, the button box, the game's checkpoints, each game's folders and plugin, updates, About |
 
 There is no Logs page and no Games page. The shell has the service status re-read every 250 ms and the views redraw only when it changed; the Devices page also redraws every 20 s so "paired 3 min ago" stays right.
 
@@ -66,6 +66,8 @@ Game connection (with the game’s name once it is known), server status, connec
 Once all three are finished, one summary takes the checklist’s place: the profile whose map is ready, how many devices are paired, and a reminder to download the map on the Android device. Under it a game without the plugin can still get it. A step that becomes unfinished again brings the checklist back.
 
 If the companion service fails to start, Overview, Maps and Devices show the reason and recovery guidance in place of data the app couldn’t load.
+
+While there is a newer version, a card under the status says so, with **Update and restart** and **What's new**, then the progress and what went wrong. A look for one that failed is told in Settings only.
 
 ### Devices
 
@@ -98,6 +100,7 @@ From top to bottom: the build's status (only once a build has been started), one
 - **Button box:** one switch, on by default, that lets paired devices press the game's buttons ([what bounds it](../../docs/security.md#the-button-box)). It applies at once.
 - **Game checkpoints:** one switch, on by default, that lets paired devices be led by the checkpoints of the in-game map ([what is read](../../docs/navigation.md#destination)). It applies at once; while it is off no save is read.
 - **Games:** a card for Euro Truck Simulator 2 and one for American Truck Simulator, with the game’s folders and its plugin. Each installation folder defaults to Steam library discovery, and each user folder with profiles and mods to Windows Documents, or on Linux to the Documents folder in the game's Proton prefix. A change applies at the next start; while one is waiting, that game’s card has a button that restarts the app. The plugin is removed here, after a question.
+- **Updates:** a switch, on by default, for looking for a newer version once a day, what was found, and buttons to look now, update and read what is new. A copy that cannot [update itself](../../crates/companion-service/README.md#updater) has a link to the download page instead.
 - **About:** the version, from `CARGO_PKG_VERSION`.
 
 ## 5. Plugin installation

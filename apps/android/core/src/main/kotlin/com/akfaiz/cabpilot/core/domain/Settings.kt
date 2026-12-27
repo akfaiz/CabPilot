@@ -200,6 +200,8 @@ data class AppSettings(
     /** What the button box shows, in this order, on the map and the dashboard alike. */
     val buttonBox: List<BoxButton> = BoxButton.Defaults,
     val voice: VoiceSettings = VoiceSettings(),
+    /** A newer version of the app is looked for on GitHub. */
+    val checkForUpdates: Boolean = true,
 ) {
     /** What the screen as it is now shows. */
     val widgets: Set<TelemetryWidget> get() = if (screenMode == ScreenMode.DASHBOARD) dashboardWidgets else mapWidgets

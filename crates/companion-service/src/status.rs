@@ -197,6 +197,8 @@ pub struct AdminStatus {
     pub profile_listing: crate::profiles::ProfileListing,
     /// Whether the game's loaded map is identified.
     pub map_identity: MapIdentityState,
+    /// A newer version of the app.
+    pub update: crate::update::UpdateStatus,
 }
 
 impl AdminStatus {

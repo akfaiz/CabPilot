@@ -13,6 +13,7 @@ use crate::problem::CommandError;
 use crate::status::{
     AdminStatus, DeviceEntry, GameConnection, PairingCode, PairingEnd, PairingState, ServerState,
 };
+use crate::update::ReadyUpdate;
 
 impl AdminApi for CompanionService {
     fn game_connection(&self) -> Option<GameConnection> {
@@ -128,6 +129,11 @@ impl AdminApi for CompanionService {
                         crate::status::MapIdentityState::Problem,
                     )
             },
+            update: shared
+                .updater
+                .as_ref()
+                .map(|updater| updater.status())
+                .unwrap_or_default(),
         }
     }
 
@@ -235,6 +241,36 @@ impl AdminApi for CompanionService {
             .switch
             .set(on)
             .map_err(|_| CommandError::SwitchNotSaved)
+    }
+
+    fn check_for_update(&self) {
+        if let Some(updater) = &self.shared.updater {
+            updater.check();
+        }
+    }
+
+    fn set_update_check(&self, on: bool) -> Result<(), CommandError> {
+        match &self.shared.updater {
+            Some(updater) => updater.set_automatic(on),
+            None => Err(CommandError::UpdateUnavailable),
+        }
+    }
+
+    fn install_update(&self) -> Result<(), CommandError> {
+        match &self.shared.updater {
+            Some(updater) => updater.install(),
+            None => Err(CommandError::UpdateUnavailable),
+        }
+    }
+
+    fn ready_update(&self) -> Option<ReadyUpdate> {
+        let ready = self.shared.updater.as_ref()?.ready()?;
+        let building = self
+            .shared
+            .map_builder
+            .as_ref()
+            .is_some_and(|builder| builder.state().is_running());
+        (!building).then_some(ready)
     }
 
     fn revoke_device(&self, id: &str) -> Result<(), CommandError> {

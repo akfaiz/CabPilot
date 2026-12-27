@@ -67,7 +67,7 @@ flowchart LR
 
 ## Privacy and safety
 
-- **It stays at home.** No cloud, no account and no analytics. Your data only goes from your PC to your own device.
+- **It stays at home.** No cloud, no account and no analytics. Your data only goes from your PC to your own device. The one thing asked of the internet is whether GitHub has a newer version, and you can turn that off.
 - **Your game stays as it is.** CabPilot never changes your saves, your mods or the game's files. It only adds its plugin, which you can remove from inside the app.
 - **Only your devices.** A device joins with a QR code and your approval on the PC, and the connection is encrypted. See [Security](docs/security.md).
 
@@ -89,7 +89,9 @@ Get the files for your PC and your Android device from the [latest release](http
 | Nearly every Android phone and tablet | `cabpilot-<version>-android-arm64-v8a.apk` |
 | Any other Android device | `cabpilot-<version>-android-universal.apk` |
 
-The Windows installer is not signed, so Windows may warn you before it runs. CabPilot does not update itself: to update, install the newer version over the old one, or on Linux replace the AppImage.
+The Windows installer is not signed, so Windows may warn you before it runs.
+
+Both apps look for a new version once a day, which you can turn off in **Settings**, and install it when you say so. Version 0.1.0 does not have this yet: install the newer version over it, or on Linux replace the AppImage.
 
 ### Set it up
 
@@ -123,7 +125,7 @@ The installer and the Android app are then in `dist/`. For Linux, `.\scripts\bui
 
 In order of priority:
 
-1. **Next:** verified updates and a user guide.
+1. **Next:** a user guide.
 2. **Later:** accessibility and security reviews, a layout editor, trip history, more interface languages, and support for macOS.
 
 ## Contributing

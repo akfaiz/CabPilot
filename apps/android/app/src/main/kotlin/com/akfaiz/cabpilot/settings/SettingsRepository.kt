@@ -48,6 +48,7 @@ class SettingsRepository(context: Context) {
                 voice = prefs.getString(SPEECH_VOICE, null)?.ifEmpty { null },
                 rate = SpeechRate.fromKey(prefs.getString(SPEECH_RATE, null)),
             ),
+            checkForUpdates = prefs.getBoolean(CHECK_FOR_UPDATES, defaults.checkForUpdates),
         )
     }
 
@@ -73,6 +74,7 @@ class SettingsRepository(context: Context) {
             putString(SPEECH_ENGINE, next.voice.engine.orEmpty())
             putString(SPEECH_VOICE, next.voice.voice.orEmpty())
             putString(SPEECH_RATE, next.voice.rate.key)
+            putBoolean(CHECK_FOR_UPDATES, next.checkForUpdates)
         }
     }
 
@@ -96,6 +98,7 @@ class SettingsRepository(context: Context) {
         private const val SPEECH_ENGINE = "speech_engine"
         private const val SPEECH_VOICE = "speech_voice"
         private const val SPEECH_RATE = "speech_rate"
+        private const val CHECK_FOR_UPDATES = "check_for_updates"
 
         /** The chosen language, read straight from the file: the window needs it before any view model exists. */
         fun storedLanguage(context: Context): AppLanguage =

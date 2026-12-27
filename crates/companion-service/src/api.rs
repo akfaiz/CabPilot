@@ -8,6 +8,7 @@ use scs_vfs::Game;
 
 use crate::problem::CommandError;
 use crate::status::{AdminStatus, GameConnection};
+use crate::update::ReadyUpdate;
 
 /// What the desktop UI can ask of the companion service. Every method is quick
 /// and never waits on the network, so it is safe to call from the UI thread.
@@ -90,6 +91,26 @@ pub trait AdminApi: Send + Sync + 'static {
     /// (see [`AdminStatus::game_checkpoints`]). While off no save is read.
     fn set_game_checkpoints(&self, _on: bool) -> Result<(), CommandError> {
         Err(CommandError::SwitchNotSaved)
+    }
+
+    /// Look for a newer version of the app now. Watch [`AdminStatus::update`].
+    fn check_for_update(&self) {}
+
+    /// Look for a newer version once a day, or not.
+    fn set_update_check(&self, _on: bool) -> Result<(), CommandError> {
+        Err(CommandError::SwitchNotSaved)
+    }
+
+    /// Download the newer version that was found and make it ready. Watch [`AdminStatus::update`] and
+    /// [`AdminApi::ready_update`].
+    fn install_update(&self) -> Result<(), CommandError> {
+        Err(CommandError::UpdateUnavailable)
+    }
+
+    /// Set once a newer version waits for the app to close: the app then quits and starts it. Not while a map is
+    /// being built, which would be lost. Cheap; the shell asks it often.
+    fn ready_update(&self) -> Option<ReadyUpdate> {
+        None
     }
 
     /// Remove a paired device. Its open screens are closed and its token stops working.

@@ -1,6 +1,6 @@
 # companion-service
 
-What the desktop app does, without its UI. `CompanionService` owns the LAN server, pairing, the paired-device list, the mDNS announcement, the telemetry source, the switch of the button box, the map build job and the plugin installer, on its own Tokio runtime. It must never depend on GPUI.
+What the desktop app does, without its UI. `CompanionService` owns the LAN server, pairing, the paired-device list, the mDNS announcement, the telemetry source, the switch of the button box, the map build job, the plugin installer and the updater, on its own Tokio runtime. It must never depend on GPUI.
 
 | Module | What |
 |---|---|
@@ -12,9 +12,10 @@ What the desktop app does, without its UI. `CompanionService` owns the LAN serve
 | `profiles` | The game profiles, their mods and their maps |
 | `checkpoints` | The checkpoints of the in-game map, asked of the tool (`checkpoints --profile <ID> --root <profiles folder>`) when a device wants to be led by them |
 | `plugin_install` | The [plugin installer](#plugin-installer) |
+| `update` | The [updater](#updater) |
 | `paths` | Where the service keeps its data, and where Steam and the games are |
 
-`AdminApi` calls are synchronous and quick, so they are safe on the UI thread. Pairing approval, plugin install, map build and revocation exist only there, not on the LAN API. The runtime model is in [Architecture](../../docs/architecture.md#6-desktop-runtime-model).
+`AdminApi` calls are synchronous and quick, so they are safe on the UI thread. Pairing approval, plugin install, map build, updates and revocation exist only there, not on the LAN API. The runtime model is in [Architecture](../../docs/architecture.md#6-desktop-runtime-model).
 
 ```sh
 cargo test -p companion-service
@@ -59,6 +60,16 @@ Plugin files are capped at 16 MiB when hashed and must be regular files (symlink
 **What it never touches**: any other file in the `plugins` folder (other vendors' telemetry plugins coexist, since the game calls all plugins), the game archives, saves, the mod load order, the registry. ASSUMPTION: the game may ask the user to confirm a plugin the first time it loads; this has not been observed or documented here.
 
 Tests: the states, an install that is re-checked and leaves no backup, refusal while the game runs or the bundle is missing, rollback after a failed swap, a file held open with no sharing, a removal that leaves other plugins alone, discovery through Steam libraries without a game log, and the Overview card in a headless window. The install and remove buttons themselves have not been tried on a real game folder.
+
+## Updater
+
+Looks for a newer version of the desktop app and downloads it when asked. The rules it keeps are in [Security](../../docs/security.md#updates), what it expects of a release in [Development](../../docs/development.md#updates-of-the-apps).
+
+It does nothing unless the app passes an `UpdateTarget` in the `ServiceConfig`: `WindowsInstaller`, or `AppImage` with the path of the file. `UpdateState` says where it is: `Unsupported`, `Unknown`, `Checking`, `Current`, `Available`, `Downloading`, `Restarting`, `Failed`.
+
+- **Looking.** 5 seconds after the start, then every 24 hours; an hour after a failure. `update-check.json` in the data folder has the switch. A failure of a look nobody asked for is not shown.
+- **Downloading.** On Windows to `updates/` in the data folder, on Linux beside the AppImage, as a hidden `.part` file that gets its name only after size and SHA-256 match.
+- **Installing.** `ready_update` then names the program to start once the app has closed: the installer with `/S /UPDATE`, or the AppImage itself. It waits while a map build runs. If the program does not start, the app starts again as it was.
 
 ## Map build job
 

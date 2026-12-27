@@ -67,7 +67,7 @@ scripts\build-android.ps1 -Target universal -Variant release
 cargo run -p cabpilot-desktop            # binary name: cabpilot
 ```
 
-- The app keeps its data in `%LOCALAPPDATA%\CabPilot` (elsewhere `$XDG_DATA_HOME/cabpilot` or `~/.local/share/cabpilot`): `maps/` (published packages with their manifests and `.cabroute` graphs), `maps-build/` (staging, emptied around every build), and the server identity and paired-device state.
+- The app keeps its data in `%LOCALAPPDATA%\CabPilot` (elsewhere `$XDG_DATA_HOME/cabpilot` or `~/.local/share/cabpilot`): `maps/` (published packages with their manifests and `.cabroute` graphs), `maps-build/` (staging, emptied around every build), the server identity and paired-device state, and `updates/` (on Windows, the installer of a newer version until the next one).
 - A second launch activates the running instance (single-instance guard). Quit from the tray icon.
 - Started with `--map-build` as its first argument the program runs the map builder and exits before any window, guard or service starts. The service starts its own executable this way for every map build, so the build is a separate low-priority process that can be killed on cancel. The `map-build` library is linked into the desktop binary; there is no second executable to install.
 - Development only, behind the `driver` Cargo feature (`cargo run -p cabpilot-desktop --features driver`): `CABPILOT_DATA_DIR` moves the data folder and `CABPILOT_LOOPBACK_ONLY` keeps the service off the network, so a UI test script can click, type and take screenshots. Ordinary builds ignore both variables.
@@ -217,6 +217,7 @@ The exe and the DLL must stay together: the app installs the plugin DLL from its
 - installs for the current user in `%LOCALAPPDATA%\Programs\CabPilot`, without administrator rights, as `cabpilot.exe` in every version;
 - never touches the game: the app installs the plugin when the player clicks;
 - does not go on while the app runs (a silent run, `/S`, ends with exit code 3);
+- with `/S /UPDATE`, as [the app's own update](#updates-of-the-apps) starts it, waits up to 60 seconds for the app to close and starts the new one at the end;
 - on uninstall, keeps `%LOCALAPPDATA%\CabPilot` (maps, settings, paired devices) unless the player ticks it, and leaves the plugin in the game's folder and says how to take it out;
 - is in English only; the app has its own language setting.
 
@@ -236,7 +237,20 @@ With that `.zsync` file on a release, a tool such as [AppImageUpdate](https://gi
 
 Only the paths in `Dockerfile.dockerignore` enter the container. `-Check` runs clippy and all tests on Linux, the tests of `telemetry-ipc` and `telemetry-plugin` under Wine, and [`test-proton-link.sh`](../packaging/linux/test-proton-link.sh), in which a Linux program reads what a Windows one publishes under Wine.
 
-The desktop app does not update itself and is not signed, so Windows SmartScreen may warn about the installer, and the Android release is built unsigned unless a keystore is supplied.
+The desktop app is not signed, so Windows SmartScreen may warn about the installer, and the Android release is built unsigned unless a keystore is supplied.
+
+### Updates of the apps
+
+Both apps read the GitHub releases of this repository ([the rules](security.md#updates)); the shared cases are in [`releases.json`](protocol/fixtures/releases.json). Older versions in use rely on this, so it must not change:
+
+- the tag is `v<version>`, and the files have the names [below](#releasing);
+- a file is never replaced after its release was published, as its SHA-256 is looked up earlier than it is downloaded;
+- the installer understands `/S /UPDATE`;
+- every Android release is signed with the same key.
+
+A copy updates itself only if it came from the installer (`cabpilot.exe` with `uninstall.exe` beside it), runs as an AppImage, or is a release build of the Android app. Others, such as `cargo run`, `dist/cabpilot-desktop` and debug APKs, never look; the desktop's Settings then shows a link to the download page.
+
+`cargo test -p companion-service --lib update::github -- --ignored` reads the real latest release.
 
 ## Releasing
 
@@ -244,7 +258,7 @@ Pushing a tag such as `v0.1.0` starts [`release.yml`](../.github/workflows/relea
 
 - `cabpilot-<version>-windows-x86_64-setup.exe`, the Windows installer;
 - `cabpilot-<version>-android-arm64-v8a.apk` for nearly every phone and tablet, and `cabpilot-<version>-android-universal.apk` for any device, both signed;
-- `cabpilot-<version>-linux-x86_64.AppImage` for Linux, and its `.zsync` file for [updates](#linux).
+- `cabpilot-<version>-linux-x86_64.AppImage` for Linux, and its `.zsync` file for [other update tools](#linux).
 
 The tag is the version. `scripts/set-version.ps1` writes it into `Cargo.toml` and `Cargo.lock` of each build, so About shows it in both apps; nothing is committed. The notes are the section of that version in the [changelog](../CHANGELOG.md), taken by `scripts/release-notes.ps1`.
 

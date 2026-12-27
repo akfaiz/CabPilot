@@ -57,6 +57,7 @@ import com.akfaiz.cabpilot.ui.components.Text
 import com.akfaiz.cabpilot.ui.components.pageEnd
 import com.akfaiz.cabpilot.ui.theme.Cab
 import com.akfaiz.cabpilot.ui.theme.CabType
+import com.akfaiz.cabpilot.updates.UpdateUiState
 
 /** The navigation mode as the PC has it: it is kept there and not on this device. */
 data class NavigationSetting(
@@ -92,6 +93,11 @@ fun SettingsScreen(
     onNavigationMode: (NavigationMode) -> Unit,
     /** Leads to the map library; null while there is no map open to come back to, when the library is Home itself. */
     onMaps: (() -> Unit)?,
+    update: UpdateUiState,
+    onUpdate: () -> Unit,
+    onCancelUpdate: () -> Unit,
+    onCheckForUpdate: () -> Unit,
+    onAutomaticUpdateCheck: (Boolean) -> Unit,
     onLicenses: () -> Unit,
     onForget: () -> Unit,
     onBack: () -> Unit,
@@ -106,6 +112,7 @@ fun SettingsScreen(
         Column(Modifier.widthIn(max = 640.dp).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             ScreenHeader(stringResource(R.string.settings_title), onBack)
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = pageEnd()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (update.offered != null) UpdateCard(update.offered, update, onUpdate, onCancelUpdate)
                 if (onMaps != null) {
                     RowsCard { LinkRow(stringResource(R.string.settings_maps), stringResource(R.string.settings_maps_note), onMaps) }
                 }
@@ -201,6 +208,10 @@ fun SettingsScreen(
                         Text(stringResource(R.string.settings_about_note), style = CabType.note, color = Cab.colors.inkQuiet)
                     }
                     RowLine()
+                    if (update.supported) {
+                        UpdateRows(settings.checkForUpdates, update, onAutomaticUpdateCheck, onCheckForUpdate)
+                        RowLine()
+                    }
                     LinkRow(stringResource(R.string.settings_licenses), stringResource(R.string.settings_licenses_note), onLicenses)
                     RowLine()
                     // A device without a browser cannot open it; the address is there to read.

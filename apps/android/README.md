@@ -15,7 +15,7 @@ The app runs on phones and tablets, in landscape and portrait. It is designed fi
 | Module | Role |
 |---|---|
 | `:core` | Pure Kotlin/JVM, no Android classes. Three packages that depend inward only (`LayeringTest` checks it): `domain` (protocol models, pairing link, `PairedServer`/`PairedSession`, `ConnectionManager`, discovery rules, telemetry tracker, map manifest and projection, guidance, and the ports `CredentialRepository`, `LanApi`, `ServerFinder`), `data` (the OkHttp `LanClient`, pinned trust, map library and files, PMTiles), `presentation` (display text, map notices, route on map, vector style). JVM unit tests plus a cross-language test against the real Rust `serve` example. Shared fixtures come from `docs/protocol/fixtures`. |
-| `:app` | Compose UI, Android integration (Keystore, NSD, camera, TTS, MapLibre), ViewModels, resources. Packages by feature: `connection`, `maps`, `settings`, `data` (`CredentialStore`), `ui`. `CabPilotApp` owns an `AppContainer` that builds the dependencies once; `AppViewModelFactory` gives the ViewModels their interfaces through the constructor, so they run on the JVM with fakes. Screens receive `PairedInfo` (no key pin, no token); `UiLayerTest` keeps credentials and network types out of `ui`. The debug source set also holds a developer activity that loads a side-loaded package; it is not in release builds. |
+| `:app` | Compose UI, Android integration (Keystore, NSD, camera, TTS, MapLibre), ViewModels, resources. Packages by feature: `connection`, `maps`, `settings`, `updates`, `data` (`CredentialStore`), `ui`. `CabPilotApp` owns an `AppContainer` that builds the dependencies once; `AppViewModelFactory` gives the ViewModels their interfaces through the constructor, so they run on the JVM with fakes. Screens receive `PairedInfo` (no key pin, no token); `UiLayerTest` keeps credentials and network types out of `ui`. The debug source set also holds a developer activity that loads a side-loaded package; it is not in release builds. |
 
 Application id: `com.akfaiz.cabpilot`. SDK requirements and app version are defined in [the app build file](app/build.gradle.kts); dependency versions are in [the Gradle catalog](gradle/libs.versions.toml).
 
@@ -25,8 +25,9 @@ Strictness: lint treats warnings as errors; `:core` compiles with all warnings a
 
 | Permission | Why |
 |---|---|
-| `INTERNET` | Talk to the PC (private network only; cleartext is disabled). |
+| `INTERNET` | Talk to the PC (private network only; cleartext is disabled), and ask GitHub for a [newer version](#update-the-app). |
 | `ACCESS_LOCAL_NETWORK` | Required on Android 17 (SDK 37) for any LAN traffic, including NSD. The app checks it before every network action. |
+| `REQUEST_INSTALL_PACKAGES` | Hand a downloaded update to Android's installer. |
 | `CAMERA` (feature not required) | Scan the pairing QR. Devices without a camera can paste the link instead. |
 
 `MainActivity` is exported, `singleTask`, and handles `cabpilot://pair` VIEW intents. Backup and device transfer are excluded (see [security.md](../../docs/security.md)).
@@ -237,8 +238,15 @@ Stored in a private SharedPreferences file `settings`. Under the link to the map
 | Speaking speed | Normal | Slow, Normal, Fast, against the speed the device is set to. **Try the voice** says a sample as it would be heard on the way |
 | Theme | System | System, Light, Dark; both from the brand palette (section 8). The dashboard keeps its own colors, and the page says so while it is on |
 | Keep the screen on | On | applies while paired |
+| Look for new versions | On | in About; kept in `check_for_updates` ([Update the app](#update-the-app)) |
 
 The screen also has a "Forget PC" action (confirm dialog; clears the credential and resets the maps view model, saved maps stay) and the app version.
+
+### Update the app
+
+`UpdateViewModel` asks `GitHubReleases` (`:core`) for a newer version when the app comes to the front, at most once every 24 hours, or an hour after a failure. A failure is told only to a person who pressed **Check for updates**. While there is a newer version the button to Settings has a dot, and a card at the top of Settings offers it. Nothing is shown over the map.
+
+**Download and install** fetches the APK for the device (`arm64-v8a`, or `universal` where that is not the first ABI) to `<app cache>/updates`, checks it and opens Android's installer through a `FileProvider`. The first time, Android asks to allow installs from CabPilot. The checked file is kept, so a second try does not download again. Debug builds do not update, as their signature is another. The rules are in [Security](../../docs/security.md#updates).
 
 ## 8. Look and components
 
