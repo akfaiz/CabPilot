@@ -168,6 +168,18 @@ impl Language {
         }
     }
 
+    /// Whether [`Self::map_build_problem`] sends the user to the game's folders in Settings for this one.
+    pub fn is_fixed_in_settings(problem: &MapBuildProblem) -> bool {
+        matches!(
+            problem,
+            MapBuildProblem::ProfileNotFound { .. }
+                | MapBuildProblem::GameNotFound(_)
+                | MapBuildProblem::GameUnreadable { .. }
+                | MapBuildProblem::ProfilesUnreadable { .. }
+                | MapBuildProblem::BuildFailed { .. }
+        )
+    }
+
     pub fn map_identity_problem(self, problem: &MapIdentityProblem) -> Explanation {
         match problem {
             MapIdentityProblem::LogNotFound { game, path } => explain(

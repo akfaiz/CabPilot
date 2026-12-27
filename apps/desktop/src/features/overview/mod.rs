@@ -26,6 +26,7 @@ use crate::ui::feedback::{inline_error, status_text};
 use crate::ui::page::{page_title, scrollable_page, with_scrollbar};
 use crate::ui::plugin::plugin_text;
 use crate::ui::server_problem::server_problem;
+use crate::ui::theme::CONTENT_WIDTH;
 use crate::ui::update;
 
 mod text;
@@ -39,6 +40,8 @@ use text::{
 pub enum OverviewEvent {
     OpenMaps,
     AddDevice,
+    /// Show the folders of this game in Settings.
+    OpenFolders(Game),
 }
 
 pub struct Overview {
@@ -91,8 +94,11 @@ impl Overview {
         }
     }
 
-    /// The connection's icon with its colour, headline and explanation.
-    fn connection_summary(status: &AdminStatus, cx: &App) -> (Icon, SharedString, SharedString) {
+    /// The connection's icon with its colour, headline and what to do about it.
+    fn connection_summary(
+        status: &AdminStatus,
+        cx: &App,
+    ) -> (Icon, SharedString, Option<SharedString>) {
         let t = i18n::current(cx);
         match status.game {
             GameConnection::Disconnected => (
@@ -100,7 +106,7 @@ impl Overview {
                 Icon::new(IconName::Info).text_color(cx.theme().muted_foreground),
                 tr!(t, "game_not_connected"),
                 // Telling someone to install what they installed is the worst advice: say so only when it is true.
-                {
+                Some({
                     let games = shown_games(status);
                     let needs_plugin = games.iter().all(|game| {
                         matches!(
@@ -118,12 +124,12 @@ impl Overview {
                         let game = games_name(&games, t);
                         tr!(t, "game_not_connected_detail", game = &game)
                     }
-                },
+                }),
             ),
             GameConnection::Stale => (
                 Icon::new(IconName::CircleAlert).text_color(cx.theme().warning),
                 tr!(t, "game_stale"),
-                tr!(t, "game_stale_detail"),
+                Some(tr!(t, "game_stale_detail")),
             ),
             GameConnection::Connected => (
                 Icon::new(IconName::CircleCheck).text_color(cx.theme().success),
@@ -131,7 +137,7 @@ impl Overview {
                     || tr!(t, "game_connected"),
                     |game| tr!(t, "game_connected_named", game = game.name()),
                 ),
-                tr!(t, "game_connected_detail"),
+                None,
             ),
         }
     }
@@ -225,6 +231,8 @@ impl Overview {
         cx: &mut Context<Self>,
     ) -> gpui_kit::AnyElement {
         h_flex()
+            .w_full()
+            .max_w(px(CONTENT_WIDTH))
             .border_t_1()
             .border_color(cx.theme().border)
             .pt_3()
@@ -246,6 +254,24 @@ impl Overview {
         }
     }
 
+    fn settings_button(id: &'static str, game: Game, cx: &mut Context<Self>) -> Button {
+        Button::new(id)
+            .outline()
+            .label(tr!(i18n::current(cx), "open_settings"))
+            .on_click(cx.listener(move |_, _, _, cx| cx.emit(OverviewEvent::OpenFolders(game))))
+    }
+
+    /// Words with their button at the right, or under them where the words would get too narrow.
+    fn beside(words: impl IntoElement, button: Option<Button>) -> impl IntoElement {
+        h_flex()
+            .flex_wrap()
+            .items_center()
+            .gap_x_4()
+            .gap_y_3()
+            .child(div().flex_1().min_w_64().child(words))
+            .children(button.map(|button| div().flex_none().child(button)))
+    }
+
     /// Step 1, the game plugin: whether each installed game has the one that ships with this app, and buttons to
     /// install or update it. It is removed in Settings.
     fn plugin_step(
@@ -264,7 +290,13 @@ impl Overview {
             .all(|state| matches!(state, PluginState::Unknown | PluginState::GameNotFound));
         let body = if neither {
             let (headline, detail, _) = plugin_text(&games_name(&games, t), states[0], t);
-            v_flex().child(status_text("plugin-status", headline, Some(detail), cx))
+            let settings = (states[0] == PluginState::GameNotFound).then(|| {
+                Self::settings_button("open-settings", games[0], cx).track_focus(&focus[0])
+            });
+            v_flex().child(Self::beside(
+                status_text("plugin-status", headline, Some(detail), cx),
+                settings,
+            ))
         } else {
             let lines: Vec<_> = games
                 .iter()
@@ -313,38 +345,42 @@ impl Overview {
         } else {
             headline
         };
-        let (status_id, button_id, error_id, focus) = match game {
+        let (status_id, button_id, settings_id, error_id, focus) = match game {
             Game::Ets2 => (
                 "plugin-status-ets2",
                 "install-plugin-ets2",
+                "open-settings-ets2",
                 "plugin-error-ets2",
                 &focus[0],
             ),
             Game::Ats => (
                 "plugin-status-ats",
                 "install-plugin-ats",
+                "open-settings-ats",
                 "plugin-error-ats",
                 &focus[1],
             ),
         };
+        let button = match (action, plugin) {
+            (Some(label), _) => Some(
+                Self::step_button(button_id, label, next && needed)
+                    .on_click(cx.listener(move |this, _, _, cx| this.install_plugin(game, cx))),
+            ),
+            (None, PluginState::ChosenFolderInvalid) => {
+                Some(Self::settings_button(settings_id, game, cx))
+            }
+            _ => None,
+        };
         v_flex()
             .gap_3()
-            .child(status_text(status_id, headline, detail, cx))
+            .child(Self::beside(
+                status_text(status_id, headline, detail, cx),
+                button.map(|button| button.track_focus(focus)),
+            ))
             .when_some(
                 result.and_then(|result| result.as_ref().err()),
                 |body, error| body.child(inline_error(error_id, t.command_error(error), cx)),
             )
-            .when_some(action, |body, label| {
-                body.child(
-                    h_flex().child(
-                        Self::step_button(button_id, label, next && needed)
-                            .track_focus(focus)
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.install_plugin(game, cx);
-                            })),
-                    ),
-                )
-            })
             .into_any_element()
     }
 
@@ -393,11 +429,7 @@ impl Overview {
         button: Option<Button>,
         cx: &mut Context<Self>,
     ) -> gpui_kit::AnyElement {
-        v_flex()
-            .gap_3()
-            .child(status_text(id, headline, detail, cx))
-            .children(button.map(|button| h_flex().child(button)))
-            .into_any_element()
+        Self::beside(status_text(id, headline, detail, cx), button).into_any_element()
     }
 
     /// What takes the steps' place once all are done: which map and how many devices, and the one thing this PC
@@ -444,6 +476,8 @@ impl Overview {
             .collect();
         // In line with the words of the row above, past its tick.
         v_flex()
+            .w_full()
+            .max_w(px(CONTENT_WIDTH))
             .pl(px(36.0))
             .gap_4()
             .children(lines)
@@ -460,6 +494,8 @@ impl Overview {
         );
         h_flex()
             .id("setup")
+            .w_full()
+            .max_w(px(CONTENT_WIDTH))
             .gap_3()
             .justify_between()
             .items_baseline()
@@ -490,7 +526,9 @@ impl Overview {
             let devices = tr!(t, "devices_connected", n = status.connected_devices);
             server = format!("{server} · {devices}").into();
         }
-        v_flex()
+        // Under the headline and past its icon, so that all the words start on one line.
+        let line = || div().pl(px(24.0)).text_color(cx.theme().muted_foreground);
+        card(cx)
             .gap_1()
             .child(
                 h_flex()
@@ -506,13 +544,8 @@ impl Overview {
                             .child(headline),
                     ),
             )
-            .child(div().text_color(cx.theme().muted_foreground).child(detail))
-            .child(
-                div()
-                    .id("server-summary")
-                    .text_color(cx.theme().muted_foreground)
-                    .child(server),
-            )
+            .children(detail.map(|detail| line().child(detail)))
+            .child(line().id("server-summary").child(server))
             .children(match &status.server {
                 ServerState::Failed(problem) => {
                     Some(server_problem("overview-server-problem", problem, cx))
@@ -578,6 +611,8 @@ impl Render for Overview {
             .text_color(cx.theme().foreground)
             .child(
                 v_flex()
+                    .w_full()
+                    .max_w(px(CONTENT_WIDTH))
                     .gap_3()
                     .child(page_title(tr!(t, "nav_overview")))
                     .when_some(status.startup_problem.as_ref(), |header, problem| {

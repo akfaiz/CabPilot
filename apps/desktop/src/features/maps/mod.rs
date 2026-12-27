@@ -5,9 +5,11 @@
 //! per game, each ending with the maps whose profile is no longer found. The build's progress and result are above
 //! the sections.
 
-use companion_service::{AdminStatus, CommandError, Game, MapBuildState, PublishedMap};
+use companion_service::{
+    AdminStatus, CommandError, Game, MapBuildState, ProfileListing, PublishedMap,
+};
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, ElementExt as _, IconName,
+    ActiveTheme as _, Disableable as _, ElementExt as _,
     button::{Button, ButtonVariants as _},
     h_flex,
     progress::Progress,
@@ -15,17 +17,18 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    Bounds, Entity, Pixels, Role, ScrollHandle, SharedString, Subscription, TestSupportExt as _,
-    Window, div, px,
+    Bounds, Entity, EventEmitter, Pixels, Role, ScrollHandle, SharedString, Subscription,
+    TestSupportExt as _, Window, div, px,
 };
 
-use crate::i18n::{self, tr};
+use crate::i18n::{self, Language, tr};
 use crate::model::ServiceModel;
 use crate::ui::card::card;
 use crate::ui::confirm::{Question, confirm};
 use crate::ui::feedback::{inline_error, status_text};
 use crate::ui::page::{page_title, scrollable_page, with_scrollbar};
 use crate::ui::server_problem::server_problem;
+use crate::ui::setting::note;
 use crate::ui::theme::{CONTENT_WIDTH, SECTION_TITLE_SIZE};
 
 mod preview;
@@ -33,9 +36,19 @@ mod state;
 mod text;
 pub use preview::MapPreview;
 use state::{
-    ProfileRow, ProfilesNote, game_of, is_map_of, is_other_map, profile_rows, profiles_notes,
+    ProfileRow, ProfilesNote, building_name, game_of, is_map_of, is_other_map, profile_rows,
+    profiles_notes,
 };
 use text::{map_build_text, package_line};
+
+/// What the page asks the shell for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MapsEvent {
+    /// Show the folders of this game in Settings.
+    OpenFolders(Game),
+}
+
+impl EventEmitter<MapsEvent> for Maps {}
 
 pub struct Maps {
     model: Entity<ServiceModel>,
@@ -215,29 +228,56 @@ impl Maps {
         }
         let t = i18n::current(cx);
         let (headline, detail) = map_build_text(&status.map_build, t);
-        let running = status.map_build.is_running();
-        let percent = status.map_build_percent;
+        let started = self
+            .building
+            .as_ref()
+            .map(|(game, id)| (*game, id.as_str()));
+        if status.map_build.is_running() {
+            // Whose map comes first, then the step it is at.
+            let (title, step) = match building_name(status, started) {
+                Some(name) => (
+                    tr!(t, "map_building_for", name = &name),
+                    Some(headline.clone()),
+                ),
+                None => (headline.clone(), None),
+            };
+            let cancel = Button::new("cancel-map-build")
+                .outline()
+                .label(tr!(t, "cancel"))
+                .on_click(cx.listener(|this, _, _, cx| this.cancel_map_build(cx)));
+            return Some(
+                card(cx)
+                    .child(status_text("map-build-status", title, step, cx))
+                    .child(
+                        h_flex()
+                            .gap_3()
+                            .items_center()
+                            .child(div().flex_1().min_w_0().child(Self::progress_bar(
+                                &headline,
+                                status.map_build_percent,
+                                cx,
+                            )))
+                            .child(div().flex_none().child(cancel)),
+                    )
+                    .child(note(cx).child(detail))
+                    .into_any_element(),
+            );
+        }
+        let folders = match (&status.map_build, started) {
+            (MapBuildState::Failed(problem), Some((game, _)))
+                if Language::is_fixed_in_settings(problem) =>
+            {
+                Some(game)
+            }
+            _ => None,
+        };
         Some(
             card(cx)
-                .child(status_text(
-                    "map-build-status",
-                    headline.clone(),
-                    Some(detail),
-                    cx,
-                ))
-                .when(running, |card| {
-                    card.child(Self::progress_bar(&headline, percent, cx))
-                        .child(
-                            h_flex().child(
-                                Button::new("cancel-map-build")
-                                    .outline()
-                                    .label(tr!(t, "cancel"))
-                                    .on_click(
-                                        cx.listener(|this, _, _, cx| this.cancel_map_build(cx)),
-                                    ),
-                            ),
-                        )
-                })
+                .child(status_text("map-build-status", headline, Some(detail), cx))
+                .children(
+                    folders
+                        .map(|game| Self::settings_button("map-build-settings".into(), game, cx)),
+                )
                 .into_any_element(),
         )
     }
@@ -263,7 +303,9 @@ impl Maps {
             )
             .child(
                 div()
-                    .w(px(72.0))
+                    .min_w(px(72.0))
+                    .flex_none()
+                    .whitespace_nowrap()
                     .text_color(cx.theme().muted_foreground)
                     .child(label),
             )
@@ -284,7 +326,6 @@ impl Maps {
         let button = Button::new(SharedString::from(format!("build-map-{key}")))
             .label(row.build.shown)
             .accessibility_label(row.build.spoken)
-            .icon(IconName::Play)
             .loading(row.build.busy)
             .disabled(!row.build.enabled)
             .on_click(
@@ -379,7 +420,7 @@ impl Maps {
                     .child(
                         Button::new(SharedString::from(format!("delete-map-{}", package.id)))
                             .ghost()
-                            .label(tr!(t, "delete"))
+                            .label(tr!(t, "delete_ask"))
                             .disabled(running)
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 this.ask_to_delete(&deleted, window, cx);
@@ -405,8 +446,33 @@ impl Maps {
             .collect()
     }
 
+    /// The way to the folders of `game`, for words that send the user there.
+    fn settings_button(
+        id: SharedString,
+        game: Game,
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::AnyElement {
+        h_flex()
+            .child(
+                Button::new(id)
+                    .outline()
+                    .label(tr!(i18n::current(cx), "open_settings"))
+                    .on_click(
+                        cx.listener(move |_, _, _, cx| cx.emit(MapsEvent::OpenFolders(game))),
+                    ),
+            )
+            .into_any_element()
+    }
+
     /// Something said in place of profiles that cannot be listed.
     fn note_card(note: ProfilesNote, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
+        let settings = note.folders.map(|game| {
+            Self::settings_button(
+                SharedString::from(format!("{}-settings", note.id)),
+                game,
+                cx,
+            )
+        });
         // Read aloud, it is not seen to be under the game's heading.
         let spoken = match note.game {
             Some(game) => format!("{}: {}", game.name(), note.headline).into(),
@@ -427,6 +493,7 @@ impl Maps {
                         }),
                     ),
             )
+            .children(settings)
             .into_any_element()
     }
 
@@ -440,13 +507,18 @@ impl Maps {
     ) -> Option<gpui_kit::AnyElement> {
         let wanted = |map: &PublishedMap| game_of(map) == game && is_other_map(status, map);
         let maps = self.map_rows(status, wanted, true, cx);
+        let t = i18n::current(cx);
         (!maps.is_empty()).then(|| {
             card(cx)
                 .child(
                     div()
                         .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                        .child(tr!(i18n::current(cx), "other_maps_heading")),
+                        .child(tr!(t, "other_maps_heading")),
                 )
+                // Only once the profiles are known can it be said that none has them.
+                .when(status.profile_listing == ProfileListing::Ready, |card| {
+                    card.child(note(cx).child(tr!(t, "other_maps_note")))
+                })
                 .children(maps)
                 .into_any_element()
         })

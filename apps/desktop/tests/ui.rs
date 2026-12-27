@@ -4,7 +4,7 @@
 use std::net::Ipv4Addr;
 use std::sync::{Arc, Mutex};
 
-use cabpilot_desktop::features::maps::Maps;
+use cabpilot_desktop::features::maps::{Maps, MapsEvent};
 use cabpilot_desktop::features::overview::{Overview, OverviewEvent};
 use cabpilot_desktop::features::settings::SettingsPage;
 use cabpilot_desktop::model::ServiceModel;
@@ -298,6 +298,23 @@ async fn map_card_starts_a_build_and_offers_cancel_while_it_runs(cx: &mut TestAp
     })
     .unwrap();
     assert_eq!(*api.calls.lock().unwrap(), ["start"]);
+
+    // It says whose map that is.
+    cx.update_window(handle, |_, window, cx| {
+        overview.show(
+            cx,
+            AdminStatus {
+                map_build: MapBuildState::Running(MapBuildPhase::Tiling),
+                ..one_profile()
+            },
+        );
+        window.render_frame(cx);
+        assert_eq!(
+            window.find("map-build-status").label(),
+            Some("Building the map for Alex")
+        );
+    })
+    .unwrap();
 
     // The shell shows what the service reports next.
     cx.update(|cx| {
@@ -851,9 +868,17 @@ async fn each_game_has_its_own_section(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 async fn without_profiles_there_is_nothing_to_build_and_it_says_so(cx: &mut TestAppContext) {
     let api = Arc::new(MapApi::default());
-    let (handle, _) = open_maps_with(cx, AdminStatus::default(), Some(api.clone())).await;
+    let (handle, maps) = open_maps_with(cx, AdminStatus::default(), Some(api.clone())).await;
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let _events = cx.update(|cx| {
+        let asked = Arc::clone(&asked);
+        cx.subscribe(&maps.view, move |_, event: &MapsEvent, _| {
+            asked.lock().unwrap().push(*event);
+        })
+    });
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
+        window.click("no-profiles-settings", cx);
         assert!(
             window
                 .find("no-profiles")
@@ -865,6 +890,7 @@ async fn without_profiles_there_is_nothing_to_build_and_it_says_so(cx: &mut Test
     .unwrap();
     assert!(api.calls.lock().unwrap().is_empty());
     assert_eq!(*api.profile.lock().unwrap(), None);
+    assert_eq!(*asked.lock().unwrap(), [MapsEvent::OpenFolders(Game::Ets2)]);
 }
 
 #[gpui_kit::test]
@@ -1118,9 +1144,18 @@ async fn a_chosen_folder_without_the_game_is_told_beside_the_other_game(cx: &mut
         },
         ..AdminStatus::default()
     };
-    let (handle, _) = open_overview(cx, status).await;
+    let (handle, overview) = open_overview(cx, status).await;
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let _events = cx.update(|cx| {
+        let asked = Arc::clone(&asked);
+        cx.subscribe(&overview.view, move |_, event: &OverviewEvent, _| {
+            asked.lock().unwrap().push(*event);
+        })
+    });
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
+        assert!(window.try_find("open-settings-ats").is_none());
+        window.click("open-settings-ets2", cx);
         assert_eq!(
             window.find("plugin-status-ets2").label(),
             Some("Euro Truck Simulator 2: The chosen folder doesn’t have the game")
@@ -1128,6 +1163,10 @@ async fn a_chosen_folder_without_the_game_is_told_beside_the_other_game(cx: &mut
         assert_eq!(window.find("setup-progress").label(), Some("0 of 3 done"));
     })
     .unwrap();
+    assert_eq!(
+        *asked.lock().unwrap(),
+        [OverviewEvent::OpenFolders(Game::Ets2)]
+    );
 }
 
 /// Records what is asked of the updater.

@@ -53,7 +53,7 @@ Commands, one per line (`#` starts a comment):
 | Command | Does |
 |---|---|
 | `find role:button`, `find label:Maps` | lists matches with bounds, visible, disabled, checked |
-| `click label:"Add device"`, `click id:nav-maps`, `click 100 200` | clicks; ids work in both languages (`nav-overview`, `nav-maps`, `nav-devices`, `nav-settings`) |
+| `click label:"Add device…"`, `click id:nav-maps`, `click 100 200` | clicks; ids work in both languages (`nav-overview`, `nav-maps`, `nav-devices`, `nav-settings`) |
 | `scroll 500 300 0 -400` | wheel, in pixels |
 | `key escape`, `type some text` | keyboard |
 | `wait 500`, `screenshot @shots/x.png` | time, picture |

@@ -157,6 +157,9 @@ pub fn apply(cx: &mut App) {
         theme.button_danger_active = colour(DANGER_FILL_ACTIVE);
         theme.button_danger_foreground = colour(0xffffff);
         theme.danger = colour(DANGER_FILL);
+        theme.progress_bar = colour(colors.accent);
+        // The bar is painted from here, not from the colour above.
+        theme.tokens.progress_bar = colour(colors.accent).into();
         theme.danger_foreground = colour(0xffffff);
         theme.success = colour(colors.live);
         theme.sidebar = colour(colors.sidebar);

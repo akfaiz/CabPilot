@@ -6,19 +6,22 @@ use std::rc::Rc;
 
 use companion_service::{AdminStatus, DeviceEntry, DiscoveryState, ServerState};
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _,
+    ActiveTheme as _, Disableable as _, IconName, Sizable as _,
     button::{Button, ButtonVariants as _},
     h_flex, v_flex,
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, ClickEvent, Role, ScrollHandle, SharedString, TestSupportExt as _, Window, div,
+    App, ClickEvent, Role, ScrollHandle, SharedString, TestSupportExt as _, Window, div, px,
 };
 
 use crate::i18n::{self, Language, tr};
+use crate::shell::Page;
 use crate::time_text::ago;
+use crate::ui::icons;
 use crate::ui::page::{page_title, scrollable_page};
 use crate::ui::server_problem::server_problem;
+use crate::ui::theme::CARD_RADIUS;
 
 /// Reports a click on "Add device…".
 pub type AddDeviceHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -140,21 +143,21 @@ pub fn devices_page(
                 .justify_center()
                 .gap_1()
                 .text_color(cx.theme().muted_foreground)
-                .child(Icon::new(IconName::Network).large())
+                .child(icons::of(Page::Devices).large())
                 .child(
                     div()
                         .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                         .text_color(cx.theme().foreground)
                         .child(tr!(t, "no_devices")),
                 )
-                .child(tr!(t, "no_devices_hint")),
+                .child(div().text_center().child(tr!(t, "no_devices_hint"))),
         )
     } else {
         let mut list = v_flex()
             .id("device-list")
             .border_1()
             .border_color(cx.theme().border)
-            .rounded(cx.theme().radius);
+            .rounded(px(CARD_RADIUS));
         for (index, device) in status.devices.iter().enumerate() {
             let revoke = Rc::clone(&actions.revoke);
             let entry = device.clone();

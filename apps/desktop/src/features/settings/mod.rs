@@ -214,6 +214,16 @@ impl SettingsPage {
         }
     }
 
+    /// Bring the card of `game` into view.
+    pub fn show_game(&self, game: Game, cx: &mut Context<Self>) {
+        let section = match game {
+            Game::Ets2 => Section::Ets2,
+            Game::Ats => Section::Ats,
+        };
+        self.scroll.scroll_to_top_of_item(section as usize);
+        cx.notify();
+    }
+
     fn close_index(close: CloseAction) -> Option<IndexPath> {
         CloseAction::ALL
             .iter()

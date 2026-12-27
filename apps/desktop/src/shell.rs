@@ -11,7 +11,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use companion_service::{AdminApi, DeviceEntry};
+use companion_service::{AdminApi, DeviceEntry, Game};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::dialog::{DialogClose, DialogFooter};
@@ -22,7 +22,7 @@ use gpui_kit::{App, Entity, FocusHandle, ScrollHandle, Subscription, Task, Windo
 
 use crate::features::add_device::AddDevice;
 use crate::features::devices::{DevicesActions, devices_page};
-use crate::features::maps::Maps;
+use crate::features::maps::{Maps, MapsEvent};
 use crate::features::overview::{Overview, OverviewEvent};
 use crate::features::settings::SettingsPage;
 use crate::i18n::{self, tr};
@@ -65,7 +65,7 @@ pub struct Shell {
     last_redraw: Instant,
     /// Owns the polling loop; dropping the shell cancels it.
     _poll: Task<()>,
-    _subscriptions: [Subscription; 2],
+    _subscriptions: [Subscription; 3],
 }
 
 impl std::fmt::Debug for Shell {
@@ -105,8 +105,12 @@ impl Shell {
                 |shell, _, event, window, cx| match event {
                     OverviewEvent::OpenMaps => shell.navigate(Page::Maps, window, cx),
                     OverviewEvent::AddDevice => shell.open_add_device(true, window, cx),
+                    OverviewEvent::OpenFolders(game) => shell.open_folders(*game, window, cx),
                 },
             ),
+            cx.subscribe_in(&maps, window, |shell, _, event, window, cx| match event {
+                MapsEvent::OpenFolders(game) => shell.open_folders(*game, window, cx),
+            }),
         ];
         let poll = cx.spawn_in(window, async move |this, cx| {
             loop {
@@ -156,6 +160,13 @@ impl Shell {
             self.select_page(page, cx);
             window.focus(&self.page_focus, cx);
         }
+    }
+
+    /// Go to where the folders of `game` are chosen.
+    fn open_folders(&mut self, game: Game, window: &mut Window, cx: &mut Context<Self>) {
+        self.settings
+            .update(cx, |page, cx| page.show_game(game, cx));
+        self.navigate(Page::Settings, window, cx);
     }
 
     /// Whether the Add device dialog is open.
@@ -215,11 +226,12 @@ impl Shell {
                 })
                 .footer(
                     DialogFooter::new()
-                        .child(
+                        // Boxed: by itself it takes all the width that the other buttons leave.
+                        .child(div().flex_none().child(
                             DialogClose::new().trigger(|button| {
                                 button.accessibility_label(&cancel).label(cancel)
                             }),
-                        )
+                        ))
                         .when(tray_available, |footer| {
                             footer.child(
                                 Button::new("exit-keep-in-tray")
