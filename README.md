@@ -18,8 +18,8 @@
 <p align="center">
   <a href="https://github.com/akfaiz/CabPilot/releases/latest">Download</a> ·
   <a href="#getting-started">Getting started</a> ·
+  <a href="docs/user-guide.md">User guide</a> ·
   <a href="docs/README.md">Documentation</a> ·
-  <a href="#roadmap">Roadmap</a> ·
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
@@ -95,10 +95,12 @@ Both apps look for a new version once a day, which you can turn off in **Setting
 
 ### Set it up
 
-1. On the PC, run the installer, open CabPilot and follow the checklist on the **Overview** page. It installs the plugin and builds your map. On Linux, follow [CabPilot on a Steam Deck](docs/development.md#cabpilot-on-a-steam-deck) instead.
+1. On the PC, run the installer, open CabPilot and follow the checklist on the **Overview** page. It installs the plugin and builds your map. On Linux, follow [CabPilot on a Steam Deck](docs/user-guide.md#cabpilot-on-a-steam-deck) instead.
 2. On your phone or tablet, open the `.apk` file to install it. Android may ask you to allow installs from the app you open it with.
 3. On the PC, choose **Devices → Add device** and scan the QR code with the Android app.
 4. Download the map on your device, start the game and drive.
+
+The [user guide](docs/user-guide.md) explains each step, the driving screen and what to do when something does not work.
 
 ### Build it yourself
 
@@ -115,18 +117,12 @@ The installer and the Android app are then in `dist/`. For Linux, `.\scripts\bui
 
 | Guide | Contents |
 |---|---|
+| [User guide](docs/user-guide.md) | Setup, driving with CabPilot and troubleshooting |
 | [Documentation index](docs/README.md) | Architecture, app behavior, file formats and protocols |
 | [Development guide](docs/development.md) | Setup, builds, release files and developer tools |
 | [Changelog](CHANGELOG.md) | What each version adds and changes |
 | [Testing](docs/testing.md) | Automated tests, fixtures and recorded checks |
 | [Crates](crates/README.md) | What each Rust crate does and what it depends on |
-
-## Roadmap
-
-In order of priority:
-
-1. **Next:** a user guide.
-2. **Later:** accessibility and security reviews, a layout editor, trip history, more interface languages, and support for macOS.
 
 ## Contributing
 

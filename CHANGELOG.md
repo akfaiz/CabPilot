@@ -7,6 +7,7 @@ What changed in CabPilot for the people who use it. The format follows [Keep a C
 ### Added
 
 - Both apps can update themselves. Once a day they ask GitHub whether there is a newer version, show it, and at your word download it, check it and install it. The desktop app restarts by itself; on Android the system asks you first. A switch in Settings turns the daily look off. Version 0.1.0 cannot do this yet: install the next version over it by hand, once.
+- A [user guide](docs/user-guide.md): setup, driving with CabPilot and troubleshooting.
 
 ### Changed
 

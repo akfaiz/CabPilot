@@ -1,0 +1,230 @@
+# User guide
+
+How to set up CabPilot and drive with it. You need a PC with Euro Truck Simulator 2 or American Truck Simulator, and a phone or tablet with Android 8.0 or newer on the same home network.
+
+- [Install](#install)
+- [First setup](#first-setup)
+- [CabPilot on a Steam Deck](#cabpilot-on-a-steam-deck)
+- [The driving screen](#the-driving-screen)
+- [Navigation](#navigation)
+- [Button box](#button-box)
+- [Maps and mods](#maps-and-mods)
+- [Settings worth knowing](#settings-worth-knowing)
+- [Troubleshooting](#troubleshooting)
+- [Update](#update)
+- [Uninstall](#uninstall)
+- [Get help](#get-help)
+
+## Install
+
+Download the files from the [latest release](https://github.com/akfaiz/CabPilot/releases/latest).
+
+**Windows 10 or 11 (64-bit).** Run `cabpilot-<version>-windows-x86_64-setup.exe`. It installs for your account only and needs no administrator rights. The installer is not signed, so Windows may warn you before it runs. If Windows Firewall asks, allow CabPilot on **private networks**, or your device cannot connect.
+
+**Linux and Steam Deck.** Use `cabpilot-<version>-linux-x86_64.AppImage` and follow [CabPilot on a Steam Deck](#cabpilot-on-a-steam-deck).
+
+**Android.** Open the `.apk` file on your phone or tablet. `cabpilot-<version>-android-arm64-v8a.apk` fits nearly every device; if it does not install, take `cabpilot-<version>-android-universal.apk`. Android may ask you to allow installs from the app you open the file with.
+
+## First setup
+
+Open CabPilot on the PC. The **Overview** page has a checklist of three steps.
+
+### 1. Install the plugin
+
+The plugin is a small file that lets the game share your truck's data. Close the game, then choose **Install plugin**. If you play both games, each one needs it.
+
+If the game asks about SDK features the next time it starts, accept, or the plugin does not run.
+
+### 2. Build your map
+
+1. Load your profile in the game at least once, so that the game saves its files.
+2. In CabPilot open **Maps** and choose **Build map** beside your profile.
+
+This usually takes under a minute. **Preview** shows the result.
+
+### 3. Pair your device
+
+1. On the PC, open **Devices** and choose **Add device**. A QR code appears.
+2. On your phone or tablet, open CabPilot and tap **Scan the code**.
+3. Tap **Pair with this PC**, then choose **Allow** on the PC.
+
+The code works once and for two minutes. If your device has no camera, choose **Copy pairing link** under the code, send the link to the device and enter it there. Keep the code and the link to yourself.
+
+### 4. Download the map and drive
+
+The Android app now lists the maps on your PC. Tap **Download**, then **Open**. The map stays on the device, so you download it again only after you build a new one.
+
+Start the game and load your profile. Your truck appears on the map, and the status at the top reads **Live**. Leave CabPilot running on the PC while you drive. You can close its window and keep it in the tray.
+
+## CabPilot on a Steam Deck
+
+Used on a Steam Deck with SteamOS 3.9 and Euro Truck Simulator 2 under Proton 11. American Truck Simulator has not been tried there. On another Linux PC the steps are the same, but if it has a firewall, allow TCP port 47890 and UDP port 5353 in your home network.
+
+1. In Desktop Mode, download the AppImage to a folder of its own in your home folder. Allow it to run (Properties, Permissions, **Is executable**) and open it.
+2. The game must run under Proton 9 or newer. In Steam, open the game's Properties, Compatibility, and choose **Force the use of a specific Steam Play compatibility tool**. Start the game once, quit it and restart CabPilot.
+3. Install the plugin on the **Overview** page, and build the map with the game closed. A large set of map mods can take several GB of memory.
+4. [Pair your device](#3-pair-your-device) and download the map.
+
+**Game Mode.** In Desktop Mode, add the AppImage with **Add to Steam** (or in Steam, Add a Non-Steam Game). In Game Mode start CabPilot first, press the Steam button and start the game. There is no tray there, so closing the window quits CabPilot.
+
+If the text is too large or too small in Game Mode, set the launch options of CabPilot in Steam to `GPUI_X11_SCALE_FACTOR=1.5 %command%`, with a number that suits you. Without it the Deck's screen gets 1.25.
+
+## The driving screen
+
+![The map with the next turn at the top left, the speed and fuel at the bottom left and the arrival at the bottom right](images/navigation.webp)
+
+| Where | What |
+|---|---|
+| Top left | The next turn, the lanes to use and the distance to the next traffic light |
+| Top right | The connection, then **Buttons**, **Navigate** (the magnifying glass) and **Settings** |
+| Right side | Voice, the compass, and a button that centers the map on your truck after you moved it |
+| Bottom left | Speed, speed limit, cruise control and fuel |
+| Bottom right | Arrival time, how much of the trip is done and the way left, with warnings above it |
+
+- **Tap a card** to see more. The fuel shows its range, and the arrival shows your stops.
+- **Compass:** switches between a map that turns with the truck and one with north up.
+- **Dashboard:** in **Settings → Screen**, choose **Dashboard** for a full set of gauges with a small map. It comes in a Modern and a Retro style.
+- **Info shown:** choose which readings you see. The map and the dashboard each keep their own choice, and the map starts with only a few.
+
+## Navigation
+
+**A job.** The route appears by itself. It leads to the load first and to the destination once the load is on. It ends at the gate of the company's yard.
+
+**A place you choose.** Tap **Navigate**, then search for a city, company, truck dealer or landmark, or use **Find nearby** for the closest gas stations, rest stops, repair shops and garages. You can also press and hold a point on the map. Then tap **Navigate here**. The cross on the arrival card clears the destination, and your job's route comes back.
+
+**Stops on the way.** While a route is shown, pick a place and tap **Add stop**, up to three times. Tap the arrival card to see or remove them. **Navigate here** drops all stops.
+
+**Checkpoints of the game's map.** Set them on the game's map and save the game. Then open **Navigate** and tap **Use the game's checkpoints**. CabPilot reads your newest save, so it does not know a checkpoint you set after it. It follows four at most, the last of them as the destination.
+
+**Voice.** Directions are silent until you tap the speaker button on the map. **Settings → Navigation and voice** has the voice and its speed.
+
+**Navigation mode.** **Best**, **Shortest** or **Small roads**, in the same place. It applies to all your paired devices.
+
+### Why the route differs from the game's GPS
+
+Other programs cannot read the route on the game's GPS, so CabPilot plans its own. To bring them closer, choose the same navigation mode as in the game, or put checkpoints on the game's map and follow those.
+
+### Two kinds of distance
+
+The way left to a job's destination is the game's own figure, in its scaled kilometers or miles. Turns, and places you choose yourself, are measured on the map, where distances are many times shorter. The arrival time on the card is in real time; for a job, tap the card to see it in game time too.
+
+## Button box
+
+![The button box open beside the map](images/button-box.webp)
+
+Tap **Buttons** to work the lights, brakes, cruise control, radio, cameras and more. You do not have to bind any keys in the game.
+
+- A button is held for as long as you touch it, so the horn sounds until you let go.
+- A filled dot means on and a ring means off. A button without either is one the game does not report on.
+- **+** adds buttons. The pencil lets you drag them into order or take them off.
+
+To stop all devices from pressing buttons, turn off **Button box** in the Settings of the desktop app.
+
+## Maps and mods
+
+A map is made for one profile, from the game version, DLC and mods it uses. Build it again after you change mods or the game gets an update. The **Maps** page on the PC then says that the map is out of date.
+
+1. On the PC, choose **Build again** beside the profile.
+2. On your device, open **Settings → Maps** and download the new map.
+3. If the game was running while you changed files, restart it.
+
+- The app opens the saved map that fits the profile you play. It never downloads one by itself.
+- Your truck is shown only on a map that matches the game. The speed and the other readings work without one.
+- The device keeps up to four maps, and removes the one you have not opened for the longest time.
+- If a download stops, start it again and it continues where it was.
+
+## Settings worth knowing
+
+| On your device | What it does |
+|---|---|
+| Units | Kilometers or miles. **By game** uses miles in American Truck Simulator |
+| Map gauges | Digital, Minimalist or Classic |
+| Map zoom | How close the map is while it follows the truck |
+| Keep the screen on | Keeps the screen from turning off while you are paired |
+| Language, Theme | English, Indonesian, German or Brazilian Portuguese; light or dark |
+| Forget PC | Ends the pairing. Your saved maps stay |
+
+| On the PC | What it does |
+|---|---|
+| Closing the window | Ask, keep CabPilot in the tray, or quit |
+| Button box, Game checkpoints | What paired devices may do |
+| Installation folder, User folder | Where each game and its profiles are, if CabPilot does not find them. Restart CabPilot after a change |
+
+To take away a device's access, choose **Remove** beside it on the **Devices** page. CabPilot can have up to 16 paired devices.
+
+## Troubleshooting
+
+### The device cannot reach the PC
+
+- Check that CabPilot is running on the PC and that **Overview** says **Ready for devices**.
+- Both must be on the same network. A guest Wi-Fi often keeps devices apart, and so can a VPN.
+- In Windows Firewall, allow CabPilot on private networks, and check that Windows treats your home network as private.
+- If **Add device** offers several networks, pick the one your device uses.
+- If Android asks for access to devices on your network, allow it.
+- If the PC says that port 47890 is in use, close the other program that uses it.
+
+### The code does not work
+
+A code works once and for two minutes. Choose **Show a new code** and scan again. After several wrong tries, wait two minutes.
+
+### The app waits for the game to start
+
+- On **Overview**, check that the plugin is installed and up to date for the game you play.
+- Install or update the plugin with the game closed, then start the game and load your profile.
+- On Linux, check that the game runs under Proton 9 or newer.
+- Still nothing? Open `game.log.txt` in the game's user folder and look for lines with `[CabPilot]`. If there are none, the game did not load the plugin. On Linux, the file `/dev/shm/CabPilot.Telemetry.v1` should also be there while the game runs.
+
+### The truck is not on the map
+
+The notice on the map says why:
+
+| Notice | What to do |
+|---|---|
+| This map doesn't match your game | [Build the map again](#maps-and-mods) for the profile you play, and download it |
+| The game's map isn't known yet | Wait until your profile is loaded. If it stays, **Overview** on the PC says why; often a restart of the game is enough |
+| Your truck is outside this map | Tap **Settings → Maps** and open the map of the world you drive in |
+
+### CabPilot does not find the game or a profile
+
+Choose the folders in the desktop app under **Settings**, in the card of the game, and restart CabPilot. The installation folder is the one that holds `base.scs`. If there is no profile, open the game, load or create one and save.
+
+### The map cannot be built
+
+The **Maps** page says what went wrong and what to do. If it names a mod, turn that mod off in the profile or reinstall it. If it names the game's files, verify them in Steam.
+
+### There is no route
+
+- If the app says that the map has no route data, build the map again on the PC.
+- If it finds no road to a place, that place is not connected to the roads on the map. Pick a point on a road nearby.
+- After you added a stop, remove the last one: one stop that cannot be reached holds up the whole route.
+
+### The buttons do nothing
+
+The line in the panel says why. The usual reasons are that the game is in a menu and not taking them, that **Button box** is off on the PC, or that the plugin needs an update.
+
+### There is no voice
+
+Tap the speaker button on the map, then try **Settings → Navigation and voice → Try the voice**. If the device has no voice, add one in Android's text-to-speech settings. Without a voice for your language, the directions are in English.
+
+## Update
+
+Once a day both apps ask GitHub whether there is a newer version. Nothing is downloaded until you say so, and your maps, settings and paired devices stay. You can turn this off in the Settings of each app.
+
+- **PC:** choose **Update and restart** on **Overview** or in **Settings**.
+- **Android:** open **Settings** and tap **Download and install**. Android then asks you to confirm.
+
+If **Overview** says that the plugin needs an update afterwards, close the game and choose **Update plugin**. If a map is out of date, build it again.
+
+Version 0.1.0 cannot update itself. Install the newer version over it, or replace the AppImage on Linux.
+
+## Uninstall
+
+1. In the desktop app, open **Settings** and choose **Remove plugin** for each game, with the game closed. If CabPilot is already gone, delete `bin\win_x64\plugins\cabpilot_telemetry.dll` in the game's folder.
+2. Quit CabPilot.
+   - **Windows:** uninstall it in the Windows settings. Your maps, settings and paired devices stay unless you tick **Maps and settings**.
+   - **Linux:** delete the AppImage, and `~/.local/share/cabpilot` for the maps and settings.
+3. Uninstall the app on your Android device. Its saved maps go with it.
+
+## Get help
+
+The [changelog](../CHANGELOG.md#known-limitations) lists the known limitations. For anything else, [open an issue](https://github.com/akfaiz/CabPilot/issues/new/choose). Issues are public, so leave out pairing codes and links, profile names and the full game log.

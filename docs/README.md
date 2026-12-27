@@ -4,6 +4,7 @@ The docs describe the project as it is now. When behavior, a format or a protoco
 
 | Start here if you want to | Read |
 |---|---|
+| Set up CabPilot and drive with it | [user-guide.md](user-guide.md) |
 | Understand the parts and how they talk | [architecture.md](architecture.md) |
 | Know what the plugin reads from the game and how it reaches the PC | [telemetry.md](telemetry.md) |
 | Work on the desktop app | [apps/desktop/README.md](../apps/desktop/README.md) |
@@ -28,8 +29,6 @@ Each crate and tool has a README with its purpose, its modules and the reference
 - [Developer tools](development.md#developer-tools): `map-build`, `map-check`, `scs-inspect` and `telemetry-replay`.
 
 Shared test fixtures that both Rust and Kotlin read live in [protocol/fixtures](protocol/fixtures).
-
-The roadmap is in the [project README](../README.md#roadmap).
 
 ## Conventions
 

@@ -277,19 +277,6 @@ A version is `MAJOR.MINOR.PATCH` with 0 to 99 in the last two numbers, or one be
 
 **Run workflow** on the Actions tab, on a branch, is a rehearsal: it builds and signs everything with the version in `Cargo.toml`, keeps the files with the run and publishes nothing.
 
-## CabPilot on a Steam Deck
-
-Used on a Steam Deck with SteamOS 3.9 and Euro Truck Simulator 2 under Proton 11: the Android app finds the Deck by itself and shows live data. The tray icon works in Desktop Mode, and the text fits the screen in Game Mode. American Truck Simulator has not been tried there.
-
-1. In Desktop Mode download the AppImage from the [latest release](https://github.com/akfaiz/CabPilot/releases/latest) to a folder of its own in the home folder, allow it to run (Properties, Permissions, **Is executable**) and open it.
-2. The game must run under Proton 9 or newer ([why](../crates/telemetry-plugin/README.md#plugin-entry-points-and-ffi-rules)): in Steam, Properties, Compatibility, **Force the use of a specific Steam Play compatibility tool**. Start it once, so that its Documents folder exists, then quit it and restart CabPilot.
-3. Install the plugin on the **Overview** page and build the map with the game closed; a large set of map mods can take several GB of memory ([Build time and memory](map-pipeline.md#build-time-and-memory)).
-4. Pair the Android device.
-
-For Game Mode add the AppImage in Desktop Mode with **Add to Steam** (or Steam, Add a Non-Steam Game). In Game Mode start CabPilot first, press the Steam button and start the game. There is no tray there: closing the window quits CabPilot. If the text is too large or too small, set the launch options of CabPilot in Steam to `GPUI_X11_SCALE_FACTOR=1.5 %command%` with a number that suits you; without it the Deck's screen gets 1.25.
-
-If CabPilot does not see the game, look in the game's `game.log.txt` for `[CabPilot]` lines, and in Desktop Mode for the file `/dev/shm/CabPilot.Telemetry.v1` while the game runs.
-
 ## Android licenses
 
 Settings, About, Licenses shows the notices of everything in the APK. The Gradle task `LicenseAssets` ([app build file](../apps/android/app/build.gradle.kts)) packs them into every build from [`licenses.json`](../apps/android/app/licenses.json): each entry has a name, a license, the libraries it covers (`group:module`, or a prefix ending in `*`) and its texts, named from the repository root and mostly in [`docs/licenses/texts`](licenses/texts). The versions come from the resolved libraries of that build. A library that no entry covers fails the build, and so does an entry whose libraries are gone.

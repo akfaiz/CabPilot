@@ -69,7 +69,7 @@ VIAddVersionKey "LegalCopyright" "Copyright (C) Ahmad Faiz, GPL-3.0-or-later"
 
 LangString TextLicense ${LANG_ENGLISH} "${APP} is free software. You may use, share and change it under this license."
 LangString TextFinish ${LANG_ENGLISH} "Follow the checklist on the Overview page to add the plugin to your game and build your map.$\r$\n$\r$\nIf Windows Firewall asks, allow ${APP} on private networks so your tablet or phone can connect."
-LangString TextUninstall ${LANG_ENGLISH} "This removes ${APP} from your PC. If the plugin is in a game, it stays there. To take it out, cancel and choose Remove plugin on the Overview page of ${APP} first, or delete bin\win_x64\plugins\${PLUGIN} in the game's folder later."
+LangString TextUninstall ${LANG_ENGLISH} "This removes ${APP} from your PC. If the plugin is in a game, it stays there. To take it out, cancel and choose Remove plugin in the Settings of ${APP} first, or delete bin\win_x64\plugins\${PLUGIN} in the game's folder later."
 LangString TextRunning ${LANG_ENGLISH} "${APP} is running. Quit it from its icon in the notification area, then choose Retry."
 LangString TextWindows ${LANG_ENGLISH} "${APP} needs 64-bit Windows 10 or newer."
 LangString NameShortcut ${LANG_ENGLISH} "Desktop shortcut"
