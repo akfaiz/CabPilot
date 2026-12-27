@@ -9,6 +9,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/akfaiz/CabPilot/releases/latest">Download</a> ·
   <a href="#getting-started">Getting started</a> ·
   <a href="docs/README.md">Documentation</a> ·
   <a href="#roadmap">Roadmap</a> ·
@@ -29,7 +30,7 @@ CabPilot is a second screen for your truck. A desktop app for Windows and Linux 
 </table>
 
 > [!NOTE]
-> **CabPilot is pre-alpha.** There is no published release yet, so for now you build it yourself. It has been tested on an Android tablet during a job in Euro Truck Simulator 2; American Truck Simulator has had less testing.
+> **0.1.0 is the first release of CabPilot.** Expect rough edges; the [changelog](CHANGELOG.md#known-limitations) lists the known limitations. It has been tested on an Android tablet during a job in Euro Truck Simulator 2; American Truck Simulator has had less testing.
 
 ## Features
 
@@ -70,23 +71,36 @@ You need:
 - a PC with Euro Truck Simulator 2 or American Truck Simulator, on Windows, or on Linux through Proton (made for the Steam Deck);
 - a phone or tablet with Android 8.0 or newer, on the same network as the PC.
 
-### Build it
+### Download
 
-Until the first release, build both apps on Windows. Install the [prerequisites](docs/development.md#prerequisites), then run in PowerShell, from the repository root:
+Get the files for your PC and your Android device from the [latest release](https://github.com/akfaiz/CabPilot/releases/latest):
+
+| For | File |
+|---|---|
+| Windows | `cabpilot-<version>-windows-x86_64-setup.exe` |
+| Linux and Steam Deck | `cabpilot-<version>-linux-x86_64.AppImage` |
+| Nearly every Android phone and tablet | `cabpilot-<version>-android-arm64-v8a.apk` |
+| Any other Android device | `cabpilot-<version>-android-universal.apk` |
+
+The Windows installer is not signed, so Windows may warn you before it runs. CabPilot does not update itself: to update, install the newer version over the old one, or on Linux replace the AppImage.
+
+### Set it up
+
+1. On the PC, run the installer, open CabPilot and follow the checklist on the **Overview** page. It installs the plugin and builds your map. On Linux, follow [CabPilot on a Steam Deck](docs/development.md#cabpilot-on-a-steam-deck) instead.
+2. On your phone or tablet, open the `.apk` file to install it. Android may ask you to allow installs from the app you open it with.
+3. On the PC, choose **Devices → Add device** and scan the QR code with the Android app.
+4. Download the map on your device, start the game and drive.
+
+### Build it yourself
+
+On Windows, install the [prerequisites](docs/development.md#prerequisites), then run in PowerShell, from the repository root:
 
 ```powershell
 .\scripts\build-installer.ps1
 .\scripts\build-android.ps1 -Target arm64-v8a
 ```
 
-The installer and the Android app are then in `dist/`. For Linux, `.\scripts\build-appimage.ps1` builds an AppImage in a container; [CabPilot on a Steam Deck](docs/development.md#cabpilot-on-a-steam-deck) has the setup.
-
-### Set it up
-
-1. On the PC, run `cabpilot-<version>-windows-x86_64-setup.exe` and follow the checklist on the **Overview** page. It installs the plugin and builds your map.
-2. On your phone or tablet, install the `.apk` file.
-3. On the PC, choose **Devices → Add device** and scan the QR code with the Android app.
-4. Download the map on your device, start the game and drive.
+The installer and the Android app are then in `dist/`. For Linux, `.\scripts\build-appimage.ps1` builds the AppImage in a container.
 
 ## Documentation
 
@@ -102,7 +116,7 @@ The installer and the Android app are then in `dist/`. For Linux, `.\scripts\bui
 
 In order of priority:
 
-1. **First release:** ready-made downloads for Windows, Linux and Android, verified updates, and a user guide.
+1. **Next:** verified updates and a user guide.
 2. **Later:** accessibility and security reviews, a layout editor, trip history, more interface languages, and support for macOS.
 
 ## Contributing

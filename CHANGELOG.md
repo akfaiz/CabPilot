@@ -4,7 +4,9 @@ What changed in CabPilot for the people who use it. The format follows [Keep a C
 
 ## [Unreleased]
 
-There is no published release yet. Everything below will be in the first one.
+## [0.1.0] - 2026-12-27
+
+The first release.
 
 ### Added
 
@@ -28,7 +30,7 @@ There is no published release yet. Everything below will be in the first one.
 - Warnings when the delivery deadline, your sleep or the fuel does not reach to the destination.
 - Metric or US units, by the game or as you choose. Electric trucks show battery and kWh.
 - The map follows closer or further out, as you set it with a slider.
-- Each reading can be shown or hidden, on the map and on the dashboard apart; each starts with only what it needs.
+- Each reading can be shown or hidden, on the map and on the dashboard apart. The map starts with a few, the dashboard with nearly all.
 
 **Button box**
 
@@ -40,7 +42,8 @@ There is no published release yet. Everything below will be in the first one.
 **Maps**
 
 - Maps built on your PC from your own game, DLC and the active mods of a profile, packed or as unpacked folders, and kept on the Android device for offline use.
-- Company logos, road shields, 3D buildings, facilities, ferry and train lines, traffic lights, secret roads and ground colored by height.
+- Company logos, road shields, 3D buildings, facilities, ferry and train lines, traffic lights, secret roads, rivers and lakes, and ground colored by height.
+- The maps the game keeps apart from its world, such as the Winterland of the yearly event.
 - The rest of the world around the game's map, where the map is of the real world.
 - A preview of each built map in the desktop app.
 - The app opens the map that fits the profile you are playing, and shows the truck only on a map built from the same game files and mods.
@@ -48,10 +51,12 @@ There is no published release yet. Everything below will be in the first one.
 **Navigation**
 
 - A route to the job's destination or to a place you choose, by way of up to three stops, with a new route when you leave it.
+- A route by the checkpoints you put on the game's own map, read from your newest save when you ask. A switch in the desktop app turns this off.
+- How much of the trip is done, in percent and as a line, with the arrival time and the way left.
 - A navigation mode as in the game: Best, Shortest or Small roads, chosen in the Android app for all paired devices.
-- Turn-by-turn directions, on screen and spoken: turns, roundabout exits, which side to keep, crossings to go straight over, ferries and trains.
+- Turn-by-turn directions, on screen and spoken: turns, roundabouts and when to leave them, exits, which side to keep where the road splits, crossings to go straight over, ferries and trains. Two that come close together are told as one.
 - A choice of speech engine, voice and speaking speed for the spoken directions, with a sample to hear.
-- The lanes to use before a turn, a roundabout, a split or an exit you go past, as arrows on the turn card and once in the spoken directions.
+- The lanes to use before a turn, a roundabout or a split, and beside an exit you go past, as arrows on the turn card. Before a maneuver the voice names them too, where they are easy to say.
 - The distance to the next traffic light.
 - Search for a city, company, truck dealer or landmark, and the nearest gas stations, rest stops, repair shops and garages.
 - Distances by road, with ferries and trains told apart.
@@ -64,7 +69,7 @@ There is no published release yet. Everything below will be in the first one.
 
 ### Known limitations
 
-- The game's own GPS route cannot be read, so CabPilot's route can differ from it.
+- The game's own GPS route cannot be read, so CabPilot's route can differ from it, also between the checkpoints of the game's map. A checkpoint set after the last save is not known.
 - A job's route ends at the gate of the company's yard, not where the load is left.
 - Lane guidance names the lanes to use, but cannot tell which lane your truck is in.
 - The Windows installer is not signed, and the app does not update itself.
@@ -72,4 +77,5 @@ There is no published release yet. Everything below will be in the first one.
 
 More are listed for [navigation](docs/navigation.md#known-limitations) and [maps](docs/map-pipeline.md#known-limitations-and-open-items).
 
-[Unreleased]: https://github.com/akfaiz/CabPilot/commits/main
+[Unreleased]: https://github.com/akfaiz/CabPilot/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/akfaiz/CabPilot/releases/tag/v0.1.0
