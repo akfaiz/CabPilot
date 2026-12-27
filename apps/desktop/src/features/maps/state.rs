@@ -43,21 +43,12 @@ pub(super) fn profile_rows(
 ) -> Vec<ProfileRow> {
     let running = status.map_build.is_running();
     let only = status.map_profiles.len() == 1;
-    // Both games may have a profile of one name: then a button says aloud which game's it builds.
-    let both = status
-        .map_profiles
-        .windows(2)
-        .any(|pair| pair[0].game != pair[1].game);
     status
         .map_profiles
         .iter()
         .map(|profile| {
             let started_here = started == Some((profile.game, profile.id.as_str()));
-            let spoken_name = if both {
-                format!("{} ({})", profile.name, profile.game.code().to_uppercase())
-            } else {
-                profile.name.clone()
-            };
+            let spoken_name = name_among(status, profile);
             let (shown, spoken) =
                 build_label(&status.map_build, profile, &spoken_name, started_here, t);
             // At most one button stands out: the one for the profile being played, or for the only profile, while it
@@ -81,6 +72,29 @@ pub(super) fn profile_rows(
             }
         })
         .collect()
+}
+
+/// The profile's name, with its game when both have profiles: they may have one of the same name.
+fn name_among(status: &AdminStatus, profile: &ProfileStatus) -> String {
+    if status
+        .map_profiles
+        .iter()
+        .any(|other| other.game != profile.game)
+    {
+        format!("{} ({})", profile.name, profile.game.code().to_uppercase())
+    } else {
+        profile.name.clone()
+    }
+}
+
+/// The name of the profile whose map is being built, if `started`, the one last asked for here, is on the page.
+pub(super) fn building_name(status: &AdminStatus, started: Option<(Game, &str)>) -> Option<String> {
+    let (game, id) = started.filter(|_| status.map_build.is_running())?;
+    status
+        .map_profiles
+        .iter()
+        .find(|profile| profile.game == game && profile.id == id)
+        .map(|profile| name_among(status, profile))
 }
 
 /// Whether the map belongs to no profile on the page.
@@ -110,6 +124,8 @@ pub(super) struct ProfilesNote {
     pub game: Option<Game>,
     pub headline: SharedString,
     pub detail: Option<SharedString>,
+    /// The game whose folders in Settings can put it right.
+    pub folders: Option<Game>,
 }
 
 /// Why profiles are not listed: a note for each game whose profiles could not be read and has none to show from an
@@ -121,8 +137,10 @@ pub(super) fn profiles_notes(status: &AdminStatus, t: Language) -> Vec<ProfilesN
             .iter()
             .filter(|(game, _)| !status.map_profiles.iter().any(|p| p.game == *game))
             .map(|(game, problem)| {
+                let in_settings = Language::is_fixed_in_settings(problem);
                 let problem = t.map_build_problem(problem);
                 ProfilesNote {
+                    folders: in_settings.then_some(*game),
                     game: Some(*game),
                     id: match game {
                         Game::Ets2 => "no-profiles-ets2",
@@ -138,12 +156,14 @@ pub(super) fn profiles_notes(status: &AdminStatus, t: Language) -> Vec<ProfilesN
             game: None,
             headline: tr!(t, "profiles_loading"),
             detail: None,
+            folders: None,
         }],
         ProfileListing::Ready if empty => vec![ProfilesNote {
             id: "no-profiles",
             game: None,
             headline: tr!(t, "profiles_none", game = &tr!(t, "either_game")),
             detail: Some(tr!(t, "game_user_dir_help")),
+            folders: Some(Game::Ets2),
         }],
         ProfileListing::Loading | ProfileListing::Ready => Vec::new(),
     }

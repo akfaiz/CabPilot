@@ -57,9 +57,9 @@ There is no Logs page and no Games page. The shell has the service status re-rea
 
 ### Overview
 
-Game connection (with the game’s name once it is known), server status, connected device count and map identity appear above the setup checklist. Only the button of the next step stands out: the first unfinished step that has one.
+Game connection (with the game’s name once it is known), server status, connected device count and map identity appear in a card above the setup checklist. Each step has its button at the right, or under the words where both do not fit. Only the button of the next step stands out: the first unfinished step that has one.
 
-1. **Plugin.** The state is one of unknown, game not found, chosen folder without the game, bundled plugin missing, not installed, outdated, current. The button is shown only for not installed and outdated. One game with the current plugin finishes the step if the other merely has none; an outdated plugin or a wrong folder in either game keeps it open.
+1. **Plugin.** The state is one of unknown, game not found, chosen folder without the game, bundled plugin missing, not installed, outdated, current. The button is shown only for not installed and outdated; for a game or a chosen folder that is not found there is one that opens the game's card in Settings. One game with the current plugin finishes the step if the other merely has none; an outdated plugin or a wrong folder in either game keeps it open.
 2. **Map.** Finished when a current package is available for the profile in the game log (or the only known profile; with several profiles and none in the game log, any of them). The step says which profile is ready. Otherwise the button opens the Maps page.
 3. **Device.** Finished when at least one device is paired; the button opens the Add device dialog.
 
@@ -87,7 +87,8 @@ The QR code is always black on white with a quiet zone, in every theme, because 
 
 From top to bottom: the build's status (only once a build has been started), one block per game profile, then the maps whose profile is not found on the PC.
 
-- **Build status:** the step and progress with Cancel while running; afterwards the result, what failed and how to recover, or canceled.
+- **Build status:** whose map it is, the step and progress with Cancel while running; afterwards the result, what failed and how to recover, or canceled.
+- **Open Settings** is beside what the game's folders can put right: no profile found, profiles that cannot be read and a failed build. It opens the game's card there.
 - **Profile list:** read by the map tool in a child process, so it never holds up the window. While the window is open the profiles are read again every 10 s, so a change to a profile or a mod shows within about that. If a reading fails for a game that has no profiles to show from an earlier one, the page says so for that game, with why and what to do, beside the other game's profiles.
 - **Profile block:** the profile in the game comes first when it is verified. Each has the name, mod count, module (a ProMods map package is recognized by its file name), whether the PC's map is up to date, out of date (the mods, the game files or the map format changed) or missing, a Build button and its own maps with Preview and Delete.
 - **Build button:** primary only for a profile without a current map that is being played or is the only one. A blocked profile shows why and what to do, and its button is disabled. All Build, Preview and Delete buttons are disabled while a build runs.

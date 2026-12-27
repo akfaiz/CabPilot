@@ -12,7 +12,7 @@ use cabpilot_desktop::settings::{self, CloseAction, ThemePreference};
 use cabpilot_desktop::shell::{Page, Shell};
 use companion_service::{
     AdminApi, AdminStatus, ApprovalPrompt, CommandError, DeviceEntry, DiscoveryState, PairingCode,
-    PairingEnd, PairingState, ServerProblem, ServerState,
+    PairingEnd, PairingState, PluginState, ServerProblem, ServerState,
 };
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::test::TestWindowExt;
@@ -297,9 +297,9 @@ async fn add_device_shows_a_code_and_cancel_withdraws_it(cx: &mut TestAppContext
     );
     assert!(visible(cx, handle, "pairing-qr"));
     assert!(
-        label(cx, handle, "pairing-countdown").is_some_and(|text| text
-            .starts_with("Code ends in 1:5")
-            || text.starts_with("Code ends in 2:0")),
+        label(cx, handle, "pairing-countdown")
+            .is_some_and(|text| text.starts_with("Code expires in 1:5")
+                || text.starts_with("Code expires in 2:0")),
         "{:?}",
         label(cx, handle, "pairing-countdown")
     );
@@ -769,4 +769,21 @@ async fn settings_show_and_change_what_closing_the_window_does(cx: &mut TestAppC
         cx.update(|cx| settings::current(cx).close),
         CloseAction::Quit
     );
+}
+
+#[gpui_kit::test]
+async fn words_about_a_games_folder_lead_to_its_card_in_settings(cx: &mut TestAppContext) {
+    let status = AdminStatus {
+        plugins: companion_service::Plugins {
+            ets2: PluginState::GameNotFound,
+            ats: PluginState::ChosenFolderInvalid,
+        },
+        ..running()
+    };
+    let (handle, _) = open_shell(cx, Fake::new(status)).await;
+    click(cx, handle, "open-settings-ats");
+    cx.update_window(handle, |_, window, cx| window.render_frame(cx))
+        .unwrap();
+    assert!(visible(cx, handle, "choose-ats-install"));
+    assert!(!visible(cx, handle, "theme-dark"));
 }
