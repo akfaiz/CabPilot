@@ -43,7 +43,7 @@ import com.akfaiz.cabpilot.ui.components.VoiceGlyph
 internal fun StateChip(hud: Hud) {
     val pill: @Composable () -> Unit = { StatusChip(hud.drive.status, hud.drive.statusColor, pulsing = hud.drive.live.isTrying) }
     // Over small buttons the pill has less width: a word larger than the cards' would break in two.
-    if (hud.room.minimal) HudScale(pill) else pill()
+    if (hud.room.small) HudScale(pill) else pill()
 }
 
 /** The time of day in the game. */

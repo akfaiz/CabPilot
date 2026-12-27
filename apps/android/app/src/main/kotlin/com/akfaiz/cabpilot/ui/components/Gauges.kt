@@ -106,11 +106,11 @@ private const val HEIGHT_SHARE = 0.5f
  * The readings in the corner of the map: the speed with the road's limit as its sign, the engine with the gear, and the
  * fuel, as figures or, in the classic [layout], as dials with needles (the minimalist one has [ReadingChips]). What the
  * driver hid leaves its room to the others. They fit themselves to the room: larger with a large text size, smaller
- * beside a panel, and without the engine's where they would be too small with it. [dials] goes on the readings themselves. Old values are dimmed, so a needle
+ * beside a panel, and without the engine's where they would be too small with it. [share] is how much of their usual size they are to be. [dials] goes on the readings themselves. Old values are dimmed, so a needle
  * that stopped never looks current.
  */
 @Composable
-fun GaugeCluster(readings: Readings, layout: MapLayout, fresh: Boolean, onFuel: () -> Unit, modifier: Modifier = Modifier, dials: Modifier = Modifier) {
+fun GaugeCluster(readings: Readings, layout: MapLayout, fresh: Boolean, onFuel: () -> Unit, modifier: Modifier = Modifier, dials: Modifier = Modifier, share: Float = 1f) {
     if (layout == MapLayout.MINIMALIST) {
         BoxWithConstraints(modifier, contentAlignment = Alignment.BottomStart) {
             ReadingChips(readings, fresh, tight = maxWidth < ChipsWidth * LocalDensity.current.fontScale, dials, onFuel)
@@ -134,7 +134,7 @@ fun GaugeCluster(readings: Readings, layout: MapLayout, fresh: Boolean, onFuel: 
         val withEngine = others.isEmpty() || maxWidth / run(all) >= SMALLEST_WITH_RPM
         val tallest = maxOf(if (speed) sizes.speed + rise else sizes.sign, if (engine) sizes.engine * ENGINE_HEIGHT else 0.dp, if (fuel) sizes.fuel * 1.05f else 0.dp)
         val scale = minOf(
-            LocalDensity.current.fontScale.coerceIn(1f, sizes.largest),
+            LocalDensity.current.fontScale.coerceIn(1f, sizes.largest) * share,
             maxWidth / maxOf(1.dp, run(if (withEngine) all else others)),
             maxHeight * HEIGHT_SHARE / tallest,
         ).coerceAtLeast(SMALLEST)

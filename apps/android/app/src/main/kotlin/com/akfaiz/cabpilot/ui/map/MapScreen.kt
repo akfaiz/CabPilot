@@ -215,7 +215,7 @@ fun MapScreen(
             )
 
             // Nothing here but the cards and buttons takes a touch: the rest of the screen is the map's.
-            MapOverlay(small = room.minimal) {
+            MapOverlay(small = room.small) {
                 // The keyboard comes up over the cards at the bottom, it does not push them up the map.
                 Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)).padding(room.margin)) {
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {

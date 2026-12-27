@@ -51,7 +51,7 @@ import com.akfaiz.cabpilot.ui.theme.TabularNumbers
 /** The size of a floating button on the map: well above the 48 dp touch minimum, because this is read on a dash. */
 val OverlayButtonSize = 56.dp
 
-/** The same in the minimalist layout: a small face in the middle of the least a finger can be asked to hit. */
+/** The same in the minimalist layout and on a narrow screen: a small face in the middle of the least a finger can be asked to hit. */
 val SmallOverlayButtonSize = 48.dp
 
 private val SmallOverlayButtonFace = 38.dp
@@ -61,7 +61,7 @@ private const val SMALL_GLYPH = 0.72f
 /** How far a small button's touch area reaches past its face, on every side. */
 val SmallOverlayButtonBleed = (SmallOverlayButtonSize - SmallOverlayButtonFace) / 2
 
-/** Whether what floats over the map is drawn small, as the minimalist layout does. */
+/** Whether what floats over the map is drawn small, as in the minimalist layout and on a narrow screen. */
 val LocalSmallOverlay = staticCompositionLocalOf { false }
 
 /** How high everything floats over the map: one height, so the shadows agree. */

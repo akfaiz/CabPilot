@@ -43,6 +43,9 @@ private val ReadingsRoom = 135.dp
 /** With this many other figures and pictures in its row, or fewer, there is room for the time of the job. */
 private const val MostByJob = 2
 
+/** The dials and figures of a narrow screen are this share of their usual size, as the cards around them are small too. */
+private const val NARROW_READINGS = 0.8f
+
 /** What the turn card needs beside the cards to keep its usual size. */
 private val TurnRoom = 260.dp
 
@@ -201,7 +204,7 @@ fun NarrowHud(
             val corner: @Composable () -> Unit = {
                 if (inCorner) CompositionLocalProvider(LocalSmallOverlay provides true) { Pills { TruckPills(readings, fresh, onTruck, tight = true) } }
             }
-            RestOverReadings(roomBeside, gearAbove, readings.showsCruise, warnings, corner, { GaugeCluster(readings, layout, fresh, onFuel, Modifier.fillMaxWidth(), gauges) })
+            RestOverReadings(roomBeside, gearAbove, readings.showsCruise, warnings, corner, { GaugeCluster(readings, layout, fresh, onFuel, Modifier.fillMaxWidth(), gauges, share = if (small) NARROW_READINGS else 1f) })
             if (route != null) CompositionLocalProvider(LocalSmallOverlay provides small) { ArrivalCard(route, fresh, onClear, onTrip, arrival.fillMaxWidth()) }
         }
     }

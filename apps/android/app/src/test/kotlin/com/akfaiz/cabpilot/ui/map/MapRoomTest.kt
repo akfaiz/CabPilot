@@ -13,6 +13,7 @@ import org.junit.Test
 class MapRoomTest {
     private val tablet = IntSize(1280, 800)
     private val phone = IntSize(400, 800)
+    private val smallPhone = IntSize(360, 640)
     private val phoneOnItsSide = IntSize(800, 400)
 
     private fun room(
@@ -108,10 +109,28 @@ class MapRoomTest {
     }
 
     @Test
+    fun what_floats_is_small_on_an_upright_phone_whatever_it_shows() {
+        assertTrue(room(phone).small)
+        assertTrue(room(phone, dashboard = true).small)
+        assertFalse(room(phoneOnItsSide).small)
+        assertFalse(room(tablet).small)
+        assertFalse(room(tablet, dashboard = true).small)
+    }
+
+    @Test
+    fun the_popup_leaves_the_small_buttons_their_column_where_it_stays_wide_enough() {
+        assertEquals("the margin, and the button up to the end of its face", (12 + 48 - 5).dp, room(phone).popupClear)
+        assertEquals(0.dp, room(smallPhone).popupClear)
+        assertEquals(0.dp, room(tablet).popupClear)
+    }
+
+    @Test
     fun large_text_moves_the_buttons_to_a_row_of_their_own_and_a_low_screen_says_less() {
         val normal = room(phone)
         assertFalse(HudFit(376.dp, 750.dp, normal).stackTop)
-        assertTrue(HudFit(376.dp, 750.dp, room(phone, fontScale = 2f)).stackTop)
+        assertFalse("small buttons leave the turn its room", HudFit(376.dp, 750.dp, room(phone, fontScale = 2f)).stackTop)
+        assertFalse(HudFit(336.dp, 590.dp, room(smallPhone)).stackTop)
+        assertTrue(HudFit(336.dp, 590.dp, room(smallPhone, fontScale = 2f)).stackTop)
         assertFalse(HudFit(376.dp, 750.dp, normal).short)
         assertTrue(HudFit(776.dp, 340.dp, room(phoneOnItsSide)).short)
         assertTrue(HudFit(776.dp, 340.dp, room(phoneOnItsSide)).lowMap)

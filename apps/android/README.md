@@ -118,7 +118,7 @@ Cards, square buttons and round readings float over the map in neutral black on 
 
 **Units.** The wire is metric; the screen and the spoken directions are metric or US. **Units** in Settings (`UnitsChoice`) is By game by default: US while American Truck Simulator runs, or its map is open before the game is known, and metric otherwise. A battery stays in kWh. The conversions are in `presentation/Units.kt` in `:core`.
 
-**Readings.** Three layouts (`MapLayout`): Digital (`Digital.kt`) shows large figures, Minimalist (`Chips.kt`) small chips, with the cards and buttons small too (`LocalSmallOverlay`), and Classic (`Gauges.kt`) dials with needles. In all three:
+**Readings.** Three layouts (`MapLayout`): Digital (`Digital.kt`) shows large figures, Minimalist (`Chips.kt`) small chips, with the cards and buttons small too (`LocalSmallOverlay`), and Classic (`Gauges.kt`) dials with needles. On a narrow screen (under 600 dp, a phone held upright) the cards and buttons are small in every layout, and the figures and dials 80 % of their size. In all three:
 
 - The speed is red when faster than the road allows, which a screen reader is told too.
 - The engine's bands are the same for every truck, as the PC does not send the engine's own limit (ASSUMPTION: typical for a heavy diesel).
@@ -135,7 +135,7 @@ Cards, square buttons and round readings float over the map in neutral black on 
 | Under the engine | Small gauges for the coolant's temperature, the oil's pressure and the battery's voltage |
 | Between the gauges | The map, 30 % of the width, and under it the times left, the damage and the job |
 
-An upright screen has the map over the lamps, the two gauges, the small ones in one row and the trip. What differs from the map screen:
+An upright screen has the map over the lamps, the two gauges, the small ones in one row and the trip; on a narrow one the clock, the status and the buttons at the top are small. What differs from the map screen:
 
 - The small gauges are worked out in `:core` (`Instrument`). Red on a scale is where the game says it warns; without that level there is no red. The scales end at 10 bar for the air, 7 bar for the oil and 40 to 120 °C for the coolant; the battery's is that of a 24 V system, or of a 12 V one where the level it warns at (or, without it, the voltage) is below 18 V (ASSUMPTION: these fit the game's trucks).
 - The lamps (`Telltales.kt`) stay dark while off, and are not there when the game does not tell of them. While a warning is lit a press on the bar tells what it is.
@@ -257,7 +257,7 @@ The app draws its own components on Compose's `foundation`; it does not use a Ma
 | `ui/components/TurnCard.kt`, `ArrivalCard.kt`, `TripLine.kt`, `Pills.kt`, `Lengths.kt` | The next turn, the arrival, the line of the trip, the pills for the next light (on a small phone with large text), the fuel and the rest, and the words for a distance or a time |
 | `ui/components/Readings.kt`, `Gauges.kt`, `Digital.kt`, `Chips.kt`, `ModernGauges.kt`, `RetroGauges.kt`, `Leather.kt`, `InstrumentRow.kt` | `Readings`, made once from a snapshot, and the ways to draw it: as dials, figures, chips and the dashboard's instruments |
 
-Teal is for the main action, what is on and the needles. Red is for danger and for what is over a limit, always with words or a sign beside it. A button is at least 48 dp, and 56 dp on the map (48 dp in the minimalist layout, whose faces are smaller than what they answer to).
+Teal is for the main action, what is on and the needles. Red is for danger and for what is over a limit, always with words or a sign beside it. A button is at least 48 dp, and 56 dp on the map (48 dp in the minimalist layout and on a narrow screen, where the faces are smaller than what they answer to).
 
 ## 9. Strings and languages
 

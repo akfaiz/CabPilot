@@ -51,7 +51,7 @@ internal class MapRoom(
     val density: Density,
     val screen: IntSize,
     val dashboard: Boolean,
-    /** The minimalist layout draws everything that floats small, further from the edges of a wide screen. */
+    /** The minimalist layout: everything that floats is [small] on any screen, and further from the edges of a wide one. */
     val minimal: Boolean,
     side: SidePanel?,
     private val places: HudPlaces,
@@ -59,6 +59,9 @@ internal class MapRoom(
     private val width = with(density) { screen.width.toDp() }
     val height = with(density) { screen.height.toDp() }
     private val wideScreen = width >= WideWidth
+
+    /** What floats is drawn small: in the minimalist layout, and on a narrow screen, as a phone held upright, whatever it shows. */
+    val small = minimal || !wideScreen
 
     /** The panel stands beside the map only where the dials and the arrival still fit next to it. */
     val panelBeside = width >= PanelBesideWidth
@@ -95,14 +98,14 @@ internal class MapRoom(
         else -> 0
     }
 
-    val buttonSize = if (minimal) SmallOverlayButtonSize else OverlayButtonSize
-    val buttonGap = if (minimal) 0.dp else ButtonGap
+    val buttonSize = if (small) SmallOverlayButtonSize else OverlayButtonSize
+    val buttonGap = if (small) 0.dp else ButtonGap
 
     /** Three buttons in a column, as down the side. What stands at the top of a narrow screen is no wider than that either. */
     val buttonRun = buttonSize * 3 + buttonGap * 2
 
     /** A small button's face is set in from its touch area: it is moved out by as much, to line up with the cards. */
-    val bleed = if (minimal) SmallOverlayButtonBleed else 0.dp
+    val bleed = if (small) SmallOverlayButtonBleed else 0.dp
     val margin = if (minimal && wideScreen) MinimalEdgeMargin else EdgeMargin
 
     /** What a place looked at is kept clear of: the dials and the arrival, whole. */
@@ -173,7 +176,7 @@ internal class HudFit(width: Dp, height: Dp, room: MapRoom) {
      * Beside the buttons the card gets what is left of the row. Where that is too little for a distance in full at this text size
      * (a narrow phone, or large text), the buttons take a row of their own above it.
      */
-    val stackTop = !wide && width - room.buttonRun - EdgeMargin < (if (room.minimal) 72.dp + 80.dp * textScale else 78.dp + 100.dp * textScale)
+    val stackTop = !wide && width - room.buttonRun - EdgeMargin < (if (room.small) 72.dp + 80.dp * textScale else 78.dp + 100.dp * textScale)
 
     /** Not tall enough, at this text size, for the job's card among other cards. */
     val low = height < LowHeight * textScale
