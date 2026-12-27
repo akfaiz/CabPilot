@@ -18,12 +18,14 @@ import com.akfaiz.cabpilot.connection.ConnectionViewModel
 import com.akfaiz.cabpilot.maps.MapsViewModel
 import com.akfaiz.cabpilot.settings.LicensesViewModel
 import com.akfaiz.cabpilot.settings.SettingsViewModel
+import com.akfaiz.cabpilot.updates.UpdateViewModel
 
 class MainActivity : ComponentActivity() {
     private val model: ConnectionViewModel by viewModels { AppViewModelFactory }
     private val settingsModel: SettingsViewModel by viewModels { AppViewModelFactory }
     private val licensesModel: LicensesViewModel by viewModels { AppViewModelFactory }
     private val mapsModel: MapsViewModel by viewModels { AppViewModelFactory }
+    private val updateModel: UpdateViewModel by viewModels { AppViewModelFactory }
 
     /** The language this window's words were made in; a different choice recreates the window. */
     private var appliedLanguage = AppLanguage.SYSTEM
@@ -43,8 +45,13 @@ class MainActivity : ComponentActivity() {
         setContent {
             val settings by settingsModel.settings.collectAsStateWithLifecycle()
             LaunchedEffect(settings.language) { if (settings.language != appliedLanguage) recreate() }
-            CabPilotTheme(settings.theme) { AppRoot(model, mapsModel, settingsModel, licensesModel, settings, versionName()) }
+            CabPilotTheme(settings.theme) { AppRoot(model, mapsModel, settingsModel, licensesModel, updateModel, settings, versionName()) }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        updateModel.checkIfDue()
     }
 
     override fun onNewIntent(intent: Intent) {

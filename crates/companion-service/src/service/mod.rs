@@ -86,6 +86,10 @@ struct Live {
 /// How often the disk is read again for the status.
 const DISK_POLL: Duration = Duration::from_secs(3);
 
+/// How often it is asked whether it is time to look for a newer version, the first time soon after the start.
+const UPDATE_POLL: Duration = Duration::from_secs(60);
+const FIRST_UPDATE_CHECK: Duration = Duration::from_secs(5);
+
 struct Shared {
     config: ServiceConfig,
     identity: Arc<Identity>,
@@ -107,6 +111,8 @@ struct Shared {
     identity_problem: crate::status::IdentityProblemSlot,
     /// One per game, in [`scs_vfs::Game::ALL`] order.
     plugins: [crate::plugin_install::PluginInstaller; 2],
+    /// Absent when this copy of the app cannot update itself.
+    updater: Option<Arc<crate::update::Updater>>,
 }
 
 impl Shared {
@@ -235,6 +241,15 @@ impl CompanionService {
                     plugin_source.clone(),
                 )
             }),
+            updater: config.update_target.clone().and_then(|target| {
+                crate::update::Updater::new(
+                    target,
+                    env!("CARGO_PKG_VERSION"),
+                    &config.data_dir,
+                    Box::new(crate::update::GitHub::new(runtime.handle().clone())),
+                    runtime.handle().clone(),
+                )
+            }),
             live: Mutex::new(Live {
                 server: ServerState::Starting,
                 discovery: DiscoveryState::Off,
@@ -298,6 +313,16 @@ impl CompanionService {
                 let _ = tokio::task::spawn_blocking(move || shared.look_at_disk()).await;
             }
         });
+
+        if let Some(updater) = shared.updater.clone() {
+            runtime.spawn(async move {
+                tokio::time::sleep(FIRST_UPDATE_CHECK).await;
+                loop {
+                    updater.check_if_due();
+                    tokio::time::sleep(UPDATE_POLL).await;
+                }
+            });
+        }
 
         let (stop, stopped) = watch::channel(false);
         let supervisor = runtime.spawn(supervisor::supervise(Arc::clone(&shared), stopped));

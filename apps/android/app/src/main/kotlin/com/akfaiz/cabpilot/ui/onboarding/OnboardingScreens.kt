@@ -63,6 +63,7 @@ import com.akfaiz.cabpilot.ui.components.PageButton
 import com.akfaiz.cabpilot.ui.components.Panel
 import com.akfaiz.cabpilot.ui.components.Problem
 import com.akfaiz.cabpilot.ui.components.SettingsGlyph
+import com.akfaiz.cabpilot.ui.components.settingsWords
 import com.akfaiz.cabpilot.ui.components.Text
 import com.akfaiz.cabpilot.ui.theme.Brand
 import com.akfaiz.cabpilot.ui.theme.Cab
@@ -177,7 +178,7 @@ private fun Modifier.inViewWhileTyping(): Modifier {
 private fun TopRow(onSettings: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.app_name), style = CabType.title, color = Cab.colors.accent, modifier = Modifier.weight(1f))
-        PageButton(stringResource(R.string.settings_title), onSettings) { SettingsGlyph(it, 24.dp) }
+        PageButton(settingsWords(), onSettings) { SettingsGlyph(it, 24.dp) }
     }
 }
 

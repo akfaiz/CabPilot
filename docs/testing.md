@@ -38,7 +38,7 @@ All committed fixtures are synthetic or small derived data. Never commit game ar
 
 ### Rust and Kotlin fixtures
 
-Both suites read [`docs/protocol/fixtures/`](protocol/fixtures/). The Kotlin tests find it through the `cabpilot.fixtures` property in `core/build.gradle.kts`.
+Both suites read [`docs/protocol/fixtures/`](protocol/fixtures/), which has what both apps must agree on, `releases.json` for [updates](development.md#updates-of-the-apps) included. The Kotlin tests find it through the `cabpilot.fixtures` property in `core/build.gradle.kts`.
 
 | Fixture | What it covers | Rust reader | Kotlin reader |
 |---|---|---|---|

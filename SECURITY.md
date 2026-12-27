@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Security fixes go into the [latest release](https://github.com/akfaiz/CabPilot/releases/latest) only. CabPilot does not update itself, so check that you have that version before you report a problem.
+Security fixes go into the [latest release](https://github.com/akfaiz/CabPilot/releases/latest) only. CabPilot looks for it once a day unless that is switched off, but installs it only when asked, so check that you have that version before you report a problem.
 
 ## Report a vulnerability
 

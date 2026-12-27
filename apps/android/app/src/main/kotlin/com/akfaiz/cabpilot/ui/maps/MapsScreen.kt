@@ -52,6 +52,7 @@ import com.akfaiz.cabpilot.ui.components.RefreshGlyph
 import com.akfaiz.cabpilot.ui.components.ScreenHeader
 import com.akfaiz.cabpilot.ui.components.SectionTitle
 import com.akfaiz.cabpilot.ui.components.SettingsGlyph
+import com.akfaiz.cabpilot.ui.components.settingsWords
 import com.akfaiz.cabpilot.ui.components.StatusDot
 import com.akfaiz.cabpilot.ui.components.Text
 import com.akfaiz.cabpilot.ui.components.pageEnd
@@ -110,7 +111,7 @@ fun MapsScreen(
                 }
                 // Leaving the library stops a transfer, so Settings waits until it is done or cancelled.
                 if (onSettings != null) {
-                    PageButton(stringResource(R.string.settings_title), onSettings, enabled = state.downloading == null) { SettingsGlyph(it, 24.dp) }
+                    PageButton(settingsWords(), onSettings, enabled = state.downloading == null) { SettingsGlyph(it, 24.dp) }
                 }
             }
             val (status, statusColor) = statusLabel(live)

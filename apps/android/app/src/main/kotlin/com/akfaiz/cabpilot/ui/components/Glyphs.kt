@@ -2,9 +2,14 @@ package com.akfaiz.cabpilot.ui.components
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
@@ -13,13 +18,15 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.core.domain.StopKind
-import com.akfaiz.cabpilot.core.presentation.Lamp
 import com.akfaiz.cabpilot.core.presentation.Display
+import com.akfaiz.cabpilot.core.presentation.Lamp
+import com.akfaiz.cabpilot.ui.theme.Cab
 
 private val IconSize = 28.dp
 
@@ -212,9 +219,21 @@ fun PreviousGlyph(color: Color) = MapIcon(R.drawable.ic_chevron_left, color, 24.
 @Composable
 fun NextGlyph(color: Color) = MapIcon(R.drawable.ic_chevron_right, color, 24.dp)
 
-/** Three sliders: "settings". */
+/** Whether there is a newer version of the app, which Settings leads to. */
+val LocalUpdateOffered = staticCompositionLocalOf { false }
+
+/** Three sliders: "settings". A dot at their corner says that a newer version of the app waits there. */
 @Composable
-fun SettingsGlyph(color: Color, size: Dp = IconSize) = MapIcon(R.drawable.ic_tune, color, size)
+fun SettingsGlyph(color: Color, size: Dp = IconSize) {
+    Box {
+        MapIcon(R.drawable.ic_tune, color, size)
+        if (LocalUpdateOffered.current) Box(Modifier.align(Alignment.TopEnd).size(9.dp).background(Cab.colors.accent, CircleShape))
+    }
+}
+
+/** What a button to Settings says to a screen reader. */
+@Composable
+fun settingsWords(): String = stringResource(if (LocalUpdateOffered.current) R.string.settings_title_update else R.string.settings_title)
 
 /** A loudspeaker; crossed out when the voice is off. */
 @Composable

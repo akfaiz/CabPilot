@@ -2,6 +2,7 @@ package com.akfaiz.cabpilot
 
 import android.app.Application
 import android.os.Build
+import android.os.SystemClock
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.initializer
@@ -9,6 +10,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.akfaiz.cabpilot.core.domain.ConnectionManager
 import com.akfaiz.cabpilot.core.domain.CredentialRepository
 import com.akfaiz.cabpilot.core.domain.LanApiFactory
+import com.akfaiz.cabpilot.core.data.GitHubReleases
 import com.akfaiz.cabpilot.core.data.LanClient
 import com.akfaiz.cabpilot.core.data.MapLibrary
 import com.akfaiz.cabpilot.core.domain.PairedSession
@@ -22,6 +24,8 @@ import com.akfaiz.cabpilot.settings.LicenseCatalog
 import com.akfaiz.cabpilot.settings.LicensesViewModel
 import com.akfaiz.cabpilot.settings.SettingsRepository
 import com.akfaiz.cabpilot.settings.SettingsViewModel
+import com.akfaiz.cabpilot.updates.ApkInstaller
+import com.akfaiz.cabpilot.updates.UpdateViewModel
 
 /**
  * The app's dependencies, built once in one place. View models get what they need through their constructors,
@@ -36,6 +40,9 @@ class AppContainer(application: Application) {
     val settings: SettingsRepository = SettingsRepository(application)
     private val licenses = LicenseCatalog(application.assets::open)
     private val mapsDirectory = File(application.filesDir, "maps")
+    private val installer = ApkInstaller(application)
+    // The folder of xml/update_paths.xml.
+    private val updatesDirectory = File(application.cacheDir, "updates")
 
     fun connectionViewModel() = ConnectionViewModel(
         session = session,
@@ -49,6 +56,16 @@ class AppContainer(application: Application) {
     fun settingsViewModel() = SettingsViewModel(settings)
 
     fun licensesViewModel() = LicensesViewModel(licenses)
+
+    fun updateViewModel() = UpdateViewModel(
+        releases = GitHubReleases(),
+        installed = installer.installedVersion(),
+        fileName = installer::fileName,
+        directory = updatesDirectory,
+        settings = settings.settings,
+        clockMs = SystemClock::elapsedRealtime,
+        install = installer::open,
+    )
 
     private companion object {
         const val DEVICE_NAME_MAX = 48
@@ -69,4 +86,5 @@ val AppViewModelFactory: ViewModelProvider.Factory = viewModelFactory {
     initializer { container.mapsViewModel() }
     initializer { container.settingsViewModel() }
     initializer { container.licensesViewModel() }
+    initializer { container.updateViewModel() }
 }

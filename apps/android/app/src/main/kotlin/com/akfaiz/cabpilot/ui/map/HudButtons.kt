@@ -37,6 +37,7 @@ import com.akfaiz.cabpilot.ui.components.SearchGlyph
 import com.akfaiz.cabpilot.ui.components.SettingsGlyph
 import com.akfaiz.cabpilot.ui.components.StatusChip
 import com.akfaiz.cabpilot.ui.components.VoiceGlyph
+import com.akfaiz.cabpilot.ui.components.settingsWords
 
 /** The state of the connection. */
 @Composable
@@ -64,7 +65,7 @@ internal fun PlaceButtons(hud: Hud) {
         emphasized = state.side == SidePanel.BUTTONS,
     ) { tint -> ButtonBoxGlyph(tint) }
     OverlayButton(stringResource(R.string.map_action_navigate), { state.side = SidePanel.SEARCH }) { tint -> SearchGlyph(tint) }
-    OverlayButton(stringResource(R.string.map_action_settings), hud.actions.onSettings) { tint -> SettingsGlyph(tint) }
+    OverlayButton(settingsWords(), hud.actions.onSettings) { tint -> SettingsGlyph(tint) }
 }
 
 @Composable

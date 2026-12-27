@@ -1,0 +1,704 @@
+{
+  "_comment": "What the updaters of the desktop and Android apps make of an answer of GitHub's releases API. `answer` is one release (releases/latest) or a list. `file` is asked for with the version in place of {version}. `offer` is the version offered, null for none, and \"unreadable\" for an answer that is refused.",
+  "file": "cabpilot-{version}-windows-x86_64-setup.exe",
+  "ascending": [
+    "0.1.0-alpha.1",
+    "0.1.0-alpha.2",
+    "0.1.0-beta.1",
+    "0.1.0-beta.10",
+    "0.1.0-rc.1",
+    "0.1.0",
+    "0.1.1",
+    "0.2.0-alpha.1",
+    "0.2.0",
+    "0.10.0",
+    "1.0.0"
+  ],
+  "notVersions": [
+    "",
+    "1",
+    "1.0",
+    "v1.0.0",
+    "1.0.0.0",
+    "1.0.0-",
+    "1.0.0-beta",
+    "1.0.0-gamma.1",
+    "1.0.0-beta.1.2",
+    "1.0.0+1",
+    "-1.0.0",
+    "+1.0.0",
+    " 1.0.0",
+    "1.0.x",
+    "1.0.99999999999"
+  ],
+  "cases": [
+    {
+      "name": "a newer release is offered",
+      "installed": "0.1.0",
+      "answer": {
+        "tag_name": "v0.2.0",
+        "draft": false,
+        "prerelease": false,
+        "assets": [
+          {
+            "name": "cabpilot-0.2.0-android-arm64-v8a.apk",
+            "size": 1000,
+            "digest": "sha256:abababababababababababababababababababababababababababababababab"
+          },
+          {
+            "name": "cabpilot-0.2.0-android-universal.apk",
+            "size": 1000,
+            "digest": "sha256:abababababababababababababababababababababababababababababababab"
+          },
+          {
+            "name": "cabpilot-0.2.0-linux-x86_64.AppImage",
+            "size": 1000,
+            "digest": "sha256:abababababababababababababababababababababababababababababababab"
+          },
+          {
+            "name": "cabpilot-0.2.0-linux-x86_64.AppImage.zsync",
+            "size": 1000,
+            "digest": "sha256:abababababababababababababababababababababababababababababababab"
+          },
+          {
+            "name": "cabpilot-0.2.0-windows-x86_64-setup.exe",
+            "size": 1000,
+            "digest": "sha256:abababababababababababababababababababababababababababababababab"
+          }
+        ]
+      },
+      "offer": "0.2.0"
+    },
+    {
+      "name": "the installed release is not offered",
+      "installed": "0.2.0",
+      "answer": {
+        "tag_name": "v0.2.0",
+        "draft": false,
+        "prerelease": false,
+        "assets": [
+          {
+            "name": "cabpilot-0.2.0-android-arm64-v8a.apk",
+            "size": 1000,
+            "digest": "sha256:abababababababababababababababababababababababababababababababab"
+          },
+          {
+            "name": "cabpilot-0.2.0-android-universal.apk",
+            "size": 1000,
+            "digest": "sha256:abababababababababababababababababababababababababababababababab"
+          },
+          {
+            "name": "cabpilot-0.2.0-linux-x86_64.AppImage",
+            "size": 1000,
+            "digest": "sha256:abababababababababababababababababababababababababababababababab"
+          },
+          {
+            "name": "cabpilot-0.2.0-linux-x86_64.AppImage.zsync",
+            "size": 1000,
+            "digest": "sha256:abababababababababababababababababababababababababababababababab"
+          },
+          {
+            "name": "cabpilot-0.2.0-windows-x86_64-setup.exe",
+            "size": 1000,
+            "digest": "sha256:abababababababababababababababababababababababababababababababab"
+          }
+        ]
+      },
+      "offer": null
+    },
+    {
+      "name": "an older release is never offered",
+      "installed": "0.3.0",
+      "answer": {
+        "tag_name": "v0.2.0",
+        "draft": false,
+        "prerelease": false,
+        "assets": [
+          {
+            "name": "cabpilot-0.2.0-android-arm64-v8a.apk",
+            "size": 1000,
+            "digest": "sha256:abababababababababababababababababababababababababababababababab"
+          },
+          {
+            "name": "cabpilot-0.2.0-android-universal.apk",
+            "size": 1000,
+            "digest": "sha256:abababababababababababababababababababababababababababababababab"
+          },
+          {
+            "name": "cabpilot-0.2.0-linux-x86_64.AppImage",
+            "size": 1000,
+            "digest": "sha256:abababababababababababababababababababababababababababababababab"
+          },
+          {
+            "name": "cabpilot-0.2.0-linux-x86_64.AppImage.zsync",
+            "size": 1000,
+            "digest": "sha256:abababababababababababababababababababababababababababababababab"
+          },
+          {
+            "name": "cabpilot-0.2.0-windows-x86_64-setup.exe",
+            "size": 1000,
+            "digest": "sha256:abababababababababababababababababababababababababababababababab"
+          }
+        ]
+      },
+      "offer": null
+    },
+    {
+      "name": "a stable app passes over versions before a release",
+      "installed": "0.1.0",
+      "answer": [
+        {
+          "tag_name": "v0.2.0-beta.1",
+          "draft": false,
+          "prerelease": true,
+          "assets": [
+            {
+              "name": "cabpilot-0.2.0-beta.1-android-arm64-v8a.apk",
+              "size": 1000,
+              "digest": "sha256:abababababababababababababababababababababababababababababababab"
+            },
+            {
+              "name": "cabpilot-0.2.0-beta.1-android-universal.apk",
+              "size": 1000,
+              "digest": "sha256:abababababababababababababababababababababababababababababababab"
+            },
+            {
+              "name": "cabpilot-0.2.0-beta.1-linux-x86_64.AppImage",
+              "size": 1000,
+              "digest": "sha256:abababababababababababababababababababababababababababababababab"
+            },
+            {
+              "name": "cabpilot-0.2.0-beta.1-linux-x86_64.AppImage.zsync",
+              "size": 1000,
+              "digest": "sha256:abababababababababababababababababababababababababababababababab"
+            },
+            {
+              "name": "cabpilot-0.2.0-beta.1-windows-x86_64-setup.exe",
+              "size": 1000,
+              "digest": "sha256:abababababababababababababababababababababababababababababababab"
+            }
+          ]
+        },
+        {
+          "tag_name": "v0.1.0",
+          "draft": false,
+          "prerelease": false,
+          "assets": [
+            {
+              "name": "cabpilot-0.1.0-android-arm64-v8a.apk",
+              "size": 1000,
+              "digest": "sha256:abababababababababababababababababababababababababababababababab"
+            },
+            {
+              "name": "cabpilot-0.1.0-android-universal.apk",
+              "size": 1000,
+              "digest": "sha256:abababababababababababababababababababababababababababababababab"
+            },
+            {
+              "name": "cabpilot-0.1.0-linux-x86_64.AppImage",
+              "size": 1000,
+              "digest": "sha256:abababababababababababababababababababababababababababababababab"
+            },
+            {
+              "name": "cabpilot-0.1.0-linux-x86_64.AppImage.zsync",
+              "size": 1000,
+              "digest": "sha256:abababababababababababababababababababababababababababababababab"
+            },
+            {
+              "name": "cabpilot-0.1.0-windows-x86_64-setup.exe",
+              "size": 1000,
+              "digest": "sha256:abababababababababababababababababababababababababababababababab"
+            }
+          ]
+        }
+      ],
+      "offer": null
+    },
+    {
+      "name": "a stable app passes over a release marked as before one",
+      "installed": "0.1.0",
+      "answer": {
+        "tag_name": "v0.2.0",
+        "draft": false,
+        "prerelease": true,
+        "assets": [
+          {
+            "name": "cabpilot-0.2.0-android-arm64-v8a.apk",
+            "size": 1000,
+            "digest": "sha256:abababababababababababababababababababababababababababababababab"
+          },
+          {
+            "name": "cabpilot-0.2.0-android-universal.apk",
+            "size": 1000,
+            "digest": "sha256:abababababababababababababababababababababababababababababababab"
+          },
+          {
+            "name": "cabpilot-0.2.0-linux-x86_64.AppImage",
+            "size": 1000,
+            "digest": "sha256:abababababababababababababababababababababababababababababababab"
+          },
+          {
+            "name": "cabpilot-0.2.0-linux-x86_64.AppImage.zsync",
+            "size": 1000,
+            "digest": "sha256:abababababababababababababababababababababababababababababababab"
+          },
+          {
+            "name": "cabpilot-0.2.0-windows-x86_64-setup.exe",
+            "size": 1000,
+            "digest": "sha256:abababababababababababababababababababababababababababababababab"
+          }
+        ]
+      },
+      "offer": null
+    },
+    {
+      "name": "a beta is offered the next beta",
+      "installed": "0.2.0-beta.1",
+      "answer": [
+        {
+          "tag_name": "v0.2.0-beta.2",
+          "draft": false,
+          "prerelease": true,
+          "assets": [
+            {
+              "name": "cabpilot-0.2.0-beta.2-android-arm64-v8a.apk",
+              "size": 1000,
+              "digest": "sha256:abababababababababababababababababababababababababababababababab"
+            },
+            {
+              "name": "cabpilot-0.2.0-beta.2-android-universal.apk",
+              "size": 1000,
+              "digest": "sha256:abababababababababababababababababababababababababababababababab"
+            },
+            {
+              "name": "cabpilot-0.2.0-beta.2-linux-x86_64.AppImage",
+              "size": 1000,
+              "digest": "sha256:abababababababababababababababababababababababababababababababab"
+            },
+            {
+              "name": "cabpilot-0.2.0-beta.2-linux-x86_64.AppImage.zsync",
+              "size": 1000,
+              "digest": "sha256:abababababababababababababababababababababababababababababababab"
+            },
+            {
+              "name": "cabpilot-0.2.0-beta.2-windows-x86_64-setup.exe",
+              "size": 1000,
+              "digest": "sha256:abababababababababababababababababababababababababababababababab"
+            }
+          ]
+        },
+        {
+          "tag_name": "v0.1.0",
+          "draft": false,
+          "prerelease": false,
+          "assets": [
+            {
+              "name": "cabpilot-0.1.0-android-arm64-v8a.apk",
+              "size": 1000,
+              "digest": "sha256:abababababababababababababababababababababababababababababababab"
+            },
+            {
+              "name": "cabpilot-0.1.0-android-universal.apk",
+              "size": 1000,
+              "digest": "sha256:abababababababababababababababababababababababababababababababab"
+            },
+            {
+              "name": "cabpilot-0.1.0-linux-x86_64.AppImage",
+              "size": 1000,
+              "digest": "sha256:abababababababababababababababababababababababababababababababab"
+            },
+            {
+              "name": "cabpilot-0.1.0-linux-x86_64.AppImage.zsync",
+              "size": 1000,
+              "digest": "sha256:abababababababababababababababababababababababababababababababab"
+            },
+            {
+              "name": "cabpilot-0.1.0-windows-x86_64-setup.exe",
+              "size": 1000,
+              "digest": "sha256:abababababababababababababababababababababababababababababababab"
+            }
+          ]
+        }
+      ],
+      "offer": "0.2.0-beta.2"
+    },
+    {
+      "name": "a beta is offered the release that follows it",
+      "installed": "0.2.0-beta.1",
+      "answer": [
+        {
+          "tag_name": "v0.2.0",
+          "draft": false,
+          "prerelease": false,
+          "assets": [
+            {
+              "name": "cabpilot-0.2.0-android-arm64-v8a.apk",
+              "size": 1000,
+              "digest": "sha256:abababababababababababababababababababababababababababababababab"
+            },
+            {
+              "name": "cabpilot-0.2.0-android-universal.apk",
+              "size": 1000,
+              "digest": "sha256:abababababababababababababababababababababababababababababababab"
+            },
+            {
+              "name": "cabpilot-0.2.0-linux-x86_64.AppImage",
+              "size": 1000,
+              "digest": "sha256:abababababababababababababababababababababababababababababababab"
+            },
+            {
+              "name": "cabpilot-0.2.0-linux-x86_64.AppImage.zsync",
+              "size": 1000,
+              "digest": "sha256:abababababababababababababababababababababababababababababababab"
+            },
+            {
+              "name": "cabpilot-0.2.0-windows-x86_64-setup.exe",
+              "size": 1000,
+              "digest": "sha256:abababababababababababababababababababababababababababababababab"
+            }
+          ]
+        },
+        {
+          "tag_name": "v0.2.0-beta.2",
+          "draft": false,
+          "prerelease": true,
+          "assets": [
+            {
+              "name": "cabpilot-0.2.0-beta.2-android-arm64-v8a.apk",
+              "size": 1000,
+              "digest": "sha256:abababababababababababababababababababababababababababababababab"
+            },
+            {
+              "name": "cabpilot-0.2.0-beta.2-android-universal.apk",
+              "size": 1000,
+              "digest": "sha256:abababababababababababababababababababababababababababababababab"
+            },
+            {
+              "name": "cabpilot-0.2.0-beta.2-linux-x86_64.AppImage",
+              "size": 1000,
+              "digest": "sha256:abababababababababababababababababababababababababababababababab"
+            },
+            {
+              "name": "cabpilot-0.2.0-beta.2-linux-x86_64.AppImage.zsync",
+              "size": 1000,
+              "digest": "sha256:abababababababababababababababababababababababababababababababab"
+            },
+            {
+              "name": "cabpilot-0.2.0-beta.2-windows-x86_64-setup.exe",
+              "size": 1000,
+              "digest": "sha256:abababababababababababababababababababababababababababababababab"
+            }
+          ]
+        }
+      ],
+      "offer": "0.2.0"
+    },
+    {
+      "name": "the newest counts, not the first",
+      "installed": "0.2.0-beta.1",
+      "answer": [
+        {
+          "tag_name": "v0.1.9",
+          "draft": false,
+          "prerelease": false,
+          "assets": [
+            {
+              "name": "cabpilot-0.1.9-android-arm64-v8a.apk",
+              "size": 1000,
+              "digest": "sha256:abababababababababababababababababababababababababababababababab"
+            },
+            {
+              "name": "cabpilot-0.1.9-android-universal.apk",
+              "size": 1000,
+              "digest": "sha256:abababababababababababababababababababababababababababababababab"
+            },
+            {
+              "name": "cabpilot-0.1.9-linux-x86_64.AppImage",
+              "size": 1000,
+              "digest": "sha256:abababababababababababababababababababababababababababababababab"
+            },
+            {
+              "name": "cabpilot-0.1.9-linux-x86_64.AppImage.zsync",
+              "size": 1000,
+              "digest": "sha256:abababababababababababababababababababababababababababababababab"
+            },
+            {
+              "name": "cabpilot-0.1.9-windows-x86_64-setup.exe",
+              "size": 1000,
+              "digest": "sha256:abababababababababababababababababababababababababababababababab"
+            }
+          ]
+        },
+        {
+          "tag_name": "v0.3.0",
+          "draft": false,
+          "prerelease": false,
+          "assets": [
+            {
+              "name": "cabpilot-0.3.0-android-arm64-v8a.apk",
+              "size": 1000,
+              "digest": "sha256:abababababababababababababababababababababababababababababababab"
+            },
+            {
+              "name": "cabpilot-0.3.0-android-universal.apk",
+              "size": 1000,
+              "digest": "sha256:abababababababababababababababababababababababababababababababab"
+            },
+            {
+              "name": "cabpilot-0.3.0-linux-x86_64.AppImage",
+              "size": 1000,
+              "digest": "sha256:abababababababababababababababababababababababababababababababab"
+            },
+            {
+              "name": "cabpilot-0.3.0-linux-x86_64.AppImage.zsync",
+              "size": 1000,
+              "digest": "sha256:abababababababababababababababababababababababababababababababab"
+            },
+            {
+              "name": "cabpilot-0.3.0-windows-x86_64-setup.exe",
+              "size": 1000,
+              "digest": "sha256:abababababababababababababababababababababababababababababababab"
+            }
+          ]
+        },
+        {
+          "tag_name": "v0.2.0",
+          "draft": false,
+          "prerelease": false,
+          "assets": [
+            {
+              "name": "cabpilot-0.2.0-android-arm64-v8a.apk",
+              "size": 1000,
+              "digest": "sha256:abababababababababababababababababababababababababababababababab"
+            },
+            {
+              "name": "cabpilot-0.2.0-android-universal.apk",
+              "size": 1000,
+              "digest": "sha256:abababababababababababababababababababababababababababababababab"
+            },
+            {
+              "name": "cabpilot-0.2.0-linux-x86_64.AppImage",
+              "size": 1000,
+              "digest": "sha256:abababababababababababababababababababababababababababababababab"
+            },
+            {
+              "name": "cabpilot-0.2.0-linux-x86_64.AppImage.zsync",
+              "size": 1000,
+              "digest": "sha256:abababababababababababababababababababababababababababababababab"
+            },
+            {
+              "name": "cabpilot-0.2.0-windows-x86_64-setup.exe",
+              "size": 1000,
+              "digest": "sha256:abababababababababababababababababababababababababababababababab"
+            }
+          ]
+        }
+      ],
+      "offer": "0.3.0"
+    },
+    {
+      "name": "a draft is not offered",
+      "installed": "0.1.0",
+      "answer": {
+        "tag_name": "v0.2.0",
+        "draft": true,
+        "prerelease": false,
+        "assets": [
+          {
+            "name": "cabpilot-0.2.0-android-arm64-v8a.apk",
+            "size": 1000,
+            "digest": "sha256:abababababababababababababababababababababababababababababababab"
+          },
+          {
+            "name": "cabpilot-0.2.0-android-universal.apk",
+            "size": 1000,
+            "digest": "sha256:abababababababababababababababababababababababababababababababab"
+          },
+          {
+            "name": "cabpilot-0.2.0-linux-x86_64.AppImage",
+            "size": 1000,
+            "digest": "sha256:abababababababababababababababababababababababababababababababab"
+          },
+          {
+            "name": "cabpilot-0.2.0-linux-x86_64.AppImage.zsync",
+            "size": 1000,
+            "digest": "sha256:abababababababababababababababababababababababababababababababab"
+          },
+          {
+            "name": "cabpilot-0.2.0-windows-x86_64-setup.exe",
+            "size": 1000,
+            "digest": "sha256:abababababababababababababababababababababababababababababababab"
+          }
+        ]
+      },
+      "offer": null
+    },
+    {
+      "name": "a release without the file for this system is passed over",
+      "installed": "0.1.0",
+      "answer": {
+        "tag_name": "v0.2.0",
+        "draft": false,
+        "prerelease": false,
+        "assets": [
+          {
+            "name": "cabpilot-0.2.0-android-arm64-v8a.apk",
+            "size": 1000,
+            "digest": "sha256:abababababababababababababababababababababababababababababababab"
+          },
+          {
+            "name": "cabpilot-0.2.0-android-universal.apk",
+            "size": 1000,
+            "digest": "sha256:abababababababababababababababababababababababababababababababab"
+          },
+          {
+            "name": "cabpilot-0.2.0-linux-x86_64.AppImage",
+            "size": 1000,
+            "digest": "sha256:abababababababababababababababababababababababababababababababab"
+          },
+          {
+            "name": "cabpilot-0.2.0-linux-x86_64.AppImage.zsync",
+            "size": 1000,
+            "digest": "sha256:abababababababababababababababababababababababababababababababab"
+          }
+        ]
+      },
+      "offer": null
+    },
+    {
+      "name": "a tag that is no version is passed over",
+      "installed": "0.1.0",
+      "answer": {
+        "tag_name": "nightly",
+        "draft": false,
+        "prerelease": false,
+        "assets": [
+          {
+            "name": "cabpilot-0.2.0-android-arm64-v8a.apk",
+            "size": 1000,
+            "digest": "sha256:abababababababababababababababababababababababababababababababab"
+          },
+          {
+            "name": "cabpilot-0.2.0-android-universal.apk",
+            "size": 1000,
+            "digest": "sha256:abababababababababababababababababababababababababababababababab"
+          },
+          {
+            "name": "cabpilot-0.2.0-linux-x86_64.AppImage",
+            "size": 1000,
+            "digest": "sha256:abababababababababababababababababababababababababababababababab"
+          },
+          {
+            "name": "cabpilot-0.2.0-linux-x86_64.AppImage.zsync",
+            "size": 1000,
+            "digest": "sha256:abababababababababababababababababababababababababababababababab"
+          },
+          {
+            "name": "cabpilot-0.2.0-windows-x86_64-setup.exe",
+            "size": 1000,
+            "digest": "sha256:abababababababababababababababababababababababababababababababab"
+          }
+        ]
+      },
+      "offer": null
+    },
+    {
+      "name": "no release at all",
+      "installed": "0.2.0-beta.1",
+      "answer": [],
+      "offer": null
+    },
+    {
+      "name": "a file without a digest is refused",
+      "installed": "0.1.0",
+      "answer": {
+        "tag_name": "v0.2.0",
+        "draft": false,
+        "prerelease": false,
+        "assets": [
+          {
+            "name": "cabpilot-0.2.0-windows-x86_64-setup.exe",
+            "size": 1000
+          }
+        ]
+      },
+      "offer": "unreadable"
+    },
+    {
+      "name": "a file with another digest is refused",
+      "installed": "0.1.0",
+      "answer": {
+        "tag_name": "v0.2.0",
+        "draft": false,
+        "prerelease": false,
+        "assets": [
+          {
+            "name": "cabpilot-0.2.0-windows-x86_64-setup.exe",
+            "size": 1000,
+            "digest": "sha512:abababababababababababababababababababababababababababababababab"
+          }
+        ]
+      },
+      "offer": "unreadable"
+    },
+    {
+      "name": "a digest that is too short is refused",
+      "installed": "0.1.0",
+      "answer": {
+        "tag_name": "v0.2.0",
+        "draft": false,
+        "prerelease": false,
+        "assets": [
+          {
+            "name": "cabpilot-0.2.0-windows-x86_64-setup.exe",
+            "size": 1000,
+            "digest": "sha256:abab"
+          }
+        ]
+      },
+      "offer": "unreadable"
+    },
+    {
+      "name": "a file that is too large is refused",
+      "installed": "0.1.0",
+      "answer": {
+        "tag_name": "v0.2.0",
+        "draft": false,
+        "prerelease": false,
+        "assets": [
+          {
+            "name": "cabpilot-0.2.0-windows-x86_64-setup.exe",
+            "size": 268435457,
+            "digest": "sha256:abababababababababababababababababababababababababababababababab"
+          }
+        ]
+      },
+      "offer": "unreadable"
+    },
+    {
+      "name": "an empty file is refused",
+      "installed": "0.1.0",
+      "answer": {
+        "tag_name": "v0.2.0",
+        "draft": false,
+        "prerelease": false,
+        "assets": [
+          {
+            "name": "cabpilot-0.2.0-windows-x86_64-setup.exe",
+            "size": 0,
+            "digest": "sha256:abababababababababababababababababababababababababababababababab"
+          }
+        ]
+      },
+      "offer": "unreadable"
+    },
+    {
+      "name": "an answer that is no release is refused",
+      "installed": "0.1.0",
+      "answer": {
+        "message": "Not Found"
+      },
+      "offer": "unreadable"
+    }
+  ]
+}

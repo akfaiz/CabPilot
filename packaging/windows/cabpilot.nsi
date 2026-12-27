@@ -4,6 +4,9 @@
 ;
 ; It installs for the current user only, so it asks for no administrator rights. It never touches the game: the
 ; plugin is only put beside the app, which copies it into the game when the player clicks Install.
+;
+; The app updates itself with "/S /UPDATE": the installer then waits for the app to close and starts the new one.
+; An older version of the app calls the newest installer, so these two words must keep their meaning.
 
 Unicode true
 !include "MUI2.nsh"
@@ -20,6 +23,8 @@ Unicode true
 !define INSTANCE_MUTEX "Local\${APP}.Instance"
 ; Exit code of a silent run that found the app running.
 !define EXIT_RUNNING 3
+; How long an update waits for the app to close, in steps of 250 ms: 60 seconds.
+!define UPDATE_STEPS 240
 
 Name "${APP}"
 OutFile "${OUTPUT}"
@@ -73,6 +78,10 @@ LangString AboutApp ${LANG_ENGLISH} "The app, the game plugin it installs for yo
 LangString AboutShortcut ${LANG_ENGLISH} "Put a shortcut to ${APP} on the desktop."
 LangString AboutData ${LANG_ENGLISH} "Also delete the maps you built, the settings and the paired devices. Those devices must be paired again afterwards."
 
+; 1 when the app updates itself.
+Var Update
+Var Waited
+
 ; Waits until the app is closed: Windows cannot replace a program that runs. A silent run gives up instead.
 !macro WaitUntilClosed UN
 Function ${UN}WaitUntilClosed
@@ -90,6 +99,13 @@ Function ${UN}WaitUntilClosed
     FileClose $0
     Goto closed
   running:
+    ; The app that asked for the update is on its way out.
+    ${If} $Update == 1
+    ${AndIf} $Waited < ${UPDATE_STEPS}
+      IntOp $Waited $Waited + 1
+      Sleep 250
+      Goto check
+    ${EndIf}
     IfSilent 0 ask
     SetErrorLevel ${EXIT_RUNNING}
     Quit
@@ -108,6 +124,13 @@ Function .onInit
     MessageBox MB_OK|MB_ICONSTOP "$(TextWindows)" /SD IDOK
     SetErrorLevel 2
     Quit
+  ${EndIf}
+  StrCpy $Waited 0
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/UPDATE" $1
+  ${IfNot} ${Errors}
+    StrCpy $Update 1
   ${EndIf}
 FunctionEnd
 
@@ -143,6 +166,13 @@ SectionEnd
 
 Section /o "$(NameShortcut)" SectionShortcut
   CreateShortcut "$DESKTOP\${APP}.lnk" "$INSTDIR\${PROGRAM}"
+SectionEnd
+
+; Last, when all files are in place.
+Section "-Start"
+  ${If} $Update == 1
+    Exec '"$INSTDIR\${PROGRAM}"'
+  ${EndIf}
 SectionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN

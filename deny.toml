@@ -26,6 +26,9 @@ allow = [
     "0BSD",
     "BSL-1.0",
 ]
+# Root certificates as data, which rustls-platform-verifier uses on Android and Apple systems only: not in any
+# program of this workspace.
+exceptions = [{ crate = "webpki-root-certs", allow = ["CDLA-Permissive-2.0"] }]
 
 [advisories]
 version = 2

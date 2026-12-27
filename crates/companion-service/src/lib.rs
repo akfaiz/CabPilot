@@ -19,6 +19,7 @@ mod problem;
 mod profiles;
 mod service;
 mod status;
+mod update;
 
 pub use api::AdminApi;
 pub use cabpilot_protocol::builder::ProfileMods;
@@ -30,7 +31,7 @@ pub use map_build::{
 pub use plugin_install::{PLUGIN_FILE, PluginInstaller, PluginState, Plugins};
 pub use problem::{
     CommandError, MapBuildProblem, MapIdentityProblem, PackageCheck, PluginProblem, PluginStep,
-    ServerProblem,
+    ServerProblem, UpdateProblem,
 };
 pub use profiles::{GameSource, ProfileListing, ProfileMap, ProfileStatus, default_cloud_roots};
 pub use scs_vfs::Game;
@@ -39,3 +40,4 @@ pub use status::{
     AdminStatus, ApprovalPrompt, DeviceEntry, DiscoveryState, GameConnection, MapIdentityState,
     PairingCode, PairingEnd, PairingState, ServerState,
 };
+pub use update::{ReadyUpdate, UpdateState, UpdateStatus, UpdateTarget, release_page};

@@ -14,6 +14,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,6 +27,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.akfaiz.cabpilot.core.domain.AppSettings
 import com.akfaiz.cabpilot.core.domain.LinkState
 import com.akfaiz.cabpilot.ui.components.KeepScreenOn
+import com.akfaiz.cabpilot.ui.components.LocalUpdateOffered
 import com.akfaiz.cabpilot.ui.map.MapScreen
 import com.akfaiz.cabpilot.ui.maps.MapsScreen
 import com.akfaiz.cabpilot.ui.maps.OpeningScreen
@@ -44,6 +46,7 @@ import com.akfaiz.cabpilot.connection.ConnectionViewModel
 import com.akfaiz.cabpilot.maps.MapsViewModel
 import com.akfaiz.cabpilot.settings.LicensesViewModel
 import com.akfaiz.cabpilot.settings.SettingsViewModel
+import com.akfaiz.cabpilot.updates.UpdateViewModel
 import com.akfaiz.cabpilot.ui.uiText
 
 /**
@@ -88,11 +91,13 @@ fun AppRoot(
     mapsModel: MapsViewModel,
     settingsModel: SettingsViewModel,
     licensesModel: LicensesViewModel,
+    updateModel: UpdateViewModel,
     settings: AppSettings,
     version: String,
 ) {
     val state by model.state.collectAsStateWithLifecycle()
     val maps by mapsModel.state.collectAsStateWithLifecycle()
+    val update by updateModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     var scanning by rememberSaveable { mutableStateOf(false) }
@@ -176,7 +181,7 @@ fun AppRoot(
         },
         label = "screen",
     ) { shown ->
-        when (shown) {
+        CompositionLocalProvider(LocalUpdateOffered provides (update.offered != null)) { when (shown) {
             Screen.LOADING -> OpeningScreen()
             Screen.CONFIRM -> lastOffer?.let { shownOffer ->
                 ConfirmScreen(
@@ -238,6 +243,11 @@ fun AppRoot(
                 onNavigationMode = model::setNavigationMode,
                 // The library would be Home, or not be shown at all.
                 onMaps = if (maps.opened != null && (network.isGranted || withoutNetwork)) ({ destination = Destination.MAPS_FROM_SETTINGS }) else null,
+                update = update,
+                onUpdate = updateModel::update,
+                onCancelUpdate = updateModel::cancel,
+                onCheckForUpdate = updateModel::check,
+                onAutomaticUpdateCheck = settingsModel::setCheckForUpdates,
                 onLicenses = { destination = Destination.LICENSES },
                 onForget = forget,
                 onBack = toHome,
@@ -320,6 +330,6 @@ fun AppRoot(
                     onVoice = settingsModel::setVoice,
                 )
             }
-        }
+        } }
     }
 }
