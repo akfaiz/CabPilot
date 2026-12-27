@@ -1,0 +1,86 @@
+name: Bug report
+description: Something does not work, or a map or route is wrong.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public. Leave out pairing links and QR codes, profile names, account ids and folder paths with your user name, in screenshots too. Do not attach game archives, mod files, saves or built maps.
+
+        Is it a security problem? [Report it in private](https://github.com/akfaiz/CabPilot/security/advisories/new) instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Start the game and load a profile
+        2. Open CabPilot on the phone
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Where it happens
+      multiple: true
+      options:
+        - Desktop app
+        - Android app
+        - Game plugin
+        - Pairing or connection
+        - Map
+        - Route or directions
+        - Button box
+        - Installation or update
+    validations:
+      required: true
+  - type: dropdown
+    id: game
+    attributes:
+      label: Game
+      options:
+        - Euro Truck Simulator 2
+        - American Truck Simulator
+        - Both
+        - Not about a game
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: CabPilot version
+      description: In Settings, under About, in both apps. Name both versions if they differ.
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: pc
+    attributes:
+      label: PC
+      description: Windows or Linux and its version. On Linux, the Proton version too.
+      placeholder: Windows 11, or SteamOS 3.9 with Proton 11
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Android device
+      description: Model and Android version, if the Android app is involved.
+      placeholder: Pixel 8, Android 16
+  - type: textarea
+    id: map
+    attributes:
+      label: For a map or route problem
+      description: The game version, the map mods in your profile, and the place, such as the nearest city or the start and destination of the route.
+  - type: textarea
+    id: more
+    attributes:
+      label: Screenshots and messages
+      description: The text of an error, or a screenshot. If CabPilot does not see the game, add the lines with `[CabPilot]` from the game's `game.log.txt`, not the whole file, which holds personal data.

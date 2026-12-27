@@ -1,0 +1,42 @@
+name: Idea or feature request
+description: Suggest something new or a change to what is there.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Look at the [roadmap](https://github.com/akfaiz/CabPilot#roadmap) and the open issues first.
+
+        CabPilot uses only the official SDK of the game. It does not read the game's memory or change its files, saves or mods, and it needs no cloud or account. Ideas that depend on one of these cannot be taken up.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you want to do
+      description: What is missing or awkward now, and when it matters while you play.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: How it could work. A sketch or a screenshot of something similar helps.
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Part
+      multiple: true
+      options:
+        - Desktop app
+        - Android app
+        - Map
+        - Route or directions
+        - Button box
+        - Language or translation
+        - Something else
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Ways around it that you use now, or other apps that do it.

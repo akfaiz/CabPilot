@@ -121,7 +121,9 @@ In order of priority:
 
 ## Contributing
 
-Contributions are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) has the ground rules and the checks to run before a pull request.
+Contributions are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) has the ground rules and the checks to run before a pull request, and the [code of conduct](CODE_OF_CONDUCT.md) applies to everyone.
+
+Found a bug or have an idea? [Open an issue](https://github.com/akfaiz/CabPilot/issues/new/choose). Report a security problem [in private](SECURITY.md).
 
 ## Credits
 

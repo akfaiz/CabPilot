@@ -2,6 +2,14 @@
 
 Thanks for helping. CabPilot is licensed `GPL-3.0-or-later`; by contributing you agree your work is distributed under that license. Work on the telemetry plugin (`crates/telemetry-plugin`, `crates/telemetry-ipc`, `crates/scs-sdk-sys`) also carries the [plugin's additional permission](PLUGIN-EXCEPTION.txt).
 
+Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
+
+## Report a problem or suggest something
+
+- **A bug or an idea:** [open an issue](https://github.com/akfaiz/CabPilot/issues/new/choose) and pick a form. Search the existing issues and the [known limitations](CHANGELOG.md#known-limitations) first.
+- **A security problem:** report it in private, as the [security policy](SECURITY.md) says.
+- **A larger change:** open an issue before you write the code, so that we agree on it first.
+
 ## Ground rules
 
 - New dependencies must be GPLv3-compatible (MIT, BSD, ISC, Apache-2.0, MPL-2.0, and similar). GPL v2-only code is not compatible. `cargo deny check licenses` must pass, and every dependency that ships goes into [docs/licenses/README.md](docs/licenses/README.md) with its exact version and license.

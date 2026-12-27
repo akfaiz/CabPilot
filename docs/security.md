@@ -2,7 +2,7 @@
 
 CabPilot sends live truck data from the player's PC to the player's own Android device (a phone or a tablet, "the device" below) over a private network. There is no account, no cloud and no analytics. The PC listens only on private-network addresses, over TLS, and a device gets in only with a one-time QR secret and a click on the PC.
 
-This page has the threats, the rules and the limits that protect against them. The messages themselves are in the [LAN API](protocol/lan-api-v1.md) and the [map package format](protocol/map-package.md). Pinning and pairing have had no formal security review; what the tests cover is in [Testing](testing.md).
+This page has the threats, the rules and the limits that protect against them. The messages themselves are in the [LAN API](protocol/lan-api-v1.md) and the [map package format](protocol/map-package.md). Pinning and pairing have had no formal security review; what the tests cover is in [Testing](testing.md). To report a vulnerability, see the [security policy](../SECURITY.md).
 
 ## 1. Threat model
 
