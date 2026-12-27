@@ -169,6 +169,8 @@ Progress rides in every snapshot as `route`; use it only when its `revision` equ
 
 What to do next along the route is beside it, as `guidance` (section 5.4).
 
+`tripWarnings?`, beside `route`, lists what does not last to the destination of the job: `deadline`, `sleep` or `fuel` ([when](../navigation.md#distance-and-time-on-the-panel)). It is absent when there is nothing to warn of. A client leaves out one it does not know.
+
 The snapshot also carries `job`, absent when the PC cannot read one:
 
 - `destinationCity?`, `destinationCompany?`, `sourceCity?`, `sourceCompany?`: the game's own ids, such as `lyon`;

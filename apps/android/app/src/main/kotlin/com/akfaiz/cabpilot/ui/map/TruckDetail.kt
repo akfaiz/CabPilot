@@ -20,11 +20,11 @@ import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.core.domain.GameEvent
 import com.akfaiz.cabpilot.core.domain.GameEventKind
 import com.akfaiz.cabpilot.core.domain.GameKind
+import com.akfaiz.cabpilot.core.domain.TripWarning
 import com.akfaiz.cabpilot.core.presentation.CoachFigures
 import com.akfaiz.cabpilot.core.presentation.DamageFigures
 import com.akfaiz.cabpilot.core.presentation.JobFigures
 import com.akfaiz.cabpilot.core.presentation.Lamp
-import com.akfaiz.cabpilot.core.presentation.TripWarning
 import com.akfaiz.cabpilot.core.presentation.money
 import com.akfaiz.cabpilot.ui.components.ActionButton
 import com.akfaiz.cabpilot.ui.components.CargoGlyph

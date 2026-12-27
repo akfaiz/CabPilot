@@ -7,9 +7,6 @@ import kotlin.math.floor
 import kotlin.math.log2
 import kotlin.math.roundToInt
 
-/** Why the truck will not get to the job's destination as it is going. */
-enum class TripWarning { DEADLINE, SLEEP, FUEL }
-
 /** Pure presentation helpers, kept out of the UI so they are tested. */
 object Display {
     /** See [com.akfaiz.cabpilot.core.domain.compassBearingDegrees]. */
@@ -56,22 +53,6 @@ object Display {
         StopKind.FUEL.takeIf { lowFuel },
         StopKind.REST.takeIf { listOfNotNull(sleepMinutes, breakMinutes).any(::restIsDue) },
     )
-
-    /**
-     * What stands between the truck and the job's destination, by the game's own figures to it ([game]). Silent
-     * wherever the game does not say, and about everything while there are no figures. A ferry or train counts for the
-     * deadline only: it takes no fuel, and the driver rests aboard.
-     */
-    fun tripWarnings(game: GameFigures?, gameTimeMinutes: Long?, deliveryTimeMinutes: Long?, sleepMinutes: Int?, fuelRangeKm: Float?): List<TripWarning> {
-        if (game == null) return emptyList()
-        val minutes = game.timeS / 60.0
-        val road = game.road
-        return listOfNotNull(
-            TripWarning.DEADLINE.takeIf { gameTimeMinutes != null && deliveryTimeMinutes != null && gameTimeMinutes + minutes > deliveryTimeMinutes },
-            TripWarning.SLEEP.takeIf { sleepMinutes != null && road != null && road.timeS / 60.0 > sleepMinutes },
-            TripWarning.FUEL.takeIf { fuelRangeKm != null && fuelRangeKm > 0f && road != null && road.distanceM / 1000f > fuelRangeKm },
-        )
-    }
 
     /**
      * How long before a rest is due the truck reaches the job's destination, by the game's own figures to it without

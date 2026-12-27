@@ -9,32 +9,16 @@ import com.akfaiz.cabpilot.core.domain.StopKind
 import com.akfaiz.cabpilot.core.presentation.Display
 import com.akfaiz.cabpilot.core.presentation.GameFigures
 import com.akfaiz.cabpilot.core.presentation.RoadFigures
-import com.akfaiz.cabpilot.core.presentation.TripWarning
 
 class DisplayTest {
     @Test
-    fun a_trip_is_warned_about_only_when_the_game_figures_show_it() {
-        // 100 km and 2 h of game time to go.
-        val game = GameFigures(100_000f, 7_200f)
-        assertEquals(emptyList(), Display.tripWarnings(game, 1_000, 1_120, 120, 100f), "just enough of each")
-        assertEquals(TripWarning.entries, Display.tripWarnings(game, 1_000, 1_119, 119, 99f))
-        assertEquals(emptyList(), Display.tripWarnings(game, null, 1, null, null), "what the game does not say is not guessed")
-        assertEquals(emptyList(), Display.tripWarnings(game, 1_000, null, null, 0f))
-        assertEquals(emptyList(), Display.tripWarnings(null, 1_000, 1, 0, 1f), "no figures, no warnings")
-    }
-
-    @Test
-    fun a_ferry_counts_for_the_deadline_but_not_for_sleep_or_fuel() {
+    fun a_ferry_does_not_count_for_what_is_left_at_the_destination() {
         // 1,050 km and 58 h aboard, 4 km and 11 minutes on the road.
         val game = GameFigures(1_054_419f, 209_486f, RoadFigures(4_419f, 686f))
-        assertEquals(emptyList(), Display.tripWarnings(game, 325_530, 332_009, 655, 448f))
-        assertEquals(listOf(TripWarning.DEADLINE), Display.tripWarnings(game, 325_530, 329_000, 655, 448f))
-        assertEquals(listOf(TripWarning.SLEEP, TripWarning.FUEL), Display.tripWarnings(game, null, null, 11, 4f))
         assertEquals(643, Display.restSpareMinutes(game, 655))
         assertEquals(443, Display.fuelSpareKm(game, 448f))
 
         val unknown = game.copy(road = null)
-        assertEquals(listOf(TripWarning.DEADLINE), Display.tripWarnings(unknown, 325_530, 329_000, 1, 1f), "not guessed")
         assertNull(Display.restSpareMinutes(unknown, 655))
         assertNull(Display.fuelSpareKm(unknown, 448f))
     }

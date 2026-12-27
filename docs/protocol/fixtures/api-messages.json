@@ -1054,6 +1054,11 @@
           "trailer": null,
           "cargo": 0.0625
         },
+        "tripWarnings": [
+          "deadline",
+          "sleep",
+          "fuel"
+        ],
         "events": [
           {
             "sequence": 2,
@@ -1175,9 +1180,16 @@
           "remainingTimeS": null,
           "speedLimitMps": 25.0
         },
+        "tripWarnings": [
+          "fuel",
+          "tyres"
+        ],
         "somethingNew": true
       },
-      "expectSpeedMps": 22.5
+      "expectSpeedMps": 22.5,
+      "expectWarnings": [
+        "fuel"
+      ]
     },
     {
       "name": "unknown game status becomes unknown",

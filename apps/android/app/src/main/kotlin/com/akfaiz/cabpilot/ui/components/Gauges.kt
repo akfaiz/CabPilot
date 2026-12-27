@@ -43,8 +43,8 @@ import androidx.compose.ui.unit.dp
 import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.core.domain.MapLayout
 import com.akfaiz.cabpilot.core.domain.TelemetryWidget
+import com.akfaiz.cabpilot.core.domain.TripWarning
 import com.akfaiz.cabpilot.core.presentation.Display
-import com.akfaiz.cabpilot.core.presentation.TripWarning
 import com.akfaiz.cabpilot.ui.theme.Cab
 import com.akfaiz.cabpilot.ui.theme.CabShapes
 import com.akfaiz.cabpilot.ui.theme.StatusColors

@@ -37,7 +37,6 @@ import com.akfaiz.cabpilot.core.presentation.DurationText
 import com.akfaiz.cabpilot.core.presentation.GameFigures
 import com.akfaiz.cabpilot.core.presentation.RoadFigures
 import com.akfaiz.cabpilot.core.presentation.TripShare
-import com.akfaiz.cabpilot.core.presentation.TripWarning
 import com.akfaiz.cabpilot.core.presentation.WayLength
 import com.akfaiz.cabpilot.core.presentation.destinationAt
 import com.akfaiz.cabpilot.core.presentation.distance
@@ -162,7 +161,7 @@ class RouteOnMapTest {
     }
 
     @Test
-    fun the_stops_on_the_way_come_before_the_arrival_and_settle_what_they_are_for() {
+    fun the_stops_on_the_way_come_before_the_arrival_and_tell_what_they_are_for() {
         val fuel = RouteVia(4, 100.0, 5.0, "Gas station", "fuel", 1)
         fun shown(vias: List<RouteVia>) =
             assertNotNull(manifest.routeOnMap(snapshot(progress = progress.copy(remainingDistanceM = 20f)), route().copy(vias = vias), fresh = true))
@@ -172,9 +171,8 @@ class RouteOnMapTest {
         assertEquals(listOf(StopKind.FUEL, null), led.stops.map { it.kind }, "a kind from a newer PC is a plain place")
         assertFalse(led.arrived, "a stop is still ahead")
         assertTrue(led.stopsFor(StopKind.FUEL))
-        assertEquals(listOf(TripWarning.FUEL), TripWarning.entries.filter(led::settles))
-        val rest = shown(listOf(fuel.copy(kind = "rest")))
-        assertEquals(listOf(TripWarning.SLEEP), TripWarning.entries.filter(rest::settles))
+        assertFalse(led.stopsFor(StopKind.REST))
+        assertTrue(shown(listOf(fuel.copy(kind = "rest"))).stopsFor(StopKind.REST))
         assertTrue(shown(emptyList()).arrived)
     }
 

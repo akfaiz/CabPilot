@@ -23,8 +23,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.core.domain.DashboardStyle
+import com.akfaiz.cabpilot.core.domain.TripWarning
 import com.akfaiz.cabpilot.core.presentation.Display
-import com.akfaiz.cabpilot.core.presentation.TripWarning
 import com.akfaiz.cabpilot.core.presentation.distance
 import com.akfaiz.cabpilot.ui.theme.Cab
 import com.akfaiz.cabpilot.ui.theme.CabShapes

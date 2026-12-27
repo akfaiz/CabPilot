@@ -9,7 +9,7 @@ The LAN API: a pinned-TLS HTTPS and WebSocket server that gives paired devices l
 | `pairing`, `devices` | One-use pairing secrets and approval; paired devices and their credentials |
 | `discovery` | The mDNS announcement |
 | `telemetry` | From shared-memory frames to wire snapshots |
-| `navigation` | The CabPilot route to the job's destination or a chosen point, the stops on the way, and turn-by-turn guidance along it |
+| `navigation` | The CabPilot route to the job's destination or a chosen point, the stops on the way, turn-by-turn guidance along it, and the warnings of what does not last to the job's destination |
 | `controls` | The button box: which of the game's buttons the devices hold down, and the switch for it |
 | `maps` | The map packages a device may download |
 

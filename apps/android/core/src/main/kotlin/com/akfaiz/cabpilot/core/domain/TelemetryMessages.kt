@@ -286,6 +286,13 @@ data class GameEvent(
     val earnedXp: Int? = null,
 )
 
+/** Why the truck will not get to the destination of its job as it is going: the time or the fuel does not last to it. */
+enum class TripWarning(val wire: String) {
+    DEADLINE("deadline"),
+    SLEEP("sleep"),
+    FUEL("fuel"),
+}
+
 @Serializable
 data class TelemetrySnapshot(
     val schemaVersion: Int,
@@ -318,9 +325,15 @@ data class TelemetrySnapshot(
     /** What to do next along that route; null without one, off it, and from a PC that leaves it to the app. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val guidance: Guidance? = null,
+    /** What the PC warns of on the way to the job's destination, by name; see [warnings]. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val tripWarnings: List<String> = emptyList(),
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val damage: Damage? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     /** The last event of each kind, oldest first. */
     val events: List<GameEvent> = emptyList(),
-)
+) {
+    /** Those of [tripWarnings] that this app knows. */
+    val warnings: Set<TripWarning> get() = TripWarning.entries.filter { it.wire in tripWarnings }.toSet()
+}

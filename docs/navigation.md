@@ -124,7 +124,7 @@ The arrival time is the clock time now plus the time left on CabPilot's route. B
 - **Reached.** The destination of a job is reached within 60 m of its point (the PC's own `arrived` is 35 m, and is what clears a chosen point). The card and the panel then show no figures and no warnings; a turn still ahead stays on the card.
 - While `job.cargoLoaded` is false the game's GPS and CabPilot's route both lead to the load, so the figures are those of the way there.
 
-With the game's figures the app also warns, and is silent about whatever the game does not say:
+With the game's figures the PC also warns (`tripWarnings` of [the snapshot](protocol/lan-api-v1.md#52-progress-and-the-job-in-a-snapshot), worked out in `navigation/warnings.rs`), and is silent about whatever the game does not say:
 
 | Warning | When |
 |---|---|
@@ -133,6 +133,8 @@ With the game's figures the app also warns, and is silent about whatever the gam
 | Fuel | the distance left by road is more than `vehicle.fuelRangeKm` |
 
 The game's figures count a ferry or train in full: 1,050 km and 58 h of a way with 5 km of road, in one job from Iceland to Norway. It takes no fuel, and the driver rests aboard (ASSUMPTION: that the game sets `rest.stop` back on a long crossing was read, not measured). So sleep and fuel are judged by the way by road: the game's figures less `route.crossingDistanceM` and `crossingTimeS`. They say nothing when a line is ahead that the graph has no crossing for, or when the crossings are more than all that is left, which means the game goes another way.
+
+There is no warning on the way to a chosen point, nor once the job's destination is reached. A stop on the way for a rest sees to the sleep, and one for fuel to the fuel. The words, and how long they stand, are the app's.
 
 For an electric truck (`vehicle.electric`) the app says battery and kWh in place of fuel and liters.
 

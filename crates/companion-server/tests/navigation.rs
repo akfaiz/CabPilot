@@ -9,7 +9,7 @@ use std::time::{Duration, Instant, SystemTime};
 use cabpilot_protocol::messages::{
     CoachJob, CoachStop, DestinationSource, GameKind, GameStatus, Guidance, JobPlaces, LaneWay,
     NavigationMode, Position, RouteProgress, RouteStatus, RouteUpdate, StopKind, StreamMessage,
-    StretchKind, TelemetrySnapshot, TurnKind,
+    StretchKind, TelemetrySnapshot, TripWarning, TurnKind,
 };
 use companion_server::navigation::{
     Navigator, NoRoutes, RouteSource, SavedCheckpoints, spawn_stage,
@@ -648,6 +648,52 @@ async fn progress_at(
 }
 
 const VIA: &str = "/api/v1/navigation/via";
+
+#[tokio::test]
+async fn every_device_is_warned_of_what_does_not_last_to_the_job() {
+    let (server, input, token) = started().await;
+    let client = server.client();
+    let mut socket = client.websocket(Some(&token)).await.unwrap();
+    // 100 km and 2 h by the game's count, and too little of everything.
+    let short = || {
+        let mut s = driving(100.0, Some(MAP), to_tradeaux());
+        s.navigation.remaining_distance_m = Some(100_000.0);
+        s.navigation.remaining_time_s = Some(7_200.0);
+        s.game_time_minutes = Some(1_000);
+        s.job.as_mut().unwrap().delivery_time_minutes = Some(1_100);
+        s.vehicle.rest_stop_minutes = Some(100);
+        s.vehicle.fuel_range_km = Some(90.0);
+        s
+    };
+    let mut warned = async |all: &[TripWarning]| {
+        let mut last = Vec::new();
+        for _ in 0..40 {
+            input.publish(short());
+            while let Some(message) = next_message(&mut socket, Duration::from_millis(100)).await {
+                if let StreamMessage::Snapshot(s) = message {
+                    last = s.trip_warnings;
+                    if last == all {
+                        return;
+                    }
+                }
+            }
+        }
+        panic!("warned of {last:?}, not of {all:?}");
+    };
+    warned(&[TripWarning::Deadline, TripWarning::Sleep, TripWarning::Fuel]).await;
+    // A gas station on the way sees to the fuel.
+    let stop = r#"{"x":900.0,"z":5.0,"kind":"fuel"}"#;
+    let reply = client.post(VIA, Some(&token), stop).await;
+    assert_eq!(reply.status, StatusCode::NO_CONTENT);
+    warned(&[TripWarning::Deadline, TripWarning::Sleep]).await;
+    // The game does not lead to a point chosen on a device.
+    let path = "/api/v1/navigation/destination";
+    let reply = client
+        .put(path, Some(&token), r#"{"x":2400.0,"z":0.0}"#)
+        .await;
+    assert_eq!(reply.status, StatusCode::NO_CONTENT);
+    warned(&[]).await;
+}
 
 #[tokio::test]
 async fn stops_are_made_in_order_on_the_way_to_the_job() {

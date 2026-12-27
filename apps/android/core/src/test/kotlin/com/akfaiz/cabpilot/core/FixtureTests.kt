@@ -184,6 +184,9 @@ class ApiMessagesFixtureTest {
                 "snapshot" -> {
                     val snapshot = ProtocolJson.decodeFromJsonElement(TelemetrySnapshot.serializer(), json)
                     assertEquals(expectation.getValue("expectSpeedMps").jsonPrimitive.content.toFloat(), snapshot.vehicle.speedMps, name)
+                    // A warning this app does not know is left out.
+                    val known = expectation["expectWarnings"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty()
+                    assertEquals(known, snapshot.warnings.map { it.wire }, name)
                 }
                 "gameStatus" -> {
                     val report = ProtocolJson.decodeFromJsonElement(GameStatusReport.serializer(), json)
