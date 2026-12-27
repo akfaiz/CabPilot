@@ -188,7 +188,8 @@
         "type": "hello",
         "schemaVersion": 1,
         "serverId": "0123456789abcdef0123456789abcdef",
-        "deviceId": "010ffa8aa11db304"
+        "deviceId": "010ffa8aa11db304",
+        "guidance": true
       }
     },
     {

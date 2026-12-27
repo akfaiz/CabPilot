@@ -103,7 +103,7 @@ The styles define the layers and their order. What is not obvious from them:
 ### When the truck and route are drawn
 
 - A position becomes a marker only if the data is fresh, the game matches, the game's `sourceMapId` equals the package's, the heading is finite and the position is inside the package extent. Otherwise no marker is drawn and a banner explains why.
-- Routes are drawn only when ready and the map matches; progress counts only when the route revision equals the data's and the data is fresh. A notice says when no road leads to the place, or when the map has no route data and must be built again on the PC.
+- Routes are drawn only when ready and the map matches; progress counts only when the route revision equals the data's and the data is fresh. A notice says when no road leads to the place, or when the map has no route data and must be built again on the PC. Another says to update the PC when its `hello` does not promise `guidance`: the route is drawn then, but nothing tells the turns.
 
 ### What floats over the map
 

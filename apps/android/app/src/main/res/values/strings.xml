@@ -220,6 +220,7 @@
     <string name="stops_detail_title">Stops on the way</string>
     <string name="stops_detail_remove">Remove %1$s</string>
     <string name="nav_no_route_data">This map has no route data on the PC. Build the map again on the PC.</string>
+    <string name="nav_pc_too_old">CabPilot on the PC is too old to give directions. Update it on the PC.</string>
     <string name="nav_find_fuel">Find gas station</string>
     <string name="nav_find_rest">Find rest stop</string>
     <string name="nav_no_stop">No such place can be reached. The PC may need a newer CabPilot, or the map built again.</string>

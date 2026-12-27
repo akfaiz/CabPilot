@@ -67,6 +67,10 @@ internal class Drive(
 
     /** On the way to a point that was chosen here, and not to where the job or the game leads. */
     val toChosen: Boolean = route?.source == DestinationSource.USER
+
+    /** The PC is too old to tell the next turn: the route is there, but no turn card and no voice. */
+    val unguided: Boolean = route != null && !route.arrived && live.connection.guides == false
+
     val lightM: Float? = turn?.lightDistanceM.takeIf { showTrafficLights && route != null }
 }
 

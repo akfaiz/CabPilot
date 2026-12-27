@@ -201,6 +201,7 @@
     <string name="stops_detail_title">Perhentian</string>
     <string name="stops_detail_remove">Hapus %1$s</string>
     <string name="nav_no_route_data">Peta ini tidak punya data rute di PC. Buat ulang peta di PC.</string>
+    <string name="nav_pc_too_old">CabPilot di PC terlalu lama untuk memberi petunjuk arah. Perbarui di PC.</string>
     <string name="nav_find_fuel">Cari SPBU</string>
     <string name="nav_find_rest">Cari tempat istirahat</string>
     <string name="nav_no_stop">Tidak ada tempat seperti itu yang bisa dicapai. PC mungkin perlu CabPilot yang lebih baru, atau peta dibuat ulang.</string>

@@ -293,6 +293,7 @@ class RustServerTest {
         assertTrue(hello is StreamEvent.Hello, "hello comes first, got $hello")
         assertEquals(link.serverId, hello.serverId)
         assertEquals(credential.deviceId, hello.deviceId)
+        assertTrue(hello.guidance, "this server guides, and says so")
         assertTrue(events.any { it is StreamEvent.Status })
 
         val snapshots = events.filterIsInstance<StreamEvent.Snapshot>().map { it.snapshot }

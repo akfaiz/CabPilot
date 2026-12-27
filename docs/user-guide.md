@@ -202,6 +202,10 @@ The **Maps** page says what went wrong and what to do. If it names a mod, turn t
 
 The line in the panel says why. The usual reasons are that the game is in a menu and not taking them, that **Button box** is off on the PC, or that the plugin needs an update.
 
+### There are no turns on the map
+
+If the app says that CabPilot on the PC is too old, choose **Update and restart** on the PC. An older version sends the route, but not the turns.
+
 ### There is no voice
 
 Tap the speaker button on the map, then try **Settings → Navigation and voice → Try the voice**. If the device has no voice, add one in Android's text-to-speech settings. Without a voice for your language, the directions are in English.

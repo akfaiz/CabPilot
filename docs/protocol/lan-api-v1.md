@@ -111,7 +111,7 @@ Errors are JSON `{"code": "...", "message": "..."}`. Clients switch on `code` an
 
 | `type` | When |
 |---|---|
-| `hello` | First message: `schemaVersion`, `serverId`, `deviceId` |
+| `hello` | First message: `schemaVersion`, `serverId`, `deviceId`, and `guidance`: `true` when this server sends turn-by-turn guidance, section 5.4. Without it the PC is too old for that, and a client says so instead of showing nothing |
 | `game.status` | Right after `hello`, and whenever status, game or session changes |
 | `telemetry.snapshot` | Right after `hello`, then whenever a new frame arrived, **at most 20 per second** |
 | `navigation.route` | Right after `hello`, then whenever the CabPilot route changes (not at 20 per second): a `RouteUpdate`, section 5.1 |

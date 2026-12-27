@@ -151,7 +151,8 @@ internal fun said(hud: Hud): List<Said> {
             TripWarning.FUEL -> StopKind.FUEL
         }
         Said(if (warning in readings.warnings) tripWarningWords(warning, readings.electric) else null, lasting = true, about = about, brief = about != null || readings.showsJob)
-    }
+    } + // Last, as it stands for the whole drive: where only one is said it must not hide the others.
+        Said(if (drive.unguided) stringResource(R.string.nav_pc_too_old) else null, lasting = true)
 }
 
 /**

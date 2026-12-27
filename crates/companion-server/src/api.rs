@@ -816,6 +816,7 @@ async fn run_stream(
             schema_version: SCHEMA_VERSION,
             server_id: state.server_id.to_string(),
             device_id: device_id.clone(),
+            guidance: true,
         },
         StreamMessage::GameStatus(last_report.clone()),
         StreamMessage::Snapshot(Box::new((*current).clone())),

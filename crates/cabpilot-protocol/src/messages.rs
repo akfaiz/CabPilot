@@ -1061,6 +1061,11 @@ pub enum StreamMessage {
         schema_version: u32,
         server_id: String,
         device_id: String,
+        /// The snapshots of this server carry [`Guidance`] on a route. A
+        /// server from before it does not say so, which lets a client tell
+        /// "too old" from "nothing to show now".
+        #[serde(default)]
+        guidance: bool,
     },
     /// Latest state, at most 20 per second. Slow clients receive the newest
     /// state, never a backlog.
@@ -1178,6 +1183,7 @@ mod tests {
                 schema_version: 1,
                 server_id: "ab".into(),
                 device_id: "cd".into(),
+                guidance: true,
             },
             StreamMessage::Snapshot(Box::new(snapshot())),
             StreamMessage::Route(Box::new(RouteUpdate {
@@ -1416,6 +1422,19 @@ mod tests {
                 other => panic!("unknown fixture kind {other}"),
             }
         }
+    }
+
+    #[test]
+    fn a_hello_without_guidance_is_from_a_server_that_sends_none() {
+        let old = r#"{"type":"hello","schemaVersion":1,"serverId":"ab","deviceId":"cd"}"#;
+        let message = serde_json::from_str::<StreamMessage>(old).unwrap();
+        assert!(matches!(
+            message,
+            StreamMessage::Hello {
+                guidance: false,
+                ..
+            }
+        ));
     }
 
     #[test]

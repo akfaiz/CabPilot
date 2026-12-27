@@ -28,6 +28,8 @@ data class LiveConnection(
     val cues: List<Cue> = emptyList(),
     /** Whether the PC can press buttons in the game; null until the stream has told, which a PC without a button box never does. */
     val controls: ControlsState? = null,
+    /** Whether the PC works out the next turn on a route: false for one that is too old. Null until one has greeted. */
+    val guides: Boolean? = null,
     /** The last attempt was turned away because the PC already serves as many devices as it takes. */
     val pcBusy: Boolean = false,
 ) {
@@ -246,7 +248,7 @@ class ConnectionManager(
                     when (event) {
                         is StreamEvent.Hello -> {
                             active = ActiveLink(client, token, inputs)
-                            _state.update { it.copy(route = null, cues = emptyList(), controls = null) }
+                            _state.update { it.copy(route = null, cues = emptyList(), controls = null, guides = event.guidance) }
                             tracker.beginConnection()
                             cues.beginConnection()
                             onConnected()

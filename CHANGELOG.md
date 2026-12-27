@@ -6,7 +6,7 @@ What changed in CabPilot for the people who use it. The format follows [Keep a C
 
 ### Changed
 
-- The PC now works out the turn-by-turn guidance, and the Android app shows and speaks it. **Update the desktop app and the Android app together:** with a desktop app of version 0.1.1 or older, the Android app shows the route but no turn card, lanes or spoken directions.
+- The PC now works out the turn-by-turn guidance, and the Android app shows and speaks it. **Update the desktop app and the Android app together:** with a desktop app of version 0.1.1 or older, the Android app shows the route but no turn card, lanes or spoken directions, and says that the PC needs an update.
 - An Android device that connects on the way shows the next turn at once, and speaks from the next announcement on.
 
 ## [0.1.1] - 2026-12-27
