@@ -259,16 +259,11 @@ pub fn route_width(zoom: f32) -> f32 {
 /// looked at from farther away.
 const ICON_PIXEL: f32 = 0.6;
 
-/// How large a picture is drawn: logical pixels for each of its own.
+/// How large a picture is drawn: logical pixels for each of its own. The same for every
+/// kind, since the builder stores them all in one standard size.
 #[must_use]
-pub fn icon_scale(kind: IconKind, zoom: f32) -> f32 {
-    let size = match kind {
-        IconKind::Facility => interpolate(&[(11.0, 0.2), (15.0, 0.3), (18.0, 0.4)], zoom, 1.0),
-        IconKind::Logo | IconKind::TrafficLight => {
-            interpolate(&[(12.0, 0.5), (15.0, 0.8), (18.0, 1.1)], zoom, 1.0)
-        }
-    };
-    size * ICON_PIXEL
+pub fn icon_scale(zoom: f32) -> f32 {
+    interpolate(&[(11.0, 0.4), (15.0, 0.58), (18.0, 0.78)], zoom, 1.0) * ICON_PIXEL
 }
 
 /// The room a picture keeps clear round itself, in logical pixels.

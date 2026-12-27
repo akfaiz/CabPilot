@@ -1,7 +1,7 @@
 //! The points drawn as pictures: facility icons, company logos and road shields.
 
 use crate::icons;
-use map_tiles::{Poi, encode_png};
+use map_tiles::Poi;
 use scs_world::{FacilityKind, Sectors};
 
 /// The folder of the game's map icons.
@@ -50,7 +50,7 @@ pub(super) fn collect_facility_icons(pois: &[Poi], source: &mut impl LogoSource)
                 } else {
                     (width, height, rgba)
                 };
-                encode_png(width, height, &rgba)
+                icons::standard_png(width, height, &rgba)
             });
         match png {
             Some(png) => out.images.push((icon_image_name(kind.name()), png)),
@@ -154,7 +154,7 @@ pub(super) fn collect_logos(
             .unwrap_or_else(|| format!("{LOGO_DIR}/{name}.tobj"));
         let png = source
             .texture(&texture)
-            .and_then(|(width, height, rgba)| encode_png(width, height, &rgba));
+            .and_then(|(width, height, rgba)| icons::standard_png(width, height, &rgba));
         let Some(png) = png else {
             out.without_logo += 1;
             if out.missing_examples.len() < 12 {
@@ -229,7 +229,7 @@ pub(super) fn collect_shields(
             .file(&format!("{SHIELD_DIR}/road_{name}.mat"))
             .and_then(|material| icons::parse_material(&String::from_utf8_lossy(&material)))
             .and_then(|material| source.texture(&format!("{SHIELD_DIR}/{}", material.source)))
-            .and_then(|(width, height, rgba)| encode_png(width, height, &rgba));
+            .and_then(|(width, height, rgba)| icons::standard_png(width, height, &rgba));
         let Some(png) = png else {
             out.without_logo += 1;
             if out.missing_examples.len() < 12 {
@@ -421,7 +421,7 @@ mod tests {
         fn default() -> Self {
             Self {
                 material: None,
-                texture: (1, 1, vec![1, 2, 3, 4]),
+                texture: (1, 1, vec![1, 2, 3, 255]),
                 textures_asked: Vec::new(),
             }
         }

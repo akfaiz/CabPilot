@@ -72,6 +72,10 @@ class VectorStyleTest {
             assertTrue(ids.indexOf("pois") in (ids.indexOfLast { it.startsWith("roads-") } + 1) until ids.indexOf("places"), "$ids")
             // The names of dealers, viewpoints and landmarks sit with the icons, under the city names.
             assertTrue(ids.indexOf("pois-names") in (ids.indexOf("pois") + 1) until ids.indexOf("places"), "$ids")
+            // The builder stores every picture in one standard size, so every layer draws them at one scale.
+            val iconSizes = layers.mapNotNull { it["layout"]?.jsonObject?.get("icon-size") }
+            assertEquals(3, iconSizes.size)
+            assertEquals(1, iconSizes.toSet().size, "$name draws pictures at more than one scale")
             // Logos sit between the icons and the names: a name wins a collision with a logo.
             assertTrue(ids.indexOf("logos") in (ids.indexOf("pois") + 1) until ids.indexOf("places"), "$ids")
             // Labels are drawn over the roads, and every font a layer names is bundled.

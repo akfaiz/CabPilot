@@ -309,7 +309,7 @@ fn icons(placed: &[Placed<'_>], size: [f32; 2], zoom: f32, style: &MapStyle) -> 
         .map(|(icon, at)| IconSpec {
             picture: icon.picture.clone(),
             at,
-            scale: style::icon_scale(icon.kind, zoom),
+            scale: style::icon_scale(zoom),
             padding: style::icon_padding(icon.kind),
             name: icon
                 .name

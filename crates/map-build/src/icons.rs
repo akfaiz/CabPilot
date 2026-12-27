@@ -117,6 +117,82 @@ pub fn render_distance_field(
     (out_w as u32, out_h as u32, out)
 }
 
+/// The side in pixels of a square picture as every picture is stored: one that is not
+/// square covers the same area, so that all of them look as large on the map.
+const STANDARD_SIDE: f32 = 64.0;
+/// The widest and the tallest a picture may be, in sides: a long name would be a stripe
+/// across the map, and a traffic light would stand out over everything beside it.
+const STANDARD_MOST: [f32; 2] = [2.2, 1.25];
+/// Alpha below this is empty room or a trace of a shadow, not the picture.
+const SEEN_ALPHA: u8 = 24;
+
+/// A picture as PNG in the standard size: without the empty room round it, and scaled.
+/// The game's pictures are of 32 to 128 pixels and fill them more or less. `None` if
+/// there is nothing to see or the size does not match the bytes.
+pub fn standard_png(width: u32, height: u32, rgba: &[u8]) -> Option<Vec<u8>> {
+    let (w, h) = (width as usize, height as usize);
+    if w.checked_mul(h)?.checked_mul(4)? != rgba.len() {
+        return None;
+    }
+    let seen = |x: usize, y: usize| rgba[(y * w + x) * 4 + 3] >= SEEN_ALPHA;
+    let left = (0..w).find(|x| (0..h).any(|y| seen(*x, y)))?;
+    let right = (0..w).rfind(|x| (0..h).any(|y| seen(*x, y)))? + 1;
+    let top = (0..h).find(|y| (0..w).any(|x| seen(x, *y)))?;
+    let bottom = (0..h).rfind(|y| (0..w).any(|x| seen(x, *y)))? + 1;
+
+    let (from_w, from_h) = ((right - left) as f32, (bottom - top) as f32);
+    let scale = (STANDARD_SIDE / (from_w * from_h).sqrt())
+        .min(STANDARD_SIDE * STANDARD_MOST[0] / from_w)
+        .min(STANDARD_SIDE * STANDARD_MOST[1] / from_h);
+    let to = |from: f32| (from * scale).round().max(1.0) as usize;
+    let (out_w, out_h) = (to(from_w), to(from_h));
+    let (columns, rows) = (weights(right - left, out_w), weights(bottom - top, out_h));
+    let mut out = Vec::with_capacity(out_w * out_h * 4);
+    for row in &rows {
+        for column in &columns {
+            // Colors count by their alpha, or the empty room would darken the edges.
+            let mut sum = [0.0_f32; 4];
+            for (y, by_row) in row {
+                for (x, by_column) in column {
+                    let at = ((top + y) * w + left + x) * 4;
+                    let alpha = f32::from(rgba[at + 3]) * by_row * by_column;
+                    for k in 0..3 {
+                        sum[k] += f32::from(rgba[at + k]) * alpha;
+                    }
+                    sum[3] += alpha;
+                }
+            }
+            let alpha = sum[3].max(1e-6);
+            for color in &sum[..3] {
+                out.push((color / alpha).round().clamp(0.0, 255.0) as u8);
+            }
+            out.push(sum[3].round().clamp(0.0, 255.0) as u8);
+        }
+    }
+    map_tiles::encode_png(out_w as u32, out_h as u32, &out)
+}
+
+/// For each of `to` pixels, which of `from` pixels it is made of and how much of each,
+/// adding up to 1: the two nearest when it grows, all it covers when it shrinks.
+fn weights(from: usize, to: usize) -> Vec<Vec<(usize, f32)>> {
+    let step = from as f32 / to as f32;
+    let reach = step.max(1.0);
+    (0..to)
+        .map(|k| {
+            let middle = (k as f32 + 0.5) * step - 0.5;
+            let mut found: Vec<(usize, f32)> = (0..from)
+                .map(|at| (at, 1.0 - (at as f32 - middle).abs() / reach))
+                .filter(|(_, weight)| *weight > 0.0)
+                .collect();
+            let sum: f32 = found.iter().map(|(_, weight)| weight).sum();
+            for (_, weight) in &mut found {
+                *weight /= sum;
+            }
+            found
+        })
+        .collect()
+}
+
 fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
     let t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
@@ -188,6 +264,49 @@ mod tests {
         assert_eq!(row[0], 255);
         assert_eq!(row[row.len() - 1], 0);
         assert!(row.iter().any(|v| (10..=245).contains(v)), "{row:?}");
+    }
+
+    /// The width and height a PNG says it has.
+    fn size(png: &[u8]) -> (u32, u32) {
+        let at = |k: usize| u32::from_be_bytes(png[k..k + 4].try_into().unwrap());
+        (at(16), at(20))
+    }
+
+    /// A picture of `canvas` pixels that is empty but for a block of `w` by `h`.
+    fn picture(canvas: u32, w: u32, h: u32) -> Vec<u8> {
+        (0..canvas * canvas)
+            .flat_map(|k| {
+                let (x, y) = (k % canvas, k / canvas);
+                let seen = (2..2 + w).contains(&x) && (3..3 + h).contains(&y);
+                if seen { [200, 100, 50, 255] } else { [0; 4] }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn every_picture_covers_the_same_area_however_large_it_was() {
+        let of =
+            |canvas, w, h| size(&standard_png(canvas, canvas, &picture(canvas, w, h)).unwrap());
+        // The same icon in 32 and in 128 pixels.
+        assert_eq!((of(32, 26, 26), of(128, 104, 104)), ((64, 64), (64, 64)));
+        // A road number twice as wide as high.
+        assert_eq!(of(64, 60, 30), (91, 45));
+        // A long name is held by its width, a traffic light by its height.
+        assert_eq!(of(128, 120, 12), (141, 14));
+        assert_eq!(of(96, 40, 90), (36, 80));
+    }
+
+    #[test]
+    fn a_scaled_picture_keeps_its_color_and_an_empty_one_is_none() {
+        let png = |rgba: &[u8]| standard_png(8, 8, rgba);
+        let same = map_tiles::encode_png(64, 64, &[200, 100, 50, 255].repeat(64 * 64));
+        assert_eq!(
+            png(&picture(8, 4, 4)),
+            same,
+            "no dark edge from the empty room"
+        );
+        assert_eq!(png(&[0; 256]), None);
+        assert_eq!(png(&[255; 255]), None);
     }
 
     #[test]
@@ -279,25 +398,35 @@ pub fn roadwork_icon() -> Option<Vec<u8>> {
         c = over(c, [0.1, 0.1, 0.12], cover(bar.min(dot)));
         c
     });
-    map_tiles::encode_png(DRAWN_SIZE, DRAWN_SIZE, &rgba)
+    standard_png(DRAWN_SIZE, DRAWN_SIZE, &rgba)
 }
 
-/// A level crossing sign: a white disc with a red ring and a dark crossbuck,
-/// as a PNG.
+/// A level crossing sign: a railway track going away, dark on a yellow sign with a dark
+/// rim, as a PNG. A crossbuck in a ring looks like a sign that forbids something.
 pub fn railcrossing_icon() -> Option<Vec<u8>> {
-    let s = DRAWN_SIZE as f32;
+    const DARK: [f32; 3] = [0.1, 0.1, 0.12];
+    let middle = DRAWN_SIZE as f32 / 2.0;
+    // How far from the middle the rails are, and how thick, from the top to the bottom.
+    let (top, bottom) = (18.0, 80.0);
+    let at = |y: f32, far: f32, near: f32| far + (near - far) * (y - top) / (bottom - top);
     let rgba = draw(|x, y| {
-        let p = [x, y];
-        let disc = (x - s / 2.0).hypot(y - s / 2.0) - (s / 2.0 - 4.0);
+        let square = |half: f32, round: f32| {
+            let [dx, dy] = [x, y].map(|v| (v - middle).abs() - (half - round));
+            dx.max(0.0).hypot(dy.max(0.0)) + dx.max(dy).min(0.0) - round
+        };
         let mut c = [0.0; 4];
-        c = over(c, [0.85, 0.16, 0.12], cover(disc));
-        c = over(c, [1.0, 1.0, 1.0], cover(disc + 8.0));
-        let a = to_segment(p, [28.0, 28.0], [s - 28.0, s - 28.0]) - 5.0;
-        let b = to_segment(p, [s - 28.0, 28.0], [28.0, s - 28.0]) - 5.0;
-        c = over(c, [0.1, 0.1, 0.12], cover(a.min(b)));
-        c
+        c = over(c, DARK, cover(square(44.0, 20.0)));
+        c = over(c, [1.0, 0.82, 0.2], cover(square(38.5, 15.0)));
+        let rail = ((x - middle).abs() - at(y, 4.5, 23.0)).abs() - at(y, 1.3, 4.5);
+        let mut track = rail.max(top - y).max(y - bottom);
+        for (tie, thick) in [(26.0, 1.5), (35.0, 2.0), (47.0, 2.8), (63.0, 3.8)] {
+            let half = at(tie, 4.5, 23.0) * 1.55 + 1.0;
+            let ends = ([middle - half, tie], [middle + half, tie]);
+            track = track.min(to_segment([x, y], ends.0, ends.1) - thick);
+        }
+        over(c, DARK, cover(track))
     });
-    map_tiles::encode_png(DRAWN_SIZE, DRAWN_SIZE, &rgba)
+    standard_png(DRAWN_SIZE, DRAWN_SIZE, &rgba)
 }
 
 /// A traffic light: a dark housing with a white rim and the three lamps, as a
@@ -319,7 +448,7 @@ pub fn traffic_light_icon() -> Option<Vec<u8>> {
         }
         c
     });
-    map_tiles::encode_png(DRAWN_SIZE, DRAWN_SIZE, &rgba)
+    standard_png(DRAWN_SIZE, DRAWN_SIZE, &rgba)
 }
 
 #[cfg(test)]
