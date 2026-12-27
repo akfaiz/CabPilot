@@ -74,6 +74,13 @@ pub(super) fn profile_rows(
         .collect()
 }
 
+/// The games in the order of their sections: the one that runs first.
+pub(super) fn games_in_order(status: &AdminStatus) -> [Game; 2] {
+    let mut games = Game::ALL;
+    games.sort_by_key(|game| status.connected_game != Some(*game));
+    games
+}
+
 /// The profile's name, with its game when both have profiles: they may have one of the same name.
 fn name_among(status: &AdminStatus, profile: &ProfileStatus) -> String {
     if status
@@ -253,6 +260,16 @@ mod tests {
             ])),
             [false, false]
         );
+    }
+
+    #[test]
+    fn the_game_that_runs_comes_first() {
+        let mut status = status(Vec::new());
+        assert_eq!(games_in_order(&status), [Game::Ets2, Game::Ats]);
+        status.connected_game = Some(Game::Ats);
+        assert_eq!(games_in_order(&status), [Game::Ats, Game::Ets2]);
+        status.connected_game = Some(Game::Ets2);
+        assert_eq!(games_in_order(&status), [Game::Ets2, Game::Ats]);
     }
 
     #[test]

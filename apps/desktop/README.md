@@ -85,7 +85,7 @@ The QR code is always black on white with a quiet zone, in every theme, because 
 
 ### Maps
 
-From top to bottom: the build's status (only once a build has been started), one block per game profile, then the maps whose profile is not found on the PC.
+From top to bottom: the build's status (only once a build has been started), then a section per game, the one that runs first, with one block per game profile and the maps whose profile is not found on the PC.
 
 - **Build status:** whose map it is, the step and progress with Cancel while running; afterwards the result, what failed and how to recover, or canceled.
 - **Open Settings** is beside what the game's folders can put right: no profile found, profiles that cannot be read and a failed build. It opens the game's card there.

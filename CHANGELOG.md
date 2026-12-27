@@ -11,7 +11,7 @@ What changed in CabPilot for the people who use it. The format follows [Keep a C
 ### Changed
 
 - The Settings page of the desktop app is shorter and in five groups. It shows which folders of each game were found, and can install or update the game plugin too, and links to the source code.
-- Overview, Maps and Devices of the desktop app are tidier: the setup steps have their buttons beside them, a running map build says whose map it is, and a message about a game's folder has a button that opens it in Settings.
+- Overview, Maps and Devices of the desktop app are tidier: the setup steps have their buttons beside them, a running map build says whose map it is, the game you are playing comes first on Maps, and a message about a game's folder has a button that opens it in Settings.
 
 ## [0.1.0] - 2026-12-27
 
