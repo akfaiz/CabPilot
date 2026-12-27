@@ -375,8 +375,10 @@ async fn the_stream_delivers_a_replayed_drive_at_no_more_than_20_hz() {
             Some(StreamMessage::Hello {
                 schema_version,
                 server_id,
+                guidance,
                 ..
             }) => {
+                assert!(guidance, "this server guides, and says so");
                 assert_eq!(
                     (schema_version, server_id.as_str()),
                     (1, server.identity.server_id())

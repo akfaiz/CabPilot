@@ -152,7 +152,8 @@ class ApiMessagesFixtureTest {
                 "stream" -> {
                     val event = decodeStreamEvent(json.toString())
                     assertTrue(event !is StreamEvent.Unknown, "$name decoded as unknown")
-                    json["guidance"]?.let { roundTrip(Guidance.serializer(), it.jsonObject, name) }
+                    if (event is StreamEvent.Hello) assertTrue(event.guidance, name)
+                    else json["guidance"]?.let { roundTrip(Guidance.serializer(), it.jsonObject, name) }
                 }
                 else -> error("unknown fixture kind $kind")
             }

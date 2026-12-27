@@ -10,6 +10,7 @@ import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
 // LAN API v1 messages. The Rust types in crates/cabpilot-protocol are the reference; both sides
@@ -85,7 +86,8 @@ data class ProfileRef(val id: String, val name: String)
 
 /** One message of the WebSocket stream. */
 sealed interface StreamEvent {
-    data class Hello(val schemaVersion: Int, val serverId: String, val deviceId: String) : StreamEvent
+    /** The first message. [guidance]: the snapshots tell the next turn on a route; a PC from before that does not say so. */
+    data class Hello(val schemaVersion: Int, val serverId: String, val deviceId: String, val guidance: Boolean = false) : StreamEvent
     data class Snapshot(val snapshot: TelemetrySnapshot) : StreamEvent
     data class Status(val report: GameStatusReport) : StreamEvent
     data class Route(val route: RouteUpdate) : StreamEvent
@@ -114,6 +116,7 @@ fun decodeStreamEvent(text: String): StreamEvent {
                 schemaVersion = obj.getValue("schemaVersion").jsonPrimitive.content.toInt(),
                 serverId = obj.getValue("serverId").jsonPrimitive.content,
                 deviceId = obj.getValue("deviceId").jsonPrimitive.content,
+                guidance = obj["guidance"]?.jsonPrimitive?.booleanOrNull ?: false,
             )
             "telemetry.snapshot" -> StreamEvent.Snapshot(ProtocolJson.decodeFromJsonElement(TelemetrySnapshot.serializer(), obj))
             "game.status" -> StreamEvent.Status(ProtocolJson.decodeFromJsonElement(GameStatusReport.serializer(), obj))

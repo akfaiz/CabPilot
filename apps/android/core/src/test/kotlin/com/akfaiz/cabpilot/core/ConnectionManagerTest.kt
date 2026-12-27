@@ -119,6 +119,8 @@ class ConnectionManagerTest {
     private fun Harness.start(scope: TestScope, server: PairedServer = paired) =
         manager.start(scope.backgroundScope, server, onMoved = { moved += it }, onRoute = { routes++ })
 
+    private fun hello(guidance: Boolean) = StreamEvent.Hello(1, "sid", "dev", guidance)
+
     private fun hello() = StreamEvent.Hello(1, "sid", "dev")
 
     private fun snapshot(sequence: Long) = TelemetrySnapshot(
@@ -551,6 +553,23 @@ class ConnectionManagerTest {
         advanceTimeBy(1_500)
         assertEquals(LinkState.CONNECTED, h.manager.state.value.link)
         assertNull(h.manager.state.value.controls, "a PC without a button box says nothing")
+    }
+
+    @Test
+    fun a_pc_that_does_not_say_it_guides_is_too_old_until_an_updated_one_answers() = runTest {
+        var guides = false
+        val open = CompletableDeferred<Unit>()
+        val h = harness { flow { emit(hello(guides)); if (!guides) open.await() else awaitCancellation() } }
+        assertNull(h.manager.state.value.guides, "nothing is known before the PC has greeted")
+        h.start(this)
+        runCurrent()
+        assertEquals(false, h.manager.state.value.guides)
+        guides = true
+        open.complete(Unit)
+        runCurrent()
+        assertEquals(false, h.manager.state.value.guides, "the link is down: what was said last holds")
+        advanceTimeBy(1_500)
+        assertEquals(true, h.manager.state.value.guides)
     }
 
     @Test

@@ -201,6 +201,7 @@
     <string name="stops_detail_title">Paradas no caminho</string>
     <string name="stops_detail_remove">Remover %1$s</string>
     <string name="nav_no_route_data">Este mapa não tem dados de rota no PC. Crie o mapa de novo no PC.</string>
+    <string name="nav_pc_too_old">O CabPilot no PC é antigo demais para dar as instruções do trajeto. Atualize-o no PC.</string>
     <string name="nav_find_fuel">Procurar posto</string>
     <string name="nav_find_rest">Procurar descanso</string>
     <string name="nav_no_stop">Nenhum lugar desse tipo pode ser alcançado. O PC talvez precise de um CabPilot mais novo, ou o mapa precise ser recriado.</string>
