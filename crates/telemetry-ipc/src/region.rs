@@ -25,7 +25,7 @@ use crate::frame::{FRAME_WORDS, TelemetryFrame};
 pub const MAGIC: u64 = u64::from_le_bytes(*b"CABPILOT");
 
 /// Incompatible layout changes bump the major version.
-pub const VERSION_MAJOR: u16 = 2;
+pub const VERSION_MAJOR: u16 = 1;
 /// Compatible additions bump the minor version.
 pub const VERSION_MINOR: u16 = 0;
 

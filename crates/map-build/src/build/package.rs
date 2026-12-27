@@ -20,7 +20,7 @@ use std::time::Instant;
 
 /// The version of how the land and the coast are made, in the identity of a
 /// package: raised when the same game files give another coast.
-const COAST_VERSION: u32 = 2;
+const COAST_VERSION: u32 = 1;
 /// The first zoom with the names of countries on a map that goes on to the whole world.
 const WORLD_COUNTRY_MIN_ZOOM: u8 = 5;
 

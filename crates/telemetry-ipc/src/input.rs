@@ -137,7 +137,7 @@ impl Button {
 const MAGIC: u64 = u64::from_le_bytes(*b"CABINPUT");
 /// `major << 48 | minor << 32 | byte size`. The major changes when the
 /// place of a [`Button`] does, so that no other one is pressed.
-const LAYOUT: u64 = 3 << 48 | INPUT_REGION_SIZE as u64;
+const LAYOUT: u64 = 1 << 48 | INPUT_REGION_SIZE as u64;
 
 const AT_MAGIC: usize = 0;
 const AT_LAYOUT: usize = 1;

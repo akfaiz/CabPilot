@@ -64,7 +64,7 @@ private data class FollowInputs(
 
 /**
  * The map library and the map on screen. "Saved" maps are the ones already downloaded; "available" maps are
- * what the PC offers (vector, schema 3, only). Downloads are explicit and leaving cancels a transfer. The
+ * what the PC offers (vector, schema 1, only). Downloads are explicit and leaving cancels a transfer. The
  * library keeps one package per source, at most four maps, and removes damaged or abandoned files when it
  * is first used (`MapLibrary`).
  */

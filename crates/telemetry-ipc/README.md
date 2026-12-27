@@ -57,7 +57,7 @@ cargo run -p telemetry-ipc --example press    # press a button of the running ga
 - `read` also returns `None` when the magic is wrong (publisher restarting) or `frame_sequence` is 0 (nothing published yet).
 - The latest frame only: shared memory holds no history. A reader that polls slower than the publisher skips frames; that is by design.
 
-**Compatibility**: `FrameReader::open` requires the magic, major version 2, a byte size of at least the whole region, and the exact payload description. A different payload size is refused (`UnsupportedPayload`) whatever the minor version says. The mapping name carries a version (`...Telemetry.v1`); a plugin and a desktop app of different versions do not see each other.
+**Compatibility**: `FrameReader::open` requires the magic, major version 1, a byte size of at least the whole region, and the exact payload description. A different payload size is refused (`UnsupportedPayload`) whatever the minor version says. The mapping name carries a version (`...Telemetry.v1`); a plugin and a desktop app of different versions do not see each other.
 
 **Restart and generation**: on (re)initialization the writer zeroes the magic, rewrites the header with a new `generation`, zeroes the payload, then sets the magic. A reader that sees a different generation treats it as a new session. If the companion still holds the mapping when the game restarts, the new plugin opens the same object (`created == false`) and re-initializes it. The generation is also the session id on the wire (16 hex digits) and the value written to the game log.
 
@@ -87,7 +87,7 @@ A second mapping, `Local\CabPilot.Input.v1` (`DEFAULT_INPUT_MAPPING_NAME`), so t
 | Word | Field | Written by | Content |
 |---|---|---|---|
 | 0 | magic | plugin | ASCII `CABINPUT`; written last on init, zeroed first on re-init and when the plugin stops |
-| 1 | layout | plugin | major (3) in bits 48 to 63, byte size in bits 0 to 31; the companion refuses any other value |
+| 1 | layout | plugin | major (1) in bits 48 to 63, byte size in bits 0 to 31; the companion refuses any other value |
 | 2 | generation | plugin | Changes whenever the region is initialized |
 | 3 | buttons | plugin | How many buttons this plugin knows |
 | 4 | active | plugin | 1 while the game takes the device's events |
