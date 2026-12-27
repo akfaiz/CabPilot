@@ -219,9 +219,12 @@ private fun UprightHud(hud: Hud, fit: HudFit, layout: MapLayout) {
             Box(Modifier.weight(1f).fillMaxWidth()) { Box(Modifier.topCards(hud)) { NextTurn(hud, fit) } }
         } else if (fit.stackTop) {
             Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopEnd) { TopCluster(hud, fit) }
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopEnd) {
+                    if (fit.sideOnTop) Box(Modifier.align(Alignment.BottomStart).offset(x = -hud.room.bleed)) { SideRow(hud, atStart = true) }
+                    TopCluster(hud, fit)
+                }
                 TurnAndNotices(hud, fit, Modifier.fillMaxWidth())
-                SideButtons(hud, fit, Modifier.weight(1f).fillMaxWidth())
+                if (!fit.sideOnTop) SideButtons(hud, fit, Modifier.weight(1f).fillMaxWidth())
             }
         } else {
             Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

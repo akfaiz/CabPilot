@@ -58,11 +58,11 @@ internal fun DashboardHud(hud: Hud, fit: HudFit, style: DashboardStyle, leather:
     val retro = style == DashboardStyle.RETRO
     // One thing at a time. A place looked at has the rest of the map.
     val looking = state.preview != null
-    // On a phone on its side there is no room for a warning between the turn and the arrival.
-    val noRoom = fit.wide && fit.short && drive.route != null
+    // On a phone on its side, and on a low one held upright, there is no room for a warning between the turn and the arrival.
+    val noRoom = fit.short && drive.route != null
     val first = firstSaid(state, if (looking) emptyList() else said(hud), onlyOnce = noRoom)
     // News on a low map would cover the truck: it takes the place of the arrival until it has gone.
-    val below = first?.takeIf { fit.lowMap && it.passing && drive.route != null || noRoom && it.lasting }
+    val below = first?.takeIf { fit.lowMap && it.passing && drive.route != null || noRoom && (it.passing || it.lasting) }
     // The words beside the gauges grow less than elsewhere: every line more is taken from the gauges and the map.
     val words = Density(hud.room.density.density, minOf(hud.room.density.fontScale, DashboardFontScale))
     CompositionLocalProvider(LocalDensity provides words) {
@@ -96,7 +96,7 @@ internal fun DashboardHud(hud: Hud, fit: HudFit, style: DashboardStyle, leather:
                     // There is no room for one under the lanes on a low map.
                     val top = first?.takeIf { below == null }?.takeUnless { fit.lowMap && drive.turn?.lanes?.isNotEmpty() == true }
                     Column(Modifier.padding(end = if (fit.wide) 0.dp else OverlayButtonSize + ButtonGap)) {
-                        Banner(top?.words, top?.problem == true, top?.action)
+                        Banner(top?.words, top?.problem == true, action = top?.action)
                     }
                 }
             },

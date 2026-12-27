@@ -184,6 +184,12 @@ internal class HudFit(width: Dp, height: Dp, room: MapRoom) {
     /** Little height, a phone on its side or a small one upright: the cards at the bottom say less. */
     val short = height < if (wide) ShortHeight else ShortNarrowHeight + ShortNarrowText * textScale
 
+    /**
+     * Where the buttons have that row and the screen is low as well, no height is left for the map's own buttons under the turn: they
+     * would lie over what is said there. They stand at the other end of the row, if it is long enough for both.
+     */
+    val sideOnTop = stackTop && short && width >= room.buttonRun * 2
+
     /** The buttons under a small upright screen leave no room for the arrival and the other buttons: closing the panel brings them back. */
     val crowded = room.buttonsBelow && height < CrowdedHeight * textScale
 

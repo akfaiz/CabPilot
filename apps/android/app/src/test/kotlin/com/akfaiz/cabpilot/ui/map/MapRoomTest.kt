@@ -125,6 +125,14 @@ class MapRoomTest {
     }
 
     @Test
+    fun the_maps_own_buttons_go_to_the_top_where_they_would_lie_over_what_is_said() {
+        assertTrue(HudFit(336.dp, 590.dp, room(smallPhone, fontScale = 2f)).sideOnTop)
+        assertFalse("high enough for them under the turn", HudFit(336.dp, 800.dp, room(IntSize(360, 850), fontScale = 2f)).sideOnTop)
+        assertFalse("beside the turn", HudFit(336.dp, 590.dp, room(smallPhone)).sideOnTop)
+        assertFalse("too narrow for two groups in a row", HudFit(276.dp, 590.dp, room(IntSize(300, 640), fontScale = 2f)).sideOnTop)
+    }
+
+    @Test
     fun large_text_moves_the_buttons_to_a_row_of_their_own_and_a_low_screen_says_less() {
         val normal = room(phone)
         assertFalse(HudFit(376.dp, 750.dp, normal).stackTop)

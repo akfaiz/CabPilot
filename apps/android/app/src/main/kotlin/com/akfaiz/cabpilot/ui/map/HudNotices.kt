@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -106,7 +107,7 @@ internal fun Notices(hud: Hud) {
     Forget(state, all)
     for (one in all) {
         val offered = one.about != null && one.about in hud.offers
-        Banner(one.words.takeUnless { offered || (one.brief && it in state.told) }, one.problem, one.action)
+        Banner(one.words.takeUnless { offered || (one.brief && it in state.told) }, one.problem, one.brief, one.action)
         Telling(state, one.words.takeIf { one.brief })
     }
     // One that does not fit is left out.
@@ -204,9 +205,12 @@ private fun routeAction(hud: Hud): (@Composable () -> Unit)? {
     }
 }
 
-/** A banner that eases in under the status chip, and out again, when there is something to say. */
+/**
+ * A banner that eases in under the status chip, and out again, when there is something to say. What a reading says too ([brief]) is
+ * left out where there is no height for all of it.
+ */
 @Composable
-internal fun Banner(words: String?, problem: Boolean = false, action: (@Composable () -> Unit)? = null) {
+internal fun Banner(words: String?, problem: Boolean = false, brief: Boolean = false, action: (@Composable () -> Unit)? = null) {
     var last by remember { mutableStateOf(words) }
     var lastAction by remember { mutableStateOf(action) }
     if (words != null) {
@@ -218,8 +222,14 @@ internal fun Banner(words: String?, problem: Boolean = false, action: (@Composab
         enter = fadeIn(tween(200)) + expandVertically(tween(220)),
         exit = fadeOut(tween(140)) + shrinkVertically(tween(180)),
     ) {
-        last?.let { NoticeBanner(it, problem = problem, action = lastAction) }
+        last?.let { HudScale { NoticeBanner(it, if (brief) Modifier.wholeOrNot() else Modifier, problem, lastAction) } }
     }
+}
+
+/** Not drawn where it would be cut off at the bottom. */
+private fun Modifier.wholeOrNot(): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+    if (placeable.height > constraints.maxHeight) layout(0, 0) {} else layout(placeable.width, placeable.height) { placeable.place(0, 0) }
 }
 
 /** A column of what can be drawn whole in the room there is: what would be cut off, or break in the middle of a word, is not drawn. */

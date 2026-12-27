@@ -136,13 +136,16 @@ internal fun CompassButton(state: MapScreenState) {
     ) { tint -> CompassGlyph({ state.bearing }, tint) }
 }
 
-/** The map's own buttons side by side. The compass is the last, and the two that come and go join it from outside. */
+/**
+ * The map's own buttons side by side. The compass is at the edge of the screen, the right one or, [atStart], the left, and the two
+ * that come and go join it from the middle.
+ */
 @Composable
-internal fun SideRow(hud: Hud) {
+internal fun SideRow(hud: Hud, atStart: Boolean = false) {
     Row(horizontalArrangement = Arrangement.spacedBy(hud.room.buttonGap)) {
-        RecenterButton(hud)
+        if (atStart) CompassButton(hud.state) else RecenterButton(hud)
         VoiceButton(hud)
-        CompassButton(hud.state)
+        if (atStart) RecenterButton(hud) else CompassButton(hud.state)
     }
 }
 
