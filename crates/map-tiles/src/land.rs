@@ -405,7 +405,8 @@ impl Land {
     }
 
     /// Whether the place is on land.
-    fn holds(&self, x: f64, z: f64) -> bool {
+    #[must_use]
+    pub fn holds(&self, x: f64, z: f64) -> bool {
         let i = ((x - self.origin[0]) / self.cell).floor();
         let j = ((z - self.origin[1]) / self.cell).floor();
         i >= 0.0
@@ -1030,6 +1031,109 @@ fn reached_from_border(land: &[bool], nx: usize, nz: usize, seeds: &[usize]) -> 
     sea
 }
 
+/// How far a smooth coast looks round each corner, in cells: a bell of this deviation.
+const SMOOTH_CELLS: f64 = 2.0;
+/// The same on land or water so narrow that no square of [`NARROW_CORNERS`] corners fits
+/// in it: more would draw it to a line.
+const SMOOTH_NARROW_CELLS: f64 = 0.8;
+const NARROW_CORNERS: usize = 4;
+/// Fewer corners than this on the end of something broad are the tip of a cape or of a
+/// bay, which may get rounder.
+const NARROW_LEAST: usize = 8;
+/// How much the nearness to a narrow place counts: at this, a single corner of one is
+/// felt some three cells away.
+const NARROW_REACH: f32 = 25.0;
+/// How far from one half a value is kept, so that a corner lies on its side of the coast.
+const SMOOTH_MARGIN: f32 = 0.002;
+
+/// The values with each replaced by the mean of those round it, weighted by a bell of
+/// `sigma` cells: three running means along each axis. The edge goes on as it is.
+fn blurred(values: &[f32], (nx, nz): (usize, usize), sigma: f64) -> Vec<f32> {
+    let half = (((4.0 * sigma * sigma + 1.0).sqrt() - 1.0) / 2.0).round() as usize;
+    let mut out = values.to_vec();
+    let mut line = Vec::new();
+    for (lines, stride, count, step) in [(nz, nx, nx, 1), (nx, 1, nz, nx)] {
+        for start in (0..lines).map(|n| n * stride) {
+            for _ in 0..3 {
+                line.clear();
+                line.extend((0..count).map(|k| out[start + k * step]));
+                let at = |k: isize| f64::from(line[k.clamp(0, count as isize - 1) as usize]);
+                let half = half as isize;
+                let mut sum: f64 = (-half..=half).map(at).sum();
+                for k in 0..count {
+                    out[start + k * step] = (sum / (2 * half + 1) as f64) as f32;
+                    let k = k as isize;
+                    sum += at(k + half + 1) - at(k - half);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The corners of `mask` that no square of `side` corners inside it covers.
+fn narrow(mask: &[bool], (nx, nz): (usize, usize), side: usize) -> Vec<bool> {
+    // Where such a square begins, and then the corners of all of them, by axis.
+    let mut fits = mask.to_vec();
+    let axes = [(nz, nx, nx, 1), (nx, 1, nz, nx)];
+    for (lines, stride, count, step) in axes {
+        for start in (0..lines).map(|n| n * stride) {
+            for k in 0..count {
+                fits[start + k * step] = (k..k + side).all(|k| k < count && fits[start + k * step]);
+            }
+        }
+    }
+    for (lines, stride, count, step) in axes {
+        for start in (0..lines).map(|n| n * stride) {
+            for k in (0..count).rev() {
+                fits[start + k * step] =
+                    (k.saturating_sub(side - 1)..=k).any(|k| fits[start + k * step]);
+            }
+        }
+    }
+    let mut narrow: Vec<bool> = mask
+        .iter()
+        .zip(&fits)
+        .map(|(is, fits)| *is && !fits)
+        .collect();
+    drop_tips(&mut narrow, &fits, (nx, nz));
+    narrow
+}
+
+/// Takes the pieces of `narrow` away that are small and touch the `broad` corners.
+fn drop_tips(narrow: &mut [bool], broad: &[bool], (nx, nz): (usize, usize)) {
+    let mut seen = vec![false; narrow.len()];
+    let mut piece = Vec::new();
+    for first in 0..narrow.len() {
+        if !narrow[first] || seen[first] {
+            continue;
+        }
+        piece.clear();
+        piece.push(first);
+        seen[first] = true;
+        let (mut touches, mut next) = (false, 0);
+        while let Some(&at) = piece.get(next) {
+            next += 1;
+            let (i, j) = (at % nx, at / nx);
+            for j in j.saturating_sub(1)..=(j + 1).min(nz - 1) {
+                for i in i.saturating_sub(1)..=(i + 1).min(nx - 1) {
+                    let beside = j * nx + i;
+                    touches |= broad[beside];
+                    if narrow[beside] && !seen[beside] {
+                        seen[beside] = true;
+                        piece.push(beside);
+                    }
+                }
+            }
+        }
+        if touches && piece.len() < NARROW_LEAST {
+            for at in &piece {
+                narrow[*at] = false;
+            }
+        }
+    }
+}
+
 /// What a grid cell holds of the land.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cover {
@@ -1092,6 +1196,85 @@ impl LandField {
             within,
         });
         self
+    }
+
+    /// The same coast without the steps of the grid. No island goes and no strait closes:
+    /// a corner changes sides only where that joins and parts nothing.
+    #[must_use]
+    pub fn smooth(mut self) -> Self {
+        let (width, height) = (self.nx + 1, self.nz + 1);
+        let size = (width, height);
+        let sea: Vec<bool> = self.inside.iter().map(|land| !land).collect();
+        let mut near_narrow: Vec<f32> = narrow(&self.inside, size, NARROW_CORNERS)
+            .into_iter()
+            .zip(narrow(&sea, size, NARROW_CORNERS))
+            .map(|(land, sea)| if land || sea { 1.0 } else { 0.0 })
+            .collect();
+        // Not only there but round it too, and less and less away from it.
+        near_narrow = blurred(&near_narrow, size, SMOOTH_CELLS);
+        let mut values = blurred(&self.values, size, SMOOTH_CELLS);
+        let little = blurred(&self.values, size, SMOOTH_NARROW_CELLS);
+        for ((value, little), near) in values.iter_mut().zip(little).zip(&mut near_narrow) {
+            *near = (*near * NARROW_REACH).min(1.0);
+            *value += (little - *value) * *near;
+        }
+        // Twice, since a corner may have to wait for the one beside it.
+        for _ in 0..2 {
+            for j in 1..self.nz {
+                for i in 1..self.nx {
+                    let at = j * width + i;
+                    let land = values[at] >= 0.5;
+                    if land != self.inside[at] && near_narrow[at] < 1.0 && self.may_change(i, j) {
+                        self.inside[at] = land;
+                    }
+                }
+            }
+        }
+        for (value, land) in values.iter_mut().zip(&self.inside) {
+            *value = if *land {
+                value.max(0.5 + SMOOTH_MARGIN)
+            } else {
+                value.min(0.5 - SMOOTH_MARGIN)
+            };
+        }
+        self.values = values;
+        self
+    }
+
+    /// Whether a place is on the land side of the coast.
+    #[must_use]
+    pub fn holds(&self, x: f64, z: f64) -> bool {
+        let at = [
+            (x - self.origin[0]) / self.spacing,
+            (z - self.origin[1]) / self.spacing,
+        ];
+        let size = (self.nx + 1, self.nz + 1);
+        let inside = |v: f64, n: usize| (0.0..=n as f64).contains(&v);
+        inside(at[0], self.nx)
+            && inside(at[1], self.nz)
+            && between(&self.values, size, at[0], at[1]) >= 0.5
+    }
+
+    /// Whether the corner `(i, j)`, not on the edge of the grid, can change sides with
+    /// as many pieces of land and of sea as before. Land goes on over a cell's diagonal
+    /// and the sea does not (see `walk`); this is Yokoi's connectivity number for that.
+    fn may_change(&self, i: usize, j: usize) -> bool {
+        let sea = [
+            (i + 1, j),
+            (i + 1, j - 1),
+            (i, j - 1),
+            (i - 1, j - 1),
+            (i - 1, j),
+            (i - 1, j + 1),
+            (i, j + 1),
+            (i + 1, j + 1),
+        ]
+        .map(|(i, j)| u8::from(!self.is_land(i, j)));
+        let number: u8 = (0..8)
+            .step_by(2)
+            .map(|k| sea[k] - sea[k] * sea[k + 1] * sea[(k + 2) % 8])
+            .sum();
+        number == 1
     }
 
     /// Whether the square of `size` cells from the cell `(i, j)` is drawn, or
@@ -1463,6 +1646,102 @@ mod tests {
         assert!(coarse[0].len() < fine[0].len());
         let (af, ac) = (area(&fine[0]).abs(), area(&coarse[0]).abs());
         assert!((af - ac).abs() / af < 0.03, "{af} {ac}");
+    }
+
+    /// How sharply a line turns at its points, in degrees: the most, and the mean.
+    fn turns(ring: &[[f64; 2]]) -> (f64, f64) {
+        let found: Vec<f64> = ring
+            .windows(3)
+            .map(|p| {
+                let way = |a: [f64; 2], b: [f64; 2]| (b[1] - a[1]).atan2(b[0] - a[0]);
+                let turn = (way(p[1], p[2]) - way(p[0], p[1])).to_degrees();
+                (turn + 540.0).rem_euclid(360.0) - 180.0
+            })
+            .map(f64::abs)
+            .collect();
+        let sum: f64 = found.iter().sum();
+        (
+            found.iter().copied().fold(0.0, f64::max),
+            sum / found.len() as f64,
+        )
+    }
+
+    fn round_island(n: usize, radius: f64) -> Land {
+        let middle = n as f64 / 2.0;
+        let mask = (0..n * n)
+            .map(|k| {
+                let (i, j) = ((k % n) as f64 + 0.5, (k / n) as f64 + 0.5);
+                (i - middle).hypot(j - middle) < radius
+            })
+            .collect();
+        Land::from_mask([0.0, 0.0], 100.0, n, n, mask)
+    }
+
+    #[test]
+    fn a_smooth_coast_has_no_steps_and_keeps_its_place() {
+        let field = round_island(64, 20.0).field(1);
+        let (steps, smooth) = (field.coast(), field.smooth().coast());
+        assert_eq!((steps.len(), smooth.len()), (1, 1));
+        let (before, after) = (turns(&steps[0]), turns(&smooth[0]));
+        assert!(before.0 > 40.0, "{before:?}");
+        assert!(after.0 < 15.0, "{after:?}");
+        assert!(after.1 < before.1 / 3.0, "{after:?} {before:?}");
+        for p in &smooth[0] {
+            let radius = (p[0] - 3200.0).hypot(p[1] - 3200.0);
+            assert!((1920.0..2050.0).contains(&radius), "{radius}");
+        }
+    }
+
+    #[test]
+    fn a_channel_across_the_land_stays_as_wide_as_it_is() {
+        // Two and a half cells wide, on a slant.
+        let n = 60;
+        let mask = (0..n * n)
+            .map(|k| {
+                let (i, j) = ((k % n) as f64, (k / n) as f64);
+                let channel = (8.0..52.0).contains(&i) && (j - 20.0 - i * 0.3).abs() < 1.3;
+                (3.0..57.0).contains(&i) && (3.0..57.0).contains(&j) && !channel
+            })
+            .collect();
+        let field = Land::from_mask([0.0, 0.0], 100.0, n, n, mask).field(1);
+        let size = |rings: Vec<Vec<[f64; 2]>>| {
+            let areas = rings.iter().map(|r| area(r).abs());
+            areas.fold(f64::MAX, f64::min)
+        };
+        let before = size(field.coast());
+        let after = size(field.smooth().coast());
+        assert!((0.8..1.25).contains(&(after / before)), "{before} {after}");
+    }
+
+    #[test]
+    fn no_island_goes_and_no_strait_closes_when_the_coast_is_smooth() {
+        // Two lands with a strait of 2 cells, a lake of 3, an island of 2 and a spit of 2.
+        let n = 48;
+        let mask = (0..n * n)
+            .map(|k| {
+                let (i, j) = (k % n, k / n);
+                let lake = (30..33).contains(&i) && (20..23).contains(&j);
+                let main = (6..42).contains(&i) && (6..30).contains(&j) && !(18..20).contains(&i);
+                let spit = (30..32).contains(&i) && (30..40).contains(&j);
+                let island = (10..12).contains(&i) && (38..40).contains(&j);
+                (main && !lake) || spit || island
+            })
+            .collect();
+        let field = Land::from_mask([0.0, 0.0], 100.0, n, n, mask).field(1);
+        let before = field.coast();
+        let after = field.smooth().coast();
+        assert_eq!(before.len(), 4, "two lands, a lake and an island");
+        assert_eq!(after.len(), 4);
+        let south = after.iter().flatten().map(|p| p[1]).fold(0.0, f64::max);
+        assert!(south > 3800.0, "the spit is as long as it was: {south}");
+        let sizes = |rings: &[Vec<[f64; 2]>]| -> Vec<f64> {
+            let mut sizes: Vec<f64> = rings.iter().map(|r| area(r).abs()).collect();
+            sizes.sort_by(f64::total_cmp);
+            sizes
+        };
+        for (before, after) in sizes(&before).into_iter().zip(sizes(&after)) {
+            assert!((0.75..1.3).contains(&(after / before)), "{before} {after}");
+        }
     }
 
     #[test]

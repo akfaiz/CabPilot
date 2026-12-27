@@ -37,8 +37,8 @@ pub use tile::{MAX_ZOOM, ProjectionError, TileId};
 pub use vtiler::{
     Area, AreaColor, BUILDINGS_MIN_ZOOM, Building, DEFAULT_EXTENT, LAYER_BUILDINGS, LAYER_COAST,
     LAYER_CONTOURS, LAYER_LOGOS, LAYER_PLACES, LAYER_POIS, LAYER_PREFABS, LAYER_ROADS,
-    LAYER_ROUTES, LAYER_SCHEMA_REVISION, Line, MAX_ROAD_LEVEL, Place, Poi, Points, Polyline, Route,
-    VectorBuildError, VectorSettings, VectorTile, build_zoom, build_zoom_full,
+    LAYER_ROUTES, LAYER_SCHEMA_REVISION, LAYER_WATER, Line, MAX_ROAD_LEVEL, Place, Poi, Points,
+    Polyline, Route, VectorBuildError, VectorSettings, VectorTile, build_zoom, build_zoom_full,
     build_zoom_with_areas, chain, clip_polygon, clip_polyline, simplify,
 };
 pub use world::{Outline, WORLD_VERSION, World, WorldLand, WorldPlacement, WorldProjection};

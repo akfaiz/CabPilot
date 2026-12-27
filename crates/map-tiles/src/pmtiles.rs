@@ -31,7 +31,7 @@ use crate::package::{PackageError, digest_file, manifest_path, with_suffix};
 use crate::tile::TileId;
 use crate::vtiler::{
     LAYER_BUILDINGS, LAYER_COAST, LAYER_CONTOURS, LAYER_LOGOS, LAYER_PLACES, LAYER_POIS,
-    LAYER_PREFABS, LAYER_ROADS, LAYER_ROUTES, LAYER_SCHEMA_REVISION, VectorTile,
+    LAYER_PREFABS, LAYER_ROADS, LAYER_ROUTES, LAYER_SCHEMA_REVISION, LAYER_WATER, VectorTile,
 };
 
 /// Version of the package schema and manifest.
@@ -100,13 +100,26 @@ impl LayerInfo {
         }
     }
 
+    /// The layer of the water on the land as the tiler writes it.
+    #[must_use]
+    pub fn water() -> Self {
+        Self {
+            id: LAYER_WATER.to_owned(),
+            description:
+                "Rivers, lakes and canals on the land, where the game has them: near its roads"
+                    .to_owned(),
+            fields: BTreeMap::new(),
+        }
+    }
+
     /// The layer of the coast line as the tiler writes it.
     #[must_use]
     pub fn coast() -> Self {
         Self {
             id: LAYER_COAST.to_owned(),
-            description: "The coast of the land the roads imply: lines with no attributes"
-                .to_owned(),
+            description:
+                "The coast of the land and the banks of its wider water: lines with no attributes"
+                    .to_owned(),
             fields: BTreeMap::new(),
         }
     }

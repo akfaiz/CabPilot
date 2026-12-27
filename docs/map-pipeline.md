@@ -10,11 +10,11 @@ Related documents: the file format is [protocol/map-package.md](protocol/map-pac
 |---|---|
 | Output | `<name>.pmtiles` (PMTiles v3, gzip MVT, extent 4096) + `<name>.pmtiles.manifest.json` + `<name>.pmtiles.cabroute` (route graph) |
 | Manifest `schemaVersion` / PMTiles metadata `schema_version` | 1 |
-| Layer schema revision (`LAYER_SCHEMA_REVISION`) | 2 |
+| Layer schema revision (`LAYER_SCHEMA_REVISION`) | 5 |
 | Projection | `cabpilot-mercator-v1`, synthetic, 1 game meter = 1 Mercator meter, centered on longitude 0, latitude 0 |
 | Zoom range | 6 to 14, or 4 to 14 where the map goes on to [the rest of the world](#the-rest-of-the-world); whole map, no region split |
 | One package per | game profile (its mods and map module) |
-| [Layers](protocol/map-package.md#layers) | `contours`, `coast`, `prefabs`, `buildings`, `routes`, `roads`, `pois`, `logos`, `places` |
+| [Layers](protocol/map-package.md#layers) | `contours`, `water`, `coast`, `prefabs`, `buildings`, `routes`, `roads`, `pois`, `logos`, `places` |
 | Drawn by | MapLibre Native 13.8.1 on Android, from styles bundled in the APK; no network |
 | Builder | `map-build` library, run by the desktop program as a child process of itself |
 
@@ -30,7 +30,7 @@ flowchart TD
     D --> E[Library: definitions, prefab descriptors, road looks, cities, countries, ferries, models, localization]
     E --> F[Sectors: .base and .aux of map/module and of the maps apart]
     F --> G[Route graph .cabroute]
-    F --> H[Geometry: road lines, prefab shapes and areas, map areas, buildings, routes, facilities, logos, shields, heights]
+    F --> H[Geometry: road lines, prefab shapes and areas, map areas, buildings, routes, facilities, logos, shields, heights, water]
     H --> I[Land and coast: game's backdrop picture and the world past it, else road-derived]
     I --> J[Fit synthetic Mercator extent]
     J --> K[Per zoom: simplify, clip, quantize, MVT, gzip]
@@ -221,7 +221,27 @@ The land grid is read as a field of coverage (0 to 1) at the corners of a coarse
 | 10 | 125 m |
 | 11 to 14 | 62.5 m (with the picture); road-derived land and the rest of the world stay at their 250 m cells |
 
-The `coast` layer holds closed rings as line features with no attributes, simplified for the zoom, at every zoom. The coast of the world is cut into open lines where it meets that of the picture. The style draws it over the elevation bands.
+From zoom 11, where a cell is more than a pixel or two, the coverage is smoothed first (`LandField::smooth`), or the coast would show the steps of the grid at every turn:
+
+- Each corner takes the mean of those round it, weighted by a bell of 2 cells. The coast, the flat land and the banks at river mouths all come from the smoothed field, so they still meet.
+- Land or water too narrow for a square of 4 corners (a river of the picture, a small lake or island, a spit) is smoothed by 0.8 cells only, or it would shrink to a line. The tip of a cape or a bay does not count as narrow.
+- No island goes and no strait closes: a corner changes sides only where that joins and parts nothing.
+- In the base game with DLC 0.058 percent of the points of roads lie in the sea with it and 0.055 without in ETS2, 0.004 either way in ATS. It makes a package about 13 percent larger.
+
+The `coast` layer holds closed rings as line features with no attributes, simplified for the zoom, at every zoom. The coast of the world is cut into open lines where it meets that of the picture, and the coast is open at river mouths, where the lines of the banks join it ([Water on the land](#water-on-the-land-water)). The style draws it over the elevation bands.
+
+### Water on the land (`water`)
+
+Rivers, lakes and canals are the ground surfaces of the sectors with a water material ([format](../crates/scs-map/README.md#water)), so they fit the bridges and banks a driver sees. The shape of the coast is that of the land above, and the water does not move it.
+
+- **Where there is any.** The game models water only near its roads (half of the surfaces are within 20 m of one, 99 percent within 450 m). A river is therefore drawn in pieces where roads come near it.
+- **At sea.** A surface with less than half of its area on the land is left out, and so is each quad with none. A quad on the coast is kept whole: past the coast it has the color of the sea.
+- **Under the ground.** The game lays water in sheets that go on under the ground beside them, and the ground over them is not read. Drawn as they are they would put 7.5 percent of all buildings in ETS2 in the water, Copenhagen and Rotterdam among them. So a surface is left out when more than two buildings stand on it. A sheet (300 m or wider from the line between its nodes and at least 100 m along it) is also left out when it crosses the coast, or when more than two points of a road lie on it between 2 m below and 3 m above its level; a road higher up is a bridge. With this 0.4 percent of the buildings in ETS2 and 0.2 in ATS are in water.
+- **One shape.** The quads go into one mask of 3 m cells, in which gaps up to 18 m wide are closed, so strips that meet become one river. Its outlines are the shapes, with islands as holes. Water under 150 square meters and islands under 500 are left out.
+- **Smooth banks** (`shore.rs`). The game's lakes are often squares whose corners lie hidden under the ground, and its rivers have steps where strips meet. Each outline is smoothed along its length over 0.4 times the mean width of the water, at least 6 m and at most 180 m: a square lake becomes round at its corners, a stream keeps its shape. Past the coast (the smoothed one) nothing is smoothed, or a river would end short of the sea.
+- **Lines.** From zoom 9 the banks of water at least 4 pixels wide are lines of the [coast layer](#coast-layer), and the coast is left out where it would cross a river mouth. What is left of a coast between two mouths is dropped when it is shorter than 100 m.
+- **In a tile.** Water or an island smaller than 32 square tile units (half a pixel) is left out of that zoom.
+- **Measured** (base game and DLC, no mods): 13,876 surfaces drawn as 2,647 shapes, 758 left out at sea and 1,134 under the ground in ETS2; 10,261 as 2,770, 60 and 459 in ATS.
 
 ### Elevation bands (`contours`)
 
@@ -255,6 +275,7 @@ The builder fits the road lines, prefab areas and land into a square with a 64 m
 | Facilities | Whether the game shows every parking point is unverified; two close points are merged within 25 m, which may join two real ones. Truck-stop and hotel spawn points and bus-stop items are not drawn. |
 | Hidden roads | Not in the tiles, so they cannot be shown; they are still in the route graph, where they cost more. |
 | Coast | Road-derived coast is rough to a kilometer or two. A picture in a block format other than BC1, BC3 or BC7 falls back to it. Where the picture does not show the real world, land stops at its edge and the coast runs along it. |
+| Water | In pieces, near roads only. Real harbors and wide lakes with buildings or a shore road on their sheet are missing; a sheet with nothing built on it may reach too far inland. |
 | Rest of the world | Far continents are bent, because the game's map has to stay where its roads are. Its coast is rough to about 250 m of game (5 km of the real world). |
 | Elevation | Estimated; broad bands where roads are few. |
 | Packages | Only `.pmtiles` with `schemaVersion` 1 are listed or read. There is no migration: a map of another layer revision or route graph version shows as out of date and is built again. |

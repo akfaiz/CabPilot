@@ -56,6 +56,9 @@ pub const LAYER_CONTOURS: &str = "contours";
 /// Name of the layer of the coast line.
 pub const LAYER_COAST: &str = "coast";
 
+/// Name of the layer of rivers, lakes and canals on the land.
+pub const LAYER_WATER: &str = "water";
+
 /// The first zoom whose tiles carry buildings: below it they are too small to
 /// see and a map of 180,000 of them would only add bytes.
 pub const BUILDINGS_MIN_ZOOM: u8 = 12;
@@ -65,7 +68,7 @@ pub const LAYER_PLACES: &str = "places";
 
 /// Raise when a layer, an attribute or its meaning changes, or when the same game files give more on the map: it is part
 /// of the map identity, so maps are built again.
-pub const LAYER_SCHEMA_REVISION: u32 = 2;
+pub const LAYER_SCHEMA_REVISION: u32 = 5;
 
 /// Name of the layer of icons (gas stations, places to sleep).
 pub const LAYER_POIS: &str = "pois";
@@ -94,6 +97,8 @@ const OVERVIEW_TOLERANCE_UNITS: f64 = 2.0;
 /// A piece of road shorter than this in an overview is left out: it would be a
 /// dot, and the roads it touches go on without it.
 const OVERVIEW_MIN_PART_UNITS: f64 = 6.0;
+/// Water smaller than this at a zoom, in square tile units, is left out: half a pixel.
+const WATER_MIN_AREA_UNITS: f64 = 32.0;
 
 /// A connected run of road in game coordinates (x east, z south, meters).
 #[derive(Clone, Debug, PartialEq)]
@@ -362,9 +367,12 @@ pub struct Points<'a> {
     /// Elevation bands for this zoom (the caller cuts them at a resolution that suits it):
     /// the `contours` layer, the string attribute `elevation` in meters.
     pub contours: &'a [ContourBand],
-    /// The coast as lines (closed rings, the first point repeated), in game
+    /// The coast and the banks of water as lines (a closed ring repeats its first point), in game
     /// meters: the `coast` layer, simplified for the zoom.
     pub coast: &'a [Vec<[f64; 2]>],
+    /// Water on the land, each the rings of its outline and its islands (closed
+    /// implicitly), in game meters: the `water` layer, simplified for the zoom.
+    pub water: &'a [Vec<Vec<[f64; 2]>>],
 }
 
 /// How tiles are cut.
@@ -432,6 +440,17 @@ pub fn build_zoom<E>(
 /// Where a point lands: its tile (row, column) and its fractional tile coordinates.
 type Spot = ((u32, u32), [f64; 2]);
 
+/// The area inside a ring that is closed implicitly.
+fn ring_area(ring: &[[f64; 2]]) -> f64 {
+    let next = ring.iter().cycle().skip(1);
+    let twice: f64 = ring
+        .iter()
+        .zip(next)
+        .map(|(a, b)| a[0] * b[1] - b[0] * a[1])
+        .sum();
+    twice.abs() / 2.0
+}
+
 /// What one tile holds: indices into the road shapes and the area shapes.
 #[derive(Default)]
 struct Bucket {
@@ -444,6 +463,7 @@ struct Bucket {
     routes: Vec<u32>,
     contours: Vec<u32>,
     coast: Vec<u32>,
+    water: Vec<u32>,
 }
 
 /// [`build_zoom`] with a `prefabs` layer of filled areas under the roads.
@@ -695,6 +715,47 @@ pub fn build_zoom_full<E>(
         }
     }
 
+    // Water: outlines like the areas, but for the ones too small to see.
+    let mut water_shapes: Vec<Vec<Vec<[f64; 2]>>> = Vec::new();
+    for rings in points.water {
+        let mut shape: Vec<Vec<[f64; 2]>> = Vec::with_capacity(rings.len());
+        for (at, ring) in rings.iter().enumerate() {
+            let usable = ring.len() >= 3 && ring.iter().flatten().all(|v| v.is_finite());
+            let mut simplified = Vec::new();
+            if usable {
+                let mut closed = ring.clone();
+                closed.push(ring[0]);
+                simplified = simplify(&closed, tolerance);
+                simplified.pop();
+            }
+            if ring_area(&simplified) < WATER_MIN_AREA_UNITS * unit_meters * unit_meters {
+                // Without its outline there is nothing for an island to be in.
+                if at == 0 {
+                    break;
+                }
+                continue;
+            }
+            let mut placed = Vec::with_capacity(simplified.len());
+            for p in &simplified {
+                let (fx, fy) = projection
+                    .tile_position(p[0], p[1], zoom)
+                    .map_err(VectorBuildError::Projection)?;
+                placed.push([fx, fy]);
+            }
+            shape.push(placed);
+        }
+        let Some((x0, x1, y0, y1)) = shape.first().and_then(|outline| reach(outline)) else {
+            continue;
+        };
+        let index = water_shapes.len() as u32;
+        water_shapes.push(shape);
+        for y in y0..=y1 {
+            for x in x0..=x1 {
+                buckets.entry((y, x)).or_default().water.push(index);
+            }
+        }
+    }
+
     // Points: the tile that holds each one, and its place in that tile.
     let locate = |position: [f64; 2]| -> Result<Option<Spot>, _> {
         let (fx, fy) = projection
@@ -830,6 +891,14 @@ pub fn build_zoom_full<E>(
         for (elevation, rings) in &by_elevation {
             ground.add_polygon(rings, &[("elevation", &elevation.to_string())]);
         }
+        let mut inland = LayerBuilder::new(LAYER_WATER, settings.extent);
+        for index in bucket.water {
+            let rings: Vec<Vec<TilePoint>> = water_shapes[index as usize]
+                .iter()
+                .map(|ring| quantize(&clip_polygon(&to_tile(ring), low, high)))
+                .collect();
+            inland.add_polygon_with_holes(&rings, &[]);
+        }
         let mut shore = LayerBuilder::new(LAYER_COAST, settings.extent);
         let parts: Vec<Vec<TilePoint>> = bucket
             .coast
@@ -892,6 +961,7 @@ pub fn build_zoom_full<E>(
         }
         let mut tile = TileBuilder::new();
         tile.add_layer(ground);
+        tile.add_layer(inland);
         tile.add_layer(shore);
         tile.add_layer(fills);
         tile.add_layer(blocks);

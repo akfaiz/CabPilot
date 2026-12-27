@@ -96,6 +96,16 @@
       }
     },
     {
+      "id": "water",
+      "type": "fill",
+      "source": "map",
+      "source-layer": "water",
+      "paint": {
+        "fill-color": "#0a1621",
+        "fill-antialias": true
+      }
+    },
+    {
       "id": "coast",
       "type": "line",
       "source": "map",

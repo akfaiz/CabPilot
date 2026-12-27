@@ -15,10 +15,11 @@ use scs_archive::ArchiveError;
 use scs_map::{
     CityDef, ClassLimit, CountryDef, Detail, FerryConnection, ItemKind, LANE_TYPE_AREA,
     ModelBounds, Node, Placement, PrefabDef, PrefabDescriptor, RoadItem, RoadLook, Sector,
-    SemaphoreProfile, parse_city_defs, parse_company_defs, parse_country_defs, parse_external_maps,
-    parse_ferry_connection, parse_ferry_name, parse_localization, parse_model_defs,
-    parse_photo_album, parse_prefab_defs, parse_road_looks, parse_semaphore_profiles,
-    parse_speed_limits, parse_traffic_lane_classes, road_curve,
+    SemaphoreProfile, Surface, SurfaceGrid, is_water_material, parse_city_defs, parse_company_defs,
+    parse_country_defs, parse_external_maps, parse_ferry_connection, parse_ferry_name,
+    parse_localization, parse_model_defs, parse_photo_album, parse_prefab_defs, parse_road_looks,
+    parse_semaphore_profiles, parse_speed_limits, parse_terrain_materials, parse_terrain_profiles,
+    parse_traffic_lane_classes, road_curve,
 };
 use scs_vfs::Vfs;
 
@@ -42,6 +43,10 @@ pub struct Library {
     pub companies: HashMap<u64, String>,
     /// The size of every building model by token (the first definition wins).
     pub buildings: HashMap<u64, ModelBounds>,
+    /// The terrain materials that are water, by token.
+    pub water_materials: HashSet<u64>,
+    /// The column widths in meters of each terrain profile, by token.
+    pub terrain_profiles: HashMap<u64, Vec<f64>>,
     /// Texts of the game's English localization, by key.
     pub l10n: HashMap<String, String>,
     /// The photo album: the object (viewpoint or landmark) uid to the key of its name.
@@ -96,6 +101,8 @@ impl Library {
             cities: HashMap::new(),
             companies: HashMap::new(),
             buildings: HashMap::new(),
+            water_materials: HashSet::new(),
+            terrain_profiles: HashMap::new(),
             l10n: HashMap::new(),
             album: HashMap::new(),
             album_items: HashMap::new(),
@@ -313,6 +320,35 @@ impl Library {
                 _ => lib.buildings_unreadable += 1,
             }
         }
+        // What the ground is made of; the first definition of a token wins. A material
+        // is water if its own file says so, whatever it is called.
+        let mut materials: HashMap<u64, String> = HashMap::new();
+        for file in world.files.iter().filter(|f| f.ends_with(".sii")) {
+            let is_material = file.starts_with("terrain_material.");
+            if !is_material && !file.starts_with("terrain_profile.") {
+                continue;
+            }
+            let Ok(bytes) = vfs.read(&format!("def/world/{file}")) else {
+                continue;
+            };
+            let text = String::from_utf8_lossy(&bytes);
+            if is_material {
+                for (token, path) in parse_terrain_materials(&text) {
+                    materials.entry(token).or_insert(path);
+                }
+            } else {
+                for (token, widths) in parse_terrain_profiles(&text) {
+                    lib.terrain_profiles.entry(token).or_insert(widths);
+                }
+            }
+        }
+        for (token, path) in materials {
+            if let Ok(bytes) = vfs.read(&path)
+                && is_water_material(&String::from_utf8_lossy(&bytes))
+            {
+                lib.water_materials.insert(token);
+            }
+        }
         // City names: `def/city/*.sui` and `*.sii`, plus `def/city*.sii` (mods add
         // `city.<modid>.sii` beside the base `city.sii`). A file that cannot be
         // read is skipped: a city without a name only loses its label.
@@ -524,6 +560,8 @@ pub struct Sectors {
     pub prefabs: Vec<PlacedPrefab>,
     pub map_areas: Vec<PlacedMapArea>,
     pub models: Vec<PlacedModel>,
+    /// The ground surfaces with water, if they were asked for.
+    pub water: Vec<Surface>,
     pub parsed: usize,
     pub skipped: usize,
 }
@@ -540,7 +578,17 @@ pub fn external_maps(vfs: &mut Vfs, module: &str) -> Vec<String> {
 }
 
 impl Sectors {
+    /// Everything but the water.
     pub fn load(vfs: &mut Vfs, dir: &str) -> Result<Self, String> {
+        Self::load_with_water(vfs, dir, &HashSet::new())
+    }
+
+    /// Everything, with the ground surfaces that hold one of the water `materials`.
+    pub fn load_with_water(
+        vfs: &mut Vfs,
+        dir: &str,
+        materials: &HashSet<u64>,
+    ) -> Result<Self, String> {
         let listing = vfs.list(dir).map_err(|e| format!("{dir}: {e}"))?;
         let mut out = Self {
             nodes: HashMap::new(),
@@ -556,6 +604,7 @@ impl Sectors {
             prefabs: Vec::new(),
             map_areas: Vec::new(),
             models: Vec::new(),
+            water: Vec::new(),
             parsed: 0,
             skipped: 0,
         };
@@ -573,6 +622,10 @@ impl Sectors {
             out.parsed += 1;
             for node in &sector.nodes {
                 out.nodes.insert(node.uid, *node);
+            }
+            if !materials.is_empty() {
+                let water = sector.surfaces(&bytes, materials);
+                out.water.extend(water.map_err(|e| format!("{path}: {e}"))?);
             }
             for item in &sector.items {
                 match (item.kind, &item.detail) {
@@ -686,6 +739,7 @@ impl Sectors {
         self.prefabs.extend(other.prefabs);
         self.map_areas.extend(other.map_areas);
         self.models.extend(other.models);
+        self.water.extend(other.water);
         self.parsed += other.parsed;
         self.skipped += other.skipped;
     }
@@ -730,6 +784,41 @@ pub fn elevation_points(sectors: &Sectors) -> Vec<[f64; 3]> {
             out.push([x, z, y]);
         }
     }
+    out
+}
+
+/// The water of the map: the surfaces with a water material, placed in the world.
+pub fn water_grids(library: &Library, sectors: &Sectors) -> Vec<SurfaceGrid> {
+    sectors
+        .water
+        .iter()
+        .flat_map(|surface| surface.grids(&sectors.nodes, &library.terrain_profiles))
+        .collect()
+}
+
+/// Points along every road and at every prefab node, `[x, z, height]` in world meters,
+/// at most `step` meters apart along a road.
+pub fn road_heights(sectors: &Sectors, step: f64) -> Vec<[f64; 3]> {
+    let mut out = Vec::new();
+    for (road, ..) in &sectors.roads {
+        let nodes = &sectors.nodes;
+        let (Some(from), Some(to)) = (nodes.get(&road.start_node), nodes.get(&road.end_node))
+        else {
+            continue;
+        };
+        let [ax, ay, az] = from.position;
+        let [bx, by, bz] = to.position;
+        // Two nodes of one road are never this far apart; a damaged file may say so.
+        let pieces = ((ax - bx).hypot(az - bz) / step).ceil().clamp(1.0, 1000.0) as usize;
+        for (k, [x, z]) in road_curve(from, to, pieces).into_iter().enumerate() {
+            out.push([x, z, ay + (by - ay) * k as f64 / pieces as f64]);
+        }
+    }
+    let nodes = sectors.prefabs.iter().flat_map(|p| &p.nodes);
+    out.extend(nodes.filter_map(|uid| {
+        let [x, y, z] = sectors.nodes.get(uid)?.position;
+        Some([x, z, y])
+    }));
     out
 }
 

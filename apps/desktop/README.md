@@ -145,7 +145,7 @@ Draws, in order:
 
 1. the sea (the style's background color);
 2. elevation bands (faded out from zoom 6 to 11) and the flat land (faded in from zoom 10 to 11, from the same `contours` layer);
-3. coast, prefab areas (light, dark, green, other) and building footprints;
+3. rivers and lakes in the color of the sea, coast, prefab areas (light, dark, green, other) and building footprints;
 4. routes (ferry and train lines);
 5. roads (casings, roads; secret roads dashed), then each level of roads over others again with a shade (from zoom 12), a casing and the road;
 6. pictures (from the zoom the package first carries them), and names with a halo: countries and cities, ferry and train lines (from zoom 8), facilities (from zoom 12).

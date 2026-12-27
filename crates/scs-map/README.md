@@ -27,6 +27,8 @@ Definitions are plain text: `unit_type : unit.name { key: value ... }`, with `#`
 | Road look | `def/world/road_look*.sii` | `road_look : road.<name>`: `name`, `road_size_left`, `road_size_right`, `road_offset`, `lanes_left[]`, `lanes_right[]` |
 | Lane speed class | `def/world/traffic_lane*.sii` | `traffic_lane_data : traffic_lane.<name>` with `speed_class` |
 | Model | `def/world/model.sii`, `def/world/model.<x>.sii` | `model_def : model.<name>` with `model_desc: "<path>.pmd"` |
+| Terrain material | `def/world/terrain_material.*sii` | `material_def : terrain_mat.<name>` with `path: "<path>.mat"`; the `.mat` file's `effect` |
+| Terrain profile | `def/world/terrain_profile.*sii` | `terrain_profile : terrain.<name>`: `step[]`, the width of each column in meters |
 | City | `def/city/*.sui`, `def/city/*.sii`, `def/city*.sii` | `city_data : city.<id>`: `city_name`, `population` |
 | Company | `def/company/*.sui`, `def/company/*.sii`, `def/company*.sii` | `company_permanent : company.permanent.<id>`: `name` |
 | Country | `def/country/*.sui`, `.sii` | `country_data : country.data.<key>`: `country_id`, `name`, `pos: (x, y, z)`, `imperial_units` |
@@ -108,7 +110,7 @@ Item kinds. "Body" offsets are relative to the body start (flags). `list(n, k)` 
 
 | Code | Kind | Read | Size rule (body) |
 |---|---|---|---|
-| 1 | Terrain | walked only | vegetation list at 0xF3 (0x14-byte elements), then two quad blocks, +0x20 (min version 903) |
+| 1 | Terrain | the sides with water ([Water](#water)) | vegetation list at 0xF3 (0x14-byte elements), then two quad blocks, +0x20 (min version 903) |
 | 2 | Building | walked only | list(4) at 0x31 |
 | 3 | Road | look token u64 at 9; lane variant tokens u64 of the right side at 0x11 and of the left at 0x19 (0 = none); start and end node uids at 0xC5 and 0xCD; hidden = flags byte 3 bit 1 (0x02); secret = flags byte 2 bit 0 (flag bit 16) | fixed: ends at 0xD9 (item 0x10D bytes) (min version 895) |
 | 4 | Prefab | prefab token u64 at 5; node uids; origin byte; hidden = flags byte 2 bit 1; secret = flags byte 0 bit 5 (0x20); semaphores in use = flags byte 2 bit 3 (flag bit 19); semaphore profile token u64 in the last 8 bytes (0 = the descriptor's own) | see below |
@@ -129,7 +131,7 @@ Item kinds. "Body" offsets are relative to the body start (flags). `list(n, k)` 
 | 36 | RoadSide | walked only | board list (0x18 each), template text, overrides; layout differs below 906 |
 | 37 | BusStop | flags (bit 0: a tourist stop), city token at 0x05, prefab item uid at 0x0D, node uid at 0x15 | fixed 0x1D |
 | 38 | TrafficRule | walked only | tags list(8), node list(8), +0x0C |
-| 39 | BezierPatch | walked only | vegetation list at 0xF6, one quad block |
+| 39 | BezierPatch | a patch with water ([Water](#water)) | vegetation list at 0xF6, one quad block |
 | 40 | Compound | inner items and nodes | see below |
 | 41 | Trajectory | walked only | nodes list(8), +8, list(0x1C), list(0x10), list(8) (min version 895) |
 | 42 | MapArea | node uids of the outline (ring closes implicitly); color u32; flags; hidden = flags bit 3 (0x08) | list(8) at 5, then color u32 |
@@ -323,6 +325,25 @@ The box gives a rectangle on the ground (x and z) and a height (`end y - start y
 Model items (kind 5) hold the model token, a node uid and a scale along the model's own axes (x, y up, z). The footprint is the box corners scaled by `(sx, sz)`, turned to the node's facing (angle `atan2(east, -south)` of the node's forward vector, so a node with no turn faces north), moved to the node position; height is the box height times `sy`. A model whose node has no usable facing, or a non-finite or non-positive result, has no footprint.
 
 Measured (base + DLC): 1,855 building definitions, none without a readable `.pmg`; 177,382 buildings among the model items. Four footprint variants were tried against the visible roads: the formula above overlaps a road for 303 of 177,642 footprints (0.17 %), the reference's formula (box moved by its centre twice, turned half a turn the other way) for 682, other variants for 455 to 602. The height factor and extrusion opacity used for drawing are a look, not measured.
+
+## Water
+
+The game has no item for water. It is ground with a water material: a terrain strip (kind 1) or a Bezier patch (kind 39), in the `.aux` sectors for the most part. A material is water if the `effect` of its `.mat` file is `eut2.water` or begins with `eut2.water.` (70 materials in ETS2, 74 in ATS); names do not tell (`tx_field_watermelon_height.mat`). `Sector::surfaces` reads only the surfaces with a quad of such a material.
+
+Offsets are relative to the body start (flags), as in [Map sectors](#map-sectors).
+
+| Item | Fields |
+|---|---|
+| Terrain | start and end node uids at 0x05 and 0x0D; right side: size u16 at 0x57 in 0.1 m, profile token u64 at 0x59; left side: size at 0xA5, profile at 0xA7; the quad block of the right side comes first |
+| Bezier patch | 16 control points f32 x3 at 0x05, from the node, not turned with it; node uid at 0xC9 |
+
+A quad block: materials (u16 count, then token u64 and 2 bytes each), colors (u16 count, 4 bytes each), columns u16, rows u16, quads (i32 count, 4 bytes each, the low byte is the index of the material, row by row), moved corners (i32 count, then row u16, column u16, f32 x3), normals (i32 count, 0x10 bytes each).
+
+- **Strip.** Rows are even steps along the Hermite curve between the nodes (the curve of a road). Each goes out square to the direction the nodes face, blended from one node to the other, and not square to the curve. Columns have the widths of the profile; its last width repeats, and the last column ends at the side's size.
+- **Moved corners** are positions from the start node along the world's axes, not shifts. A few lie outside the grid and are ignored.
+- **Patch.** ASSUMPTION: rows of quads follow the first index of the control points. It matters only for a patch that is water in part.
+
+Checked against the bounding box each item stores, which has a margin of 0.13 m: the median difference is that margin, for strips with and without moved corners and for patches. For strips without moved corners 95 percent are within 1.4 m (ETS2, 6,423 strips) and 1.9 m (ATS, 3,890).
 
 ## Photo albums and localization
 

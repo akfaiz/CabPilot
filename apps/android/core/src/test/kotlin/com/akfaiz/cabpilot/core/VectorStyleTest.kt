@@ -44,11 +44,14 @@ class VectorStyleTest {
             val seaColor = layers.first().getValue("paint").jsonObject.getValue("background-color").jsonPrimitive.content
             val landColor = land.getValue("paint").jsonObject.getValue("fill-color").jsonPrimitive.content
             assertTrue(seaColor != landColor, "$name draws the land in the color of the sea")
-            // The coast line lies right over the land, which ends on it, and under everything else.
-            assertEquals("coast", ids[3], "$ids")
+            // Water on the land has the color of the sea, so that a river mouth has no edge in it.
+            assertEquals("water", ids[3], "$ids")
+            assertEquals(seaColor, layers[3].getValue("paint").jsonObject.getValue("fill-color").jsonPrimitive.content)
+            // The coast line lies right over the land and its water, and under everything else.
+            assertEquals("coast", ids[4], "$ids")
             // Areas are drawn under every road.
             assertTrue(ids.indexOfLast { it.startsWith("prefabs-") } < ids.indexOfFirst { it.startsWith("roads-") }, "$ids")
-            assertEquals(setOf("contours", "coast", "roads", "prefabs", "buildings", "routes", "pois", "logos", "places"), layers.mapNotNull { it["source-layer"]?.jsonPrimitive?.content }.toSet())
+            assertEquals(setOf("contours", "water", "coast", "roads", "prefabs", "buildings", "routes", "pois", "logos", "places"), layers.mapNotNull { it["source-layer"]?.jsonPrimitive?.content }.toSet())
             // Building footprints lie under the roads; the 3D walls stand over them and under the icons.
             assertTrue(ids.indexOf("buildings-footprint") < ids.indexOfFirst { it.startsWith("roads-") }, "$ids")
             assertTrue(ids.indexOf("buildings-3d") in (ids.indexOfLast { it.startsWith("roads-") } + 1) until ids.indexOf("pois"), "$ids")

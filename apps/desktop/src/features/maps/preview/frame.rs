@@ -176,6 +176,11 @@ pub fn build(
         }
     }
 
+    // Water on the land has the color of the sea, and the coast stays on top of it.
+    for ((), path) in fill_passes(&placed, size, |t| &t.water) {
+        frame.items.push(item(path, style.background, 1.0));
+    }
+
     let coast = style::coast_width(zoom);
     for (_, _, path) in stroke_passes(&placed, size, |t| &t.coast, |(), _| Some(solid(coast))) {
         frame.items.push(item(path, style.coast, 0.9));
@@ -941,8 +946,9 @@ mod tests {
             times[2]
         };
         type Cut = fn(&mut PreparedTile);
-        let cuts: [(&str, Cut); 9] = [
+        let cuts: [(&str, Cut); 10] = [
             ("contours+land", |t| t.contours.clear()),
+            ("water", |t| t.water.clear()),
             ("coast", |t| t.coast.clear()),
             ("prefabs", |t| t.prefabs.clear()),
             ("buildings", |t| t.buildings.clear()),

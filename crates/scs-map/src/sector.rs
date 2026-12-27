@@ -32,7 +32,7 @@ pub const SUPPORTED_VERSION: i32 = 907;
 /// against real files is listed in this crate's `README.md`.
 pub const OLDEST_SUPPORTED_VERSION: i32 = 880;
 
-const ITEM_HEADER: usize = 0x34;
+pub(crate) const ITEM_HEADER: usize = 0x34;
 const NODE_LEN: usize = 0x38;
 const FIRST_ITEM: usize = 0x14;
 
@@ -764,9 +764,9 @@ fn first_verified_version(kind: ItemKind) -> Option<i32> {
     }
 }
 
-/// A quad's materials, colors, storage, offsets and normals; returns the
-/// position after it.
-fn quad_info(r: &Reader<'_>, at: usize) -> Result<usize, MapError> {
+/// A quad block's materials, colors, size, quads, moved corners and normals; returns
+/// the position after it. What it holds is read by `surface`.
+pub(crate) fn quad_info(r: &Reader<'_>, at: usize) -> Result<usize, MapError> {
     let materials = usize::from(r.u16(at)?);
     let colors_at = at + 2 + 0x0A * materials;
     let colors = usize::from(r.u16(colors_at)?);

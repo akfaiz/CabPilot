@@ -1445,3 +1445,53 @@ fn an_overview_leaves_out_roads_too_short_to_see_and_thins_the_rest_but_a_close_
     assert!(counts(14).0 > 0, "the road is there when close");
     assert!(counts(8).1 > 0, "the long road stays");
 }
+
+#[test]
+fn water_is_a_layer_of_its_own_and_a_pond_too_small_to_see_is_left_out() {
+    let square = |x: f64, side: f64| {
+        vec![
+            [x, 5.0],
+            [x + side, 5.0],
+            [x + side, 5.0 + side],
+            [x, 5.0 + side],
+        ]
+    };
+    // At zoom 14 a tile unit is about 0.6 m: the lake is seen with its island, but not
+    // the rock of 2 m in it, nor the pond of 2 m with an island as big as itself.
+    let water = [
+        vec![square(5.0, 60.0), square(20.0, 20.0), square(50.0, 2.0)],
+        vec![square(100.0, 2.0), square(100.0, 20.0)],
+    ];
+    let mut layers = Vec::new();
+    build_zoom_full::<()>(
+        &projection(),
+        &[],
+        &[],
+        &Points {
+            water: &water,
+            ..Points::default()
+        },
+        14,
+        &VectorSettings {
+            buffer: 0,
+            ..VectorSettings::default()
+        },
+        |t: VectorTile| {
+            layers.extend(decode(&gunzip(&t.data)));
+            Ok(())
+        },
+    )
+    .unwrap();
+    assert!(layers.iter().all(|l| l.name == "water"), "{layers:?}");
+    let features: Vec<&Feature> = layers.iter().flat_map(|l| &l.features).collect();
+    assert_eq!(features.len(), 1, "{features:?}");
+    assert_eq!(features[0].geom_type, 3, "a polygon");
+    assert!(features[0].tags.is_empty());
+    let turns = |ring: &Vec<[i32; 2]>| -> i32 {
+        let next = ring.iter().cycle().skip(1);
+        let twice = |(a, b): (&[i32; 2], &[i32; 2])| a[0] * b[1] - b[0] * a[1];
+        ring.iter().zip(next).map(twice).sum::<i32>().signum()
+    };
+    let winding: Vec<i32> = features[0].parts.iter().map(turns).collect();
+    assert_eq!(winding, [1, -1], "the lake and its island");
+}

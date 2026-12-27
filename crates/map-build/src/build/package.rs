@@ -4,6 +4,8 @@ use super::coast::{GameBackdrop, build_land, built_ground, home_box};
 use super::options::Options;
 use super::pictures::Logos;
 use super::report::{Skipped, warnings};
+use super::shore::Shape;
+use super::water::{Ground, water_on_land};
 use super::{DEFAULT_VECTOR_ZOOMS, WORLD_MIN_ZOOM, confirm_source, is_apart};
 use crate::tell;
 use cabpilot_protocol::builder::BuilderEvent;
@@ -12,14 +14,21 @@ use map_tiles::{
     MercatorProjection, Place, PmtilesPackage, PmtilesWriter, Poi, Points, ProfileInfo, Route,
     VectorInfo, VectorSettings, WORLD_VERSION, build_zoom_full, chain, contour_bands, land_pieces,
 };
+use scs_map::SurfaceGrid;
 use scs_world::mounting;
 use std::time::Instant;
 
 /// The version of how the land and the coast are made, in the identity of a
 /// package: raised when the same game files give another coast.
-const COAST_VERSION: u32 = 1;
+const COAST_VERSION: u32 = 2;
 /// The first zoom with the names of countries on a map that goes on to the whole world.
 const WORLD_COUNTRY_MIN_ZOOM: u8 = 5;
+
+/// The first zoom with lines along the banks of the water on the land.
+const BANKS_MIN_ZOOM: u8 = 9;
+/// Water narrower than this has none at a zoom, in tile units (8 are a pixel): two lines
+/// so near each other are one dark one.
+const BANKS_MIN_WIDTH_UNITS: f64 = 32.0;
 
 /// How high an elevation band is, in meters.
 const CONTOUR_INTERVAL_M: f64 = 25.0;
@@ -68,6 +77,8 @@ impl Fields {
         let factor = land_factor(zoom, land.cell());
         if self.0.as_ref().is_none_or(|(made, _)| *made != factor) {
             let field = land.field(factor);
+            // Coarser fields are drawn with less than two pixels a cell.
+            let field = if factor == 1 { field.smooth() } else { field };
             let field = match part {
                 Some((seam, within)) => field.only(seam, within),
                 None => field,
@@ -89,6 +100,10 @@ pub(super) struct Drawing<'a> {
     pub(super) routes: &'a [Route],
     /// Heights `[x, z, height]` for the elevation bands.
     pub(super) elevation: &'a [[f64; 3]],
+    /// The ground surfaces with water.
+    pub(super) water: &'a [SurfaceGrid],
+    /// Points along the roads, `[x, z, height]`.
+    pub(super) roads: &'a [[f64; 3]],
     /// The picture the game draws under its map, if the coast may come from it.
     pub(super) backdrop: Option<&'a Result<GameBackdrop, String>>,
     /// Pictures of the facility kinds, by image name.
@@ -115,6 +130,8 @@ pub(super) fn run_vector(
         buildings,
         routes,
         elevation,
+        water,
+        roads,
         backdrop,
         icons,
         logos,
@@ -209,6 +226,17 @@ pub(super) fn run_vector(
         ),
         None => println!("land: none (no coast and no elevation bands)"),
     }
+    let water = land
+        .map(|land| water_on_land(water, land, &Ground::new(buildings, roads)))
+        .unwrap_or_default();
+    println!(
+        "water: {} surfaces on the land in {} shapes; left out {} at sea and {} that go on under the ground",
+        water.surfaces,
+        water.shapes.len(),
+        water.at_sea,
+        water.under_ground
+    );
+    let shapes: Vec<_> = water.shapes.iter().map(|s| s.rings.clone()).collect();
     let mut contour_pieces = 0;
     let mut coast_lines = 0;
     let mut fields = Fields::default();
@@ -227,6 +255,20 @@ pub(super) fn run_vector(
             _ => Vec::new(),
         };
         let mut coast = field.map(LandField::coast).unwrap_or_default();
+        // The banks of a river or a lake look like the coast, and the two meet.
+        let unit = projection
+            .meters_per_unit(zoom, settings.extent)
+            .map_err(|e| e.to_string())?;
+        if zoom >= BANKS_MIN_ZOOM {
+            coast = water.mask.open(coast);
+        }
+        let wide = |shape: &&Shape| shape.width >= BANKS_MIN_WIDTH_UNITS * unit;
+        coast.extend(
+            (water.shapes.iter())
+                .filter(|_| zoom >= BANKS_MIN_ZOOM)
+                .filter(wide)
+                .flat_map(|shape| shape.banks.iter().cloned()),
+        );
         if let Some(around) = around {
             bands.extend(land_pieces(around));
             coast.extend(around.coast());
@@ -245,6 +287,7 @@ pub(super) fn run_vector(
                 routes,
                 contours: &bands,
                 coast: &coast,
+                water: &shapes,
             },
             zoom,
             &settings,
@@ -290,6 +333,9 @@ pub(super) fn run_vector(
     }
     if contour_pieces > 0 {
         layers.push(LayerInfo::contours());
+    }
+    if !water.shapes.is_empty() {
+        layers.push(LayerInfo::water());
     }
     if coast_lines > 0 {
         layers.push(LayerInfo::coast());

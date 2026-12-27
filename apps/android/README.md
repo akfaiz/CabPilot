@@ -73,6 +73,7 @@ The APK bundles Noto Sans Bold glyphs for ranges 0–1279, 7680–7935 and 8192�
 The styles define the layers and their order. What is not obvious from them:
 
 - `contours` and `land` draw the same package layer: height bands when zoomed out, flat land closer in. The sea is the background.
+- `water`, the rivers and lakes on the land, has the color of the sea and lies under the coast line, so that a river mouth has no edge.
 - Roads over other roads have layers of their own (`elevated-*`), above everything on the ground, with a soft shadow.
 - Secret roads are dashed and have layers of their own, so that a setting can hide them.
 - The app adds the route and its stops, the destination pin and the truck. The route lies over the roads and buildings and under the map's icons and names (`VectorStyle.FIRST_ICON_LAYER`).

@@ -540,6 +540,8 @@ mod tests {
             looks: Default::default(),
             cities: Default::default(),
             companies: Default::default(),
+            water_materials: Default::default(),
+            terrain_profiles: Default::default(),
             buildings: Default::default(),
             l10n: Default::default(),
             album: Default::default(),

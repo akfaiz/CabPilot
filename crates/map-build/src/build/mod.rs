@@ -7,6 +7,8 @@ mod options;
 mod package;
 mod pictures;
 mod report;
+mod shore;
+mod water;
 
 use crate::route;
 use crate::tell;
@@ -20,7 +22,10 @@ use map_tiles::Box2;
 use options::{CoastMode, Options, parse};
 use package::{Drawing, bounding_box, run_vector};
 use pictures::{collect_facility_icons, collect_logos, collect_shields, road_overlay_icons};
-use scs_world::{Library, Sectors, elevation_points, external_maps, mounting};
+use scs_world::{
+    Library, Sectors, elevation_points, external_maps, mounting, road_heights, water_grids,
+};
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::time::Instant;
 
@@ -31,6 +36,9 @@ const DEFAULT_VECTOR_ZOOMS: (u8, u8) = (6, 14);
 /// The first zoom of a map that goes on to the whole world: a phone held upright
 /// shows about 1,600 km of the map's plane at zoom 4, and the world is about 1,340.
 const WORLD_MIN_ZOOM: u8 = 4;
+
+/// How far apart the points are, in meters, that tell where a road lies on ground.
+const ROAD_STEP_M: f64 = 20.0;
 
 pub fn run(args: &[String]) -> Result<(), String> {
     let started = Instant::now();
@@ -58,7 +66,8 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let library = Library::load(&mut mounted.vfs)?;
     println!("library loaded");
     tell(&BuilderEvent::LibraryLoaded);
-    let mut sectors = Sectors::load(&mut mounted.vfs, &options.dir)?;
+    let water_materials = &library.water_materials;
+    let mut sectors = Sectors::load_with_water(&mut mounted.vfs, &options.dir, water_materials)?;
     println!(
         "{} sectors read ({} skipped), {} roads, {} prefabs",
         sectors.parsed,
@@ -68,7 +77,12 @@ pub fn run(args: &[String]) -> Result<(), String> {
     );
     // A map apart is one place with a name of its own, not a country.
     let countries_with_roads = road_countries(&sectors);
-    let apart = join_maps_apart(&mut mounted.vfs, &options.module, &mut sectors);
+    let apart = join_maps_apart(
+        &mut mounted.vfs,
+        &options.module,
+        water_materials,
+        &mut sectors,
+    );
     tell(&BuilderEvent::SectorsRead);
 
     write_route_graph(&options, &library, &sectors, &source_map_id)?;
@@ -106,6 +120,8 @@ pub fn run(args: &[String]) -> Result<(), String> {
     );
     let mut elevation = elevation_points(&sectors);
     println!("{} height points for the elevation bands", elevation.len());
+    let mut water = water_grids(&library, &sectors);
+    let roads = road_heights(&sectors, ROAD_STEP_M);
     let mut pois = collect_pois(&library, &sectors);
     let mut icons = collect_facility_icons(&pois, &mut mounted.vfs);
     skipped.icons_without_picture = icons.missing.len();
@@ -156,6 +172,10 @@ pub fn run(args: &[String]) -> Result<(), String> {
             let (lo, hi) = bounding_box(b.ring.iter().copied());
             hi[0] >= x0 && lo[0] <= x1 && hi[1] >= z0 && lo[1] <= z1
         });
+        water.retain(|w| {
+            let (lo, hi) = bounding_box(w.corners.iter().copied());
+            hi[0] >= x0 && lo[0] <= x1 && hi[1] >= z0 && lo[1] <= z1
+        });
         elevation.retain(|p| p[0] >= x0 && p[0] <= x1 && p[1] >= z0 && p[1] <= z1);
         pois.retain(|p| {
             p.position[0] >= x0 && p.position[0] <= x1 && p.position[1] >= z0 && p.position[1] <= z1
@@ -193,6 +213,8 @@ pub fn run(args: &[String]) -> Result<(), String> {
             buildings: &buildings,
             routes: &routes,
             elevation: &elevation,
+            water: &water,
+            roads: &roads,
             backdrop: backdrop.as_ref(),
             icons: &icons.images,
             logos: &logos,
@@ -206,10 +228,15 @@ pub fn run(args: &[String]) -> Result<(), String> {
 
 /// Adds the maps the game loads beside this one to `sectors` and gives the box round
 /// each. One that cannot be read is left out: the map is whole without it.
-fn join_maps_apart(vfs: &mut scs_vfs::Vfs, module: &str, sectors: &mut Sectors) -> Vec<Box2> {
+fn join_maps_apart(
+    vfs: &mut scs_vfs::Vfs,
+    module: &str,
+    water_materials: &HashSet<u64>,
+    sectors: &mut Sectors,
+) -> Vec<Box2> {
     let mut apart = Vec::new();
     for dir in external_maps(vfs, module) {
-        match Sectors::load(vfs, &dir) {
+        match Sectors::load_with_water(vfs, &dir, water_materials) {
             Ok(other) => {
                 println!(
                     "{dir}, a map apart: {} sectors read ({} skipped), {} roads, {} prefabs",

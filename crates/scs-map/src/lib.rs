@@ -24,6 +24,8 @@ mod sector;
 mod semaphore_def;
 mod sii;
 mod speed_limits;
+mod surface;
+mod terrain_def;
 mod token;
 
 pub use city_def::{CityDef, parse_city_defs};
@@ -50,4 +52,6 @@ pub use sector::{
 };
 pub use semaphore_def::{SemaphoreProfile, parse_semaphore_profiles};
 pub use speed_limits::{ClassLimit, parse_speed_limits, parse_traffic_lane_classes};
+pub use surface::{Quads, StripSide, Surface, SurfaceGrid};
+pub use terrain_def::{is_water_material, parse_terrain_materials, parse_terrain_profiles};
 pub use token::{MAX_LEN as TOKEN_MAX_LEN, string_to_token, token_to_string};

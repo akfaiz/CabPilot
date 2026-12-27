@@ -136,21 +136,29 @@ impl LayerBuilder {
     pub fn add_polygon(&mut self, rings: &[Vec<TilePoint>], tags: &[(&str, &str)]) -> bool {
         let rings: Vec<Vec<TilePoint>> = rings
             .iter()
-            .filter_map(|ring| {
-                let mut ring = ring.clone();
-                if ring.len() > 1 && ring.first() == ring.last() {
-                    ring.pop(); // the closing point is implicit
-                }
-                let area = shoelace(&ring);
-                if ring.len() < 3 || area == 0 {
-                    return None;
-                }
-                if area < 0 {
-                    ring.reverse();
-                }
-                Some(ring)
-            })
+            .filter_map(|ring| turned(ring, false))
             .collect();
+        self.push_polygon(&rings, tags)
+    }
+
+    /// Adds one feature that is one polygon: its outline and then its holes, each with
+    /// the winding the format requires for it, whichever way it was given. A hole that
+    /// is no ring is skipped. Returns false (and adds nothing) if the outline is none.
+    pub fn add_polygon_with_holes(
+        &mut self,
+        rings: &[Vec<TilePoint>],
+        tags: &[(&str, &str)],
+    ) -> bool {
+        let Some(outline) = rings.first().and_then(|ring| turned(ring, false)) else {
+            return false;
+        };
+        let holes = rings[1..].iter().filter_map(|ring| turned(ring, true));
+        let rings: Vec<Vec<TilePoint>> = std::iter::once(outline).chain(holes).collect();
+        self.push_polygon(&rings, tags)
+    }
+
+    /// Adds a feature of rings that are ready to be written.
+    fn push_polygon(&mut self, rings: &[Vec<TilePoint>], tags: &[(&str, &str)]) -> bool {
         if rings.is_empty() {
             return false;
         }
@@ -163,7 +171,7 @@ impl LayerBuilder {
         }
         let mut geometry = Vec::new();
         let mut cursor = [0_i32, 0_i32];
-        for ring in &rings {
+        for ring in rings {
             command(&mut geometry, MOVE_TO, 1);
             delta(&mut geometry, &mut cursor, ring[0]);
             command(&mut geometry, LINE_TO, (ring.len() - 1) as u32);
@@ -247,6 +255,23 @@ fn intern(list: &mut Vec<String>, index: &mut HashMap<String, u32>, text: &str) 
     list.push(text.to_owned());
     index.insert(text.to_owned(), at);
     at
+}
+
+/// The ring without its closing point and with the winding of an outline or a hole, or
+/// `None` if it has fewer than three points or no area.
+fn turned(ring: &[TilePoint], hole: bool) -> Option<Vec<TilePoint>> {
+    let mut ring = ring.to_vec();
+    if ring.len() > 1 && ring.first() == ring.last() {
+        ring.pop(); // the closing point is implicit
+    }
+    let area = shoelace(&ring);
+    if ring.len() < 3 || area == 0 {
+        return None;
+    }
+    if (area < 0) != hole {
+        ring.reverse();
+    }
+    Some(ring)
 }
 
 /// Twice the signed area of a ring by the shoelace formula, in y-down tile

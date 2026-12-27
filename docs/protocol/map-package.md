@@ -51,7 +51,7 @@ header (127 bytes) | root directory | metadata (JSON) | leaf directories | tile 
 
 ## Layers
 
-Each layer is filled only where the game data provides it; an attribute with no data is omitted, never invented. The layer schema revision is **2** (`LAYER_SCHEMA_REVISION`); it goes up whenever the content of a layer changes, and it is part of `mapId`, so a map of another revision is built again.
+Each layer is filled only where the game data provides it; an attribute with no data is omitted, never invented. The layer schema revision is **5** (`LAYER_SCHEMA_REVISION`); it goes up whenever the content of a layer changes, and it is part of `mapId`, so a map of another revision is built again.
 
 | Layer | Geometry | Attributes and content |
 |---|---|---|
@@ -59,7 +59,8 @@ Each layer is filled only where the game data provides it; an attribute with no 
 | `prefabs` | Polygon (filled, no holes) | `color`: `light`, `dark`, `green`, `other`, the color the game's own map gives the area, from the prefab's color flags. The layer also holds the game's *map area* items (the paved ground of a rest area, car parks, green spaces) with the same values: index 0 (road) is `other`, 1 `light`, 2 `dark`, 3 `green`; hidden and secret areas and the navigation colors (4 to 8) are left out. The meaning of `light` as "paved" is an ASSUMPTION; bit 0 of the flags ("drawn over roads") is not kept |
 | `places` | Point | `name` (UTF-8) and `rank`. Rank `0` is a country name, from the country definition and carried from zoom 6, or from zoom 5 on a map that goes on to the whole world. A country with no road is not in the layer. Ranks `1` to `4` are cities, from the population: 1 from 500,000, 2 from 150,000, 3 from 50,000, else 4. One point per city, at the mean of its city items. A tile carries a place only from its first zoom (rank 1 from 6, 2 from 8, 3 from 10, 4 from 11). Cities with no definition are left out |
 | `contours` | Polygon | `elevation`: the lower limit in meters of a band 25 m high (a string; game heights run from about -75 to 200). Ground colored by height, estimated from the heights of the nodes of roads and prefabs, over the land and up to its coast. In tiles up to zoom 10 the bands are cut finer as the zoom grows (cells of 4000 m up to zoom 7, 2000, 1000 and 500 m at zoom 8, 9 and 10); from zoom 11 the layer holds the land as flat pieces, all `elevation` `0`. The style draws the bands under everything, fading out toward zoom 11, and the flat land from zoom 10 on, fading in; the sea is the style's background |
-| `coast` | LineString | No attributes. The coast of the land: rings, simplified for the zoom, every zoom; a client may not take a line for closed, since tiles and long coasts are cut. It is the coast of the picture the game draws under its own map, put on the roads; where the map has no such picture, the land the roads imply (the outermost road plus about 750 m, lakes and empty ground inside the roads counted as land, and a sea kept open along the ferry lines). The style draws it over the `contours` bands, which end on it |
+| `water` | Polygon (one feature for each water, islands are holes) | No attributes. Rivers, lakes and canals on the land, where the game has them: near its roads, so a river is in pieces. Every zoom, without what is too small to see there. It may reach a little past the coast, so a client draws them in the color of the sea, under the coast. Lakes that are holes in the land are not in it. How it is made: [Water on the land](../map-pipeline.md#water-on-the-land-water) |
+| `coast` | LineString | No attributes. The coast of the land, open at river mouths, and from zoom 9 the banks of the wider `water`: rings, simplified for the zoom, every zoom; a client may not take a line for closed, since tiles and long coasts are cut. It is the coast of the picture the game draws under its own map, put on the roads; where the map has no such picture, the land the roads imply (the outermost road plus about 750 m, lakes and empty ground inside the roads counted as land, and a sea kept open along the ferry lines). The style draws it over the `contours` bands, which end on it |
 | `buildings` | Polygon (one feature per building, no holes) | `height`: whole meters, as a string (the style reads it with `to-number`). The footprint is the bounding box of the building model from its `.pmg` header, scaled and turned to face where the model's node faces. Models under `model/building/` or a panorama path with `building` in it, from `.base` and `.aux` sectors, 1 m or taller. Only in tiles of zoom 12 and up. The styles draw an extrusion that shows when the camera is tilted |
 | `routes` | LineString | `kind` (`ferry` or `train`), `name` (the two ends sorted and joined with ` – `, may be empty). One line per pair of terminals, a smooth curve through the connection's points when it has any |
 | `pois` | Point | `kind`: `gas`, `service`, `weigh`, `dealer`, `garage`, `recruitment`, `parking` (a place to park and sleep), `landmark`, `bus` or `viewpoint`. `name` only when there is one: the brand of a dealer such as `Mercedes-Benz`, the name of a viewpoint or a landmark, from the game's English localization; the style writes it beside the icon from zoom 12. One point per facility found in the placed prefabs (spawn and trigger points) and in map overlay and trigger items, from zoom 10 or 11. The style draws it as `logo-facility-<kind>` |
@@ -80,17 +81,17 @@ Stable game identifiers are kept apart from display labels. Geometry is clipped 
   "buildMode": "profile",
   "gameVersion": null,
   "parserVersion": "0.1.0",
-  "layerSchemaRevision": 2,
+  "layerSchemaRevision": 5,
   "projection": { "type": "cabpilot-mercator-v1", "originX": -93118.0, "originZ": -121962.0,
                   "span": 208896.0, "zPositive": "south", "earthRadiusM": 6378137 },
   "home": { "minX": -80000.0, "minZ": -110000.0, "maxX": 100000.0, "maxZ": 70000.0 },
   "tiles": { "format": "mvt", "compression": "gzip", "extent": 4096, "scheme": "xyz",
              "minZoom": 6, "maxZoom": 14 },
-  "layers": ["roads", "prefabs", "places", "pois", "logos", "buildings", "routes", "contours", "coast"],
+  "layers": ["roads", "prefabs", "places", "pois", "logos", "buildings", "routes", "contours", "water", "coast"],
   "tileCount": 0,
   "packageSize": 0,
   "sha256": "…64 lowercase hex…",
-  "capabilities": ["roads", "prefabs", "places", "pois", "logos", "buildings", "routes", "contours", "coast"],
+  "capabilities": ["roads", "prefabs", "places", "pois", "logos", "buildings", "routes", "contours", "water", "coast"],
   "warnings": []
 }
 ```

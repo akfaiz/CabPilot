@@ -7,7 +7,7 @@
 use map_tiles::{
     DecodedFeature, DecodedLayer, DecodedTile, GeometryKind, LAYER_BUILDINGS, LAYER_COAST,
     LAYER_CONTOURS, LAYER_LOGOS, LAYER_PLACES, LAYER_POIS, LAYER_PREFABS, LAYER_ROADS,
-    LAYER_ROUTES,
+    LAYER_ROUTES, LAYER_WATER,
 };
 
 /// A point in a tile: `0.0` to `1.0` from its west to its east and north to south
@@ -104,6 +104,7 @@ pub struct Place {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PreparedTile {
     pub contours: Vec<Area<i32>>,
+    pub water: Vec<Area<()>>,
     pub coast: Vec<Strokes<()>>,
     pub prefabs: Vec<Area<AreaKind>>,
     pub buildings: Vec<Area<()>>,
@@ -126,6 +127,7 @@ impl PreparedTile {
                         .and_then(|e| e.parse::<f32>().ok())
                         .map_or(0, |e| e.round() as i32)
                 })),
+                LAYER_WATER => prepared.water.extend(water(layer)),
                 LAYER_COAST => prepared.coast.extend(strokes(layer, |_| ())),
                 LAYER_PREFABS => prepared
                     .prefabs
@@ -178,6 +180,7 @@ impl PreparedTile {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.contours.is_empty()
+            && self.water.is_empty()
             && self.coast.is_empty()
             && self.prefabs.is_empty()
             && self.buildings.is_empty()
@@ -238,8 +241,26 @@ fn areas<K>(layer: &DecodedLayer, kind: impl Fn(&DecodedFeature) -> K) -> Vec<Ar
         .collect()
 }
 
-/// The ring turned to the winding the tiler writes for every ring (the package
-/// has no holes), so that rings which overlap are filled together and not
+/// Water with its islands: they wind the other way than the outline, and the fill
+/// leaves them out by that, so no ring is turned.
+fn water(layer: &DecodedLayer) -> Vec<Area<()>> {
+    let factor = scale(layer);
+    layer
+        .features()
+        .iter()
+        .filter(|f| f.kind() == GeometryKind::Polygon)
+        .map(|feature| convert(feature, factor))
+        .filter(|rings| !rings.is_empty())
+        .map(|rings| Area {
+            kind: (),
+            bounds: bounds_of(&rings),
+            rings,
+        })
+        .collect()
+}
+
+/// The ring turned to the winding the tiler writes for every outline (only the water
+/// has holes), so that rings which overlap are filled together and not
 /// punched out of one another.
 fn upright(mut ring: Vec<TilePos>) -> Vec<TilePos> {
     let n = ring.len();
@@ -363,6 +384,14 @@ mod tests {
             &[vec![[0, 0], [4096, 0], [4096, 4096]]],
             &[("elevation", "40")],
         );
+        let mut water = LayerBuilder::new(LAYER_WATER, 4096);
+        water.add_polygon_with_holes(
+            &[
+                vec![[0, 0], [1024, 0], [1024, 1024]],
+                vec![[700, 100], [900, 100], [900, 200]],
+            ],
+            &[],
+        );
         let mut places = LayerBuilder::new(LAYER_PLACES, 4096);
         places.add_point([1024, 3072], &[("name", "Köln"), ("rank", "1")]);
         places.add_point([5, 5], &[("name", ""), ("rank", "2")]);
@@ -378,7 +407,7 @@ mod tests {
             &[("kind", "ferry"), ("name", "Calais - Dover")],
         );
         let mut builder = TileBuilder::new();
-        for layer in [roads, prefabs, contours, places, logos, pois, routes] {
+        for layer in [roads, prefabs, contours, water, places, logos, pois, routes] {
             builder.add_layer(layer);
         }
         PreparedTile::from_decoded(&decode_tile(&builder.encode()).unwrap())
@@ -398,6 +427,10 @@ mod tests {
         assert_eq!(tile.roads[2].kind.level, 2);
         assert_eq!(tile.prefabs[0].kind, AreaKind::Green);
         assert_eq!(tile.contours[0].kind, 40);
+        assert_eq!(tile.water[0].bounds, [0.0, 0.0, 0.25, 0.25]);
+        let turns = |ring: &Vec<TilePos>| *ring == upright(ring.clone());
+        assert!(turns(&tile.water[0].rings[0]));
+        assert!(!turns(&tile.water[0].rings[1]), "an island winds back");
         assert!(!tile.is_empty());
     }
 
