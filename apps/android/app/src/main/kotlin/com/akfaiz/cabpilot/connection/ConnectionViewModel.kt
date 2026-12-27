@@ -6,6 +6,7 @@ import com.akfaiz.cabpilot.core.domain.ActiveLink
 import com.akfaiz.cabpilot.core.domain.AddVia
 import com.akfaiz.cabpilot.core.domain.BoxButton
 import com.akfaiz.cabpilot.core.domain.ConnectionManager
+import com.akfaiz.cabpilot.core.domain.Cue
 import com.akfaiz.cabpilot.core.domain.Way
 import com.akfaiz.cabpilot.core.domain.Whereabouts
 import com.akfaiz.cabpilot.core.domain.ErrorCode
@@ -85,6 +86,9 @@ data class LiveState(
 
     /** The CabPilot route the PC works out; null until the stream has sent it. */
     val route: RouteUpdate? get() = connection.route
+
+    /** The turn announcements that hold now. */
+    val cues: List<Cue> get() = connection.cues
 
     /** Not connected, and working on it. */
     val isTrying: Boolean get() = !networkBlocked && (link == LinkState.CONNECTING || link == LinkState.WAITING_TO_RETRY)

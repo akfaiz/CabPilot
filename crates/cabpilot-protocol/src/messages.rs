@@ -758,6 +758,10 @@ pub struct Guidance {
     /// None when any will do or it is not known.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub lanes: Vec<RouteLane>,
+    /// Those of `lanes` to use in a few words; left out when they do not lie
+    /// together at a side or in the middle, or all will do.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lane_choice: Option<LaneChoice>,
     /// Which of their arrows shows the way through a roundabout.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub arrow: Option<LaneWay>,

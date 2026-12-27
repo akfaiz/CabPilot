@@ -25,6 +25,9 @@ import com.akfaiz.cabpilot.core.domain.Credential
 import com.akfaiz.cabpilot.core.domain.DestinationSource
 import com.akfaiz.cabpilot.core.domain.GameStatus
 import com.akfaiz.cabpilot.core.domain.GameStatusReport
+import com.akfaiz.cabpilot.core.domain.Guidance
+import com.akfaiz.cabpilot.core.domain.LaneChoice
+import com.akfaiz.cabpilot.core.domain.LaneWay
 import com.akfaiz.cabpilot.core.domain.PairRequest
 import com.akfaiz.cabpilot.core.domain.PairingLink
 import com.akfaiz.cabpilot.core.domain.ProtocolException
@@ -35,6 +38,7 @@ import com.akfaiz.cabpilot.core.domain.SetNavigationMode
 import com.akfaiz.cabpilot.core.domain.ServerInfo
 import com.akfaiz.cabpilot.core.domain.StreamEvent
 import com.akfaiz.cabpilot.core.domain.TelemetrySnapshot
+import com.akfaiz.cabpilot.core.domain.Turn
 import com.akfaiz.cabpilot.core.domain.decodeStreamEvent
 
 class PairingLinkFixtureTest {
@@ -148,6 +152,7 @@ class ApiMessagesFixtureTest {
                 "stream" -> {
                     val event = decodeStreamEvent(json.toString())
                     assertTrue(event !is StreamEvent.Unknown, "$name decoded as unknown")
+                    json["guidance"]?.let { roundTrip(Guidance.serializer(), it.jsonObject, name) }
                 }
                 else -> error("unknown fixture kind $kind")
             }
@@ -191,10 +196,11 @@ class ApiMessagesFixtureTest {
                     assertEquals(NavigationMode.UNKNOWN, route.mode, name)
                     assertEquals(DestinationSource.UNKNOWN, route.destination?.source, name)
                     assertTrue(!route.isReady, name)
-                } else if (expectation.containsKey("expectLaneWays")) {
-                    val route = (decodeStreamEvent(json.toString()) as StreamEvent.Route).route
-                    val ways = expectation.getValue("expectLaneWays").jsonArray.map { it.jsonPrimitive.content }
-                    assertEquals(ways, route.lanes.single().lanes.single().ways.map { it.wire }, name)
+                } else if (expectation.containsKey("expectUnknownTurn")) {
+                    val guidance = requireNotNull((decodeStreamEvent(json.toString()) as StreamEvent.Snapshot).snapshot.guidance)
+                    assertEquals(listOf(Turn.UNKNOWN, Turn.UNKNOWN, Turn.UNKNOWN), listOf(guidance.turn, guidance.then?.turn, guidance.cues.single().turn), name)
+                    assertEquals(listOf(LaneWay.THROUGH, LaneWay.UNKNOWN), guidance.lanes.single().ways, name)
+                    assertEquals(LaneChoice.Side.UNKNOWN, guidance.laneChoice?.side, name)
                 } else if (expectation.containsKey("expectControls")) {
                     val event = decodeStreamEvent(json.toString()) as StreamEvent.Controls
                     assertEquals(expectation.getValue("expectControls").jsonPrimitive.content, event.state.wire, name)

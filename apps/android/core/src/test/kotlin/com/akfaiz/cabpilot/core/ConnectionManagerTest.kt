@@ -10,8 +10,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -25,12 +27,14 @@ import com.akfaiz.cabpilot.core.domain.ConnectionManager
 import com.akfaiz.cabpilot.core.domain.ControlsInput
 import com.akfaiz.cabpilot.core.domain.ControlsState
 import com.akfaiz.cabpilot.core.domain.Credential
+import com.akfaiz.cabpilot.core.domain.Cue
 import com.akfaiz.cabpilot.core.domain.DiscoveredServer
 import com.akfaiz.cabpilot.core.domain.ErrorCode
 import com.akfaiz.cabpilot.core.domain.Freshness
 import com.akfaiz.cabpilot.core.domain.GameKind
 import com.akfaiz.cabpilot.core.domain.GameStatus
 import com.akfaiz.cabpilot.core.domain.GameStatusReport
+import com.akfaiz.cabpilot.core.domain.Guidance
 import com.akfaiz.cabpilot.core.domain.HostPort
 import com.akfaiz.cabpilot.core.domain.LanApi
 import com.akfaiz.cabpilot.core.domain.LanException
@@ -44,6 +48,7 @@ import com.akfaiz.cabpilot.core.domain.ServerEndpoint
 import com.akfaiz.cabpilot.core.domain.ServerInfo
 import com.akfaiz.cabpilot.core.domain.StreamEvent
 import com.akfaiz.cabpilot.core.domain.TelemetrySnapshot
+import com.akfaiz.cabpilot.core.domain.Turn
 import com.akfaiz.cabpilot.core.domain.VectorManifest
 import com.akfaiz.cabpilot.core.domain.Vehicle
 
@@ -285,6 +290,54 @@ class ConnectionManagerTest {
         advanceTimeBy(1_000)
         runCurrent()
         assertNull(h.manager.state.value.route, "the new hello cleared the route")
+    }
+
+    /** A snapshot in which the announcements with these numbers hold. */
+    private fun saying(sequence: Long, vararg cues: Long) = StreamEvent.Snapshot(
+        snapshot(sequence).copy(guidance = Guidance(1, Turn.LEFT, distanceM = 300f, cues = cues.map { Cue(it, Turn.LEFT) })),
+    )
+
+    @Test
+    fun announcements_made_before_the_connection_are_not_among_those_to_say() = runTest {
+        val events = Channel<StreamEvent>(Channel.UNLIMITED)
+        val h = harness { events.consumeAsFlow() }
+        h.start(this)
+        fun cuesAfter(event: StreamEvent): List<Long> {
+            events.trySend(event)
+            runCurrent()
+            return h.manager.state.value.cues.map { it.sequence }
+        }
+        cuesAfter(hello())
+        assertEquals(emptyList(), cuesAfter(saying(1, 6, 7)))
+        val first = cuesAfter(saying(2, 7, 8)).single()
+        // It holds on, and is still the same one; a snapshot out of order changes nothing.
+        assertEquals(listOf(first), cuesAfter(saying(3, 8)))
+        assertEquals(listOf(first), cuesAfter(saying(2)))
+        assertEquals(listOf(first, first + 1), cuesAfter(saying(4, 8, 9)))
+        assertEquals(emptyList(), cuesAfter(StreamEvent.Snapshot(snapshot(5))))
+        // Nothing was said when the last one held, so this one is new.
+        assertEquals(listOf(first + 2), cuesAfter(saying(6, 10)))
+    }
+
+    @Test
+    fun a_pc_that_restarted_and_counts_from_the_start_is_heard_again() = runTest {
+        val connections = listOf(listOf(saying(50), saying(51, 40)), listOf(saying(1), saying(2, 1)))
+        var attempt = 0
+        val h = harness {
+            flow {
+                val now = connections[attempt++]
+                emit(hello())
+                now.forEach { emit(it) }
+                if (attempt == connections.size) awaitCancellation()
+            }
+        }
+        h.start(this)
+        runCurrent()
+        val before = h.manager.state.value.cues.single().sequence
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertEquals(2, attempt)
+        assertTrue(h.manager.state.value.cues.single().sequence > before)
     }
 
     @Test

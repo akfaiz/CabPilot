@@ -20,19 +20,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.akfaiz.cabpilot.R
-import com.akfaiz.cabpilot.core.domain.guidance.Turn
+import com.akfaiz.cabpilot.core.domain.Turn
 import com.akfaiz.cabpilot.ui.theme.TabularNumbers
 
 private val ManeuverSize = 56.dp
 
-/** An arrow turned the way the next maneuver turns: up is straight on, right is a right turn. */
+/** An arrow turned the way the next maneuver turns: up is straight on, right is a right turn. One that is not known is a dot, which points nowhere. */
 @Composable
-fun ManeuverGlyph(turn: Turn?, exit: Int, color: Color, size: Dp = ManeuverSize) {
+fun ManeuverGlyph(turn: Turn, exit: Int, color: Color, size: Dp = ManeuverSize) {
     if (turn == Turn.ROUNDABOUT) {
         RoundaboutGlyph(exit, color, size)
         return
     }
-    if (turn?.boards == true) {
+    if (turn.boards) {
         MapIcon(if (turn == Turn.TRAIN) R.drawable.ic_train else R.drawable.ic_ferry, color, size)
         return
     }
@@ -44,6 +44,10 @@ fun ManeuverGlyph(turn: Turn?, exit: Int, color: Color, size: Dp = ManeuverSize)
         ExitGlyph(right = turn == Turn.EXIT_RIGHT, color, size)
         return
     }
+    if (turn == Turn.UNKNOWN) {
+        Canvas(Modifier.size(size)) { drawCircle(color, radius = this.size.width * 0.2f) }
+        return
+    }
     val degrees = when (turn) {
         Turn.RIGHT -> 90f
         Turn.LEFT -> -90f
@@ -52,7 +56,7 @@ fun ManeuverGlyph(turn: Turn?, exit: Int, color: Color, size: Dp = ManeuverSize)
         Turn.SHARP_RIGHT -> 135f
         Turn.SHARP_LEFT -> -135f
         Turn.UTURN -> 180f
-        Turn.ROUNDABOUT, Turn.FERRY, Turn.TRAIN, Turn.CROSSING, Turn.KEEP_LEFT, Turn.KEEP_RIGHT, Turn.EXIT_LEFT, Turn.EXIT_RIGHT, Turn.STRAIGHT, null -> 0f
+        Turn.ROUNDABOUT, Turn.FERRY, Turn.TRAIN, Turn.CROSSING, Turn.KEEP_LEFT, Turn.KEEP_RIGHT, Turn.EXIT_LEFT, Turn.EXIT_RIGHT, Turn.STRAIGHT, Turn.ARRIVE, Turn.UNKNOWN -> 0f
     }
     Canvas(Modifier.size(size)) {
         val w = this.size.width

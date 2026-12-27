@@ -47,7 +47,6 @@ object RouteStatusSerializer : FallbackEnumSerializer<RouteStatus>(
     "RouteStatus", RouteStatus.entries, { it.wire }, RouteStatus.UNKNOWN,
 )
 
-/** What a stretch of the route is, when it is not plain road. */
 /** What a route should be, as the "Navigation mode" of the game's own options. The PC keeps it: one for all devices. */
 @Serializable(with = NavigationModeSerializer::class)
 enum class NavigationMode(val wire: String) {
@@ -76,6 +75,7 @@ object NavigationModeSerializer : FallbackEnumSerializer<NavigationMode>(
 @Serializable
 data class SetNavigationMode(val mode: NavigationMode)
 
+/** What a stretch of the route is, when it is not plain road. */
 @Serializable(with = StretchKindSerializer::class)
 enum class StretchKind(val wire: String) {
     JUNCTION("junction"),
@@ -88,28 +88,6 @@ enum class StretchKind(val wire: String) {
 object StretchKindSerializer : FallbackEnumSerializer<StretchKind>(
     "StretchKind", StretchKind.entries, { it.wire }, StretchKind.UNKNOWN,
 )
-
-/** The way to take where the road parts or crosses another. */
-@Serializable(with = ForkSideSerializer::class)
-enum class ForkSide(val wire: String) {
-    LEFT("left"),
-    RIGHT("right"),
-
-    /** Straight on over a crossing. */
-    STRAIGHT("straight"),
-    UNKNOWN("unknown"),
-}
-
-object ForkSideSerializer : FallbackEnumSerializer<ForkSide>(
-    "ForkSide", ForkSide.entries, { it.wire }, ForkSide.UNKNOWN,
-)
-
-/**
- * A split of the road on the route or a crossing it goes straight over, by the index of its point of [RouteUpdate.line].
- * At an [exit] the route leaves a motorway or another large road, which goes on without it.
- */
-@Serializable
-data class RouteFork(val point: Int, val side: ForkSide, val exit: Boolean = false)
 
 /** A direction a lane leads in. */
 @Serializable(with = LaneWaySerializer::class)
@@ -138,31 +116,12 @@ data class RouteLane(
     val used: Boolean = false,
 )
 
-/** The lanes into a junction, from left to right, by the index of the point of [RouteUpdate.line] where it begins. */
-@Serializable
-data class RouteLanes(val point: Int, val lanes: List<RouteLane> = emptyList())
-
 /**
  * A stretch of [RouteUpdate.line] that is not plain road, by the indices of its first and last point (so it still
- * fits after the line was thinned). [exit] is, for a roundabout, the exit taken (1 is the first after the entry);
- * 0 when not known. [bendRad] is how far the road bends over it, in radians, positive to the right: a junction has it
- * only where the route turns there, a roundabout always. [train] is, for a line, whether it is a train and not a ferry; null when not known.
+ * fits after the line was thinned).
  */
 @Serializable
-data class RouteStretch(
-    val kind: StretchKind,
-    val firstPoint: Int,
-    val lastPoint: Int,
-    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
-    val exit: Int = 0,
-    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
-    val bendRad: Float? = null,
-    /** For a roundabout, the point where the route turns off it; null when not known. */
-    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
-    val offPoint: Int? = null,
-    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
-    val train: Boolean? = null,
-)
+data class RouteStretch(val kind: StretchKind, val firstPoint: Int, val lastPoint: Int)
 
 /**
  * The CabPilot route as the PC works it out. It is sent when it changes, not with every snapshot; progress
@@ -188,18 +147,6 @@ data class RouteUpdate(
      */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val stretches: List<RouteStretch> = emptyList(),
-    /** Where the route takes one side of a split or goes straight on over a crossing. */
-    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
-    val forks: List<RouteFork> = emptyList(),
-    /**
-     * Where the route comes to a traffic light, by the indices of the points of [line], in order. The game does not say
-     * what a light shows or for how long.
-     */
-    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
-    val lights: List<Int> = emptyList(),
-    /** The lanes to use where the route comes to a junction that not every lane leads on from, in order. */
-    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
-    val lanes: List<RouteLanes> = emptyList(),
     /** The stops still to make before the destination, in order. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val vias: List<RouteVia> = emptyList(),

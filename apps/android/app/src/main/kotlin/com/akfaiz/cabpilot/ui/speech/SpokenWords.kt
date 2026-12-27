@@ -2,8 +2,8 @@ package com.akfaiz.cabpilot.ui.speech
 
 import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.core.domain.AppLanguage
-import com.akfaiz.cabpilot.core.domain.guidance.Spoken
-import com.akfaiz.cabpilot.core.domain.guidance.Turn
+import com.akfaiz.cabpilot.core.domain.Cue
+import com.akfaiz.cabpilot.core.domain.Turn
 import com.akfaiz.cabpilot.ui.components.laneChoiceWords
 import java.util.Locale
 
@@ -13,21 +13,22 @@ import java.util.Locale
  * `strings.xml`, where they can be translated whole: a language may order the words its own way.
  */
 internal fun spokenWords(
-    spoken: Spoken,
+    cue: Cue,
     string: (id: Int, args: List<Any>) -> String,
     inMeters: (meters: Int, what: String) -> String,
 ): String {
-    if (spoken.leaveNow) return string(R.string.speak_leave_now, emptyList())
-    val turn = turnWords(spoken.turn, spoken.exit, arrival = if (spoken.inMeters == null) R.string.speak_arriving else R.string.speak_arrive, string)
-    val what = spoken.then?.let { string(R.string.speak_then, listOf(turn, turnWords(it.turn, it.exit, R.string.speak_arrive, string))) } ?: turn
-    val whole = spoken.lanes?.let { string(R.string.speak_with_lanes, listOf(what, laneChoiceWords(it, string))) } ?: what
-    val meters = spoken.inMeters ?: return whole
+    if (cue.leaveNow) return string(R.string.speak_leave_now, emptyList())
+    val turn = turnWords(cue.turn, cue.exit, arrival = if (cue.inMeters == null) R.string.speak_arriving else R.string.speak_arrive, string)
+    val what = cue.then?.let { string(R.string.speak_then, listOf(turn, turnWords(it.turn, it.exit, R.string.speak_arrive, string))) } ?: turn
+    val whole = cue.lanes?.let { laneChoiceWords(it, string) }?.let { string(R.string.speak_with_lanes, listOf(what, it)) } ?: what
+    val meters = cue.inMeters ?: return whole
     return inMeters(meters, whole)
 }
 
-private fun turnWords(turn: Turn?, exit: Int, arrival: Int, string: (id: Int, args: List<Any>) -> String): String =
+private fun turnWords(turn: Turn, exit: Int, arrival: Int, string: (id: Int, args: List<Any>) -> String): String =
     when (turn) {
-        null -> string(arrival, emptyList())
+        Turn.ARRIVE -> string(arrival, emptyList())
+        Turn.UNKNOWN -> string(R.string.speak_unknown, emptyList())
         Turn.LEFT -> string(R.string.speak_left, emptyList())
         Turn.RIGHT -> string(R.string.speak_right, emptyList())
         Turn.SLIGHT_LEFT -> string(R.string.speak_slight_left, emptyList())

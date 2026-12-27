@@ -31,9 +31,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.akfaiz.cabpilot.R
-import com.akfaiz.cabpilot.core.domain.guidance.Guidance
-import com.akfaiz.cabpilot.core.domain.guidance.Then
-import com.akfaiz.cabpilot.core.domain.guidance.Turn
+import com.akfaiz.cabpilot.core.domain.Guidance
+import com.akfaiz.cabpilot.core.domain.Then
+import com.akfaiz.cabpilot.core.domain.Turn
 import com.akfaiz.cabpilot.core.presentation.RouteOnMap
 import com.akfaiz.cabpilot.core.presentation.distance
 import com.akfaiz.cabpilot.ui.theme.Cab
@@ -48,7 +48,7 @@ import com.akfaiz.cabpilot.ui.theme.TabularNumbers
  * foot, where buttons may reach over its right.
  */
 @Composable
-fun TurnCard(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, fresh: Boolean = true, lightM: Double? = null, low: Boolean = false, leftOnly: Boolean = false) {
+fun TurnCard(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, fresh: Boolean = true, lightM: Float? = null, low: Boolean = false, leftOnly: Boolean = false) {
     BoxWithConstraints(modifier.widthIn(max = 440.dp)) {
         val small = LocalSmallOverlay.current
         val lanes = turn.lanes
@@ -59,9 +59,9 @@ fun TurnCard(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, f
         val side = if (narrow && !small) 12.dp else 14.dp
         val gap = if (narrow && !small) 10.dp else 12.dp
         val glyph = if (small) 32.dp else 44.dp
-        val distance = distanceWords(turn.distanceToManeuverM.toFloat())
+        val distance = distanceWords(turn.distanceM)
         val distanceStyle = TabularNumbers.copy(fontSize = if (small) 22.sp else 32.sp, lineHeight = if (small) 26.sp else 36.sp, fontWeight = FontWeight.Bold)
-        val light = lightM?.let { distanceWords(it.toFloat()) }
+        val light = lightM?.let { distanceWords(it) }
         val lightStyle = TabularNumbers.copy(fontSize = if (small) 13.sp else 15.sp, lineHeight = if (small) 16.sp else 20.sp, fontWeight = FontWeight.SemiBold)
         // Beside the distance only where both are whole; else under the words.
         val lightBeside = light != null && side * 2 + glyph + gap * 2 + textWidth(distance, distanceStyle) + textWidth(light, lightStyle) <= maxWidth
@@ -82,9 +82,9 @@ fun TurnCard(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, f
                     ManeuverGlyph(turn.turn, turn.exit, Cab.colors.ink, glyph)
                     Column(Modifier.weight(1f)) {
                         // There, with no turn left to take: a distance would only contradict it.
-                        if (route.arrived && turn.turn == null) {
+                        if (route.arrived && turn.turn == Turn.ARRIVE) {
                             Text(stringResource(R.string.nav_arrived), style = CabType.title, maxLines = 2)
-                        } else if (turn.turn?.boards == true && turn.distanceToManeuverM <= 0.0) {
+                        } else if (turn.turn.boards && turn.distanceM <= 0f) {
                             // At the terminal or aboard: there is no distance left to drive to it.
                             Text(what, style = CabType.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         } else {
@@ -108,7 +108,7 @@ fun TurnCard(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, f
                     }
                     if (light != null && lightBeside) NextLightColumn(light, lightStyle, if (small) 18.dp else 22.dp)
                 }
-                if (lanes.isNotEmpty()) LaneArrows(lanes, turn.turn, turn.arrow, if (small || brief) 28.dp else 38.dp, fill = !leftOnly)
+                if (lanes.isNotEmpty()) LaneArrows(lanes, turn.laneChoice, turn.turn, turn.arrow, if (small || brief) 28.dp else 38.dp, fill = !leftOnly)
             }
         }
     }
@@ -160,7 +160,7 @@ private fun fitsTwoLines(text: String, style: TextStyle, width: Dp): Boolean {
  * one, where the strip leaves little of the road.
  */
 @Composable
-fun TurnStrip(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, fresh: Boolean = true, lightM: Double? = null, low: Boolean = false) {
+fun TurnStrip(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, fresh: Boolean = true, lightM: Float? = null, low: Boolean = false) {
     val small = LocalSmallOverlay.current
     val visibility = animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "turnStripFresh")
     BoxWithConstraints(modifier) {
@@ -169,9 +169,9 @@ fun TurnStrip(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, 
         val glyph = if (small) 28.dp else 36.dp
         val what = maneuverWords(turn.turn, turn.exit)
         val whatStyle = CabType.title.copy(fontWeight = FontWeight.Normal, fontSize = if (small) 14.sp else 15.sp, lineHeight = if (small) 17.sp else 19.sp)
-        val distance = distanceWords(turn.distanceToManeuverM.toFloat())
+        val distance = distanceWords(turn.distanceM)
         val distanceStyle = TabularNumbers.copy(fontSize = if (small) 22.sp else 28.sp, lineHeight = if (small) 26.sp else 33.sp, fontWeight = FontWeight.Bold)
-        val light = lightM?.let { distanceWords(it.toFloat()) }
+        val light = lightM?.let { distanceWords(it) }
         val lightStyle = TabularNumbers.copy(fontSize = if (small) 13.sp else 14.sp, lineHeight = if (small) 16.sp else 18.sp, fontWeight = FontWeight.SemiBold)
         val besides = (if (light != null) gap + textWidth(light, lightStyle) else 0.dp) + (if (turn.then != null) gap + thenWidth() else 0.dp)
         // The number of a roundabout's exit ends the longest of the words: it must not be cut.
@@ -191,8 +191,8 @@ fun TurnStrip(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, 
                     val figure: @Composable () -> Unit = { Text(distance, style = distanceStyle, maxLines = 1, softWrap = false) }
                     when {
                         // The same two cases without a distance as on [TurnCard].
-                        route.arrived && turn.turn == null -> words(stringResource(R.string.nav_arrived), Modifier.weight(1f))
-                        turn.turn?.boards == true && turn.distanceToManeuverM <= 0.0 -> words(what, Modifier.weight(1f))
+                        route.arrived && turn.turn == Turn.ARRIVE -> words(stringResource(R.string.nav_arrived), Modifier.weight(1f))
+                        turn.turn.boards && turn.distanceM <= 0f -> words(what, Modifier.weight(1f))
                         beside && !brief -> {
                             figure()
                             words(what, Modifier.weight(1f))
@@ -208,7 +208,7 @@ fun TurnStrip(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, 
                         if (brief && turn.then == null) NextLightRow(light, lightStyle) else NextLightColumn(light, lightStyle, if (small) 16.dp else 20.dp)
                     }
                 }
-                if (turn.lanes.isNotEmpty()) LaneArrows(turn.lanes, turn.turn, turn.arrow, if (small) 24.dp else 30.dp)
+                if (turn.lanes.isNotEmpty()) LaneArrows(turn.lanes, turn.laneChoice, turn.turn, turn.arrow, if (small) 24.dp else 30.dp)
             }
         }
     }
@@ -242,7 +242,7 @@ private fun thenStyle(small: Boolean) = CabType.title.copy(fontWeight = FontWeig
 private fun thenWidth(): Dp = textWidth(stringResource(R.string.nav_then), thenStyle(small = true)) + 4.dp + 24.dp
 
 @Composable
-private fun maneuverWords(turn: Turn?, exit: Int): String {
+private fun maneuverWords(turn: Turn, exit: Int): String {
     if (turn == Turn.ROUNDABOUT && exit > 0) return stringResource(R.string.nav_maneuver_roundabout_exit, exit)
     return stringResource(
         when (turn) {
@@ -262,7 +262,8 @@ private fun maneuverWords(turn: Turn?, exit: Int): String {
             Turn.EXIT_RIGHT -> R.string.nav_maneuver_exit_right
             Turn.STRAIGHT -> R.string.nav_maneuver_straight
             Turn.ROUNDABOUT -> R.string.nav_maneuver_roundabout
-            null -> R.string.nav_maneuver_arrive
+            Turn.ARRIVE -> R.string.nav_maneuver_arrive
+            Turn.UNKNOWN -> R.string.nav_maneuver_unknown
         },
     )
 }

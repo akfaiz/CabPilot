@@ -1,8 +1,5 @@
 //! Turn by turn: follows the truck along the route as it was sent to the devices, and works out which maneuver is
 //! next, what to show of it and what to say, and when. The words, the units and the voice are the devices'.
-//!
-//! The Android app still does the same by itself (`core/domain/guidance`), by the same rules and numbers. Until it
-//! reads what is worked out here, a change to one is a change to both.
 
 mod lanes;
 mod route;
@@ -224,6 +221,7 @@ impl GuidanceSession {
             distance_m: to_go as f32,
             light_distance_m: light_m.filter(|m| *m <= LIGHT_AHEAD_M).map(|m| m as f32),
             lanes: Vec::new(),
+            lane_choice: None,
             arrow: next.arrow,
             then: None,
             cues: self.held.iter().map(|held| held.cue).collect(),
@@ -233,6 +231,7 @@ impl GuidanceSession {
             guidance.exit = 0;
             guidance.distance_m = (shown.at_m - at).max(0.0) as f32;
             guidance.lanes.clone_from(&shown.lanes);
+            guidance.lane_choice = choice(&shown.lanes);
             guidance.arrow = None;
             return guidance;
         }
@@ -241,6 +240,7 @@ impl GuidanceSession {
         }
         if to_go <= LANES_AHEAD_M {
             guidance.lanes.clone_from(&next.lanes);
+            guidance.lane_choice = choice(&next.lanes);
             guidance.then = then;
         }
         guidance

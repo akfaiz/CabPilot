@@ -80,8 +80,8 @@ internal fun FigureRow(figures: List<PillFigure>, words: String?, modifier: Modi
 
 /** How far it is to the next traffic light on the route. What the light shows is not known, so nothing here says it. */
 @Composable
-fun TrafficLightPill(distanceM: Double, fresh: Boolean) {
-    val distance = distanceWords(distanceM.toFloat())
+fun TrafficLightPill(distanceM: Float, fresh: Boolean) {
+    val distance = distanceWords(distanceM)
     FigurePill(distance, null, stringResource(R.string.nav_light_ahead, distance), alert = false, fresh = fresh) { ink, size -> TrafficLightGlyph(ink, size) }
 }
 

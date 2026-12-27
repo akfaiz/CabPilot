@@ -315,6 +315,9 @@ data class TelemetrySnapshot(
     /** Progress along the current route; see [RouteUpdate]. */
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val route: RouteProgress? = null,
+    /** What to do next along that route; null without one, off it, and from a PC that leaves it to the app. */
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val guidance: Guidance? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val damage: Damage? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
