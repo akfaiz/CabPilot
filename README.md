@@ -9,6 +9,13 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/akfaiz/CabPilot/releases/latest"><img src="https://img.shields.io/github/v/release/akfaiz/CabPilot" alt="Latest release"></a>
+  <a href="https://github.com/akfaiz/CabPilot/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/akfaiz/CabPilot/ci.yml?branch=main&amp;label=CI" alt="CI status"></a>
+  <a href="#getting-started"><img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20Android-blue" alt="Platforms: Windows, Linux and Android"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/akfaiz/CabPilot" alt="License"></a>
+</p>
+
+<p align="center">
   <a href="https://github.com/akfaiz/CabPilot/releases/latest">Download</a> ·
   <a href="#getting-started">Getting started</a> ·
   <a href="docs/README.md">Documentation</a> ·
