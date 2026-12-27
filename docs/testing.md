@@ -28,7 +28,7 @@ A single crate or file: `cargo test -p <package> [--test <file>] [name]`. On Win
 | LAN API | `companion-server/tests/lan_api.rs`, `maps.rs` | Real server and clients over TLS on loopback: pinning, one-use pairing, approval, revocation, credential refresh, stream rate and limits, map downloads |
 | Service and map build | `companion-service/tests` | Pairing with an administrator's approval; staged publication, replacement, cancel, and refusal when the inputs changed. Some tests run a real child process |
 | Map data and graph | `map-build`, `scs-world` | Geometry, labels, ferry curves and berths, and the road graph made from game data |
-| Navigation | `map-route/tests/routing.rs`, `companion-server/tests/navigation.rs`, Kotlin `GuidanceTest`, `RouteOnMapTest`, `SpokenWordsTest` | Routing on hand-built graphs, choice of destination, progress, maneuvers and spoken cues. [`map-check route-sim`](../tools/map-check/README.md#route-quality-check-route-sim) measures a real graph |
+| Navigation | `map-route/tests/routing.rs`, `companion-server/tests/navigation.rs`, `companion-server` (`navigation/guidance/tests.rs`), Kotlin `GuidanceTest`, `RouteOnMapTest`, `SpokenWordsTest` | Routing on hand-built graphs, choice of destination, progress, maneuvers and spoken cues. [`map-check route-sim`](../tools/map-check/README.md#route-quality-check-route-sim) measures a real graph |
 | Android | `:core`, `:app` | See [TESTING.md](../apps/android/TESTING.md). There are no instrumented or Compose UI tests |
 | Desktop | `cabpilot-desktop` | Headless GPUI tests of pages, pairing, map actions and the setup checklist, and plain tests of the preview. The look of the tray icon and its menu needs a display |
 

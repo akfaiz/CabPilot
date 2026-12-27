@@ -36,7 +36,7 @@ The plugin publishes at the game's frame rate (about 60 per second, measured); t
 | `events` | a list of `{sequence, kind, amount?, offence?, from?, to?, earnedXp?}` | The last of each kind since the game started, oldest first; absent when there is none. `kind` is `fined`, `tollgate_paid`, `ferry`, `train` or `job_delivered` (cargo, car and bus jobs); `amount` is in the game's currency (euros in ETS2, US dollars in ATS); `offence` is the game's id; `from` and `to` are the places a ferry or train joins, in the game's language. ASSUMPTION: when the game sends these two, on boarding or on arrival, was not seen in the running game. A receiver tells a new one by a `sequence` greater than any it has seen in that `sessionId` |
 | `job` | `destinationCity`, `destinationCompany`, `sourceCity`, `sourceCompany`, `deliveryTimeMinutes`, `cargoLoaded`, `cargo`, `cargoMassKg`, `income`, `plannedDistanceKm`, `destinationCityName`, `destinationCompanyName`, `sourceCityName`, `sourceCompanyName`, `coach` | `cargo` and the `...Name` fields are in the game's language; `income` is in the game's currency. The four places are the game's ids (for example `lyon`), decoded from tokens. Absent while the game has not sent its configuration; present and empty when there is no job. `deliveryTimeMinutes` is on the same clock as `gameTimeMinutes`; absent for a job with no deadline. For a coach job see [below](#coach-jobs), for a car job [there](#car-jobs). |
 | `passengerSatisfaction` | | A share from 0 to 1; only during a coach job |
-| `route`, `sourceMapId`, `profile` | | Added downstream; see [navigation.md](navigation.md) |
+| `route`, `guidance`, `sourceMapId`, `profile` | | Added downstream; see [navigation.md](navigation.md) |
 
 ### Coach jobs
 

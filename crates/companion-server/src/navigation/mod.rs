@@ -15,6 +15,7 @@
 
 mod checkpoints;
 mod follow;
+mod guidance;
 mod mode;
 mod places;
 mod sent;
@@ -30,14 +31,15 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use cabpilot_protocol::messages::{
-    DestinationSource, GameStatus, JobPlaces, MAX_VIAS, NavigationMode, RouteProgress, RouteStatus,
-    RouteUpdate, StopKind, TelemetrySnapshot,
+    DestinationSource, GameStatus, Guidance, JobPlaces, MAX_VIAS, NavigationMode, RouteProgress,
+    RouteStatus, RouteUpdate, StopKind, TelemetrySnapshot,
 };
 use map_route::{Route, RouteMode, Router};
 use tokio::sync::watch;
 
 use crate::telemetry::JobNames;
 use follow::Active;
+use guidance::GuidanceSession;
 use mode::{read_mode, route_mode, write_mode};
 use trip::Trips;
 use truck::{Truck, start_for};
@@ -100,6 +102,8 @@ struct State {
     /// Where the truck last was.
     truck: Option<Truck>,
     trips: Trips,
+    /// Turn by turn along `current`.
+    guidance: GuidanceSession,
     /// The destination or the job changed since the trip was last looked at.
     trip_due: bool,
 }
@@ -110,6 +114,17 @@ impl State {
         self.active = None;
         self.pending = None;
         self.last_search = None;
+    }
+
+    /// What to do next along the route the devices have, also while a new one is looked for.
+    fn guide(&mut self, snapshot: &TelemetrySnapshot) -> Option<Guidance> {
+        self.guidance.set_route(&self.current);
+        let Some(position) = snapshot.position.filter(|_| self.truck.is_some()) else {
+            self.guidance.be_quiet();
+            return None;
+        };
+        let here = [position.x, position.z];
+        self.guidance.observe(here, snapshot.vehicle.speed_mps)
     }
 }
 
@@ -166,6 +181,7 @@ impl Navigator {
                 asked_at: None,
                 truck: None,
                 trips: Trips::default(),
+                guidance: GuidanceSession::default(),
                 trip_due: true,
             }),
             updates,
@@ -284,10 +300,14 @@ impl Navigator {
         self.updates.send_replace(update);
     }
 
-    /// Fill in the route progress of `snapshot` and move the route along.
+    /// Fill in the route progress and the guidance of `snapshot` and move the route along.
     pub fn observe(&self, snapshot: &mut TelemetrySnapshot, now: Instant) {
         let mut state = self.state();
-        let state = &mut *state;
+        self.follow(&mut state, snapshot, now);
+        snapshot.guidance = state.guide(snapshot);
+    }
+
+    fn follow(&self, state: &mut State, snapshot: &mut TelemetrySnapshot, now: Instant) {
         snapshot.route = None;
         let on_the_road = matches!(
             snapshot.game_status,

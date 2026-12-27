@@ -7,9 +7,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
 use cabpilot_protocol::messages::{
-    CoachJob, CoachStop, DestinationSource, GameKind, GameStatus, JobPlaces, LaneWay,
+    CoachJob, CoachStop, DestinationSource, GameKind, GameStatus, Guidance, JobPlaces, LaneWay,
     NavigationMode, Position, RouteProgress, RouteStatus, RouteUpdate, StopKind, StreamMessage,
-    StretchKind, TelemetrySnapshot,
+    StretchKind, TelemetrySnapshot, TurnKind,
 };
 use companion_server::navigation::{
     Navigator, NoRoutes, RouteSource, SavedCheckpoints, spawn_stage,
@@ -1531,6 +1531,79 @@ async fn a_route_names_its_junctions_by_the_points_of_the_line_it_sends() {
         panic!("{:?}", by_way.lanes);
     };
     assert_eq!(by_way.line[2 * lanes.point as usize], 1000.0);
+}
+
+/// The first snapshot a truck at `x` gets with guidance as `wanted`.
+async fn guidance_at(
+    socket: &mut Socket,
+    input: &TelemetryHub,
+    x: f64,
+    wanted: impl Fn(&Guidance) -> bool,
+) -> Guidance {
+    let mut last = None;
+    for _ in 0..40 {
+        input.publish(driving(x, Some(MAP), None));
+        if let Some(StreamMessage::Snapshot(s)) =
+            next_message(socket, Duration::from_millis(150)).await
+            && let Some(guidance) = s.guidance
+        {
+            if wanted(&guidance) {
+                return guidance;
+            }
+            last = Some(guidance);
+        }
+    }
+    panic!("no such guidance at {x}, the last was {last:?}");
+}
+
+#[tokio::test]
+async fn every_device_is_guided_turn_by_turn_in_the_snapshots() {
+    let (server, input, token) = started_on(RoadWithJunctions::new()).await;
+    let client = server.client();
+    let mut socket = client.websocket(Some(&token)).await.unwrap();
+    route_message(&mut socket, &input, || driving(100.0, Some(MAP), None)).await;
+    let path = "/api/v1/navigation/destination";
+    let body = r#"{"x":2400.0,"z":0.0}"#;
+    let reply = client.put(path, Some(&token), body).await;
+    assert_eq!(reply.status, StatusCode::NO_CONTENT);
+    let ready = route_message(&mut socket, &input, || driving(100.0, Some(MAP), None)).await;
+    assert_eq!(ready.status, RouteStatus::Ready, "{ready:?}");
+
+    // The roundabout is next, long before it is time to say anything.
+    let far = guidance_at(&mut socket, &input, 300.0, |g| g.distance_m < 900.0).await;
+    assert_eq!(far.revision, ready.revision);
+    assert_eq!((far.turn, far.exit), (TurnKind::Roundabout, 2));
+    assert!((far.distance_m - 800.0).abs() < 5.0, "{far:?}");
+    assert_eq!((far.light_distance_m, &far.cues[..]), (None, &[][..]));
+
+    // 300 m before it, it is announced, and the announcement stays while it holds.
+    let near = guidance_at(&mut socket, &input, 805.0, |g| !g.cues.is_empty()).await;
+    let light_m = near.light_distance_m.expect("the light at 1000 m");
+    assert!((light_m - 195.0).abs() < 5.0, "{near:?}");
+    let [cue] = near.cues[..] else {
+        panic!("{near:?}");
+    };
+    assert_eq!((cue.turn, cue.exit), (TurnKind::Roundabout, 2));
+    assert_eq!(cue.in_meters, Some(300));
+    let later = guidance_at(&mut socket, &input, 830.0, |g| g.distance_m < 280.0).await;
+    assert_eq!(later.cues, near.cues);
+
+    // A device that asks later is shown the same, by the number of the announcement no newer one.
+    let reply = client.get("/api/v1/telemetry/snapshot", Some(&token)).await;
+    let cues = &reply.json()["guidance"]["cues"];
+    assert_eq!(cues[0]["sequence"], cue.sequence, "{cues}");
+
+    // Without a destination there is nothing to guide along.
+    let reply = client.delete(path, Some(&token)).await;
+    assert_eq!(reply.status, StatusCode::NO_CONTENT);
+    let idle = route_message(&mut socket, &input, || driving(840.0, Some(MAP), None)).await;
+    assert_eq!(idle.status, RouteStatus::Idle);
+    input.publish(driving(850.0, Some(MAP), None));
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let reply = client.get("/api/v1/telemetry/snapshot", Some(&token)).await;
+    let snapshot = reply.json();
+    assert_eq!(snapshot["position"]["x"], 850.0);
+    assert!(snapshot.get("guidance").is_none(), "{snapshot}");
 }
 
 #[tokio::test]

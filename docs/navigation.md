@@ -12,7 +12,8 @@ Related: wire format in [protocol/lan-api-v1.md](protocol/lan-api-v1.md) (endpoi
 | Graph, file format, router | `crates/map-route` (std only) | `RouteGraph`, snapping, A*, `Guide` (progress along a route) ([file format](../crates/map-route/README.md#file-format), [routing](../crates/map-route/README.md#routing)) |
 | Speed limits | `crates/scs-map/src/speed_limits.rs` | Parses the game's lane speed classes and per-country limits |
 | Navigator | `crates/companion-server/src/navigation/` | Per snapshot: loads the graph, picks the destination, searches on a thread, follows and reroutes, fills `route` into snapshots |
-| Guidance | `apps/android/core/.../domain/guidance` | Follows the truck along the received line, decides what to show and announce of the turns the PC names |
+| Guidance | `crates/companion-server/src/navigation/guidance/` | Follows the truck along the line that was sent, decides what to show and announce of the turns named on it, and fills `guidance` into snapshots |
+| Guidance in the app | `apps/android/core/.../domain/guidance` | The same by the same rules, worked out by the app from the received line. The app does not read `guidance` |
 | Voice and words | `apps/android/app/.../ui/speech/` | Device `TextToSpeech`, phrases from `strings.xml` |
 | Quality check | `tools/map-check` ([`route-sim`](../tools/map-check/README.md#route-quality-check-route-sim), `route`) | Repeatable measurement of the graph and router |
 
@@ -149,7 +150,7 @@ Time left is the route's total estimated time scaled by the share of its length 
 
 ## Turn by turn
 
-The PC decides where the route turns, on the whole route line and before it is thinned, so what is told does not depend on how far that had to go. It names the turns (the `stretches` with a bend), the splits and the crossings gone straight over (both sent as `forks`) and the lanes into a junction (`lanes`). The app (`core/domain/guidance`) decides which of them to show and say, and when.
+The PC decides where the route turns, on the whole route line and before it is thinned, so what is told does not depend on how far that had to go. It names the turns (the `stretches` with a bend), the splits and the crossings gone straight over (both sent as `forks`) and the lanes into a junction (`lanes`). Which of them to show and say, and when, is decided twice by the same rules: by the server (`navigation/guidance`), which sends it in every snapshot as [`guidance`](protocol/lan-api-v1.md#54-turn-by-turn), and by the Android app (`core/domain/guidance`), which shows and speaks its own. **A change to one is a change to both**; `guidance/tests.rs` and `GuidanceTest` hold the same cases by the same names.
 
 **Splits** (`crates/map-route/src/forks.rs`). At each vertex with another road out, the two are compared 120 m on. A side is named when they are 12 m or more apart, neither is a turning (35 degrees for the other road, 50 for the route) and the route is not the straighter one by more than 3 degrees, so a motorway exit passed says nothing and one taken does. Where the road parts to both sides, the side is named even so. A branch that comes back to the route, a dead end (see below), a roundabout, ways off on both sides at once and a split within 100 m of the last one are not splits. After an exit that is 40 m, as the way off often parts again soon, before the loop of a cloverleaf. For 250 m after an exit a way off to its side is a split even where the route goes straight on past it: a driver just told to exit right would take it, so the route says "keep left".
 
@@ -203,6 +204,8 @@ So a side road passed on an open road says nothing.
 **Leaving a roundabout.** On a roundabout the voice says "Exit now" once, 2 s before the route turns off it at the speed of the truck, but at 12 m at least and 25 m at most, so that the exit before is normally passed. It cuts off what is being said, as it is worth nothing late. It is left out where the route turns off within 30 m of the way in. The PC says where that is (`Stretch.off_m`): the end of the ring for a roundabout of several items, and for one of a single item the end of the longest turn to one side (`turns_off` in `turns.rs`). A single item has no such place for its first exit, nor for a way through that bends less than 30 degrees.
 
 **One right after another.** A maneuver that begins within 100 m of the end of the one before is told with it: on the card as "Then" and its arrow, from 500 m before the first, and in the cues from 300 m on ("In 300 meters, turn right, then bear left"). It still has its own cue once the first is done. The arrival is not told so, nor what comes after a ferry or a train.
+
+**For a device that reads `guidance`.** The announcements are made once for all devices. One that joins on the way shows the next maneuver at once and says nothing until the next announcement; the app, which works out its own, says the one it came too late for. Announcements are held in the snapshots for as long as they are true, and dropped while the truck is off the route.
 
 **Language and voice.** Voice is off by default. It speaks the language of the app, or English, words and voice both, where the app has no translation or Android's `TextToSpeech` engine no voice for it. The engine, its voice and the speed are chosen in [Settings](../apps/android/README.md#7-settings); the words are among the [Android string resources](../apps/android/README.md#9-strings-and-languages).
 
