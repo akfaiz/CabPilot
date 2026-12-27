@@ -53,7 +53,7 @@ rustix = { version = "1.1", features = ["process"] }
 # Asks the X server whether this is the Steam Deck's Game Mode.
 x11rb = "0.14"
 # Asks the desktop whether it has a tray; already in the tree through GPUI.
-zbus = { version = "6", default-features = false, features = ["default-rt", "proxy"] }
+zbus = { version = "6.9", default-features = false, features = ["default-rt", "proxy"] }
 
 [build-dependencies]
 # Compiles the icon resource into the executable (MIT); already in the tree through GPUI.
