@@ -4,6 +4,8 @@ What changed in CabPilot for the people who use it. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-27
+
 ### Added
 
 - Both apps can update themselves. Once a day they ask GitHub whether there is a newer version, show it, and at your word download it, check it and install it. The desktop app restarts by itself; on Android the system asks you first. A switch in Settings turns the daily look off. Version 0.1.0 cannot do this yet: install the next version over it by hand, once.
@@ -13,7 +15,12 @@ What changed in CabPilot for the people who use it. The format follows [Keep a C
 
 - The Settings page of the desktop app is shorter and in five groups. It shows which folders of each game were found, and can install or update the game plugin too, and links to the source code.
 - Overview, Maps and Devices of the desktop app are tidier: the setup steps have their buttons beside them, a running map build says whose map it is, the game you are playing comes first on Maps, and a message about a game's folder has a button that opens it in Settings.
+- On an Android phone held upright, the cards, buttons and gauges are smaller, so the map has more room and a distance such as "10.4 km" is no longer cut off on the turn card.
 - Clearer and more consistent wording in both apps, in all four languages.
+
+### Fixed
+
+- With large text on a small Android phone, the voice, compass and recenter buttons no longer lie over the banner under the turn.
 
 ## [0.1.0] - 2026-12-27
 
@@ -88,5 +95,6 @@ The first release.
 
 More are listed for [navigation](docs/navigation.md#known-limitations) and [maps](docs/map-pipeline.md#known-limitations-and-open-items).
 
-[Unreleased]: https://github.com/akfaiz/CabPilot/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/akfaiz/CabPilot/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/akfaiz/CabPilot/releases/tag/v0.1.1
 [0.1.0]: https://github.com/akfaiz/CabPilot/releases/tag/v0.1.0

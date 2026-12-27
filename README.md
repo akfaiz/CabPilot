@@ -37,7 +37,7 @@ CabPilot is a second screen for your truck. A desktop app for Windows and Linux 
 </table>
 
 > [!NOTE]
-> **0.1.0 is the first release of CabPilot.** Expect rough edges; the [changelog](CHANGELOG.md#known-limitations) lists the known limitations. It has been tested on an Android tablet during a job in Euro Truck Simulator 2; American Truck Simulator has had less testing.
+> **CabPilot is at an early stage.** Expect rough edges; the [changelog](CHANGELOG.md#known-limitations) lists the known limitations. It has been tested on an Android tablet during a job in Euro Truck Simulator 2; American Truck Simulator has had less testing.
 
 ## Features
 
