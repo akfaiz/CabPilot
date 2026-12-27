@@ -36,8 +36,8 @@ mod state;
 mod text;
 pub use preview::MapPreview;
 use state::{
-    ProfileRow, ProfilesNote, building_name, game_of, is_map_of, is_other_map, profile_rows,
-    profiles_notes,
+    ProfileRow, ProfilesNote, building_name, game_of, games_in_order, is_map_of, is_other_map,
+    profile_rows, profiles_notes,
 };
 use text::{map_build_text, package_line};
 
@@ -542,8 +542,8 @@ impl Maps {
             .into_any_element()
     }
 
-    /// The build's state, then a section for each game that has something to show: its profiles, one block each, and
-    /// its other maps.
+    /// The build's state, then a section for each game that has something to show, the one that runs first: its
+    /// profiles, one block each, and its other maps.
     fn content(&self, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
         let status = self.model.read(cx).status();
         if let Some(problem) = &status.startup_problem {
@@ -558,7 +558,7 @@ impl Maps {
         let mut rows = profile_rows(&status, building, t);
         let mut notes = profiles_notes(&status, t);
         let mut sections = Vec::new();
-        for game in Game::ALL {
+        for game in games_in_order(&status) {
             let mut blocks: Vec<_> = notes
                 .extract_if(.., |note| note.game == Some(game))
                 .map(|note| Self::note_card(note, cx))
