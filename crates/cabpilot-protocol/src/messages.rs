@@ -653,6 +653,124 @@ impl RouteUpdate {
     }
 }
 
+/// What the driver is to do next.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TurnKind {
+    Left,
+    Right,
+    SlightLeft,
+    SlightRight,
+    SharpLeft,
+    SharpRight,
+    UTurn,
+    /// Which exit to take is said beside it.
+    Roundabout,
+    /// Board a ferry.
+    Ferry,
+    Train,
+    /// Board one of the two, where the route data does not say which.
+    Crossing,
+    /// Take the left side where the road parts.
+    KeepLeft,
+    KeepRight,
+    /// Leave a motorway or another large road by an exit on the left.
+    ExitLeft,
+    ExitRight,
+    /// Go straight on over a crossing.
+    Straight,
+    /// The end of the route, or the next stop on the way.
+    Arrive,
+}
+
+/// The turn that follows another one closely.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NextTurn {
+    pub turn: TurnKind,
+    /// For a roundabout, the exit to take; 0 (left out) when not known.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub exit: u8,
+}
+
+/// The part of the road some lanes are on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LaneSide {
+    Left,
+    Middle,
+    Right,
+}
+
+/// Which lanes to use, as far as it can be said in a few words.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LaneChoice {
+    pub side: LaneSide,
+    pub count: u8,
+}
+
+/// One announcement, as what it says and not as words: those are the device's,
+/// in its own language and units.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Cue {
+    /// A later announcement has a greater number. It starts over with the server.
+    pub sequence: u64,
+    pub turn: TurnKind,
+    /// For a roundabout, the exit to take; 0 (left out) when not known.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub exit: u8,
+    /// "In this many meters"; left out when the turn is said plainly.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub in_meters: Option<u32>,
+    /// The lanes to use, named in one announcement of each turn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lanes: Option<LaneChoice>,
+    /// What to do right after it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub then: Option<NextTurn>,
+    /// On a roundabout, right before its exit: leave it now. Worth nothing
+    /// late, so it waits for no other announcement. Left out when not.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub leave_now: bool,
+}
+
+/// Turn by turn: what to show and say of the CabPilot route now.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Guidance {
+    /// The `revision` of the [`RouteUpdate`] this is measured on.
+    pub revision: u64,
+    /// What comes next.
+    pub turn: TurnKind,
+    /// For a roundabout, the exit to take (1 is the first after the entry); 0
+    /// (left out) when not known.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub exit: u8,
+    /// Along the route to it, in game meters. On a roundabout to its exit; 0 from
+    /// a ferry's or train's terminal until the truck is over.
+    pub distance_m: f32,
+    /// Along the route to the next traffic light; left out while none is near.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub light_distance_m: Option<f32>,
+    /// The lanes to choose from there, from left to right, once it is near.
+    /// None when any will do or it is not known.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lanes: Vec<RouteLane>,
+    /// Which of their arrows shows the way through a roundabout.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub arrow: Option<LaneWay>,
+    /// What to do right after it, once it is near.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub then: Option<NextTurn>,
+    /// The announcements made that still hold, oldest first. They stay for more
+    /// than one snapshot, as a slow device skips some, so a receiver tells a new
+    /// one by its `sequence`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cues: Vec<Cue>,
+}
+
 /// `PUT /api/v1/navigation/destination`: where the route should lead.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -918,6 +1036,9 @@ pub struct TelemetrySnapshot {
     /// Progress along the CabPilot route, absent without one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub route: Option<RouteProgress>,
+    /// What to do next along it; absent without one, and while the truck is off it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guidance: Option<Guidance>,
     /// Absent when the game tells of no part's wear.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub damage: Option<Damage>,
@@ -1024,6 +1145,7 @@ mod tests {
             job: None,
             passenger_satisfaction: None,
             route: None,
+            guidance: None,
             damage: None,
             events: Vec::new(),
         }
@@ -1122,6 +1244,7 @@ mod tests {
         let json = serde_json::to_value(snapshot()).unwrap();
         assert!(json.get("job").is_none());
         assert!(json.get("route").is_none());
+        assert!(json.get("guidance").is_none());
         let mut with = snapshot();
         with.job = Some(JobPlaces {
             destination_city: Some("lyon".into()),

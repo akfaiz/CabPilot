@@ -167,6 +167,8 @@ Progress rides in every snapshot as `route`; use it only when its `revision` equ
 | `offRouteM` | How far the truck is from the line |
 | `arrived` | The truck is at the destination (not at a stop) |
 
+What to do next along the route is beside it, as `guidance` (section 5.4).
+
 The snapshot also carries `job`, absent when the PC cannot read one:
 
 - `destinationCity?`, `destinationCompany?`, `sourceCity?`, `sourceCompany?`: the game's own ids, such as `lyon`;
@@ -207,6 +209,38 @@ A paired device can press buttons of the game, such as the lights or the horn. I
 | `inactive` | The game does not take presses now, for example while it loads |
 
 A client treats an unknown `state` as one in which nothing can be pressed. A PC that does not send `controls.status` has no buttons.
+
+### 5.4 Turn by turn
+
+A snapshot carries `guidance` while the truck is on the CabPilot route or on its way to where it begins: what to show and say now. It is absent without a route, and while the truck is off it. The PC decides what comes next and when to say it ([Turn by turn](../navigation.md#turn-by-turn)); the words, the units and the voice are the client's. It leads to the first stop on the way when there is one.
+
+```json
+"guidance": {
+  "revision": 3, "turn": "exit_right", "distanceM": 280.5,
+  "then": {"turn": "keep_left"},
+  "cues": [{"sequence": 7, "turn": "exit_right", "inMeters": 300, "then": {"turn": "keep_left"}}]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `revision` | The `RouteUpdate` this is measured on |
+| `turn` | What comes next: `left`, `right`, `slight_left`, `slight_right`, `sharp_left`, `sharp_right`, `u_turn`, `roundabout`, `ferry`, `train`, `crossing` (board one of the two, not known which), `keep_left`, `keep_right`, `exit_left`, `exit_right`, `straight` (over a crossing) or `arrive` (at the destination or the next stop). A client shows an unknown one as a turn it cannot name, never as the arrival |
+| `exit?` | For a roundabout, the exit to take, 1 being the first after the entry; left out when unknown |
+| `distanceM` | Along the route to it, in meters on the map. On a roundabout to its exit, and `0` from a ferry's or train's terminal until the truck is over |
+| `lightDistanceM?` | Along the route to the next traffic light, while one is near |
+| `lanes?` | The lanes to choose from there, once it is near, as the `lanes` of an entry in section 5.1 |
+| `arrow?` | Which direction of those lanes is the way through a roundabout |
+| `then?` | `{turn, exit?}`: what to do right after it, when the two are close |
+| `cues?` | The announcements that still hold, oldest first |
+
+A cue is `{sequence, turn, exit?, inMeters?, lanes?, then?, leaveNow?}`:
+
+- `inMeters` is the distance to say; without it the turn is said plainly.
+- `lanes` is `{side, count}`, with `side` `left`, `middle` or `right`: "use the two left lanes".
+- `leaveNow` is `true` right before the exit of a roundabout. It is worth nothing late, so it cuts off what is being said.
+
+A cue stays in the snapshots until another of the same turn takes its place or the turn is passed, because a slow client skips snapshots. **Say each once:** those with a `sequence` greater than any seen before on this connection, oldest first. The numbers start over when the PC restarts, so each connection starts over too. What the first snapshot after `hello` carries was said before and is only noted, also when that is nothing.
 
 ## 6. Data conventions
 

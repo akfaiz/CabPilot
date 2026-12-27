@@ -224,6 +224,7 @@ pub fn snapshot_from_frame(
             .and_then(finite)
             .map(|share| share.clamp(0.0, 1.0)),
         route: None,
+        guidance: None,
         damage: damage(frame),
         events: Vec::new(),
     }
@@ -247,6 +248,7 @@ pub fn disconnected_snapshot(now_ms: u64) -> TelemetrySnapshot {
         job: None,
         passenger_satisfaction: None,
         route: None,
+        guidance: None,
         damage: None,
         events: Vec::new(),
     }
