@@ -775,6 +775,18 @@ pub struct Guidance {
     pub cues: Vec<Cue>,
 }
 
+/// Why the truck will not get to the destination of its job as it is going.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TripWarning {
+    /// The time to deliver is up before it is there.
+    Deadline,
+    /// The driver has to sleep before it is there.
+    Sleep,
+    /// The fuel does not last.
+    Fuel,
+}
+
 /// `PUT /api/v1/navigation/destination`: where the route should lead.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -1043,6 +1055,10 @@ pub struct TelemetrySnapshot {
     /// What to do next along it; absent without one, and while the truck is off it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub guidance: Option<Guidance>,
+    /// What does not last to the destination of the job; left out when nothing
+    /// is known to fall short.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub trip_warnings: Vec<TripWarning>,
     /// Absent when the game tells of no part's wear.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub damage: Option<Damage>,
@@ -1155,6 +1171,7 @@ mod tests {
             passenger_satisfaction: None,
             route: None,
             guidance: None,
+            trip_warnings: Vec::new(),
             damage: None,
             events: Vec::new(),
         }
@@ -1255,6 +1272,7 @@ mod tests {
         assert!(json.get("job").is_none());
         assert!(json.get("route").is_none());
         assert!(json.get("guidance").is_none());
+        assert!(json.get("tripWarnings").is_none());
         let mut with = snapshot();
         with.job = Some(JobPlaces {
             destination_city: Some("lyon".into()),

@@ -242,14 +242,8 @@ private fun driveOn(manifest: VectorManifest, live: LiveState, readings: Reading
     // Many snapshots come for one route: its line is made, and given to the map, only when the PC sends another route.
     val routeLine = remember(manifest, live.route) { manifest.lineOnMap(live.route) }
     val route = manifest.routeOnMap(snapshot, live.route, fresh, routeLine)
-    val warnings = Display.tripWarnings(
-        // Nothing to warn of once there.
-        route?.takeUnless { it.arrived }?.game,
-        snapshot?.gameTimeMinutes,
-        snapshot?.job?.deliveryTimeMinutes,
-        readings.sleepMinutes,
-        snapshot?.vehicle?.fuelRangeKm,
-    ).filterNot { route?.settles(it) == true }.toSet()
+    // They are about the way that is drawn, and what they rest on is old once the PC is quiet.
+    val warnings = snapshot?.warnings?.takeIf { fresh && route != null }.orEmpty()
     val (statusWords, statusColor) = statusLabel(live)
     val game = snapshot?.game?.takeIf { it != GameKind.UNKNOWN }?.wire?.uppercase()
     return Drive(

@@ -23,6 +23,7 @@ mod source;
 mod trip;
 mod truck;
 mod want;
+mod warnings;
 
 use std::fmt;
 use std::path::PathBuf;
@@ -44,6 +45,7 @@ use mode::{read_mode, route_mode, write_mode};
 use trip::Trips;
 use truck::{Truck, start_for};
 use want::{Via, Want, clean_label, is_position};
+use warnings::trip_warnings;
 
 pub use checkpoints::{CheckpointSource, NoCheckpoints, SavedCheckpoints};
 pub use source::{FolderRoutes, GRAPH_SUFFIX, NoRoutes, RouteSource, graph_source};
@@ -300,11 +302,13 @@ impl Navigator {
         self.updates.send_replace(update);
     }
 
-    /// Fill in the route progress and the guidance of `snapshot` and move the route along.
+    /// Fill in the route progress, the guidance and the trip warnings of `snapshot` and move the
+    /// route along.
     pub fn observe(&self, snapshot: &mut TelemetrySnapshot, now: Instant) {
         let mut state = self.state();
         self.follow(&mut state, snapshot, now);
         snapshot.guidance = state.guide(snapshot);
+        snapshot.trip_warnings = trip_warnings(snapshot, &state.current);
     }
 
     fn follow(&self, state: &mut State, snapshot: &mut TelemetrySnapshot, now: Instant) {

@@ -4,6 +4,7 @@ import com.akfaiz.cabpilot.core.domain.GameKind
 import com.akfaiz.cabpilot.core.domain.StopKind
 import com.akfaiz.cabpilot.core.domain.TelemetrySnapshot
 import com.akfaiz.cabpilot.core.domain.TelemetryWidget
+import com.akfaiz.cabpilot.core.domain.TripWarning
 import com.akfaiz.cabpilot.core.domain.UnitSystem
 import com.akfaiz.cabpilot.core.presentation.DamageFigures
 import com.akfaiz.cabpilot.core.presentation.Display
@@ -12,7 +13,6 @@ import com.akfaiz.cabpilot.core.presentation.InstrumentKind
 import com.akfaiz.cabpilot.core.presentation.JobFigures
 import com.akfaiz.cabpilot.core.presentation.Lamp
 import com.akfaiz.cabpilot.core.presentation.Signals
-import com.akfaiz.cabpilot.core.presentation.TripWarning
 import com.akfaiz.cabpilot.core.presentation.roadLength
 import com.akfaiz.cabpilot.core.presentation.speed
 import com.akfaiz.cabpilot.core.presentation.volume

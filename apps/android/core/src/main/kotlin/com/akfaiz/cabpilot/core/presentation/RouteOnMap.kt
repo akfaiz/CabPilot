@@ -158,13 +158,6 @@ class RouteOnMap(
     /** Whether a stop for this is on the way. */
     fun stopsFor(kind: StopKind): Boolean = stops.any { it.kind == kind }
 
-    /** Whether a stop on the way sees to what [warning] is about: sleep or fuel before the destination. */
-    fun settles(warning: TripWarning): Boolean = when (warning) {
-        TripWarning.SLEEP -> stopsFor(StopKind.REST)
-        TripWarning.FUEL -> stopsFor(StopKind.FUEL)
-        TripWarning.DEADLINE -> false
-    }
-
     /** The truck has left the line. */
     val offRoute: Boolean get() = progress != null && progress.offRouteM > OFF_ROUTE_M
 
