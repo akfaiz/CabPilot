@@ -31,8 +31,9 @@ const BANKS_MIN_ZOOM: u8 = 9;
 /// so near each other are one dark one.
 const BANKS_MIN_WIDTH_UNITS: f64 = 32.0;
 
-/// How high an elevation band is, in meters.
-const CONTOUR_INTERVAL_M: f64 = 25.0;
+/// How high an elevation band is, in meters: half of the ground with roads lies below
+/// 30 m, and higher bands show as steps on a map seen from near.
+const CONTOUR_INTERVAL_M: f64 = 10.0;
 
 /// How many land cells (250 m) apart the corners of the land field are at a
 /// zoom: at most half the cell of the elevation bands, so that the coast cuts
