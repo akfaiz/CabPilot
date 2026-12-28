@@ -13,7 +13,7 @@ use super::scene::{AreaKind, IconKind, RoadKind};
 pub struct MapStyle {
     /// The sea: the style's background.
     pub background: u32,
-    /// The land from zoom 10, over the elevation bands, which fade out.
+    /// The land from zoom 10, under the elevation bands.
     pub land: u32,
     pub coast: u32,
     prefab: [u32; 4],
@@ -24,9 +24,9 @@ pub struct MapStyle {
     /// Roads seen from afar, where they have no casing to stand out by.
     pub road_far: u32,
     /// The ground by height: (meters, color).
-    contours: [(f32, u32); 7],
-    /// How opaque the bands are at zoom 6, 9 and 11 (the style's stops).
-    contour_opacity: [f32; 3],
+    contours: [(f32, u32); 8],
+    /// How opaque the bands are at zoom 6, 9, 11 and 14 (the style's stops).
+    contour_opacity: [f32; 4],
     pub place_text: u32,
     pub country_text: u32,
     /// Around the words, so they read over roads.
@@ -57,8 +57,9 @@ pub const LIGHT: MapStyle = MapStyle {
         (120.0, 0xe6dcb4),
         (160.0, 0xdccbab),
         (220.0, 0xcfb79a),
+        (350.0, 0xbda184),
     ],
-    contour_opacity: [0.85, 0.7, 0.0],
+    contour_opacity: [0.85, 0.7, 0.6, 0.45],
     place_text: 0x1b2a37,
     country_text: 0x4d6a80,
     halo: 0xe8edf0,
@@ -85,8 +86,9 @@ pub const DARK: MapStyle = MapStyle {
         (120.0, 0x5a4d2a),
         (160.0, 0x5c4429),
         (220.0, 0x5a3d26),
+        (350.0, 0x6b4a2f),
     ],
-    contour_opacity: [0.8, 0.65, 0.0],
+    contour_opacity: [0.8, 0.65, 0.55, 0.4],
     place_text: 0xe6edf3,
     country_text: 0x7e9db5,
     halo: 0x0d1c2a,
@@ -111,16 +113,13 @@ impl MapStyle {
         }
     }
 
-    /// How opaque the elevation bands are: they fade out toward zoom 11, where
-    /// the flat land takes over.
+    /// How opaque the elevation bands are: less as the zoom grows and the roads need
+    /// the eye.
     #[must_use]
     pub fn contour_opacity(&self, zoom: f32) -> f32 {
-        let [near, mid, far] = self.contour_opacity;
-        if zoom >= 11.0 {
-            0.0
-        } else {
-            interpolate(&[(6.0, near), (9.0, mid), (11.0, far)], zoom, 1.0)
-        }
+        let [far, mid, near, nearest] = self.contour_opacity;
+        let stops = [(6.0, far), (9.0, mid), (11.0, near), (14.0, nearest)];
+        interpolate(&stops, zoom, 1.0)
     }
 
     /// How opaque the flat land is: it fades in between zoom 10 and 11.
@@ -333,16 +332,17 @@ mod tests {
     }
 
     #[test]
-    fn the_bands_fade_out_and_the_ground_changes_color_with_height() {
+    fn the_bands_stay_at_every_zoom_and_the_ground_changes_color_with_height() {
         assert!((LIGHT.contour_opacity(6.0) - 0.85).abs() < 1e-6);
         assert!((DARK.contour_opacity(6.0) - 0.8).abs() < 1e-6);
         assert!((LIGHT.contour_opacity(9.0) - 0.7).abs() < 1e-6);
-        assert_eq!(LIGHT.contour_opacity(11.0), 0.0);
-        assert_eq!(DARK.contour_opacity(14.0), 0.0);
+        assert!((LIGHT.contour_opacity(16.0) - 0.45).abs() < 1e-6);
+        assert!((DARK.contour_opacity(14.0) - 0.4).abs() < 1e-6);
         let style = &LIGHT;
         assert_eq!(style.contour_color(-500), 0xb9dcc4);
         assert_eq!(style.contour_color(0), 0xc6e3c3);
-        assert_eq!(style.contour_color(900), 0xcfb79a);
+        assert_eq!(style.contour_color(220), 0xcfb79a);
+        assert_eq!(style.contour_color(900), 0xbda184);
         let between = style.contour_color(20);
         assert_ne!(between, 0xc6e3c3);
         assert_ne!(between, 0xdbebbf);
