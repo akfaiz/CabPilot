@@ -15,6 +15,7 @@ What changed in CabPilot for the people who use it. The format follows [Keep a C
 ### Fixed
 
 - The map no longer shows lakes where the game has dry land. The game lays sheets of water that go on under the ground; now only the water above the ground is drawn.
+- The map of American Truck Simulator no longer shows straight rivers along the borders of the states.
 
 ## [0.1.1] - 2026-12-27
 
