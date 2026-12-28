@@ -33,6 +33,7 @@ use crate::i18n::{self, Language, tr};
 use crate::model::ServiceModel;
 use crate::qr::{QrMatrix, qr_view};
 use crate::time_text::countdown;
+use crate::ui::server_problem::server_problem;
 
 /// Side of the QR view in pixels. Scanners need the code large and still.
 const QR_EDGE: f32 = 264.0;
@@ -442,6 +443,10 @@ impl AddDevice {
                     .child(Icon::new(icon).large())
                     .child(
                         v_flex()
+                            .id("pairing-result")
+                            .test_support()
+                            .flex_1()
+                            .min_w_0()
                             .gap_1()
                             .child(self.heading(title, cx))
                             .child(self.muted(detail, cx)),
@@ -498,13 +503,22 @@ impl Render for AddDevice {
                 self.result(IconName::CircleAlert, title, detail, actions, cx)
             }
             Step::Unavailable => {
-                let (what, recovery) = match (&self.problem, &self.error) {
-                    (Some(problem), _) => {
-                        let problem = t.server_problem(problem);
-                        (problem.what, problem.recovery)
+                // An `Alert` cuts its title to one line, and a server problem can be longer than that.
+                let (what, words) = match (&self.problem, &self.error) {
+                    (Some(problem), _) => (
+                        t.server_problem(problem).what,
+                        server_problem("pairing-unavailable-problem", problem, cx)
+                            .into_any_element(),
+                    ),
+                    (None, error) => {
+                        let what = tr!(t, "code_unavailable");
+                        let alert = Alert::error(
+                            "pairing-unavailable-alert",
+                            error.clone().unwrap_or_default(),
+                        )
+                        .title(what.clone());
+                        (what, alert.into_any_element())
                     }
-                    (None, Some(error)) => (tr!(t, "code_unavailable"), error.clone()),
-                    (None, None) => (SharedString::default(), SharedString::default()),
                 };
                 v_flex()
                     .gap_4()
@@ -512,8 +526,8 @@ impl Render for AddDevice {
                         div()
                             .id("pairing-unavailable")
                             .test_support()
-                            .aria_label(what.clone())
-                            .child(Alert::error("pairing-unavailable-alert", recovery).title(what)),
+                            .aria_label(what)
+                            .child(words),
                     )
                     .child(h_flex().w_full().justify_end().child(self.close_button(
                         "pairing-close",

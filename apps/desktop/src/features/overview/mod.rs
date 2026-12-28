@@ -540,6 +540,8 @@ impl Overview {
                     .child(icon)
                     .child(
                         div()
+                            .flex_1()
+                            .min_w_0()
                             .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                             .child(headline),
                     ),

@@ -86,8 +86,11 @@ pub fn devices_page(
             h_flex()
                 .items_center()
                 .justify_between()
+                .gap_4()
                 .child(
                     v_flex()
+                        .flex_1()
+                        .min_w_0()
                         .gap_1()
                         .child(page_title(tr!(t, "devices_title")))
                         .children(server_line(status, t).map(|line| {
@@ -102,6 +105,7 @@ pub fn devices_page(
                 )
                 .child(
                     Button::new("add-device")
+                        .flex_none()
                         .primary()
                         .icon(IconName::Plus)
                         .label(tr!(t, "add_device_button"))

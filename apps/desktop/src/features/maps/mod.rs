@@ -664,11 +664,14 @@ impl Maps {
                         .justify_between()
                         .child(
                             div()
+                                .flex_1()
+                                .min_w_0()
                                 .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                                 .child(title),
                         )
                         .child(
                             Button::new("close-preview")
+                                .flex_none()
                                 .outline()
                                 .label(tr!(t, "preview_close"))
                                 .on_click(cx.listener(|this, _, _, cx| this.close_preview(cx))),

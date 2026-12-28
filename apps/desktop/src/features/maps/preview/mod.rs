@@ -502,7 +502,7 @@ impl MapPreview {
             } else {
                 cx.theme().muted_foreground
             })
-            .child(text)
+            .child(div().min_w_0().text_center().child(text))
             .into_any_element()
     }
 
