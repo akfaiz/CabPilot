@@ -9,6 +9,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+rayon.workspace = true
 scs-archive.workspace = true
 scs-map.workspace = true
 scs-vfs.workspace = true

@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use std::ops::Range;
 
 use map_tiles::{LandField, simplify};
+use rayon::prelude::*;
 
 /// The side of a cell of the mask in meters.
 pub(super) const CELL_M: f64 = 3.0;
@@ -93,6 +94,20 @@ impl Mask {
         self.0.entry(block).or_insert([0; BLOCK as usize])[row] |= 1 << bit;
     }
 
+    pub(super) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// Adds the cells that `other` has.
+    pub(super) fn join(&mut self, other: Self) {
+        for (at, rows) in other.0 {
+            let all = self.0.entry(at).or_insert([0; BLOCK as usize]);
+            for (row, more) in all.iter_mut().zip(rows) {
+                *row |= more;
+            }
+        }
+    }
+
     /// Leaves out the cells that `other` has.
     pub(super) fn without(mut self, other: &Self) -> Self {
         for (at, rows) in &mut self.0 {
@@ -137,8 +152,7 @@ impl Mask {
         }
         const EMPTY: [u64; BLOCK as usize] = [0; BLOCK as usize];
         let last = BLOCK as usize - 1;
-        let mut out = BTreeMap::new();
-        for (x, y) in keys {
+        let step = |(x, y): (i32, i32)| {
             let block = |dx: i32, dy: i32| self.0.get(&(x + dx, y + dy)).unwrap_or(&EMPTY);
             // A row of this column of blocks with its two neighbors, spread or drawn in.
             let row = |dy: i32, row: usize| {
@@ -161,11 +175,9 @@ impl Mask {
                     above & row(0, k) & below
                 }
             });
-            if rows != EMPTY {
-                out.insert((x, y), rows);
-            }
-        }
-        Self(out)
+            (rows != EMPTY).then_some(((x, y), rows))
+        };
+        Self(keys.into_par_iter().filter_map(step).collect())
     }
 
     /// The outlines of the water: corners of cells, the water on the right hand of the
@@ -173,8 +185,8 @@ impl Mask {
     /// negative one.
     fn loops(&self) -> Vec<Vec<(i32, i32)>> {
         // The edges between water and none, by where they start.
-        let mut edges: Vec<((i32, i32), (i32, i32))> = Vec::new();
-        for ((x, y), rows) in &self.0 {
+        let edges_of = |((x, y), rows): (&(i32, i32), &[u64; BLOCK as usize])| {
+            let mut edges = Vec::new();
             for (row, bits) in rows.iter().enumerate() {
                 let mut left = *bits;
                 while left != 0 {
@@ -193,8 +205,11 @@ impl Mask {
                     }
                 }
             }
-        }
-        edges.sort_unstable();
+            edges
+        };
+        let mut edges: Vec<((i32, i32), (i32, i32))> =
+            self.0.par_iter().flat_map_iter(edges_of).collect();
+        edges.par_sort_unstable();
         let mut used = vec![false; edges.len()];
         let mut loops = Vec::new();
         for first in 0..edges.len() {
@@ -258,7 +273,7 @@ impl Mask {
             }
         }
         waters
-            .into_iter()
+            .into_par_iter()
             .zip(held)
             .map(|((ring, area), islands)| {
                 let width = 2.0 * area / (ring.len() as f64 * CELL_M);

@@ -129,3 +129,17 @@ fn folders_are_mounted_in_name_order_and_bad_archives_are_reported() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_fork_reads_the_same_files_on_another_thread() {
+    let mut vfs = Vfs::new();
+    vfs.mount("base", archive(&[("a.txt", "one"), ("b.txt", "two")]));
+    vfs.mount("mod", archive(&[("b.txt", "three")]));
+    let read = |vfs: &Vfs, path: &str| vfs.fork().read(path).unwrap();
+    std::thread::scope(|scope| {
+        let vfs = &vfs;
+        let other = scope.spawn(move || (read(vfs, "a.txt"), read(vfs, "b.txt")));
+        assert_eq!(read(vfs, "b.txt"), b"three");
+        assert_eq!(other.join().unwrap(), (b"one".to_vec(), b"three".to_vec()));
+    });
+}

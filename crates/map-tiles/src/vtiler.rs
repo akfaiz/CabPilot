@@ -10,6 +10,8 @@ use std::io::Write;
 use flate2::Compression;
 use flate2::write::GzEncoder;
 
+use rayon::prelude::*;
+
 use crate::contour::ContourBand;
 use crate::mercator::MercatorProjection;
 use crate::mvt::{LayerBuilder, TileBuilder, TilePoint};
@@ -488,6 +490,9 @@ pub fn build_zoom_with_areas<E>(
     )
 }
 
+/// How many tiles are made before they are handed on.
+const TILES_AT_ONCE: usize = 1024;
+
 /// [`build_zoom_with_areas`] with a `places` layer of named points and a `pois`
 /// layer of icons on top. A
 /// point is written once, in the tile that holds it (labels are placed across
@@ -811,8 +816,7 @@ pub fn build_zoom_full<E>(
 
     let low = -f64::from(settings.buffer);
     let high = extent + f64::from(settings.buffer);
-    let mut written = 0;
-    for ((y, x), bucket) in buckets {
+    let make = |((y, x), bucket): ((u32, u32), Bucket)| -> std::io::Result<Option<VectorTile>> {
         let (left, top) = (f64::from(x), f64::from(y));
         let to_tile = |shape: &[[f64; 2]]| -> Vec<[f64; 2]> {
             shape
@@ -971,18 +975,31 @@ pub fn build_zoom_full<E>(
         tile.add_layer(logos);
         tile.add_layer(labels);
         if tile.is_empty() {
-            continue;
+            return Ok(None);
         }
         let mut gzip = GzEncoder::new(Vec::new(), Compression::default());
-        gzip.write_all(&tile.encode())
-            .map_err(VectorBuildError::Compress)?;
-        let data = gzip.finish().map_err(VectorBuildError::Compress)?;
-        sink(VectorTile {
+        gzip.write_all(&tile.encode())?;
+        Ok(Some(VectorTile {
             id: TileId { zoom, x, y },
-            data,
-        })
-        .map_err(VectorBuildError::Sink)?;
-        written += 1;
+            data: gzip.finish()?,
+        }))
+    };
+
+    let mut written = 0;
+    let mut buckets = buckets.into_iter();
+    loop {
+        // Some at a time on all cores, so that the tiles of a zoom are never all in memory.
+        let some: Vec<_> = buckets.by_ref().take(TILES_AT_ONCE).collect();
+        if some.is_empty() {
+            break;
+        }
+        let tiles: Vec<_> = some.into_par_iter().map(&make).collect();
+        for tile in tiles {
+            if let Some(tile) = tile.map_err(VectorBuildError::Compress)? {
+                sink(tile).map_err(VectorBuildError::Sink)?;
+                written += 1;
+            }
+        }
     }
     Ok(written)
 }

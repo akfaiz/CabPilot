@@ -52,6 +52,13 @@ impl SubdirView {
 }
 
 impl Archive for SubdirView {
+    fn fork(&self) -> Box<dyn Archive> {
+        Box::new(Self {
+            inner: self.inner.fork(),
+            prefix: self.prefix.clone(),
+        })
+    }
+
     fn format(&self) -> Format {
         self.inner.format()
     }

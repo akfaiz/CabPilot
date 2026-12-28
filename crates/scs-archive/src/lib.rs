@@ -17,6 +17,7 @@ mod cityhash;
 mod error;
 mod folder;
 mod hashfs;
+mod shared;
 mod texture;
 mod zipfs;
 
@@ -28,12 +29,15 @@ pub use cityhash::city_hash64;
 pub use error::ArchiveError;
 pub use folder::{FolderFile, FolderFs, scan_folder};
 pub use hashfs::{Compression, DirListing, Entry, HashFs, Limits, Version};
+pub use shared::SharedFile;
 pub use texture::{Texture, TextureHeader};
 pub use zipfs::ZipFs;
 
 /// What both container formats offer. Paths use `/`, have no leading or
 /// trailing slash, and the root directory is `""`.
-pub trait Archive: Send {
+pub trait Archive: Send + Sync {
+    /// Another reader of the same archive, for another thread. It costs little.
+    fn fork(&self) -> Box<dyn Archive>;
     /// Which container this is.
     fn format(&self) -> Format;
     /// Is there a file or directory at `path`?

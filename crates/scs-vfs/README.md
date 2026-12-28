@@ -4,7 +4,7 @@ The game's file system over several archives, and what the game mounted: a path 
 
 | Module | What |
 |---|---|
-| crate root (`Vfs`), `subdir` | Ordered mounts, and one folder of an archive served as its root |
+| crate root (`Vfs`), `subdir` | Ordered mounts, one folder of an archive served as its root, and forks of the mounts for other threads |
 | `game` | `Game`: ETS2 or ATS, and what differs between them (names, program, Steam app id). An installation is ATS if it has `bin/win_x64/amtrucks.exe` |
 | `installation` | The map inputs of an installation and a profile |
 | `mods` | Which mods the game had active, from its log |
