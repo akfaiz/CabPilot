@@ -6,15 +6,16 @@
 //! the water is wide, so that a lake loses its corners and a stream stays whole.
 
 use std::collections::BTreeMap;
+use std::ops::Range;
 
 use map_tiles::{LandField, simplify};
 
 /// The side of a cell of the mask in meters.
-const CELL_M: f64 = 3.0;
+pub(super) const CELL_M: f64 = 3.0;
 /// Gaps up to twice this many cells wide are closed.
 const CLOSE_CELLS: usize = 3;
 /// Cells along the side of a block of the mask.
-const BLOCK: i32 = 64;
+pub(super) const BLOCK: i32 = 64;
 /// No piece of the game is longer than this in meters; a damaged file may say so.
 const PIECE_MOST_M: f64 = 20_000.0;
 /// Water and islands smaller than this are left out, in square meters.
@@ -35,6 +36,40 @@ const COAST_STEP_M: f64 = 10.0;
 #[derive(Debug, Default)]
 pub(super) struct Mask(BTreeMap<(i32, i32), [u64; BLOCK as usize]>);
 
+/// Gives `each` the cells whose middle is inside a triangle: the row of some, and from
+/// which to which they go. All of them are in one block.
+pub(super) fn cells_in(triangle: &[[f64; 2]; 3], mut each: impl FnMut(i32, Range<i32>)) {
+    let [a, b, c] = triangle;
+    let bounds = |k: usize| (a[k].min(b[k]).min(c[k]), a[k].max(b[k]).max(c[k]));
+    let (x, z) = (bounds(0), bounds(1));
+    let fits =
+        |(low, high): (f64, f64)| high - low <= PIECE_MOST_M && low.abs().max(high.abs()) < 1e8;
+    if !fits(x) || !fits(z) {
+        return;
+    }
+    // The first cell whose middle is at `v` or after it.
+    let cell = |v: f64| (v / CELL_M - 0.5).ceil() as i32;
+    for j in cell(z.0)..cell(z.1) {
+        let z = (f64::from(j) + 0.5) * CELL_M;
+        let (mut from, mut to) = (f64::MAX, f64::MIN);
+        for (a, b) in [(a, b), (b, c), (c, a)] {
+            if (a[1] > z) != (b[1] > z) {
+                let x = a[0] + (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]);
+                (from, to) = (from.min(x), to.max(x));
+            }
+        }
+        if from > to {
+            continue;
+        }
+        let (mut i, end) = (cell(from), cell(to));
+        while i < end {
+            let next = end.min((i.div_euclid(BLOCK) + 1) * BLOCK);
+            each(j, i..next);
+            i = next;
+        }
+    }
+}
+
 /// A piece of water with its islands.
 #[derive(Debug)]
 pub(super) struct Shape {
@@ -47,39 +82,20 @@ pub(super) struct Shape {
 }
 
 impl Mask {
-    /// Adds the cells whose middle is inside `ring` (closed implicitly).
-    pub(super) fn fill(&mut self, ring: &[[f64; 2]]) {
-        let (mut low, mut high) = ([f64::MAX; 2], [f64::MIN; 2]);
-        for p in ring {
-            for k in 0..2 {
-                low[k] = low[k].min(p[k]);
-                high[k] = high[k].max(p[k]);
+    /// Adds a cell.
+    pub(super) fn add(&mut self, i: i32, j: i32) {
+        let (block, row, bit) = place(i, j);
+        self.0.entry(block).or_insert([0; BLOCK as usize])[row] |= 1 << bit;
+    }
+
+    /// Leaves out the cells that `other` has.
+    pub(super) fn without(mut self, other: &Self) -> Self {
+        for (at, rows) in &mut self.0 {
+            for (row, out) in rows.iter_mut().zip(other.0.get(at).into_iter().flatten()) {
+                *row &= !out;
             }
         }
-        let fits =
-            |k: usize| high[k] - low[k] <= PIECE_MOST_M && low[k].abs().max(high[k].abs()) < 1e8;
-        if ring.len() < 3 || !fits(0) || !fits(1) {
-            return;
-        }
-        // The first cell whose middle is at `v` or after it.
-        let cell = |v: f64| (v / CELL_M - 0.5).ceil() as i32;
-        let mut crossings = Vec::new();
-        for j in cell(low[1])..cell(high[1]) {
-            let z = (f64::from(j) + 0.5) * CELL_M;
-            crossings.clear();
-            for (a, b) in ring.iter().zip(ring.iter().cycle().skip(1)) {
-                if (a[1] > z) != (b[1] > z) {
-                    crossings.push(a[0] + (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]));
-                }
-            }
-            crossings.sort_by(f64::total_cmp);
-            for pair in crossings.as_chunks::<2>().0 {
-                for i in cell(pair[0])..cell(pair[1]) {
-                    let (block, row, bit) = place(i, j);
-                    self.0.entry(block).or_insert([0; BLOCK as usize])[row] |= 1 << bit;
-                }
-            }
-        }
+        self
     }
 
     fn has(&self, i: i32, j: i32) -> bool {
@@ -309,7 +325,7 @@ impl Mask {
 }
 
 /// The block, the row and the bit of a cell.
-fn place(i: i32, j: i32) -> ((i32, i32), usize, u32) {
+pub(super) fn place(i: i32, j: i32) -> ((i32, i32), usize, u32) {
     let block = (i.div_euclid(BLOCK), j.div_euclid(BLOCK));
     (
         block,
@@ -413,6 +429,15 @@ mod tests {
         grid.field(1).smooth()
     }
 
+    /// `ring` in triangles from its first corner.
+    fn fill(mask: &mut Mask, ring: &[[f64; 2]]) {
+        for side in ring[1..].windows(2) {
+            cells_in(&[ring[0], side[0], side[1]], |j, cells| {
+                cells.for_each(|i| mask.add(i, j));
+            });
+        }
+    }
+
     fn rect(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<[f64; 2]> {
         vec![[x0, z0], [x1, z0], [x1, z1], [x0, z1]]
     }
@@ -420,7 +445,7 @@ mod tests {
     fn shapes(rings: &[Vec<[f64; 2]>]) -> Vec<Shape> {
         let mut mask = Mask::default();
         for ring in rings {
-            mask.fill(ring);
+            fill(&mut mask, ring);
         }
         mask.close().shapes(&land())
     }
@@ -477,7 +502,7 @@ mod tests {
     #[test]
     fn a_river_reaches_the_sea_and_the_coast_is_open_at_its_mouth() {
         let mut mask = Mask::default();
-        mask.fill(&rect(1000.0, 2000.0, 1060.0, 3100.0));
+        fill(&mut mask, &rect(1000.0, 2000.0, 1060.0, 3100.0));
         let mask = mask.close();
         let river = &mask.shapes(&land())[0];
         assert!(box_of(&river.rings[0]).1[1] > 3090.0, "over the coast");
@@ -500,10 +525,9 @@ mod tests {
             rect(0.0, 0.0, 1e12, 1e12),
             rect(1e30, 0.0, 1e30, 9.0),
             rect(f64::NAN, 0.0, 5.0, 5.0),
-            vec![[0.0, 0.0], [9.0, 9.0]],
         ] {
             let mut mask = Mask::default();
-            mask.fill(&ring);
+            fill(&mut mask, &ring);
             assert!(mask.0.is_empty(), "{ring:?}");
         }
     }

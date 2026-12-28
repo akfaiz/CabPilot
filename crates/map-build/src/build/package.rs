@@ -3,6 +3,7 @@
 use super::coast::{GameBackdrop, build_land, built_ground, home_box};
 use super::options::Options;
 use super::pictures::Logos;
+use super::relief::Relief;
 use super::report::{Skipped, warnings};
 use super::shore::Shape;
 use super::water::{Ground, water_on_land};
@@ -102,6 +103,8 @@ pub(super) struct Drawing<'a> {
     pub(super) elevation: &'a [[f64; 3]],
     /// The ground surfaces with water.
     pub(super) water: &'a [SurfaceGrid],
+    /// The ground over them.
+    pub(super) relief: &'a Relief,
     /// Points along the roads, `[x, z, height]`.
     pub(super) roads: &'a [[f64; 3]],
     /// The picture the game draws under its map, if the coast may come from it.
@@ -131,6 +134,7 @@ pub(super) fn run_vector(
         routes,
         elevation,
         water,
+        relief,
         roads,
         backdrop,
         icons,
@@ -227,10 +231,10 @@ pub(super) fn run_vector(
         None => println!("land: none (no coast and no elevation bands)"),
     }
     let water = land
-        .map(|land| water_on_land(water, land, &Ground::new(buildings, roads)))
+        .map(|land| water_on_land(water, land, &Ground::new(buildings, roads), relief))
         .unwrap_or_default();
     println!(
-        "water: {} surfaces on the land in {} shapes; left out {} at sea and {} that go on under the ground",
+        "water: {} surfaces on the land in {} shapes; left out {} at sea and {} under the ground",
         water.surfaces,
         water.shapes.len(),
         water.at_sea,

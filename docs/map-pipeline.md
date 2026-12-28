@@ -234,16 +234,17 @@ The `coast` layer holds closed rings as line features with no attributes, simpli
 
 ### Water on the land (`water`)
 
-Rivers, lakes and canals are the ground surfaces of the sectors with a water material ([format](../crates/scs-map/README.md#water)), so they fit the bridges and banks a driver sees. The shape of the coast is that of the land above, and the water does not move it.
+Rivers, lakes and canals are the ground surfaces of the sectors with a water material ([format](../crates/scs-map/README.md#ground-and-water)), so they fit the bridges and banks a driver sees. The shape of the coast is that of the land above, and the water does not move it.
 
 - **Where there is any.** The game models water only near its roads (half of the surfaces are within 20 m of one, 99 percent within 450 m). A river is therefore drawn in pieces where roads come near it.
 - **At sea.** A surface with less than half of its area on the land is left out, and so is each quad with none. A quad on the coast is kept whole: past the coast it has the color of the sea.
-- **Under the ground.** The game lays water in sheets that go on under the ground beside them, and the ground over them is not read. Drawn as they are they would put 7.5 percent of all buildings in ETS2 in the water, Copenhagen and Rotterdam among them. So a surface is left out when more than two buildings stand on it. A sheet (300 m or wider from the line between its nodes and at least 100 m along it) is also left out when it crosses the coast, or when more than two points of a road lie on it between 2 m below and 3 m above its level; a road higher up is a bridge. With this 0.4 percent of the buildings in ETS2 and 0.2 in ATS are in water.
-- **One shape.** The quads go into one mask of 3 m cells, in which gaps up to 18 m wide are closed, so strips that meet become one river. Its outlines are the shapes, with islands as holes. Water under 150 square meters and islands under 500 are left out.
+- **Under the ground** (`relief.rs`). The game lays water in sheets that go on under the ground beside them. So the ground over the water is read too: strips, patches and the ground beside the roads, with their heights. The highest ground in each 3 m cell is compared with the level of the water, and only water above it is drawn. A second pass over the sectors reads it, near water only; it took 12 s for ETS2.
+- **Where no ground is known.** Far from the roads there is often none, and the ground of prefabs is not read. There a surface is drawn unless something says that it is partly under the ground: more than two buildings stand on it, or it is a sheet (300 m or wider from the line between its nodes and at least 100 m along it) that crosses the coast or has more than two points of a road on it between 2 m below and 3 m above its level; a road higher up is a bridge.
+- **One shape.** The quads go into one mask of 3 m cells, in which gaps up to 18 m wide are closed, so strips that meet become one river. A gap with higher ground in it, such as a dike, stays. Its outlines are the shapes, with islands as holes. Water under 150 square meters and islands under 500 are left out.
 - **Smooth banks** (`shore.rs`). The game's lakes are often squares whose corners lie hidden under the ground, and its rivers have steps where strips meet. Each outline is smoothed along its length over 0.4 times the mean width of the water, at least 6 m and at most 180 m: a square lake becomes round at its corners, a stream keeps its shape. Past the coast (the smoothed one) nothing is smoothed, or a river would end short of the sea.
 - **Lines.** From zoom 9 the banks of water at least 4 pixels wide are lines of the [coast layer](#coast-layer), and the coast is left out where it would cross a river mouth. What is left of a coast between two mouths is dropped when it is shorter than 100 m.
 - **In a tile.** Water or an island smaller than 32 square tile units (half a pixel) is left out of that zoom.
-- **Measured** (base game and DLC, no mods): 13,876 surfaces drawn as 2,647 shapes, 758 left out at sea and 1,134 under the ground in ETS2; 10,261 as 2,770, 60 and 459 in ATS.
+- **Measured** (base game and DLC, no mods): 14,036 surfaces drawn as 7,394 shapes, 760 left out at sea and 1,743 under the ground in ETS2; 10,898 as 5,819, 64 and 631 in ATS. In ETS2 0.22 percent of the buildings are in water.
 
 ### Elevation bands (`contours`)
 
@@ -277,7 +278,7 @@ The builder fits the road lines, prefab areas and land into a square with a 64 m
 | Facilities | Whether the game shows every parking point is unverified; two close points are merged within 25 m, which may join two real ones. Truck-stop and hotel spawn points and bus-stop items are not drawn. |
 | Hidden roads | Not in the tiles, so they cannot be shown; they are still in the route graph, where they cost more. |
 | Coast | Road-derived coast is rough to a kilometer or two. A picture in a block format other than BC1, BC3 or BC7 falls back to it. Where the picture does not show the real world, land stops at its edge and the coast runs along it. |
-| Water | In pieces, near roads only. Real harbors and wide lakes with buildings or a shore road on their sheet are missing; a sheet with nothing built on it may reach too far inland. |
+| Water | In pieces, near roads only. Far from the roads, where no ground is known, harbors and wide lakes with buildings or a shore road on their sheet are cut off, and a sheet with nothing built on it may reach too far inland. |
 | Rest of the world | Far continents are bent, because the game's map has to stay where its roads are. Its coast is rough to about 250 m of game (5 km of the real world). |
 | Elevation | Estimated; broad bands where roads are few. |
 | Packages | Only `.pmtiles` with `schemaVersion` 1 are listed or read. There is no migration: a map of another layer revision or route graph version shows as out of date and is built again. |

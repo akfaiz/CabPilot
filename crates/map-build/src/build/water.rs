@@ -2,12 +2,14 @@
 //! what it looks like is in `shore`.
 //!
 //! The coast is that of the land (see `coast`) and stays as it is. The game lays its
-//! water in broad sheets that go on under the ground beside them, and the ground over
-//! them is not read. So a broad sheet is drawn only if nothing says that it is partly
-//! under ground: it crosses the coast, or a road or buildings stand on it. A river or a
-//! canal is as narrow as it looks, and only buildings on it speak against it.
+//! water in broad sheets that go on under the ground beside them. Where the ground is
+//! known (see `relief`), water is what lies above it. Far from the roads there is none
+//! to read. There a broad sheet is drawn only if nothing says that it is partly under
+//! ground: it crosses the coast, or a road or buildings stand on it. A river or a canal
+//! is as narrow as it looks, and only buildings on it speak against it.
 
-use super::shore::{Mask, Shape, signed_area};
+use super::relief::{Relief, center, triangles};
+use super::shore::{Mask, Shape, cells_in, signed_area};
 use map_tiles::{Building, Land};
 use scs_map::SurfaceGrid;
 use std::collections::HashMap;
@@ -100,18 +102,25 @@ pub(super) fn inside(at: [f64; 2], ring: &[[f64; 2]]) -> bool {
 pub(super) struct Water {
     pub(super) mask: Mask,
     pub(super) shapes: Vec<Shape>,
-    /// Surfaces that are drawn, those left out because they are sea, and the sheets
-    /// left out because they go on under the ground.
+    /// Surfaces that are drawn, those left out because they are sea, and those of which
+    /// nothing is above the ground.
     pub(super) surfaces: usize,
     pub(super) at_sea: usize,
     pub(super) under_ground: usize,
 }
 
-/// The water of `grids` that lies on `land`. A quad on the coast is kept whole: past
-/// the coast it has the color of the sea.
-pub(super) fn water_on_land(grids: &[SurfaceGrid], land: &Land, ground: &Ground) -> Water {
+/// The water of `grids` that lies on `land` and above the ground of `relief`. A quad on
+/// the coast is kept whole: past the coast it has the color of the sea.
+pub(super) fn water_on_land(
+    grids: &[SurfaceGrid],
+    land: &Land,
+    ground: &Ground,
+    relief: &Relief,
+) -> Water {
     let mut out = Water::default();
     let mut mask = Mask::default();
+    let mut dry = Mask::default();
+
     for grid in grids {
         // The part of each quad that is on land, and its area.
         let quads: Vec<Option<(f64, f64)>> = (0..grid.rows * grid.cols)
@@ -140,23 +149,39 @@ pub(super) fn water_on_land(grids: &[SurfaceGrid], land: &Land, ground: &Ground)
             .map(|at| {
                 let ring = quad(grid, at / grid.cols, at % grid.cols);
                 // A low bridge over a river is as near to it as a road on its bank.
-                ground.built_in(&ring, grid.height, sheet)
+                ground.built_in(&ring, grid.height(at / grid.cols, at % grid.cols), sheet)
             })
             .sum();
         let crosses_coast = quads.iter().flatten().any(|(share, _)| *share < 1.0);
-        if built > BUILT_MOST || (sheet && crosses_coast) {
-            out.under_ground += 1;
-            continue;
-        }
-        out.surfaces += 1;
+        let is_doubtful = built > BUILT_MOST || (sheet && crosses_coast);
+        let mut is_seen = false;
         for (at, quad_at) in quads.iter().enumerate() {
-            if quad_at.is_some_and(|(share, _)| share > 0.0) {
-                let ring = quad(grid, at / grid.cols, at % grid.cols);
-                mask.fill(&ring);
+            if quad_at.is_none_or(|(share, _)| share <= 0.0) {
+                continue;
+            }
+            for (ring, level) in triangles(grid, at / grid.cols, at % grid.cols) {
+                cells_in(&ring, |j, cells| {
+                    for i in cells {
+                        match relief.top(i, j) {
+                            Some(top) if top >= level.at(center(i, j)) => dry.add(i, j),
+                            None if is_doubtful => {}
+                            _ => {
+                                mask.add(i, j);
+                                is_seen = true;
+                            }
+                        }
+                    }
+                });
             }
         }
+        if is_seen {
+            out.surfaces += 1;
+        } else {
+            out.under_ground += 1;
+        }
     }
-    out.mask = mask.close();
+    // A dike between two waters is no gap between the pieces of one.
+    out.mask = mask.close().without(&dry);
     // The coast as it is drawn.
     out.shapes = out.mask.shapes(&land.field(1).smooth());
     out
@@ -219,8 +244,13 @@ mod tests {
             rows,
             corners,
             wanted: vec![true; cols * rows],
-            height: 0.0,
+            heights: vec![0.0; (cols + 1) * (rows + 1)],
         }
+    }
+
+    /// The water of `grids` where no ground is known.
+    fn alone(grids: &[SurfaceGrid], ground: &Ground) -> Water {
+        water_on_land(grids, &land(), ground, &Relief::default())
     }
 
     fn empty() -> Ground {
@@ -234,7 +264,7 @@ mod tests {
 
     #[test]
     fn a_river_on_the_land_is_one_shape() {
-        let water = water_on_land(&[grid(150.0, 150.0, 2, 5)], &land(), &empty());
+        let water = alone(&[grid(150.0, 150.0, 2, 5)], &empty());
         assert_eq!(
             (water.shapes.len(), water.surfaces, water.at_sea),
             (1, 1, 0)
@@ -245,7 +275,7 @@ mod tests {
     #[test]
     fn water_mostly_at_sea_is_left_out() {
         // A third of it reaches in over the coast at x 1000.
-        let water = water_on_land(&[grid(850.0, 150.0, 4, 2)], &land(), &empty());
+        let water = alone(&[grid(850.0, 150.0, 4, 2)], &empty());
         assert_eq!(
             (water.shapes.len(), water.surfaces, water.at_sea),
             (0, 0, 1)
@@ -255,7 +285,7 @@ mod tests {
     #[test]
     fn a_river_mouth_goes_to_the_coast_and_not_on_over_the_sea() {
         // Six quads inland, the seventh across the coast, two past it.
-        let water = water_on_land(&[grid(150.0, 350.0, 1, 9)], &land(), &empty());
+        let water = alone(&[grid(150.0, 350.0, 1, 9)], &empty());
         assert_eq!(water.surfaces, 1);
         let south = water.shapes[0].rings[0]
             .iter()
@@ -269,7 +299,7 @@ mod tests {
         let mut lake = grid(150.0, 150.0, 3, 3);
         // An island in the middle.
         lake.wanted[4] = false;
-        let water = water_on_land(&[lake], &land(), &empty());
+        let water = alone(&[lake], &empty());
         assert_eq!(water.shapes.len(), 1);
         assert_eq!(water.shapes[0].rings.len(), 2, "the lake and its island");
         assert!((area(&water) / 80_000.0 - 1.0).abs() < 0.1);
@@ -284,7 +314,7 @@ mod tests {
         let houses = [house(160.0), house(180.0), house(200.0)];
         let drawn = |houses: &[Building]| {
             let ground = Ground::new(houses, &[]);
-            water_on_land(&[grid(150.0, 150.0, 1, 5)], &land(), &ground).surfaces
+            alone(&[grid(150.0, 150.0, 1, 5)], &ground).surfaces
         };
         assert_eq!((drawn(&houses[..2]), drawn(&houses)), (1, 0));
     }
@@ -294,7 +324,7 @@ mod tests {
         let road = |height: f64| [200.0, 250.0, 300.0].map(|x| [x, 300.0, height]);
         let left_out = |cols: usize, height: f64| {
             let ground = Ground::new(&[], &road(height));
-            water_on_land(&[grid(150.0, 150.0, cols, 4)], &land(), &ground).under_ground
+            alone(&[grid(150.0, 150.0, cols, 4)], &ground).under_ground
         };
         // A tunnel, a road on the ground and a bridge.
         assert_eq!([-9.0, 1.0, 12.0].map(|h| left_out(4, h)), [0, 1, 0]);
@@ -303,10 +333,51 @@ mod tests {
 
     #[test]
     fn a_sheet_that_crosses_the_coast_is_left_out() {
-        let water = water_on_land(&[grid(550.0, 150.0, 5, 4)], &land(), &empty());
+        let water = alone(&[grid(550.0, 150.0, 5, 4)], &empty());
         assert_eq!(
             (water.surfaces, water.at_sea, water.under_ground),
             (0, 0, 1)
         );
+    }
+
+    #[test]
+    fn water_is_what_lies_above_the_ground() {
+        // A lake of 400 m, too low a road on it to be sure, and ground on its west half
+        // that is higher than it, and on its east half lower.
+        let lake = [grid(150.0, 150.0, 4, 4)];
+        let road = [200.0, 250.0, 300.0].map(|x| [x, 300.0, 1.0]);
+        let ground = Ground::new(&[], &road);
+        let mut relief = Relief::under(&lake);
+        for (x, height) in [(150.0, 1.0), (350.0, -1.0)] {
+            let mut half = grid(x, 150.0, 2, 4);
+            half.heights.fill(height);
+            relief.cover(&half);
+        }
+        assert_eq!(alone(&lake, &ground).surfaces, 0);
+        let water = water_on_land(&lake, &land(), &ground, &relief);
+        assert_eq!((water.surfaces, water.under_ground), (1, 0));
+        let west = (water.shapes[0].rings[0].iter()).fold(f64::MAX, |least, p| least.min(p[0]));
+        assert!((west - 350.0).abs() <= 6.0, "{west}");
+    }
+
+    #[test]
+    fn a_dike_parts_the_water_and_a_gap_does_not() {
+        let river = [grid(150.0, 150.0, 1, 5)];
+        let mut dike = grid(150.0, 300.0, 1, 1);
+        dike.corners = vec![
+            [150.0, 300.0],
+            [250.0, 300.0],
+            [150.0, 312.0],
+            [250.0, 312.0],
+        ];
+        dike.heights.fill(2.0);
+        let mut relief = Relief::under(&river);
+        relief.cover(&dike);
+        let parts = |relief| {
+            water_on_land(&river, &land(), &empty(), relief)
+                .shapes
+                .len()
+        };
+        assert_eq!((parts(&relief), parts(&Relief::default())), (2, 1));
     }
 }

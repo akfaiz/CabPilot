@@ -1,5 +1,5 @@
 //! The definitions behind the ground: which file each terrain material is, and how
-//! wide the columns of each terrain profile are.
+//! wide and how high the columns of each terrain profile are.
 //!
 //! ```text
 //! material_def : terrain_mat.17 { path: "/umatlib/.../water_river.mat" }
@@ -26,25 +26,52 @@ pub fn parse_terrain_materials(text: &str) -> Vec<(u64, String)> {
     out
 }
 
-/// The token and the column widths in meters of every `terrain_profile` block.
+/// How the ground goes on beside a line.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TerrainProfile {
+    /// The width of each column in meters. The last one goes on repeating.
+    pub widths: Vec<f64>,
+    /// The height where each column begins, from the line, in meters.
+    pub heights: Vec<f64>,
+}
+
+impl TerrainProfile {
+    /// The height so far from the line, in meters. Past the last column it stays.
+    #[must_use]
+    pub fn height(&self, away: f64) -> f64 {
+        let mut begin = 0.0;
+        for (heights, width) in self.heights.windows(2).zip(&self.widths) {
+            if away < begin + width {
+                let share = ((away - begin) / width).max(0.0);
+                return heights[0] + (heights[1] - heights[0]) * share;
+            }
+            begin += width;
+        }
+        self.heights.last().copied().unwrap_or(0.0)
+    }
+}
+
+/// The token and the columns of every `terrain_profile` block.
 #[must_use]
-pub fn parse_terrain_profiles(text: &str) -> Vec<(u64, Vec<f64>)> {
-    let mut out: Vec<(u64, Vec<f64>)> = Vec::new();
+pub fn parse_terrain_profiles(text: &str) -> Vec<(u64, TerrainProfile)> {
+    let mut out: Vec<(u64, TerrainProfile)> = Vec::new();
     let mut open = false;
     for line in text.lines().map(|raw| strip_comment(raw).trim()) {
         if let Some(name) = unit_name(line, "terrain_profile") {
             let token = string_to_token(name);
             open = token.is_some();
-            out.extend(token.map(|token| (token, Vec::new())));
+            out.extend(token.map(|token| (token, TerrainProfile::default())));
         } else if open
             && let Some((key, value)) = key_value(line)
-            && key.starts_with("step[")
-            && let Ok(width) = value.parse::<f64>()
-            && width.is_finite()
-            && width >= 0.0
-            && let Some((_, widths)) = out.last_mut()
+            && let Ok(value) = value.parse::<f64>()
+            && value.is_finite()
+            && let Some((_, profile)) = out.last_mut()
         {
-            widths.push(width);
+            if key.starts_with("step[") && value >= 0.0 {
+                profile.widths.push(value);
+            } else if key.starts_with("height[") {
+                profile.heights.push(value);
+            }
         }
     }
     out
@@ -83,17 +110,32 @@ mod tests {
     }
 
     #[test]
-    fn a_profile_is_the_widths_of_its_columns() {
+    fn a_profile_is_the_widths_and_heights_of_its_columns() {
         let text = "terrain_profile : terrain.profile0\n{\n\tname: \"plain\"\n\theight[]: 5\n\tstep[]: 1\n\
                     \theight[]: 0\n\tstep[]: 2.5\n\tstep[]: nan\n}\nterrain_profile : terrain.b {\nstep[0]: 16\n}";
         let token = |name| string_to_token(name).unwrap();
         assert_eq!(
             parse_terrain_profiles(text),
             [
-                (token("profile0"), vec![1.0, 2.5]),
-                (token("b"), vec![16.0])
+                (token("profile0"), profile(&[1.0, 2.5], &[5.0, 0.0])),
+                (token("b"), profile(&[16.0], &[]))
             ]
         );
+    }
+
+    fn profile(widths: &[f64], heights: &[f64]) -> TerrainProfile {
+        TerrainProfile {
+            widths: widths.to_vec(),
+            heights: heights.to_vec(),
+        }
+    }
+
+    #[test]
+    fn the_ground_rises_evenly_between_the_heights_of_a_profile_and_then_stays() {
+        let slope = profile(&[1.0, 2.0, 8.0], &[0.0, 1.0, -3.0]);
+        let heights = [0.0, 0.5, 1.0, 2.0, 3.0, 50.0].map(|away| slope.height(away));
+        assert_eq!(heights, [0.0, 0.5, 1.0, -1.0, -3.0, -3.0]);
+        assert_eq!(TerrainProfile::default().height(4.0), 0.0);
     }
 
     #[test]
