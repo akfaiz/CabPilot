@@ -10,6 +10,7 @@
 //! textures or DDS files. Its placement comes from the game definitions and
 //! can be refined against the roads.
 
+mod drawn_lines;
 mod landmasses;
 
 pub use landmasses::{Landmass, road_networks};
@@ -18,6 +19,9 @@ pub use landmasses::{Landmass, road_networks};
 /// roads sit best on its land, in meters, and the step of the search.
 const SEARCH_M: f64 = 4000.0;
 const SEARCH_STEP_M: f64 = 250.0;
+/// A share of the road points smaller than this is not worth a farther move: a few
+/// roads along a coast say little of where a continent lies.
+const SHARE_WORTH_A_MOVE: f64 = 1e-3;
 /// A pond of the picture smaller than this many pixels is not a lake: it is
 /// a speck in the painting.
 const SPECK_PIXELS: usize = 64;
@@ -307,6 +311,7 @@ impl Backdrop {
             pixels,
             shift: [0.0, 0.0],
         };
+        drawn_lines::fill(&mut window.land, w, self.width.max(self.height));
         window.fill_specks();
         Some(window)
     }
@@ -441,20 +446,23 @@ impl Window {
             let on = sample.iter().filter(|p| window.land_at(p[0], p[1])).count();
             on as f64 / sample.len() as f64
         };
-        let mut best: (f64, [f64; 2]) = (share(self, [0.0, 0.0]), [0.0, 0.0]);
         let steps = (SEARCH_M / SEARCH_STEP_M) as i64;
+        let mut tried = Vec::new();
         for i in -steps..=steps {
             for j in -steps..=steps {
                 let shift = [i as f64 * SEARCH_STEP_M, j as f64 * SEARCH_STEP_M];
-                let value = share(self, shift);
-                // Prefer the smaller move when two are as good.
-                let moved = shift[0].hypot(shift[1]);
-                let held = best.1[0].hypot(best.1[1]);
-                if value > best.0 + 1e-4 || ((value - best.0).abs() <= 1e-4 && moved < held) {
-                    best = (value, shift);
-                }
+                tried.push((share(self, shift), shift));
             }
         }
+        // Of those about as good as the best the smallest move, and of equal moves the
+        // better one.
+        let most = tried.iter().map(|t| t.0).fold(0.0, f64::max);
+        let moved = |shift: [f64; 2]| shift[0].hypot(shift[1]);
+        let best = tried
+            .into_iter()
+            .filter(|t| t.0 >= most - SHARE_WORTH_A_MOVE)
+            .min_by(|a, b| moved(a.1).total_cmp(&moved(b.1)).then(b.0.total_cmp(&a.0)))
+            .unwrap_or_default();
         self.shift = best.1;
         Agreement {
             shift_m: best.1,
@@ -600,6 +608,21 @@ mod tests {
             "{agreement:?}"
         );
         assert!(agreement.on_land > 0.95);
+    }
+
+    #[test]
+    fn a_few_roads_off_the_coast_do_not_move_a_picture() {
+        // Land from x = 0 on, and one road point in 2000 that is 1 km out at sea.
+        let file = picture(400, 400, |x, _| x >= 200);
+        let backdrop = Backdrop::from_dds(file, placement()).unwrap();
+        let mut window = backdrop
+            .window([-8000.0, -8000.0], [8000.0, 8000.0], 6000.0)
+            .unwrap();
+        let mut roads: Vec<[f64; 2]> = (0..1999)
+            .map(|k| [f64::from(k % 40) * 100.0 + 50.0, f64::from(k / 40) * 100.0])
+            .collect();
+        roads.push([-1000.0, 0.0]);
+        assert_eq!(window.align(&roads).shift_m, [0.0, 0.0]);
     }
 
     #[test]
