@@ -8,6 +8,13 @@ What changed in CabPilot for the people who use it. The format follows [Keep a C
 
 - The PC now works out the turn-by-turn guidance and the warnings that the time to deliver, the time to the sleep or the fuel does not last to the destination. The Android app shows both and speaks the directions. **Update the desktop app and the Android app together:** with a desktop app of version 0.1.1 or older, the Android app shows the route but no turn card, lanes, spoken directions or such warnings, and says that the PC needs an update.
 - An Android device that connects on the way shows the next turn at once, and speaks from the next announcement on.
+- The colors for height on the map follow the ground of the game itself near its roads, so valleys and mountains beside the road show better. Far from any road the height is still an estimate.
+- Building a map uses all cores of the PC and is much faster: on a PC with 12 threads, the map of a game without mods takes under half a minute instead of over a minute. It still runs at low priority, so that a running game comes first.
+- **Build your maps again after this update.** The **Maps** page on the PC says that they are out of date. Then download them again on your Android device.
+
+### Fixed
+
+- The map no longer shows lakes where the game has dry land. The game lays sheets of water that go on under the ground; now only the water above the ground is drawn.
 
 ## [0.1.1] - 2026-12-27
 
