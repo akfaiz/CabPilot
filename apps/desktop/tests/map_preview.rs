@@ -408,6 +408,23 @@ async fn the_preview_opens_under_its_own_map_and_is_scrolled_into_sight(cx: &mut
 }
 
 #[gpui_kit::test]
+async fn a_long_profile_name_leaves_the_close_button_in_the_preview(cx: &mut TestAppContext) {
+    let dir = Dir::new("long-name");
+    write_package(&dir.path("map.pmtiles"));
+    let api = PreviewApi::new(Some(dir.path("map.pmtiles")));
+    api.status.lock().unwrap().map_packages[0].profile.name = "A long profile name ".repeat(10);
+    let (handle, _, _) = open_maps(cx, api).await;
+    open_preview(cx, handle);
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        let close = window.find("close-preview").bounds();
+        let map = window.find("map-preview-surface").bounds();
+        assert!(close.right() <= map.right(), "{close:?} {map:?}");
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
 async fn a_map_that_is_gone_is_not_previewed(cx: &mut TestAppContext) {
     let (handle, maps, _) = open_maps(cx, PreviewApi::new(None)).await;
     cx.update_window(handle, |_, window, cx| {

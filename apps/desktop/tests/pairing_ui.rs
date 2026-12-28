@@ -17,8 +17,8 @@ use companion_service::{
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
-    AnyWindowHandle, AppContext, Bounds, Entity, TestAppContext, VisualTestContext, WindowBounds,
-    WindowOptions, px, size,
+    AnyWindowHandle, AppContext, Bounds, Entity, Pixels, TestAppContext, VisualTestContext,
+    WindowBounds, WindowOptions, px, size,
 };
 
 const PC: Ipv4Addr = Ipv4Addr::new(192, 168, 1, 5);
@@ -420,6 +420,54 @@ async fn an_expired_code_offers_a_new_one(cx: &mut TestAppContext) {
         Some("Scan the code")
     );
     assert!(visible(cx, handle, "pairing-qr"));
+}
+
+/// The right edges of `inner` and `outer`: words that do not wrap push the first past the second.
+fn right_edges(
+    cx: &mut TestAppContext,
+    handle: AnyWindowHandle,
+    inner: &'static str,
+    outer: &'static str,
+) -> (Pixels, Pixels) {
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        (
+            window.find(inner).bounds().right(),
+            window.find(outer).bounds().right(),
+        )
+    })
+    .unwrap()
+}
+
+#[gpui_kit::test]
+async fn the_result_of_pairing_wraps_inside_the_dialog(cx: &mut TestAppContext) {
+    let api = Fake::new(running());
+    let (handle, shell) = open_shell(cx, api.clone()).await;
+    cx.update(|cx| i18n::set_language(Language::German, cx));
+    go_to_devices(cx, handle, &shell);
+    click(cx, handle, "add-device");
+
+    let paired = PairingEnd::Paired {
+        device_name: "A tablet with a very long name ".repeat(5),
+    };
+    for end in [paired, PairingEnd::Expired, PairingEnd::NotCompleted] {
+        api.status_mut().pairing = PairingState::Ended(end.clone());
+        poll(cx, handle, &shell);
+        let (words, dialog) = right_edges(cx, handle, "pairing-result", "pairing-state");
+        assert!(words <= dialog, "{end:?}: {words:?} is past {dialog:?}");
+    }
+}
+
+#[gpui_kit::test]
+async fn add_device_stays_in_the_smallest_window_beside_the_longest_line(cx: &mut TestAppContext) {
+    let api = Fake::new(AdminStatus::default());
+    let (handle, shell) = open_shell(cx, api).await;
+    cx.update(|cx| i18n::set_language(Language::BrazilianPortuguese, cx));
+    VisualTestContext::from_window(handle, cx).simulate_resize(size(px(640.), px(480.)));
+    go_to_devices(cx, handle, &shell);
+
+    let (button, page) = right_edges(cx, handle, "add-device", "no-devices");
+    assert!(button <= page, "{button:?} is past {page:?}");
 }
 
 #[gpui_kit::test]
