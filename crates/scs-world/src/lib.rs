@@ -14,11 +14,12 @@ use std::collections::{HashMap, HashSet};
 use scs_archive::ArchiveError;
 use scs_map::{
     CityDef, ClassLimit, CountryDef, Detail, FerryConnection, ItemKind, LANE_TYPE_AREA,
-    ModelBounds, Node, Placement, PrefabDef, PrefabDescriptor, RoadItem, RoadLook, Sector,
-    SemaphoreProfile, Surface, SurfaceGrid, is_water_material, parse_city_defs, parse_company_defs,
-    parse_country_defs, parse_external_maps, parse_ferry_connection, parse_ferry_name,
-    parse_localization, parse_model_defs, parse_photo_album, parse_prefab_defs, parse_road_looks,
-    parse_semaphore_profiles, parse_speed_limits, parse_terrain_materials, parse_terrain_profiles,
+    ModelBounds, Node, Placement, PrefabDef, PrefabDescriptor, RoadItem, RoadLook, SECTOR_SIZE,
+    Sector, SemaphoreProfile, Surface, SurfaceDefs, SurfaceGrid, TerrainProfile, is_water_material,
+    parse_city_defs, parse_company_defs, parse_country_defs, parse_external_maps,
+    parse_ferry_connection, parse_ferry_name, parse_localization, parse_model_defs,
+    parse_photo_album, parse_prefab_defs, parse_road_looks, parse_semaphore_profiles,
+    parse_speed_limits, parse_terrain_materials, parse_terrain_profiles,
     parse_traffic_lane_classes, road_curve,
 };
 use scs_vfs::Vfs;
@@ -45,8 +46,8 @@ pub struct Library {
     pub buildings: HashMap<u64, ModelBounds>,
     /// The terrain materials that are water, by token.
     pub water_materials: HashSet<u64>,
-    /// The column widths in meters of each terrain profile, by token.
-    pub terrain_profiles: HashMap<u64, Vec<f64>>,
+    /// The columns of each terrain profile, by token.
+    pub terrain_profiles: HashMap<u64, TerrainProfile>,
     /// Texts of the game's English localization, by key.
     pub l10n: HashMap<String, String>,
     /// The photo album: the object (viewpoint or landmark) uid to the key of its name.
@@ -337,8 +338,8 @@ impl Library {
                     materials.entry(token).or_insert(path);
                 }
             } else {
-                for (token, widths) in parse_terrain_profiles(&text) {
-                    lib.terrain_profiles.entry(token).or_insert(widths);
+                for (token, profile) in parse_terrain_profiles(&text) {
+                    lib.terrain_profiles.entry(token).or_insert(profile);
                 }
             }
         }
@@ -789,11 +790,100 @@ pub fn elevation_points(sectors: &Sectors) -> Vec<[f64; 3]> {
 
 /// The water of the map: the surfaces with a water material, placed in the world.
 pub fn water_grids(library: &Library, sectors: &Sectors) -> Vec<SurfaceGrid> {
+    let defs = SurfaceDefs {
+        profiles: &library.terrain_profiles,
+        road_edges: &HashMap::new(),
+    };
     sectors
         .water
         .iter()
-        .flat_map(|surface| surface.grids(&sectors.nodes, &library.terrain_profiles))
+        .flat_map(|surface| surface.grids(&sectors.nodes, defs))
         .collect()
+}
+
+/// How far the ground of a sector may reach past its sides, in meters.
+const GROUND_REACH_M: f64 = 1000.0;
+/// The width of a lane in meters, for a road look that does not say how wide it is.
+const LANE_M: f64 = 4.5;
+
+/// Gives `each` the ground surfaces of the map in `dir`, but for the water. Only those
+/// in a box, `[least x, y, z]` and `[most x, y, z]`, that `near` wants: a map has too
+/// many to keep. `sectors` are those of the map, for their nodes.
+///
+/// # Errors
+/// If the folder or a file in it cannot be read. A sector that is not one is left out,
+/// as when the map was loaded.
+pub fn ground_near(
+    vfs: &mut Vfs,
+    dir: &str,
+    library: &Library,
+    sectors: &Sectors,
+    near: &dyn Fn([f64; 3], [f64; 3]) -> bool,
+    each: &mut dyn FnMut(SurfaceGrid),
+) -> Result<(), String> {
+    let road_edges = library
+        .looks
+        .iter()
+        .map(|(token, look)| {
+            let edge = |size: Option<f32>, lanes: usize| {
+                f64::from(look.offset) / 2.0 + size.map_or(lanes as f64 * LANE_M, f64::from)
+            };
+            let right = edge(look.size_right, look.lanes_right.len());
+            let left = edge(look.size_left, look.lanes_left.len());
+            (*token, [right, left])
+        })
+        .collect();
+    let defs = SurfaceDefs {
+        profiles: &library.terrain_profiles,
+        road_edges: &road_edges,
+    };
+    let listing = vfs.list(dir).map_err(|e| format!("{dir}: {e}"))?;
+    let is_sector = |f: &&String| f.ends_with(".base") || f.ends_with(".aux");
+    for file in listing.files.iter().filter(is_sector) {
+        if let Some([x, z]) = sector_corner(file)
+            && !near(
+                [x - GROUND_REACH_M, f64::MIN, z - GROUND_REACH_M],
+                [
+                    x + SECTOR_SIZE + GROUND_REACH_M,
+                    f64::MAX,
+                    z + SECTOR_SIZE + GROUND_REACH_M,
+                ],
+            )
+        {
+            continue;
+        }
+        let path = format!("{dir}/{file}");
+        let bytes = vfs.read(&path).map_err(|e| format!("{path}: {e}"))?;
+        let Ok(sector) = Sector::parse(&bytes) else {
+            continue;
+        };
+        // Beside a sector is a file with the ground of its roads.
+        let sides = path
+            .strip_suffix(".base")
+            .and_then(|sector| vfs.read(&format!("{sector}.data")).ok());
+        let ground = sector
+            .ground(&bytes, sides.as_deref(), &library.water_materials, near)
+            .map_err(|e| format!("{path}: {e}"))?;
+        for surface in ground {
+            surface
+                .grids(&sectors.nodes, defs)
+                .into_iter()
+                .for_each(&mut *each);
+        }
+    }
+    Ok(())
+}
+
+/// The corner with the least x and z of the sector a file `sec-0001+0002.base` is of.
+fn sector_corner(file: &str) -> Option<[f64; 2]> {
+    let name = file.strip_prefix("sec")?;
+    let number = |part: Option<&str>| {
+        part?
+            .parse::<i32>()
+            .ok()
+            .map(|n| f64::from(n) * SECTOR_SIZE)
+    };
+    Some([number(name.get(..5))?, number(name.get(5..10))?])
 }
 
 /// Points along every road and at every prefab node, `[x, z, height]` in world meters,

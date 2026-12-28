@@ -6,6 +6,7 @@ mod levels;
 mod options;
 mod package;
 mod pictures;
+mod relief;
 mod report;
 mod shore;
 mod water;
@@ -22,11 +23,15 @@ use map_tiles::Box2;
 use options::{CoastMode, Options, parse};
 use package::{Drawing, bounding_box, run_vector};
 use pictures::{collect_facility_icons, collect_logos, collect_shields, road_overlay_icons};
+use relief::Relief;
+use scs_map::SurfaceGrid;
 use scs_world::{
-    Library, Sectors, elevation_points, external_maps, mounting, road_heights, water_grids,
+    Library, Sectors, elevation_points, external_maps, ground_near, mounting, road_heights,
+    water_grids,
 };
 use std::collections::HashSet;
 use std::path::PathBuf;
+use std::sync::mpsc::sync_channel;
 use std::time::Instant;
 
 /// Zoom range of a package unless `--min-zoom` / `--max-zoom` say otherwise
@@ -39,6 +44,9 @@ const WORLD_MIN_ZOOM: u8 = 4;
 
 /// How far apart the points are, in meters, that tell where a road lies on ground.
 const ROAD_STEP_M: f64 = 20.0;
+
+/// How many ground surfaces may wait to be laid out.
+const GROUNDS_WAITING: usize = 256;
 
 pub fn run(args: &[String]) -> Result<(), String> {
     let started = Instant::now();
@@ -189,6 +197,9 @@ pub fn run(args: &[String]) -> Result<(), String> {
         logos.keep_used_images();
         icons.keep_used(&pois);
     }
+    let others = external_maps(&mut mounted.vfs, &options.module);
+    let vfs = &mut mounted.vfs;
+    let relief = ground_over(&water, vfs, &options.dir, &others, &library, &sectors)?;
     if lines.is_empty() {
         return Err("no road lines to draw (check --dir and --bounds)".into());
     }
@@ -214,6 +225,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
             routes: &routes,
             elevation: &elevation,
             water: &water,
+            relief: &relief,
             roads: &roads,
             backdrop: backdrop.as_ref(),
             icons: &icons.images,
@@ -224,6 +236,48 @@ pub fn run(args: &[String]) -> Result<(), String> {
         source_map_id,
         started,
     )
+}
+
+/// The ground over the `water`, of the map in `dir` and those `apart` from it.
+fn ground_over(
+    water: &[SurfaceGrid],
+    vfs: &mut scs_vfs::Vfs,
+    dir: &str,
+    apart: &[String],
+    library: &Library,
+    sectors: &Sectors,
+) -> Result<Relief, String> {
+    let at = Instant::now();
+    let mut relief = Relief::under(water);
+    let places = relief.places();
+    let near = |low, high| places.is_near(low, high);
+    // Reading takes about as long as laying out what was read.
+    let relief = std::thread::scope(|scope| {
+        let (send, grounds) = sync_channel::<SurfaceGrid>(GROUNDS_WAITING);
+        let worker = scope.spawn(move || {
+            grounds.iter().for_each(|ground| relief.cover(&ground));
+            relief
+        });
+        // It fails only if the worker is gone, which its end below tells.
+        let mut cover = |ground| drop(send.send(ground));
+        let mut read = |dir| ground_near(vfs, dir, library, sectors, &near, &mut cover);
+        let own = read(dir);
+        for dir in apart {
+            if let Err(e) = read(dir) {
+                println!("the ground of {dir} is left out: {e}");
+            }
+        }
+        drop(send);
+        let relief = worker
+            .join()
+            .map_err(|_| "the ground could not be laid out")?;
+        own.map(|()| relief)
+    })?;
+    println!(
+        "the ground over the water read in {:.1} s",
+        at.elapsed().as_secs_f64()
+    );
+    Ok(relief)
 }
 
 /// Adds the maps the game loads beside this one to `sectors` and gives the box round

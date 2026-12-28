@@ -63,3 +63,26 @@ pub fn road_curve(start: &Node, end: &Node, segments: usize) -> Vec<[f64; 2]> {
         })
         .collect()
 }
+
+/// The heights of the points of [`road_curve`].
+pub fn road_curve_heights(start: &Node, end: &Node, segments: usize) -> Vec<f64> {
+    let segments = segments.max(1);
+    let ([ax, ay, az], [bx, by, bz]) = (start.position, end.position);
+    let chord = ((bx - ax).powi(2) + (by - ay).powi(2) + (bz - az).powi(2)).sqrt();
+    // How much the forward axis of a node points up.
+    let climb = |node: &Node| {
+        let [w, x, y, z] = node.rotation.map(f64::from);
+        2.0 * (w * x - y * z) * chord
+    };
+    let (m0, m1) = (climb(start), climb(end));
+    (0..=segments)
+        .map(|i| {
+            let s = i as f64 / segments as f64;
+            let (s2, s3) = (s * s, s * s * s);
+            (2.0 * s3 - 3.0 * s2 + 1.0) * ay
+                + (s3 - 2.0 * s2 + s) * m0
+                + (3.0 * s2 - 2.0 * s3) * by
+                + (s3 - s2) * m1
+        })
+        .collect()
+}

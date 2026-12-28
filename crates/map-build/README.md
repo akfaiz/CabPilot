@@ -4,7 +4,7 @@ Builds a map package, its manifest and the route graph from the game's files, wi
 
 | Module | What |
 |---|---|
-| `build` | `map-build build`: collects shapes (`collect`), pictures (`pictures`), which road passes over which (`levels`), the coast (`coast`) and the water on the land (`water`, its shape in `shore`), writes the package (`package`) and says what was left out (`report`) |
+| `build` | `map-build build`: collects shapes (`collect`), pictures (`pictures`), which road passes over which (`levels`), the coast (`coast`) and the water on the land (`water`, the ground over it in `relief`, its shape in `shore`), writes the package (`package`) and says what was left out (`report`) |
 | `route` | The route graph: which way traffic can drive |
 | `profiles` | `map-build profiles`: the game profiles, what each plays with and the map each would make |
 | `checkpoints` | `map-build checkpoints`: the checkpoints ahead in the newest saved game of a profile |

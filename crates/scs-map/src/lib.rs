@@ -34,7 +34,7 @@ pub use country_def::{CountryDef, parse_country_defs};
 pub use error::MapError;
 pub use external_map::parse_external_maps;
 pub use ferry_def::{FerryConnection, FerryName, parse_ferry_connection, parse_ferry_name};
-pub use geometry::{SECTOR_SIZE, road_curve, sector_name, sector_of};
+pub use geometry::{SECTOR_SIZE, road_curve, road_curve_heights, sector_name, sector_of};
 pub use l10n::{AlbumObject, parse_localization, parse_photo_album};
 pub use model_def::{ModelBounds, ModelDef, parse_model_defs};
 pub use prefab::{
@@ -52,6 +52,8 @@ pub use sector::{
 };
 pub use semaphore_def::{SemaphoreProfile, parse_semaphore_profiles};
 pub use speed_limits::{ClassLimit, parse_speed_limits, parse_traffic_lane_classes};
-pub use surface::{Quads, StripSide, Surface, SurfaceGrid};
-pub use terrain_def::{is_water_material, parse_terrain_materials, parse_terrain_profiles};
+pub use surface::{Quads, Slope, StripSide, Surface, SurfaceDefs, SurfaceGrid};
+pub use terrain_def::{
+    TerrainProfile, is_water_material, parse_terrain_materials, parse_terrain_profiles,
+};
 pub use token::{MAX_LEN as TOKEN_MAX_LEN, string_to_token, token_to_string};
