@@ -11,6 +11,8 @@
 
 use std::collections::{BTreeMap, HashMap};
 
+use rayon::prelude::*;
+
 use crate::land::{Cover, LandField};
 
 /// The side of a game sector in meters.
@@ -87,10 +89,9 @@ pub fn contour_bands(
         cell,
         interval,
     };
-    let mut out = Vec::new();
-    // The band of each cell of a block that is all in one, drawn with its neighbors.
-    let mut level: Vec<Option<i32>> = vec![None; nx * nz];
-    for bj in (0..nz).step_by(BLOCK_CELLS) {
+    // Each row of blocks for itself: its pieces, and the cells of blocks all in one band.
+    let row = |bj: usize| {
+        let (mut out, mut whole) = (Vec::new(), Vec::new());
         for bi in (0..nx).step_by(BLOCK_CELLS) {
             // The cells that are all land and are drawn, with their lowest and highest band.
             let mut cells = Vec::with_capacity(BLOCK_CELLS * BLOCK_CELLS);
@@ -116,11 +117,23 @@ pub fn contour_bands(
             };
             if first.0 == first.1 && cells.iter().all(|(_, bands)| *bands == first) {
                 for ([i, j], _) in cells {
-                    level[j * nx + i] = Some(first.0);
+                    whole.push((j * nx + i, first.0));
                 }
             } else {
                 heights.join(&cells, [bi, bj], BLOCK_CELLS, &mut out);
             }
+        }
+        (out, whole)
+    };
+    let starts: Vec<usize> = (0..nz).step_by(BLOCK_CELLS).collect();
+    let rows: Vec<_> = starts.into_par_iter().map(row).collect();
+    let mut out = Vec::new();
+    // The band of each cell of a block that is all in one, drawn with its neighbors.
+    let mut level: Vec<Option<i32>> = vec![None; nx * nz];
+    for (pieces, whole) in rows {
+        out.extend(pieces);
+        for (at, band) in whole {
+            level[at] = Some(band);
         }
     }
     level_ground(&mut level, nx, |band, from, to| {

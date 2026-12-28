@@ -112,15 +112,56 @@ pub(super) struct Drawing<'a> {
     /// Points along the roads, `[x, z, height]`.
     pub(super) roads: &'a [[f64; 3]],
     /// The picture the game draws under its map, if the coast may come from it.
-    pub(super) backdrop: Option<&'a Result<GameBackdrop, String>>,
+    pub(super) land: &'a MapLand,
     /// Pictures of the facility kinds, by image name.
     pub(super) icons: &'a [(String, Vec<u8>)],
     pub(super) logos: &'a Logos,
-    /// The boxes round the maps the game keeps apart from its world.
-    pub(super) apart: &'a [Box2],
 }
 
 /// Builds the vector tiles and writes them as a standard PMTiles package.
+/// The land the roads imply: the bands lie on it and end at its coast. The picture's
+/// land goes on past the roads, and the map's extent has to hold it.
+pub(super) struct MapLand {
+    ground: Option<super::coast::Ground>,
+    /// The box round the land of the game's part.
+    own_land: Option<Box2>,
+    /// The roads of the game's part, and those of the maps apart from it.
+    own: Vec<Line>,
+    off: Vec<Line>,
+}
+
+impl MapLand {
+    pub(super) fn new(
+        options: &Options,
+        lines: &[Line],
+        areas: &[Area],
+        buildings: &[Building],
+        routes: &[Route],
+        backdrop: Option<&Result<GameBackdrop, String>>,
+        apart: &[Box2],
+    ) -> Result<Self, String> {
+        // A map apart is not on the game's picture and says nothing of how that lies: it
+        // gets an island of its own.
+        let (off, own): (Vec<Line>, Vec<Line>) = lines.iter().partition(|l| is_apart(apart, l.a));
+        let ground = build_land(
+            options.coast,
+            &own,
+            routes,
+            backdrop,
+            &built_ground(buildings, areas),
+            options.bounds.is_none(),
+        )?;
+        let own_land = ground.as_ref().and_then(|ground| ground.land.land_bounds());
+        let ground = ground.map(|ground| ground.with_island(&off));
+        Ok(Self {
+            ground,
+            own_land,
+            own,
+            off,
+        })
+    }
+}
+
 pub(super) fn run_vector(
     options: &Options,
     mounted: &mounting::Mounted,
@@ -140,30 +181,18 @@ pub(super) fn run_vector(
         water,
         relief,
         roads,
-        backdrop,
+        land,
         icons,
         logos,
-        apart,
     } = *drawing;
     let polylines = chain(lines);
-    // The land the roads imply: the bands lie on it and end at its coast.
-    // It comes first: the picture's land goes on past the roads, and the map's
-    // extent has to hold it.
-    let beyond = options.bounds.is_none();
-    // A map apart is not on the game's picture and says nothing of how that lies: it
-    // gets an island of its own.
-    let (off, own): (Vec<Line>, Vec<Line>) = lines.iter().partition(|l| is_apart(apart, l.a));
-    let ground = build_land(
-        options.coast,
-        &own,
-        routes,
-        backdrop,
-        &built_ground(buildings, areas),
-        beyond,
-    )?;
-    let own_land = ground.as_ref().and_then(|ground| ground.land.land_bounds());
-    let ground = ground.map(|ground| ground.with_island(&off));
-    let (land, world) = match &ground {
+    let MapLand {
+        ground,
+        own_land,
+        own,
+        off,
+    } = land;
+    let (land, world) = match ground {
         Some(ground) => (Some(&ground.land), ground.world.as_ref()),
         None => (None, None),
     };

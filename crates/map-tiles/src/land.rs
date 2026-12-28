@@ -13,6 +13,7 @@
 //! squares turns into curves (not steps) and into one convex piece of land
 //! for every cell the coast crosses.
 
+use rayon::prelude::*;
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap, HashSet};
 
@@ -877,24 +878,51 @@ fn within(mask: &[bool], nx: usize, nz: usize, radius: f64) -> Vec<bool> {
 /// (huge if there is none).
 pub(crate) fn distance_squared(mask: &[bool], nx: usize, nz: usize) -> Vec<f64> {
     const FAR: f64 = 1e20;
+    debug_assert_eq!(mask.len(), nx * nz);
     let mut d: Vec<f64> = mask.iter().map(|m| if *m { 0.0 } else { FAR }).collect();
-    let longest = nx.max(nz);
-    let (mut v, mut z) = (vec![0_usize; longest], vec![0.0_f64; longest + 1]);
-    let (mut line, mut out) = (vec![0.0_f64; longest], vec![0.0_f64; longest]);
-    for i in 0..nx {
-        for j in 0..nz {
-            line[j] = d[j * nx + i];
-        }
-        distance_line(&line[..nz], &mut out[..nz], &mut v, &mut z);
-        for j in 0..nz {
-            d[j * nx + i] = out[j];
-        }
-    }
-    for j in 0..nz {
-        distance_line(&d[j * nx..(j + 1) * nx], &mut out[..nx], &mut v, &mut z);
-        d[j * nx..(j + 1) * nx].copy_from_slice(&out[..nx]);
-    }
+    let distances = |line: &mut [f64]| {
+        let from = line.to_vec();
+        let (mut v, mut z) = (vec![0_usize; from.len()], vec![0.0_f64; from.len() + 1]);
+        distance_line(&from, line, &mut v, &mut z);
+    };
+    each_column(&mut d, nx, distances);
+    each_row(&mut d, nx, distances);
     d
+}
+
+/// Changes each row of a grid `nx` wide, on all cores.
+fn each_row<T: Send>(values: &mut [T], nx: usize, change: impl Fn(&mut [T]) + Send + Sync) {
+    if nx > 0 {
+        values.par_chunks_mut(nx).for_each(change);
+    }
+}
+
+/// Changes each column of a grid `nx` wide, on all cores.
+fn each_column<T: Copy + Default + Send + Sync>(
+    values: &mut [T],
+    nx: usize,
+    change: impl Fn(&mut [T]) + Sync,
+) {
+    if nx == 0 || values.is_empty() {
+        return;
+    }
+    let nz = values.len() / nx;
+    let mut columns = vec![T::default(); values.len()];
+    let from = &*values;
+    columns
+        .par_chunks_mut(nz)
+        .enumerate()
+        .for_each(|(i, column)| {
+            for (j, value) in column.iter_mut().enumerate() {
+                *value = from[j * nx + i];
+            }
+            change(column);
+        });
+    values.par_chunks_mut(nx).enumerate().for_each(|(j, row)| {
+        for (i, value) in row.iter_mut().enumerate() {
+            *value = columns[i * nz + j];
+        }
+    });
 }
 
 /// Opens the sea along the middle of every ferry line; gives the cells opened.
@@ -1048,26 +1076,23 @@ const SMOOTH_MARGIN: f32 = 0.002;
 
 /// The values with each replaced by the mean of those round it, weighted by a bell of
 /// `sigma` cells: three running means along each axis. The edge goes on as it is.
-fn blurred(values: &[f32], (nx, nz): (usize, usize), sigma: f64) -> Vec<f32> {
-    let half = (((4.0 * sigma * sigma + 1.0).sqrt() - 1.0) / 2.0).round() as usize;
-    let mut out = values.to_vec();
-    let mut line = Vec::new();
-    for (lines, stride, count, step) in [(nz, nx, nx, 1), (nx, 1, nz, nx)] {
-        for start in (0..lines).map(|n| n * stride) {
-            for _ in 0..3 {
-                line.clear();
-                line.extend((0..count).map(|k| out[start + k * step]));
-                let at = |k: isize| f64::from(line[k.clamp(0, count as isize - 1) as usize]);
-                let half = half as isize;
-                let mut sum: f64 = (-half..=half).map(at).sum();
-                for k in 0..count {
-                    out[start + k * step] = (sum / (2 * half + 1) as f64) as f32;
-                    let k = k as isize;
-                    sum += at(k + half + 1) - at(k - half);
-                }
+fn blurred(values: &[f32], nx: usize, sigma: f64) -> Vec<f32> {
+    let half = (((4.0 * sigma * sigma + 1.0).sqrt() - 1.0) / 2.0).round() as isize;
+    let blur = |out: &mut [f32]| {
+        let count = out.len() as isize;
+        for _ in 0..3 {
+            let line = out.to_vec();
+            let at = |k: isize| f64::from(line[k.clamp(0, count - 1) as usize]);
+            let mut sum: f64 = (-half..=half).map(at).sum();
+            for (value, k) in out.iter_mut().zip(0..) {
+                *value = (sum / (2 * half + 1) as f64) as f32;
+                sum += at(k + half + 1) - at(k - half);
             }
         }
-    }
+    };
+    let mut out = values.to_vec();
+    each_row(&mut out, nx, blur);
+    each_column(&mut out, nx, blur);
     out
 }
 
@@ -1075,22 +1100,20 @@ fn blurred(values: &[f32], (nx, nz): (usize, usize), sigma: f64) -> Vec<f32> {
 fn narrow(mask: &[bool], (nx, nz): (usize, usize), side: usize) -> Vec<bool> {
     // Where such a square begins, and then the corners of all of them, by axis.
     let mut fits = mask.to_vec();
-    let axes = [(nz, nx, nx, 1), (nx, 1, nz, nx)];
-    for (lines, stride, count, step) in axes {
-        for start in (0..lines).map(|n| n * stride) {
-            for k in 0..count {
-                fits[start + k * step] = (k..k + side).all(|k| k < count && fits[start + k * step]);
-            }
+    let begins = |line: &mut [bool]| {
+        for k in 0..line.len() {
+            line[k] = (k..k + side).all(|k| k < line.len() && line[k]);
         }
-    }
-    for (lines, stride, count, step) in axes {
-        for start in (0..lines).map(|n| n * stride) {
-            for k in (0..count).rev() {
-                fits[start + k * step] =
-                    (k.saturating_sub(side - 1)..=k).any(|k| fits[start + k * step]);
-            }
+    };
+    each_row(&mut fits, nx, begins);
+    each_column(&mut fits, nx, begins);
+    let covers = |line: &mut [bool]| {
+        for k in (0..line.len()).rev() {
+            line[k] = (k.saturating_sub(side - 1)..=k).any(|k| line[k]);
         }
-    }
+    };
+    each_row(&mut fits, nx, covers);
+    each_column(&mut fits, nx, covers);
     let mut narrow: Vec<bool> = mask
         .iter()
         .zip(&fits)
@@ -1211,9 +1234,9 @@ impl LandField {
             .map(|(land, sea)| if land || sea { 1.0 } else { 0.0 })
             .collect();
         // Not only there but round it too, and less and less away from it.
-        near_narrow = blurred(&near_narrow, size, SMOOTH_CELLS);
-        let mut values = blurred(&self.values, size, SMOOTH_CELLS);
-        let little = blurred(&self.values, size, SMOOTH_NARROW_CELLS);
+        near_narrow = blurred(&near_narrow, width, SMOOTH_CELLS);
+        let mut values = blurred(&self.values, width, SMOOTH_CELLS);
+        let little = blurred(&self.values, width, SMOOTH_NARROW_CELLS);
         for ((value, little), near) in values.iter_mut().zip(little).zip(&mut near_narrow) {
             *near = (*near * NARROW_REACH).min(1.0);
             *value += (little - *value) * *near;
@@ -1538,6 +1561,21 @@ mod tests {
         let i = ((x - land.origin[0]) / land.cell).floor() as usize;
         let j = ((z - land.origin[1]) / land.cell).floor() as usize;
         land.mask[j * land.nx + i]
+    }
+
+    #[test]
+    fn rows_and_columns_of_a_grid_change_in_place() {
+        // Three wide and two high; every line gets its own running sum.
+        let sums = |line: &mut [i32]| {
+            for k in 1..line.len() {
+                line[k] += line[k - 1];
+            }
+        };
+        let mut grid = [1, 2, 3, 4, 5, 6];
+        each_row(&mut grid, 3, sums);
+        assert_eq!(grid, [1, 3, 6, 4, 9, 15]);
+        each_column(&mut grid, 3, sums);
+        assert_eq!(grid, [1, 3, 6, 5, 12, 21]);
     }
 
     #[test]

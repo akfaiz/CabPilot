@@ -44,6 +44,7 @@ companion-service = { path = "crates/companion-service" }
 map-build = { path = "crates/map-build" }
 map-route = { path = "crates/map-route" }
 map-tiles = { path = "crates/map-tiles" }
+rayon = "1.12.0"
 scs-archive = { path = "crates/scs-archive" }
 scs-map = { path = "crates/scs-map" }
 scs-sdk-sys = { path = "crates/scs-sdk-sys" }

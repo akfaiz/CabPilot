@@ -29,11 +29,13 @@ use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
+use std::sync::Arc;
 
 use flate2::read::ZlibDecoder;
 
 use crate::cityhash::city_hash64;
 use crate::error::ArchiveError;
+use crate::shared::SharedFile;
 use crate::texture::{ImageInfo, Texture, gdeflate_inflate, gdeflate_inflate_tiles};
 
 const MAGIC: u32 = u32::from_le_bytes(*b"SCS#");
@@ -138,27 +140,26 @@ pub struct DirListing {
 }
 
 /// An opened archive.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct HashFs<R> {
     reader: R,
     len: u64,
     version: Version,
     salt: u16,
     limits: Limits,
-    entries: HashMap<u64, Entry>,
+    entries: Arc<HashMap<u64, Entry>>,
     /// directory hash -> names in its listing that are not valid UTF-8
     hidden: HashMap<u64, usize>,
 }
 
-impl HashFs<File> {
+impl HashFs<SharedFile> {
     /// Opens the archive at `path` with the default [`Limits`].
     pub fn open(path: &Path) -> Result<Self, ArchiveError> {
         Self::open_with(path, Limits::default())
     }
 
     pub fn open_with(path: &Path, limits: Limits) -> Result<Self, ArchiveError> {
-        let file = File::open(path)?;
-        Self::new(file, limits)
+        Self::new(SharedFile::new(File::open(path)?), limits)
     }
 }
 
@@ -209,7 +210,7 @@ impl<R: Read + Seek> HashFs<R> {
             version,
             salt,
             limits,
-            entries,
+            entries: Arc::new(entries),
             hidden: HashMap::new(),
         })
     }
@@ -481,7 +482,11 @@ impl<R: Read + Seek> HashFs<R> {
     }
 }
 
-impl<R: Read + Seek + Send> crate::Archive for HashFs<R> {
+impl<R: Read + Seek + Clone + Send + Sync + 'static> crate::Archive for HashFs<R> {
+    fn fork(&self) -> Box<dyn crate::Archive> {
+        Box::new(self.clone())
+    }
+
     fn format(&self) -> crate::Format {
         crate::Format::HashFs(self.version)
     }

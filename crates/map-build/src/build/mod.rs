@@ -23,7 +23,7 @@ use collect::{
 use heights::Heights;
 use map_tiles::Box2;
 use options::{CoastMode, Options, parse};
-use package::{Drawing, bounding_box, run_vector};
+use package::{Drawing, MapLand, bounding_box, run_vector};
 use pictures::{collect_facility_icons, collect_logos, collect_shields, road_overlay_icons};
 use relief::Relief;
 use scs_map::SurfaceGrid;
@@ -33,8 +33,6 @@ use scs_world::{
 };
 use std::collections::HashSet;
 use std::path::PathBuf;
-use std::sync::Arc;
-use std::sync::mpsc::sync_channel;
 use std::time::Instant;
 
 /// Zoom range of a package unless `--min-zoom` / `--max-zoom` say otherwise
@@ -47,9 +45,6 @@ const WORLD_MIN_ZOOM: u8 = 4;
 
 /// How far apart the points are, in meters, that tell where a road lies on ground.
 const ROAD_STEP_M: f64 = 20.0;
-
-/// How many ground surfaces may wait to be laid out.
-const GROUNDS_WAITING: usize = 256;
 
 pub fn run(args: &[String]) -> Result<(), String> {
     let started = Instant::now();
@@ -95,8 +90,6 @@ pub fn run(args: &[String]) -> Result<(), String> {
         &mut sectors,
     );
     tell(&BuilderEvent::SectorsRead);
-
-    write_route_graph(&options, &library, &sectors, &source_map_id)?;
 
     let (mut lines, mut areas, mut skipped) = collect_lines(&library, &sectors);
     skipped.sectors = sectors.skipped;
@@ -200,22 +193,37 @@ pub fn run(args: &[String]) -> Result<(), String> {
         logos.keep_used_images();
         icons.keep_used(&pois);
     }
-    let others = external_maps(&mut mounted.vfs, &options.module);
-    let vfs = &mut mounted.vfs;
-    let (relief, heights) = read_ground(
-        &water,
-        options.bounds,
-        vfs,
-        &options.dir,
-        &others,
-        &library,
-        &sectors,
-    )?;
-    let elevation = heights.points(&elevation);
-    println!("{} height points with the ground", elevation.len());
     if lines.is_empty() {
         return Err("no road lines to draw (check --dir and --bounds)".into());
     }
+    let others = external_maps(&mut mounted.vfs, &options.module);
+    let vfs = &mut mounted.vfs;
+    // None of these needs another.
+    let build_graph = || write_route_graph(&options, &library, &sectors, &source_map_id);
+    let build_land = || {
+        let backdrop = backdrop.as_ref();
+        MapLand::new(
+            &options, &lines, &areas, &buildings, &routes, backdrop, &apart,
+        )
+    };
+    let (graph, (land, ground)) = rayon::join(build_graph, || {
+        rayon::join(build_land, || {
+            read_ground(
+                &water,
+                options.bounds,
+                vfs,
+                &options.dir,
+                &others,
+                &library,
+                &sectors,
+            )
+        })
+    });
+    graph?;
+    let land = land?;
+    let (relief, heights) = ground?;
+    let elevation = heights.points(&elevation);
+    println!("{} height points with the ground", elevation.len());
     println!(
         "{} road lines ({total_lines} before --bounds), {} city labels, {} icons, {} company logos ({} pictures)",
         lines.len(),
@@ -240,10 +248,9 @@ pub fn run(args: &[String]) -> Result<(), String> {
             water: &water,
             relief: &relief,
             roads: &roads,
-            backdrop: backdrop.as_ref(),
+            land: &land,
             icons: &icons.images,
             logos: &logos,
-            apart: &apart,
         },
         skipped,
         source_map_id,
@@ -270,39 +277,30 @@ fn read_ground(
             high[0] >= x0 && low[0] <= x1 && high[2] >= z0 && low[2] <= z1
         })
     };
-    // Reading takes about as long as laying out what was read.
-    let ground = std::thread::scope(|scope| {
-        let (to_relief, grounds) = sync_channel::<Arc<SurfaceGrid>>(GROUNDS_WAITING);
-        let relief = scope.spawn(move || {
-            grounds.iter().for_each(|ground| relief.cover(&ground));
-            relief
-        });
-        let (to_heights, grounds) = sync_channel::<Arc<SurfaceGrid>>(GROUNDS_WAITING);
-        let heights = scope.spawn(move || {
-            grounds.iter().for_each(|ground| heights.cover(&ground));
-            heights
-        });
-        // Sending fails only if a worker is gone, which its end below tells.
-        let mut cover = |ground| {
-            let ground = Arc::new(ground);
-            drop(to_relief.send(Arc::clone(&ground)));
-            drop(to_heights.send(ground));
-        };
-        let mut read = |dir| ground_near(vfs, dir, library, sectors, &near, &mut cover);
-        let own = read(dir);
-        for dir in apart {
-            if let Err(e) = read(dir) {
-                println!("the ground of {dir} is left out: {e}");
-            }
+    let bare = relief.part();
+    let lay = |grounds: &mut dyn Iterator<Item = SurfaceGrid>| {
+        let (mut relief, mut heights) = (bare.part(), Heights::default());
+        for ground in grounds {
+            relief.cover(&ground);
+            heights.cover(&ground);
         }
-        drop((to_relief, to_heights));
-        let (Ok(relief), Ok(heights)) = (relief.join(), heights.join()) else {
-            return Err("the ground could not be laid out".to_owned());
+        (relief, heights)
+    };
+    let mut read = |dir| {
+        let join = |(some_relief, some_heights)| {
+            relief.join(some_relief);
+            heights.join(some_heights);
         };
-        own.map(|()| (relief, heights))
-    })?;
+        ground_near(vfs, dir, library, sectors, &near, lay, join)
+    };
+    read(dir)?;
+    for dir in apart {
+        if let Err(e) = read(dir) {
+            println!("the ground of {dir} is left out: {e}");
+        }
+    }
     println!("the ground read in {:.1} s", at.elapsed().as_secs_f64());
-    Ok(ground)
+    Ok((relief, heights))
 }
 
 /// Adds the maps the game loads beside this one to `sectors` and gives the box round

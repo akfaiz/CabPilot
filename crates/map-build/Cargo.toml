@@ -12,6 +12,7 @@ publish.workspace = true
 cabpilot-protocol.workspace = true
 map-route.workspace = true
 map-tiles.workspace = true
+rayon.workspace = true
 scs-map.workspace = true
 scs-vfs.workspace = true
 scs-world.workspace = true

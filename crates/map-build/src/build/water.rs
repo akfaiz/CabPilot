@@ -11,6 +11,7 @@
 use super::relief::{Relief, triangles};
 use super::shore::{CELL_M, Mask, Shape, cells_in, center, signed_area};
 use map_tiles::{Building, Land};
+use rayon::prelude::*;
 use scs_map::SurfaceGrid;
 use std::collections::HashMap;
 
@@ -120,64 +121,22 @@ pub(super) fn water_on_land(
     let mut out = Water::default();
     let mut mask = Mask::default();
     let mut dry = Mask::default();
-
-    for grid in grids {
-        // The part of each quad that is on land, and its area.
-        let quads: Vec<Option<(f64, f64)>> = (0..grid.rows * grid.cols)
-            .map(|at| {
-                grid.wanted[at].then(|| {
-                    let ring = quad(grid, at / grid.cols, at % grid.cols);
-                    (share_on_land(&ring, land), signed_area(&ring).abs())
-                })
-            })
-            .collect();
-        let (mut on_land, mut all) = (0.0, 0.0);
-        for (share, area) in quads.iter().flatten() {
-            on_land += share * area;
-            all += area;
-        }
-        if all <= 0.0 {
-            continue;
-        }
-        if on_land < ON_LAND_SHARE * all {
-            out.at_sea += 1;
-            continue;
-        }
-        let sheet = is_sheet(grid);
-        let built: usize = (0..quads.len())
-            .filter(|at| grid.wanted[*at])
-            .map(|at| {
-                let ring = quad(grid, at / grid.cols, at % grid.cols);
-                // A low bridge over a river is as near to it as a road on its bank.
-                ground.built_in(&ring, grid.height(at / grid.cols, at % grid.cols), sheet)
-            })
-            .sum();
-        let crosses_coast = quads.iter().flatten().any(|(share, _)| *share < 1.0);
-        let is_doubtful = built > BUILT_MOST || (sheet && crosses_coast);
-        let mut is_seen = false;
-        for (at, quad_at) in quads.iter().enumerate() {
-            if quad_at.is_none_or(|(share, _)| share <= 0.0) {
-                continue;
+    let laid: Vec<_> = grids
+        .par_iter()
+        .filter_map(|grid| lay(grid, land, ground, relief))
+        .collect();
+    for laid in laid {
+        match laid {
+            Laid::AtSea => out.at_sea += 1,
+            Laid::Quads { wet, dry: under } => {
+                if wet.is_empty() {
+                    out.under_ground += 1;
+                } else {
+                    out.surfaces += 1;
+                }
+                mask.join(wet);
+                dry.join(under);
             }
-            for (ring, level) in triangles(grid, at / grid.cols, at % grid.cols) {
-                cells_in(&ring, CELL_M, |j, cells| {
-                    for i in cells {
-                        match relief.top(i, j) {
-                            Some(top) if top >= level.at(center(i, j, CELL_M)) => dry.add(i, j),
-                            None if is_doubtful => {}
-                            _ => {
-                                mask.add(i, j);
-                                is_seen = true;
-                            }
-                        }
-                    }
-                });
-            }
-        }
-        if is_seen {
-            out.surfaces += 1;
-        } else {
-            out.under_ground += 1;
         }
     }
     // A dike between two waters is no gap between the pieces of one.
@@ -185,6 +144,69 @@ pub(super) fn water_on_land(
     // The coast as it is drawn.
     out.shapes = out.mask.shapes(&land.field(1).smooth());
     out
+}
+
+/// What a surface of water turns out to be.
+enum Laid {
+    AtSea,
+    /// The cells of it that are drawn, and those that are under the ground.
+    Quads {
+        wet: Mask,
+        dry: Mask,
+    },
+}
+
+/// What of a surface is drawn, or `None` if it is nothing.
+fn lay(grid: &SurfaceGrid, land: &Land, ground: &Ground, relief: &Relief) -> Option<Laid> {
+    // The part of each quad that is on land, and its area.
+    let quads: Vec<Option<(f64, f64)>> = (0..grid.rows * grid.cols)
+        .map(|at| {
+            grid.wanted[at].then(|| {
+                let ring = quad(grid, at / grid.cols, at % grid.cols);
+                (share_on_land(&ring, land), signed_area(&ring).abs())
+            })
+        })
+        .collect();
+    let (mut on_land, mut all) = (0.0, 0.0);
+    for (share, area) in quads.iter().flatten() {
+        on_land += share * area;
+        all += area;
+    }
+    if all <= 0.0 {
+        return None;
+    }
+    if on_land < ON_LAND_SHARE * all {
+        return Some(Laid::AtSea);
+    }
+    let sheet = is_sheet(grid);
+    let built: usize = (0..quads.len())
+        .filter(|at| grid.wanted[*at])
+        .map(|at| {
+            let ring = quad(grid, at / grid.cols, at % grid.cols);
+            // A low bridge over a river is as near to it as a road on its bank.
+            ground.built_in(&ring, grid.height(at / grid.cols, at % grid.cols), sheet)
+        })
+        .sum();
+    let crosses_coast = quads.iter().flatten().any(|(share, _)| *share < 1.0);
+    let is_doubtful = built > BUILT_MOST || (sheet && crosses_coast);
+    let (mut wet, mut dry) = (Mask::default(), Mask::default());
+    for (at, quad_at) in quads.iter().enumerate() {
+        if quad_at.is_none_or(|(share, _)| share <= 0.0) {
+            continue;
+        }
+        for (ring, level) in triangles(grid, at / grid.cols, at % grid.cols) {
+            cells_in(&ring, CELL_M, |j, cells| {
+                for i in cells {
+                    match relief.top(i, j) {
+                        Some(top) if top >= level.at(center(i, j, CELL_M)) => dry.add(i, j),
+                        None if is_doubtful => {}
+                        _ => wet.add(i, j),
+                    }
+                }
+            });
+        }
+    }
+    Some(Laid::Quads { wet, dry })
 }
 
 /// Whether a surface is broad, unlike a river or a canal. In a bend it is long on one

@@ -7,6 +7,7 @@ Read-only access to the game's archives: HashFS versions 1 and 2, and the ZIP ar
 | `hashfs`, `cityhash` | The HashFS container and the hash of its paths |
 | `zipfs` | ZIP archives |
 | `folder` | Unpacked mod folders |
+| `shared` | One open file for several readers: `Archive::fork` gives another thread a reader of its own without opening the archive again |
 | `texture` | Textures of HashFS version 2 archives |
 
 `open` picks the reader from the file's first bytes. A caller that writes files must not use entry names as paths without its own checks. What was measured on, shared conventions and the limits are in [Game file formats](../../docs/game-formats.md).

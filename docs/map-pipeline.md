@@ -46,12 +46,18 @@ Stages in code order (`crates/map-build/src/build/`, `run` in `mod.rs`):
 1. **Resolve inputs.** A build always has a profile (the options are in [map-build](../crates/map-build/README.md#command-line)). `--bounds`, the zoom options and `--coast auto|background|roads` are for diagnostics; the desktop passes none of them.
 2. **Mount.** Archives are mounted read-only: base archives first, then the profile's mods in the profile's order. Later mounts win, as in the game. The module the profile plays must equal `--module`.
 3. **Parse.** `Library::load` reads the definitions, `Sectors::load` every `.base` and `.aux` sector of `map/<module>` and of the [maps apart](#maps-apart-from-the-world). Sectors that cannot be read are counted and listed as a warning; the build does not guess.
-4. **Route graph.** Built from the same library and sectors and written before tiling starts ([navigation.md](navigation.md)).
+4. **Route graph.** Built from the same library and sectors, beside the ground and the coast, and written before tiling starts ([navigation.md](navigation.md)).
 5. **Geometry.** Lines, areas, points and pictures are collected (next sections).
 6. **Land, coast, extent.** The land comes first, because the picture's land can extend beyond the roads and the extent must hold it.
 7. **Tiles.** For each zoom, shapes are simplified, clipped to tile plus buffer, quantized and encoded ([map-tiles](../crates/map-tiles/README.md#tiles)).
 8. **Package.** The writer produces the PMTiles file and the manifest, then the tool re-opens the package as a client would and checks it.
 9. **Identity re-check.** Before the manifest is written, the source identity is computed again; if it differs from the one taken at the start, the build fails. Reason: a build takes seconds to minutes and must not certify inputs that moved under it.
+
+### All cores
+
+A build uses every core (`rayon`); the desktop starts it below normal priority, so that a game keeps what it needs. Definitions, sectors and the ground are read by many threads at once, each with a fork of the mounted archives (`Vfs::fork`). The route graph, the coast and the ground are made side by side. The water, the bands, the coast field and the tiles of a zoom are cut into parts.
+
+The same inputs give the same package and route graph to the byte, whatever the number of cores: parts are put together in a fixed order, or in a way that has none (the highest of two heights, the union of two masks). Keep it so, since `sha256` and the check of a change rest on it. Only a few sectors a thread and 1,024 tiles are in memory at a time.
 
 ### Build time and memory
 
@@ -59,14 +65,14 @@ Measured once for each setup with the release `map-build build` on a Ryzen 5 750
 
 | Setup | Game version | Sectors | Time | Peak RAM | Committed | Package | Route graph |
 |---|---|---|---|---|---|---|---|
-| ETS2, base game and DLC maps (no mods) | 1.62.4.2 | 2,296 | 68 s | 2.0 | 2.0 | 54.5 MB | 53.3 MB |
-| ATS, base game and DLC maps (no mods) | 1.62.3.2 | 1,850 | 65 s | 2.0 | 2.0 | 50.4 MB | 47.1 MB |
+| ETS2, base game and DLC maps (no mods) | 1.62.4.2 | 2,296 | 23 s | 2.0 | 2.0 | 54.5 MB | 53.3 MB |
+| ATS, base game and DLC maps (no mods) | 1.62.3.2 | 1,850 | 27 s | 1.9 | 2.0 | 50.4 MB | 47.1 MB |
 | ETS2, Grand Utopia (8 mods) | 1.62.4.2 | 342 | 6 s | 0.4 | 0.4 | 4.0 MB | 4.8 MB |
 | ETS2, base game and DLC maps (11 mods, none a map) | 1.62.4.2 | 2,296 | 33 s | 1.9 | 2.0 | 36.7 MB | 49.0 MB |
 | ETS2, ProMods Europe (24 mods) | 1.62.4.2 | 3,068 | 51 s | 1.8 | 1.8 | 43.1 MB | 66.8 MB |
 | ATS, ProMods Canada and a background map (6 mods) | 1.62.3.2 | 1,946 | 56 s | 1.7 | 1.8 | 38.1 MB | 45.1 MB |
 
-The rows with mods were measured without the [heights of the ground](#elevation-bands-contours) and with less of the water, so those builds take longer and their packages are larger than the table says; how much is not measured.
+The rows with mods were measured without the [heights of the ground](#elevation-bands-contours) and with less of the water, so their packages are larger than the table says, and on one core. Their time and size now are not measured.
 
 Reading the sectors peaks at 1.7 to 1.8 GiB in the three large setups; the land and the tiles add little to that. The size of the game's world picture ([Where the land comes from](#where-the-land-comes-from)) shows in the time: 4096 x 4096 px in the base game, 10000 x 10000 px with ProMods Europe and 30000 x 30000 px in the ATS set, which takes the longest although it has the fewest roads of the three.
 
@@ -259,7 +265,7 @@ Rivers, lakes and canals are the ground surfaces of the sectors with a water mat
 - **Band height** 25 m. `elevation` is the lower limit in meters, written as a string.
 - **Zooms.** Every zoom has bands. The cells are about three pixels up to zoom 11 ([sizes](protocol/map-package.md#layers)), and zoom 12 to 14 have the bands of zoom 11: finer ones would show little more and make the package larger. A map without any height has its land as flat pieces of `elevation` `0`, so that the style can draw the land apart from the sea, which is the background.
 - **Joined pieces.** The pieces of a band are joined within blocks of 16 cells, and where a line between two bands crosses the diagonal of a cell its corner is left out. A polygon has no holes: a block with a hilltop or a hollow in a band is made in quarters.
-- **One pass.** The ground is read once, for the heights and for [what covers the water](#water-on-the-land-water), on a thread of its own for each; it took 15 s for ETS2.
+- **One pass.** The ground is read once, for the heights and for [what covers the water](#water-on-the-land-water), many sectors at a time: about 5 s for ETS2, beside the coast and the route graph.
 - **Limit:** hills away from the roads are broad and rough, and one that no road comes near is not there.
 
 ## Projection (`cabpilot-mercator-v1`)

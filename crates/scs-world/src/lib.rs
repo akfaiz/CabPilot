@@ -11,6 +11,7 @@ pub mod mounting;
 
 use std::collections::{HashMap, HashSet};
 
+use rayon::prelude::*;
 use scs_archive::ArchiveError;
 use scs_map::{
     CityDef, ClassLimit, CountryDef, Detail, FerryConnection, ItemKind, LANE_TYPE_AREA,
@@ -310,11 +311,14 @@ impl Library {
             };
             model_defs.extend(parse_model_defs(&String::from_utf8_lossy(&bytes)));
         }
-        for def in model_defs {
+        let bounds = on_all_cores(vfs, &model_defs, |vfs, def| {
+            vfs.read(&def.geometry).map(|b| ModelBounds::parse(&b))
+        });
+        for (def, bounds) in model_defs.iter().zip(bounds) {
             if lib.buildings.contains_key(&def.token) {
                 continue;
             }
-            match vfs.read(&def.geometry).map(|b| ModelBounds::parse(&b)) {
+            match bounds {
                 Ok(Ok(bounds)) => {
                     lib.buildings.insert(def.token, bounds);
                 }
@@ -410,9 +414,12 @@ impl Library {
             .values()
             .map(|d| (d.token, d.descriptor.clone()))
             .collect();
-        for (token, path) in tokens {
-            match vfs.read(&path) {
-                Ok(bytes) => match PrefabDescriptor::parse(&bytes) {
+        let descriptors = on_all_cores(vfs, &tokens, |vfs, (_, path)| {
+            vfs.read(path).map(|bytes| PrefabDescriptor::parse(&bytes))
+        });
+        for ((token, path), descriptor) in tokens.into_iter().zip(descriptors) {
+            match descriptor {
+                Ok(descriptor) => match descriptor {
                     Ok(d) => {
                         *lib.versions.entry(d.version).or_default() += 1;
                         lib.descriptors.insert(token, d);
@@ -590,119 +597,103 @@ impl Sectors {
         dir: &str,
         materials: &HashSet<u64>,
     ) -> Result<Self, String> {
-        let listing = vfs.list(dir).map_err(|e| format!("{dir}: {e}"))?;
-        let mut out = Self {
-            nodes: HashMap::new(),
-            cities: Vec::new(),
-            companies: Vec::new(),
-            services: Vec::new(),
-            overlays: Vec::new(),
-            triggers: Vec::new(),
-            ferries: Vec::new(),
-            bus_stops: Vec::new(),
-            viewpoints: Vec::new(),
-            roads: Vec::new(),
-            prefabs: Vec::new(),
-            map_areas: Vec::new(),
-            models: Vec::new(),
-            water: Vec::new(),
-            parsed: 0,
-            skipped: 0,
+        let mut out = Self::default();
+        each_sector(
+            vfs,
+            dir,
+            |_| true,
+            |vfs, path| Self::read_sector(vfs, path, materials),
+            |sector| out.extend(sector),
+        )?;
+        Ok(out)
+    }
+
+    /// What the sector file at `path` holds.
+    fn read_sector(vfs: &mut Vfs, path: &str, materials: &HashSet<u64>) -> Result<Self, String> {
+        let bytes = vfs.read(path).map_err(|e| format!("{path}: {e}"))?;
+        let mut out = Self::default();
+        let Ok(sector) = Sector::parse(&bytes) else {
+            out.skipped = 1;
+            return Ok(out);
         };
-        for file in listing
-            .files
-            .iter()
-            .filter(|f| f.ends_with(".base") || f.ends_with(".aux"))
-        {
-            let path = format!("{dir}/{file}");
-            let bytes = vfs.read(&path).map_err(|e| format!("{path}: {e}"))?;
-            let Ok(sector) = Sector::parse(&bytes) else {
-                out.skipped += 1;
-                continue;
-            };
-            out.parsed += 1;
-            for node in &sector.nodes {
-                out.nodes.insert(node.uid, *node);
-            }
-            if !materials.is_empty() {
-                let water = sector.surfaces(&bytes, materials);
-                out.water.extend(water.map_err(|e| format!("{path}: {e}"))?);
-            }
-            for item in &sector.items {
-                match (item.kind, &item.detail) {
-                    (ItemKind::Road, Detail::Road(r)) => {
-                        out.roads.push((*r, item.hidden, item.position));
-                    }
-                    (ItemKind::Prefab, Detail::Prefab(p)) => out.prefabs.push(PlacedPrefab {
-                        uid: item.uid,
-                        token: p.prefab,
-                        nodes: p.nodes.clone(),
-                        origin: p.origin,
-                        hidden: item.hidden,
-                        secret: p.secret,
-                        semaphores: p.semaphores,
-                        semaphore_profile: p.semaphore_profile,
-                        position: item.position,
-                    }),
-                    (ItemKind::Model, Detail::Model(m)) => out.models.push(PlacedModel {
-                        model: m.model,
-                        node: m.node,
-                        scale: m.scale,
-                    }),
-                    (ItemKind::MapArea, Detail::MapArea(a)) => out.map_areas.push(PlacedMapArea {
-                        nodes: a.nodes.clone(),
-                        color: a.color,
-                        flags: a.flags,
-                        hidden: item.hidden,
-                    }),
-                    (ItemKind::City, Detail::City(c)) => out.cities.push(PlacedCity {
-                        token: c.city,
-                        position: item.position,
-                    }),
-                    (ItemKind::Company, Detail::Company(c)) => out.companies.push(PlacedCompany {
-                        city: c.city,
-                        token: c.company,
-                        prefab: c.prefab,
-                        position: item.position,
-                        nodes: c.nodes.clone(),
-                    }),
-                    (ItemKind::Service, Detail::Service(v)) => out.services.push(PlacedService {
-                        kind: v.kind,
-                        node: v.node,
-                        position: item.position,
-                    }),
-                    (ItemKind::MapOverlay, Detail::Overlay(o)) => {
-                        out.overlays.push(PlacedOverlay {
-                            uid: item.uid,
-                            kind: o.kind,
-                            token: o.token,
-                            node: o.node,
-                            position: item.position,
-                        })
-                    }
-                    (ItemKind::Trigger, Detail::Trigger(t)) => out.triggers.push(PlacedTrigger {
-                        actions: t.actions.clone(),
-                        position: item.position,
-                    }),
-                    (ItemKind::Ferry, Detail::Ferry(f)) => out.ferries.push(PlacedFerry {
-                        port: f.port,
-                        train: f.train,
-                        node: f.node,
-                        position: item.position,
-                    }),
-                    (ItemKind::BusStop, Detail::BusStop(b)) => out.bus_stops.push(PlacedBusStop {
-                        uid: item.uid,
-                        flags: b.flags,
-                        city: b.city,
-                        prefab: b.prefab,
-                        node: b.node,
-                        position: item.position,
-                    }),
-                    (ItemKind::Cutscene, Detail::Cutscene(c)) if c.is_viewpoint() => {
-                        out.viewpoints.push((item.uid, item.position));
-                    }
-                    _ => {}
+        out.parsed = 1;
+        out.nodes = sector.nodes.iter().map(|node| (node.uid, *node)).collect();
+        if !materials.is_empty() {
+            let water = sector.surfaces(&bytes, materials);
+            out.water = water.map_err(|e| format!("{path}: {e}"))?;
+        }
+        for item in &sector.items {
+            match (item.kind, &item.detail) {
+                (ItemKind::Road, Detail::Road(r)) => {
+                    out.roads.push((*r, item.hidden, item.position));
                 }
+                (ItemKind::Prefab, Detail::Prefab(p)) => out.prefabs.push(PlacedPrefab {
+                    uid: item.uid,
+                    token: p.prefab,
+                    nodes: p.nodes.clone(),
+                    origin: p.origin,
+                    hidden: item.hidden,
+                    secret: p.secret,
+                    semaphores: p.semaphores,
+                    semaphore_profile: p.semaphore_profile,
+                    position: item.position,
+                }),
+                (ItemKind::Model, Detail::Model(m)) => out.models.push(PlacedModel {
+                    model: m.model,
+                    node: m.node,
+                    scale: m.scale,
+                }),
+                (ItemKind::MapArea, Detail::MapArea(a)) => out.map_areas.push(PlacedMapArea {
+                    nodes: a.nodes.clone(),
+                    color: a.color,
+                    flags: a.flags,
+                    hidden: item.hidden,
+                }),
+                (ItemKind::City, Detail::City(c)) => out.cities.push(PlacedCity {
+                    token: c.city,
+                    position: item.position,
+                }),
+                (ItemKind::Company, Detail::Company(c)) => out.companies.push(PlacedCompany {
+                    city: c.city,
+                    token: c.company,
+                    prefab: c.prefab,
+                    position: item.position,
+                    nodes: c.nodes.clone(),
+                }),
+                (ItemKind::Service, Detail::Service(v)) => out.services.push(PlacedService {
+                    kind: v.kind,
+                    node: v.node,
+                    position: item.position,
+                }),
+                (ItemKind::MapOverlay, Detail::Overlay(o)) => out.overlays.push(PlacedOverlay {
+                    uid: item.uid,
+                    kind: o.kind,
+                    token: o.token,
+                    node: o.node,
+                    position: item.position,
+                }),
+                (ItemKind::Trigger, Detail::Trigger(t)) => out.triggers.push(PlacedTrigger {
+                    actions: t.actions.clone(),
+                    position: item.position,
+                }),
+                (ItemKind::Ferry, Detail::Ferry(f)) => out.ferries.push(PlacedFerry {
+                    port: f.port,
+                    train: f.train,
+                    node: f.node,
+                    position: item.position,
+                }),
+                (ItemKind::BusStop, Detail::BusStop(b)) => out.bus_stops.push(PlacedBusStop {
+                    uid: item.uid,
+                    flags: b.flags,
+                    city: b.city,
+                    prefab: b.prefab,
+                    node: b.node,
+                    position: item.position,
+                }),
+                (ItemKind::Cutscene, Detail::Cutscene(c)) if c.is_viewpoint() => {
+                    out.viewpoints.push((item.uid, item.position));
+                }
+                _ => {}
             }
         }
         Ok(out)
@@ -724,10 +715,16 @@ impl Sectors {
     }
 
     /// Adds what another map holds. Where both have a node of one uid this one's stays.
-    pub fn join(&mut self, other: Self) {
-        for (uid, node) in other.nodes {
+    pub fn join(&mut self, mut other: Self) {
+        for (uid, node) in std::mem::take(&mut other.nodes) {
             self.nodes.entry(uid).or_insert(node);
         }
+        self.extend(other);
+    }
+
+    /// Adds what a later part holds: where both have a node of one uid its stays.
+    fn extend(&mut self, other: Self) {
+        self.nodes.extend(other.nodes);
         self.cities.extend(other.cities);
         self.companies.extend(other.companies);
         self.services.extend(other.services);
@@ -806,20 +803,71 @@ const GROUND_REACH_M: f64 = 1000.0;
 /// The width of a lane in meters, for a road look that does not say how wide it is.
 const LANE_M: f64 = 4.5;
 
-/// Gives `each` the ground surfaces of the map in `dir`, but for the water. Only those
-/// in a box, `[least x, y, z]` and `[most x, y, z]`, that `near` wants: a map has too
-/// many to keep. `sectors` are those of the map, for their nodes.
+/// What `read` makes of each of the `items`, in their order.
+fn on_all_cores<T: Sync, R: Send>(
+    vfs: &Vfs,
+    items: &[T],
+    read: impl Fn(&mut Vfs, &T) -> R + Sync + Send,
+) -> Vec<R> {
+    let items = items.par_iter();
+    items.map_init(|| vfs.fork(), read).collect()
+}
+
+/// The sector files that each thread has to read before the next are begun: enough that
+/// none waits long for the others, and few enough to keep what is read of them.
+const SECTORS_A_THREAD: usize = 4;
+
+/// Reads the sector files of the map in `dir` that are `wanted` on all cores. `each` gets
+/// what `read` makes of them, one after another in the order of their names, so that the
+/// same map always gives the same.
+fn each_sector<T: Send>(
+    vfs: &mut Vfs,
+    dir: &str,
+    wanted: impl Fn(&str) -> bool,
+    read: impl Fn(&mut Vfs, &str) -> Result<T, String> + Sync,
+    mut each: impl FnMut(T) + Send,
+) -> Result<(), String> {
+    let listing = vfs.list(dir).map_err(|e| format!("{dir}: {e}"))?;
+    let is_sector = |f: &&String| f.ends_with(".base") || f.ends_with(".aux");
+    let files = listing.files.iter().filter(is_sector);
+    let files: Vec<&String> = files.filter(|file| wanted(file)).collect();
+    let vfs = &*vfs;
+    let read =
+        |some: &[&String]| on_all_cores(vfs, some, |vfs, file| read(vfs, &format!("{dir}/{file}")));
+    let mut some = files.chunks(SECTORS_A_THREAD * rayon::current_num_threads());
+    let mut before: Vec<Result<T, String>> = Vec::new();
+    loop {
+        // While some are read, those before them are taken.
+        let next = some.next();
+        let (made, taken) = rayon::join(
+            || next.map(read),
+            || before.into_iter().try_for_each(|made| made.map(&mut each)),
+        );
+        taken?;
+        let Some(made) = made else {
+            return Ok(());
+        };
+        before = made;
+    }
+}
+
+/// Gives the ground surfaces of the map in `dir`, but for the water, to `lay`: those of
+/// one sector file at a time, on many threads at once. What it makes of them goes to
+/// `each`, in the order of the files. Only surfaces in a box, `[least x, y, z]` and
+/// `[most x, y, z]`, that `near` wants: a map has too many to keep. `sectors` are those
+/// of the map, for their nodes.
 ///
 /// # Errors
 /// If the folder or a file in it cannot be read. A sector that is not one is left out,
 /// as when the map was loaded.
-pub fn ground_near(
+pub fn ground_near<T: Send>(
     vfs: &mut Vfs,
     dir: &str,
     library: &Library,
     sectors: &Sectors,
-    near: &dyn Fn([f64; 3], [f64; 3]) -> bool,
-    each: &mut dyn FnMut(SurfaceGrid),
+    near: &(dyn Fn([f64; 3], [f64; 3]) -> bool + Sync),
+    lay: impl Fn(&mut dyn Iterator<Item = SurfaceGrid>) -> T + Sync,
+    mut each: impl FnMut(T) + Send,
 ) -> Result<(), String> {
     let road_edges = library
         .looks
@@ -837,25 +885,16 @@ pub fn ground_near(
         profiles: &library.terrain_profiles,
         road_edges: &road_edges,
     };
-    let listing = vfs.list(dir).map_err(|e| format!("{dir}: {e}"))?;
-    let is_sector = |f: &&String| f.ends_with(".base") || f.ends_with(".aux");
-    for file in listing.files.iter().filter(is_sector) {
-        if let Some([x, z]) = sector_corner(file)
-            && !near(
-                [x - GROUND_REACH_M, f64::MIN, z - GROUND_REACH_M],
-                [
-                    x + SECTOR_SIZE + GROUND_REACH_M,
-                    f64::MAX,
-                    z + SECTOR_SIZE + GROUND_REACH_M,
-                ],
-            )
-        {
-            continue;
-        }
-        let path = format!("{dir}/{file}");
-        let bytes = vfs.read(&path).map_err(|e| format!("{path}: {e}"))?;
+    let wanted = |file: &str| {
+        sector_corner(file).is_none_or(|[x, z]| {
+            let (low, high) = (-GROUND_REACH_M, SECTOR_SIZE + GROUND_REACH_M);
+            near([x + low, f64::MIN, z + low], [x + high, f64::MAX, z + high])
+        })
+    };
+    let read = |vfs: &mut Vfs, path: &str| {
+        let bytes = vfs.read(path).map_err(|e| format!("{path}: {e}"))?;
         let Ok(sector) = Sector::parse(&bytes) else {
-            continue;
+            return Ok(None);
         };
         // Beside a sector is a file with the ground of its roads.
         let sides = path
@@ -864,14 +903,13 @@ pub fn ground_near(
         let ground = sector
             .ground(&bytes, sides.as_deref(), &library.water_materials, near)
             .map_err(|e| format!("{path}: {e}"))?;
-        for surface in ground {
-            surface
-                .grids(&sectors.nodes, defs)
-                .into_iter()
-                .for_each(&mut *each);
-        }
-    }
-    Ok(())
+        let mut grids = ground
+            .iter()
+            .flat_map(|surface| surface.grids(&sectors.nodes, defs));
+        Ok(Some(lay(&mut grids)))
+    };
+    let each = |laid: Option<T>| laid.into_iter().for_each(&mut each);
+    each_sector(vfs, dir, wanted, read, each)
 }
 
 /// The corner with the least x and z of the sector a file `sec-0001+0002.base` is of.

@@ -4,6 +4,8 @@
 use super::shore::{BLOCK, CELL_M, cells_in, center, place};
 use scs_map::SurfaceGrid;
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
+use std::sync::Arc;
 
 /// The steps in which a height is kept, in meters.
 const STEP_M: f64 = 0.02;
@@ -15,33 +17,47 @@ const NONE: i16 = i16::MIN;
 
 /// The highest ground in each cell of the blocks that have water.
 #[derive(Default)]
-pub(super) struct Relief(HashMap<(i32, i32), Block>);
-
-struct Block {
-    /// The heights are counted from here: the level of some water in the block.
-    base: f64,
-    /// Row by row; empty as long as there is no ground.
-    tops: Vec<i16>,
+pub(super) struct Relief {
+    /// The blocks with water. Heights in them are counted from here: the level of some
+    /// water in the block.
+    levels: Arc<HashMap<(i32, i32), f64>>,
+    /// Row by row, for the blocks that have ground.
+    tops: HashMap<(i32, i32), Vec<i16>>,
 }
 
 impl Relief {
     /// With no ground yet, where `water` is.
     pub(super) fn under(water: &[SurfaceGrid]) -> Self {
-        let mut blocks = HashMap::new();
+        let mut levels = HashMap::new();
         for grid in water {
             for (ring, level) in ground_triangles(grid) {
                 cells_in(&ring, CELL_M, |j, cells| {
                     let at = place(cells.start, j).0;
-                    if blocks.len() < BLOCKS_MOST {
-                        blocks.entry(at).or_insert_with(|| Block {
-                            base: level.at(center(cells.start, j, CELL_M)),
-                            tops: Vec::new(),
-                        });
+                    if levels.len() < BLOCKS_MOST {
+                        levels
+                            .entry(at)
+                            .or_insert_with(|| level.at(center(cells.start, j, CELL_M)));
                     }
                 });
             }
         }
-        Self(blocks)
+        Self {
+            levels: Arc::new(levels),
+            tops: HashMap::new(),
+        }
+    }
+
+    /// With no ground yet, for the same water: for a part of the ground, to be joined.
+    pub(super) fn part(&self) -> Self {
+        Self {
+            levels: Arc::clone(&self.levels),
+            tops: HashMap::new(),
+        }
+    }
+
+    /// Adds the ground of a [`part`](Self::part).
+    pub(super) fn join(&mut self, part: Self) {
+        join_tops(&mut self.tops, part.tops, i16::max);
     }
 
     /// Lays a ground surface on what there is.
@@ -53,14 +69,17 @@ impl Relief {
         for (ring, height) in ground_triangles(ground) {
             cells_in(&ring, CELL_M, |j, cells| {
                 let (at, row, bit) = place(cells.start, j);
-                let Some(block) = self.0.get_mut(&at) else {
+                let Some(level) = self.levels.get(&at) else {
                     return;
                 };
-                block.tops.resize((BLOCK * BLOCK) as usize, NONE);
+                let block = self
+                    .tops
+                    .entry(at)
+                    .or_insert_with(|| vec![NONE; (BLOCK * BLOCK) as usize]);
                 let first = row * BLOCK as usize + bit as usize;
-                let tops = &mut block.tops[first..first + cells.len()];
+                let tops = &mut block[first..first + cells.len()];
                 for (top, i) in tops.iter_mut().zip(cells) {
-                    let steps = (height.at(center(i, j, CELL_M)) - block.base) / STEP_M;
+                    let steps = (height.at(center(i, j, CELL_M)) - level) / STEP_M;
                     let steps = steps.clamp(f64::from(NONE + 1), f64::from(i16::MAX)) as i16;
                     *top = steps.max(*top);
                 }
@@ -81,15 +100,38 @@ impl Relief {
         if x.1.saturating_sub(x.0).max(z.1.saturating_sub(z.0)) > 100 {
             return true;
         }
-        (x.0..=x.1).any(|i| (z.0..=z.1).any(|j| self.0.contains_key(&(i, j))))
+        (x.0..=x.1).any(|i| (z.0..=z.1).any(|j| self.levels.contains_key(&(i, j))))
     }
 
     /// The highest ground in a cell, if there is any.
     pub(super) fn top(&self, i: i32, j: i32) -> Option<f64> {
         let (at, row, bit) = place(i, j);
-        let block = self.0.get(&at)?;
-        let steps = *block.tops.get(row * BLOCK as usize + bit as usize)?;
-        (steps != NONE).then(|| block.base + f64::from(steps) * STEP_M)
+        let level = self.levels.get(&at)?;
+        let steps = *self
+            .tops
+            .get(&at)?
+            .get(row * BLOCK as usize + bit as usize)?;
+        (steps != NONE).then(|| level + f64::from(steps) * STEP_M)
+    }
+}
+
+/// Adds the blocks of `part` to `all`; where both have one, the `higher` of each cell.
+pub(super) fn join_tops<T: Copy>(
+    all: &mut HashMap<(i32, i32), Vec<T>>,
+    part: HashMap<(i32, i32), Vec<T>>,
+    higher: impl Fn(T, T) -> T,
+) {
+    for (at, tops) in part {
+        match all.entry(at) {
+            Entry::Vacant(place) => {
+                place.insert(tops);
+            }
+            Entry::Occupied(mut place) => {
+                for (top, other) in place.get_mut().iter_mut().zip(tops) {
+                    *top = higher(*top, other);
+                }
+            }
+        }
     }
 }
 

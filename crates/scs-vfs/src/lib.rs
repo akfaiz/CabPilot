@@ -75,6 +75,19 @@ impl Vfs {
         Self::default()
     }
 
+    /// Another reader of the same archives, for another thread. It costs little: they
+    /// are not opened again.
+    #[must_use]
+    pub fn fork(&self) -> Self {
+        let mounts = self.mounts.iter().map(|mount| Mount {
+            name: mount.name.clone(),
+            archive: mount.archive.fork(),
+        });
+        Self {
+            mounts: mounts.collect(),
+        }
+    }
+
     /// Mounts `archive` after (so over) everything mounted so far.
     pub fn mount(&mut self, name: impl Into<String>, archive: Box<dyn Archive>) {
         self.mounts.push(Mount {

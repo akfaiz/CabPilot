@@ -15,6 +15,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::SystemTime;
 
 use crate::error::ArchiveError;
@@ -118,16 +119,16 @@ pub fn scan_folder(root: &Path, limits: Limits) -> Result<Vec<FolderFile>, Archi
 }
 
 /// An opened folder.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct FolderFs {
-    scan: Scan,
+    scan: Arc<Scan>,
     limits: Limits,
 }
 
 impl FolderFs {
     pub fn open_with(root: &Path, limits: Limits) -> Result<Self, ArchiveError> {
         Ok(Self {
-            scan: scan(root, limits)?,
+            scan: Arc::new(scan(root, limits)?),
             limits,
         })
     }
@@ -138,6 +139,10 @@ fn key(path: &str) -> String {
 }
 
 impl Archive for FolderFs {
+    fn fork(&self) -> Box<dyn Archive> {
+        Box::new(self.clone())
+    }
+
     fn format(&self) -> Format {
         Format::Folder
     }

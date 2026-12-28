@@ -10,34 +10,39 @@ use std::collections::{BTreeSet, HashMap};
 use std::fs::File;
 use std::io::{Read, Seek};
 use std::path::Path;
+use std::sync::Arc;
 
 use zip::ZipArchive;
 use zip::result::ZipError;
 
 use crate::error::ArchiveError;
 use crate::hashfs::{DirListing, Limits, join};
+use crate::shared::SharedFile;
 use crate::{Archive, Format};
 
+/// The names of the subdirectories and of the files in a directory.
+type Names = (BTreeSet<String>, BTreeSet<String>);
+
 /// An opened ZIP archive.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct ZipFs<R> {
     archive: ZipArchive<R>,
     limits: Limits,
     /// normalised file path -> index in the archive
-    files: HashMap<String, usize>,
+    files: Arc<HashMap<String, usize>>,
     /// directory path -> (subdirectory names, file names)
-    dirs: HashMap<String, (BTreeSet<String>, BTreeSet<String>)>,
+    dirs: Arc<HashMap<String, Names>>,
     /// entries left out because their names were unsafe
     skipped: usize,
 }
 
-impl ZipFs<File> {
+impl ZipFs<SharedFile> {
     pub fn open(path: &Path) -> Result<Self, ArchiveError> {
         Self::open_with(path, Limits::default())
     }
 
     pub fn open_with(path: &Path, limits: Limits) -> Result<Self, ArchiveError> {
-        Self::new(File::open(path)?, limits)
+        Self::new(SharedFile::new(File::open(path)?), limits)
     }
 }
 
@@ -79,7 +84,7 @@ impl<R: Read + Seek> ZipFs<R> {
             });
         }
         let mut files = HashMap::new();
-        let mut dirs: HashMap<String, (BTreeSet<String>, BTreeSet<String>)> = HashMap::new();
+        let mut dirs: HashMap<String, Names> = HashMap::new();
         dirs.entry(String::new()).or_default();
         let mut skipped = 0;
         for index in 0..count {
@@ -116,8 +121,8 @@ impl<R: Read + Seek> ZipFs<R> {
         Ok(Self {
             archive,
             limits,
-            files,
-            dirs,
+            files: Arc::new(files),
+            dirs: Arc::new(dirs),
             skipped,
         })
     }
@@ -132,7 +137,11 @@ impl<R: Read + Seek> ZipFs<R> {
     }
 }
 
-impl<R: Read + Seek + Send> Archive for ZipFs<R> {
+impl<R: Read + Seek + Clone + Send + Sync + 'static> Archive for ZipFs<R> {
+    fn fork(&self) -> Box<dyn Archive> {
+        Box::new(self.clone())
+    }
+
     fn format(&self) -> Format {
         Format::Zip
     }
