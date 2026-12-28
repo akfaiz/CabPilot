@@ -65,8 +65,8 @@ Measured once for each setup with the release `map-build build` on a Ryzen 5 750
 
 | Setup | Game version | Sectors | Time | Peak RAM | Committed | Package | Route graph |
 |---|---|---|---|---|---|---|---|
-| ETS2, base game and DLC maps (no mods) | 1.62.4.2 | 2,296 | 23 s | 2.0 | 2.0 | 54.5 MB | 53.3 MB |
-| ATS, base game and DLC maps (no mods) | 1.62.3.2 | 1,850 | 27 s | 1.9 | 2.0 | 50.4 MB | 47.1 MB |
+| ETS2, base game and DLC maps (no mods) | 1.62.4.2 | 2,296 | 23 s | 2.0 | 2.0 | 65.7 MB | 53.3 MB |
+| ATS, base game and DLC maps (no mods) | 1.62.3.2 | 1,850 | 27 s | 1.9 | 2.0 | 59.0 MB | 47.1 MB |
 | ETS2, Grand Utopia (8 mods) | 1.62.4.2 | 342 | 6 s | 0.4 | 0.4 | 4.0 MB | 4.8 MB |
 | ETS2, base game and DLC maps (11 mods, none a map) | 1.62.4.2 | 2,296 | 33 s | 1.9 | 2.0 | 36.7 MB | 49.0 MB |
 | ETS2, ProMods Europe (24 mods) | 1.62.4.2 | 3,068 | 51 s | 1.8 | 1.8 | 43.1 MB | 66.8 MB |
@@ -262,7 +262,7 @@ Rivers, lakes and canals are the ground surfaces of the sectors with a water mat
 - **How far the ground goes.** The game models it along its roads: in ETS2 86 percent of the cells within 200 m of a road have ground, 54 percent from 200 to 500 m, 23 percent from there to 1 km and 9 percent from there to 2 km.
 - **Between them** the height is an estimate. The heights are averaged per grid cell. A cell without any takes the mean of the grid of twice the cell, or four times and so on, whichever is the finest that has one, evened out with its neighbors. The surface between the corners of the grid is cut at the band limits. Pieces are clipped to the land, so bands end exactly on the coast.
 - **Far from everything** (land the picture draws far beyond the roads) heights count up to 12 km away and fade to level ground (0) over the half of that nearest the limit; past it the ground is level. Reason: no hills the game cannot tell of; Africa or Russia are one plain, and so is the rest of the world, whose land is flat pieces of `elevation` `0` at every zoom.
-- **Band height** 25 m. `elevation` is the lower limit in meters, written as a string.
+- **Band height** 10 m. `elevation` is the lower limit in meters, written as a string. In both games half of the ground of the zoom 11 tiles with roads lies below 20 to 30 m and 90 percent below 80 to 90 m, so the styles have most of their colors there. Bands of 25 m show as steps from zoom 11 on; those of 10 m make the package of ETS2 20 percent larger and that of ATS 17 percent.
 - **Zooms.** Every zoom has bands. The cells are about three pixels up to zoom 11 ([sizes](protocol/map-package.md#layers)), and zoom 12 to 14 have the bands of zoom 11: finer ones would show little more and make the package larger. A map without any height has its land as flat pieces of `elevation` `0`, so that the style can draw the land apart from the sea, which is the background.
 - **Joined pieces.** The pieces of a band are joined within blocks of 16 cells, and where a line between two bands crosses the diagonal of a cell its corner is left out. A polygon has no holes: a block with a hilltop or a hollow in a band is made in quarters.
 - **One pass.** The ground is read once, for the heights and for [what covers the water](#water-on-the-land-water), many sectors at a time: about 5 s for ETS2, beside the coast and the route graph.
