@@ -36,9 +36,9 @@ const COAST_STEP_M: f64 = 10.0;
 #[derive(Debug, Default)]
 pub(super) struct Mask(BTreeMap<(i32, i32), [u64; BLOCK as usize]>);
 
-/// Gives `each` the cells whose middle is inside a triangle: the row of some, and from
-/// which to which they go. All of them are in one block.
-pub(super) fn cells_in(triangle: &[[f64; 2]; 3], mut each: impl FnMut(i32, Range<i32>)) {
+/// Gives `each` the cells whose middle is inside a triangle, for cells of `side`
+/// meters: the row of some, and from which to which they go. All are in one block.
+pub(super) fn cells_in(triangle: &[[f64; 2]; 3], side: f64, mut each: impl FnMut(i32, Range<i32>)) {
     let [a, b, c] = triangle;
     let bounds = |k: usize| (a[k].min(b[k]).min(c[k]), a[k].max(b[k]).max(c[k]));
     let (x, z) = (bounds(0), bounds(1));
@@ -48,9 +48,9 @@ pub(super) fn cells_in(triangle: &[[f64; 2]; 3], mut each: impl FnMut(i32, Range
         return;
     }
     // The first cell whose middle is at `v` or after it.
-    let cell = |v: f64| (v / CELL_M - 0.5).ceil() as i32;
+    let cell = |v: f64| (v / side - 0.5).ceil() as i32;
     for j in cell(z.0)..cell(z.1) {
-        let z = (f64::from(j) + 0.5) * CELL_M;
+        let z = (f64::from(j) + 0.5) * side;
         let (mut from, mut to) = (f64::MAX, f64::MIN);
         for (a, b) in [(a, b), (b, c), (c, a)] {
             if (a[1] > z) != (b[1] > z) {
@@ -68,6 +68,11 @@ pub(super) fn cells_in(triangle: &[[f64; 2]; 3], mut each: impl FnMut(i32, Range
             i = next;
         }
     }
+}
+
+/// The middle of a cell of `side` meters, in world meters.
+pub(super) fn center(i: i32, j: i32, side: f64) -> [f64; 2] {
+    [i, j].map(|k| (f64::from(k) + 0.5) * side)
 }
 
 /// A piece of water with its islands.
@@ -432,7 +437,7 @@ mod tests {
     /// `ring` in triangles from its first corner.
     fn fill(mask: &mut Mask, ring: &[[f64; 2]]) {
         for side in ring[1..].windows(2) {
-            cells_in(&[ring[0], side[0], side[1]], |j, cells| {
+            cells_in(&[ring[0], side[0], side[1]], CELL_M, |j, cells| {
                 cells.for_each(|i| mask.add(i, j));
             });
         }

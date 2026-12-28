@@ -20,11 +20,34 @@
       }
     },
     {
+      "id": "land",
+      "type": "fill",
+      "source": "map",
+      "source-layer": "contours",
+      "minzoom": 10,
+      "paint": {
+        "fill-color": "#e9efe1",
+        "fill-antialias": true,
+        "fill-opacity": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          10,
+          0,
+          11,
+          1
+        ]
+      }
+    },
+    {
       "id": "contours",
       "type": "fill",
       "source": "map",
       "source-layer": "contours",
-      "maxzoom": 11,
       "paint": {
         "fill-color": [
           "interpolate",
@@ -51,7 +74,9 @@
           160,
           "#dccbab",
           220,
-          "#cfb79a"
+          "#cfb79a",
+          350,
+          "#bda184"
         ],
         "fill-antialias": false,
         "fill-opacity": [
@@ -67,31 +92,9 @@
           9,
           0.7,
           11,
-          0
-        ]
-      }
-    },
-    {
-      "id": "land",
-      "type": "fill",
-      "source": "map",
-      "source-layer": "contours",
-      "minzoom": 10,
-      "paint": {
-        "fill-color": "#e9efe1",
-        "fill-antialias": true,
-        "fill-opacity": [
-          "interpolate",
-          [
-            "linear"
-          ],
-          [
-            "zoom"
-          ],
-          10,
-          0,
-          11,
-          1
+          0.6,
+          14,
+          0.45
         ]
       }
     },

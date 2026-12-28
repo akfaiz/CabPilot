@@ -30,7 +30,7 @@ flowchart TD
     D --> E[Library: definitions, prefab descriptors, road looks, cities, countries, ferries, models, localization]
     E --> F[Sectors: .base and .aux of map/module and of the maps apart]
     F --> G[Route graph .cabroute]
-    F --> H[Geometry: road lines, prefab shapes and areas, map areas, buildings, routes, facilities, logos, shields, heights, water]
+    F --> H[Geometry: road lines, prefab shapes and areas, map areas, buildings, routes, facilities, logos, shields, ground heights, water]
     H --> I[Land and coast: game's backdrop picture and the world past it, else road-derived]
     I --> J[Fit synthetic Mercator extent]
     J --> K[Per zoom: simplify, clip, quantize, MVT, gzip]
@@ -59,10 +59,14 @@ Measured once for each setup with the release `map-build build` on a Ryzen 5 750
 
 | Setup | Game version | Sectors | Time | Peak RAM | Committed | Package | Route graph |
 |---|---|---|---|---|---|---|---|
+| ETS2, base game and DLC maps (no mods) | 1.62.4.2 | 2,296 | 68 s | 2.0 | 2.0 | 54.5 MB | 53.3 MB |
+| ATS, base game and DLC maps (no mods) | 1.62.3.2 | 1,850 | 65 s | 2.0 | 2.0 | 50.4 MB | 47.1 MB |
 | ETS2, Grand Utopia (8 mods) | 1.62.4.2 | 342 | 6 s | 0.4 | 0.4 | 4.0 MB | 4.8 MB |
 | ETS2, base game and DLC maps (11 mods, none a map) | 1.62.4.2 | 2,296 | 33 s | 1.9 | 2.0 | 36.7 MB | 49.0 MB |
 | ETS2, ProMods Europe (24 mods) | 1.62.4.2 | 3,068 | 51 s | 1.8 | 1.8 | 43.1 MB | 66.8 MB |
 | ATS, ProMods Canada and a background map (6 mods) | 1.62.3.2 | 1,946 | 56 s | 1.7 | 1.8 | 38.1 MB | 45.1 MB |
+
+The rows with mods were measured without the [heights of the ground](#elevation-bands-contours) and with less of the water, so those builds take longer and their packages are larger than the table says; how much is not measured.
 
 Reading the sectors peaks at 1.7 to 1.8 GiB in the three large setups; the land and the tiles add little to that. The size of the game's world picture ([Where the land comes from](#where-the-land-comes-from)) shows in the time: 4096 x 4096 px in the base game, 10000 x 10000 px with ProMods Europe and 30000 x 30000 px in the ATS set, which takes the longest although it has the fewest roads of the three.
 
@@ -170,7 +174,7 @@ The game can load further maps with a module: `map/<module>.external.sii` names 
 
 ## Land, coast and elevation
 
-The game has neither a coast line nor a height map. It has roads, a world picture under its own map screen, and heights on the nodes that roads and prefabs hang on.
+The game has neither a coast line nor a height map. It has roads, a world picture under its own map screen, ground surfaces near the roads, and heights on the nodes that roads and prefabs hang on.
 
 ### Where the land comes from
 
@@ -213,7 +217,7 @@ The game's picture ends somewhere (in the base game at North Africa and western 
 
 ### Coast layer
 
-The land grid is read as a field of coverage (0 to 1) at the corners of a coarser spacing, and the coast is where coverage crosses one half; marching squares turn it into curves (not steps) and into one convex piece of land per cell the coast crosses. The spacing per zoom is a quarter of the elevation cell, but never finer than the grid itself:
+The land grid is read as a field of coverage (0 to 1) at the corners of a coarser spacing, and the coast is where coverage crosses one half; marching squares turn it into curves (not steps) and into one convex piece of land per cell the coast crosses. The spacing per zoom is at most half the elevation cell, but never finer than the grid itself:
 
 | Zoom | Land field spacing |
 |---|---|
@@ -238,7 +242,7 @@ Rivers, lakes and canals are the ground surfaces of the sectors with a water mat
 
 - **Where there is any.** The game models water only near its roads (half of the surfaces are within 20 m of one, 99 percent within 450 m). A river is therefore drawn in pieces where roads come near it.
 - **At sea.** A surface with less than half of its area on the land is left out, and so is each quad with none. A quad on the coast is kept whole: past the coast it has the color of the sea.
-- **Under the ground** (`relief.rs`). The game lays water in sheets that go on under the ground beside them. So the ground over the water is read too: strips, patches and the ground beside the roads, with their heights. The highest ground in each 3 m cell is compared with the level of the water, and only water above it is drawn. A second pass over the sectors reads it, near water only; it took 12 s for ETS2.
+- **Under the ground** (`relief.rs`). The game lays water in sheets that go on under the ground beside them. So the ground over the water is read too: strips, patches and the ground beside the roads, with their heights. The highest ground in each 3 m cell is compared with the level of the water, and only water above it is drawn. It is read in the pass that also gives the [heights](#elevation-bands-contours).
 - **Where no ground is known.** Far from the roads there is often none, and the ground of prefabs is not read. There a surface is drawn unless something says that it is partly under the ground: more than two buildings stand on it, or it is a sheet (300 m or wider from the line between its nodes and at least 100 m along it) that crosses the coast or has more than two points of a road on it between 2 m below and 3 m above its level; a road higher up is a bridge.
 - **One shape.** The quads go into one mask of 3 m cells, in which gaps up to 18 m wide are closed, so strips that meet become one river. A gap with higher ground in it, such as a dike, stays. Its outlines are the shapes, with islands as holes. Water under 150 square meters and islands under 500 are left out.
 - **Smooth banks** (`shore.rs`). The game's lakes are often squares whose corners lie hidden under the ground, and its rivers have steps where strips meet. Each outline is smoothed along its length over 0.4 times the mean width of the water, at least 6 m and at most 180 m: a square lake becomes round at its corners, a stream keeps its shape. Past the coast (the smoothed one) nothing is smoothed, or a river would end short of the sea.
@@ -248,12 +252,15 @@ Rivers, lakes and canals are the ground surfaces of the sectors with a water mat
 
 ### Elevation bands (`contours`)
 
-- Heights are the nodes of roads (both ends) and of prefabs, hidden ones too, with a height from -500 m up to but not including 5000 m (others are placeholders). Game heights are squeezed (the Alps reach about 200 m).
-- Estimate: points are averaged per grid cell, every grid corner takes an inverse-square-distance mean of the cell averages near it, and the surface between the corners is cut at the band limits. Pieces are clipped to the land, so bands end exactly on the coast and ground with no node takes the heights around it.
-- Where there are no nodes (land the picture draws far beyond the roads) heights near the nodes count up to 12 km away and fade to level ground (0) over the half of that nearest the limit; past it the ground is level. Reason: no hills the game cannot tell of; Africa or Russia are one plain, and so is the rest of the world, whose land is flat pieces of `elevation` `0` at every zoom.
-- Band height 25 m. `elevation` is the lower limit in meters, written as a string.
-- Tiles up to zoom 10 carry bands, cut finer as the zoom grows so a cell is about three pixels ([sizes](protocol/map-package.md#layers)). Above zoom 10 they would be blocks; the layer then holds the land as flat pieces of `elevation` `0`, so that the style can draw the land apart from the sea, which is the background.
-- Limit: heights between roads are an estimate; in country with few roads the bands are broad. The default following view is above the elevation bands' zoom range.
+- **Heights** are those of the ground itself: the strips beside the roads, the terrain patches and the ground of the sectors ([format](../crates/scs-map/README.md#ground-and-water)), the highest in the middle of each 50 m cell (`heights.rs`). The sheets of water count as ground, so a lake lies at its level. Where no ground is known the nodes of roads (both ends) and of prefabs count, hidden ones too. Heights from -500 m up to but not including 5000 m are taken; others are placeholders. Game heights are squeezed: 1 percent of the ground of ETS2 is above 179 m, and the highest is 535 m.
+- **How far the ground goes.** The game models it along its roads: in ETS2 86 percent of the cells within 200 m of a road have ground, 54 percent from 200 to 500 m, 23 percent from there to 1 km and 9 percent from there to 2 km.
+- **Between them** the height is an estimate. The heights are averaged per grid cell. A cell without any takes the mean of the grid of twice the cell, or four times and so on, whichever is the finest that has one, evened out with its neighbors. The surface between the corners of the grid is cut at the band limits. Pieces are clipped to the land, so bands end exactly on the coast.
+- **Far from everything** (land the picture draws far beyond the roads) heights count up to 12 km away and fade to level ground (0) over the half of that nearest the limit; past it the ground is level. Reason: no hills the game cannot tell of; Africa or Russia are one plain, and so is the rest of the world, whose land is flat pieces of `elevation` `0` at every zoom.
+- **Band height** 25 m. `elevation` is the lower limit in meters, written as a string.
+- **Zooms.** Every zoom has bands. The cells are about three pixels up to zoom 11 ([sizes](protocol/map-package.md#layers)), and zoom 12 to 14 have the bands of zoom 11: finer ones would show little more and make the package larger. A map without any height has its land as flat pieces of `elevation` `0`, so that the style can draw the land apart from the sea, which is the background.
+- **Joined pieces.** The pieces of a band are joined within blocks of 16 cells, and where a line between two bands crosses the diagonal of a cell its corner is left out. A polygon has no holes: a block with a hilltop or a hollow in a band is made in quarters.
+- **One pass.** The ground is read once, for the heights and for [what covers the water](#water-on-the-land-water), on a thread of its own for each; it took 15 s for ETS2.
+- **Limit:** hills away from the roads are broad and rough, and one that no road comes near is not there.
 
 ## Projection (`cabpilot-mercator-v1`)
 
@@ -280,6 +287,6 @@ The builder fits the road lines, prefab areas and land into a square with a 64 m
 | Coast | Road-derived coast is rough to a kilometer or two. A picture in a block format other than BC1, BC3 or BC7 falls back to it. Where the picture does not show the real world, land stops at its edge and the coast runs along it. |
 | Water | In pieces, near roads only. Far from the roads, where no ground is known, harbors and wide lakes with buildings or a shore road on their sheet are cut off, and a sheet with nothing built on it may reach too far inland. |
 | Rest of the world | Far continents are bent, because the game's map has to stay where its roads are. Its coast is rough to about 250 m of game (5 km of the real world). |
-| Elevation | Estimated; broad bands where roads are few. |
+| Elevation | The ground of the game near the roads; an estimate from it elsewhere, broad where roads are few. |
 | Packages | Only `.pmtiles` with `schemaVersion` 1 are listed or read. There is no migration: a map of another layer revision or route graph version shows as out of date and is built again. |
 | Unpacked mods | Checked against synthetic folders only: no real unpacked map mod has been built or compared with a live load. ASSUMPTION: the game logs its mount as it does a sound pack's, and reads its names without regard to case. |

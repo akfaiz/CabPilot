@@ -1,9 +1,9 @@
 //! How high the ground is where there is water, to tell the water one sees from that
 //! under the ground.
 
-use super::shore::{BLOCK, CELL_M, cells_in, place};
+use super::shore::{BLOCK, CELL_M, cells_in, center, place};
 use scs_map::SurfaceGrid;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 /// The steps in which a height is kept, in meters.
 const STEP_M: f64 = 0.02;
@@ -12,9 +12,6 @@ const STEP_M: f64 = 0.02;
 const BLOCKS_MOST: usize = 100_000;
 /// The height of a cell without ground.
 const NONE: i16 = i16::MIN;
-
-/// The blocks that have water.
-pub(super) struct Places(HashSet<(i32, i32)>);
 
 /// The highest ground in each cell of the blocks that have water.
 #[derive(Default)]
@@ -32,12 +29,12 @@ impl Relief {
     pub(super) fn under(water: &[SurfaceGrid]) -> Self {
         let mut blocks = HashMap::new();
         for grid in water {
-            for (ring, level) in quads(grid) {
-                cells_in(&ring, |j, cells| {
+            for (ring, level) in ground_triangles(grid) {
+                cells_in(&ring, CELL_M, |j, cells| {
                     let at = place(cells.start, j).0;
                     if blocks.len() < BLOCKS_MOST {
                         blocks.entry(at).or_insert_with(|| Block {
-                            base: level.at(center(cells.start, j)),
+                            base: level.at(center(cells.start, j, CELL_M)),
                             tops: Vec::new(),
                         });
                     }
@@ -47,14 +44,14 @@ impl Relief {
         Self(blocks)
     }
 
-    pub(super) fn places(&self) -> Places {
-        Places(self.0.keys().copied().collect())
-    }
-
     /// Lays a ground surface on what there is.
     pub(super) fn cover(&mut self, ground: &SurfaceGrid) {
-        for (ring, height) in quads(ground) {
-            cells_in(&ring, |j, cells| {
+        // Most ground is far from all water.
+        if !self.is_near(&ground.corners) {
+            return;
+        }
+        for (ring, height) in ground_triangles(ground) {
+            cells_in(&ring, CELL_M, |j, cells| {
                 let (at, row, bit) = place(cells.start, j);
                 let Some(block) = self.0.get_mut(&at) else {
                     return;
@@ -63,12 +60,28 @@ impl Relief {
                 let first = row * BLOCK as usize + bit as usize;
                 let tops = &mut block.tops[first..first + cells.len()];
                 for (top, i) in tops.iter_mut().zip(cells) {
-                    let steps = (height.at(center(i, j)) - block.base) / STEP_M;
+                    let steps = (height.at(center(i, j, CELL_M)) - block.base) / STEP_M;
                     let steps = steps.clamp(f64::from(NONE + 1), f64::from(i16::MAX)) as i16;
                     *top = steps.max(*top);
                 }
             });
         }
+    }
+
+    /// Whether the box round `corners` has a block with water.
+    fn is_near(&self, corners: &[[f64; 2]]) -> bool {
+        let side = CELL_M * f64::from(BLOCK);
+        let blocks = |k: usize| {
+            let block = |v: f64| (v / side).floor() as i32;
+            let ends = corners.iter().map(|p| block(p[k]));
+            ends.fold((i32::MAX, i32::MIN), |(l, h), b| (l.min(b), h.max(b)))
+        };
+        let (x, z) = (blocks(0), blocks(1));
+        // A surface as big as this is damaged; its pieces are looked at one by one.
+        if x.1.saturating_sub(x.0).max(z.1.saturating_sub(z.0)) > 100 {
+            return true;
+        }
+        (x.0..=x.1).any(|i| (z.0..=z.1).any(|j| self.0.contains_key(&(i, j))))
     }
 
     /// The highest ground in a cell, if there is any.
@@ -78,31 +91,6 @@ impl Relief {
         let steps = *block.tops.get(row * BLOCK as usize + bit as usize)?;
         (steps != NONE).then(|| block.base + f64::from(steps) * STEP_M)
     }
-}
-
-impl Places {
-    /// Whether a box, `[least x, y, z]` and `[most x, y, z]`, has a block with water.
-    pub(super) fn is_near(&self, low: [f64; 3], high: [f64; 3]) -> bool {
-        let side = CELL_M * f64::from(BLOCK);
-        let block = |v: f64| (v / side).floor() as i32;
-        let (x, z) = (
-            block(low[0])..=block(high[0]),
-            block(low[2])..=block(high[2]),
-        );
-        // A box as big as this is damaged, or there are fewer blocks than places in it.
-        let places =
-            |r: &std::ops::RangeInclusive<i32>| i64::from(*r.end()) - i64::from(*r.start());
-        if places(&x).max(places(&z)) > 100 {
-            return self.0.iter().any(|(i, j)| x.contains(i) && z.contains(j));
-        }
-        x.into_iter()
-            .any(|i| z.clone().any(|j| self.0.contains(&(i, j))))
-    }
-}
-
-/// The middle of a cell in world meters.
-pub(super) fn center(i: i32, j: i32) -> [f64; 2] {
-    [i, j].map(|k| (f64::from(k) + 0.5) * CELL_M)
 }
 
 /// The heights of a flat piece: that of one point, and how it changes to the east and
@@ -143,7 +131,7 @@ impl Plane {
 }
 
 /// The wanted quads of a surface, each as two triangles.
-fn quads(grid: &SurfaceGrid) -> impl Iterator<Item = ([[f64; 2]; 3], Plane)> {
+pub(super) fn ground_triangles(grid: &SurfaceGrid) -> impl Iterator<Item = ([[f64; 2]; 3], Plane)> {
     (0..grid.rows * grid.cols)
         .filter(|at| grid.wanted[*at])
         .flat_map(|at| triangles(grid, at / grid.cols, at % grid.cols))
@@ -191,13 +179,5 @@ mod tests {
         assert!(near(10, 3.15) && near(1, 2.0));
         assert_eq!(relief.top(40, 10), None, "past the ground");
         assert_eq!(relief.top(1000, 10), None, "far from water");
-    }
-
-    #[test]
-    fn a_box_is_near_if_it_touches_a_block_with_water() {
-        let places = Relief::under(&[slope(0.0, 0.0)]).places();
-        let near = |low: f64, high: f64| places.is_near([low, 0.0, low], [high, 0.0, high]);
-        assert!(near(-500.0, 1.0) && near(100.0, 150.0) && near(-1e30, 1e30));
-        assert!(!near(-500.0, -1.0) && !near(200.0, 1e30));
     }
 }

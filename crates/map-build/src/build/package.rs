@@ -35,8 +35,8 @@ const BANKS_MIN_WIDTH_UNITS: f64 = 32.0;
 const CONTOUR_INTERVAL_M: f64 = 25.0;
 
 /// How many land cells (250 m) apart the corners of the land field are at a
-/// zoom: a quarter of the cell of the elevation bands, so that the coast cuts
-/// the bands finer than a pixel, and the finest from the zoom that has no bands.
+/// zoom: at most half the cell of the elevation bands, so that the coast cuts
+/// the bands finer than two pixels.
 fn land_factor(zoom: u8, cell: f64) -> u32 {
     let spacing = match zoom {
         0..=7 => 1000.0,
@@ -48,17 +48,21 @@ fn land_factor(zoom: u8, cell: f64) -> u32 {
     (spacing / cell).round().max(1.0) as u32
 }
 
-/// The grid cell, in meters, of the elevation bands at a zoom, or `None` above
-/// the last zoom that has them. A tile of the full Europe map is 626 km at zoom 6
-/// and half of that for each zoom after; a cell of 4000, 2000, 1000 or 500 m is
-/// about three pixels at zoom 6-7, 8, 9 and 10.
-fn contour_cell(zoom: u8) -> Option<f64> {
+/// The first zoom with the finest elevation bands and land: those above have the same.
+const FINEST_GROUND_ZOOM: u8 = 11;
+
+/// The grid cell, in meters, of the elevation bands at a zoom. A tile of the full
+/// Europe map is 626 km at zoom 6 and half of that for each zoom after, so a cell is
+/// about three pixels from zoom 6 to 11. A finer one than that of zoom 11 would show
+/// little more, and the package would grow with every zoom.
+fn contour_cell(zoom: u8) -> f64 {
     match zoom {
-        0..=7 => Some(4000.0),
-        8 => Some(2000.0),
-        9 => Some(1000.0),
-        10 => Some(500.0),
-        _ => None,
+        0..=6 => 4000.0,
+        7 => 2000.0,
+        8 => 1000.0,
+        9 => 500.0,
+        10 => 250.0,
+        _ => 125.0,
     }
 }
 
@@ -242,6 +246,7 @@ pub(super) fn run_vector(
     );
     let shapes: Vec<_> = water.shapes.iter().map(|s| s.rings.clone()).collect();
     let mut contour_pieces = 0;
+    let mut bands = Vec::new();
     let mut coast_lines = 0;
     let mut fields = Fields::default();
     let mut world_fields = Fields::default();
@@ -249,15 +254,17 @@ pub(super) fn run_vector(
         let at = Instant::now();
         let field = fields.at(zoom, land, world.map(|w| (w.seam, true)));
         let around = world_fields.at(zoom, world.map(|w| &w.land), world.map(|w| (w.seam, false)));
-        // Elevation bands only at the low zooms, cut finer as the zoom grows
-        // (about three pixels a cell); above them they would only be blocks, so
-        // there the layer holds the land in flat pieces: the style draws the sea
-        // as the background and needs the land to differ from it.
-        let mut bands = match (field, contour_cell(zoom)) {
-            (Some(field), Some(cell)) => contour_bands(elevation, field, cell, CONTOUR_INTERVAL_M),
-            (Some(field), None) => land_pieces(field),
-            _ => Vec::new(),
-        };
+        // The style draws the sea as the background, so all the land has to be there:
+        // without heights it is flat pieces.
+        if zoom <= FINEST_GROUND_ZOOM || bands.is_empty() {
+            bands = field.map_or_else(Vec::new, |field| {
+                contour_bands(elevation, field, contour_cell(zoom), CONTOUR_INTERVAL_M)
+            });
+            if let (Some(field), true) = (field, bands.is_empty()) {
+                bands = land_pieces(field);
+            }
+            bands.extend(around.map(land_pieces).unwrap_or_default());
+        }
         let mut coast = field.map(LandField::coast).unwrap_or_default();
         // The banks of a river or a lake look like the coast, and the two meet.
         let unit = projection
@@ -274,7 +281,6 @@ pub(super) fn run_vector(
                 .flat_map(|shape| shape.banks.iter().cloned()),
         );
         if let Some(around) = around {
-            bands.extend(land_pieces(around));
             coast.extend(around.coast());
         }
         contour_pieces += bands.len();

@@ -8,8 +8,8 @@
 //! ground: it crosses the coast, or a road or buildings stand on it. A river or a canal
 //! is as narrow as it looks, and only buildings on it speak against it.
 
-use super::relief::{Relief, center, triangles};
-use super::shore::{Mask, Shape, cells_in, signed_area};
+use super::relief::{Relief, triangles};
+use super::shore::{CELL_M, Mask, Shape, cells_in, center, signed_area};
 use map_tiles::{Building, Land};
 use scs_map::SurfaceGrid;
 use std::collections::HashMap;
@@ -160,10 +160,10 @@ pub(super) fn water_on_land(
                 continue;
             }
             for (ring, level) in triangles(grid, at / grid.cols, at % grid.cols) {
-                cells_in(&ring, |j, cells| {
+                cells_in(&ring, CELL_M, |j, cells| {
                     for i in cells {
                         match relief.top(i, j) {
-                            Some(top) if top >= level.at(center(i, j)) => dry.add(i, j),
+                            Some(top) if top >= level.at(center(i, j, CELL_M)) => dry.add(i, j),
                             None if is_doubtful => {}
                             _ => {
                                 mask.add(i, j);

@@ -2,7 +2,7 @@
 //! that are loaded. Building it needs no window, so it is tested as plain data;
 //! painting it is a loop over the result.
 //!
-//! The order is the tablet's style: ground, land, coast, prefab areas, buildings,
+//! The order is the tablet's style: land, ground, coast, prefab areas, buildings,
 //! routes, roads (casings, then the roads, the secret ones dashed, then the roads
 //! that pass over others, each level with its shade), then pictures and names.
 //! Every layer is drawn for all tiles before the next one begins, so a tile's
@@ -155,23 +155,24 @@ pub fn build(
         .collect();
     let mut frame = Frame::default();
 
-    let opacity = style.contour_opacity(zoom);
-    if opacity > 0.0 {
-        for (meters, path) in fill_passes(&placed, size, |t| &t.contours) {
-            frame.items.push(DrawItem {
-                path,
-                color: color(style.contour_color(meters), opacity),
-            });
-        }
-    }
-    // The land, flat, over the bands: from zoom 10 the sea is the background and
-    // the land is the pieces of the same layer.
+    // The land, flat, under the bands: from zoom 10, where they let more of the
+    // background through, which is the sea. It is the pieces of the same layer.
     let land = style::MapStyle::land_opacity(zoom);
     if land > 0.0 {
         for (_, path) in fill_passes(&placed, size, |t| &t.contours) {
             frame.items.push(DrawItem {
                 path,
                 color: color(style.land, land),
+            });
+        }
+    }
+
+    let opacity = style.contour_opacity(zoom);
+    if opacity > 0.0 {
+        for (meters, path) in fill_passes(&placed, size, |t| &t.contours) {
+            frame.items.push(DrawItem {
+                path,
+                color: color(style.contour_color(meters), opacity),
             });
         }
     }

@@ -1,16 +1,15 @@
 //! Elevation bands: the ground colored by height, as the reference map's
 //! "contours" layer.
 //!
-//! The game has no height map. The only heights it gives are those of the
-//! nodes that roads and prefabs hang on, so the surface is estimated from
-//! them: the points are averaged per grid cell, every grid corner takes an
-//! inverse-distance-weighted mean of the nearby cell averages, and each grid
-//! cell is cut into two triangles whose height is linear. Cutting a triangle
-//! at the band limits gives convex pieces; a run of cells that lie inside one
-//! band is written as one rectangle instead. The bands cover the land:
-//! a cell the coast crosses is cut into finer pieces, each clipped to the land,
-//! so the bands end on the coast, and ground with no node at all is covered
-//! with the heights of its surroundings.
+//! The game has no height map. The caller gives points with heights, as many as it has;
+//! between them the surface is an estimate. The points are averaged per grid cell, cells
+//! without any are filled from ever coarser grids, and each cell is cut into two
+//! triangles whose height is linear. The pieces of one band are joined block by block.
+//! The bands cover the land: a cell the coast crosses is cut into finer pieces, each
+//! clipped to the land, so the bands end on the coast, and ground with no point at all
+//! is covered with the heights of its surroundings.
+
+use std::collections::{BTreeMap, HashMap};
 
 use crate::land::{Cover, LandField};
 
@@ -20,7 +19,7 @@ pub const SECTOR_M: f64 = 4000.0;
 /// A piece of ground between two heights, in game coordinates (x east, z south).
 #[derive(Clone, Debug, PartialEq)]
 pub struct ContourBand {
-    /// A convex ring, not closed (the first point is not repeated).
+    /// A ring without holes, not closed (the first point is not repeated).
     pub ring: Vec<[f64; 2]>,
     /// The lower limit of the band in meters; the band is `interval` high.
     pub elevation: i32,
@@ -29,6 +28,9 @@ pub struct ContourBand {
 /// The largest grid, in cells; a bigger map gets no bands rather than a
 /// gigabyte of memory.
 const MAX_CELLS: usize = 40_000_000;
+
+/// Cells on the side of a block whose pieces are joined; a power of two.
+const BLOCK_CELLS: usize = 16;
 
 /// Bands for the points `[x, z, height]` over the land of `land`, on a grid of
 /// about `cell` meters (a whole number of the field's spacings, at least one)
@@ -78,54 +80,47 @@ pub fn contour_bands(
         return Vec::new();
     }
 
-    let vertex_width = nx + 1;
-    let mut vertices = vec![f32::NAN; vertex_width * (nz + 1)];
-    let mut vertex = |i: usize, j: usize| -> f32 {
-        let slot = &mut vertices[j * vertex_width + i];
-        if slot.is_nan() {
-            *slot = estimate(&sum, &count, nx, nz, i, j, cell);
-        }
-        *slot
+    let heights = Heights {
+        corners: corner_heights(&sum, &count, [nx, nz], cell),
+        nx,
+        origin,
+        cell,
+        interval,
     };
-    let band_of = |height: f64| (height / interval).floor() as i32;
-
     let mut out = Vec::new();
-    // The band of each cell wholly in one, drawn together with its neighbors below.
+    // The band of each cell of a block that is all in one, drawn with its neighbors.
     let mut level: Vec<Option<i32>> = vec![None; nx * nz];
-    for j in 0..nz {
-        for i in 0..nx {
-            let cover = land.cover(i * per, j * per, per);
-            if cover == Cover::Sea || land.draws(i * per, j * per, per) != Some(true) {
-                continue;
-            }
-            let v = [
-                vertex(i, j),
-                vertex(i + 1, j),
-                vertex(i + 1, j + 1),
-                vertex(i, j + 1),
-            ];
-            if cover == Cover::Land {
-                let bands = v.map(|h| band_of(f64::from(h)));
-                if bands.iter().all(|b| *b == bands[0]) {
-                    level[j * nx + i] = Some(bands[0]);
-                    continue;
+    for bj in (0..nz).step_by(BLOCK_CELLS) {
+        for bi in (0..nx).step_by(BLOCK_CELLS) {
+            // The cells that are all land and are drawn, with their lowest and highest band.
+            let mut cells = Vec::with_capacity(BLOCK_CELLS * BLOCK_CELLS);
+            for j in bj..(bj + BLOCK_CELLS).min(nz) {
+                for i in bi..(bi + BLOCK_CELLS).min(nx) {
+                    let cover = land.cover(i * per, j * per, per);
+                    if cover == Cover::Sea || land.draws(i * per, j * per, per) != Some(true) {
+                        continue;
+                    }
+                    if cover == Cover::Land {
+                        cells.push(([i, j], heights.bands(i, j)));
+                    } else {
+                        // The coast crosses the cell: pieces of the field's spacing, with
+                        // the height of the cell's corners spread over them, each cut to
+                        // the land.
+                        let v = heights.of_cell(i, j).map(|p| p[2]);
+                        coast_cell(land, [i, j], per, v, interval, &mut out);
+                    }
                 }
-                let at = |k: usize| -> [f64; 3] {
-                    let (di, dj) = [(0, 0), (1, 0), (1, 1), (0, 1)][k];
-                    [
-                        origin[0] + (i + di) as f64 * cell,
-                        origin[1] + (j + dj) as f64 * cell,
-                        f64::from(v[k]),
-                    ]
-                };
-                for triangle in [[at(0), at(1), at(2)], [at(0), at(2), at(3)]] {
-                    cut_triangle(&triangle, interval, None, &mut out);
-                }
-                continue;
             }
-            // The coast crosses the cell: pieces of the field's spacing, with the
-            // height of the cell's corners spread over them, each cut to the land.
-            coast_cell(land, [i, j], per, v.map(f64::from), interval, &mut out);
+            let Some((_, first)) = cells.first().copied() else {
+                continue;
+            };
+            if first.0 == first.1 && cells.iter().all(|(_, bands)| *bands == first) {
+                for ([i, j], _) in cells {
+                    level[j * nx + i] = Some(first.0);
+                }
+            } else {
+                heights.join(&cells, [bi, bj], BLOCK_CELLS, &mut out);
+            }
         }
     }
     level_ground(&mut level, nx, |band, from, to| {
@@ -137,6 +132,236 @@ pub fn contour_bands(
         });
     });
     out
+}
+
+/// A cell and its lowest and highest band.
+type BandedCell = ([usize; 2], (i32, i32));
+
+/// The heights of the corners of a grid, and how it lies.
+struct Heights {
+    corners: Vec<f32>,
+    nx: usize,
+    origin: [f64; 2],
+    cell: f64,
+    interval: f64,
+}
+
+/// A corner of a piece: its place, and whether it is where a line between two bands
+/// crosses the diagonal of a cell.
+#[derive(Clone, Copy, Debug)]
+struct Corner {
+    at: [f64; 2],
+    on_diagonal: bool,
+}
+
+impl Corner {
+    fn key(self) -> [u64; 2] {
+        self.at.map(f64::to_bits)
+    }
+}
+
+impl Heights {
+    /// The corners of a cell, `[x, z, height]`, going round it.
+    fn of_cell(&self, i: usize, j: usize) -> [[f64; 3]; 4] {
+        [(0, 0), (1, 0), (1, 1), (0, 1)].map(|(di, dj)| {
+            let (i, j) = (i + di, j + dj);
+            [
+                self.origin[0] + i as f64 * self.cell,
+                self.origin[1] + j as f64 * self.cell,
+                f64::from(self.corners[j * (self.nx + 1) + i]),
+            ]
+        })
+    }
+
+    fn bands(&self, i: usize, j: usize) -> (i32, i32) {
+        let bands = self.of_cell(i, j).map(|p| band_of(p[2], self.interval));
+        bands
+            .iter()
+            .fold((i32::MAX, i32::MIN), |(l, h), b| (l.min(*b), h.max(*b)))
+    }
+
+    /// Joins the pieces of each band in the block of `size` cells from `first`. A band
+    /// with a hole in it (a hilltop, a hollow) is made in quarters, down to one cell,
+    /// where there are none: a ring has no holes.
+    fn join(
+        &self,
+        cells: &[BandedCell],
+        first: [usize; 2],
+        size: usize,
+        out: &mut Vec<ContourBand>,
+    ) {
+        let mut edges: BTreeMap<i32, Edges> = BTreeMap::new();
+        for ([i, j], (low, high)) in cells {
+            let [a, b, c, d] = self.of_cell(*i, *j);
+            for band in *low..=*high {
+                let edges = edges.entry(band).or_default();
+                for triangle in [[a, b, c], [a, c, d]] {
+                    edges.add(&slab(&triangle, band, self.interval));
+                }
+            }
+        }
+        for (band, edges) in edges {
+            let Some(rings) = edges.rings() else {
+                let half = size / 2;
+                for (di, dj) in [(0, 0), (half, 0), (0, half), (half, half)] {
+                    let from = [first[0] + di, first[1] + dj];
+                    let quarter: Vec<BandedCell> = cells
+                        .iter()
+                        .filter(|(cell, _)| {
+                            (0..2).all(|k| (from[k]..from[k] + half).contains(&cell[k]))
+                        })
+                        .filter(|(_, (low, high))| (*low..=*high).contains(&band))
+                        .map(|(cell, _)| (*cell, (band, band)))
+                        .collect();
+                    self.join(&quarter, from, half, out);
+                }
+                continue;
+            };
+            let elevation = (f64::from(band) * self.interval).round() as i32;
+            out.extend(
+                rings
+                    .into_iter()
+                    .map(|ring| ContourBand { ring, elevation }),
+            );
+        }
+    }
+}
+
+fn band_of(height: f64, interval: f64) -> i32 {
+    (height / interval).floor() as i32
+}
+
+/// The part of a triangle `[x, z, height]` in a band, going round as the triangle does.
+/// The first and the last corner are the ends of the diagonal of a cell, in some order.
+/// Where an edge crosses a limit of the band is the same to the last bit for both
+/// triangles that share the edge and for both bands.
+fn slab(triangle: &[[f64; 3]; 3], band: i32, interval: f64) -> Vec<Corner> {
+    let limits = [band, band + 1].map(|b| f64::from(b) * interval);
+    let mut ring = Vec::with_capacity(5);
+    for k in 0..3 {
+        let (a, b) = (triangle[k], triangle[(k + 1) % 3]);
+        if (limits[0]..=limits[1]).contains(&a[2]) {
+            ring.push(Corner {
+                at: [a[0], a[1]],
+                on_diagonal: false,
+            });
+        }
+        let (p, q) = if [a[0], a[1]] < [b[0], b[1]] {
+            (a, b)
+        } else {
+            (b, a)
+        };
+        let mut cut = |limit: f64| {
+            if (a[2] < limit) != (b[2] < limit) && a[2] != limit && b[2] != limit {
+                let t = (limit - p[2]) / (q[2] - p[2]);
+                ring.push(Corner {
+                    at: [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t],
+                    on_diagonal: a[0] != b[0] && a[1] != b[1],
+                });
+            }
+        };
+        if a[2] <= b[2] {
+            limits.into_iter().for_each(&mut cut);
+        } else {
+            limits.into_iter().rev().for_each(&mut cut);
+        }
+    }
+    ring
+}
+
+/// The edges of pieces that go round the same way. An edge two of them share is in
+/// neither, so that what is left goes round all of them together.
+#[derive(Default)]
+struct Edges(HashMap<([u64; 2], [u64; 2]), [Corner; 2]>);
+
+impl Edges {
+    fn add(&mut self, ring: &[Corner]) {
+        if ring.len() < 3 {
+            return;
+        }
+        for (a, b) in ring.iter().zip(ring.iter().cycle().skip(1)) {
+            let (from, to) = (a.key(), b.key());
+            if from != to && self.0.remove(&(to, from)).is_none() {
+                self.0.insert((from, to), [*a, *b]);
+            }
+        }
+    }
+
+    /// The rings the edges make, or `None` if one of them is a hole.
+    fn rings(self) -> Option<Vec<Vec<[f64; 2]>>> {
+        // In a fixed order, so that the same map gives the same file.
+        let mut edges: Vec<_> = self.0.into_iter().collect();
+        edges.sort_unstable_by_key(|(key, _)| *key);
+        let edges: Vec<[Corner; 2]> = edges.into_iter().map(|(_, edge)| edge).collect();
+        let mut from: HashMap<[u64; 2], Vec<usize>> = HashMap::new();
+        for (k, [a, _]) in edges.iter().enumerate() {
+            from.entry(a.key()).or_default().push(k);
+        }
+        let mut used = vec![false; edges.len()];
+        let mut rings = Vec::new();
+        for first in 0..edges.len() {
+            let mut ring = Vec::new();
+            let mut next = Some(first).filter(|k| !used[*k]);
+            while let Some(k) = next {
+                used[k] = true;
+                let [a, b] = edges[k];
+                ring.push(a);
+                // Where two pieces touch at a corner, each keeps to itself.
+                next = from.get(&b.key()).and_then(|ways| {
+                    let ways = ways.iter().copied().filter(|w| !used[*w]);
+                    ways.max_by(|v, w| {
+                        let turn = |k: usize| turn(a.at, b.at, edges[k][1].at);
+                        turn(*v).total_cmp(&turn(*w))
+                    })
+                });
+                if b.key() == edges[first][0].key() {
+                    break;
+                }
+            }
+            let ring = tidy(&ring);
+            if ring.len() < 3 {
+                continue;
+            }
+            if twice_area(&ring) < 0.0 {
+                return None;
+            }
+            rings.push(ring);
+        }
+        Some(rings)
+    }
+}
+
+/// The angle from the way `a` to `b` to the way on to `c`, more the sharper it turns to
+/// the inside of a piece.
+fn turn(a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> f64 {
+    let (u, v) = ([b[0] - a[0], b[1] - a[1]], [c[0] - b[0], c[1] - b[1]]);
+    (u[0] * v[1] - u[1] * v[0]).atan2(u[0] * v[0] + u[1] * v[1])
+}
+
+fn twice_area(ring: &[[f64; 2]]) -> f64 {
+    let next = ring.iter().cycle().skip(1);
+    ring.iter()
+        .zip(next)
+        .map(|(a, b)| a[0] * b[1] - b[0] * a[1])
+        .sum()
+}
+
+/// A ring without the corners it does not need: those on a diagonal, which are left out
+/// of both bands that meet there, and those on a straight side of the grid.
+fn tidy(ring: &[Corner]) -> Vec<[f64; 2]> {
+    let ring: Vec<[f64; 2]> = ring
+        .iter()
+        .filter(|c| !c.on_diagonal)
+        .map(|c| c.at)
+        .collect();
+    let n = ring.len();
+    (0..n)
+        .filter(|k| {
+            let (a, b, c) = (ring[(k + n - 1) % n], ring[*k], ring[(k + 1) % n]);
+            !(0..2).any(|axis| a[axis] == b[axis] && b[axis] == c[axis])
+        })
+        .map(|k| ring[k])
+        .collect()
 }
 
 /// Takes the cells of `level` as few rectangles of one band each: from the first cell
@@ -291,75 +516,136 @@ fn coast_cell(
     }
 }
 
-/// How far from a node the ground takes the heights round it, in meters. Past
+/// How far from a point the ground takes the heights round it, in meters. Past
 /// the first half of it they fade to level ground (0), so that the land the picture
 /// draws far beyond the roads is a plain, with no hills the game could tell of,
 /// and there is no edge where the estimate stops.
-const SEARCH_M: f64 = 12_000.0;
+const REACH_M: f64 = 12_000.0;
 
-/// The height at grid corner `(i, j)`: a mean of the cell averages around it,
-/// weighted by the inverse square of their distance. Rings of cells around the
-/// corner are searched outward, up to [`SEARCH_M`]; the first ring with data and
-/// the next one are used, fading to 0 as the first lies farther out. 0 with no
-/// data within reach.
-fn estimate(
-    sum: &[f32],
-    count: &[u32],
-    nx: usize,
-    nz: usize,
-    i: usize,
-    j: usize,
-    cell: f64,
-) -> f32 {
-    // The four cells that touch the corner are `(i-1..=i, j-1..=j)`.
-    let (ci, cj) = (i as i64, j as i64);
-    let soft = (cell * 0.25) * (cell * 0.25);
-    let mut total = 0.0_f64;
-    let mut weights = 0.0_f64;
-    let mut found_at: Option<i64> = None;
-    let limit = ((SEARCH_M / cell).ceil() as i64).max(3);
-    let reach = (nx.max(nz) as i64).min(limit);
-    for k in 0..=reach {
-        if found_at.is_some_and(|f| k > f + 1) {
-            break;
+/// How often the filled cells of each grid are evened out.
+const EVEN_OUT: usize = 8;
+
+/// The heights at the corners of the grid: means of the four cells round them. A cell
+/// with no point takes its height from grids of twice the cell, then four times and so
+/// on, of which the finest that has one counts, and is evened out with its neighbors.
+fn corner_heights(sum: &[f32], count: &[u32], [nx, nz]: [usize; 2], cell: f64) -> Vec<f32> {
+    let means = sum
+        .iter()
+        .zip(count)
+        .map(|(sum, count)| (*count > 0).then(|| sum / *count as f32));
+    let mut grids = vec![(nx, nz, means.collect::<Vec<Option<f32>>>())];
+    while let Some((w, h, fine)) = grids.last()
+        && (*w > 1 || *h > 1)
+    {
+        let (cw, ch) = (w.div_ceil(2), h.div_ceil(2));
+        let mut coarse = vec![(0.0_f32, 0_u8); cw * ch];
+        for (k, height) in fine.iter().enumerate() {
+            if let Some(height) = height {
+                let (sum, count) = &mut coarse[k / w / 2 * cw + k % w / 2];
+                *sum += height;
+                *count += 1;
+            }
         }
-        for dj in (-1 - k)..=(k) {
-            for di in (-1 - k)..=(k) {
-                // Only the border of the square of this ring.
-                if di > -1 - k && di < k && dj > -1 - k && dj < k {
-                    continue;
-                }
-                let (x, z) = (ci + di, cj + dj);
-                if x < 0 || z < 0 || x >= nx as i64 || z >= nz as i64 {
-                    continue;
-                }
-                let index = z as usize * nx + x as usize;
-                if count[index] == 0 {
-                    continue;
-                }
-                let mean = f64::from(sum[index]) / f64::from(count[index]);
-                // Distance from the cell's center to the corner, in meters.
-                let (dx, dz) = (
-                    (x as f64 + 0.5 - ci as f64) * cell,
-                    (z as f64 + 0.5 - cj as f64) * cell,
-                );
-                let w = 1.0 / (dx * dx + dz * dz + soft);
-                total += w * mean;
-                weights += w;
-                found_at.get_or_insert(k);
+        let means = coarse
+            .iter()
+            .map(|(sum, count)| (*count > 0).then(|| sum / f32::from(*count)));
+        grids.push((cw, ch, means.collect()));
+    }
+    let mut filled: Option<(usize, usize, Vec<f32>)> = None;
+    for (w, h, heights) in grids.into_iter().rev() {
+        let whole = heights.iter().enumerate().map(|(k, height)| {
+            height.unwrap_or_else(|| {
+                let coarse = filled.as_ref();
+                coarse.map_or(0.0, |(cw, ch, c)| between(c, [*cw, *ch], [k % w, k / w]))
+            })
+        });
+        let mut whole: Vec<f32> = whole.collect();
+        even_out(&mut whole, w, |k| heights[k].is_none());
+        filled = Some((w, h, whole));
+    }
+    let heights = filled.map(|(_, _, heights)| heights).unwrap_or_default();
+    let far = distances(count, nx, cell);
+    let half = (REACH_M / 2.0) as f32;
+    let height = |i: usize, j: usize| {
+        let k = j * nx + i;
+        heights[k] * (2.0 - far[k] / half).clamp(0.0, 1.0)
+    };
+    let mut out = Vec::with_capacity((nx + 1) * (nz + 1));
+    for j in 0..=nz {
+        for i in 0..=nx {
+            let (west, east) = (i.saturating_sub(1), i.min(nx - 1));
+            let (north, south) = (j.saturating_sub(1), j.min(nz - 1));
+            let round = height(west, north)
+                + height(east, north)
+                + height(west, south)
+                + height(east, south);
+            out.push(round / 4.0);
+        }
+    }
+    out
+}
+
+/// Brings the cells that `may_change` toward the mean of their neighbors, so that a
+/// height from a coarser grid joins on to the points beside it.
+fn even_out(heights: &mut [f32], width: usize, may_change: impl Fn(usize) -> bool) {
+    let count = heights.len();
+    for _ in 0..EVEN_OUT {
+        for k in (0..count).filter(|k| may_change(*k)) {
+            let sides = [
+                (k % width > 0).then(|| k - 1),
+                (k % width + 1 < width).then(|| k + 1),
+                k.checked_sub(width),
+                Some(k + width).filter(|k| *k < count),
+            ];
+            let (mut sum, mut beside) = (0.0, 0_u8);
+            for side in sides.into_iter().flatten() {
+                sum += heights[side];
+                beside += 1;
+            }
+            if beside > 0 {
+                heights[k] = sum / f32::from(beside);
             }
         }
     }
-    let Some(found) = found_at else {
-        return 0.0;
+}
+
+/// The height in the middle of the cell `at` of a grid from one of twice its cells.
+fn between(coarse: &[f32], [w, h]: [usize; 2], at: [usize; 2]) -> f32 {
+    let place = |k: usize, most: usize| {
+        let v = ((at[k] as f32 - 0.5) / 2.0).clamp(0.0, (most - 1) as f32);
+        let low = v as usize;
+        (low, (low + 1).min(most - 1), v - low as f32)
     };
-    let near = limit / 2;
-    let fade = if found <= near {
-        1.0
-    } else {
-        1.0 - (found - near) as f64 / (limit - near) as f64
-    };
-    (total / weights * fade.max(0.0)) as f32
+    let ((x0, x1, fx), (y0, y1, fy)) = (place(0, w), place(1, h));
+    let row = |y: usize| coarse[y * w + x0] * (1.0 - fx) + coarse[y * w + x1] * fx;
+    row(y0) * (1.0 - fy) + row(y1) * fy
+}
+
+/// How far each cell is from one with a point, in meters, by steps to its eight
+/// neighbors: found in one pass over the grid and one back.
+fn distances(count: &[u32], nx: usize, cell: f64) -> Vec<f32> {
+    let (side, corner) = (cell as f32, (cell * std::f64::consts::SQRT_2) as f32);
+    let start = |count: &u32| if *count > 0 { 0.0 } else { f32::MAX };
+    let mut far: Vec<f32> = count.iter().map(start).collect();
+    for _ in 0..2 {
+        for k in 0..far.len() {
+            let (first, last) = (k % nx == 0, k % nx == nx - 1);
+            let mut near = far[k];
+            let mut from = |back: usize, exists: bool, step: f32| {
+                if exists && back <= k {
+                    near = near.min(far[k - back] + step);
+                }
+            };
+            from(1, !first, side);
+            from(nx, true, side);
+            from(nx + 1, !first, corner);
+            from(nx.max(2) - 1, !last && nx > 1, corner);
+            far[k] = near;
+        }
+        // The way back, and then as it was.
+        far.reverse();
+    }
+    far
 }
 
 /// Cuts a triangle `[x, z, height]` into one convex piece per band it touches,
@@ -548,6 +834,65 @@ mod tests {
         for b in bands.iter().filter(|b| b.elevation == 50) {
             let x = centre(&b.ring);
             assert!((1000.0..3000.0).contains(&x), "x {x}");
+        }
+    }
+
+    #[test]
+    fn a_hilltop_is_a_ring_of_the_band_below_it_and_not_drawn_twice() {
+        // A cone 110 m high in the middle of a sector, far from every side of a block.
+        let points: Vec<[f64; 3]> = (0..80)
+            .flat_map(|i| (0..80).map(move |j| [i, j].map(|k| f64::from(k) * 50.0 + 25.0)))
+            .map(|[x, z]| [x, z, (110.0 - (x - 1100.0).hypot(z - 900.0) / 8.0).max(1.0)])
+            .collect();
+        let land = sectors_of(&points, 1);
+        let bands = contour_bands(&points, &land, 250.0, 25.0);
+        let holds = |ring: &[[f64; 2]], [x, z]: [f64; 2]| {
+            let sides = ring.iter().zip(ring.iter().cycle().skip(1));
+            let crossed = sides.filter(|(a, b)| {
+                (a[1] > z) != (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]
+            });
+            crossed.count() % 2 == 1
+        };
+        for i in 0..59 {
+            for j in 0..59 {
+                let at = [i, j].map(|k| 500.3 + f64::from(k) * 51.7);
+                let over: Vec<i32> = bands
+                    .iter()
+                    .filter(|b| holds(&b.ring, at))
+                    .map(|b| b.elevation)
+                    .collect();
+                let [band] = over[..] else {
+                    panic!("{at:?} is in {over:?}");
+                };
+                // Two cells off the top and the foot the estimate is close to the cone.
+                let real = 110.0 - (at[0] - 1100.0).hypot(at[1] - 900.0) / 8.0;
+                if (10.0..80.0).contains(&real) {
+                    let band = f64::from(band);
+                    assert!(
+                        (band - 8.0..band + 33.0).contains(&real),
+                        "{real} in {band}"
+                    );
+                }
+            }
+        }
+        // Joined: far fewer pieces than the 256 cells cut into triangles.
+        assert!(bands.len() < 80, "{}", bands.len());
+    }
+
+    #[test]
+    fn a_gap_joins_on_to_the_heights_beside_it() {
+        // Ground at 40 m, then a gap of ten cells, then ground at 80 m.
+        let count: Vec<u32> = (0..14 * 4)
+            .map(|k| u32::from(!(2..12).contains(&(k % 14))))
+            .collect();
+        let sum: Vec<f32> = (0..14 * 4)
+            .map(|k| [40.0, 0.0, 80.0][[k % 14 > 1, k % 14 > 11].iter().filter(|b| **b).count()])
+            .collect();
+        let corners = corner_heights(&sum, &count, [14, 4], 500.0);
+        let row = &corners[15..30];
+        assert_eq!((row[1], row[13]), (40.0, 80.0));
+        for pair in row.windows(2) {
+            assert!((0.0..=16.0).contains(&(pair[1] - pair[0])), "{row:?}");
         }
     }
 

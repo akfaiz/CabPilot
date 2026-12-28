@@ -2,6 +2,7 @@
 
 mod coast;
 mod collect;
+mod heights;
 mod levels;
 mod options;
 mod package;
@@ -19,6 +20,7 @@ use collect::{
     city_places, collect_buildings, collect_lines, collect_pois, collect_routes, collect_traffic,
     country_places, road_countries,
 };
+use heights::Heights;
 use map_tiles::Box2;
 use options::{CoastMode, Options, parse};
 use package::{Drawing, bounding_box, run_vector};
@@ -31,6 +33,7 @@ use scs_world::{
 };
 use std::collections::HashSet;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::mpsc::sync_channel;
 use std::time::Instant;
 
@@ -199,7 +202,17 @@ pub fn run(args: &[String]) -> Result<(), String> {
     }
     let others = external_maps(&mut mounted.vfs, &options.module);
     let vfs = &mut mounted.vfs;
-    let relief = ground_over(&water, vfs, &options.dir, &others, &library, &sectors)?;
+    let (relief, heights) = read_ground(
+        &water,
+        options.bounds,
+        vfs,
+        &options.dir,
+        &others,
+        &library,
+        &sectors,
+    )?;
+    let elevation = heights.points(&elevation);
+    println!("{} height points with the ground", elevation.len());
     if lines.is_empty() {
         return Err("no road lines to draw (check --dir and --bounds)".into());
     }
@@ -238,28 +251,43 @@ pub fn run(args: &[String]) -> Result<(), String> {
     )
 }
 
-/// The ground over the `water`, of the map in `dir` and those `apart` from it.
-fn ground_over(
+/// The ground of the map in `dir` and of those `apart` from it, within `bounds` if there
+/// are any: that over the `water`, and the heights of all of it.
+fn read_ground(
     water: &[SurfaceGrid],
+    bounds: Option<[f64; 4]>,
     vfs: &mut scs_vfs::Vfs,
     dir: &str,
     apart: &[String],
     library: &Library,
     sectors: &Sectors,
-) -> Result<Relief, String> {
+) -> Result<(Relief, Heights), String> {
     let at = Instant::now();
     let mut relief = Relief::under(water);
-    let places = relief.places();
-    let near = |low, high| places.is_near(low, high);
+    let mut heights = Heights::default();
+    let near = |low: [f64; 3], high: [f64; 3]| {
+        bounds.is_none_or(|[x0, z0, x1, z1]| {
+            high[0] >= x0 && low[0] <= x1 && high[2] >= z0 && low[2] <= z1
+        })
+    };
     // Reading takes about as long as laying out what was read.
-    let relief = std::thread::scope(|scope| {
-        let (send, grounds) = sync_channel::<SurfaceGrid>(GROUNDS_WAITING);
-        let worker = scope.spawn(move || {
+    let ground = std::thread::scope(|scope| {
+        let (to_relief, grounds) = sync_channel::<Arc<SurfaceGrid>>(GROUNDS_WAITING);
+        let relief = scope.spawn(move || {
             grounds.iter().for_each(|ground| relief.cover(&ground));
             relief
         });
-        // It fails only if the worker is gone, which its end below tells.
-        let mut cover = |ground| drop(send.send(ground));
+        let (to_heights, grounds) = sync_channel::<Arc<SurfaceGrid>>(GROUNDS_WAITING);
+        let heights = scope.spawn(move || {
+            grounds.iter().for_each(|ground| heights.cover(&ground));
+            heights
+        });
+        // Sending fails only if a worker is gone, which its end below tells.
+        let mut cover = |ground| {
+            let ground = Arc::new(ground);
+            drop(to_relief.send(Arc::clone(&ground)));
+            drop(to_heights.send(ground));
+        };
         let mut read = |dir| ground_near(vfs, dir, library, sectors, &near, &mut cover);
         let own = read(dir);
         for dir in apart {
@@ -267,17 +295,14 @@ fn ground_over(
                 println!("the ground of {dir} is left out: {e}");
             }
         }
-        drop(send);
-        let relief = worker
-            .join()
-            .map_err(|_| "the ground could not be laid out")?;
-        own.map(|()| relief)
+        drop((to_relief, to_heights));
+        let (Ok(relief), Ok(heights)) = (relief.join(), heights.join()) else {
+            return Err("the ground could not be laid out".to_owned());
+        };
+        own.map(|()| (relief, heights))
     })?;
-    println!(
-        "the ground over the water read in {:.1} s",
-        at.elapsed().as_secs_f64()
-    );
-    Ok(relief)
+    println!("the ground read in {:.1} s", at.elapsed().as_secs_f64());
+    Ok(ground)
 }
 
 /// Adds the maps the game loads beside this one to `sectors` and gives the box round
