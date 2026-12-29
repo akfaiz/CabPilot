@@ -46,6 +46,12 @@ const COVER_M: f64 = 20.0;
 const RISE_FULL_M: f64 = 15.0;
 const RISE_REACH_M: f64 = 180.0;
 
+/// How much more the crossing counts where the road passes under, and how far from it
+/// (meters) that ends: where three roads cross in one place the middle one is to look lower
+/// than the upper one, not like any road.
+const UNDER_MORE: f64 = 2.0;
+const UNDER_MORE_REACH_M: f64 = 40.0;
+
 /// Nearer to a crossing than about this (meters) is at it.
 const NEAR_M: f64 = 3.0;
 
@@ -358,7 +364,8 @@ fn fade(far: f64) -> f64 {
 fn rise(from_top: f64, from_under: f64) -> f64 {
     // By the inverse of the distance it goes evenly from the one to the other.
     let pull = |far: f64| fade(far) / (far + NEAR_M);
-    let (up, down) = (pull(from_top), pull(from_under));
+    let more = UNDER_MORE * (1.0 - from_under / UNDER_MORE_REACH_M).max(0.0);
+    let (up, down) = (pull(from_top), (1.0 + more) * pull(from_under));
     if up + down <= 0.0 {
         return 0.0;
     }
@@ -637,6 +644,13 @@ mod tests {
         assert!(rise[29..=30].iter().all(|&r| r >= 12), "{rise:?}");
         assert!(rise[34..=35].iter().all(|&r| r <= -12), "{rise:?}");
         assert!(rise[30..=34].is_sorted_by(|a, b| a >= b), "{rise:?}");
+        // Where all three cross in one place, the middle one is a shade lower.
+        let stacked = stand(&[
+            road([0.0, -300.0], [0.0, 300.0], 100.0, 0),
+            road([-300.0, 5.0], [300.0, 5.0], 108.0, 1),
+            road([5.0, -300.0], [5.0, 300.0], 116.0, 2),
+        ]);
+        assert!((-12..=-4).contains(&stacked[1][30].rise), "{stacked:?}");
         // On either side it goes on from the crossing there, and out.
         assert!(rise[20] > 0 && rise[45] < 0, "{rise:?}");
         assert_eq!((rise[0], rise[59]), (0, 0));
