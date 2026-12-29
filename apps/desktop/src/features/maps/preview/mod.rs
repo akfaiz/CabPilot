@@ -32,9 +32,10 @@ use gpui_kit::{
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Role, ScrollEvent, SharedString,
     Task, TestSupportExt as _, Window, canvas, div, point, px, rems, rgb, size,
 };
-use map_tiles::{MercatorProjection, PackageError, PackageView, PmtilesPackage};
+use map_tiles::{Archive, MercatorProjection, PackageError, PackageView, PmtilesPackage};
 
 use crate::i18n::{self, tr};
+use crate::settings::MapType;
 use crate::ui::theme::is_dark;
 use places::FoundPlace;
 use renderer::{Drawing, Drawn, Order, Renderer};
@@ -63,6 +64,7 @@ pub struct MapPreview {
     surface: Rc<Cell<Bounds<Pixels>>>,
     /// Where the pointer was at the last drag event, while the button is down.
     drag: Option<Point<Pixels>>,
+    map_type: MapType,
 }
 
 impl std::fmt::Debug for MapPreview {
@@ -82,6 +84,8 @@ struct Ready {
     viewport: Viewport,
     projection: MercatorProjection,
     marked: Option<Marked>,
+    /// The package has the heights that the slopes are shaded from.
+    has_terrain: bool,
     /// The first paint has said how big the view is.
     measured: bool,
     /// Shared with the paint, which alone knows the scale of the screen.
@@ -108,7 +112,8 @@ impl MapPreview {
                 .background_spawn(async move {
                     let package = PmtilesPackage::open(&path)?;
                     let view = package.view()?;
-                    Ok::<_, PackageError>((Arc::new(package), view))
+                    let has_terrain = package.archive_range(Archive::Heights, 0, 0)?.is_some();
+                    Ok::<_, PackageError>((Arc::new(package), view, has_terrain))
                 })
                 .await;
             this.update(cx, |this, cx| this.opened(opened, cx)).ok();
@@ -127,6 +132,7 @@ impl MapPreview {
             focus: cx.focus_handle().tab_stop(true),
             surface: Rc::default(),
             drag: None,
+            map_type: MapType::default(),
         }
     }
 
@@ -168,11 +174,11 @@ impl MapPreview {
 
     fn opened(
         &mut self,
-        opened: Result<(Arc<PmtilesPackage>, PackageView), PackageError>,
+        opened: Result<(Arc<PmtilesPackage>, PackageView, bool), PackageError>,
         cx: &mut Context<Self>,
     ) {
         self.load = match opened {
-            Ok((package, view)) => {
+            Ok((package, view, has_terrain)) => {
                 let (renderer, drawn) = Renderer::start(package);
                 let pictures = cx.spawn(async move |this, cx| {
                     while let Ok(drawn) = drawn.recv().await {
@@ -187,6 +193,7 @@ impl MapPreview {
                     viewport: Viewport::new(FIRST_SIZE, &view),
                     projection: view.projection,
                     marked: None,
+                    has_terrain,
                     measured: false,
                     renderer: Rc::new(RefCell::new(renderer)),
                     drawing: None,
@@ -270,6 +277,27 @@ impl MapPreview {
             Load::Ready(ready) => (ready.viewport.can_zoom_in(), ready.viewport.can_zoom_out()),
             _ => (false, false),
         }
+    }
+
+    /// Whether the package has what the slopes are shaded from.
+    #[must_use]
+    pub fn has_terrain(&self) -> bool {
+        matches!(&self.load, Load::Ready(ready) if ready.has_terrain)
+    }
+
+    /// How the ground is drawn: [`MapType::Terrain`] only where the package has it.
+    #[must_use]
+    pub fn map_type(&self) -> MapType {
+        if self.has_terrain() {
+            self.map_type
+        } else {
+            MapType::Normal
+        }
+    }
+
+    pub fn set_map_type(&mut self, map_type: MapType, cx: &mut Context<Self>) {
+        self.map_type = map_type;
+        cx.notify();
     }
 
     /// Marks `place` on the map and brings it to the middle.
@@ -425,6 +453,7 @@ impl MapPreview {
     ) -> gpui_kit::AnyElement {
         let t = i18n::current(cx);
         let dark = is_dark(cx);
+        let terrain = self.map_type() == MapType::Terrain;
         let viewport = ready.viewport;
         let measured_before = ready.measured;
         let (surface, renderer) = (self.surface.clone(), ready.renderer.clone());
@@ -453,6 +482,7 @@ impl MapPreview {
                         viewport,
                         scale: window.scale_factor(),
                         dark,
+                        terrain,
                     });
                 }
             },

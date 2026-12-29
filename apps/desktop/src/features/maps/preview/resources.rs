@@ -47,6 +47,8 @@ const MAP_URL: &str = "cabpilot://map";
 const HEIGHTS_URL: &str = "cabpilot://heights";
 /// The source with the heights of the ground, which a package may lack.
 const HEIGHTS_SOURCE: &str = "heights";
+/// The layer that shades the slopes. A map of the normal type hides it.
+pub const HILLSHADE_LAYER: &str = "hillshade";
 
 /// What the styles put before the name of a picture.
 const PICTURE_PREFIX: &str = "logo-";
@@ -184,6 +186,19 @@ mod tests {
             assert!(style.get("sprite").is_none());
             assert!(!style.to_string().contains("{{"), "a placeholder is left");
             assert!(!style.to_string().contains("http"));
+        }
+    }
+
+    #[test]
+    fn the_layer_that_shades_the_slopes_is_all_that_reads_the_heights() {
+        for dark in [false, true] {
+            let style = parsed(dark, true);
+            let layers = style["layers"].as_array().unwrap().iter();
+            let of_heights: Vec<&Value> = layers
+                .filter(|layer| layer["source"] == HEIGHTS_SOURCE)
+                .map(|layer| &layer["id"])
+                .collect();
+            assert_eq!(of_heights, [HILLSHADE_LAYER]);
         }
     }
 

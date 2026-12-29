@@ -67,6 +67,31 @@ impl CloseAction {
     }
 }
 
+/// How the preview draws the ground of a map: in its colors only, or with its slopes shaded. The choice, its words
+/// and its default are those of the tablet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MapType {
+    Normal,
+    #[default]
+    Terrain,
+}
+
+impl MapType {
+    pub const ALL: [Self; 2] = [Self::Normal, Self::Terrain];
+
+    /// The word kept in the settings file.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Normal => "normal",
+            Self::Terrain => "terrain",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|choice| choice.key() == key)
+    }
+}
+
 /// The game folders the running service was started with, in [`GameFolder::ALL`] order. Set by the composition root.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RunningFolders([Option<PathBuf>; 4]);
@@ -109,6 +134,8 @@ pub struct Settings {
     pub close: CloseAction,
     /// What was left out of the map built last, offered for the next one.
     pub map_left_out: Vec<MapPart>,
+    /// How the map preview draws the ground.
+    pub map_type: MapType,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -188,6 +215,11 @@ impl Settings {
                         .filter(|part| named.contains(&part.code()))
                         .collect();
                 }
+                "map_type" => {
+                    if let Some(map_type) = MapType::from_key(value.trim()) {
+                        settings.map_type = map_type;
+                    }
+                }
                 "language" => settings.language = Language::from_key(value.trim()),
                 "game_dir" => settings.game_dir = absolute_path(value),
                 "game_user_dir" => settings.game_user_dir = absolute_path(value),
@@ -211,6 +243,9 @@ impl Settings {
         if !self.map_left_out.is_empty() {
             let parts = MapPart::join(&self.map_left_out);
             text.push_str(&format!("map_left_out={parts}\n"));
+        }
+        if self.map_type != MapType::default() {
+            text.push_str(&format!("map_type={}\n", self.map_type.key()));
         }
         for (key, path) in [
             ("game_dir", &self.game_dir),
@@ -321,6 +356,8 @@ mod tests {
         }
         let parsed = Settings::parse("map_left_out=buildings, roads,shading");
         assert_eq!(parsed.map_left_out, [MapPart::Shading, MapPart::Buildings]);
+        let parsed = Settings::parse("map_type=normal\nmap_type=satellite");
+        assert_eq!(parsed.map_type, MapType::Normal);
         let parsed = Settings::parse("future=1\ntheme = dark\ntheme=purple\n");
         assert_eq!(parsed.theme, ThemePreference::Dark);
     }
@@ -337,6 +374,7 @@ mod tests {
             ats_user_dir: Some(dir.join("ATS data")),
             close: CloseAction::Tray,
             map_left_out: vec![MapPart::Shading, MapPart::Buildings],
+            map_type: MapType::Normal,
         };
         settings.save(&dir).unwrap();
         assert_eq!(Settings::load(&dir), settings);

@@ -132,9 +132,9 @@ class SettingsTest {
 
     @Test
     fun the_slopes_are_shaded_until_the_driver_wants_the_normal_map() {
-        assertEquals(MapType.RELIEF, AppSettings().mapType)
+        assertEquals(MapType.TERRAIN, AppSettings().mapType)
         assertEquals(MapType.entries, MapType.entries.map { MapType.fromKey(it.key) })
-        for (bad in listOf(null, "", "satellite")) assertEquals(MapType.RELIEF, MapType.fromKey(bad))
+        for (bad in listOf(null, "", "satellite")) assertEquals(MapType.TERRAIN, MapType.fromKey(bad))
     }
 
     @Test
