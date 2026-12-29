@@ -83,7 +83,7 @@ Stable game identifiers are kept apart from display labels. Geometry is clipped 
   "buildMode": "profile",
   "gameVersion": null,
   "parserVersion": "0.1.0",
-  "layerSchemaRevision": 2,
+  "layerSchemaRevision": 3,
   "projection": { "type": "cabpilot-mercator-v1", "originX": -93118.0, "originZ": -121962.0,
                   "span": 208896.0, "zPositive": "south", "earthRadiusM": 6378137 },
   "home": { "minX": -80000.0, "minZ": -110000.0, "maxX": 100000.0, "maxZ": 70000.0 },

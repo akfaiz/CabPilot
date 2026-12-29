@@ -46,6 +46,9 @@ const COVER_M: f64 = 20.0;
 const RISE_FULL_M: f64 = 15.0;
 const RISE_REACH_M: f64 = 180.0;
 
+/// Nearer to a crossing than about this (meters) is at it.
+const NEAR_M: f64 = 3.0;
+
 /// Ends of pieces this near to each other (meters, on the map and in height) are one
 /// point of the road network: a prefab's roads end near its nodes, not exactly on them.
 const JOIN_M: f64 = 4.0;
@@ -348,6 +351,20 @@ fn fade(far: f64) -> f64 {
     1.0 - t * t * (3.0 - 2.0 * t)
 }
 
+/// How far a piece is up (to 1) or down (to -1) that is this far from the nearest road it
+/// passes over and from the nearest it passes under. The middle one of three roads does
+/// both within a few steps: there it is the nearer crossing that counts, or the two would
+/// cancel out and it would not sink away under the highest.
+fn rise(from_top: f64, from_under: f64) -> f64 {
+    // By the inverse of the distance it goes evenly from the one to the other.
+    let pull = |far: f64| fade(far) / (far + NEAR_M);
+    let (up, down) = (pull(from_top), pull(from_under));
+    if up + down <= 0.0 {
+        return 0.0;
+    }
+    fade(from_top.min(from_under)) * (up - down) / (up + down)
+}
+
 /// The levels of the pieces at the crossings (`own`) carried `reach` meters along the roads,
 /// and over to the pieces `beside` them.
 fn spread(
@@ -422,13 +439,14 @@ pub(super) fn standings(pieces: &[Piece], nodes: &[Vec<u64>]) -> Vec<Standing> {
 /// [`standings`] of the pieces near the crossings.
 fn standings_near(pieces: &[Piece], over: &[Crossing]) -> Vec<Standing> {
     let network = Network::new(pieces);
-    let mut rise: HashMap<u32, f64> = HashMap::new();
-    for (piece, far) in network.distances(over.iter().map(|c| c.top), RISE_REACH_M) {
-        *rise.entry(piece).or_default() += fade(far);
-    }
-    for (piece, far) in network.distances(over.iter().map(|c| c.under), RISE_REACH_M) {
-        *rise.entry(piece).or_default() -= fade(far);
-    }
+    let from_top = network.distances(over.iter().map(|c| c.top), RISE_REACH_M);
+    let from_under = network.distances(over.iter().map(|c| c.under), RISE_REACH_M);
+    let rise: HashMap<u32, f64> = (from_top.keys().chain(from_under.keys()))
+        .map(|piece| {
+            let far = |from: &HashMap<u32, f64>| from.get(piece).copied().unwrap_or(RISE_REACH_M);
+            (*piece, rise(far(&from_top), far(&from_under)))
+        })
+        .collect();
     let beside = beside(pieces, rise.keys().copied());
 
     // Every piece that is over another, one level higher than that one, and with it the
@@ -604,6 +622,24 @@ mod tests {
             let steepest = rise.windows(2).map(|w| (w[1] - w[0]).abs()).max();
             assert!(steepest <= Some(2), "{rise:?}");
         }
+    }
+
+    /// The roundabout of an interchange: over one motorway, and a little on under the other.
+    #[test]
+    fn a_road_between_two_others_is_up_at_the_one_and_down_at_the_other() {
+        let found = stand(&[
+            road([0.0, -300.0], [0.0, 300.0], 100.0, 0),
+            road([-300.0, 5.0], [300.0, 5.0], 108.0, 1),
+            road([50.0, -300.0], [50.0, 300.0], 116.0, 2),
+        ]);
+        let rise: Vec<i8> = found[1].iter().map(|s| s.rise).collect();
+        // Over the first at x = 0 and under the other at x = 50.
+        assert!(rise[29..=30].iter().all(|&r| r >= 12), "{rise:?}");
+        assert!(rise[34..=35].iter().all(|&r| r <= -12), "{rise:?}");
+        assert!(rise[30..=34].is_sorted_by(|a, b| a >= b), "{rise:?}");
+        // On either side it goes on from the crossing there, and out.
+        assert!(rise[20] > 0 && rise[45] < 0, "{rise:?}");
+        assert_eq!((rise[0], rise[59]), (0, 0));
     }
 
     #[test]
