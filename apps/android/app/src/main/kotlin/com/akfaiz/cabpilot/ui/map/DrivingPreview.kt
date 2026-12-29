@@ -54,6 +54,7 @@ import com.akfaiz.cabpilot.core.presentation.MapRecolor
 import com.akfaiz.cabpilot.core.presentation.RouteLine
 import com.akfaiz.cabpilot.core.presentation.RouteOnMap
 import com.akfaiz.cabpilot.ui.components.Readings
+import com.akfaiz.cabpilot.ui.components.overlayLook
 import com.akfaiz.cabpilot.ui.components.rememberLeatherPanel
 import com.akfaiz.cabpilot.ui.statusLabel
 import com.akfaiz.cabpilot.ui.theme.Cab
@@ -65,13 +66,15 @@ private const val UPRIGHT_TRUCK = 0.58f
 private const val DASHBOARD_TRUCK = 0.62f
 
 /**
- * The driving screen as [view] would show it in this very window, made small: the real cards, gauges and buttons, in the
+ * The driving screen as [view] would show it in this very window, or in it on its side, made small: the real cards, gauges and buttons, in the
  * driver's own units and with what they chose to see, on a made-up drive over a [MapPicture]. It is only to be looked at:
  * it takes no touch and no focus, and a screen reader passes it by.
  */
 @Composable
 internal fun DrivingPreview(view: DrivingView, settings: AppSettings, modifier: Modifier = Modifier) {
-    val window = LocalWindowInfo.current.containerSize
+    val whole = LocalWindowInfo.current.containerSize
+    // A dashboard is only ever seen on its side.
+    val window = if (view.mode == ScreenMode.DASHBOARD) IntSize(maxOf(whole.width, whole.height), minOf(whole.width, whole.height)) else whole
     if (window.width <= 0 || window.height <= 0) return
     val device = LocalDensity.current
     // The system's bars take their room here too, though they are not drawn: how much fits goes by what they leave.
@@ -104,7 +107,7 @@ private fun SmallScreen(view: DrivingView, settings: AppSettings, density: Densi
     val leather = if (view.style == DashboardStyle.RETRO) rememberLeatherPanel(size.height) else null
     val panel = remember(leather) { leather?.invoke(Offset.Zero) }
     DashboardTheme(view.style, units, wholeWindow = false) {
-        val (status, statusColor) = statusLabel(SampleLive)
+        val (status) = statusLabel(SampleLive)
         val drive = Drive(
             live = SampleLive,
             marker = LiveMarker(0.0, 0.0, 0.0),
@@ -115,7 +118,6 @@ private fun SmallScreen(view: DrivingView, settings: AppSettings, density: Densi
             readings = Readings.of(SampleLive.snapshot, units, settings.widgetsOf(view.mode)),
             news = emptyList(),
             status = status,
-            statusColor = statusColor,
             showTrafficLights = settings.showTrafficLights,
         )
         val hud = Hud(state, drive, SampleRoute, room, places, settings.voice.on, NoActions)
@@ -126,7 +128,7 @@ private fun SmallScreen(view: DrivingView, settings: AppSettings, density: Densi
         }
         Box(Modifier.fillMaxSize().background(Cab.colors.page).then(if (panel != null) Modifier.background(panel) else Modifier)) {
             if (!dashboard) MapPicture(recolor, if (room.upright) UPRIGHT_TRUCK else WIDE_TRUCK, Modifier.fillMaxSize())
-            MapOverlay(small = room.small) {
+            MapOverlay(room.small, overlayLook(view.layout ?: settings.layout, view.style)) {
                 BoxWithConstraints(Modifier.fillMaxSize().padding(bars).padding(room.margin)) {
                     val fit = HudFit(maxWidth, maxHeight, room)
                     val style = view.style

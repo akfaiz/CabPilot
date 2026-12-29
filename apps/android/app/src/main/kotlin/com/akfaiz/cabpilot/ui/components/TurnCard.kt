@@ -1,7 +1,5 @@
 package com.akfaiz.cabpilot.ui.components
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -66,7 +64,7 @@ fun TurnCard(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, f
         // Beside the distance only where both are whole; else under the words.
         val lightBeside = light != null && side * 2 + glyph + gap * 2 + textWidth(distance, distanceStyle) + textWidth(light, lightStyle) <= maxWidth
         // The figures are old once the PC has gone quiet: dimmed as the dials' are, never as if they were current.
-        val visibility = animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "turnCardFresh")
+        val visibility = freshVisibility(fresh)
         CardFace(
             if (small) CabShapes.button else CabShapes.card,
             Modifier.widthIn(min = if (small) 0.dp else minOf(260.dp, maxWidth)).semantics(mergeDescendants = true) {},
@@ -161,7 +159,7 @@ private fun fitsTwoLines(text: String, style: TextStyle, width: Dp): Boolean {
 @Composable
 fun TurnStrip(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, fresh: Boolean = true, lightM: Float? = null, low: Boolean = false) {
     val small = LocalSmallOverlay.current
-    val visibility = animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "turnStripFresh")
+    val visibility = freshVisibility(fresh)
     BoxWithConstraints(modifier) {
         val side = if (small) 10.dp else 12.dp
         val gap = if (small) 8.dp else 10.dp

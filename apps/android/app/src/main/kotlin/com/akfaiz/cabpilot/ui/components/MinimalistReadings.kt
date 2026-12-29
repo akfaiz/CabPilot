@@ -1,8 +1,7 @@
 package com.akfaiz.cabpilot.ui.components
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -30,7 +29,7 @@ import com.akfaiz.cabpilot.ui.theme.StatusColors
 import com.akfaiz.cabpilot.ui.theme.TabularNumbers
 
 /** What a row of chips takes at the usual text size; with less room, as on a phone held upright, they stand tighter. */
-internal val ChipsWidth = 400.dp
+private val ChipsWidth = 400.dp
 
 private fun chipFigure(tight: Boolean) = TabularNumbers.copy(fontSize = if (tight) 15.sp else 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
 private fun speedNumber(tight: Boolean) = TabularNumbers.copy(fontSize = if (tight) 24.sp else 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold)
@@ -39,11 +38,18 @@ private fun speedNumber(tight: Boolean) = TabularNumbers.copy(fontSize = if (tig
  * The readings of the minimalist layout, each a figure on a small chip: the speed beside the road's limit, the gear,
  * the engine and the fuel, without those the driver hid. They keep the text size setting, and take a second row where one is too short for them.
  */
+@Composable
+internal fun MinimalistReadings(readings: Readings, fresh: Boolean, onFuel: () -> Unit, modifier: Modifier, dials: Modifier) {
+    BoxWithConstraints(modifier, contentAlignment = Alignment.BottomStart) {
+        Chips(readings, fresh, tight = maxWidth < ChipsWidth * LocalDensity.current.fontScale, dials, onFuel)
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ReadingChips(readings: Readings, fresh: Boolean, tight: Boolean, modifier: Modifier = Modifier, onFuel: () -> Unit) {
+private fun Chips(readings: Readings, fresh: Boolean, tight: Boolean, modifier: Modifier, onFuel: () -> Unit) {
     val figure = chipFigure(tight)
-    val visibility = animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "chipsFresh")
+    val visibility = freshVisibility(fresh)
     FlowRow(
         modifier,
         horizontalArrangement = Arrangement.spacedBy(if (tight) 6.dp else 8.dp),

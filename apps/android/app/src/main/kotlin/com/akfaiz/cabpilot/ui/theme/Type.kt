@@ -23,7 +23,7 @@ private fun inter(size: Int, line: Int, weight: FontWeight) =
 /** The app's few text sizes, set in Inter. */
 object CabType {
     /** What a screen is called, or asks. */
-    val screen = inter(28, 34, FontWeight.Bold)
+    val screen = inter(24, 30, FontWeight.Bold)
 
     /** The head of a card, a panel or a dialog. */
     val title = inter(20, 26, FontWeight.SemiBold)

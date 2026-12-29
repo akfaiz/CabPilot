@@ -60,13 +60,12 @@ import com.akfaiz.cabpilot.ui.components.AddGlyph
 import com.akfaiz.cabpilot.ui.components.BackGlyph
 import com.akfaiz.cabpilot.ui.components.ButtonFace
 import com.akfaiz.cabpilot.ui.components.ButtonGrid
+import com.akfaiz.cabpilot.ui.components.CardFace
 import com.akfaiz.cabpilot.ui.components.CheckGlyph
 import com.akfaiz.cabpilot.ui.components.EditGlyph
 import com.akfaiz.cabpilot.ui.components.GlyphButton
 import com.akfaiz.cabpilot.ui.components.HudMaxFontScale
 import com.akfaiz.cabpilot.ui.components.HudScale
-import com.akfaiz.cabpilot.ui.components.OverlayElevation
-import com.akfaiz.cabpilot.ui.components.Panel
 import com.akfaiz.cabpilot.ui.components.Text
 import com.akfaiz.cabpilot.ui.components.boxButtonName
 import com.akfaiz.cabpilot.ui.components.face
@@ -108,7 +107,7 @@ fun ButtonBoxPanel(
     val obstacle = obstacle(live)
     val back = { if (ordering) ordering = false else onDismiss() }
     BackHandler(onBack = back)
-    Panel(modifier.semantics { paneTitle = title }, elevation = OverlayElevation) {
+    CardFace(CabShapes.card, modifier.semantics { paneTitle = title }) {
         Column {
             BoxWithConstraints {
                 // On the dashboard the panel can be too narrow for its title, which is better left out than cut off.

@@ -1,8 +1,6 @@
 package com.akfaiz.cabpilot.ui.components
 
 import android.text.format.DateFormat
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -61,7 +59,7 @@ internal fun placeWords(route: RouteOnMap): String = route.label ?: stringResour
  */
 @Composable
 fun ArrivalCard(route: RouteOnMap, fresh: Boolean, onClear: (() -> Unit)?, onTrip: () -> Unit, modifier: Modifier = Modifier, brief: Boolean = false, strip: Boolean = false) {
-    val visibility = animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "arrivalFresh")
+    val visibility = freshVisibility(fresh)
 
     val progress = route.progress
     val time = progress?.remainingTimeS ?: route.timeS
@@ -82,7 +80,7 @@ fun ArrivalCard(route: RouteOnMap, fresh: Boolean, onClear: (() -> Unit)?, onTri
     // With a ferry on the way there it is too long to stand beside the name: it gets a line of its own, or the name's
     // (in fewer words) where another line would push the buttons above into the turn card.
     val nextLong = nextWay != null && nextWay.crosses
-    val nextNamed = !brief && !(nextLong && LocalDensity.current.fontScale > 1.3f)
+    val nextNamed = !brief && !(nextLong && (strip || LocalDensity.current.fontScale > 1.3f))
     val nextBelow = nextFar?.takeIf { nextLong && nextNamed }
     val nextBeside = when {
         nextBelow != null -> null
@@ -114,12 +112,12 @@ fun ArrivalCard(route: RouteOnMap, fresh: Boolean, onClear: (() -> Unit)?, onTri
         if (clearing != null) GlyphButton(stringResource(R.string.nav_clear_description), clearing, clearModifier) { CloseGlyph(it) }
     }
     if (strip) {
-        Panel(modifier, shape = CabShapes.button, elevation = OverlayElevation) {
+        CardFace(CabShapes.button, modifier) { frame ->
             Row(Modifier.pressable(openTrip), verticalAlignment = Alignment.CenterVertically) {
-                val side = if (small) 10.dp else 14.dp
+                val side = (if (small) 10.dp else 14.dp) - frame
                 BoxWithConstraints(
                     // The clear button has room of its own around its cross.
-                    Modifier.weight(1f).padding(start = side, end = if (clearing == null) side else 0.dp).padding(vertical = if (small) 5.dp else 8.dp).graphicsLayer { alpha = visibility.value }.describedButton(description, openTrip),
+                    Modifier.weight(1f).padding(start = side, end = if (clearing == null) side else 0.dp).padding(vertical = (if (small) 5.dp else 8.dp) - frame).graphicsLayer { alpha = visibility.value }.describedButton(description, openTrip),
                 ) {
                     val way = route.wayLeft.takeIf { !route.arrived && offRoute == null }
                     // A ferry's figure beside the road's leaves the line too little of a narrow map.
@@ -233,7 +231,7 @@ private fun ClockFigure(time: String, small: Boolean) {
     val figures = time.trimEnd { !it.isDigit() }.ifEmpty { time }
     val half = time.removePrefix(figures).trim()
     Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text(figures, Modifier.alignByBaseline(), style = TabularNumbers.copy(fontSize = if (small) 20.sp else 25.sp, lineHeight = if (small) 24.sp else 30.sp, fontWeight = FontWeight.Bold), maxLines = 1, softWrap = false)
+        Figure(figures, TabularNumbers.copy(fontSize = if (small) 20.sp else 25.sp, lineHeight = if (small) 24.sp else 30.sp, fontWeight = FontWeight.Bold), Modifier.alignByBaseline())
         if (half.isNotEmpty()) Text(half, Modifier.alignByBaseline(), style = CabType.caption, maxLines = 1, softWrap = false)
     }
 }

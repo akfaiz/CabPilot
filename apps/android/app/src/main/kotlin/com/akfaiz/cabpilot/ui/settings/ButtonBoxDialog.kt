@@ -32,8 +32,8 @@ import com.akfaiz.cabpilot.ui.components.ActionButton
 import com.akfaiz.cabpilot.ui.components.ActionKind
 import com.akfaiz.cabpilot.ui.components.ButtonFace
 import com.akfaiz.cabpilot.ui.components.ButtonGrid
+import com.akfaiz.cabpilot.ui.components.CardFace
 import com.akfaiz.cabpilot.ui.components.CheckGlyph
-import com.akfaiz.cabpilot.ui.components.Panel
 import com.akfaiz.cabpilot.ui.components.RowLine
 import com.akfaiz.cabpilot.ui.components.SectionTitle
 import com.akfaiz.cabpilot.ui.components.Text
@@ -94,7 +94,7 @@ private fun ButtonsDialog(title: String, onDismiss: () -> Unit, actions: @Compos
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         BoxWithConstraints(Modifier.padding(16.dp)) {
             val short = maxHeight < 420.dp && maxWidth > 480.dp * LocalDensity.current.fontScale
-            Panel(Modifier.widthIn(max = if (short) 640.dp else 480.dp), elevation = 16.dp) {
+            CardFace(CabShapes.card, Modifier.widthIn(max = if (short) 640.dp else 480.dp), elevation = 16.dp) {
                 Column {
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = if (short) 8.dp else 16.dp),

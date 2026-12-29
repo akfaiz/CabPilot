@@ -15,7 +15,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.akfaiz.cabpilot.connection.LiveState
 import com.akfaiz.cabpilot.core.domain.DestinationSource
@@ -32,13 +31,12 @@ import com.akfaiz.cabpilot.core.domain.Guidance
 import com.akfaiz.cabpilot.core.presentation.Display
 import com.akfaiz.cabpilot.core.presentation.MapNotice
 import com.akfaiz.cabpilot.core.presentation.RouteOnMap
+import com.akfaiz.cabpilot.ui.components.CARD_SHARE
 import com.akfaiz.cabpilot.ui.components.GaugeCluster
 import com.akfaiz.cabpilot.ui.components.HudScale
-import com.akfaiz.cabpilot.ui.components.LocalFigureStyle
 import com.akfaiz.cabpilot.ui.components.LocalSmallOverlay
 import com.akfaiz.cabpilot.ui.components.Readings
 import com.akfaiz.cabpilot.ui.components.TruckCard
-import com.akfaiz.cabpilot.ui.components.figureStyle
 
 /** What there is to show of the drive, of one moment. */
 internal class Drive(
@@ -54,7 +52,6 @@ internal class Drive(
     /** What has just happened, said for a while. */
     val news: List<GameEvent>,
     val status: String,
-    val statusColor: Color,
     /** The traffic lights are shown: how far the next one on the route is, too. */
     showTrafficLights: Boolean,
 ) {
@@ -133,9 +130,7 @@ internal class Hud(
 /** What floats over a map that has the whole screen: in its four corners, or on a narrow screen along the top and the bottom. */
 @Composable
 internal fun MapHud(hud: Hud, fit: HudFit, layout: MapLayout) {
-    CompositionLocalProvider(LocalFigureStyle provides figureStyle(layout)) {
-        if (fit.wide) WideHud(hud, fit, layout) else UprightHud(hud, fit, layout)
-    }
+    if (fit.wide) WideHud(hud, fit, layout) else UprightHud(hud, fit, layout)
 }
 
 /** Tells where the dials are. */
@@ -193,7 +188,7 @@ private fun WideHud(hud: Hud, fit: HudFit, layout: MapLayout) {
                 }
             }
         },
-        readings = { HudScale { GaugeCluster(drive.readings, layout, drive.fresh, actions.openFuel, dials = Modifier.gauges(hud)) } },
+        readings = { HudScale { GaugeCluster(drive.readings, layout, drive.fresh, actions.openFuel, dials = Modifier.gauges(hud), share = if (fit.short) SHORT_READINGS else CARD_SHARE) } },
         cards = {
             if (!room.buttonsOver) HudCards(
                 drive.readings, layout, drive.fresh, hud.trip, hud.onClear, actions.openTrip, actions.openRest, actions.openFuel, actions.openTruck,
@@ -255,6 +250,9 @@ private fun UprightHud(hud: Hud, fit: HudFit, layout: MapLayout) {
         )
     }
 }
+
+/** The readings of a phone on its side are this share of their usual size: there they would take nearly half of its width and height. */
+private const val SHORT_READINGS = 0.85f
 
 /** From this width a turn card in its usual size and the offers of a stop fit beside each other. */
 private val TurnAndOffersWidth = 508.dp

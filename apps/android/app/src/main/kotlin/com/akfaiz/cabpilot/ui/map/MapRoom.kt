@@ -66,14 +66,11 @@ internal class MapRoom(
     /** The panel stands beside the map only where the dials and the arrival still fit next to it. */
     val panelBeside = width >= PanelBesideWidth
 
-    /**
-     * On the dashboard it stands beside the map wherever that is between the gauges. Where it lies over the map it gives way to
-     * what is picked in it.
-     */
-    val panelStays = if (dashboard) screen.width > screen.height else panelBeside
+    /** On the dashboard it always stands beside the map. Where it lies over the map it gives way to what is picked in it. */
+    val panelStays = dashboard || panelBeside
 
-    /** On an upright screen the buttons stand under everything else, by the thumbs, and the rest gives them the height. */
-    val upright = screen.height >= screen.width
+    /** On an upright screen, which the dashboard is not made for, the buttons stand under everything else, by the thumbs, and the rest gives them the height. */
+    val upright = screen.height >= screen.width && !dashboard
     val buttonsBelow = side == SidePanel.BUTTONS && upright
     val sideOpen = side == SidePanel.SEARCH || (side == SidePanel.BUTTONS && !upright)
 
@@ -152,11 +149,7 @@ internal class MapRoom(
     /** Where the details of a card open: over the cards on the map; on the dashboard over its map, so the gauges stay in sight. */
     fun detailRight(): Int = slot?.let { it.center.x.roundToInt() + px(DetailCardWidth) / 2 } ?: places.cardsRight
 
-    fun detailBottom(): Int = when {
-        slot == null -> places.cardsTop
-        screen.width > screen.height -> places.dashboardBottom + px(DetailCardGap)
-        else -> slot.bottom.roundToInt() + px(DetailCardGap)
-    }
+    fun detailBottom(): Int = if (slot == null) places.cardsTop else places.dashboardBottom + px(DetailCardGap)
 
     /** The card on the map that the details of the trip cover; null on the dashboard, where they open as the others do. */
     fun arrival(): IntRect? = places.arrival.takeIf { slot == null }
@@ -202,12 +195,11 @@ internal class HudFit(width: Dp, height: Dp, room: MapRoom) {
     /** There they do reach the side of the card, so the next traffic light stands under it and not in it. */
     val lightApart = tightTurn && !crowded
 
-    /** The dashboard's text is large; its map between the gauges is then too low for buttons under the turn: they stand with the others. */
-    private val largeText = room.density.fontScale > 1.15f
-    val lowMap = wide && (short || largeText)
-
-    /** The dashboard's gauges and map get what the cards leave: they are drawn small on an upright or a short screen. */
-    val compact = short || !wide || largeText
+    /**
+     * On a low screen, or with large text, the dashboard's map between the gauges is too low for buttons under the turn: they stand
+     * with the others, and the cards on the map are small.
+     */
+    val lowMap = short || room.density.fontScale > 1.15f
 }
 
 /** From this width the cards have the corners of the screen to themselves; below it they share the width. */

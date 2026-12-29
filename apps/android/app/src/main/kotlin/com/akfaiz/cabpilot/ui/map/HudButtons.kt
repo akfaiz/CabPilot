@@ -38,13 +38,16 @@ import com.akfaiz.cabpilot.ui.components.SettingsGlyph
 import com.akfaiz.cabpilot.ui.components.StatusChip
 import com.akfaiz.cabpilot.ui.components.VoiceGlyph
 import com.akfaiz.cabpilot.ui.components.settingsWords
+import com.akfaiz.cabpilot.ui.statusLabel
 
 /** The state of the connection. */
 @Composable
 internal fun StateChip(hud: Hud) {
-    val pill: @Composable () -> Unit = { StatusChip(hud.drive.status, hud.drive.statusColor, pulsing = hud.drive.live.isTrying) }
+    // The color for the card it stands on, which is black in the classic layout also by day.
+    val (_, color) = statusLabel(hud.drive.live)
+    val pill: @Composable () -> Unit = { StatusChip(hud.drive.status, color, pulsing = hud.drive.live.isTrying) }
     // Over small buttons the pill has less width: a word larger than the cards' would break in two.
-    if (hud.room.small) HudScale(pill) else pill()
+    if (hud.room.small) HudScale(content = pill) else pill()
 }
 
 /** The time of day in the game. */

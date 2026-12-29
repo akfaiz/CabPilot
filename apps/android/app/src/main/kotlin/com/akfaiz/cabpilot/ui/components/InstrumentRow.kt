@@ -13,8 +13,6 @@ import com.akfaiz.cabpilot.core.presentation.Instrument
 import com.akfaiz.cabpilot.core.presentation.InstrumentKind
 import com.akfaiz.cabpilot.core.presentation.Lamp
 
-/** The room between the small gauges of the two sides where they stand in one row, and between two dials. */
-val InstrumentGap = 8.dp
 internal val InFrameGap = 6.dp
 
 /**
@@ -41,6 +39,9 @@ fun instrumentRoom(readings: Readings, style: DashboardStyle): InstrumentRoom? {
 
 /** What a small gauge says: its figure, the unit or whatever else stands under it, and all of it for a screen reader. */
 internal class InstrumentWords(val figure: String, val unit: String?, val description: String)
+
+/** What stands under the figure of these is how far it goes, not a unit. */
+internal val Tanks = setOf(TelemetryWidget.FUEL, TelemetryWidget.ADBLUE)
 
 /** A small gauge with its words, and what a press on it does. */
 internal class ShownInstrument(val instrument: Instrument, val words: InstrumentWords, val onClick: (() -> Unit)?)

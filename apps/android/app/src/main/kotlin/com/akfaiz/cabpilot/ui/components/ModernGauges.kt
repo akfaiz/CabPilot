@@ -61,26 +61,16 @@ import kotlin.math.sin
  */
 
 private fun speedRing(max: Int) = DialScale(max, step = 20, minorStep = 5, start = 130f, sweep = 280f)
-private val RpmRing = DialScale(max = 3000, step = 1000, minorStep = 250, start = 130f, sweep = 280f)
+private val RpmRing = DialScale(max = RPM_MAX, step = 1000, minorStep = 250, start = 130f, sweep = 280f)
 
 /** How high one bar of the small gauges is, with the room to the next. */
 val ModernBarHeight = 30.dp
 
-/** The road's limit on the scale: seen on the blue, and on the red past it. */
-internal val LimitYellow = Color(0xFFF2C230)
-
 private const val RIM = 0.012f
 private const val TRAIL_WIDTH = 0.055f
 
-/** Smaller than this the words on a gauge cannot be read. */
-internal val SmallestWords = 8.dp
-
 /** Below this size the ring's numbers would be too small to read, and the figure in the middle says it anyway. */
 private const val NUMBERS_FROM_DP = 220
-
-/** Old values are dimmed, so a gauge that stopped never looks current. */
-@Composable
-internal fun gaugeVisibility(fresh: Boolean): State<Float> = animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "dashboardFresh")
 
 private fun DrawScope.ringArc(color: Color, from: Float, sweep: Float, inset: Float, width: Float) {
     val line = size.width * width
@@ -154,7 +144,7 @@ private fun RingNumbers(scale: DialScale, size: Dp, every: Int, words: (Int) -> 
 /** The speed, red over the road's limit, with the odometer over it and the cruise control's set speed and the limit's sign under it. Without the speed the sign stands alone. */
 @Composable
 fun ModernSpeed(readings: Readings, size: Dp, fresh: Boolean) {
-    val visibility = gaugeVisibility(fresh)
+    val visibility = freshVisibility(fresh)
     val limit = readings.limit.takeIf { readings.shows(TelemetryWidget.SPEED_LIMIT) }
     val units = LocalUnits.current
     val ring = speedRing(units.speedDialMax)
@@ -192,10 +182,10 @@ fun ModernSpeed(readings: Readings, size: Dp, fresh: Boolean) {
     }
 }
 
-/** The engine's speed with the gear under it: the ring turns red where the engine runs too fast. */
+/** The gear in the ring of the engine's speed, with that speed in small figures under it, as the pointer says it already; it stands large where the gear is hidden. The ring turns red where the engine runs too fast. */
 @Composable
 fun ModernEngine(readings: Readings, size: Dp, fresh: Boolean) {
-    val visibility = gaugeVisibility(fresh)
+    val visibility = freshVisibility(fresh)
     val engine = readings.shows(TelemetryWidget.ENGINE)
     val gear = readings.shows(TelemetryWidget.GEAR)
     Box(Modifier.size(size)) {
@@ -207,17 +197,28 @@ fun ModernEngine(readings: Readings, size: Dp, fresh: Boolean) {
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = visibility.value }.clearAndSetSemantics { contentDescription = description }) {
                 PointerRing(RpmRing, share, lit, bands = listOf(RpmBest to BestGreen, RpmTooFast to DashboardRed))
                 if (size.value >= NUMBERS_FROM_DP) RingNumbers(RpmRing, size, every = 1000) { (it / 1000).toString() }
-                At(0.44f, size) { Text(rpmWords(readings), style = dialText(size * 0.22f, FontWeight.Bold), color = Cab.colors.ink, maxLines = 1, softWrap = false) }
-                At(0.61f, size) { Text(stringResource(R.string.unit_rpm), style = dialText(size * 0.065f), color = Cab.colors.inkQuiet, maxLines = 1, softWrap = false) }
+                val unit: @Composable (Modifier) -> Unit = { Text(stringResource(R.string.unit_rpm), it, style = dialText(size * 0.065f), color = Cab.colors.inkQuiet, maxLines = 1, softWrap = false) }
+                if (gear) {
+                    At(0.65f, size) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(size * 0.02f)) {
+                            Text(rpmWords(readings), Modifier.alignByBaseline(), style = dialText(size * 0.1f, FontWeight.Bold), color = Cab.colors.ink, maxLines = 1, softWrap = false)
+                            unit(Modifier.alignByBaseline())
+                        }
+                    }
+                } else {
+                    At(0.44f, size) { Text(rpmWords(readings), style = dialText(size * 0.22f, FontWeight.Bold), color = Cab.colors.ink, maxLines = 1, softWrap = false) }
+                    At(0.61f, size) { unit(Modifier) }
+                }
             }
         }
         if (gear) {
             val description = stringResource(R.string.map_gear_description, readings.gear)
-            Box(
-                Modifier.align(Alignment.BottomCenter).graphicsLayer { alpha = visibility.value }.clearAndSetSemantics { contentDescription = description }
-                    .face(CabShapes.button, Cab.colors.card, Cab.colors.edge, OverlayElevation),
-            ) {
-                Text(readings.gear, Modifier.padding(horizontal = size * 0.07f, vertical = size * 0.02f), style = dialText(size * 0.13f, FontWeight.Bold), color = Cab.colors.ink, maxLines = 1, softWrap = false)
+            At(0.44f, size) {
+                Text(
+                    readings.gear,
+                    Modifier.graphicsLayer { alpha = visibility.value }.clearAndSetSemantics { contentDescription = description },
+                    style = dialText(size * (if (readings.gear.length > 3) 0.2f else 0.26f), FontWeight.Bold), color = Cab.colors.ink, maxLines = 1, softWrap = false,
+                )
             }
         }
     }
@@ -241,7 +242,7 @@ private fun Odometer(driven: Int, size: Dp, visibility: State<Float>) {
 /** The small gauges as bars, one under the other: the picture, how full, and the figure. The bars are as long as each other. */
 @Composable
 internal fun ModernInstruments(instruments: List<ShownInstrument>, electric: Boolean, fresh: Boolean) {
-    val visibility = gaugeVisibility(fresh)
+    val visibility = freshVisibility(fresh)
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 4.dp)) {
         val row = minOf(ModernBarHeight, maxHeight / instruments.size.coerceAtLeast(1))
         Column(Modifier.fillMaxSize(), Arrangement.Center) {
@@ -287,7 +288,7 @@ private fun BarRow(bar: ShownInstrument, height: Dp, electric: Boolean, modifier
 /** A figure of the trip, straight on the screen like the bars: a quiet picture, the figure, and what it is about. */
 @Composable
 internal fun ModernFigure(figures: List<PillFigure>, words: String?, description: String, fresh: Boolean, onClick: (() -> Unit)?) {
-    val visibility = gaugeVisibility(fresh)
+    val visibility = freshVisibility(fresh)
     FigureRow(
         figures, words,
         Modifier.clip(CabShapes.inner).pressable(onClick).describedButton(description, onClick).heightIn(min = 32.dp).padding(horizontal = 6.dp).graphicsLayer { alpha = visibility.value },

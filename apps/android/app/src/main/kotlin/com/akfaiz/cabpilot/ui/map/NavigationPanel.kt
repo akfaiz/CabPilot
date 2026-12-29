@@ -42,12 +42,11 @@ import com.akfaiz.cabpilot.core.domain.PlaceKind
 import com.akfaiz.cabpilot.core.domain.StopKind
 import com.akfaiz.cabpilot.ui.components.BackGlyph
 import com.akfaiz.cabpilot.ui.components.BusyBar
+import com.akfaiz.cabpilot.ui.components.CardFace
 import com.akfaiz.cabpilot.ui.components.CloseGlyph
 import com.akfaiz.cabpilot.ui.components.Field
 import com.akfaiz.cabpilot.ui.components.GlyphButton
 import com.akfaiz.cabpilot.ui.components.HudScale
-import com.akfaiz.cabpilot.ui.components.OverlayElevation
-import com.akfaiz.cabpilot.ui.components.Panel
 import com.akfaiz.cabpilot.ui.components.Problem
 import com.akfaiz.cabpilot.ui.components.StopGlyph
 import com.akfaiz.cabpilot.ui.components.RowLine
@@ -99,7 +98,7 @@ fun NavigationPanel(
             onSearch(query.text.toString())
         }
     }
-    Panel(modifier.imePadding().semantics { paneTitle = title }, elevation = OverlayElevation) {
+    CardFace(CabShapes.card, modifier.imePadding().semantics { paneTitle = title }) {
         Column {
             Row(Modifier.padding(start = 6.dp, top = 12.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 GlyphButton(stringResource(R.string.nav_panel_close), onDismiss) { BackGlyph(it) }

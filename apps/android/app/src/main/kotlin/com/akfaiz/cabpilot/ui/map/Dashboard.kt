@@ -53,7 +53,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
-import com.akfaiz.cabpilot.ui.components.InstrumentGap
 import com.akfaiz.cabpilot.ui.components.InstrumentRoom
 import com.akfaiz.cabpilot.ui.theme.Cab
 import kotlin.math.roundToInt
@@ -65,40 +64,42 @@ private val MapCorner = 22.dp
 private val Gap = 12.dp
 private val RimWidth = 8.dp
 
-/** The map's share of the width of a wide screen, where that is enough for the cards over it. */
+/** The map's share of the width, where that is enough for the cards over it. */
 private const val MAP_WIDTH = 0.3f
 private val MapNarrowest = 256.dp
 
-/** The bar of lamps is no higher than this, and lower on an upright screen, where it has a row of its own. */
+/**
+ * Its share on a phone on its side, as the low gauges there leave room beside them; more, up to half, where the three times left need it
+ * to share one row under the map: this for their pictures, and this for their words at the normal text size.
+ */
+private const val LOW_MAP_WIDTH = 0.42f
+private val TimesPictures = 136.dp
+private val TimesWords = 200.dp
+
+/** How wide the three times are in one row. */
+internal fun timesRoom(fontScale: Float): Dp = TimesPictures + TimesWords * fontScale
+
+/** What stands under the map takes no more than this share of the height, and more on a phone on its side, with the arrival there. */
+private const val TRIP_HEIGHT = 0.5f
+private const val LOW_TRIP_HEIGHT = 0.6f
+
+/** The bar of lamps is no higher than this. */
 private val LampsHeight = 48.dp
-private val LampsUprightHeight = 40.dp
-
-/** The gauges of an upright screen take no more than this share of its height. */
-private const val PORTRAIT_GAUGE_HEIGHT = 0.24f
-
-/** The small gauges take no more than this share of the height of an upright screen. */
-private const val PORTRAIT_INSTRUMENT_HEIGHT = 0.11f
-
-/** Where the cards leave the map of an upright screen, with the strips over it, less than [MapLeast], the gauges give way, to no less than this share of their height. */
-private const val PORTRAIT_GAUGE_LEAST = 0.6f
-private val MapLeast = 220.dp
 
 /**
  * The dashboard, laid out as a truck's: the lamps in a bar along the top, the two large gauges with the small ones under
- * them, and between them a small map over what there is to say of the trip. On an upright screen the map is over the
- * lamps and the gauges, and the trip under them. The map
- * itself is drawn behind this, at the place [onMapPlaced] is told of; here its corners are rounded and what belongs to
- * it lies over it, the next [turn] along its top and the [arrival] along its bottom. [onMapCovered] is told how many
- * pixels of the top and of the bottom those take. The two gauges are always as large as each other.
+ * them, and between them a small map over what there is to say of the trip. It is always wider than high ([LandscapeOnly]): in an
+ * upright window, where Android allows one all the same, its parts stand as they do elsewhere. The map itself is
+ * drawn behind this, at the place [onMapPlaced] is told of; here its corners are rounded and what belongs to it lies over it, the next [turn] along its top and the [arrival] along its bottom. [onMapCovered] is told how many
+ * pixels of the top and of the bottom those take. The two gauges are always as large as each other. On a [low] screen, a phone on its
+ * side, the map is wider and the [arrival] stands under it, so that the road ahead is seen.
  *
- * While [searching], [search] stands where the engine is, with the speed and the map still in sight; on an upright screen
- * it lies over the map, and the gauges stay. It ends over the keyboard.
+ * While [searching], [search] stands where the engine is, with the speed and the map still in sight. It ends over the keyboard.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun DashboardLayout(
-    /** The parts stand under each other, as on an upright screen; it may have less height than width left. */
-    upright: Boolean,
+internal fun DashboardLayout(
+    low: Boolean,
     onMapPlaced: (Rect) -> Unit,
     onMapCovered: (MapCover) -> Unit,
     status: @Composable () -> Unit,
@@ -117,7 +118,7 @@ fun DashboardLayout(
     trip: @Composable () -> Unit,
     arrival: @Composable () -> Unit,
     searching: Boolean,
-    search: @Composable (narrow: Boolean) -> Unit,
+    search: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     /** A rim around the map; null for none. */
     mapRim: Brush? = null,
@@ -170,7 +171,8 @@ fun DashboardLayout(
                     Box { overMapStart() }
                     Box { overMapEnd() }
                 }
-                Box(Modifier.onSizeChanged { covered(cover.copy(bottom = reach(it.height))) }) { arrival() }
+                // With nothing over its bottom the truck still keeps off the edge.
+                Box(Modifier.onSizeChanged { covered(cover.copy(bottom = if (low) insetPx * 2 else reach(it.height))) }) { if (!low) arrival() }
             }
         }
     }
@@ -178,9 +180,8 @@ fun DashboardLayout(
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { content(minOf(maxWidth, maxHeight), maxWidth) }
     }
     Box(modifier.fillMaxSize()) {
-        val wide = !upright
         val keyboard = WindowInsets.ime.exclude(WindowInsets.systemBars)
-        val policy = remember(wide, instruments, searching, keyboard) { if (wide) wideDashboard(instruments, searching, keyboard) else uprightDashboard(instruments, searching, keyboard) }
+        val policy = remember(low, instruments, searching, keyboard) { dashboardPolicy(low, instruments, searching, keyboard) }
         Layout(
             // One box for each part, in the order of [Part]: a part that shows nothing takes no room, nor a gap.
             content = {
@@ -196,16 +197,19 @@ fun DashboardLayout(
                         visible = searching,
                         enter = slideInHorizontally(tween(240)) { it / 3 } + fadeIn(tween(200)),
                         exit = fadeOut(tween(120)),
-                    ) { search(wide) }
+                    ) { search() }
                 }
                 Box { speedInstruments() }
                 Box { engineInstruments() }
-                FlowRow(
-                    tripFace ?: Modifier,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                    verticalArrangement = Arrangement.spacedBy(if (tripFace == null) 8.dp else 0.dp),
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                ) { trip() }
+                Column {
+                    if (low) arrival()
+                    FlowRow(
+                        (tripFace ?: Modifier).fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.spacedBy(if (tripFace == null) 8.dp else 0.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) { trip() }
+                }
             },
             measurePolicy = policy,
         )
@@ -226,22 +230,53 @@ private fun Placeable.withGap(gap: Int) = if (height == 0) 0 else height + gap
 private fun Density.heightOf(instruments: InstrumentRoom, width: Int, most: Float) =
     minOf(instruments.heightIn(width.toDp()).roundToPx(), most.roundToInt()).coerceAtLeast(0)
 
-/** The lamps along the top; under them a side for each large gauge with its small ones, and the map between, over the trip. */
-private fun wideDashboard(instruments: InstrumentRoom?, searching: Boolean, keyboard: WindowInsets) = MeasurePolicy { parts, constraints ->
+/** How wide the map between the gauges is, and what that leaves for each side. */
+private fun Density.middle(width: Int, wider: Boolean): Int {
+    val least = if (wider) timesRoom(fontScale) else MapNarrowest
+    return maxOf((width * (if (wider) LOW_MAP_WIDTH else MAP_WIDTH)).roundToInt(), least.roundToPx()).coerceAtMost(width / 2)
+}
+
+private fun Density.side(width: Int, wider: Boolean) = (width - Gap.roundToPx() * 2 - middle(width, wider)) / 2
+
+/** The row along the top: the status and the buttons in its corners, and the lamps between them. */
+private class TopRow(private val status: Placeable, private val buttons: Placeable, private val lamps: Placeable, private val lampsAt: Int, gap: Int) {
+    /** What it takes of the height, with the gap under it. */
+    val height = maxOf(status.withGap(gap), buttons.withGap(gap), lamps.withGap(gap))
+    private val row = (height - gap).coerceAtLeast(0)
+
+    fun Placeable.PlacementScope.place(width: Int, withButtons: Boolean) {
+        status.place(0, (row - status.height) / 2)
+        lamps.place(lampsAt, (row - lamps.height) / 2)
+        if (withButtons) buttons.place(width - buttons.width, (row - buttons.height) / 2)
+    }
+}
+
+/** The status is no wider than a [side]; while [searching] the search has the whole other one, and the lamps keep out of it. */
+private fun Density.topRow(parts: List<Measurable>, constraints: Constraints, side: Int, searching: Boolean): TopRow {
     val gap = Gap.roundToPx()
     val width = constraints.maxWidth
     val height = constraints.maxHeight
-    val middle = maxOf((width * MAP_WIDTH).roundToInt(), MapNarrowest.roundToPx()).coerceAtMost(width / 2)
-    val side = (width - gap * 2 - middle) / 2
     val status = parts.part(Part.STATUS).measure(Constraints(maxWidth = side, maxHeight = height))
     // On a small phone the row of them is wider than a side: the lamps then give way.
     val buttons = parts.part(Part.BUTTONS).measure(Constraints(maxWidth = (width - status.width - gap).coerceAtLeast(side), maxHeight = height))
-    // Between what stands in the corners, in the middle where they leave it. The search takes the whole side.
-    val lampsFrom = if (status.width == 0) 0 else status.width + gap
-    val lampsTo = width - (if (searching) side else buttons.width) - gap
-    val lamps = parts.part(Part.LAMPS).measure(Constraints(maxWidth = (lampsTo - lampsFrom).coerceAtLeast(0), maxHeight = LampsHeight.roundToPx()))
-    val head = maxOf(status.withGap(gap), buttons.withGap(gap), lamps.withGap(gap))
-    val row = (head - gap).coerceAtLeast(0)
+    // Between what stands in the corners, in the middle where they leave it.
+    val from = if (status.width == 0) 0 else status.width + gap
+    val to = width - (if (searching) side else buttons.width) - gap
+    val lamps = parts.part(Part.LAMPS).measure(Constraints(maxWidth = (to - from).coerceAtLeast(0), maxHeight = LampsHeight.roundToPx()))
+    return TopRow(status, buttons, lamps, ((width - lamps.width) / 2).coerceAtMost(to - lamps.width).coerceAtLeast(from), gap)
+}
+
+/** The lamps along the top; under them a side for each large gauge with its small ones, and the map between, over the trip. */
+private fun dashboardPolicy(low: Boolean, instruments: InstrumentRoom?, searching: Boolean, keyboard: WindowInsets) = MeasurePolicy { parts, constraints ->
+    val gap = Gap.roundToPx()
+    val width = constraints.maxWidth
+    val height = constraints.maxHeight
+    // The search needs its side as wide as it is elsewhere.
+    val wider = low && !searching
+    val middle = middle(width, wider)
+    val side = side(width, wider)
+    val top = topRow(parts, constraints, side, searching)
+    val head = top.height
     val room = (height - head).coerceAtLeast(0)
 
     val small = if (instruments != null) heightOf(instruments, side, room * instruments.share) else 0
@@ -251,65 +286,21 @@ private fun wideDashboard(instruments: InstrumentRoom?, searching: Boolean, keyb
     val inGauge = Constraints.fixed(side, (room - speedSmall.withGap(gap)).coerceAtLeast(0))
     val speed = parts.part(Part.SPEED).measure(inGauge)
     val engine = parts.part(Part.ENGINE).measure(inGauge)
-    val trip = parts.part(Part.TRIP).measure(Constraints(minWidth = middle, maxWidth = middle, maxHeight = room / 2))
+    val trip = parts.part(Part.TRIP).measure(Constraints(minWidth = middle, maxWidth = middle, maxHeight = (room * (if (low) LOW_TRIP_HEIGHT else TRIP_HEIGHT)).roundToInt()))
     val map = parts.part(Part.MAP).measure(Constraints.fixed(middle, room - trip.withGap(gap)))
     val search = parts.part(Part.SEARCH).measure(Constraints(maxWidth = side, maxHeight = (height - keyboard.getBottom(this)).coerceAtLeast(0)))
     layout(width, height) {
-        status.place(0, (row - status.height) / 2)
-        lamps.place(((width - lamps.width) / 2).coerceAtMost(lampsTo - lamps.width).coerceAtLeast(lampsFrom), (row - lamps.height) / 2)
+        with(top) { place(width, withButtons = !searching) }
         speed.place(0, head)
         speedSmall.place(0, height - small)
         map.place(side + gap, head)
         trip.place(side + gap, height - trip.height)
         // Measured all the same while the search stands there, so the speed's gauge keeps its size.
         if (!searching) {
-            buttons.place(width - buttons.width, (row - buttons.height) / 2)
             engine.place(width - side, head)
             engineSmall.place(width - side, height - small)
         }
         search.place(width - side, 0)
-    }
-}
-
-/** One under the other: the map, the lamps, the gauges side by side with all the small ones in a row, and the trip. */
-private fun uprightDashboard(instruments: InstrumentRoom?, searching: Boolean, keyboard: WindowInsets) = MeasurePolicy { parts, constraints ->
-    val gap = Gap.roundToPx()
-    val width = constraints.maxWidth
-    val height = constraints.maxHeight
-    val whole = Constraints(maxWidth = width, maxHeight = height)
-    val buttons = parts.part(Part.BUTTONS).measure(whole)
-    val status = parts.part(Part.STATUS).measure(Constraints(maxWidth = (width - buttons.width - gap).coerceAtLeast(0), maxHeight = height))
-    val lamps = parts.part(Part.LAMPS).measure(Constraints(maxWidth = width, maxHeight = LampsUprightHeight.roundToPx()))
-    val trip = parts.part(Part.TRIP).measure(Constraints(minWidth = width, maxWidth = width, maxHeight = height))
-    val head = maxOf(status.withGap(gap), buttons.withGap(gap))
-    val half = (width - InstrumentGap.roundToPx()) / 2
-    val small = if (instruments != null) heightOf(instruments, half, height * PORTRAIT_INSTRUMENT_HEIGHT) else 0
-    val speedSmall = parts.part(Part.SPEED_INSTRUMENTS).measure(Constraints.fixed(half, small))
-    val engineSmall = parts.part(Part.ENGINE_INSTRUMENTS).measure(Constraints.fixed(half, small))
-    // For the map and the gauges, with the gap between them.
-    val room = (height - head - lamps.withGap(gap) - speedSmall.withGap(gap) - trip.withGap(gap)).coerceAtLeast(0)
-    val most = minOf(half, (height * PORTRAIT_GAUGE_HEIGHT).roundToInt())
-    val gauges = minOf(most, maxOf(room - gap - MapLeast.roundToPx(), (most * PORTRAIT_GAUGE_LEAST).roundToInt()))
-    val speed = parts.part(Part.SPEED).measure(Constraints.fixed(half, gauges))
-    val engine = parts.part(Part.ENGINE).measure(Constraints.fixed(half, gauges))
-    val map = parts.part(Part.MAP).measure(Constraints.fixed(width, (room - gap - gauges).coerceAtLeast(0)))
-    val search = parts.part(Part.SEARCH).measure(Constraints(maxWidth = width, maxHeight = minOf(head + map.height, height - keyboard.getBottom(this)).coerceAtLeast(0)))
-    layout(width, height) {
-        if (!searching) {
-            status.place(0, (buttons.height - status.height).coerceAtLeast(0) / 2)
-            buttons.place(width - buttons.width, 0)
-        }
-        map.place(0, head)
-        val lampsTop = head + map.height + gap
-        lamps.place((width - lamps.width) / 2, lampsTop)
-        val gaugesTop = lampsTop + lamps.withGap(gap)
-        speed.place(0, gaugesTop)
-        engine.place(width - half, gaugesTop)
-        val smallTop = gaugesTop + gauges + gap
-        speedSmall.place(0, smallTop)
-        engineSmall.place(width - half, smallTop)
-        trip.place(0, height - trip.height)
-        search.place(0, 0)
     }
 }
 

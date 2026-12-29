@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
@@ -34,21 +33,17 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.core.domain.TelemetryWidget
 import com.akfaiz.cabpilot.core.presentation.Display
-import com.akfaiz.cabpilot.ui.theme.CabColors
 import com.akfaiz.cabpilot.ui.theme.CabShapes
 import com.akfaiz.cabpilot.ui.theme.LocalDarkTheme
-import com.akfaiz.cabpilot.ui.theme.WithColors
 import kotlin.math.pow
 
 /*
@@ -61,57 +56,18 @@ internal class LcdColors(val glass: Color, val rim: Color, val lit: Color, val g
     fun ink(alert: Boolean) = if (alert) red else lit
 }
 
-private val LcdDay = LcdColors(glass = Color(0xFFD2DDD5), rim = Color(0xFFAEBDB3), lit = Color(0xFF15241E), ghost = Color(0xFFC5D1C8), red = Color(0xFFA9141C), redGhost = Color(0xFFDCC7C2))
-private val LcdNight = LcdColors(glass = Color(0xFF07151F), rim = Color(0xFF1D3A4C), lit = Color(0xFF4BE6CE), ghost = Color(0xFF0E2733), red = Color(0xFFFF7A6E), redGhost = Color(0xFF2B1A22))
+internal val LcdDay = LcdColors(glass = Color(0xFFD2DDD5), rim = Color(0xFFAEBDB3), lit = Color(0xFF15241E), ghost = Color(0xFFC5D1C8), red = Color(0xFFA9141C), redGhost = Color(0xFFDCC7C2))
+internal val LcdNight = LcdColors(glass = Color(0xFF07151F), rim = Color(0xFF1D3A4C), lit = Color(0xFF4BE6CE), ghost = Color(0xFF0E2733), red = Color(0xFFFF7A6E), redGhost = Color(0xFF2B1A22))
 
 internal val Lcd: LcdColors @Composable @ReadOnlyComposable get() = if (LocalDarkTheme.current) LcdNight else LcdDay
-
-/**
- * The colors of the whole cards that stand on glass, so that what is drawn on them needs to know nothing of it. What is chosen, as the
- * lanes to take, is on a darker ground.
- */
-private fun onGlass(lcd: LcdColors, quiet: Color, chosen: Color) = CabColors(
-    page = lcd.glass, card = lcd.glass, edge = lcd.rim, soft = lcd.ghost, ink = lcd.lit, inkQuiet = quiet, line = lcd.rim,
-    accent = lcd.lit, onAccent = lcd.glass, accentSoft = chosen, onAccentSoft = lcd.lit, danger = lcd.red, dangerSoft = lcd.redGhost,
-)
-
-private val OnGlassDay = onGlass(LcdDay, quiet = Color(0xFF3F5148), chosen = Color(0xFFADBEB3))
-private val OnGlassNight = onGlass(LcdNight, quiet = Color(0xFF35A896), chosen = Color(0xFF15444A))
-
-/**
- * A card that tells something over the map: a [Panel] and, in the LCD layout, the glass of a display on it with colors of its own.
- * [content] is told how wide the [frame] around the glass is, 0 without one, to take it off its own margins: a card is as large in every layout.
- */
-@Composable
-internal fun CardFace(shape: RoundedCornerShape, modifier: Modifier = Modifier, frame: Dp = if (LocalSmallOverlay.current) 3.dp else 5.dp, content: @Composable (frame: Dp) -> Unit) {
-    if (LocalFigureStyle.current != FigureStyle.LCD) return Panel(modifier, shape = shape, elevation = OverlayElevation) { content(0.dp) }
-    val inner = RoundedCornerShape(with(LocalDensity.current) { shape.topStart.toPx(Size.Zero, this).toDp() } - frame)
-    val colors = if (LocalDarkTheme.current) OnGlassNight else OnGlassDay
-    Panel(modifier, shape = shape, elevation = OverlayElevation) {
-        Box(Modifier.glass(frame, inner), propagateMinConstraints = true) {
-            WithColors(colors) { CompositionLocalProvider(LocalInk provides colors.ink) { content(frame) } }
-        }
-    }
-}
-
-/** A figure on a [CardFace], on one line: its numbers are in segments on the glass, as large as the words of [style] would be. */
-@Composable
-internal fun Figure(text: String, style: TextStyle, modifier: Modifier = Modifier, color: Color = LocalInk.current) {
-    if (LocalFigureStyle.current != FigureStyle.LCD) return Text(text, modifier, style = style, color = color, maxLines = 1, softWrap = false)
-    val size = with(LocalDensity.current) { style.fontSize.toDp() }
-    // The room words have over them, which the drawn digits would lack. A unit beside small numbers is nearly as large as they are, to be read.
-    SegmentWords(text, size * 0.82f, color, Lcd.ghost, modifier.padding(top = size * 0.14f), units = if (style.fontSize.value < 20f) 0.92f else 0.7f)
-}
 
 /** Three digits, and beside them the limit's sign over the unit and the set speed. */
 private val SpeedWidth = 174.dp
 private val SpeedDigits = 72.dp
 private val BesideWidth = 43.dp
-private val SignBeside = 38.dp
-private val SignAlone = 56.dp
 
 private val EngineWidth = 68.dp
-private val TankWidth = 72.dp
+private val FuelWidth = 72.dp
 
 /** The engine's bars are too thin to tell apart on a narrower display. */
 private val WidthWithBars = 200.dp
@@ -128,10 +84,6 @@ private val BodyHeight = 76.dp
 private val BarsHeight = 36.dp
 private val BarsGap = 7.dp
 
-private const val RPM_MAX = 3000
-private const val RPM_BAR = 100
-private const val TANK_PARTS = 8
-
 /** The readings on their display, without those the driver hid, and no display at all where none is left. */
 @Composable
 internal fun LcdReadings(readings: Readings, fresh: Boolean, onFuel: () -> Unit, modifier: Modifier, dials: Modifier, share: Float) {
@@ -140,7 +92,7 @@ internal fun LcdReadings(readings: Readings, fresh: Boolean, onFuel: () -> Unit,
     val bars = readings.shows(TelemetryWidget.ENGINE)
     val engine = bars || readings.shows(TelemetryWidget.GEAR)
     val fuel = readings.shows(TelemetryWidget.FUEL)
-    val parts = listOfNotNull(if (speed) SpeedWidth else SignAlone.takeIf { limit != null }, EngineWidth.takeIf { engine }, TankWidth.takeIf { fuel })
+    val parts = listOfNotNull(if (speed) SpeedWidth else SignAlone.takeIf { limit != null }, EngineWidth.takeIf { engine }, FuelWidth.takeIf { fuel })
     if (parts.isEmpty()) return
     val partsWidth = parts.fold(0.dp) { sum, part -> sum + part } + PartGap * (parts.size - 1)
     val inner = if (bars) maxOf(partsWidth, WidthWithBars) else partsWidth
@@ -151,17 +103,17 @@ internal fun LcdReadings(readings: Readings, fresh: Boolean, onFuel: () -> Unit,
                 Modifier.glass(Frame * scale, RoundedCornerShape(13.dp)).padding(horizontal = SideInset * scale, vertical = EndInset * scale).width(inner * scale),
                 verticalArrangement = Arrangement.spacedBy(BarsGap * scale),
             ) {
-                if (bars) RisingBars(readings, scale, visibility)
+                if (bars) LcdBars(readings, scale, visibility)
                 Row(Modifier.fillMaxWidth().height(BodyHeight * scale), verticalAlignment = Alignment.CenterVertically) {
-                    if (speed) SpeedDisplay(readings, limit, scale, visibility, Modifier.weight(1f))
+                    if (speed) LcdSpeed(readings, limit, scale, visibility, Modifier.weight(1f))
                     else if (limit != null) LimitSign(limit, SignAlone * scale, Modifier, visibility, elevation = 0.dp)
                     if (engine) {
                         if (speed || limit != null) PartLine(scale)
-                        EngineDisplay(readings, scale, visibility, if (speed) Modifier.width(EngineWidth * scale) else Modifier.weight(1f))
+                        LcdEngine(readings, scale, visibility, if (speed) Modifier.width(EngineWidth * scale) else Modifier.weight(1f))
                     }
                     if (fuel) {
                         if (parts.size > 1) PartLine(scale)
-                        TankDisplay(readings, scale, visibility, onFuel, Modifier.width(TankWidth * scale))
+                        LcdFuel(readings, scale, visibility, onFuel, Modifier.width(FuelWidth * scale))
                     }
                 }
             }
@@ -180,7 +132,7 @@ private fun PartLine(scale: Float) {
 
 /** The engine's speed as bars that rise with it, red where it runs too fast, with a line under those where it runs best. */
 @Composable
-private fun RisingBars(readings: Readings, scale: Float, visibility: State<Float>) {
+private fun LcdBars(readings: Readings, scale: Float, visibility: State<Float>) {
     val description = engineDescription(readings)
     val reach = animateFloatAsState(Display.dialValue((readings.rpm ?: 0).toFloat(), RPM_MAX), tween(220), label = "lcdBars")
     val lcd = Lcd
@@ -204,7 +156,7 @@ private fun RisingBars(readings: Readings, scale: Float, visibility: State<Float
 
 /** The speed in large digits, and beside it the road's [limit], the unit and the speed the cruise control holds. */
 @Composable
-private fun SpeedDisplay(readings: Readings, limit: Int?, scale: Float, visibility: State<Float>, modifier: Modifier) {
+private fun LcdSpeed(readings: Readings, limit: Int?, scale: Float, visibility: State<Float>, modifier: Modifier) {
     val description = speedDescription(readings)
     val cruise = readings.cruise.takeIf { readings.showsCruise }
     Row(modifier.fillMaxHeight(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -239,7 +191,7 @@ private fun SpeedDisplay(readings: Readings, limit: Int?, scale: Float, visibili
 
 /** The gear over the engine's speed in digits; the one of them that is shown alone stands in the middle over what it is. */
 @Composable
-private fun EngineDisplay(readings: Readings, scale: Float, visibility: State<Float>, modifier: Modifier) {
+private fun LcdEngine(readings: Readings, scale: Float, visibility: State<Float>, modifier: Modifier) {
     val gear = readings.shows(TelemetryWidget.GEAR)
     val engine = readings.shows(TelemetryWidget.ENGINE)
     val description = stringResource(R.string.map_gear_description, readings.gear)
@@ -269,7 +221,7 @@ private fun EngineDisplay(readings: Readings, scale: Float, visibility: State<Fl
 
 /** What is in the tank, in parts of how full that is, and how far it goes. No parts from a PC that does not send how much the tank holds. */
 @Composable
-private fun TankDisplay(readings: Readings, scale: Float, visibility: State<Float>, onClick: () -> Unit, modifier: Modifier) {
+private fun LcdFuel(readings: Readings, scale: Float, visibility: State<Float>, onClick: () -> Unit, modifier: Modifier) {
     val percent = readings.fuelPercent
     val lcd = Lcd
     val ink = lcd.ink(readings.fuelAlert)
@@ -280,12 +232,7 @@ private fun TankDisplay(readings: Readings, scale: Float, visibility: State<Floa
                 // Litres and kWh are a longer word than a share.
                 SegmentWords(fuelWords(readings), (if (percent == null) 14.dp else 18.dp) * scale, ink, lcd.ghost, places = if (percent == null) 1 else 3)
             }
-            if (percent != null) Canvas(Modifier.fillMaxWidth().height(11.dp * scale)) {
-                val full = Display.tankParts(percent, TANK_PARTS)
-                val gap = 1.8.dp.toPx() * scale
-                val part = (size.width - gap * (TANK_PARTS - 1)) / TANK_PARTS
-                for (index in 0 until TANK_PARTS) drawRect(if (index < full) ink else lcd.ghost, Offset((part + gap) * index, 0f), Size(part, size.height))
-            }
+            if (percent != null) TankBar(percent, ink, lcd.ghost, height = 11.dp * scale, gap = 1.8.dp * scale)
             readings.fuelRange?.let { range ->
                 Text(stringResource(LocalUnits.current.longDistance, "%,d".format(range)), style = dialText(13.dp * scale, FontWeight.Bold), color = ink, maxLines = 1, softWrap = false)
             }

@@ -4,7 +4,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -45,6 +44,7 @@ import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.ui.theme.Cab
 import com.akfaiz.cabpilot.ui.theme.CabShapes
 import com.akfaiz.cabpilot.ui.theme.CabType
+import com.akfaiz.cabpilot.ui.theme.StatusColors
 import com.akfaiz.cabpilot.ui.theme.TabularNumbers
 
 /** The size of a floating button on the map: well above the 48 dp touch minimum, because this is read on a dash. */
@@ -66,7 +66,7 @@ val LocalSmallOverlay = staticCompositionLocalOf { false }
 /** How high everything floats over the map: one height, so the shadows agree. */
 val OverlayElevation = 6.dp
 
-/** A button floating over the map. [description] is what a screen reader says; [emphasized] fills it, for "on". */
+/** A button floating over the map, in the look of what is around it ([OverlayLook]). [description] is what a screen reader says; [emphasized] is for "on". */
 @Composable
 fun OverlayButton(
     description: String,
@@ -76,8 +76,9 @@ fun OverlayButton(
     elevated: Boolean = true,
     content: @Composable (Color) -> Unit,
 ) {
-    val container by animateColorAsState(if (emphasized) Cab.colors.accent else Cab.colors.card, tween(200), label = "overlayButtonContainer")
-    val ink by animateColorAsState(if (emphasized) Cab.colors.onAccent else Cab.colors.ink, tween(200), label = "overlayButtonContent")
+    val inks = buttonInks(emphasized)
+    val container by animateColorAsState(inks.ground, tween(200), label = "overlayButtonContainer")
+    val ink by animateColorAsState(inks.ink, tween(200), label = "overlayButtonContent")
     if (LocalSmallOverlay.current) {
         // The whole touch area takes the press, and the face alone shows it.
         val presses = remember { MutableInteractionSource() }
@@ -90,7 +91,7 @@ fun OverlayButton(
         ) {
             Box(
                 Modifier.size(SmallOverlayButtonFace)
-                    .face(CabShapes.inner, container, Cab.colors.edge, if (elevated) OverlayElevation else 0.dp)
+                    .buttonFace(small = true, container, if (elevated) OverlayElevation else 0.dp)
                     .indication(presses, LocalIndication.current),
                 contentAlignment = Alignment.Center,
             ) { Box(Modifier.scale(SMALL_GLYPH)) { content(ink) } }
@@ -100,7 +101,7 @@ fun OverlayButton(
     Box(
         modifier
             .requiredSize(OverlayButtonSize)
-            .face(CabShapes.button, container, Cab.colors.edge, if (elevated) OverlayElevation else 0.dp)
+            .buttonFace(small = false, container, if (elevated) OverlayElevation else 0.dp)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
@@ -114,13 +115,15 @@ private val ChipFrame = 3.dp
 @Composable
 fun StatusChip(words: String, color: Color, modifier: Modifier = Modifier, pulsing: Boolean = false) {
     val small = LocalSmallOverlay.current
+    // While all is well the dot is one more segment of the display; what is wrong keeps its color there too.
+    val dot = if (LocalOverlayLook.current == OverlayLook.LCD && color == StatusColors.live) Lcd.lit else color
     CardFace(if (small) CabShapes.inner else CabShapes.button, modifier.widthIn(max = 320.dp), ChipFrame) { frame ->
         Row(
             Modifier.heightIn(min = (if (small) 28.dp else 34.dp) - frame * 2).padding(horizontal = (if (small) 11.dp else 14.dp) - frame, vertical = (if (small) 4.dp else 6.dp) - frame),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(9.dp),
         ) {
-            StatusDot(color, pulsing = pulsing)
+            StatusDot(dot, pulsing = pulsing)
             Text(words, style = if (small) CabType.caption else CabType.label, maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -132,7 +135,7 @@ fun GameClock(minuteOfDay: Int, fresh: Boolean, modifier: Modifier = Modifier) {
     val small = LocalSmallOverlay.current
     val time = stringResource(R.string.game_clock, minuteOfDay / 60, minuteOfDay % 60)
     val description = stringResource(R.string.game_clock_description, time)
-    val visibility = animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "clockFresh")
+    val visibility = freshVisibility(fresh)
     CardFace(if (small) CabShapes.inner else CabShapes.button, modifier.clearAndSetSemantics { contentDescription = description }, ChipFrame) { frame ->
         Row(
             Modifier.heightIn(min = (if (small) 28.dp else 34.dp) - frame * 2).padding(horizontal = (if (small) 11.dp else 14.dp) - frame, vertical = (if (small) 4.dp else 6.dp) - frame).graphicsLayer { alpha = visibility.value },
