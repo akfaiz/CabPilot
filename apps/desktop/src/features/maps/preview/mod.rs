@@ -7,33 +7,36 @@
 //! the last picture where the view is now and asks the thread for the one that is
 //! wanted; it never waits for it.
 //!
-//! Pieces: `viewport` is the arithmetic of the view, `renderer` the thread that
-//! draws, `resources` what it draws from.
+//! Pieces: `screen` is what is shown, the map with its search and buttons, in a
+//! window of its own; `places` finds a place by name; `viewport` is the
+//! arithmetic of the view, `renderer` the thread that draws, `resources` what it
+//! draws from.
 
+mod places;
 mod renderer;
 mod resources;
+mod screen;
 mod viewport;
+
+pub use screen::{Place, PreviewEvent, PreviewScreen, PreviewedMap, open_window};
 
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, IconName, Sizable as _,
-    button::{Button, ButtonVariants as _},
-    v_flex,
-};
+use gpui_kit::component::{ActiveTheme as _, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    Bounds, ContentMask, Context, Corners, FocusHandle, KeyDownEvent, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, Pixels, Point, Role, ScrollEvent, SharedString, Task,
-    TestSupportExt as _, Window, canvas, div, point, px, rgb, size,
+    App, Bounds, ContentMask, Context, Corners, FocusHandle, KeyDownEvent, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Role, ScrollEvent, SharedString,
+    Task, TestSupportExt as _, Window, canvas, div, point, px, rems, rgb, size,
 };
-use map_tiles::{PackageError, PackageView, PmtilesPackage};
+use map_tiles::{MercatorProjection, PackageError, PackageView, PmtilesPackage};
 
 use crate::i18n::{self, tr};
-use crate::ui::theme::{CARD_RADIUS, is_dark};
+use crate::ui::theme::is_dark;
+use places::FoundPlace;
 use renderer::{Drawing, Drawn, Order, Renderer};
 use viewport::Viewport;
 
@@ -46,6 +49,11 @@ const KEY_ZOOM_STEP: f64 = 0.5;
 /// One notch of a wheel is this many pixels of scrolling, and this many of them zoom a level.
 const WHEEL_NOTCH_PX: f32 = 40.0;
 const WHEEL_PX_PER_LEVEL: f64 = 240.0;
+
+/// How close a found place is looked at, as on the tablet.
+const PLACE_ZOOM: f64 = 12.5;
+/// The widest the name over a marked place gets, in rems.
+const MARK_WIDTH: f32 = 18.0;
 
 /// A map being previewed.
 pub struct MapPreview {
@@ -72,6 +80,8 @@ enum Load {
 
 struct Ready {
     viewport: Viewport,
+    projection: MercatorProjection,
+    marked: Option<Marked>,
     /// The first paint has said how big the view is.
     measured: bool,
     /// Shared with the paint, which alone knows the scale of the screen.
@@ -81,6 +91,13 @@ struct Ready {
     problem: Option<String>,
     /// Takes the pictures as they come.
     _pictures: Task<()>,
+}
+
+/// The place that was looked for.
+struct Marked {
+    place: FoundPlace,
+    /// Where it is on the map plane.
+    world: [f64; 2],
 }
 
 impl MapPreview {
@@ -168,6 +185,8 @@ impl MapPreview {
                 });
                 Load::Ready(Box::new(Ready {
                     viewport: Viewport::new(FIRST_SIZE, &view),
+                    projection: view.projection,
+                    marked: None,
                     measured: false,
                     renderer: Rc::new(RefCell::new(renderer)),
                     drawing: None,
@@ -244,6 +263,51 @@ impl MapPreview {
         self.change_view(Viewport::fit, cx);
     }
 
+    /// Whether the view can be brought closer, and taken farther out.
+    #[must_use]
+    pub fn can_zoom(&self) -> (bool, bool) {
+        match &self.load {
+            Load::Ready(ready) => (ready.viewport.can_zoom_in(), ready.viewport.can_zoom_out()),
+            _ => (false, false),
+        }
+    }
+
+    /// Marks `place` on the map and brings it to the middle.
+    pub fn mark(&mut self, place: FoundPlace, cx: &mut Context<Self>) {
+        let Load::Ready(ready) = &mut self.load else {
+            return;
+        };
+        let [x, z] = place.position().map(f64::from);
+        let Ok((across, down)) = ready.projection.tile_position(x, z, 0) else {
+            return;
+        };
+        if !(across.is_finite() && down.is_finite()) {
+            return;
+        }
+        let world = [across, down];
+        ready.marked = Some(Marked { place, world });
+        ready.viewport.look_at(world, PLACE_ZOOM);
+        cx.notify();
+    }
+
+    /// Takes the mark off.
+    pub fn unmark(&mut self, cx: &mut Context<Self>) {
+        if let Load::Ready(ready) = &mut self.load
+            && ready.marked.take().is_some()
+        {
+            cx.notify();
+        }
+    }
+
+    /// The name of the marked place.
+    #[must_use]
+    pub fn marked(&self) -> Option<SharedString> {
+        match &self.load {
+            Load::Ready(ready) => ready.marked.as_ref().map(|marked| marked.place.name()),
+            _ => None,
+        }
+    }
+
     fn begin_drag(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus, cx);
         if event.click_count >= 2 {
@@ -275,7 +339,6 @@ impl MapPreview {
     }
 
     fn scroll(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
-        // A wheel or trackpad over the map zooms it; the page behind does not scroll.
         cx.stop_propagation();
         let up = f64::from(event.delta.pixel_delta(px(WHEEL_NOTCH_PX)).y);
         let anchor = self.to_view(event.position);
@@ -311,23 +374,13 @@ impl MapPreview {
 }
 
 impl Render for MapPreview {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = i18n::current(cx);
-        let body = match &self.load {
+        match &self.load {
             Load::Opening(_) => self.message(tr!(t, "preview_loading"), false, cx),
             Load::Failed(why) => self.message(tr!(t, "preview_failed", why = why), true, cx),
-            Load::Ready(ready) => self.surface_of(ready, cx),
-        };
-        v_flex()
-            .id("map-preview")
-            .size_full()
-            .gap_2()
-            .child(div().flex_1().min_h_0().child(body))
-            .child(
-                div()
-                    .text_color(cx.theme().muted_foreground)
-                    .child(tr!(t, "preview_hint")),
-            )
+            Load::Ready(ready) => self.surface_of(ready, window, cx),
+        }
     }
 }
 
@@ -354,9 +407,6 @@ impl MapPreview {
             .items_center()
             .justify_center()
             .p_4()
-            .rounded(gpui_kit::px(CARD_RADIUS))
-            .border_1()
-            .border_color(cx.theme().border)
             .text_color(if is_problem {
                 cx.theme().danger
             } else {
@@ -366,8 +416,13 @@ impl MapPreview {
             .into_any_element()
     }
 
-    /// The map itself: a canvas that paints the last picture, with the zoom buttons over it.
-    fn surface_of(&self, ready: &Ready, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
+    /// The map itself: a canvas that paints the last picture, with the marked place over it.
+    fn surface_of(
+        &self,
+        ready: &Ready,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::AnyElement {
         let t = i18n::current(cx);
         let dark = is_dark(cx);
         let viewport = ready.viewport;
@@ -416,7 +471,7 @@ impl MapPreview {
                     let _ = window.paint_image(
                         bounds,
                         place,
-                        Corners::all(px(CARD_RADIUS)),
+                        Corners::default(),
                         drawing.image,
                         0,
                         false,
@@ -426,49 +481,8 @@ impl MapPreview {
         )
         .size_full();
 
-        // One narrow group in the corner. It blocks the mouse, so that pressing a
-        // button neither drags the map nor, twice over, zooms it.
-        let button = |id: &'static str, icon: IconName, name: SharedString| {
-            Button::new(id)
-                .ghost()
-                .small()
-                .icon(icon)
-                .tooltip(name.clone())
-                .accessibility_label(name)
-        };
-        let controls = v_flex()
-            .id("preview-controls")
-            .absolute()
-            .right_3()
-            .bottom_3()
-            .p_0p5()
-            .gap_0p5()
-            .rounded(cx.theme().radius)
-            .border_1()
-            .border_color(cx.theme().border)
-            .bg(cx.theme().background)
-            .shadow_md()
-            .occlude()
-            .child(
-                button("preview-zoom-in", IconName::Plus, tr!(t, "preview_zoom_in"))
-                    .disabled(!viewport.can_zoom_in())
-                    .on_click(cx.listener(|this, _, _, cx| this.zoom_in(cx))),
-            )
-            .child(
-                button(
-                    "preview-zoom-out",
-                    IconName::Minus,
-                    tr!(t, "preview_zoom_out"),
-                )
-                .disabled(!viewport.can_zoom_out())
-                .on_click(cx.listener(|this, _, _, cx| this.zoom_out(cx))),
-            )
-            .child(div().h_px().mx_1().bg(cx.theme().border))
-            .child(
-                button("preview-fit", IconName::Maximize, tr!(t, "preview_fit"))
-                    .on_click(cx.listener(|this, _, _, cx| this.show_whole_map(cx))),
-            );
-
+        // Drawn over the map: a border of its own would take room from it.
+        let is_focus_seen = self.focus.is_focused(window) && window.last_input_was_keyboard();
         div()
             .id("map-preview-surface")
             .role(Role::Image)
@@ -478,10 +492,6 @@ impl MapPreview {
             .relative()
             .size_full()
             .overflow_hidden()
-            .rounded(gpui_kit::px(CARD_RADIUS))
-            .border_1()
-            .border_color(cx.theme().border)
-            .focus_visible(|style| style.border_color(cx.theme().ring))
             .bg(rgb(resources::sea(dark)))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::begin_drag))
             .on_mouse_move(cx.listener(Self::drag_to))
@@ -490,6 +500,21 @@ impl MapPreview {
             .on_scroll(cx.listener(Self::scroll))
             .on_key_down(cx.listener(Self::press))
             .child(map)
+            .children(
+                ready
+                    .marked
+                    .as_ref()
+                    .map(|marked| Self::mark_of(marked, viewport, cx)),
+            )
+            .when(is_focus_seen, |surface| {
+                surface.child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .border_2()
+                        .border_color(cx.theme().ring),
+                )
+            })
             .when_some(problem, |surface, problem| {
                 surface.child(
                     div()
@@ -498,9 +523,10 @@ impl MapPreview {
                         .test_support()
                         .aria_label(problem.clone())
                         .absolute()
-                        .top_3()
+                        .bottom_3()
                         .left_3()
-                        .right_3()
+                        // Clear of the buttons in the corner.
+                        .right_16()
                         .p_3()
                         .rounded(cx.theme().radius)
                         .border_1()
@@ -510,7 +536,64 @@ impl MapPreview {
                         .child(problem),
                 )
             })
-            .child(controls)
+            .into_any_element()
+    }
+
+    /// A dot on the marked place and its name above it.
+    fn mark_of(marked: &Marked, viewport: Viewport, cx: &App) -> gpui_kit::AnyElement {
+        let detail = marked.place.detail(i18n::current(cx));
+        let name = marked.place.name();
+        let [across, down] = viewport.to_screen(marked.world);
+        // A box without a size at the place itself: what is in it is laid out round that point.
+        div()
+            .absolute()
+            .left(px(across as f32))
+            .top(px(down as f32))
+            .size_0()
+            .child(
+                div()
+                    .absolute()
+                    .left(rems(-0.5))
+                    .top(rems(-0.5))
+                    .size_4()
+                    .rounded_full()
+                    .border_2()
+                    .border_color(cx.theme().primary_foreground)
+                    .bg(cx.theme().primary)
+                    .shadow_md(),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .bottom(rems(0.875))
+                    .left(rems(-MARK_WIDTH / 2.0))
+                    .w(rems(MARK_WIDTH))
+                    .flex()
+                    .justify_center()
+                    .child(
+                        v_flex()
+                            .id("map-preview-mark")
+                            .role(Role::Status)
+                            .test_support()
+                            .aria_label(SharedString::from(format!("{name}, {detail}")))
+                            .max_w_full()
+                            .px_3()
+                            .py_1()
+                            .rounded(cx.theme().radius)
+                            .border_1()
+                            .border_color(cx.theme().border)
+                            .bg(cx.theme().popover)
+                            .shadow_md()
+                            .child(div().truncate().child(name))
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_sm()
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child(detail),
+                            ),
+                    ),
+            )
             .into_any_element()
     }
 }

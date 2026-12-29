@@ -21,6 +21,8 @@ companion-service.workspace = true
 map-build.workspace = true
 # Reads the map package for the preview on the Maps page (no network, no new dependency of its own).
 map-tiles.workspace = true
+# Finds places by name in the preview, in the route data beside the package.
+map-route.workspace = true
 # Draws the map of the preview (BSD-2-Clause). Exact pin: every release changes its API. Vulkan first, else OpenGL;
 # without its cache database, and it never sees the network (features/maps/preview/resources.rs).
 mln-rs = { version = "=0.0.28", default-features = false, features = ["vulkan", "gl"] }

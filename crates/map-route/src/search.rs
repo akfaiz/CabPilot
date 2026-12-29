@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::graph::{PoiKind, RouteGraph};
+use crate::graph::{GraphBuilder, PoiKind, RouteGraph};
 
 /// What a search found.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -88,6 +88,31 @@ pub struct Located<'a> {
     pub country: Option<&'a str>,
     /// Straight-line meters from the point to the city's nearest center item.
     pub distance_m: f32,
+}
+
+/// The places of a graph and their names without its roads, for a program that only searches: a small part of the
+/// graph's memory.
+#[derive(Clone, Debug)]
+pub struct PlaceIndex(RouteGraph);
+
+impl PlaceIndex {
+    /// `None` when the graph does not know what places are called (see [`RouteGraph::has_names`]).
+    pub fn new(graph: RouteGraph) -> Option<Self> {
+        graph.has_names().then(|| {
+            let mut index = GraphBuilder::new().finish("");
+            index.places = graph.places;
+            index.pois = graph.pois;
+            index.city_names = graph.city_names;
+            index.city_countries = graph.city_countries;
+            index.company_names = graph.company_names;
+            Self(index)
+        })
+    }
+
+    /// As [`RouteGraph::search`].
+    pub fn search(&self, query: &str, from: Option<[f32; 2]>, limit: usize) -> Vec<Found<'_>> {
+        self.0.search(query, from, limit)
+    }
 }
 
 impl RouteGraph {

@@ -17,7 +17,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use cabpilot_desktop::i18n;
-use cabpilot_desktop::platform::game_mode;
+use cabpilot_desktop::platform::game_mode::{self, InGameMode};
 use cabpilot_desktop::platform::single_instance::{self, Acquired};
 use cabpilot_desktop::platform::tray::{Tray, TrayCommand};
 use cabpilot_desktop::platform::{
@@ -32,8 +32,8 @@ use companion_service::{
     AdminApi, CompanionService, ServerProblem, ServiceConfig, UnavailableService, paths,
 };
 use gpui_kit::{
-    App, AppContext as _, Bounds, QuitMode, TaskExt as _, TitlebarOptions, WindowBounds,
-    WindowOptions, px, size,
+    AnyWindowHandle, App, AppContext as _, Bounds, Global, QuitMode, TaskExt as _, TitlebarOptions,
+    WindowBounds, WindowOptions, px, size,
 };
 
 /// How often the shell drains tray and activation commands. Both are rare user
@@ -81,6 +81,7 @@ fn run_app() {
             i18n::set_language(settings.language, cx);
             cx.set_global(settings.clone());
             cx.set_global(RunningFolders::of(&settings));
+            cx.set_global(InGameMode(game_mode));
             if let Some(dir) = data_dir {
                 cx.set_global(SettingsDir(dir));
             }
@@ -229,10 +230,20 @@ fn start_service(
     }
 }
 
+/// The main window that was opened last, which may be closed.
+#[derive(Clone, Copy)]
+struct MainWindow(AnyWindowHandle);
+
+impl Global for MainWindow {}
+
 /// Focus the main window if it exists, otherwise create it.
 fn show_main_window(cx: &mut App, api: &Arc<dyn AdminApi>, tray_available: bool, game_mode: bool) {
-    if let Some(handle) = cx.windows().first().copied() {
-        let _ = handle.update(cx, |_, window, _| window.activate_window());
+    // Not just any window: a map preview has one too.
+    if let Some(MainWindow(handle)) = cx.try_global::<MainWindow>().copied()
+        && handle
+            .update(cx, |_, window, _| window.activate_window())
+            .is_ok()
+    {
         return;
     }
 
@@ -256,6 +267,7 @@ fn show_main_window(cx: &mut App, api: &Arc<dyn AdminApi>, tray_available: bool,
 
     let api = Arc::clone(api);
     gpui_kit::open_window(options, cx, move |window, cx| {
+        cx.set_global(MainWindow(window.window_handle()));
         // Follow the system's light or dark setting when that is the choice, also while the window is open, and
         // tell the system's title bar.
         window
