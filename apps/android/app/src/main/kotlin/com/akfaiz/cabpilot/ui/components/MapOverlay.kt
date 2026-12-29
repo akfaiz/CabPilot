@@ -119,6 +119,13 @@ fun StatusChip(words: String, color: Color, modifier: Modifier = Modifier, pulsi
     val small = LocalSmallOverlay.current
     // While all is well the dot is one more segment of the display; what is wrong keeps its color there too.
     val dot = if (LocalOverlayLook.current == OverlayLook.LCD && color == StatusColors.live) Lcd.lit else color
+    // On black glass the words themselves are lit.
+    if (LocalOverlayLook.current == OverlayLook.VFD) {
+        return Row(modifier.widthIn(max = 320.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            if (pulsing) StatusDot(color, pulsing = true)
+            Text(words, style = if (small) CabType.caption else CabType.label, color = color, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        }
+    }
     // Beside the signs it is written on the panel itself, as the clock is.
     if (LocalOverlayLook.current == OverlayLook.SIGN) {
         return Row(modifier.widthIn(max = 320.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -145,6 +152,9 @@ fun GameClock(minuteOfDay: Int, fresh: Boolean, modifier: Modifier = Modifier) {
     val time = stringResource(R.string.game_clock, minuteOfDay / 60, minuteOfDay % 60)
     val description = stringResource(R.string.game_clock_description, time)
     val visibility = freshVisibility(fresh)
+    if (LocalOverlayLook.current == OverlayLook.VFD) {
+        return SegmentWords(time, segmentHeight(if (small) 20.sp else 27.sp), VfdLit, VfdOff, modifier.padding(end = 10.dp).clearAndSetSemantics { contentDescription = description }.graphicsLayer { alpha = visibility.value }, places = 2)
+    }
     if (LocalOverlayLook.current == OverlayLook.SIGN) {
         val style = TabularNumbers.copy(fontSize = if (small) 22.sp else 32.sp, lineHeight = if (small) 26.sp else 38.sp, fontWeight = FontWeight.Bold)
         return Text(time, modifier.padding(horizontal = 4.dp).clearAndSetSemantics { contentDescription = description }.graphicsLayer { alpha = visibility.value }, style = style, maxLines = 1, softWrap = false)

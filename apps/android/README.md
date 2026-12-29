@@ -144,8 +144,9 @@ In the LCD layout the readings are digits of seven segments, drawn and not a fon
 | Classic | Round and black in a chrome rim | A green picture, as the cruise control's | Black with a chrome edge, in either theme |
 | Retro | Black with a chrome edge | Amber | The same, as the bar of lamps |
 | Road signs | White with a black edge, and flat | The blue of the signs | The same white plates; the turn and the arrival on a blue sign (`BlueSign`), and the clock and the state written on the panel without a card |
+| VFD | Black glass in a thin line, with small corners | A lit picture | The same glass, with every number in segments; the turn is in amber (`TurnDisplay`), and the clock and the state stand on the panel without a card |
 
-Only the face differs: a button's size, place and touch area do not. The red of the compass is the display's in LCD, that of the needles in Classic and Retro, and that of the limit's sign among road signs.
+Only the face differs: a button's size, place and touch area do not. The red of the compass is the display's in LCD, that of the needles in Classic and Retro, that of the limit's sign among road signs, and that of what warns on the VFD.
 
 In all five layouts:
 
@@ -154,7 +155,7 @@ In all five layouts:
 - Fuel has no bar or ring while the size of the tank is not known, and is red while the game's low fuel warning is lit or it does not last to the job's destination.
 - Each `TelemetryWidget` can be shown or hidden in Settings; the others take the room of a hidden one. Hiding fuel also hides the low fuel card, but not the trip warnings under the turn card, and the map then has the offer of a gas station in its place.
 
-**Dashboard.** The screen mode (`ScreenMode`) can make the driving screen a dashboard instead (`Dashboard.kt`), laid out as a truck's. It has colors of its own whatever the theme, and the layout above does not apply. It is made for a screen on its side only, and locks the driving screen to that, either way up (`LandscapeOnly`); the other screens turn as they like. Android takes no notice of the lock in a split screen and, from version 16 on, on a tablet (a smallest width of 600 dp or more): the parts then stand in the upright window as they do in a wide one. Its style (`DashboardStyle`) is **Modern** (`ModernGauges.kt`), **Retro** (`RetroGauges.kt`, as in an American truck; `Leather.kt` works out the grain of the panel itself, so no picture is shipped) or **Road signs** (`SignGauges.kt`, `SignRow.kt`), which is light and has [a layout of its own](#road-signs). All show the app's own map styles in other colors (`MapRecolor` in `:core`, picked by `MapLook`): the dark one, and for the road signs the light one.
+**Dashboard.** The screen mode (`ScreenMode`) can make the driving screen a dashboard instead (`Dashboard.kt`), laid out as a truck's. It has colors of its own whatever the theme, and the layout above does not apply. It is made for a screen on its side only, and locks the driving screen to that, either way up (`LandscapeOnly`); the other screens turn as they like. Android takes no notice of the lock in a split screen and, from version 16 on, on a tablet (a smallest width of 600 dp or more): the parts then stand in the upright window as they do in a wide one. Its style (`DashboardStyle`) is **Modern** (`ModernGauges.kt`), **Retro** (`RetroGauges.kt`, as in an American truck; `Leather.kt` works out the grain of the panel itself, so no picture is shipped), **Road signs** (`SignGauges.kt`, `SignRow.kt`), which is light, or **VFD** (`VfdGauges.kt`, `VfdCards.kt`), all in segments and blocks on black glass. The last two have a layout of their own ([Road signs](#road-signs), [VFD](#vfd)). All show the app's own map styles in other colors (`MapRecolor` in `:core`, picked by `MapLook`): the dark one, and for the road signs the light one.
 
 Modern and Retro are laid out so:
 
@@ -180,7 +181,7 @@ What differs from the map screen:
 
 #### Road signs
 
-This style draws the panel as road signs, by the same `DashboardHud` and `DashboardLayout` with a policy of its own (`signsPolicy`). It differs from the other two in this:
+This style draws the panel as road signs, by the same `DashboardHud` and `DashboardLayout` with a policy of its own (`signsPolicy`). It differs from Modern and Retro in this:
 
 | Where | What |
 |---|---|
@@ -190,6 +191,20 @@ This style draws the panel as road signs, by the same `DashboardHud` and `Dashbo
 
 - The words on the plates and in the row are sized with their sign, not with the device's text size, and get smaller where they would not fit.
 - The Navigate panel takes the right of the map, over the row. A place looked at has its card (`PlaceStrip`) in the place of the arrival, and the row stays.
+
+#### VFD
+
+This style is a vacuum fluorescent display: what is lit is blue-green, green where the engine runs best, amber for the gear and the way on, and red for what warns, and the segments that are off show faintly. It has a policy of its own too (`vfdPolicy`):
+
+| Where | What |
+|---|---|
+| Left | One under the other, with a line between: the engine's speed as bars that climb under a curve (`VfdEngine`); the speed in large segments with the limit, the set speed, the odometer and the gear in its frame (`VfdSpeed`); and the small gauges as blocks, three in a row or two where they would be too narrow, with a red line under the blocks where the game warns (`VfdInstruments`). One with nothing to show leaves its room to the others or, where none has, to the map |
+| Right, 37 % of the width | The map over the times left, the damage and the job. On a phone on its side it is as wide as in the other two, with the arrival under the map |
+
+- The digits are those of the LCD layout (`SegmentDigits`), with the letters of a gear. The parts at the left are sized by their room, not by the device's text size.
+- The map draws a road as two edges with nothing between them, brighter for the larger roads (`MapRecolor.VFD`), and the route in amber.
+- The lanes stand beside the distance where they fit there; the turn's words are then said to a screen reader only.
+- The Navigate panel takes the right side. The map moves beside it, and the gauges get narrower.
 
 **Cards.** Each is there only while there is something to say:
 
@@ -263,7 +278,7 @@ Stored in a private SharedPreferences file `settings`. Under the link to the map
 
 | Setting | Default | Notes |
 |---|---|---|
-| Screen style | Map: Digital | opens a page (`DrivingViewScreen`) with a [preview](#previews-of-the-driving-screen) of each look: Digital, Panel, LCD, Minimalist and Classic of the map, Modern, Retro and Road signs of the dashboard (section 5). A press takes one at once and stays on the page. Kept in `screen_mode`, `layout` and `dashboard_style`, which `DrivingView` in `:core` joins, so the map keeps its look while the dashboard is on |
+| Screen style | Map: Digital | opens a page (`DrivingViewScreen`) with a [preview](#previews-of-the-driving-screen) of each look: Digital, Panel, LCD, Minimalist and Classic of the map, Modern, Retro, Road signs and VFD of the dashboard (section 5). A press takes one at once and stays on the page. Kept in `screen_mode`, `layout` and `dashboard_style`, which `DrivingView` in `:core` joins, so the map keeps its look while the dashboard is on |
 | Theme | System | System, Light, Dark; both from the brand palette (section 8). The dashboard keeps its own colors, and the page says so while it is on |
 | Info shown | Map: speed, limit, cruise control, fuel, warning lamps, event notices. Dashboard: everything but the damage | a row that says how many are shown and opens a dialog (`WidgetsDialog`) with a switch for each reading of the mode (section 5), grouped, with **Show all** and **Default**; the map and the dashboard each keep their own, as the shown ones in `map_widgets` and `dashboard_widgets`, so a new reading is off for who has kept settings |
 | Buttons on the panel | 12: lights, high beam, beacon, wipers, the blinkers and hazard lights, engine and parking brake, differential lock, trailer, horn | opens the editor (section 5). Kept as the shown ones in their order in `button_box`; a name the app does not know is skipped |
@@ -310,6 +325,7 @@ The app draws its own components on Compose's `foundation`; it does not use a Ma
 | `ui/components/Readings.kt`, `Gauges.kt`, `InstrumentRow.kt` | `Readings`, made once from a snapshot, what picks the way to draw it (`GaugeCluster`, `InstrumentRow`), and the words and signs all of them share |
 | `ui/components/DigitalGauges.kt`, `ClassicGauges.kt`, `ModernGauges.kt`, `RetroGauges.kt`, `Leather.kt` | One look each, of readings that stand by themselves: `<Look>Speed`, `<Look>Engine` and so on |
 | `ui/components/SignGauges.kt`, `SignRow.kt` | The road signs: the plates of the speed and the engine, and the row along the bottom |
+| `ui/components/VfdGauges.kt`, `VfdCards.kt` | The VFD: the engine, the speed and the small gauges, and the trip |
 | `ui/components/PanelReadings.kt`, `LcdReadings.kt`, `MinimalistReadings.kt` | One look each, of readings that are laid out together: `<Look>Readings` |
 | `ui/components/DialParts.kt`, `FittedReadings.kt`, `CardFace.kt` | What several looks are made of: scales, needles and the black instrument; how readings fit the room; and the card that is glass in the LCD layout |
 

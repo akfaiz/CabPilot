@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.akfaiz.cabpilot.ui.theme.Cab
 import com.akfaiz.cabpilot.ui.theme.CabColors
 import com.akfaiz.cabpilot.ui.theme.LocalDarkTheme
 import com.akfaiz.cabpilot.ui.theme.WithColors
@@ -44,11 +45,14 @@ internal fun CardFace(shape: RoundedCornerShape, modifier: Modifier = Modifier, 
     }
 }
 
-/** A figure on a [CardFace], on one line: its numbers are in segments on the glass, as large as the words of [style] would be. */
+/** A figure on a [CardFace], on one line: its numbers are in segments on glass, as large as the words of [style] would be. */
 @Composable
 internal fun Figure(text: String, style: TextStyle, modifier: Modifier = Modifier, color: Color = LocalInk.current) {
-    if (LocalOverlayLook.current != OverlayLook.LCD) return Text(text, modifier, style = style, color = color, maxLines = 1, softWrap = false)
+    val look = LocalOverlayLook.current
+    if (look != OverlayLook.LCD && look != OverlayLook.VFD) return Text(text, modifier, style = style, color = color, maxLines = 1, softWrap = false)
     val size = with(LocalDensity.current) { style.fontSize.toDp() }
+    // On black glass the numbers are lit and the words between them are not.
+    if (look == OverlayLook.VFD) return SegmentWords(text, size * 0.82f, if (color == LocalInk.current || color == Cab.colors.inkQuiet) Cab.colors.accent else color, Color.Transparent, modifier.padding(top = size * 0.14f), units = 0.85f, quiet = color)
     // The room words have over them, which the drawn digits would lack. A unit beside small numbers is nearly as large as they are, to be read.
     SegmentWords(text, size * 0.82f, color, Lcd.ghost, modifier.padding(top = size * 0.14f), units = if (style.fontSize.value < 20f) 0.92f else 0.7f)
 }

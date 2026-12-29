@@ -330,6 +330,7 @@
     <string name="dashboard_style_modern">Modern</string>
     <string name="dashboard_style_retro">Retro</string>
     <string name="dashboard_style_signs">Rambu</string>
+    <string name="dashboard_style_vfd">VFD</string>
     <string name="settings_navigation">Navigasi dan suara</string>
     <string name="settings_navigation_mode">Mode navigasi</string>
     <string name="navigation_mode_best">Terbaik</string>

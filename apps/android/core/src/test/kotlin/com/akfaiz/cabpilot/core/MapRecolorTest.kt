@@ -32,7 +32,7 @@ class MapRecolorTest {
             .associate { layer -> layer.getValue("id").jsonPrimitive.content to color.findAll(layer.getValue("paint").toString()).map { it.value }.toList() }
         val dark = File("../app/src/main/assets/styles/dark.json").readText()
         val before = roads(dark).values.flatten().toSet()
-        for (recolor in listOf(MapRecolor.MODERN, MapRecolor.RETRO)) {
+        for (recolor in listOf(MapRecolor.MODERN, MapRecolor.RETRO, MapRecolor.VFD)) {
             val after = roads(recolor.apply(dark))
             assertEquals(emptySet(), after.values.flatten().toSet() intersect before)
             for (kind in listOf("local", "motorway")) assertEquals(after.getValue("roads-$kind").single(), after.getValue("fades-$kind")[1], kind)
@@ -49,7 +49,7 @@ class MapRecolorTest {
         val dark = File("../app/src/main/assets/styles/dark.json").readText()
         val before = ground(dark)
         assertTrue(before.size > 10, "$before")
-        for (recolor in listOf(MapRecolor.MODERN, MapRecolor.RETRO)) {
+        for (recolor in listOf(MapRecolor.MODERN, MapRecolor.RETRO, MapRecolor.VFD)) {
             assertEquals(emptySet(), ground(recolor.apply(dark)).toSet() intersect before.toSet())
         }
     }
@@ -71,5 +71,17 @@ class MapRecolorTest {
         // No gray of a white road is left where a yellow one goes under another.
         for (kind in listOf("local", "motorway")) assertEquals(after.getValue("roads-$kind").single(), after.getValue("fades-$kind")[1], kind)
         assertEquals("#dcb93c", after.getValue("fades-motorway")[0])
+    }
+
+    /** On black glass a road is seen by its edges alone: they are lighter than what lies between them, and those of the larger roads the most. */
+    @Test
+    fun theVfdDrawsTheRoadsAsTwoEdges() {
+        val dark = File("../app/src/main/assets/styles/dark.json").readText()
+        val layers = Json.parseToJsonElement(MapRecolor.VFD.apply(dark)).jsonObject.getValue("layers").jsonArray.map { it.jsonObject }
+            .associateBy { it.getValue("id").jsonPrimitive.content }
+        fun color(layer: String) = layers.getValue(layer).getValue("paint").jsonObject.getValue("line-color").jsonPrimitive.content
+        for (kind in listOf("local", "junction", "main", "motorway")) assertEquals("#051010", color("roads-$kind"), kind)
+        for (kind in listOf("local", "junction")) assertEquals("#256860", color("casing-$kind"), kind)
+        for (edge in listOf("casing-main", "casing-motorway", "elevated-casing-motorway-1")) assertEquals("#3a9c92", color(edge), edge)
     }
 }

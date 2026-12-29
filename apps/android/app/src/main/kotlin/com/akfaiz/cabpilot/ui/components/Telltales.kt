@@ -42,6 +42,8 @@ private val LampAmber = Color(0xFFFFB02E)
 private val DarkOnScreen = Color(0xFF343D47)
 private val DarkOnBlack = Color(0xFF4B4D50)
 private val DarkOnSign = Color(0xFF41484C)
+/** On black glass a lamp that is off is hardly seen, as the segments. */
+private val DarkOnGlass = Color(0xFF1F2D30)
 private val Plate = Color(0xFF111213)
 
 private val LampLargest = 32.dp
@@ -88,12 +90,13 @@ private fun brake(signals: Signals): Telltale {
 /** The bar, as large as its room allows. While a warning is lit a press ([onOpen]) tells what is wrong. */
 @Composable
 fun LampBar(readings: Readings, fresh: Boolean, style: DashboardStyle, onOpen: () -> Unit) {
-    // The modern panel is as black as a plate itself.
-    val onPlate = style != DashboardStyle.MODERN
+    // These panels are as black as a plate themselves.
+    val onPlate = style != DashboardStyle.MODERN && style != DashboardStyle.VFD
     val dark = when (style) {
         DashboardStyle.MODERN -> DarkOnScreen
         DashboardStyle.RETRO -> DarkOnBlack
         DashboardStyle.SIGNS -> DarkOnSign
+        DashboardStyle.VFD -> DarkOnGlass
     }
     val signals = readings.signals.takeIf { readings.shows(TelemetryWidget.SIGNALS) } ?: Signals()
     val left = blinker(signals.left, toLeft = true, signals.hazard)
@@ -123,7 +126,7 @@ fun LampBar(readings: Readings, fresh: Boolean, style: DashboardStyle, onOpen: (
         // In a narrow window, as a split screen, what stands beside them can leave no room for lamps that can be told apart.
         if (lamp < LampLeast) return@BoxWithConstraints
         val plate = when (style) {
-            DashboardStyle.MODERN -> Modifier
+            DashboardStyle.MODERN, DashboardStyle.VFD -> Modifier
             DashboardStyle.RETRO -> Modifier.background(Chrome, CabShapes.inner).padding(MetalEdge).background(Plate, CabShapes.inner)
             DashboardStyle.SIGNS -> Modifier.background(SignBlack, CabShapes.inner).padding(MetalEdge)
         }

@@ -240,21 +240,23 @@ private fun LcdFuel(readings: Readings, scale: Float, visibility: State<Float>, 
     }
 }
 
-/** Words with every number in them in segments, such as "10h 04m"; without a number they are only words. Their numbers are [height] high, and the first has [places] at least. [units] is how large the words are beside them. */
+/** Words with every number in them in segments, such as "10h 04m"; without a number they are only words. Their numbers are [height] high, and the first has [places] at least. [units] is how large the words are beside them, and [quiet] their color. */
 @Composable
-internal fun SegmentWords(words: String, height: Dp, ink: Color, ghost: Color, modifier: Modifier = Modifier, places: Int = 1, units: Float = 0.7f) {
+internal fun SegmentWords(words: String, height: Dp, ink: Color, ghost: Color, modifier: Modifier = Modifier, places: Int = 1, units: Float = 0.7f, quiet: Color = ink) {
     val runs = segmentRuns(words)
+    // In a color of its own a unit is a word beside the number, not a part of it.
+    val apart = if (LocalOverlayLook.current == OverlayLook.VFD) 0.24f else 0.12f
     Row(modifier.clearAndSetSemantics { contentDescription = words }) {
         for ((index, run) in runs.withIndex()) {
             if (run.first().isDigit()) {
                 SegmentDigits(run, height, ink, ghost, Modifier.alignByBaseline(), places = if (index == 0) places else 1)
             } else {
                 // A point in a number stands close, a unit a little apart, and a space parts two times.
-                val start = if (index > 0 && run.any { it.isLetter() || it == '%' }) height * 0.12f else 0.dp
+                val start = if (index > 0 && run.any { it.isLetter() || it == '%' }) height * apart else 0.dp
                 val end = if (index < runs.lastIndex && run.last().isWhitespace()) height * 0.3f else 0.dp
                 Text(
                     run.trim(), Modifier.alignByBaseline().padding(start = start, end = end),
-                    style = dialText(height * (if (runs.size == 1) 1.1f else if (run.length == 1 && !run[0].isLetter() && run != "%") 1f else units), FontWeight.Bold), color = ink, maxLines = 1, softWrap = false,
+                    style = dialText(height * (if (runs.size == 1) 1.1f else if (run.length == 1 && !run[0].isLetter() && run != "%") 1f else units), FontWeight.Bold), color = quiet, maxLines = 1, softWrap = false,
                 )
             }
         }
@@ -264,7 +266,7 @@ internal fun SegmentWords(words: String, height: Dp, ink: Color, ghost: Color, m
 /** [words] cut into its numbers and what stands between them. */
 internal fun segmentRuns(words: String): List<String> = Regex("[0-9]+|[^0-9]+").findAll(words).map { it.value }.toList()
 
-/** Which segments are lit, from the top clockwise a to f and g in the middle. A dash of any kind is the middle one, and what a display cannot show is blank. */
+/** Which segments are lit, from the top clockwise a to f and g in the middle. A dash of any kind is the middle one, the letters are those of a gear, and what a display cannot show is blank. */
 internal fun litSegments(char: Char): String = when (char) {
     '0' -> "abcdef"
     '1' -> "bc"
@@ -276,6 +278,9 @@ internal fun litSegments(char: Char): String = when (char) {
     '7' -> "abc"
     '8' -> "abcdefg"
     '9' -> "abcdfg"
+    'D' -> "bcdeg"
+    'N' -> "ceg"
+    'R' -> "eg"
     '-', '–' -> "g"
     else -> ""
 }

@@ -47,8 +47,13 @@ import com.akfaiz.cabpilot.ui.components.SignSpeed
 import com.akfaiz.cabpilot.ui.components.SmallOverlayButtonBleed
 import com.akfaiz.cabpilot.ui.components.TruckCard
 import com.akfaiz.cabpilot.ui.components.TruckPills
+import com.akfaiz.cabpilot.ui.components.VfdEngine
+import com.akfaiz.cabpilot.ui.components.VfdInstruments
+import com.akfaiz.cabpilot.ui.components.VfdSpeed
 import com.akfaiz.cabpilot.ui.components.hasSignRow
 import com.akfaiz.cabpilot.ui.components.instrumentRoom
+import com.akfaiz.cabpilot.ui.components.shownInstruments
+import com.akfaiz.cabpilot.ui.components.vfdRule
 import com.akfaiz.cabpilot.ui.theme.Cab
 
 /**
@@ -66,9 +71,15 @@ internal fun DashboardHud(hud: Hud, fit: HudFit, style: DashboardStyle, leather:
     val places = hud.places
     val retro = style == DashboardStyle.RETRO
     val signs = style == DashboardStyle.SIGNS
+    val vfd = if (style != DashboardStyle.VFD) null else VfdParts(
+        engine = readings.shows(TelemetryWidget.ENGINE),
+        speed = listOf(TelemetryWidget.SPEED, TelemetryWidget.GEAR).any(readings::shows) || readings.limit != null && readings.shows(TelemetryWidget.SPEED_LIMIT),
+        instruments = readings.shownInstruments.isNotEmpty(),
+    )
     // In a narrow window, or beside an open panel, the map of the road signs is as small as the others' always are.
     val narrowMap = signs && (hud.room.sideOpen || with(hud.room.density) { hud.room.screen.width.toDp() } < SignsWideWindow)
-    val smallOnMap = fit.lowMap || narrowMap
+    // Beside a panel that of the VFD keeps its buttons, which small cards leave room for.
+    val smallOnMap = fit.lowMap || narrowMap || vfd != null && hud.room.sideOpen
     // One thing at a time. A place looked at has the rest of the map.
     val looking = state.preview != null
     // On a phone on its side there is no room for a warning between the turn and the arrival.
@@ -136,6 +147,7 @@ internal fun DashboardHud(hud: Hud, fit: HudFit, style: DashboardStyle, leather:
                 DashboardStyle.MODERN -> null
                 DashboardStyle.RETRO -> MapFrame(Aluminium, 8.dp)
                 DashboardStyle.SIGNS -> MapFrame(SolidColor(Cab.colors.edge), 5.dp, corner = 16.dp)
+                DashboardStyle.VFD -> MapFrame(SolidColor(Cab.colors.edge), 1.5.dp, corner = 7.dp)
             },
             panel = leather,
             picture = picture,
@@ -145,6 +157,7 @@ internal fun DashboardHud(hud: Hud, fit: HudFit, style: DashboardStyle, leather:
                     DashboardStyle.MODERN -> ModernSpeed(readings, size, fresh)
                     DashboardStyle.RETRO -> RetroSpeed(readings, size, room, fresh)
                     DashboardStyle.SIGNS -> SignSpeed(readings, fresh)
+                    DashboardStyle.VFD -> if (vfd?.speed == true) VfdSpeed(readings, fresh, ruled = vfd.engine)
                 }
             },
             engine = { size, _ ->
@@ -152,24 +165,29 @@ internal fun DashboardHud(hud: Hud, fit: HudFit, style: DashboardStyle, leather:
                     DashboardStyle.MODERN -> ModernEngine(readings, size, fresh)
                     DashboardStyle.RETRO -> RetroEngine(readings, size, fresh)
                     DashboardStyle.SIGNS -> SignEngine(readings, fresh)
+                    DashboardStyle.VFD -> if (vfd?.engine == true) VfdEngine(readings, fresh)
                 }
             },
             instruments = instrumentRoom(readings, style),
-            speedInstruments = { InstrumentRow(readings, bySpeed = true, style, fresh, actions.openFuel) },
+            speedInstruments = {
+                if (vfd != null) VfdInstruments(shownInstruments(readings, actions.openFuel), readings.electric, fresh, ruled = vfd.engine || vfd.speed)
+                else InstrumentRow(readings, bySpeed = true, style, fresh, actions.openFuel)
+            },
             engineInstruments = { InstrumentRow(readings, bySpeed = false, style, fresh, actions.openFuel) },
             signs = if (!signs) null else SignParts(
                 speed = readings.shows(TelemetryWidget.SPEED) || readings.limit != null && readings.shows(TelemetryWidget.SPEED_LIMIT),
                 engine = readings.shows(TelemetryWidget.ENGINE) || readings.shows(TelemetryWidget.GEAR),
                 row = readings.hasSignRow(),
             ),
+            vfd = vfd,
             trip = {
                 if (signs) SignRow(readings, fresh, actions.openFuel, actions.openRest, actions.openTruck)
                 // A place looked at has the room of the trip too.
                 else if (!looking) HudScale {
-                    CompositionLocalProvider(LocalDashboardStyle provides style) {
+                    CompositionLocalProvider(LocalDashboardStyle provides style, LocalSmallOverlay provides fit.lowMap) {
                         RestPill(readings, fresh, actions.openRest, brief = true)
                         TruckPills(readings, fresh, actions.openTruck, cards = if (fit.lowMap) listOf(TruckCard.DAMAGE, TruckCard.JOB) else listOf(TruckCard.DAMAGE), jobTime = jobTime)
-                        if (!fit.lowMap) JobCard(readings, fresh, { actions.openTruck(TruckCard.JOB) }, Modifier.widthIn(max = 280.dp))
+                        if (!fit.lowMap) JobCard(readings, fresh, { actions.openTruck(TruckCard.JOB) }, if (vfd == null) Modifier.widthIn(max = 280.dp) else Modifier.fillMaxWidth().then(if (readings.restFigures > 0 || readings.showsDamage) Modifier.vfdRule() else Modifier))
                     }
                 }
             },

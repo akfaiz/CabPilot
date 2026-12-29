@@ -214,6 +214,34 @@ private val SignColors = CabColors(
     dangerSoft = Color(0xFFFBE2E1),
 )
 
+/** Those of the VFD dashboard: pale words on black glass, and the blue-green of its segments for what is lit. */
+private val VfdColors = CabColors(
+    page = Color(0xFF030606),
+    card = Color(0xFF050A0A),
+    edge = Color(0xFF38474A),
+    soft = Color(0xFF0D1415),
+    ink = Color(0xFFC3CCCE),
+    inkQuiet = Color(0xFF93A3A5),
+    line = Color(0xFF24393B),
+    accent = Color(0xFF6FF5DC),
+    onAccent = Color(0xFF04211D),
+    accentSoft = Color(0xFF0F302D),
+    onAccentSoft = Color(0xFFA8FBEA),
+    danger = Color(0xFFFF6256),
+    dangerSoft = Color(0xFF3A1512),
+)
+
+/** The way on that dashboard, the turn and its lanes: in amber, as the route on its map. */
+internal val VfdWayColors = VfdColors.copy(
+    soft = Color(0xFF050A0A),
+    ink = Color(0xFFFF9F3A),
+    inkQuiet = Color(0xFFC98A45),
+    accent = Color(0xFFFF9F3A),
+    onAccent = Color(0xFF241403),
+    accentSoft = Color(0xFF1F1509),
+    onAccentSoft = Color(0xFFFFC98A),
+)
+
 /** What is written on a blue sign: white, and the lanes on a darker blue. */
 internal val BlueSignColors = CabColors(
     page = Color(0xFF0A4DA2),
@@ -248,11 +276,12 @@ fun DashboardTheme(style: DashboardStyle?, units: UnitSystem, wholeWindow: Boole
         DashboardStyle.MODERN -> ModernColors
         DashboardStyle.RETRO -> RetroColors
         DashboardStyle.SIGNS -> SignColors
+        DashboardStyle.VFD -> VfdColors
     }
     // What says a state, and the map's own style, are those of a dark surface or a light one, as the panel is.
     val dark = when (style) {
         null -> appDark
-        DashboardStyle.MODERN, DashboardStyle.RETRO -> true
+        DashboardStyle.MODERN, DashboardStyle.RETRO, DashboardStyle.VFD -> true
         DashboardStyle.SIGNS -> false
     }
     val view = LocalView.current

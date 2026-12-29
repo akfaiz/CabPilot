@@ -23,7 +23,9 @@ internal fun mapLook(style: DashboardStyle?): MapLook {
         DashboardStyle.RETRO -> MapLook(MapRecolor.RETRO, route, edge)
         // A little lighter than the signs, which lie over it, and the truck the other way round to be seen on it.
         DashboardStyle.SIGNS -> MapLook(MapRecolor.SIGNS, SignRoute, edge, truck = Color.White, truckEdge = route)
+        DashboardStyle.VFD -> MapLook(MapRecolor.VFD, VfdRoute, Cab.colors.page, truck = Color(0xFFF4FFFC), truckEdge = Cab.colors.page)
     }
 }
 
 private val SignRoute = Color(0xFF1467D6)
+private val VfdRoute = Color(0xFFFF9F3A)

@@ -55,7 +55,8 @@ internal fun placeWords(route: RouteOnMap): String = route.label ?: stringResour
  * is by the PC's route; [brief] leaves its name to its picture. The card says only how far the trip has come and what is
  * left of the way: a press ([onTrip]) tells of the times and the stops. As a [strip] it is low and as wide as its room, in
  * two lines: the place beside the time, and the way left beside the line of the trip. The next stop then stands in the place of
- * where the route ends. Beside the road signs the strip is a blue one itself: the place and how far, over the time of arrival and how long.
+ * where the route ends. Beside the road signs the strip is a blue one itself: the place and how far, over the time of arrival and how long. On
+ * black glass the time stands at the start in segments, and the trip is a line of blocks.
  */
 @Composable
 fun ArrivalCard(route: RouteOnMap, fresh: Boolean, onClear: (() -> Unit)?, onTrip: () -> Unit, modifier: Modifier = Modifier, brief: Boolean = false, strip: Boolean = false) {
@@ -142,6 +143,40 @@ fun ArrivalCard(route: RouteOnMap, fresh: Boolean, onClear: (() -> Unit)?, onTri
                             if (left != null) Text(durationWords(left), Modifier.alignByBaseline(), style = TabularNumbers.copy(fontSize = if (small) 15.sp else 19.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold), maxLines = 1, softWrap = false)
                         }
                         if (offRoute != null) Text(offRoute, style = CabType.caption, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                clear(Modifier)
+            }
+        }
+        return
+    }
+    if (strip && LocalOverlayLook.current == OverlayLook.VFD) {
+        Panel(modifier) {
+            Row(Modifier.pressable(openTrip), verticalAlignment = Alignment.CenterVertically) {
+                val side = if (small) 10.dp else 14.dp
+                Row(
+                    Modifier.weight(1f).padding(start = side, end = if (clearing == null) side else 0.dp).padding(vertical = if (small) 7.dp else 10.dp).graphicsLayer { alpha = visibility.value }.describedButton(description, openTrip),
+                    Arrangement.spacedBy(if (small) 12.dp else 18.dp), Alignment.CenterVertically,
+                ) {
+                    if (route.arrived) Text(stringResource(R.string.nav_arrived), style = CabType.label, color = Cab.colors.accent, maxLines = 1)
+                    else Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (planned) Text(stringResource(R.string.nav_planned), style = CabType.note, color = Cab.colors.inkQuiet, maxLines = 1)
+                        SegmentWords(arrives ?: "–", segmentHeight(if (small) 21.sp else 28.sp), VfdLit, VfdOff, places = 2, units = 0.5f, quiet = Cab.colors.ink)
+                    }
+                    Column(Modifier.weight(1f), Arrangement.spacedBy(if (small) 4.dp else 6.dp)) {
+                        val way = route.wayLeft.takeIf { !route.arrived && offRoute == null }
+                        val far: @Composable () -> Unit = { if (way != null) WayFigures(way, small, named = false) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.weight(1f)) {
+                                if (next != null) nextStop()
+                                else Text(place, style = if (small) CabType.caption else CabType.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            // A ferry's figure beside the road's would leave the name nothing.
+                            if (way?.crosses == false) far()
+                        }
+                        if (way?.crosses == true) far()
+                        if (offRoute != null) Text(offRoute, style = CabType.caption, color = Cab.colors.inkQuiet, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (share != null) VfdTripLine(share)
                     }
                 }
                 clear(Modifier)
