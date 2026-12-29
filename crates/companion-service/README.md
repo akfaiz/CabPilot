@@ -56,7 +56,7 @@ On Linux only the Windows build of a game counts, as it runs under Proton. Its u
 
 Plugin files are capped at 16 MiB when hashed and must be regular files (symlinks are not followed). Errors name the folder and what to do (close the game, or copy the file by hand when the folder needs administrator rights).
 
-**What it never touches**: any other file in the `plugins` folder (other vendors' telemetry plugins coexist, since the game calls all plugins), the game archives, saves, the mod load order, the registry. ASSUMPTION: the game may ask the user to confirm a plugin the first time it loads; this has not been observed or documented here.
+**What it never touches**: any other file in the `plugins` folder (other vendors' telemetry plugins coexist, since the game calls all plugins), the game archives, saves, the mod load order, the registry. The first time the game loads the plugin it shows a notice that can only be answered with OK, as seen in the running game.
 
 Tests: the states, an install that is re-checked and leaves no backup, refusal while the game runs or the bundle is missing, rollback after a failed swap, a file held open with no sharing, a removal that leaves other plugins alone, discovery through Steam libraries without a game log, and the Overview card in a headless window. The install and remove buttons themselves have not been tried on a real game folder.
 

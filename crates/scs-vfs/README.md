@@ -79,7 +79,7 @@ The folder name is the profile name written as hex of its UTF-8 bytes. Example w
 | 0x00 | 4 | magic `ScsC` |
 | 0x04 | 32 | not read (unverified; ASSUMPTION: a signature or hash) |
 | 0x24 | 16 | AES initialization vector |
-| 0x34 | 4 | not read (unverified; ASSUMPTION: the inflated length) |
+| 0x34 | 4 | the inflated length (so in all of four real profiles); not read |
 | 0x38 | rest | AES-256-CBC ciphertext, no padding |
 
 The cipher key is a fixed 32-byte value that is the same in every installation of the game and is published by public community tools; it is deliberately not reproduced in this document. After decryption (a trailing partial 16-byte block is dropped) the data is a zlib stream followed by zero padding; the inflated text is capped. A binary `BSII` profile is refused with an error. The decoded text must start with `SiiNunit` (after an optional BOM).

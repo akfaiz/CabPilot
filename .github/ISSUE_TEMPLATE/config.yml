@@ -4,5 +4,5 @@ contact_links:
     url: https://github.com/akfaiz/CabPilot/security/advisories/new
     about: Report it in private, not in an issue.
   - name: Known limitations
-    url: https://github.com/akfaiz/CabPilot/blob/main/CHANGELOG.md#known-limitations
+    url: https://github.com/akfaiz/CabPilot/blob/main/docs/user-guide.md#known-limitations
     about: What CabPilot cannot do yet. Look here before you report a bug.

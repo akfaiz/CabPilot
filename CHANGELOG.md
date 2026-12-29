@@ -48,16 +48,6 @@ What changed in CabPilot for the people who use it. The format follows [Keep a C
 - Buildings that stand over a tunnel or under a bridge no longer appear in the middle of the road; the map leaves them out.
 - The map of American Truck Simulator no longer shows straight rivers along the borders of the states.
 
-### Known limitations
-
-- The game's own GPS route cannot be read, so CabPilot's route can differ from it. Points you set on the game's own map are not followed.
-- A job's route ends at the gate of the company's yard, not where the load is left.
-- Lane guidance names the lanes to use, but cannot tell which lane your truck is in.
-- The Windows installer is not signed.
-- American Truck Simulator has been checked on a few jobs only, and has not been tried on a Steam Deck.
-
-More are listed for [navigation](docs/navigation.md#known-limitations) and [maps](docs/map-pipeline.md#known-limitations-and-open-items).
-
 ## [0.1.1] - 2026-12-27
 
 ### Added
@@ -138,16 +128,6 @@ The first release.
 - Pairing by QR code or link, with approval on the PC. Devices can be removed at any time.
 - An encrypted connection pinned to your PC, on private networks only. No cloud, no account and no analytics.
 - The device finds the PC again by itself after its address changes.
-
-### Known limitations
-
-- The game's own GPS route cannot be read, so CabPilot's route can differ from it, also between the checkpoints of the game's map. A checkpoint set after the last save is not known.
-- A job's route ends at the gate of the company's yard, not where the load is left.
-- Lane guidance names the lanes to use, but cannot tell which lane your truck is in.
-- The Windows installer is not signed, and the app does not update itself.
-- American Truck Simulator has been checked on a few jobs only, and has not been tried on a Steam Deck.
-
-More are listed for [navigation](docs/navigation.md#known-limitations) and [maps](docs/map-pipeline.md#known-limitations-and-open-items).
 
 [Unreleased]: https://github.com/akfaiz/CabPilot/compare/v0.1.1...HEAD
 [0.1.1]: https://github.com/akfaiz/CabPilot/releases/tag/v0.1.1

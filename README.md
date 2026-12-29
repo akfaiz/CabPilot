@@ -23,7 +23,7 @@
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
-CabPilot is a second screen for your truck. A desktop app for Windows and Linux runs beside the game, builds a map from your own game and mods, and sends everything to your Android device over your home network. No cloud and no account.
+CabPilot is a second screen for your truck. Its desktop app for Windows and Linux builds a map from your own game and mods, and sends it to your Android device along with live truck data and turn-by-turn directions. The two talk over your home network, with no cloud and no account.
 
 <table>
   <tr>
@@ -41,7 +41,7 @@ CabPilot is a second screen for your truck. A desktop app for Windows and Linux 
 </table>
 
 > [!NOTE]
-> **CabPilot is at an early stage.** Expect rough edges; the [changelog](CHANGELOG.md#known-limitations) lists the known limitations. It has been tested on an Android tablet during a job in Euro Truck Simulator 2; American Truck Simulator has had less testing.
+> **CabPilot is at an early stage.** Expect rough edges; the user guide lists the [known limitations](docs/user-guide.md#known-limitations).
 
 ## Features
 
@@ -96,9 +96,9 @@ Get the files for your PC and your Android device from the [latest release](http
 
 The Windows installer is not signed, so Windows may warn you before it runs.
 
-Both apps look for a new version once a day, which you can turn off in **Settings**, and install it when you say so. Version 0.1.0 does not have this yet: install the newer version over it, or on Linux replace the AppImage.
+Both apps look for a new version once a day, which you can turn off in **Settings**, and install it when you say so.
 
-Keep both apps on the same version. With a desktop app of version 0.1.1 or older, a newer Android app shows the route but no directions, and says that the PC needs an update.
+Keep both apps on the same version.
 
 ### Set it up
 

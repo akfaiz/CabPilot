@@ -13,6 +13,7 @@ How to set up CabPilot and drive with it. You need a PC with Euro Truck Simulato
 - [Troubleshooting](#troubleshooting)
 - [Update](#update)
 - [Uninstall](#uninstall)
+- [Known limitations](#known-limitations)
 - [Get help](#get-help)
 
 ## Install
@@ -33,7 +34,7 @@ Open CabPilot on the PC. The **Overview** page has a checklist of three steps.
 
 The plugin is a small file that lets the game share your truck's data. Close the game, then choose **Install plugin**. If you play both games, each one needs it.
 
-If the game asks about SDK features the next time it starts, accept, or the plugin does not run.
+The first time the game starts with the plugin, it shows a notice about SDK features. Press **OK** to go on.
 
 ### 2. Build your map
 
@@ -230,8 +231,6 @@ Once a day both apps ask GitHub whether there is a newer version. Nothing is dow
 
 If **Overview** says that the plugin needs an update afterwards, close the game and choose **Update plugin**. If a map is out of date, build it again.
 
-Version 0.1.0 cannot update itself. Install the newer version over it, or replace the AppImage on Linux.
-
 ## Uninstall
 
 1. In the desktop app, open **Settings** and choose **Remove plugin** for each game, with the game closed. If CabPilot is already gone, delete `bin\win_x64\plugins\cabpilot_telemetry.dll` in the game's folder.
@@ -240,6 +239,16 @@ Version 0.1.0 cannot update itself. Install the newer version over it, or replac
    - **Linux:** delete the AppImage, and `~/.local/share/cabpilot` for the maps and settings.
 3. Uninstall the app on your Android device. Its saved maps go with it.
 
+## Known limitations
+
+- The game's own GPS route cannot be read, so CabPilot's route can differ from it. Points you set on the game's own map are not followed.
+- A job's route ends at the gate of the company's yard, not where the load is left.
+- Lane guidance names the lanes to use, but cannot tell which lane your truck is in.
+- The Windows installer is not signed.
+- American Truck Simulator has been checked on a few jobs only, and has not been tried on a Steam Deck.
+
+More are listed for [navigation](navigation.md#known-limitations) and [maps](map-pipeline.md#known-limitations-and-open-items).
+
 ## Get help
 
-The [changelog](../CHANGELOG.md#known-limitations) lists the known limitations. For anything else, [open an issue](https://github.com/akfaiz/CabPilot/issues/new/choose). Issues are public, so leave out pairing codes and links, profile names and the full game log.
+Look at [Troubleshooting](#troubleshooting) and the [known limitations](#known-limitations) first. For anything else, [open an issue](https://github.com/akfaiz/CabPilot/issues/new/choose). Issues are public, so leave out pairing codes and links, profile names and the full game log.

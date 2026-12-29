@@ -6,7 +6,7 @@ Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Report a problem or suggest something
 
-- **A bug or an idea:** [open an issue](https://github.com/akfaiz/CabPilot/issues/new/choose) and pick a form. Search the existing issues and the [known limitations](CHANGELOG.md#known-limitations) first.
+- **A bug or an idea:** [open an issue](https://github.com/akfaiz/CabPilot/issues/new/choose) and pick a form. Search the existing issues and the [known limitations](docs/user-guide.md#known-limitations) first.
 - **A security problem:** report it in private, as the [security policy](SECURITY.md) says.
 - **A larger change:** open an issue before you write the code, so that we agree on it first.
 

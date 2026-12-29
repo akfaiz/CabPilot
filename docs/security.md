@@ -18,7 +18,7 @@ This page has the threats, the rules and the limits that protect against them. T
 | A damaged or swapped map package | The device checks size and SHA-256 before every use, and that the package agrees with its manifest. |
 | A secret leaks through logs, URLs or a backup | Secrets are in none of them ([5](#5-keys-and-stored-secrets)). |
 
-Out of scope (ASSUMPTION: accepted for a home setup with one user): malware that runs as the user of the PC, an attacker already on the PC, and a rooted Android device.
+Out of scope, accepted for a home setup with one user: malware that runs as the user of the PC, an attacker already on the PC, and a rooted Android device.
 
 ## 2. What CabPilot never does
 
@@ -102,7 +102,7 @@ If a token, pairing link or key ends up in a log, issue or chat, treat it as exp
 |---|---|
 | TLS | 1.2 and 1.3 (rustls with `ring`), HTTP/1.1 only. 1.2 stays for Android 8 and 9, which have no 1.3. |
 | Server key | ECDSA P-256 in a self-signed certificate. The pin is the SHA-256 of its public key, so the certificate's name and dates do not matter. |
-| `ring` | Has no post-quantum key exchange and is marked deprecated in rustls. ASSUMPTION: acceptable for a pinned session on a private network. |
+| `ring` | Has no post-quantum key exchange and is marked deprecated in rustls. Accepted for a pinned session on a private network. |
 | Server key at rest | Windows: DPAPI for the user, an obstacle and not a boundary against programs of the same user. Linux: a plain file only its user can read (0600, in a 0700 folder), like an SSH key. |
 | Pin check | `PinnedTrust` trusts one key and no issuer, compares in constant time, and checks again in the hostname verifier. No redirects, no cleartext. |
 | Token at rest | AES-256-GCM with a key in the Android Keystore that cannot be exported. If the key is lost the app is unpaired; it never falls back to plain text. |

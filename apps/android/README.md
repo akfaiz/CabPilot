@@ -2,11 +2,7 @@
 
 The Kotlin and Jetpack Compose client shows live telemetry, offline maps and turn-by-turn guidance. `app` holds the Android UI and `core` is the Kotlin/JVM client library.
 
-- [Build, test and check dependencies](../../docs/development.md#build)
-- [Run on an emulator without the game](../../docs/development.md#working-without-the-game)
-- [Desktop–Android protocol](../../docs/protocol/lan-api-v1.md)
-
-The app pairs with the PC, shows live truck data, and draws the truck on an offline map package that the PC built. Related: [security.md](../../docs/security.md) (pairing, pinning, input limits), [navigation.md](../../docs/navigation.md) (routing and guidance logic), [map-pipeline.md](../../docs/map-pipeline.md) (how the package is built), [telemetry.md](../../docs/telemetry.md), [development.md](../../docs/development.md), [testing.md](../../docs/testing.md), [protocol/lan-api-v1.md](../../docs/protocol/lan-api-v1.md).
+The app pairs with the PC, shows live truck data, and draws the truck on an offline map package that the PC built. Related: [development.md](../../docs/development.md#build) (build, test, and [run without the game](../../docs/development.md#working-without-the-game)), [lan-api-v1.md](../../docs/protocol/lan-api-v1.md) (the protocol), [security.md](../../docs/security.md) (pairing, pinning, input limits), [navigation.md](../../docs/navigation.md) (routing and guidance logic), [map-pipeline.md](../../docs/map-pipeline.md) (how the package is built), [telemetry.md](../../docs/telemetry.md), [testing.md](../../docs/testing.md).
 
 The app runs on phones and tablets, in landscape and portrait. It is designed first for a device mounted in the truck in landscape.
 
@@ -124,106 +120,50 @@ Cards, square buttons and round readings float over the map in neutral black on 
 
 **Units.** The wire is metric; the screen and the spoken directions are metric or US. **Units** in Settings (`UnitsChoice`) is By game by default: US while American Truck Simulator runs, or its map is open before the game is known, and metric otherwise. A battery stays in kWh. The conversions are in `presentation/Units.kt` in `:core`.
 
-**Readings.** Five layouts (`MapLayout`), of which `GaugeCluster` draws the chosen one: Digital (`DigitalGauges.kt`) shows large figures in rings, Panel (`PanelReadings.kt`) all of them on one card, LCD (`LcdReadings.kt`) on the glass of a segment display, Minimalist (`MinimalistReadings.kt`) small chips, with the cards and buttons small too (`LocalSmallOverlay`), and Classic (`ClassicGauges.kt`) black instruments with needles. On a narrow screen (under 600 dp, a phone held upright) the cards and buttons are small in every layout, the arrival is a strip of two lines, as on the dashboard, and the figures and dials are 70 % of their size (the panel and the display 75 %). On a wide one the readings, the turn and the cards at the right are 90 % of theirs (`CARD_SHARE`), and the readings of a phone on its side 85 %; the buttons keep their size.
+How each look is drawn, with its colors and sizes, is told by the comments at the head of its file, and shown by the [previews](#previews-of-the-driving-screen). Here is what holds for them.
 
-In the digital layout the speed's ring fills in segments of 5, up to the last figure of the classic dial. The road's limit is a red mark on it, with the stretch past it in red, and its sign stands in the ring's opening; the set speed of the cruise control is over the figure, with a pointer in the ring. The engine's ring has the gear in it, and the fuel's how far it goes. The small cards are round there (`OverlayLook.ROUND`): each picture on a disc, the damage in a ring of its share, and a label over the figure, which a small card leaves out.
+**Readings.** Five layouts (`MapLayout`), of which `GaugeCluster` draws the chosen one:
 
-The classic instruments are black in a chrome rim in either theme, with the needle, hub and colors of the retro dashboard. The numbers are drawn over the needle, so it never hides the one it points at. The road's limit and the set speed stand in the corners under the speed's dial, and the gear is the large figure on the engine's.
+| Layout | File | What |
+|---|---|---|
+| Digital (default) | `DigitalGauges.kt` | Large figures in rings that fill |
+| Panel | `PanelReadings.kt` | All readings on one card |
+| LCD | `LcdReadings.kt` | A segment display, with colors of its own for day and night |
+| Minimalist | `MinimalistReadings.kt` | Small chips; the cards and buttons are small too (`LocalSmallOverlay`) |
+| Classic | `ClassicGauges.kt` | Black instruments with needles, in either theme |
 
-In the panel layout the engine's speed is a row of bars, one for each 100 rpm, green where it runs best and red where too fast. Under it stand the speed with the limit's sign, over a bar on which the limit is a red mark; a tile with the gear and the set speed of the cruise control, a dash while there is none and the gear is hidden; and the fuel in eight parts with how far it goes. The card is as wide as what is shown needs. The small cards are one card there too (`JoinedFigures`), with a line between two figures, and each part still opens its own details.
+On a narrow screen (under 600 dp, a phone held upright) the cards, buttons and readings are smaller in every layout, and the arrival is a strip of two lines, as on the dashboard.
 
-In the LCD layout the readings are digits of seven segments, drawn and not a font; those that are off show faintly. The engine's speed is bars that rise, red where it runs too fast, with a line under those where it runs best. Under it stand the speed with the limit's sign and the set speed of the cruise control, the gear over the engine's speed, and the fuel in eight parts with how far it goes. The display has colors of its own for day and night. The small cards are one display too, with the numbers in segments and no labels. So is every other card that tells something: the turn, the arrival, the job, the notices, the clock and the state (`CardFace`, with `Figure` for the numbers). The details a press opens, the popup over a place and the two panels stand on the same glass, in the app's own letters.
-
-**Buttons and cards.** What floats over the map is made of what the readings beside it are (`OverlayLook`, given to all of it by `MapOverlay`):
-
-| Look | Buttons | On (Voice, Buttons) | Cards |
-|---|---|---|---|
-| Digital | Round | Teal | White or navy, the small ones round |
-| Panel, Minimalist, Modern | Rounded squares | The accent color | White or navy; Modern's own black |
-| LCD | The glass of the display in a frame | The display turned over: a lit ground | The same glass |
-| Classic | Round and black in a chrome rim | A green picture, as the cruise control's | Black with a chrome edge, in either theme |
-| Retro | Black with a chrome edge | Amber | The same, as the bar of lamps |
-| Road signs | White with a black edge, and flat | The blue of the signs | The same white plates; the turn and the arrival on a blue sign (`BlueSign`), and the clock and the state written on the panel without a card |
-| VFD | Black glass in a thin line, with small corners | A lit picture | The same glass, with every number in segments; the turn is in amber (`TurnDisplay`), and the clock and the state stand on the panel without a card |
-| Cockpit | Black in a thin line, with small corners | A picture in cyan | The same plates, with the way in magenta (`TurnPlate`); the state stands under the clock, on the panel without a card |
-
-Only the face differs: a button's size, place and touch area do not. The red of the compass is the display's in LCD, that of the needles in Classic and Retro, that of the limit's sign among road signs, and that of what warns on the VFD and in the cockpit.
-
-In all five layouts:
+In all five:
 
 - The speed is red when faster than the road allows, which a screen reader is told too.
 - The engine's bands are the same for every truck, as the PC does not send the engine's own limit (ASSUMPTION: typical for a heavy diesel).
 - Fuel has no bar or ring while the size of the tank is not known, and is red while the game's low fuel warning is lit or it does not last to the job's destination.
 - Each `TelemetryWidget` can be shown or hidden in Settings; the others take the room of a hidden one. Hiding fuel also hides the low fuel card, but not the trip warnings under the turn card, and the map then has the offer of a gas station in its place.
 
-**Dashboard.** The screen mode (`ScreenMode`) can make the driving screen a dashboard instead (`Dashboard.kt`), laid out as a truck's. It has colors of its own whatever the theme, and the layout above does not apply. It is made for a screen on its side only, and locks the driving screen to that, either way up (`LandscapeOnly`); the other screens turn as they like. Android takes no notice of the lock in a split screen and, from version 16 on, on a tablet (a smallest width of 600 dp or more): the parts then stand in the upright window as they do in a wide one. Its style (`DashboardStyle`) is **Modern** (`ModernGauges.kt`), **Retro** (`RetroGauges.kt`, as in an American truck; `Leather.kt` works out the grain of the panel itself, so no picture is shipped), **Road signs** (`SignGauges.kt`, `SignRow.kt`), which is light, or **VFD** (`VfdGauges.kt`, `VfdCards.kt`), all in segments and blocks on black glass, or **Cockpit** (`CockpitTapes.kt`, `CockpitRow.kt`), after the main display of an airliner. The last three have a layout of their own ([Road signs](#road-signs), [VFD](#vfd), [Cockpit](#cockpit)). All show the app's own map styles in other colors (`MapRecolor` in `:core`, picked by `MapLook`): the dark one, and for the road signs the light one.
+**Buttons and cards.** What floats over the map is made of what the readings beside it are (`OverlayLook`, given to all of it by `MapOverlay`), on the dashboard too. Only the face differs: a button's size, place and touch area do not. Where the small cards stand joined on one (`JoinedFigures`), each part still opens its own details. A card that tells something is a `CardFace` with `Figure` for its numbers, so they turn into segments in the looks that have them.
 
-Modern and Retro are laid out so:
+**Dashboard.** The screen mode (`ScreenMode`) can make the driving screen a dashboard instead (`Dashboard.kt`), laid out as a truck's. It has colors of its own whatever the theme, and the layout above does not apply. It is made for a screen on its side only, and locks the driving screen to that, either way up (`LandscapeOnly`); the other screens turn as they like. Android takes no notice of the lock in a split screen and, from version 16 on, on a tablet (a smallest width of 600 dp or more): the parts then stand in the upright window as they do in a wide one.
 
-| Where | What |
-|---|---|
-| Along the top | The game clock and the status, the bar of lamps, then Buttons, Navigate and Settings |
-| The sides | Two gauges of the same size: the speed, with the limit, the cruise control's set speed and the odometer, and the engine with the gear. Modern has the gear in the middle and the engine's speed in small figures; Retro says the speed on a display too, as the needle hides the number it points at |
-| Under the speed | Small gauges for the fuel, the AdBlue and the brakes' air |
-| Under the engine | Small gauges for the coolant's temperature, the oil's pressure and the battery's voltage |
-| Between the gauges | The map, 30 % of the width, and under it the times left, the damage and the job. On a phone on its side it is 42 % or more, with the arrival under the map too; while a panel is open at the side it is 30 %. Then, and on a small phone, the job is only its picture there |
+| Style (`DashboardStyle`) | Files | Layout |
+|---|---|---|
+| Modern | `ModernGauges.kt` | The speed and the engine as two gauges of one size, the small gauges under them, and between them the map over the trip |
+| Retro | `RetroGauges.kt`, `Leather.kt` | As Modern. The grain of the panel is worked out, so no picture is shipped |
+| Road signs | `SignGauges.kt`, `SignRow.kt` | `signsPolicy`: the speed over the engine at the left of a large map, the rest in a row along the bottom. It is light |
+| VFD | `VfdGauges.kt`, `VfdCards.kt` | `vfdPolicy`: all gauges at the left, the map over the trip at the right |
+| Cockpit | `CockpitTapes.kt`, `CockpitRow.kt` | `cockpitPolicy`: a tape at each side of a large map, one of the heading over it, the rest in a row along the bottom |
 
-What differs from the map screen:
+All show the app's own map styles in other colors (`MapRecolor` in `:core`, picked by `MapLook`): the dark one, and for the road signs the light one. What differs from the map screen:
 
-- The small gauges are worked out in `:core` (`Instrument`). Red on a scale is where the game says it warns; without that level there is no red. The scales end at 10 bar for the air, 7 bar for the oil and 40 to 120 °C for the coolant; the battery's is that of a 24 V system, or of a 12 V one where the level it warns at (or, without it, the voltage) is below 18 V (ASSUMPTION: these fit the game's trucks).
-- The lamps (`Telltales.kt`) stay dark while off, and are not there when the game does not tell of them. While a warning is lit a press on the bar tells what it is.
-- The next turn and, except on a phone on its side, the arrival are low strips on the map itself (`TurnStrip`, and `ArrivalCard` as a strip); the camera keeps the truck in what they leave clear. On a phone on its side the lanes take the place of the turn's words. There a trip warning takes the place of the arrival for eight seconds, and so does news from the game, that also with large text. On a phone on its side and with large text on a wide screen Voice and the compass stand with the buttons at the top.
-- The times left, the damage and the job are the map screen's cards (`FigurePill`) as a part of the panel (`LocalDashboardStyle`).
-- The offer of a stop is not shown by itself: the gauge or card of what runs out opens to the same button.
-- What it shows is chosen apart from the map's (`AppSettings.widgets`), the lamps and the small gauges too; Settings lists those the map screen does not have only in this mode (`TelemetryWidget.dashboardOnly`).
-- The Navigate panel stands where the engine is. A place looked at has a low card in the place of the arrival (`PlaceStrip`), and the map takes the room of the trip too.
-- The map's view cannot be clipped to a shape, so its round corners are painted over it.
-- The device's text size makes the words beside the gauges at most 1.25 times larger.
-
-#### Road signs
-
-This style draws the panel as road signs, by the same `DashboardHud` and `DashboardLayout` with a policy of its own (`signsPolicy`). It differs from Modern and Retro in this:
-
-| Where | What |
-|---|---|
-| Left, 36.5 % of the width | Two white plates (`SignSpeed`, `SignEngine`): the speed with the limit's sign, the odometer and the set speed over a road, driven as far as the speed, with a red mark at the limit; and the gear on green beside the engine's speed. A plate with nothing to show leaves its room to the other one, or to the map |
-| Right | The map, with the turn (`TurnSign`) and the arrival on blue signs at its left and Voice and the compass in the corner across, on a phone on its side too. The camera keeps the truck, and a place looked at, in the part beside the signs (`MapCover.left`). On a map narrower than 420 dp, as beside an open panel, the signs are as wide as it is and the truck stands between them |
-| Along the bottom | `SignRow`: a blue sign for each small gauge, the damage, the times left, and the job on a yellow one. They share the whole width, and one that has something wrong turns red |
-
-- The words on the plates and in the row are sized with their sign, not with the device's text size, and get smaller where they would not fit.
-- The Navigate panel takes the right of the map, over the row. A place looked at has its card (`PlaceStrip`) in the place of the arrival, and the row stays.
-
-#### VFD
-
-This style is a vacuum fluorescent display: what is lit is blue-green, green where the engine runs best, amber for the gear and the way on, and red for what warns, and the segments that are off show faintly. It has a policy of its own too (`vfdPolicy`):
-
-| Where | What |
-|---|---|
-| Left | One under the other, with a line between: the engine's speed as bars that climb under a curve (`VfdEngine`); the speed in large segments with the limit, the set speed, the odometer and the gear in its frame (`VfdSpeed`); and the small gauges as blocks, three in a row or two where they would be too narrow, with a red line under the blocks where the game warns (`VfdInstruments`). One with nothing to show leaves its room to the others or, where none has, to the map |
-| Right, 37 % of the width | The map over the times left, the damage and the job. On a phone on its side it is as wide as in the other two, with the arrival under the map |
-
-- The digits are those of the LCD layout (`SegmentDigits`), with the letters of a gear. The parts at the left are sized by their room, not by the device's text size.
-- The map draws a road as two edges with nothing between them, brighter for the larger roads (`MapRecolor.VFD`), and the route in amber.
-- The lanes stand beside the distance where they fit there; the turn's words are then said to a screen reader only.
-- The Navigate panel takes the right side. The map moves beside it, and the gauges get narrower.
-
-#### Cockpit
-
-This style is laid out as the main display of an airliner, and its colors mean what they do there: green is as it should be, cyan is what the driver set, magenta is the way to go, and red is a limit or what warns. Its policy is `cockpitPolicy`:
-
-| Where | What |
-|---|---|
-| Left | The speed on a tape that runs behind a window with the figure (`CockpitSpeed`): over it the set speed and the limit's sign, under it the unit and the odometer. What is over the limit is striped red along the tape, and a cyan mark stands at the set speed, or at the end of the tape while that is out of sight |
-| Middle | The map, under a tape of the heading (`HeadingTape`), with the turn and the arrival at its left and Voice and the compass in the corner across. The truck keeps the middle, under its heading, but for a place looked at |
-| Right | The engine's speed on a tape under the gear (`CockpitEngine`), green along it where the engine runs best and red where it is too fast |
-| Along the bottom | `CockpitRow`: an upright scale for each small gauge and the damage, dark red where the game warns, then the times left and the job |
-
-- A tape that shows nothing leaves its room to the map.
-- The heading is the truck's, also while the map has north at its top.
-- Two dashed arcs ahead of the truck say how far the road there is (`RangeRings` in `:core`), at round distances that go by how close the map follows. They are layers of the map itself, in game meters as the distance to the turn is, and are there only while the map follows the truck.
-- What is on the tapes and in the row is sized with them, not with the device's text size.
-- On a map narrower than 420 dp, as beside an open panel, the turn and the arrival are as wide as it is.
-- The Navigate panel takes the right side, over the row; the map gets narrower and the tapes move with it.
+- **Small gauges** are worked out in `:core` (`Instrument`). Red on a scale is where the game says it warns; without that level there is no red. The scales end at 10 bar for the air, 7 bar for the oil and 40 to 120 °C for the coolant; the battery's is that of a 24 V system, or of a 12 V one where the level it warns at (or, without it, the voltage) is below 18 V (ASSUMPTION: these fit the game's trucks).
+- **The lamps** (`Telltales.kt`) stay dark while off, and are not there when the game does not tell of them. While a warning is lit a press on the bar tells what it is.
+- **What it shows** is chosen apart from the map's (`AppSettings.widgets`), the lamps and the small gauges too; Settings lists those the map screen does not have only in this mode (`TelemetryWidget.dashboardOnly`). In the last three styles a part with nothing to show leaves its room to the others or to the map.
+- **The turn and the arrival** lie on the map itself, and the camera keeps the truck in what they leave clear (`MapCover`). In Modern, Retro and VFD the arrival stands under the map on a phone on its side. There a trip warning takes the place of the arrival for eight seconds, and so does news from the game, that also with large text.
+- **The offer of a stop** is not shown by itself: the gauge or card of what runs out opens to the same button.
+- **The Navigate panel** stands where the engine is in Modern and Retro, and at the right in the others. A place looked at has a low card in the place of the arrival (`PlaceStrip`).
+- **Text size.** The device's makes the words beside the gauges of Modern and Retro at most 1.25 times larger. In the others what stands on a gauge or in the row is sized with it.
+- **The map's view** cannot be clipped to a shape, so its round corners are painted over it.
+- **In the cockpit** the heading is the truck's, also while the map has north at its top, and the truck keeps the middle of the map under it, but for a place looked at. Two dashed arcs ahead say how far the road there is (`RangeRings` in `:core`). They are layers of the map itself, in game meters as the distance to the turn is, and are there only while the map follows the truck.
 
 **Cards.** Each is there only while there is something to say:
 
@@ -346,11 +286,7 @@ The app draws its own components on Compose's `foundation`; it does not use a Ma
 | `ui/components/MapOverlay.kt`, `OverlayLook.kt`, `Hud.kt` | What everything over the map is made of: the buttons, the status pill, the banners, the look they take from the readings (`OverlayLook`), and how their text grows (`HudScale`) |
 | `ui/components/TurnCard.kt`, `ArrivalCard.kt`, `TripLine.kt`, `Pills.kt`, `Lengths.kt` | The next turn, the arrival, the line of the trip, the pills for the next light (on a small phone with large text), the fuel and the rest, and the words for a distance or a time |
 | `ui/components/Readings.kt`, `Gauges.kt`, `InstrumentRow.kt` | `Readings`, made once from a snapshot, what picks the way to draw it (`GaugeCluster`, `InstrumentRow`), and the words and signs all of them share |
-| `ui/components/DigitalGauges.kt`, `ClassicGauges.kt`, `ModernGauges.kt`, `RetroGauges.kt`, `Leather.kt` | One look each, of readings that stand by themselves: `<Look>Speed`, `<Look>Engine` and so on |
-| `ui/components/SignGauges.kt`, `SignRow.kt` | The road signs: the plates of the speed and the engine, and the row along the bottom |
-| `ui/components/VfdGauges.kt`, `VfdCards.kt` | The VFD: the engine, the speed and the small gauges, and the trip |
-| `ui/components/CockpitTapes.kt`, `CockpitRow.kt` | The cockpit: the tapes of the speed, the engine and the heading, and the row along the bottom |
-| `ui/components/PanelReadings.kt`, `LcdReadings.kt`, `MinimalistReadings.kt` | One look each, of readings that are laid out together: `<Look>Readings` |
+| `ui/components/*Gauges.kt`, `*Readings.kt`, `*Tapes.kt`, `*Row.kt`, `VfdCards.kt` | One look each ([which is which](#what-floats-over-the-map)). Readings that stand by themselves are `<Look>Speed`, `<Look>Engine` and so on; those laid out together are `<Look>Readings` |
 | `ui/components/DialParts.kt`, `FittedReadings.kt`, `CardFace.kt` | What several looks are made of: scales, needles and the black instrument; how readings fit the room; and the card that is glass in the LCD layout |
 
 Teal is for the main action, what is on and the needles. Red is for danger and for what is over a limit, always with words or a sign beside it. A button is at least 48 dp, and 56 dp on the map (48 dp in the minimalist layout and on a narrow screen, where the faces are smaller than what they answer to).

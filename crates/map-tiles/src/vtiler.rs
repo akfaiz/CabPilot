@@ -291,8 +291,9 @@ fn folds_back(points: &[[f64; 2]], next: [f64; 2]) -> bool {
 }
 
 /// The color the game's own map gives a prefab area, from the prefab's color
-/// flags (bit 0 "drawn over roads" is not kept). This is TsMap's reading of the
-/// flags, not something the game documents: `Light` is taken to mean paved.
+/// flags (bit 0 "drawn over roads" is not kept). By the SCS Blender Tools `Light` is
+/// for areas one can enter, `Dark` for buildings, and `Green` for grass and what is
+/// closed off.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum AreaColor {
     Light,

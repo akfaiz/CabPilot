@@ -34,7 +34,7 @@ Measurement over base + DLC: largest distance of any node of a placed prefab fro
 
 Prefab road lines are the straight links between map points. Links touching an area point (lane type 13) are not road. A link is listed from both ends and kept once.
 
-Control links: a descriptor flags some map points hidden (control points). When the descriptor has a second, visible skeleton (more map points than `nodes + 1`, as in a crossroads with a hidden copy), links that touch a hidden point are control links and not road. When it has none (a plain T: three nodes plus the centre, four points, all flagged hidden), those hidden-flagged links are the road. Area outlines: chains of area points walked through unvisited neighbours; a ring needs 3 or more points; the color flags byte of the first point is kept. Color flag "light" is taken as paved (ASSUMPTION from the reference's color flags, not from the game).
+Control links: a descriptor flags some map points hidden (control points). When the descriptor has a second, visible skeleton (more map points than `nodes + 1`, as in a crossroads with a hidden copy), links that touch a hidden point are control links and not road. When it has none (a plain T: three nodes plus the centre, four points, all flagged hidden), those hidden-flagged links are the road. Area outlines: chains of area points walked through unvisited neighbours; a ring needs 3 or more points; the color flags byte of the first point is kept. Color flag "light" is for areas one can enter, "dark" for buildings and "green" for grass and what is closed off ([SCS Blender Tools](https://github.com/SCSSoftware/BlenderTools)).
 
 The game's real lanes are the navigation curves; a curve in a prefab is drawn as the lines between its map points.
 

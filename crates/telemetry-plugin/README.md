@@ -19,7 +19,7 @@ The desktop app [installs it](../companion-service/README.md#plugin-installer). 
 
 ## Plugin entry points and FFI rules
 
-`crates/telemetry-plugin` builds `cabpilot_telemetry.dll` (`cdylib` named `cabpilot_telemetry`, plus an `rlib` for tests). The plugin code is Windows only; the shipped build is x64 (the installer targets `bin/win_x64`). The Linux package ships the same DLL, built with MinGW, for the game under Proton. Rust's standard library imports `bcryptprimitives.dll`, which Wine 8.0 does not have, so the plugin does not load there. It loads under Proton 11. ASSUMPTION: Proton 9 and 10 have it too.
+`crates/telemetry-plugin` builds `cabpilot_telemetry.dll` (`cdylib` named `cabpilot_telemetry`, plus an `rlib` for tests). The plugin code is Windows only; the shipped build is x64 (the installer targets `bin/win_x64`). The Linux package ships the same DLL, built with MinGW, for the game under Proton. Rust's standard library imports `bcryptprimitives.dll`, which Wine 8.0 does not have, so the plugin does not load there. It loads under Proton 11. The Wine of Proton 9 and 10 has it too, by their sources; the plugin was not run there.
 
 | Rule | Detail |
 |---|---|
@@ -30,7 +30,7 @@ The desktop app [installs it](../companion-service/README.md#plugin-installer). 
 | What goes back to the game | Log lines, and presses of the buttons in `Button`, a fixed list, as events of the SDK's input API. Nothing else is written to the game. |
 | Context pointers | The callback context carries a small channel number, never a pointer. |
 | Unsafe | Confined to the SDK calls and value decoding in `plugin.rs`, the device and its callbacks in `input.rs`, the bindings in `scs-sdk-sys` and the mapping and region code in `telemetry-ipc`; each block carries a `SAFETY` comment. `unsafe_op_in_unsafe_fn` is denied workspace-wide. |
-| Work in the game process | Copy a value, set a bit, publish one frame. No I/O, no network, no waiting on the companion, no cross-process lock. The only lock is a process-local mutex around the plugin's own state; a poisoned lock is recovered. ASSUMPTION: the game calls the plugin from one thread, so that mutex is never contended. |
+| Work in the game process | Copy a value, set a bit, publish one frame. No I/O, no network, no waiting on the companion, no cross-process lock. The only lock is a process-local mutex around the plugin's own state; a poisoned lock is recovered. The game calls the plugin from its main thread only (the SDK's `readme.txt`), so that mutex is never contended. |
 
 ### Init sequence
 
@@ -55,7 +55,7 @@ The SDK reports no state back through this API. Whether a light is on comes from
 
 ## Registered channels
 
-All channels are registered with the flag `no_value` only (not `each_frame`), and with index `SCS_U32_NIL`. With `no_value` the game calls back with a null value when a channel is unavailable, and the plugin clears the channel's valid bit. ASSUMPTION (SDK documentation, not re-read for this document): without `each_frame` the game calls back on change only, which is why the collector keeps the last value.
+All channels are registered with the flag `no_value` only (not `each_frame`), and with index `SCS_U32_NIL`. With `no_value` the game calls back with a null value when a channel is unavailable, and the plugin clears the channel's valid bit. Without `each_frame` the game calls back when the value changes, and only in special cases when it does not (`scssdk_telemetry_channel.h`), which is why the collector keeps the last value.
 
 | SDK channel | SDK type | Frame field | Unit |
 |---|---|---|---|
