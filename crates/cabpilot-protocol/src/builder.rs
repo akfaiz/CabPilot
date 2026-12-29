@@ -19,13 +19,25 @@ pub enum BuilderEvent {
     Mounted,
     LibraryLoaded,
     SectorsRead,
-    /// The road lines are collected.
+    /// The roads are collected and set over and under each other.
+    RoadsCollected,
+    /// The next three run side by side and can come in any order. The route graph is written.
+    GraphBuilt,
+    /// The land and its coast are drawn.
+    LandDrawn,
+    /// The ground is read, or was not needed.
+    GroundRead,
+    /// All that goes into the tiles is collected.
     LinesCollected,
     /// Tiles are about to be cut, from zoom `first` to zoom `last`.
     TilingStarted {
         first: u8,
         last: u8,
     },
+    /// The water on the land is worked out, or there is none.
+    WaterDrawn,
+    /// The heights for the shading are drawn, or were left out.
+    ShadingDrawn,
     ZoomBuilt {
         zoom: u8,
     },

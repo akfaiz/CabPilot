@@ -95,6 +95,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
 
     let (mut lines, mut fades, mut areas, pieces, mut skipped) = collect_lines(&library, &sectors);
     skipped.sectors = sectors.skipped;
+    tell(&BuilderEvent::RoadsCollected);
     let (mut places, unnamed) = city_places(
         sectors.cities.iter().map(|c| (c.token, c.position)),
         &library.cities,
@@ -210,16 +211,24 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let others = external_maps(&mut mounted.vfs, &options.module);
     let vfs = &mut mounted.vfs;
     // None of these needs another.
-    let build_graph = || write_route_graph(&options, &library, &sectors, &source_map_id);
+    let build_graph = || {
+        let graph = write_route_graph(&options, &library, &sectors, &source_map_id);
+        tell(&BuilderEvent::GraphBuilt);
+        graph
+    };
     let build_land = || {
         let backdrop = backdrop.as_ref();
-        MapLand::new(
+        let land = MapLand::new(
             &options, &lines, &areas, &buildings, &routes, backdrop, &apart,
-        )
+        );
+        tell(&BuilderEvent::LandDrawn);
+        land
     };
     let (graph, (land, ground)) = rayon::join(build_graph, || {
         rayon::join(build_land, || {
-            read_ground(&water, &options, vfs, &others, &library, &sectors)
+            let ground = read_ground(&water, &options, vfs, &others, &library, &sectors);
+            tell(&BuilderEvent::GroundRead);
+            ground
         })
     });
     graph?;

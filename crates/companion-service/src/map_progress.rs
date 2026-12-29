@@ -1,33 +1,98 @@
 //! How far a map build is, in percent, from the steps the tool announces
-//! ([`BuilderEvent`]). The tool has no total to report, so each step is worth a
-//! fixed share, and the tiling step (the longest) is split over its zoom levels,
-//! the higher ones weighing more because they hold more tiles. The numbers are
-//! estimates from timing real builds; the bar only has to move forward and end
-//! at the end.
+//! ([`BuilderEvent`]). The tool has no total to report, so each step is worth
+//! about the share of the time it takes, and what is left out of the map is worth
+//! nothing. The numbers are estimates from timing real builds: mods and the PC
+//! change them, but the bar moves forward all along and ends at the end.
 
-use cabpilot_protocol::builder::BuilderEvent;
+use cabpilot_protocol::builder::{BuilderEvent, MapPart};
 
-/// Where a build is after each announced step, in percent.
-const MOUNTED: u8 = 8;
-const LIBRARY_LOADED: u8 = 16;
-const SECTORS_READ: u8 = 50;
-const LINES_COLLECTED: u8 = 58;
-/// The tiling step runs from here to [`TILED`], over the zoom levels.
-const TILING_START: u8 = 60;
-const TILED: u8 = 94;
-const WRITTEN: u8 = 96;
+/// What each step is worth, between the shares of the time it took in ETS2 and in ATS with
+/// a large background map. The zoom levels come on top ([`ZOOMS`]).
+const STEPS: [(BuilderEvent, u32); 10] = [
+    (BuilderEvent::Mounted, 1),
+    (BuilderEvent::LibraryLoaded, 1),
+    (BuilderEvent::SectorsRead, 6),
+    (BuilderEvent::RoadsCollected, 7),
+    (BuilderEvent::GraphBuilt, 9),
+    (BuilderEvent::LandDrawn, 14),
+    (BuilderEvent::GroundRead, 7),
+    (BuilderEvent::LinesCollected, 1),
+    (BuilderEvent::WaterDrawn, 7),
+    (BuilderEvent::ShadingDrawn, 13),
+];
+/// Getting ready to cut tiles, which ends with [`BuilderEvent::TilingStarted`].
+const TILING_STARTED: u32 = 5;
+/// All the zoom levels together, and how much more they are worth with the colors for
+/// height and with the shading: both are drawn or cut anew for the levels.
+const ZOOMS: u32 = 13;
+const ZOOMS_WITH: [(MapPart, u32); 2] = [(MapPart::Elevation, 8), (MapPart::Shading, 8)];
+
+/// The bar once the package is written; the rest is for checking and moving it.
+const WRITTEN: u8 = 98;
+
+/// What a step is worth in a map without these parts.
+fn weight(event: &BuilderEvent, weight: u32, without: &[MapPart]) -> u32 {
+    let needed_for: &[MapPart] = match event {
+        BuilderEvent::GroundRead => &[MapPart::Shading, MapPart::Water, MapPart::Elevation],
+        BuilderEvent::WaterDrawn => &[MapPart::Water],
+        BuilderEvent::ShadingDrawn => &[MapPart::Shading],
+        _ => return weight,
+    };
+    if needed_for.iter().all(|part| without.contains(part)) {
+        0
+    } else {
+        weight
+    }
+}
+
+/// How long a zoom level takes against the others: there are more tiles in the higher ones,
+/// but up to 11 the ground is worked out again for each.
+fn zoom_weight(zoom: u8) -> u32 {
+    match zoom {
+        0..=7 => 1,
+        8 => 3,
+        9 => 7,
+        10 => 8,
+        11 => 14,
+        12 => 5,
+        13 => 8,
+        _ => 26,
+    }
+}
 
 /// Turns the tool's steps into a percentage that never goes back.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct ProgressTracker {
     percent: u8,
+    /// What each of [`STEPS`] is worth in this build; 0 once it is done.
+    ahead: [u32; STEPS.len()],
+    /// What all the zoom levels are worth in this build.
+    zooms_worth: u32,
+    total: u32,
+    done: u32,
     /// The zoom levels being built (first, last), once the tool says so.
     zooms: Option<(u8, u8)>,
+    /// What the zoom levels built so far are worth.
+    zooms_done: u32,
 }
 
 impl ProgressTracker {
-    pub fn new() -> Self {
-        Self::default()
+    /// For a map without these parts.
+    pub fn new(without: &[MapPart]) -> Self {
+        let ahead = STEPS.map(|(event, worth)| weight(&event, worth, without));
+        let more = ZOOMS_WITH
+            .iter()
+            .filter(|(part, _)| !without.contains(part));
+        let zooms_worth = ZOOMS + more.map(|(_, worth)| worth).sum::<u32>();
+        Self {
+            percent: 0,
+            total: ahead.iter().sum::<u32>() + TILING_STARTED + zooms_worth,
+            ahead,
+            zooms_worth,
+            done: 0,
+            zooms: None,
+            zooms_done: 0,
+        }
     }
 
     /// The percentage so far.
@@ -38,41 +103,43 @@ impl ProgressTracker {
     /// Takes one step the tool announced; returns the new percentage if it
     /// moved.
     pub fn event(&mut self, event: &BuilderEvent) -> Option<u8> {
-        let target = match event {
-            BuilderEvent::Mounted => MOUNTED,
-            BuilderEvent::LibraryLoaded => LIBRARY_LOADED,
-            BuilderEvent::SectorsRead => SECTORS_READ,
-            BuilderEvent::LinesCollected => LINES_COLLECTED,
+        match event {
             BuilderEvent::TilingStarted { first, last } => {
-                self.zooms = (first <= last && *last <= 30).then_some((*first, *last));
-                TILING_START
+                if self.zooms.is_none() && first <= last && *last <= 30 {
+                    self.zooms = Some((*first, *last));
+                    self.done += TILING_STARTED;
+                }
             }
-            BuilderEvent::ZoomBuilt { zoom } => self.after_zoom(*zoom),
-            BuilderEvent::PackageWritten => WRITTEN,
-            BuilderEvent::Profile(_) | BuilderEvent::Checkpoints { .. } => return None,
-        };
-        if target > self.percent {
-            self.percent = target;
-            Some(target)
-        } else {
-            None
+            BuilderEvent::ZoomBuilt { zoom } => self.zooms_done = self.after_zoom(*zoom),
+            _ => {
+                if let Some(step) = STEPS.iter().position(|(known, _)| known == event) {
+                    self.done += std::mem::take(&mut self.ahead[step]);
+                }
+            }
         }
+        let target = if *event == BuilderEvent::PackageWritten {
+            WRITTEN
+        } else {
+            let share = (self.done + self.zooms_done) * u32::from(WRITTEN) / self.total;
+            u8::try_from(share).unwrap_or(WRITTEN)
+        };
+        (target > self.percent).then(|| {
+            self.percent = target;
+            target
+        })
     }
 
-    /// The percentage once zoom level `zoom` is built: the share of the tiling
-    /// step's weight (1 for the first level, 2 for the next, and so on) done.
-    fn after_zoom(&self, zoom: u8) -> u8 {
-        let Some((first, last)) = self.zooms else {
-            return self.percent;
+    /// What the zoom levels are worth once level `zoom` is built.
+    fn after_zoom(&self, zoom: u8) -> u32 {
+        let Some((first, last)) = self
+            .zooms
+            .filter(|(first, last)| (first..=last).contains(&&zoom))
+        else {
+            return self.zooms_done;
         };
-        if zoom < first || zoom > last {
-            return self.percent;
-        }
-        let weight = |z: u8| u32::from(z - first) + 1;
-        let total: u32 = (first..=last).map(weight).sum();
-        let done: u32 = (first..=zoom).map(weight).sum();
-        let span = u32::from(TILED - TILING_START);
-        TILING_START + u8::try_from(span * done / total).unwrap_or(span as u8)
+        let total: u32 = (first..=last).map(zoom_weight).sum();
+        let done: u32 = (first..=zoom).map(zoom_weight).sum();
+        (self.zooms_worth * done / total).max(self.zooms_done)
     }
 }
 
@@ -81,68 +148,85 @@ mod tests {
     use super::*;
 
     fn tiling() -> BuilderEvent {
-        BuilderEvent::TilingStarted { first: 6, last: 14 }
+        BuilderEvent::TilingStarted { first: 4, last: 14 }
     }
 
     fn zoom(zoom: u8) -> BuilderEvent {
         BuilderEvent::ZoomBuilt { zoom }
     }
 
-    #[test]
-    fn the_announced_steps_move_the_bar_forward() {
-        let mut tracker = ProgressTracker::new();
-        let seen: Vec<u8> = [
-            BuilderEvent::Mounted,
-            BuilderEvent::LibraryLoaded,
-            BuilderEvent::SectorsRead,
-            BuilderEvent::LinesCollected,
-            tiling(),
-            zoom(6),
-            BuilderEvent::PackageWritten,
-        ]
-        .iter()
-        .filter_map(|event| tracker.event(event))
-        .collect();
-        assert!(seen.windows(2).all(|w| w[0] < w[1]), "{seen:?}");
-        assert_eq!(seen[0], MOUNTED);
-        assert_eq!(*seen.last().unwrap(), WRITTEN);
+    /// Everything a build says, in order.
+    fn build() -> Vec<BuilderEvent> {
+        let mut events: Vec<BuilderEvent> = STEPS.map(|(event, _)| event).to_vec();
+        let water = events.len() - 2;
+        events.insert(water, tiling());
+        events.extend((4..=14).map(zoom));
+        events.push(BuilderEvent::PackageWritten);
+        events
+    }
+
+    /// The bar after each of the events.
+    fn bar(events: &[BuilderEvent], without: &[MapPart]) -> Vec<u8> {
+        let mut tracker = ProgressTracker::new(without);
+        (events.iter())
+            .map(|event| {
+                tracker.event(event);
+                tracker.percent()
+            })
+            .collect()
     }
 
     #[test]
-    fn the_zoom_levels_split_the_tiling_step_and_the_last_one_ends_it() {
-        let mut tracker = ProgressTracker::new();
-        tracker.event(&tiling());
-        assert_eq!(tracker.percent(), TILING_START);
-        let mut last = TILING_START;
-        for level in 6..=14 {
-            tracker.event(&zoom(level));
-            // The first levels are worth under a percent each.
-            assert!(tracker.percent() >= last, "zoom {level}");
-            if level >= 8 {
-                assert!(tracker.percent() > last, "zoom {level}");
-            }
-            last = tracker.percent();
+    fn a_build_moves_the_bar_to_the_end_in_steps_and_never_back() {
+        for without in [&[][..], &[MapPart::Shading], &MapPart::ALL] {
+            let seen = bar(&build(), without);
+            assert!(seen.is_sorted(), "{seen:?}");
+            assert!(seen[0] <= 2, "{seen:?}");
+            // The last zoom level is the end but for the writing.
+            assert_eq!(seen[seen.len() - 2..], [WRITTEN; 2], "{seen:?}");
+            // With little in the map, the land alone is a good part of the time.
+            let longest = seen.windows(2).map(|w| w[1] - w[0]).max();
+            assert!(longest.is_some_and(|step| step <= 25), "{seen:?}");
         }
-        assert_eq!(tracker.percent(), TILED);
-        // The highest level weighs the most.
-        let mut t = ProgressTracker::new();
-        t.event(&tiling());
-        t.event(&zoom(6));
-        let first = t.percent() - TILING_START;
-        assert!(first <= (TILED - TILING_START) / 9, "{first}");
     }
 
     #[test]
-    fn the_bar_never_goes_back_and_a_zoom_out_of_range_does_nothing() {
-        let mut tracker = ProgressTracker::new();
-        assert_eq!(tracker.event(&BuilderEvent::PackageWritten), Some(WRITTEN));
-        assert_eq!(tracker.event(&BuilderEvent::Mounted), None);
-        assert_eq!(tracker.percent(), WRITTEN);
+    fn what_is_left_out_of_the_map_does_not_move_the_bar() {
+        let mut tracker = ProgressTracker::new(&MapPart::ALL);
+        for event in [
+            BuilderEvent::GroundRead,
+            BuilderEvent::WaterDrawn,
+            BuilderEvent::ShadingDrawn,
+        ] {
+            assert_eq!(tracker.event(&event), None);
+        }
+        // The ground is read for any one of the parts that need it.
+        let mut tracker = ProgressTracker::new(&[MapPart::Shading, MapPart::Water]);
+        assert!(tracker.event(&BuilderEvent::GroundRead).is_some());
+    }
+
+    #[test]
+    fn steps_that_run_side_by_side_count_the_same_in_any_order() {
+        let mut other = build();
+        other.swap(4, 6);
+        assert_ne!(other, build());
+        assert_eq!(bar(&other, &[])[6..], bar(&build(), &[])[6..]);
+    }
+
+    #[test]
+    fn a_step_said_twice_counts_once_and_a_zoom_out_of_range_does_nothing() {
+        let mut tracker = ProgressTracker::new(&[]);
+        assert!(tracker.event(&BuilderEvent::SectorsRead).is_some());
+        assert_eq!(tracker.event(&BuilderEvent::SectorsRead), None);
         // A zoom before the range is known, or a range that makes no sense.
-        let mut tracker = ProgressTracker::new();
         assert_eq!(tracker.event(&zoom(6)), None);
         tracker.event(&BuilderEvent::TilingStarted { first: 14, last: 6 });
         assert_eq!(tracker.event(&zoom(10)), None);
-        assert_eq!(tracker.percent(), TILING_START);
+        tracker.event(&tiling());
+        assert_eq!(tracker.event(&zoom(15)), None);
+        // The end is the end, whatever was not said before it.
+        assert_eq!(tracker.event(&BuilderEvent::PackageWritten), Some(WRITTEN));
+        assert_eq!(tracker.event(&BuilderEvent::Mounted), None);
+        assert_eq!(tracker.percent(), WRITTEN);
     }
 }

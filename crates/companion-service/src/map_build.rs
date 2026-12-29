@@ -624,11 +624,17 @@ fn set_phase(state: &Mutex<MapBuildState>, phase: MapBuildPhase) {
 /// The phase a step of the tool marks, if any.
 fn phase_of(event: &BuilderEvent) -> Option<MapBuildPhase> {
     match event {
-        BuilderEvent::Mounted | BuilderEvent::LibraryLoaded | BuilderEvent::SectorsRead => {
-            Some(MapBuildPhase::Reading)
-        }
+        BuilderEvent::Mounted
+        | BuilderEvent::LibraryLoaded
+        | BuilderEvent::SectorsRead
+        | BuilderEvent::RoadsCollected
+        | BuilderEvent::GraphBuilt
+        | BuilderEvent::LandDrawn
+        | BuilderEvent::GroundRead => Some(MapBuildPhase::Reading),
         BuilderEvent::LinesCollected
         | BuilderEvent::TilingStarted { .. }
+        | BuilderEvent::WaterDrawn
+        | BuilderEvent::ShadingDrawn
         | BuilderEvent::ZoomBuilt { .. } => Some(MapBuildPhase::Tiling),
         BuilderEvent::PackageWritten => Some(MapBuildPhase::Publishing),
         BuilderEvent::Profile(_) | BuilderEvent::Checkpoints { .. } => None,
@@ -785,7 +791,7 @@ fn job(
         args.extend(["--without".into(), MapPart::join(&wanted.without).into()]);
     }
     set_phase(state, MapBuildPhase::Reading);
-    let mut tracker = ProgressTracker::new();
+    let mut tracker = ProgressTracker::new(&wanted.without);
     let end = process.run(
         &args,
         &mut |line| {

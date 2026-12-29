@@ -79,20 +79,24 @@ The desktop service starts its own executable with `--map-build`. `profiles --us
 
 **States** (`MapBuildState`): `Idle`, `Running(phase)`, `Succeeded(game, tiles, size, mods, warnings, replaced, profile)`, `Failed(problem)`, `Canceled`. Phases `Starting`, `Reading`, `Tiling`, `Publishing` come from the tool's messages and only move forward. One job at a time; starting while one runs is refused. A failure is a value that the desktop puts into words with what to do about it.
 
-**Progress** is an estimate from announced steps, not a measurement of work (`map_progress.rs`). It never goes back. Each step is a `BuilderEvent` on a line of its own.
+**Progress** is an estimate from announced steps, not a measurement of work (`map_progress.rs`). It never goes back. Each step is a `BuilderEvent` on a line of its own and is worth about its share of the time. The bar shows what is done of the total, up to 98 percent; publishing is 99.
 
-| Message | Percent |
+| Message | Worth |
 |---|---|
-| `mounted` | 8 |
-| `libraryLoaded` | 16 |
-| `sectorsRead` | 50 |
-| `linesCollected` | 58 |
-| `tilingStarted` (first and last zoom) | 60 |
-| each `zoomBuilt` | 60 to 94, split over the zoom levels with weight 1, 2, 3, ... (higher zooms hold more tiles) |
-| `packageWritten` | 96 |
-| publishing | 99 |
+| `mounted`, `libraryLoaded` | 1 each |
+| `sectorsRead` | 6 |
+| `roadsCollected` | 7 |
+| `graphBuilt`, `landDrawn`, `groundRead` (side by side, in any order) | 9, 14 and 7 |
+| `linesCollected` | 1 |
+| `tilingStarted` (first and last zoom) | 5 |
+| `waterDrawn` | 7 |
+| `shadingDrawn` | 13 |
+| all `zoomBuilt` together | 13, and 8 more each with the colors for height and with the shading; split over the zoom levels by the time they take |
+| `packageWritten` | the bar goes to 98 |
 
-The weights come from timing builds on one machine and one profile. ASSUMPTION: other setups may show stalls; the land and coast estimate runs between 58 and 60 percent and the route graph between 50 and 58, so those steps appear as pauses. If stalls matter, the tool should print real counts.
+A part that is left out of the map is worth nothing: `waterDrawn` without water, `shadingDrawn` without shading, `groundRead` without all three parts that need the ground.
+
+The worths come from timing six builds on one PC. On average the bar was 5 to 8 points off the real share of the time in ETS2, and 13 to 15 in ATS with a background map of 30,000 px, where the graph and the land take half of the time and the bar runs behind. ASSUMPTION: other PCs share the time out alike.
 
 **Publishing rules** (`publish` in `map_build.rs`):
 

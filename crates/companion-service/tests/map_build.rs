@@ -154,9 +154,16 @@ impl Fake {
         Self {
             events: vec![
                 BuilderEvent::Mounted,
+                BuilderEvent::LibraryLoaded,
                 BuilderEvent::SectorsRead,
+                BuilderEvent::RoadsCollected,
+                BuilderEvent::GraphBuilt,
+                BuilderEvent::LandDrawn,
+                BuilderEvent::GroundRead,
                 BuilderEvent::LinesCollected,
                 BuilderEvent::TilingStarted { first: 6, last: 14 },
+                BuilderEvent::WaterDrawn,
+                BuilderEvent::ShadingDrawn,
                 BuilderEvent::ZoomBuilt { zoom: 6 },
                 BuilderEvent::PackageWritten,
             ],
@@ -1044,10 +1051,10 @@ fn the_percentage_follows_the_tools_steps_and_starts_over_for_each_build() {
     builder
         .start(Game::Ets2, ALEX.to_owned(), Vec::new())
         .unwrap();
-    // Held after the zoom line: the lines up to "road lines" have been read.
+    // Held after the first zoom level, with everything up to the tiles read at least.
     wait_until(|| builder.state() == MapBuildState::Running(MapBuildPhase::Tiling));
     let held = builder.percent();
-    assert!((50..99).contains(&held), "{held}");
+    assert!((40..90).contains(&held), "{held}");
     release.send(()).unwrap();
     assert!(matches!(finished(&builder), MapBuildState::Succeeded(_)));
     // Starting again resets it before the tool says anything.
