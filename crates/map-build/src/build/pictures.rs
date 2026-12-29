@@ -29,9 +29,23 @@ impl FacilityIcons {
     }
 }
 
-/// Reads the game's icon picture of every facility kind that has a point. A
-/// distance field picture is drawn out (see `icons`); a plain one is used as it
-/// is. A kind whose picture cannot be read is listed in `missing`.
+/// The picture of the material `<dir>/<name>.mat`, as PNG in the standard size.
+/// A distance field picture is drawn out in the material's colors (see `icons`);
+/// a plain one is used as it is.
+fn material_png(source: &mut impl LogoSource, dir: &str, name: &str) -> Option<Vec<u8>> {
+    let material = source.file(&format!("{dir}/{name}.mat"))?;
+    let material = icons::parse_material(&String::from_utf8_lossy(&material))?;
+    let (width, height, rgba) = source.texture(&format!("{dir}/{}", material.source))?;
+    let (width, height, rgba) = if material.colors.len() == 4 {
+        icons::render_distance_field(&rgba, width, height, &material.colors)
+    } else {
+        (width, height, rgba)
+    };
+    icons::standard_png(width, height, &rgba)
+}
+
+/// Reads the game's icon picture of every facility kind that has a point. A kind
+/// whose picture cannot be read is listed in `missing`.
 pub(super) fn collect_facility_icons(pois: &[Poi], source: &mut impl LogoSource) -> FacilityIcons {
     let mut out = FacilityIcons::default();
     for kind in FacilityKind::ALL {
@@ -39,20 +53,7 @@ pub(super) fn collect_facility_icons(pois: &[Poi], source: &mut impl LogoSource)
             continue;
         }
         let name = kind.icon_material();
-        let png = source
-            .file(&format!("{ICON_DIR}/{name}.mat"))
-            .and_then(|material| icons::parse_material(&String::from_utf8_lossy(&material)))
-            .and_then(|material| {
-                let (width, height, rgba) =
-                    source.texture(&format!("{ICON_DIR}/{}", material.source))?;
-                let (width, height, rgba) = if material.colors.len() == 4 {
-                    icons::render_distance_field(&rgba, width, height, &material.colors)
-                } else {
-                    (width, height, rgba)
-                };
-                icons::standard_png(width, height, &rgba)
-            });
-        match png {
+        match material_png(source, ICON_DIR, name) {
             Some(png) => out.images.push((icon_image_name(kind.name()), png)),
             None => out.missing.push(kind.name()),
         }
@@ -203,6 +204,9 @@ pub(super) fn road_overlay_icons(sectors: &Sectors) -> Vec<(u64, [f32; 3])> {
 
 /// The folder of the game's road shield pictures (`road_<token>.mat`).
 const SHIELD_DIR: &str = "material/ui/map/road";
+/// The overlay of a weigh station. Its texture is the distance field of the facility icon, but its own material calls
+/// it a plain one and gives no colors, so the facility's material is read instead.
+const WEIGH_OVERLAY: &str = "weigh_ico";
 
 /// A road shield (the number of a road) at every road overlay item, from zoom
 /// 12, as a point of the `logos` layer. The picture is the one the item's token
@@ -225,11 +229,11 @@ pub(super) fn collect_shields(
     }
     let mut out = Logos::default();
     for (name, positions) in by_token {
-        let png = source
-            .file(&format!("{SHIELD_DIR}/road_{name}.mat"))
-            .and_then(|material| icons::parse_material(&String::from_utf8_lossy(&material)))
-            .and_then(|material| source.texture(&format!("{SHIELD_DIR}/{}", material.source)))
-            .and_then(|(width, height, rgba)| icons::standard_png(width, height, &rgba));
+        let png = if name == WEIGH_OVERLAY {
+            material_png(source, ICON_DIR, FacilityKind::WeighStation.icon_material())
+        } else {
+            material_png(source, SHIELD_DIR, &format!("road_{name}"))
+        };
         let Some(png) = png else {
             out.without_logo += 1;
             if out.missing_examples.len() < 12 {
@@ -304,18 +308,33 @@ mod tests {
         assert_eq!(icons.images[0].0, "facility-parking");
     }
 
-    /// A source with the shield `a_a1` (plain material, 1x1 texture) only.
+    /// A source with the shield `a_a1` (plain material) and the picture `toll_ico` (a distance field, inside its
+    /// blue shape), each of one pixel.
     struct ShieldFiles;
 
     impl LogoSource for ShieldFiles {
         fn file(&mut self, path: &str) -> Option<Vec<u8>> {
-            (path == "material/ui/map/road/road_a_a1.mat").then(|| {
-                b"effect : \"ui.rfx\" {\n\ttexture : \"texture\" {\n\t\tsource : \"road_a_a1.tobj\"\n\t}\n}\n".to_vec()
-            })
+            match path {
+                "material/ui/map/road/road_a_a1.mat" => Some(
+                    b"effect : \"ui.rfx\" {\n\ttexture : \"texture\" {\n\t\tsource : \"road_a_a1.tobj\"\n\t}\n}\n"
+                        .to_vec(),
+                ),
+                "material/ui/map/road/road_toll_ico.mat"
+                | "material/ui/map/weigh_station_ico.mat" => Some(
+                    b"effect : \"ui.sdf.rfx\" {\n\taux[0] : { 1.0, 1.0, 2.0, 0.0 }\n\taux[1] : { 0.0, 0.0, 1.0, 1.0 }\n\taux[2] : { 1.0, 1.0, 1.0, 1.0 }\n\taux[3] : { 0.0, 0.0, 0.0, 0.0 }\n\taux[4] : { 0.0, 0.0, 0.0, 0.0 }\n\ttexture : \"texture\" {\n\t\tsource : \"road_toll_ico.tobj\"\n\t}\n}\n"
+                        .to_vec(),
+                ),
+                _ => None,
+            }
         }
 
         fn texture(&mut self, path: &str) -> Option<(u32, u32, Vec<u8>)> {
-            (path == "material/ui/map/road/road_a_a1.tobj").then(|| (1, 1, vec![1, 2, 3, 255]))
+            match path {
+                "material/ui/map/road/road_a_a1.tobj" => Some((1, 1, vec![1, 2, 3, 255])),
+                "material/ui/map/road/road_toll_ico.tobj"
+                | "material/ui/map/road_toll_ico.tobj" => Some((1, 1, vec![255, 0, 0, 0])),
+                _ => None,
+            }
         }
     }
 
@@ -366,6 +385,22 @@ mod tests {
             .map(|p| (p.kind.as_str(), p.position))
             .collect();
         assert_eq!(at, [("road-a_a1", [1.0, 2.0]), ("road-a_a1", [3.0, 4.0])]);
+    }
+
+    #[test]
+    fn an_overlay_picture_kept_as_a_distance_field_gets_the_colors_of_its_material() {
+        // The weigh station's own overlay material has no colors: those of its facility icon are taken.
+        let items = ["toll_ico", "weigh_ico"]
+            .map(|name| (scs_map::string_to_token(name).unwrap(), [1.0, 0.0, 2.0]));
+        let drawn = collect_shields(items.into_iter(), &mut ShieldFiles);
+        let blue = icons::standard_png(1, 1, &[0, 0, 255, 255]).unwrap();
+        assert_eq!(
+            drawn.images,
+            [
+                ("road-toll_ico".to_owned(), blue.clone()),
+                ("road-weigh_ico".to_owned(), blue)
+            ]
+        );
     }
 
     #[test]

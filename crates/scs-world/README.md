@@ -64,7 +64,7 @@ Icon files: `material/ui/map/<name>.mat` is a text material naming a texture (`s
 - Material rows `aux[1]` to `aux[4]` hold the four shape colors (RGBA, 0 to 1); `aux[0]` holds the picture size.
 - How the fields are rendered is in [map-pipeline.md](../../docs/map-pipeline.md). The distance-field colors and gamma step follow other projects' format notes; the result was compared by eye with the in-game icons, not against the game's shader (unverified).
 
-Road shields and other road overlays are plain (non-distance-field) textures: `material/ui/map/road/road_<token>.mat` (833 distinct shields used on the map). Ferry ports and train terminals use the shield tokens `port_overlay` and `train_ico`.
+Road shields are plain textures: `material/ui/map/road/road_<token>.mat` (833 distinct shields used on the map). A few overlay pictures in the same folder are distance fields like the facility icons: `border_ico`, `port_overlay`, `quarry`, `toll_ico` and `train_ico` in ETS2, `agri_check`, `border_ico`, `port_overlay` and `toll_ico` in ATS. The texture of `weigh_ico` is one too (the same as `weigh_station_ico`), but its material says plain and has no colors, so `map-build` takes the material of `weigh_station_ico`. Ferry ports and train terminals use the shield tokens `port_overlay` and `train_ico`.
 
 Company logos: `material/ui/company/small/<company>.mat`, whose `source : "x.tobj"` names the picture; about 52 companies are variants of a group (for example `batisse_base`, `agrominta_a`) whose material points to the group's one picture, so the logo is found through the material, with `<company>.tobj` as the fallback. The source path must stay inside the logo folder. All 289 distinct companies of base + DLC resolve.
 
