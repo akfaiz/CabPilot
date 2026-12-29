@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -121,6 +123,8 @@ fun DashboardLayout(
     mapRim: Brush? = null,
     /** The panel behind everything, as it is from a place in the window on; null where it is the color of the page. */
     panel: ((Offset) -> Brush)? = null,
+    /** Drawn as the map where that is not behind this; null where it is. */
+    picture: (@Composable () -> Unit)? = null,
     /** What the trip's figures stand on together; null where each stands by itself. */
     tripFace: Modifier? = null,
 ) {
@@ -128,6 +132,7 @@ fun DashboardLayout(
         val page = Cab.colors.page
         var place by remember { mutableStateOf(Offset.Zero) }
         Box(mapModifier.onPlaceInRoot { place = it.topLeft.toOffset(); onMapPlaced(it.toRect()) }) {
+            if (picture != null) Box(Modifier.fillMaxSize().clip(RoundedCornerShape(MapCorner))) { picture() }
             // The map's view cannot be clipped to a shape, so what is outside its round corners is painted over.
             Box(
                 Modifier.fillMaxSize().drawWithCache {
@@ -137,9 +142,9 @@ fun DashboardLayout(
                         addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(MapCorner.toPx())))
                     }
                     val rim = RimWidth.toPx()
-                    val behind = panel?.invoke(place) ?: SolidColor(page)
+                    val behind = if (picture == null) panel?.invoke(place) ?: SolidColor(page) else null
                     onDrawBehind {
-                        drawPath(corners, behind)
+                        if (behind != null) drawPath(corners, behind)
                         if (mapRim != null) {
                             val inner = Size(size.width - rim, size.height - rim)
                             drawRoundRect(mapRim, Offset(rim / 2, rim / 2), inner, CornerRadius(MapCorner.toPx() - rim / 2), style = Stroke(rim))

@@ -28,6 +28,9 @@ class MapRecolor(private val colors: Map<String, String>, private val lines: Reg
         return JsonObject(root + ("layers" to JsonArray(layers))).toString()
     }
 
+    /** What a [color] of the template becomes; of a larger road's where [ofLine]. */
+    fun of(color: String, ofLine: Boolean = false): String = (if (ofLine) ofLines else colors)[color] ?: color
+
     private fun exchange(value: JsonElement, by: Map<String, String>): JsonElement = when (value) {
         is JsonArray -> JsonArray(value.map { exchange(it, by) })
         is JsonObject -> JsonObject(value.mapValues { exchange(it.value, by) })

@@ -87,6 +87,18 @@ enum class MapLayout(val key: String) {
     }
 }
 
+/**
+ * Every look of the driving screen, as the driver picks one: a [layout] of the map or a [style] of the dashboard. It is not
+ * kept itself but as the three it is made of, so that going to the dashboard and back finds the map as it was.
+ */
+enum class DrivingView(val mode: ScreenMode, val layout: MapLayout? = null, val style: DashboardStyle? = null) {
+    DIGITAL(ScreenMode.MAP, layout = MapLayout.DIGITAL),
+    MINIMALIST(ScreenMode.MAP, layout = MapLayout.MINIMALIST),
+    CLASSIC(ScreenMode.MAP, layout = MapLayout.CLASSIC),
+    MODERN(ScreenMode.DASHBOARD, style = DashboardStyle.MODERN),
+    RETRO(ScreenMode.DASHBOARD, style = DashboardStyle.RETRO),
+}
+
 /** One thing the truck tells that is drawn on the map or the dashboard, and that the driver can show or hide on each. [key] is what is kept on disk. */
 enum class TelemetryWidget(val key: String) {
     SPEED("speed"),
@@ -218,8 +230,18 @@ data class AppSettings(
     /** A newer version of the app is looked for on GitHub. */
     val checkForUpdates: Boolean = true,
 ) {
+    val drivingView: DrivingView
+        get() = DrivingView.entries.first { if (screenMode == ScreenMode.DASHBOARD) it.style == dashboardStyle else it.layout == layout }
+
+    /** The same settings with the driving screen as [view]; the look of the other mode stays as it was chosen. */
+    fun withDrivingView(view: DrivingView): AppSettings =
+        copy(screenMode = view.mode, layout = view.layout ?: layout, dashboardStyle = view.style ?: dashboardStyle)
+
     /** What the screen as it is now shows. */
-    val widgets: Set<TelemetryWidget> get() = if (screenMode == ScreenMode.DASHBOARD) dashboardWidgets else mapWidgets
+    val widgets: Set<TelemetryWidget> get() = widgetsOf(screenMode)
+
+    /** What the screen shows in this [mode]. */
+    fun widgetsOf(mode: ScreenMode): Set<TelemetryWidget> = if (mode == ScreenMode.DASHBOARD) dashboardWidgets else mapWidgets
 
     /** The same settings with [widgets] shown on the screen as it is now; the other one keeps its own. */
     fun withWidgets(widgets: Set<TelemetryWidget>): AppSettings =

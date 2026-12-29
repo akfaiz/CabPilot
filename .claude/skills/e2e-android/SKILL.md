@@ -119,7 +119,7 @@ Checklist, for what the change touches (say which you did not check):
 
 1. **Map and truck**: the truck follows on real roads at the set speed, road shields and buildings draw, the truck
    is not under a card; the readings show the speed, the limit sign, the gear and the fuel, in every
-   layout (Settings, Layout: Digital, Minimalist and Classic).
+   layout (Settings, Screen style: Digital, Minimalist and Classic).
 2. **Long press** a road: a popup over the pin says "Dropped pin", the city and country ("Near Lille, France"), the
    distance by road (a ferry or train apart: "3.3 km road + 2.7 km train"), and **Navigate here**. A tap on the
    map closes it.

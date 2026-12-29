@@ -26,9 +26,7 @@ import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.core.domain.AppLanguage
 import com.akfaiz.cabpilot.core.domain.AppSettings
 import com.akfaiz.cabpilot.core.domain.BoxButton
-import com.akfaiz.cabpilot.core.domain.DashboardStyle
 import com.akfaiz.cabpilot.core.domain.UnitsChoice
-import com.akfaiz.cabpilot.core.domain.MapLayout
 import com.akfaiz.cabpilot.core.domain.MapType
 import com.akfaiz.cabpilot.core.domain.MapZoom
 import com.akfaiz.cabpilot.core.domain.NavigationMode
@@ -77,9 +75,8 @@ fun SettingsScreen(
     paired: PairedInfo?,
     version: String,
     onTheme: (ThemeMode) -> Unit,
-    onLayout: (MapLayout) -> Unit,
-    onScreenMode: (ScreenMode) -> Unit,
-    onDashboardStyle: (DashboardStyle) -> Unit,
+    /** Leads to the looks of the driving screen. */
+    onDrivingView: () -> Unit,
     onUnits: (UnitsChoice) -> Unit,
     onWidgetShown: (TelemetryWidget, Boolean) -> Unit,
     onKeepScreenOn: (Boolean) -> Unit,
@@ -118,22 +115,21 @@ fun SettingsScreen(
                 if (onMaps != null) {
                     RowsCard { LinkRow(stringResource(R.string.settings_maps), stringResource(R.string.settings_maps_note), onMaps) }
                 }
-                // Before a PC is paired there is nothing to drive with, so what only changes that is left out.
-                if (paired != null) {
-                    SectionTitle(stringResource(R.string.settings_driving))
-                    RowsCard {
-                        SegmentsRow(
-                            stringResource(R.string.settings_screen_mode),
-                            stringResource(if (dashboard) R.string.settings_screen_mode_dashboard_note else R.string.settings_screen_mode_map_note),
-                            ScreenMode.entries, settings.screenMode, onScreenMode,
-                        ) { stringResource(screenModeName(it)) }
+                SectionTitle(stringResource(R.string.settings_display))
+                RowsCard {
+                    // Before a PC is paired there is nothing to drive with, so what only changes that is left out, here and below.
+                    if (paired != null) {
+                        val view = settings.drivingView
+                        LinkRow(
+                            stringResource(R.string.settings_driving_view),
+                            stringResource(R.string.settings_driving_view_chosen, stringResource(screenModeName(view.mode)), stringResource(drivingViewName(view))),
+                            onDrivingView,
+                        )
                         RowLine()
-                        // The layout is how the readings stand on the map: the dashboard has a look of its own.
-                        if (dashboard) {
-                            SegmentsRow(stringResource(R.string.settings_dashboard_style), null, DashboardStyle.entries, settings.dashboardStyle, onDashboardStyle) { stringResource(dashboardStyleName(it)) }
-                        } else {
-                            SegmentsRow(stringResource(R.string.settings_layout), stringResource(R.string.settings_layout_note), MapLayout.entries, settings.layout, onLayout) { stringResource(layoutName(it)) }
-                        }
+                    }
+                    val themeNote = if (paired != null && dashboard) stringResource(R.string.settings_theme_dashboard_note) else null
+                    SegmentsRow(stringResource(R.string.settings_theme), themeNote, ThemeMode.entries, settings.theme, onTheme) { stringResource(themeName(it)) }
+                    if (paired != null) {
                         RowLine()
                         LinkRow(
                             stringResource(R.string.settings_widgets),
@@ -147,6 +143,8 @@ fun SettingsScreen(
                             { choosingButtons = true },
                         )
                     }
+                }
+                if (paired != null) {
                     SectionTitle(stringResource(R.string.settings_map))
                     RowsCard {
                         SegmentsRow(
@@ -178,9 +176,6 @@ fun SettingsScreen(
                 }
                 SectionTitle(stringResource(R.string.settings_app))
                 RowsCard {
-                    val themeNote = if (paired != null && dashboard) stringResource(R.string.settings_theme_dashboard_note) else null
-                    SegmentsRow(stringResource(R.string.settings_theme), themeNote, ThemeMode.entries, settings.theme, onTheme) { stringResource(themeName(it)) }
-                    RowLine()
                     // Each language is written in itself, so it can be found in any language.
                     DropdownRow(stringResource(R.string.settings_language), AppLanguage.entries, settings.language, onLanguage) { stringResource(languageName(it)) }
                     if (paired != null) {
@@ -299,11 +294,6 @@ private fun navigationNote(navigation: NavigationSetting): Int = when (navigatio
     null -> if (navigation.connected && navigation.known) R.string.navigation_mode_old_pc_note else R.string.navigation_mode_offline_note
 }
 
-private fun screenModeName(mode: ScreenMode): Int = when (mode) {
-    ScreenMode.MAP -> R.string.screen_mode_map
-    ScreenMode.DASHBOARD -> R.string.screen_mode_dashboard
-}
-
 private fun unitsName(units: UnitsChoice): Int = when (units) {
     UnitsChoice.GAME -> R.string.units_game
     UnitsChoice.METRIC -> R.string.units_metric
@@ -314,17 +304,6 @@ private fun mapTypeName(type: MapType): Int = when (type) {
     MapType.PLAIN -> R.string.map_type_plain
     MapType.ELEVATION -> R.string.map_type_elevation
     MapType.TERRAIN -> R.string.map_type_terrain
-}
-
-private fun dashboardStyleName(style: DashboardStyle): Int = when (style) {
-    DashboardStyle.MODERN -> R.string.dashboard_style_modern
-    DashboardStyle.RETRO -> R.string.dashboard_style_retro
-}
-
-private fun layoutName(layout: MapLayout): Int = when (layout) {
-    MapLayout.DIGITAL -> R.string.layout_digital
-    MapLayout.MINIMALIST -> R.string.layout_minimalist
-    MapLayout.CLASSIC -> R.string.layout_classic
 }
 
 private fun themeName(mode: ThemeMode): Int = when (mode) {

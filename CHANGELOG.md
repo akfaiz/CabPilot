@@ -12,6 +12,7 @@ What changed in CabPilot for the people who use it. The format follows [Keep a C
 - Before the PC builds a map, it asks what goes into it: shaded relief, rivers and lakes, colors for height, and buildings. The more you leave out, the smaller the file. The choice is kept for the next map.
 - The preview of a map on the PC looks like the map on Android: with the shaded slopes, the same names and the same icons.
 - The preview opens in a window of its own, which can fill the screen (F11), and finds cities, companies, truck dealers and landmarks by name (Ctrl+F). **Plain**, **Elevation** and **Terrain** in it are the choices that **Map type** has on Android.
+- **Screen style** in the Android settings shows a preview of every look of the driving screen, and a tap picks one: Digital, Minimalist and Classic over the map, or the Modern and the Retro dashboard. The previews have your own theme, units and choice of info. The page takes the place of the settings for the screen and its gauges.
 
 ### Changed
 
@@ -20,6 +21,7 @@ What changed in CabPilot for the people who use it. The format follows [Keep a C
 - Roads that pass over or under each other look more natural on the map. The road below fades away gently before it goes under, and the one above runs on unbroken; the dark shadows at the crossings are gone.
 - The colors for height on the map follow the ground of the game itself near its roads, so valleys and mountains beside the road show better. The colors are stronger and change in finer steps, most of all in the low country, where nearly all roads are. With everything in it, a map file is about twice as large as before (125 MB for Euro Truck Simulator 2); without shaded relief it is about a quarter larger. Far from any road the height is still an estimate.
 - Building a map uses all cores of the PC and is much faster: on a PC with 12 threads, the map of a game without mods takes about half a minute instead of over a minute. It still runs at low priority, so that a running game comes first.
+- **Theme** is near the top of the Android settings, right under **Screen style**, so you no longer have to scroll down to it.
 - **Build your maps again after this update.** The **Maps** page on the PC says that they are out of date. Then download them again on your Android device.
 
 ### Removed

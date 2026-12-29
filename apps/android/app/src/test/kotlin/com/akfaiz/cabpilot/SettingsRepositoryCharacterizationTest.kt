@@ -4,6 +4,7 @@ import com.akfaiz.cabpilot.core.domain.AppLanguage
 import com.akfaiz.cabpilot.core.domain.AppSettings
 import com.akfaiz.cabpilot.core.domain.BoxButton
 import com.akfaiz.cabpilot.core.domain.DashboardStyle
+import com.akfaiz.cabpilot.core.domain.DrivingView
 import com.akfaiz.cabpilot.core.domain.MapLayout
 import com.akfaiz.cabpilot.core.domain.MapType
 import com.akfaiz.cabpilot.core.domain.ScreenMode
@@ -133,7 +134,7 @@ class SettingsRepositoryCharacterizationTest {
         viewModel.setShowSecretRoads(false)
         viewModel.setShowTrafficLights(false)
         viewModel.setMapType(MapType.PLAIN)
-        viewModel.setLayout(MapLayout.CLASSIC)
+        viewModel.setDrivingView(DrivingView.CLASSIC)
         viewModel.setMapZoom(60)
         viewModel.setButtonBox(listOf(BoxButton.HORN))
         viewModel.setVoice(VoiceSettings(on = true))
@@ -141,9 +142,9 @@ class SettingsRepositoryCharacterizationTest {
         viewModel.setWidgetShown(TelemetryWidget.SPEED, false)
         viewModel.setWidgetShown(TelemetryWidget.GEAR, true)
         viewModel.setWidgetShown(TelemetryWidget.SPEED, true)
-        viewModel.setScreenMode(ScreenMode.DASHBOARD)
+        viewModel.setDrivingView(DrivingView.MODERN)
         viewModel.setWidgetShown(TelemetryWidget.JOB, false)
-        viewModel.setScreenMode(ScreenMode.MAP)
+        viewModel.setDrivingView(DrivingView.CLASSIC)
         assertEquals(
             AppSettings(ThemeMode.DARK, keepScreenOn = false, headingUp = false, language = AppLanguage.INDONESIAN, showSecretRoads = false, showTrafficLights = false, mapType = MapType.PLAIN, layout = MapLayout.CLASSIC, mapWidgets = TelemetryWidget.MapDefaults - TelemetryWidget.FUEL + TelemetryWidget.GEAR, dashboardWidgets = TelemetryWidget.DashboardDefaults - TelemetryWidget.JOB, mapZoom = 60, buttonBox = listOf(BoxButton.HORN), voice = VoiceSettings(on = true)),
             viewModel.settings.value,

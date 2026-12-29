@@ -45,10 +45,13 @@ import com.akfaiz.cabpilot.ui.components.TruckCard
 import com.akfaiz.cabpilot.ui.components.TruckPills
 import com.akfaiz.cabpilot.ui.components.instrumentRoom
 
-/** The dashboard's parts, in their places of [DashboardLayout]. [choice] is what can be done with the place looked at. */
+/**
+ * The dashboard's parts, in their places of [DashboardLayout]. [choice] is what can be done with the place looked at.
+ * [picture] stands in for the map where that is not drawn behind.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun DashboardHud(hud: Hud, fit: HudFit, style: DashboardStyle, leather: ((Offset) -> Brush)?, choice: PlaceChoice, search: @Composable (narrow: Boolean) -> Unit) {
+internal fun DashboardHud(hud: Hud, fit: HudFit, style: DashboardStyle, leather: ((Offset) -> Brush)?, choice: PlaceChoice, picture: (@Composable () -> Unit)? = null, search: @Composable (narrow: Boolean) -> Unit) {
     val state = hud.state
     val drive = hud.drive
     val readings = drive.readings
@@ -115,6 +118,7 @@ internal fun DashboardHud(hud: Hud, fit: HudFit, style: DashboardStyle, leather:
             },
             mapRim = Aluminium.takeIf { retro },
             panel = leather,
+            picture = picture,
             tripFace = RetroTripDisplay.takeIf { retro },
             speed = { size, room -> if (retro) RetroSpeed(readings, size, room, fresh) else ModernSpeed(readings, size, fresh) },
             engine = { size, _ -> if (retro) RetroEngine(readings, size, fresh) else ModernEngine(readings, size, fresh) },

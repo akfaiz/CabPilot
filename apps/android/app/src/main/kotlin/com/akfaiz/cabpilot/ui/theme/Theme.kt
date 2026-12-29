@@ -185,10 +185,11 @@ private val LocalDashboardColors = staticCompositionLocalOf<CabColors?> { null }
 /**
  * The colors of the dashboard of the given [style], which are its own whatever the theme: it is a truck's instrument
  * panel, not a page. With no style the theme around stays. Both are drawn by the same calls, so turning it on or off
- * keeps what is inside, which reads its figures' [units] here too.
+ * keeps what is inside, which reads its figures' [units] here too. It takes the system's bars along, but for a picture of
+ * the dashboard on another page, which leaves them as they are ([wholeWindow] false).
  */
 @Composable
-fun DashboardTheme(style: DashboardStyle?, units: UnitSystem, content: @Composable () -> Unit) {
+fun DashboardTheme(style: DashboardStyle?, units: UnitSystem, wholeWindow: Boolean = true, content: @Composable () -> Unit) {
     val appDark = LocalDarkTheme.current
     val colors = when (style) {
         null -> Cab.colors
@@ -198,7 +199,7 @@ fun DashboardTheme(style: DashboardStyle?, units: UnitSystem, content: @Composab
     // What says a state, and the map's own style, are those of a dark surface: both panels are.
     val dark = style != null || appDark
     val view = LocalView.current
-    if (style != null && !view.isInEditMode) {
+    if (style != null && wholeWindow && !view.isInEditMode) {
         // Both panels are dark enough for light icons. Said again with each composition: the app's theme says otherwise
         // whenever it is composed.
         SideEffect { view.darkBars(false) }

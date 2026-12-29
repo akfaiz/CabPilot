@@ -6,6 +6,7 @@ import kotlin.test.assertTrue
 import com.akfaiz.cabpilot.core.domain.AppLanguage
 import com.akfaiz.cabpilot.core.domain.AppSettings
 import com.akfaiz.cabpilot.core.domain.DashboardStyle
+import com.akfaiz.cabpilot.core.domain.DrivingView
 import com.akfaiz.cabpilot.core.domain.MapLayout
 import com.akfaiz.cabpilot.core.domain.MapType
 import com.akfaiz.cabpilot.core.domain.MapZoom
@@ -65,6 +66,25 @@ class SettingsTest {
         assertEquals(VoiceSettings(on = false, engine = null, voice = null, rate = SpeechRate.NORMAL), AppSettings().voice)
         val chosen = VoiceSettings(on = true, engine = "a", voice = "a1", rate = SpeechRate.FAST)
         assertEquals(VoiceSettings(on = true, engine = "b", voice = null, rate = SpeechRate.FAST), chosen.withEngine("b"))
+    }
+
+    @Test
+    fun every_look_of_the_driving_screen_can_be_chosen_and_is_the_one_shown() {
+        assertEquals(DrivingView.DIGITAL, AppSettings().drivingView)
+        for (view in DrivingView.entries) {
+            assertEquals(view, AppSettings().withDrivingView(view).drivingView)
+            assertEquals(view.mode, AppSettings().withDrivingView(view).screenMode)
+        }
+        // None is left out: each layout of the map and each style of the dashboard is one.
+        assertEquals(MapLayout.entries.toList(), DrivingView.entries.mapNotNull { it.layout })
+        assertEquals(DashboardStyle.entries.toList(), DrivingView.entries.mapNotNull { it.style })
+    }
+
+    @Test
+    fun a_look_of_the_dashboard_leaves_that_of_the_map_as_it_was() {
+        val dashboard = AppSettings(layout = MapLayout.CLASSIC).withDrivingView(DrivingView.RETRO)
+        assertEquals(MapLayout.CLASSIC, dashboard.layout)
+        assertEquals(DashboardStyle.RETRO, dashboard.withDrivingView(DrivingView.MINIMALIST).dashboardStyle)
     }
 
     @Test

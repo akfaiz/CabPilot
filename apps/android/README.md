@@ -41,7 +41,7 @@ State order in `AppRoot` decides what the user sees; there is no navigation grap
 | 1 | Opening | Startup, while the map last opened is checked: blank, and "Opening…" after 0.4 s |
 | 2 | Confirm pairing | A scanned or opened link is waiting; shows the PC's name and address and a Pair button |
 | 3 | Scan | Camera preview; reports the first QR text once and never logs it |
-| 4 | Settings | Opened from onboarding, the permission screen, the map, or the map library while it is Home. Its last section, About, leads to the licenses ([how they are made](../../docs/development.md#android-licenses)) |
+| 4 | Settings | Opened from onboarding, the permission screen, the map, or the map library while it is Home. **Screen style** leads to the looks of the driving screen ([Settings](#7-settings)), and its last section, About, to the licenses ([how they are made](../../docs/development.md#android-licenses)) |
 | 5 | Onboarding | Not paired yet: three steps, Scan, and a "No camera?" section that takes a link and an optional PC address |
 | 6 | Permission | Local-network permission not granted (SDK 37 and later); checked again when the app returns to the foreground. **Open saved maps** goes on without it, and nothing is asked of the PC. Once Android no longer asks, the button opens the app's page in Android's settings |
 | 7 | Pair again | Terminal link states: removed on the PC, or the PC's identity changed. No retries |
@@ -101,6 +101,7 @@ The styles define the layers and their order. What is not obvious from them:
 | `MapHud.kt`, `DashboardHud.kt` | Where everything over the map stands, on the map and on the dashboard, from one `Hud`: the state, the `Drive` (what there is to show), the room and the actions |
 | `HudNotices.kt`, `HudButtons.kt` | The next turn with what there is to say under it, and the buttons with the clock and the status |
 | `MapDetails.kt`, `MapPanels.kt`, `PlacePopup.kt` | The details of a pressed card, the search and button panels, and the popup of a place |
+| `DrivingPreview.kt`, `MapPicture.kt` | The driving screen made small, for the page that chooses its look |
 | `VectorMapView.kt`, `OwnLayers.kt`, `MapViewLifecycle.kt` | MapLibre: the camera and the style, the app's own layers (route, pins, truck), and the view's lifecycle |
 
 ### When the truck and route are drawn
@@ -219,13 +220,12 @@ Choosing what to open: at the start, while a PC is paired, the map last opened. 
 
 ## 7. Settings
 
-Stored in a private SharedPreferences file `settings`. Under the link to the map library the page has six groups: the driving screen (map or dashboard, its gauges, the info shown and the buttons), the map, navigation and voice, the app, the paired PC, and About. The engine, the voice and the speed are shown only while the directions are spoken. Where the page is wide, as on a phone on its side, a row's choices stand beside its name and not under it. While no PC is paired it offers only Theme, Language and About: the rest changes the driving screen.
+Stored in a private SharedPreferences file `settings`. Under the link to the map library the page has six groups: the display (the style of the driving screen, the theme, the info shown and the buttons), the map, navigation and voice, the app, the paired PC, and About. The engine, the voice and the speed are shown only while the directions are spoken. Where the page is wide, as on a phone on its side, a row's choices stand beside its name and not under it. While no PC is paired it offers only Theme, Language and About: the rest changes the driving screen.
 
 | Setting | Default | Notes |
 |---|---|---|
-| Screen | Map | Map, Dashboard (section 5) |
-| Dashboard gauges | Modern | Modern, Retro (section 5) |
-| Map gauges | Digital | Digital, Minimalist, Classic: how the map shows speed, engine and fuel, and how large what floats over it is (section 5) |
+| Screen style | Map: Digital | opens a page (`DrivingViewScreen`) with a [preview](#previews-of-the-driving-screen) of each look: Digital, Minimalist and Classic of the map, Modern and Retro of the dashboard (section 5). A press takes one at once and stays on the page. Kept in `screen_mode`, `layout` and `dashboard_style`, which `DrivingView` in `:core` joins, so the map keeps its look while the dashboard is on |
+| Theme | System | System, Light, Dark; both from the brand palette (section 8). The dashboard keeps its own colors, and the page says so while it is on |
 | Info shown | Map: speed, limit, cruise control, fuel, warning lamps, event notices. Dashboard: everything but the damage | a row that says how many are shown and opens a dialog (`WidgetsDialog`) with a switch for each reading of the mode (section 5), grouped, with **Show all** and **Default**; the map and the dashboard each keep their own, as the shown ones in `map_widgets` and `dashboard_widgets`, so a new reading is off for who has kept settings |
 | Buttons on the panel | 12: lights, high beam, beacon, wipers, the blinkers and hazard lights, engine and parking brake, differential lock, trailer, horn | opens the editor (section 5). Kept as the shown ones in their order in `button_box`; a name the app does not know is skipped |
 | Map type | Terrain | Plain, Elevation or Terrain, kept in `map_type`: shows and hides the layers of the ground (`VectorStyle.groundLayers`) at once, on the map and the dashboard alike. Plain shows `land-plain`, Elevation `land` and `contours`, Terrain those and `hillshade`. Without heights in the map Terrain looks as Elevation does |
@@ -238,11 +238,14 @@ Stored in a private SharedPreferences file `settings`. Under the link to the map
 | Speech engine | the device's | the engines installed on the device, by package in `speech_engine`; one that is gone means the device's. Another engine starts with its own voice. Shown only where there are several; Samsung's is left out from Android 15 on, as it then refuses other apps and Android then starts another without a word |
 | Voice | Automatic | the engine's voices for the language spoken that need no internet, by number (and country where there are several), kept by the engine's name for it in `speech_voice`; one that is not there means Automatic |
 | Speaking speed | Normal | Slow, Normal, Fast, against the speed the device is set to. **Try the voice** says a sample as it would be heard on the way |
-| Theme | System | System, Light, Dark; both from the brand palette (section 8). The dashboard keeps its own colors, and the page says so while it is on |
 | Keep the screen on | On | applies while paired |
 | Check for updates automatically | On | in About; kept in `check_for_updates` ([Update the app](#update-the-app)) |
 
 The screen also has a "Forget PC" action (confirm dialog; clears the credential and resets the maps view model, saved maps stay) and the app version.
+
+### Previews of the driving screen
+
+`DrivingPreview` is no picture that is shipped: it draws the real `MapHud` or `DashboardHud` on a made-up drive, laid out for the size of this window and made small by a coarser `LocalDensity`. So it follows the theme, the language, the units, the text size and **Info shown**, and a change to a card or gauge shows in it by itself. In place of MapLibre it has `MapPicture`, a drawn piece of map in the colors of the styles. Its four colors of each style are copied from `light.json` and `dark.json`: change them together. A preview takes no touch and no focus, and a screen reader hears only the name of the look.
 
 ### Update the app
 

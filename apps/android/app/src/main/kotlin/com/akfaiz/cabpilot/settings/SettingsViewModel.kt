@@ -4,10 +4,8 @@ import androidx.lifecycle.ViewModel
 import com.akfaiz.cabpilot.core.domain.AppLanguage
 import com.akfaiz.cabpilot.core.domain.AppSettings
 import com.akfaiz.cabpilot.core.domain.BoxButton
-import com.akfaiz.cabpilot.core.domain.DashboardStyle
-import com.akfaiz.cabpilot.core.domain.MapLayout
+import com.akfaiz.cabpilot.core.domain.DrivingView
 import com.akfaiz.cabpilot.core.domain.MapType
-import com.akfaiz.cabpilot.core.domain.ScreenMode
 import com.akfaiz.cabpilot.core.domain.TelemetryWidget
 import com.akfaiz.cabpilot.core.domain.ThemeMode
 import com.akfaiz.cabpilot.core.domain.UnitsChoice
@@ -24,9 +22,7 @@ class SettingsViewModel(private val repository: SettingsRepository) : ViewModel(
     fun setShowSecretRoads(on: Boolean) = repository.update { it.copy(showSecretRoads = on) }
     fun setShowTrafficLights(on: Boolean) = repository.update { it.copy(showTrafficLights = on) }
     fun setMapType(type: MapType) = repository.update { it.copy(mapType = type) }
-    fun setLayout(layout: MapLayout) = repository.update { it.copy(layout = layout) }
-    fun setScreenMode(mode: ScreenMode) = repository.update { it.copy(screenMode = mode) }
-    fun setDashboardStyle(style: DashboardStyle) = repository.update { it.copy(dashboardStyle = style) }
+    fun setDrivingView(view: DrivingView) = repository.update { it.withDrivingView(view) }
     fun setMapZoom(percent: Int) = repository.update { it.copy(mapZoom = percent) }
     fun setButtonBox(buttons: List<BoxButton>) = repository.update { it.copy(buttonBox = buttons) }
     fun setUnits(units: UnitsChoice) = repository.update { it.copy(units = units) }

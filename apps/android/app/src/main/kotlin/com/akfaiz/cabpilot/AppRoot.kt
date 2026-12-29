@@ -37,6 +37,7 @@ import com.akfaiz.cabpilot.ui.onboarding.PermissionScreen
 import com.akfaiz.cabpilot.ui.onboarding.RepairScreen
 import com.akfaiz.cabpilot.ui.onboarding.ScanScreen
 import com.akfaiz.cabpilot.ui.permission.rememberLocalNetworkGate
+import com.akfaiz.cabpilot.ui.settings.DrivingViewScreen
 import com.akfaiz.cabpilot.ui.settings.LicenseScreen
 import com.akfaiz.cabpilot.ui.settings.LicensesScreen
 import com.akfaiz.cabpilot.ui.settings.NavigationSetting
@@ -51,14 +52,14 @@ import com.akfaiz.cabpilot.ui.uiText
 
 /**
  * Where the person went, and where [back] leads from there. Home is the open map, or the map library while no map is open.
- * The library is reached from Settings, or straight from a map that does not fit the game. The licenses are reached from
- * Settings, and one license from their list.
+ * The library is reached from Settings, or straight from a map that does not fit the game. The looks of the driving screen
+ * and the licenses are reached from Settings, and one license from their list.
  */
 private enum class Destination {
-    HOME, SETTINGS, MAPS, MAPS_FROM_SETTINGS, LICENSES, LICENSE;
+    HOME, SETTINGS, MAPS, MAPS_FROM_SETTINGS, DRIVING_VIEW, LICENSES, LICENSE;
 
     val back: Destination get() = when (this) {
-        MAPS_FROM_SETTINGS, LICENSES -> SETTINGS
+        MAPS_FROM_SETTINGS, DRIVING_VIEW, LICENSES -> SETTINGS
         LICENSE -> LICENSES
         HOME, SETTINGS, MAPS -> HOME
     }
@@ -68,7 +69,7 @@ private enum class Destination {
 /** Every screen AppRoot can show; [LIBRARY] is the map library as Home, [MAPS] the same on top of an open map. [depth] is how far in from Home it is: a deeper screen slides in, a shallower one slides back. */
 private enum class Screen(val depth: Int) {
     LOADING(0), CONFIRM(1), SCAN(1), ONBOARDING(0), PERMISSION(0), REPAIR(0), LIBRARY(0), MAP(0), SETTINGS(1), MAPS(2),
-    LICENSES(2), LICENSE(3),
+    DRIVING_VIEW(2), LICENSES(2), LICENSE(3),
 }
 
 /** The last value that was not null: a screen that is fading out still needs what it showed, though the state has moved on. */
@@ -147,6 +148,8 @@ fun AppRoot(
         !state.loaded -> Screen.LOADING
         offer != null -> Screen.CONFIRM
         destination == Destination.SETTINGS -> Screen.SETTINGS
+        // It is of no use without a PC, which may be forgotten elsewhere.
+        destination == Destination.DRIVING_VIEW && paired != null -> Screen.DRIVING_VIEW
         destination == Destination.LICENSES -> Screen.LICENSES
         destination == Destination.LICENSE -> Screen.LICENSE
         paired == null && scanning -> Screen.SCAN
@@ -221,9 +224,7 @@ fun AppRoot(
                 paired = if (screen == Screen.SETTINGS) paired else lastPaired,
                 version = version,
                 onTheme = settingsModel::setTheme,
-                onLayout = settingsModel::setLayout,
-                onScreenMode = settingsModel::setScreenMode,
-                onDashboardStyle = settingsModel::setDashboardStyle,
+                onDrivingView = { destination = Destination.DRIVING_VIEW },
                 onUnits = settingsModel::setUnits,
                 onWidgetShown = settingsModel::setWidgetShown,
                 onKeepScreenOn = settingsModel::setKeepScreenOn,
@@ -253,6 +254,7 @@ fun AppRoot(
                 onForget = forget,
                 onBack = toHome,
             )
+            Screen.DRIVING_VIEW -> DrivingViewScreen(settings, onSelect = settingsModel::setDrivingView, onBack = back)
             Screen.LICENSES -> LicensesScreen(
                 state = licenses,
                 scroll = licensesScroll,

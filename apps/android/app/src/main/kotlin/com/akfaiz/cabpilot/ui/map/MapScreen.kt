@@ -338,7 +338,7 @@ private fun placeChoice(
 
 /** The colors of what floats over the map, and whether it is drawn [small]. */
 @Composable
-private fun MapOverlay(small: Boolean, content: @Composable () -> Unit) {
+internal fun MapOverlay(small: Boolean, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalSmallOverlay provides small) { MapOverlayTheme(content) }
 }
 

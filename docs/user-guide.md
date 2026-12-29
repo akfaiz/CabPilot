@@ -91,7 +91,7 @@ If the text is too large or too small in Game Mode, set the launch options of Ca
 
 - **Tap a card** to see more. The fuel shows its range, and the arrival shows your stops.
 - **Compass:** switches between a map that turns with the truck and one with north up.
-- **Dashboard:** in **Settings → Screen**, choose **Dashboard** for a full set of gauges with a small map. It comes in a Modern and a Retro style.
+- **Screen style:** **Settings → Screen style** shows a preview of every look, and a tap picks it. Digital, Minimalist and Classic fill the screen with the map. Modern and Retro are dashboards: a full set of gauges with a small map.
 - **Info shown:** choose which readings you see. The map and the dashboard each keep their own choice, and the map starts with only a few.
 
 ## Navigation
@@ -144,7 +144,7 @@ A map is made for one profile, from the game version, DLC and mods it uses. Buil
 | On your device | What it does |
 |---|---|
 | Units | Kilometers or miles. **By game** uses miles in American Truck Simulator |
-| Map gauges | Digital, Minimalist or Classic |
+| Screen style | How the driving screen looks: three styles with the map over the whole screen, two dashboards |
 | Map type | **Plain** draws the land in one color, **Elevation** colors it by height, and **Terrain** shades the slopes too. A map built without shaded relief looks the same with the last two, and one built without colors for height has one color with **Elevation** as well |
 | Map zoom | How close the map is while it follows the truck |
 | Keep the screen on | Keeps the screen from turning off while you are paired |
