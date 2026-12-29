@@ -907,6 +907,294 @@
       }
     },
     {
+      "id": "fades-ends-local",
+      "type": "line",
+      "source": "map",
+      "source-layer": "fades",
+      "minzoom": 14,
+      "filter": [
+        "all",
+        [
+          "==",
+          [
+            "get",
+            "class"
+          ],
+          "local"
+        ],
+        [
+          "!",
+          [
+            "has",
+            "level"
+          ]
+        ]
+      ],
+      "layout": {
+        "line-cap": "round",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "to-number",
+            [
+              "get",
+              "rise"
+            ]
+          ],
+          -16,
+          "#c8d5db",
+          0,
+          "#ffffff"
+        ],
+        "line-width": [
+          "interpolate",
+          [
+            "exponential",
+            2
+          ],
+          [
+            "zoom"
+          ],
+          6,
+          0.6,
+          10,
+          1.0,
+          12,
+          1.6,
+          14,
+          1.8,
+          16,
+          5.024,
+          18,
+          20.096,
+          22,
+          321.536
+        ]
+      }
+    },
+    {
+      "id": "fades-ends-junction",
+      "type": "line",
+      "source": "map",
+      "source-layer": "fades",
+      "minzoom": 14,
+      "filter": [
+        "all",
+        [
+          "==",
+          [
+            "get",
+            "class"
+          ],
+          "junction"
+        ],
+        [
+          "!",
+          [
+            "has",
+            "level"
+          ]
+        ]
+      ],
+      "layout": {
+        "line-cap": "round",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "to-number",
+            [
+              "get",
+              "rise"
+            ]
+          ],
+          -16,
+          "#c8d5db",
+          0,
+          "#ffffff"
+        ],
+        "line-width": [
+          "interpolate",
+          [
+            "exponential",
+            2
+          ],
+          [
+            "zoom"
+          ],
+          6,
+          0.8,
+          10,
+          1.4,
+          12,
+          2.2,
+          14,
+          2.4,
+          16,
+          5.86,
+          18,
+          23.44,
+          22,
+          375.04
+        ]
+      }
+    },
+    {
+      "id": "fades-ends-main",
+      "type": "line",
+      "source": "map",
+      "source-layer": "fades",
+      "minzoom": 14,
+      "filter": [
+        "all",
+        [
+          "==",
+          [
+            "get",
+            "class"
+          ],
+          "main"
+        ],
+        [
+          "!",
+          [
+            "has",
+            "level"
+          ]
+        ]
+      ],
+      "layout": {
+        "line-cap": "round",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "to-number",
+            [
+              "get",
+              "rise"
+            ]
+          ],
+          -16,
+          "#c8d5db",
+          0,
+          "#ffffff"
+        ],
+        "line-width": [
+          "interpolate",
+          [
+            "exponential",
+            2
+          ],
+          [
+            "zoom"
+          ],
+          6,
+          0.8,
+          10,
+          1.4,
+          12,
+          2.2,
+          14,
+          2.8,
+          16,
+          7.536,
+          18,
+          30.144,
+          22,
+          482.304
+        ]
+      }
+    },
+    {
+      "id": "fades-ends-motorway",
+      "type": "line",
+      "source": "map",
+      "source-layer": "fades",
+      "minzoom": 14,
+      "filter": [
+        "all",
+        [
+          "==",
+          [
+            "get",
+            "class"
+          ],
+          "motorway"
+        ],
+        [
+          "!",
+          [
+            "has",
+            "level"
+          ]
+        ]
+      ],
+      "layout": {
+        "line-cap": "round",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "to-number",
+            [
+              "get",
+              "rise"
+            ]
+          ],
+          -16,
+          "#c8d5db",
+          0,
+          "#ffffff"
+        ],
+        "line-width": [
+          "interpolate",
+          [
+            "exponential",
+            2
+          ],
+          [
+            "zoom"
+          ],
+          6,
+          1.0,
+          10,
+          1.8,
+          12,
+          2.8,
+          14,
+          3.4,
+          16,
+          10.884,
+          18,
+          43.536,
+          22,
+          696.576
+        ]
+      }
+    },
+    {
       "id": "fades-local",
       "type": "line",
       "source": "map",

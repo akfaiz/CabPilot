@@ -68,7 +68,7 @@ class MapRecolor(private val colors: Map<String, String>, private val lines: Reg
                 "#7e9db5" to "#8b96a0",
                 "#9fb8c4" to "#b2b7bc",
             ),
-            lines = Regex("(elevated-)?(roads|fades)-(main|motorway)(-\\d+)?"),
+            lines = Regex("(elevated-)?(roads|fades|fades-ends)-(main|motorway)(-\\d+)?"),
             lineColors = mapOf("#3a5066" to "#525c66", "#243644" to "#31383f", "#4d6985" to "#6a7681"),
         )
 
@@ -106,7 +106,7 @@ class MapRecolor(private val colors: Map<String, String>, private val lines: Reg
                 "#7e9db5" to "#9d9b98",
                 "#9fb8c4" to "#bcb9b5",
             ),
-            lines = Regex("(elevated-)?(roads|fades)-(main|motorway)(-\\d+)?"),
+            lines = Regex("(elevated-)?(roads|fades|fades-ends)-(main|motorway)(-\\d+)?"),
             lineColors = mapOf("#3a5066" to "#696764", "#243644" to "#403e3c", "#4d6985" to "#85827e"),
         )
     }

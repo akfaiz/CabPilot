@@ -181,6 +181,13 @@ class VectorStyleTest {
             for (c in classes) {
                 val shade = paint("fades-$c")
                 assertTrue(ids.indexOf("fades-$c") in ids.indexOf("roads-motorway") + 1 until ids.indexOf("elevated-casing-local-1"), "$name $c")
+                // A road on the ground ends round and its shade flat: a round shade under the flat ones colors the tip.
+                val ends = layers[ids.indexOf("fades-ends-$c")]
+                assertTrue(ids.indexOf("fades-ends-$c") in ids.indexOf("roads-motorway") + 1 until ids.indexOf("fades-local"), "$name $c")
+                assertEquals(shade, ends["paint"], "$name $c")
+                assertEquals(layers[ids.indexOf("fades-$c")]["filter"], ends["filter"], "$name $c")
+                fun cap(id: String) = layers[ids.indexOf(id)].getValue("layout").jsonObject["line-cap"]
+                assertEquals(cap("roads-$c"), cap("fades-ends-$c"), "$name $c")
                 for (level in 1..3) {
                     // A road keeps its look from the ground onto a bridge, or its line would break where the level begins.
                     for (part in listOf("casing", "roads")) assertEquals(paint("$part-$c"), paint("elevated-$part-$c-$level"), "$name $part $c")
