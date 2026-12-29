@@ -12,10 +12,10 @@ use super::{DEFAULT_VECTOR_ZOOMS, WORLD_MIN_ZOOM, confirm_source, is_apart};
 use crate::tell;
 use cabpilot_protocol::builder::{BuilderEvent, MapPart};
 use map_tiles::{
-    Area, Box2, Building, Fingerprint, LAYER_SCHEMA_REVISION, Land, LandField, LayerInfo, Line,
-    MercatorProjection, Place, PmtilesPackage, PmtilesWriter, Poi, Points, ProfileInfo, Route,
-    VectorInfo, VectorSettings, WORLD_VERSION, build_zoom_full, chain, contour_bands, height_tiles,
-    land_pieces,
+    Area, Box2, Building, Fingerprint, HEIGHTS_MIN_ZOOM, LAYER_SCHEMA_REVISION, Land, LandField,
+    LayerInfo, Line, MercatorProjection, Place, PmtilesPackage, PmtilesWriter, Poi, Points,
+    ProfileInfo, Route, VectorInfo, VectorSettings, WORLD_VERSION, build_zoom_full, chain,
+    contour_bands, height_tiles, land_pieces, sea_pieces,
 };
 use scs_map::SurfaceGrid;
 use scs_world::mounting;
@@ -109,7 +109,7 @@ pub(super) struct Drawing<'a> {
     /// Heights `[x, z, height]` for the elevation bands.
     pub(super) elevation: &'a [[f64; 3]],
     /// The ground more finely, for the shading.
-    pub(super) shading: &'a Heights,
+    pub(super) heights: &'a Heights,
     /// The ground surfaces with water.
     pub(super) water: &'a [SurfaceGrid],
     /// The ground over them.
@@ -183,7 +183,7 @@ pub(super) fn run_vector(
         buildings,
         routes,
         elevation,
-        shading,
+        heights,
         water,
         relief,
         roads,
@@ -285,22 +285,26 @@ pub(super) fn run_vector(
         water.at_sea,
         water.under_ground
     );
+    let mut shaded = false;
     if let Some(land) = land.filter(|_| options.has(MapPart::Shading)) {
         let at = Instant::now();
         let finer = |lo: [f64; 2], hi: [f64; 2], each: &mut dyn FnMut([f64; 3])| {
-            shading.visit(lo, hi, each);
+            heights.visit(lo, hi, each);
         };
-        let heights =
+        let tiles =
             height_tiles(elevation, &finer, land, &projection).map_err(|e| e.to_string())?;
-        if let Some(heights) = heights {
+        if let Some(tiles) = tiles {
             println!(
                 "heights for the shading: {:.1} MB ({:.1} s)",
-                heights.len() as f64 / 1e6,
+                tiles.len() as f64 / 1e6,
                 at.elapsed().as_secs_f64()
             );
-            writer.set_heights(heights);
+            writer.set_heights(tiles);
+            shaded = true;
         }
     }
+    let mut sea = Vec::new();
+    let mut sea_drawn = false;
     let shapes: Vec<_> = water.shapes.iter().map(|s| s.rings.clone()).collect();
     let mut contour_pieces = 0;
     let mut bands = Vec::new();
@@ -322,7 +326,12 @@ pub(super) fn run_vector(
                 bands = land_pieces(field);
             }
             bands.extend(around.map(land_pieces).unwrap_or_default());
+            // The shading goes on over the sea, which is therefore drawn above it.
+            if shaded && zoom >= HEIGHTS_MIN_ZOOM {
+                sea = field.map(sea_pieces).unwrap_or_default();
+            }
         }
+        sea_drawn |= !sea.is_empty();
         let mut coast = field.map(LandField::coast).unwrap_or_default();
         // The banks of a river or a lake look like the coast, and the two meet.
         let unit = projection
@@ -356,6 +365,7 @@ pub(super) fn run_vector(
                 contours: &bands,
                 coast: &coast,
                 water: &shapes,
+                sea: &sea,
             },
             zoom,
             &settings,
@@ -402,7 +412,7 @@ pub(super) fn run_vector(
     if contour_pieces > 0 {
         layers.push(LayerInfo::contours());
     }
-    if !water.shapes.is_empty() {
+    if !water.shapes.is_empty() || sea_drawn {
         layers.push(LayerInfo::water());
     }
     if coast_lines > 0 {

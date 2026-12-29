@@ -18,8 +18,9 @@ use crate::tile::TileId;
 
 /// The side of a tile in pixels.
 const TILE_PX: usize = 512;
-/// The zooms with tiles all over. A pixel is 76 m at the last.
-const MIN_ZOOM: u8 = 6;
+/// The first zoom with heights. From there to `MAX_ZOOM` there are tiles all over.
+pub const HEIGHTS_MIN_ZOOM: u8 = 6;
+/// A pixel is 76 m here.
 const MAX_ZOOM: u8 = 10;
 /// The zooms after those, with tiles only where the ground is known more finely (see
 /// [`Finer`]). A pixel is 19 m at the last.
@@ -80,7 +81,7 @@ pub fn height_tiles(
     let mut tiles = level.refined(finer, land, projection);
     loop {
         tiles.extend(level.encode());
-        if level.zoom == MIN_ZOOM {
+        if level.zoom == HEIGHTS_MIN_ZOOM {
             break;
         }
         level = level.halved();
@@ -104,7 +105,7 @@ fn finest(
             .tile_position(p[0], p[1], zoom)
             .map_err(|e| PackageError::Format(e.to_string()))
     };
-    for zoom in (MIN_ZOOM..=MAX_ZOOM).rev() {
+    for zoom in (HEIGHTS_MIN_ZOOM..=MAX_ZOOM).rev() {
         let last = f64::from((1_u32 << zoom) - 1);
         let tile = |(x, y): (f64, f64)| [x, y].map(|v| v.floor().clamp(0.0, last) as u32);
         let (first, end) = (tile(place(lo, zoom)?), tile(place(hi, zoom)?));
@@ -520,7 +521,7 @@ mod tests {
         };
         let bytes = height_tiles(&points, &finer, &land, &projection);
         let archive = PngArchive::open(bytes.unwrap().unwrap()).unwrap();
-        assert_eq!(archive.zooms(), (MIN_ZOOM, MAX_ZOOM + FINER_ZOOMS));
+        assert_eq!(archive.zooms(), (HEIGHTS_MIN_ZOOM, MAX_ZOOM + FINER_ZOOMS));
         for zoom in MAX_ZOOM + 1..=MAX_ZOOM + FINER_ZOOMS {
             check_strip(&|x, z| height(&archive, &projection, [x, z], zoom));
         }
@@ -555,8 +556,8 @@ mod tests {
             .unwrap()
             .unwrap();
         let archive = PngArchive::open(bytes).unwrap();
-        assert_eq!(archive.zooms(), (MIN_ZOOM, MAX_ZOOM));
-        for zoom in MIN_ZOOM..=MAX_ZOOM {
+        assert_eq!(archive.zooms(), (HEIGHTS_MIN_ZOOM, MAX_ZOOM));
+        for zoom in HEIGHTS_MIN_ZOOM..=MAX_ZOOM {
             for x in [12_000.0, 20_500.0, 31_000.0] {
                 let got = height(&archive, &projection, [x, 20_000.0], zoom);
                 // Within a pixel of the slope: 1.2 km at zoom 6.

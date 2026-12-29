@@ -1495,3 +1495,43 @@ fn water_is_a_layer_of_its_own_and_a_pond_too_small_to_see_is_left_out() {
     let winding: Vec<i32> = features[0].parts.iter().map(turns).collect();
     assert_eq!(winding, [1, -1], "the lake and its island");
 }
+
+#[test]
+fn the_sea_is_one_feature_of_the_water_with_the_pieces_as_they_are() {
+    // Two squares that share a side, one of them with a corner cut by the coast, and a
+    // damaged piece.
+    let sea = [
+        vec![[0.0, 0.0], [50.0, 0.0], [50.0, 50.0], [0.0, 50.0]],
+        vec![[50.0, 0.0], [90.0, 0.0], [90.0, 49.0], [50.0, 50.0]],
+        vec![[0.0, f64::NAN], [50.0, 0.0], [50.0, 50.0]],
+    ];
+    let mut layers = Vec::new();
+    build_zoom_full::<()>(
+        &projection(),
+        &[],
+        &[],
+        &Points {
+            sea: &sea,
+            ..Points::default()
+        },
+        14,
+        &VectorSettings {
+            buffer: 0,
+            ..VectorSettings::default()
+        },
+        |t: VectorTile| {
+            layers.extend(decode(&gunzip(&t.data)));
+            Ok(())
+        },
+    )
+    .unwrap();
+    let features: Vec<&Feature> = layers.iter().flat_map(|l| &l.features).collect();
+    assert_eq!(layers[0].name, "water");
+    assert_eq!(features.len(), 1, "{features:?}");
+    assert!(features[0].tags.is_empty());
+    let [west, east] = &features[0].parts[..] else {
+        panic!("{features:?}");
+    };
+    // Nothing is simplified, so they still meet.
+    assert_eq!(east.iter().filter(|p| west.contains(p)).count(), 2);
+}
