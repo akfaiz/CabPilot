@@ -78,6 +78,7 @@ The styles define the layers and their order. What is not obvious from them:
 - `water`, the rivers and lakes on the land, has the color of the sea and lies under the coast line, so that a river mouth has no edge. In a package with heights it holds the sea too, which keeps the shading off it.
 - `borders-*` are the borders of countries and, fainter, of states, under the roads. Dashes and dots tell them from the plain dashes of ferry lines and secret roads.
 - Roads over other roads have layers of their own (`elevated-*`), one set per level, above everything on the ground. They look the same as on the ground. What tells above from below are the `fades-*` layers over the roads of each level: near a crossing the road below goes darker and the one above stays as it is (light) or goes lighter (dark). There is no shadow.
+- `countries`, the names of countries and states up to zoom 9, is the last layer, over `places`: the renderer finds room for the names of the top layer first, so a city gives way to a country.
 - Secret roads are dashed and have layers of their own, so that a setting can hide them.
 - The app adds the route and its stops, the destination pin and the truck. The route lies over the roads and buildings and under the map's icons and names (`VectorStyle.FIRST_ICON_LAYER`).
 

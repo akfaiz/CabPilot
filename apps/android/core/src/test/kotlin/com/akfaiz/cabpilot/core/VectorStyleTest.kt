@@ -66,8 +66,9 @@ class VectorStyleTest {
             // Ferry and train lines are under the roads; their names are over the roads and under the city names.
             assertTrue(ids.indexOf("routes") < ids.indexOfFirst { it.startsWith("roads-") }, "$ids")
             assertTrue(ids.indexOf("routes-names") in (ids.indexOfLast { it.startsWith("roads-") } + 1) until ids.indexOf("places"), "$ids")
-            // Country names (places of rank 0) have their own layer, under the city names.
-            assertTrue(ids.indexOf("countries") in (ids.indexOfLast { it.startsWith("roads-") } + 1) until ids.indexOf("places"), "$ids")
+            // Country names (places of rank 0) have their own layer. It is the last one, since the renderer finds room for the names of
+            // the top layer first: under the city names, hardly a country in Europe had room.
+            assertEquals(listOf("places", "countries"), ids.takeLast(2), "$ids")
             // Road casings lie under every road fill; secret roads (dashed) lie over the normal ones and under the 3D walls.
             for (name2 in listOf("local", "junction", "main", "motorway")) {
                 assertTrue(ids.indexOf("casing-$name2") < ids.indexOfFirst { it.startsWith("roads-") }, "casing-$name2")

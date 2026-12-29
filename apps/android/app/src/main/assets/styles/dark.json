@@ -4681,53 +4681,6 @@
       }
     },
     {
-      "id": "countries",
-      "type": "symbol",
-      "source": "map",
-      "source-layer": "places",
-      "maxzoom": 9,
-      "filter": [
-        "==",
-        [
-          "get",
-          "rank"
-        ],
-        "0"
-      ],
-      "layout": {
-        "text-field": [
-          "get",
-          "name"
-        ],
-        "text-font": [
-          "NotoSans-Bold"
-        ],
-        "text-transform": "uppercase",
-        "text-size": [
-          "interpolate",
-          [
-            "linear"
-          ],
-          [
-            "zoom"
-          ],
-          6,
-          12,
-          9,
-          16
-        ],
-        "text-letter-spacing": 0.2,
-        "text-max-width": 8,
-        "text-padding": 10
-      },
-      "paint": {
-        "text-color": "#7e9db5",
-        "text-halo-color": "#0d1c2a",
-        "text-halo-width": 1.6,
-        "text-halo-blur": 0.5
-      }
-    },
-    {
       "id": "places",
       "type": "symbol",
       "source": "map",
@@ -4799,6 +4752,53 @@
       },
       "paint": {
         "text-color": "#e6edf3",
+        "text-halo-color": "#0d1c2a",
+        "text-halo-width": 1.6,
+        "text-halo-blur": 0.5
+      }
+    },
+    {
+      "id": "countries",
+      "type": "symbol",
+      "source": "map",
+      "source-layer": "places",
+      "maxzoom": 9,
+      "filter": [
+        "==",
+        [
+          "get",
+          "rank"
+        ],
+        "0"
+      ],
+      "layout": {
+        "text-field": [
+          "get",
+          "name"
+        ],
+        "text-font": [
+          "NotoSans-Bold"
+        ],
+        "text-transform": "uppercase",
+        "text-size": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          6,
+          12,
+          9,
+          16
+        ],
+        "text-letter-spacing": 0.2,
+        "text-max-width": 8,
+        "text-padding": 10
+      },
+      "paint": {
+        "text-color": "#7e9db5",
         "text-halo-color": "#0d1c2a",
         "text-halo-width": 1.6,
         "text-halo-blur": 0.5

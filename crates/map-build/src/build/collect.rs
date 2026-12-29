@@ -11,7 +11,7 @@ use scs_world::{
     FacilityKind, Library, Sectors, TrafficKind, facilities, place, road_polyline, shape_of,
     traffic_points,
 };
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 
 /// A country with no road of its own is named only where a road is this near to its label,
 /// in meters: San Marino has roads, but none that say so.
@@ -615,36 +615,49 @@ pub(super) fn city_places(
     (places, unnamed)
 }
 
-/// The ids of the countries that have a road, from the nodes the roads hang on.
-pub(super) fn road_countries(sectors: &Sectors) -> HashSet<u32> {
-    sectors
+/// How many ends of roads each country has, by its id, from the nodes the roads hang on.
+pub(super) fn road_countries(sectors: &Sectors) -> HashMap<u32, usize> {
+    let mut counts = HashMap::new();
+    let countries = sectors
         .roads
         .iter()
         .flat_map(|(road, ..)| [road.start_node, road.end_node])
         .filter_map(|uid| sectors.nodes.get(&uid))
-        .map(scs_map::Node::country)
-        .collect()
+        .map(scs_map::Node::country);
+    for country in countries {
+        *counts.entry(country).or_default() += 1;
+    }
+    counts
 }
 
 /// The names of the countries, places of rank 0. A map defines countries it has nothing
 /// in (ProMods has China, the game a hidden winter land): one with no road of its own
-/// (`with_roads`) and none at its label is left out, and its land stays bare.
+/// (`with_roads`) and none at its label is left out, and its land stays bare. A country is
+/// named in English, as the cities are (`l10n`: Finland), else by its own name (Suomi).
+/// The country with the most roads comes first: a client finds room for the names in this
+/// order, and Germany is worth more than Luxembourg.
 pub(super) fn country_places(
     countries: &[scs_map::CountryDef],
-    with_roads: &HashSet<u32>,
+    with_roads: &HashMap<u32, usize>,
     lines: &[Line],
+    l10n: &HashMap<String, String>,
 ) -> Vec<Place> {
     let road_at = |[x, z]: [f64; 2]| {
         lines
             .iter()
             .any(|l| (l.a[0] - x).hypot(l.a[1] - z) <= COUNTRY_ROAD_WITHIN_M)
     };
-    countries
+    let roads_of = |c: &scs_map::CountryDef| with_roads.get(&c.id).copied().unwrap_or(0);
+    let mut named: Vec<_> = countries
         .iter()
-        .filter(|c| with_roads.contains(&c.id) || road_at(c.position))
+        .filter(|c| with_roads.contains_key(&c.id) || road_at(c.position))
+        .collect();
+    named.sort_by_key(|c| std::cmp::Reverse(roads_of(c)));
+    named
+        .into_iter()
         .map(|c| Place {
             position: c.position,
-            name: c.name.clone(),
+            name: c.display_name(l10n).to_owned(),
             rank: 0,
             min_zoom: 6,
         })
@@ -656,12 +669,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_country_is_named_only_where_the_map_has_a_road_in_it() {
+    fn a_country_is_named_only_where_the_map_has_a_road_in_it_and_the_largest_first() {
         let country = |id: u32, key: &str, x: f64| scs_map::CountryDef {
             id,
             key: key.to_owned(),
             name: key.to_uppercase(),
-            name_key: None,
+            name_key: Some(format!("{key}_name")),
             position: [x, 0.0],
             iso_code: None,
             imperial_units: false,
@@ -672,6 +685,7 @@ mod tests {
             // Its roads do not say whose they are.
             country(2, "tiny", 4000.0),
             country(3, "empty", 15_000.0),
+            country(4, "large", 50_000.0),
         ];
         let road = Line {
             a: [0.0, 0.0],
@@ -680,9 +694,16 @@ mod tests {
             secret: false,
             level: 0,
         };
-        let places = country_places(&countries, &HashSet::from([0, 1]), &[road]);
+        // The game has no English text for the other one.
+        let l10n = [("wide_name".to_owned(), "Wideland".to_owned())].into();
+        let places = country_places(
+            &countries,
+            &HashMap::from([(0, 9), (1, 2), (4, 30)]),
+            &[road],
+            &l10n,
+        );
         let names: Vec<(&str, u8)> = places.iter().map(|p| (p.name.as_str(), p.rank)).collect();
-        assert_eq!(names, [("WIDE", 0), ("TINY", 0)]);
+        assert_eq!(names, [("LARGE", 0), ("Wideland", 0), ("TINY", 0)]);
     }
 
     #[test]

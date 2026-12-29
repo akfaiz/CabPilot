@@ -110,7 +110,12 @@ pub fn run(args: &[String]) -> Result<(), String> {
         .filter(|line| !is_apart(&apart, line.a))
         .copied()
         .collect();
-    let countries = country_places(&library.countries, &countries_with_roads, &own_lines);
+    let countries = country_places(
+        &library.countries,
+        &countries_with_roads,
+        &own_lines,
+        &library.l10n,
+    );
     println!(
         "{} countries named, {} with no road left out",
         countries.len(),

@@ -24,6 +24,7 @@ What changed in CabPilot for the people who use it. The format follows [Keep a C
 
 ### Fixed
 
+- The names of countries, and of states in American Truck Simulator, show on the map when you zoom out. Before, the names of cities hid nearly all of them. They are in English now, as the cities are: Finland instead of Suomi.
 - The pictures of ports, train terminals, toll gates, borders and weigh stations have the colors of the game instead of red and green.
 - The map no longer shows lakes where the game has dry land. The game lays sheets of water that go on under the ground; now only the water above the ground is drawn.
 - The percentage while the PC builds a map follows the time it takes. It no longer jumps to 50 percent in a few seconds and then stands still.
