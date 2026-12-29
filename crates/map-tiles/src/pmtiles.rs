@@ -106,7 +106,7 @@ impl LayerInfo {
         Self {
             id: LAYER_WATER.to_owned(),
             description:
-                "Rivers, lakes and canals on the land, where the game has them: near its roads"
+                "Rivers, lakes and canals on the land, where the game has them: near its roads; and the sea, if the map has heights for shading"
                     .to_owned(),
             fields: BTreeMap::new(),
         }

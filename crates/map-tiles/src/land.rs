@@ -1465,6 +1465,28 @@ impl LandField {
         (n >= 3 && twice.abs() > 1e-6 * self.spacing * self.spacing).then_some(polygon)
     }
 
+    /// The sea part of the cell `(i, j)`, which the coast crosses: what
+    /// [`piece`](Self::piece) leaves of it, with the same points on the coast.
+    #[must_use]
+    pub fn sea_pieces(&self, i: usize, j: usize) -> Vec<Vec<[f64; 2]>> {
+        let land = self.corners(i, j);
+        let at = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)];
+        let leaves = (0..4).filter(|&k| land[k] && !land[(k + 1) % 4]);
+        leaves
+            .map(|k| {
+                let mut ring = vec![self.crossing(at[k], at[(k + 1) % 4]).1];
+                // There is land to come to: at the latest the corner it began at.
+                let mut m = (k + 1) % 4;
+                while !land[m] {
+                    ring.push(self.corner_position(at[m].0, at[m].1));
+                    m = (m + 1) % 4;
+                }
+                ring.push(self.crossing(at[(m + 3) % 4], at[m]).1);
+                ring
+            })
+            .collect()
+    }
+
     /// The coast as closed rings (the first point repeated at the end), every
     /// one with the land on the same side of its walk. Where only a part of the
     /// field is drawn, the coast that leaves it is an open line.

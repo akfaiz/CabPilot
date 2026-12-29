@@ -407,11 +407,32 @@ fn level_ground(
 
 /// The land of `land` as flat pieces, all of elevation 0, for the zooms with no
 /// bands: the style needs ground to draw as land, since the sea is the
-/// background. Land far from the coast is a few large squares, found by halving
-/// blocks of cells until each is wholly land or sea; a cell the coast crosses is
-/// one piece clipped to the land, as the coast layer has it.
+/// background. A cell the coast crosses is one piece clipped to the land, as the coast
+/// layer has it.
 #[must_use]
 pub fn land_pieces(land: &LandField) -> Vec<ContourBand> {
+    let flat = |ring| ContourBand { ring, elevation: 0 };
+    let pieces = pieces(land, Cover::Land, |i, j| {
+        land.piece(i, j).into_iter().collect()
+    });
+    pieces.into_iter().map(flat).collect()
+}
+
+/// The sea of `land` as rings, to draw over what shades the ground: with
+/// [`land_pieces`] it fills the field, with no gap and no overlap.
+#[must_use]
+pub fn sea_pieces(land: &LandField) -> Vec<Vec<[f64; 2]>> {
+    pieces(land, Cover::Sea, |i, j| land.sea_pieces(i, j))
+}
+
+/// The drawn cells of `land` that are `wanted`: a few large squares far from the coast,
+/// found by halving blocks of cells until each is wholly land or sea, and of a cell the
+/// coast crosses what `cut` gives.
+fn pieces(
+    land: &LandField,
+    wanted: Cover,
+    cut: impl Fn(usize, usize) -> Vec<Vec<[f64; 2]>>,
+) -> Vec<Vec<[f64; 2]>> {
     /// Cells on the side of the first blocks; a power of two.
     const FIRST_BLOCK: usize = 64;
     let (nx, nz) = land.cells();
@@ -425,34 +446,26 @@ pub fn land_pieces(land: &LandField) -> Vec<ContourBand> {
     }
     while let Some((i, j, size)) = open.pop() {
         let whole = match land.draws(i, j, size) {
-            Some(true) => true,
+            Some(true) => i + size <= nx && j + size <= nz,
             Some(false) => continue,
             None => false,
         };
         match land.cover(i, j, size) {
-            Cover::Sea => {}
-            Cover::Land if whole => {
+            Cover::Coast if size == 1 => out.extend(cut(i, j)),
+            cover if whole && cover == wanted => {
                 let (x0, z0) = (
                     origin[0] + i as f64 * spacing,
                     origin[1] + j as f64 * spacing,
                 );
                 let side = size as f64 * spacing;
-                out.push(ContourBand {
-                    ring: vec![
-                        [x0, z0],
-                        [x0 + side, z0],
-                        [x0 + side, z0 + side],
-                        [x0, z0 + side],
-                    ],
-                    elevation: 0,
-                });
+                out.push(vec![
+                    [x0, z0],
+                    [x0 + side, z0],
+                    [x0 + side, z0 + side],
+                    [x0, z0 + side],
+                ]);
             }
-            Cover::Coast if size == 1 => {
-                if let Some(ring) = land.piece(i, j) {
-                    out.push(ContourBand { ring, elevation: 0 });
-                }
-            }
-            Cover::Land | Cover::Coast => {
+            cover if cover == wanted || cover == Cover::Coast => {
                 let half = size / 2;
                 for (di, dj) in [(0, 0), (half, 0), (0, half), (half, half)] {
                     if i + di < nx && j + dj < nz {
@@ -460,6 +473,7 @@ pub fn land_pieces(land: &LandField) -> Vec<ContourBand> {
                     }
                 }
             }
+            _ => {}
         }
     }
     out
@@ -1071,5 +1085,43 @@ mod tests {
     fn the_land_of_a_sea_only_field_is_no_pieces() {
         let land = Land::from_mask([0.0, 0.0], 250.0, 8, 8, vec![false; 64]).field(1);
         assert!(land_pieces(&land).is_empty());
+    }
+
+    #[test]
+    fn the_sea_is_all_that_is_not_land() {
+        // An island with a bay and a lake, and two that touch at a corner.
+        let (nx, nz) = (70, 40);
+        let on_land = |i: usize, j: usize| {
+            let island = (5..60).contains(&i) && (4..20).contains(&j);
+            let water =
+                (20..23).contains(&i) && j < 9 || (30..36).contains(&i) && (9..14).contains(&j);
+            island && !water || (60..64).contains(&i) && (20..24).contains(&j)
+        };
+        let mask = (0..nx * nz).map(|k| on_land(k % nx, k / nx)).collect();
+        let spacing = 250.0;
+        let field = Land::from_mask([0.0, 0.0], spacing, nx, nz, mask).field(1);
+        let area = |ring: &[[f64; 2]]| {
+            let next = ring.iter().cycle().skip(1);
+            let twice = |(a, b): (&[f64; 2], &[f64; 2])| a[0] * b[1] - b[0] * a[1];
+            ring.iter().zip(next).map(twice).sum::<f64>().abs() / 2.0
+        };
+        let (land, sea) = (land_pieces(&field), sea_pieces(&field));
+        let land_area: f64 = land.iter().map(|piece| area(&piece.ring)).sum();
+        let sea_area: f64 = sea.iter().map(|ring| area(ring)).sum();
+        let (across, down) = field.cells();
+        let all = (across * down) as f64 * spacing * spacing;
+        assert!((land_area + sea_area - all).abs() < 1e-6 * all);
+        // The middle of every piece is on its own side of the coast.
+        let middle = |ring: &[[f64; 2]]| {
+            let sum = ring
+                .iter()
+                .fold([0.0; 2], |s, p| [s[0] + p[0], s[1] + p[1]]);
+            sum.map(|v| v / ring.len() as f64)
+        };
+        let is_square = |ring: &[[f64; 2]]| area(ring) > 0.99 * spacing * spacing;
+        for ring in sea.iter().filter(|ring| is_square(ring)) {
+            let [x, z] = middle(ring);
+            assert!(!field.holds(x, z), "{ring:?}");
+        }
     }
 }

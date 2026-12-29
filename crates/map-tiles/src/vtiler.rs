@@ -375,6 +375,9 @@ pub struct Points<'a> {
     /// Water on the land, each the rings of its outline and its islands (closed
     /// implicitly), in game meters: the `water` layer, simplified for the zoom.
     pub water: &'a [Vec<Vec<[f64; 2]>>],
+    /// The sea as rings that meet and do not overlap (the caller cuts them at a
+    /// resolution that suits the zoom): one more feature of the `water` layer.
+    pub sea: &'a [Vec<[f64; 2]>],
 }
 
 /// How tiles are cut.
@@ -466,6 +469,7 @@ struct Bucket {
     contours: Vec<u32>,
     coast: Vec<u32>,
     water: Vec<u32>,
+    sea: Vec<u32>,
 }
 
 /// [`build_zoom`] with a `prefabs` layer of filled areas under the roads.
@@ -761,6 +765,31 @@ pub fn build_zoom_full<E>(
         }
     }
 
+    // The sea: pieces like the elevation bands.
+    let mut sea_shapes: Vec<Vec<[f64; 2]>> = Vec::new();
+    for ring in points.sea {
+        if ring.len() < 3 || !ring.iter().flatten().all(|v| v.is_finite()) {
+            continue;
+        }
+        let mut shape = Vec::with_capacity(ring.len());
+        for p in ring {
+            let (fx, fy) = projection
+                .tile_position(p[0], p[1], zoom)
+                .map_err(VectorBuildError::Projection)?;
+            shape.push([fx, fy]);
+        }
+        let Some((x0, x1, y0, y1)) = reach(&shape) else {
+            continue;
+        };
+        let index = sea_shapes.len() as u32;
+        sea_shapes.push(shape);
+        for y in y0..=y1 {
+            for x in x0..=x1 {
+                buckets.entry((y, x)).or_default().sea.push(index);
+            }
+        }
+    }
+
     // Points: the tile that holds each one, and its place in that tile.
     let locate = |position: [f64; 2]| -> Result<Option<Spot>, _> {
         let (fx, fy) = projection
@@ -896,6 +925,16 @@ pub fn build_zoom_full<E>(
             ground.add_polygon(rings, &[("elevation", &elevation.to_string())]);
         }
         let mut inland = LayerBuilder::new(LAYER_WATER, settings.extent);
+        let at_sea: Vec<Vec<TilePoint>> = (bucket.sea.iter())
+            .map(|index| {
+                quantize(&clip_polygon(
+                    &to_tile(&sea_shapes[*index as usize]),
+                    low,
+                    high,
+                ))
+            })
+            .collect();
+        inland.add_polygon(&at_sea, &[]);
         for index in bucket.water {
             let rings: Vec<Vec<TilePoint>> = water_shapes[index as usize]
                 .iter()

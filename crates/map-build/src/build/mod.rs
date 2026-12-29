@@ -217,7 +217,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     });
     graph?;
     let land = land?;
-    let (relief, heights, shading) = ground?;
+    let (relief, heights) = ground?;
     let elevation = heights.points(&elevation);
     println!("{} height points with the ground", elevation.len());
     println!(
@@ -241,7 +241,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
             buildings: &buildings,
             routes: &routes,
             elevation: &elevation,
-            shading: &shading,
+            heights: &heights,
             water: &water,
             relief: &relief,
             roads: &roads,
@@ -256,8 +256,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
 }
 
 /// The ground of the map and of those `apart` from it, within the bounds if there are any:
-/// that over the `water`, and the heights of all of it for the bands and for the shading,
-/// as far as the map gets them.
+/// that over the `water`, and the heights of all of it, if the map gets any.
 fn read_ground(
     water: &[SurfaceGrid],
     options: &Options,
@@ -265,15 +264,13 @@ fn read_ground(
     apart: &[String],
     library: &Library,
     sectors: &Sectors,
-) -> Result<(Relief, Heights, Heights), String> {
+) -> Result<(Relief, Heights), String> {
     let at = Instant::now();
     let mut relief = Relief::under(water);
-    let (mut heights, mut shading) = (Heights::for_bands(), Heights::for_shading());
-    let shaded = options.has(MapPart::Shading);
-    // Between the ground the shading has the heights of the bands.
-    let high = shaded || options.has(MapPart::Elevation);
+    let mut heights = Heights::default();
+    let high = options.has(MapPart::Shading) || options.has(MapPart::Elevation);
     if water.is_empty() && !high {
-        return Ok((relief, heights, shading));
+        return Ok((relief, heights));
     }
     let near = |low: [f64; 3], high: [f64; 3]| {
         options.bounds.is_none_or(|[x0, z0, x1, z1]| {
@@ -283,23 +280,19 @@ fn read_ground(
     let bare = relief.part();
     let lay = |grounds: &mut dyn Iterator<Item = SurfaceGrid>| {
         let mut relief = bare.part();
-        let (mut heights, mut shading) = (Heights::for_bands(), Heights::for_shading());
+        let mut heights = Heights::default();
         for ground in grounds {
             relief.cover(&ground);
             if high {
                 heights.cover(&ground);
             }
-            if shaded {
-                shading.cover(&ground);
-            }
         }
-        (relief, heights, shading)
+        (relief, heights)
     };
     let mut read = |dir| {
-        let join = |(some_relief, some_heights, some_shading)| {
+        let join = |(some_relief, some_heights)| {
             relief.join(some_relief);
             heights.join(some_heights);
-            shading.join(some_shading);
         };
         ground_near(vfs, dir, library, sectors, &near, lay, join)
     };
@@ -309,8 +302,12 @@ fn read_ground(
             println!("the ground of {dir} is left out: {e}");
         }
     }
-    println!("the ground read in {:.1} s", at.elapsed().as_secs_f64());
-    Ok((relief, heights, shading))
+    let sunk = heights.drop_sunk();
+    println!(
+        "the ground read in {:.1} s; {sunk} cells of it left out, hidden under other ground",
+        at.elapsed().as_secs_f64()
+    );
+    Ok((relief, heights))
 }
 
 /// Adds the maps the game loads beside this one to `sectors` and gives the box round
