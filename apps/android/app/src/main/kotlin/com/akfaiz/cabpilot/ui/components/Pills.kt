@@ -1,7 +1,5 @@
 package com.akfaiz.cabpilot.ui.components
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,7 +34,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.core.domain.DashboardStyle
-import com.akfaiz.cabpilot.core.domain.MapLayout
 import com.akfaiz.cabpilot.core.domain.TripWarning
 import com.akfaiz.cabpilot.core.presentation.Display
 import com.akfaiz.cabpilot.core.presentation.distance
@@ -52,24 +49,8 @@ import com.akfaiz.cabpilot.ui.theme.TabularNumbers
  */
 internal class PillFigure(val figure: String?, val alert: Boolean, val label: String? = null, val share: Float? = null, val glyph: @Composable (Color, Dp) -> Unit)
 
-/**
- * How the small cards over the map look: [PLAIN]; [ROUND], each picture on a disc and its label over the figure, beside the
- * rings of the digital layout; [PANEL], with the label too, beside the panel; or [LCD], in segments on glass, beside the display.
- * Those that are [joined] stand together on one card, with a line between two figures.
- */
-enum class FigureStyle(val joined: Boolean) { PLAIN(false), ROUND(false), PANEL(true), LCD(true) }
-
-val LocalFigureStyle = staticCompositionLocalOf { FigureStyle.PLAIN }
-
 /** Whether a small card is a part of the one that [JoinedFigures] puts several on. */
 private val LocalOnJoinedCard = staticCompositionLocalOf { false }
-
-fun figureStyle(layout: MapLayout): FigureStyle = when (layout) {
-    MapLayout.DIGITAL -> FigureStyle.ROUND
-    MapLayout.PANEL -> FigureStyle.PANEL
-    MapLayout.LCD -> FigureStyle.LCD
-    MapLayout.MINIMALIST, MapLayout.CLASSIC -> FigureStyle.PLAIN
-}
 
 /** A small card with one figure: a picture, the figure and, when it needs saying, what it is about. */
 @Composable
@@ -79,19 +60,19 @@ internal fun FigurePill(figure: String?, words: String?, description: String, al
 /** The same with several [figures] that belong together, the [words] after the last. */
 @Composable
 internal fun FigurePill(figures: List<PillFigure>, words: String?, description: String, fresh: Boolean, onClick: (() -> Unit)? = null, narrow: Boolean = false) {
-    when (LocalPanelStyle.current) {
+    when (LocalDashboardStyle.current) {
         DashboardStyle.MODERN -> return ModernFigure(figures, words, description, fresh, onClick)
         DashboardStyle.RETRO -> return RetroFigure(figures, words, description, fresh, onClick)
         null -> Unit
     }
     val small = LocalSmallOverlay.current
-    val visibility = animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "pillFresh")
-    when (LocalFigureStyle.current) {
-        FigureStyle.ROUND -> return RoundPill(figures, words, description, visibility, onClick, narrow)
-        FigureStyle.PANEL, FigureStyle.LCD ->
+    val visibility = freshVisibility(fresh)
+    when (LocalOverlayLook.current) {
+        OverlayLook.ROUND -> return RoundPill(figures, words, description, visibility, onClick, narrow)
+        OverlayLook.PANEL, OverlayLook.LCD ->
             return if (LocalOnJoinedCard.current) JoinableFigures(figures, words, description, visibility, onClick, narrow)
             else JoinedCard(Modifier) { JoinableFigures(figures, words, description, visibility, onClick, narrow) }
-        FigureStyle.PLAIN -> Unit
+        OverlayLook.PLAIN, OverlayLook.CLASSIC, OverlayLook.RETRO -> Unit
     }
     Panel(Modifier.describedButton(description, onClick), shape = if (small) CabShapes.inner else CabShapes.button, elevation = OverlayElevation) {
         FigureRow(
@@ -145,7 +126,7 @@ private val GlassShape = RoundedCornerShape(12.dp)
 private fun JoinedCard(modifier: Modifier, content: @Composable () -> Unit) {
     val small = LocalSmallOverlay.current
     Panel(modifier, shape = if (small) CabShapes.button else CabShapes.card, elevation = OverlayElevation) {
-        Box(if (LocalFigureStyle.current == FigureStyle.LCD) Modifier.glass(if (small) 3.dp else 5.dp, GlassShape) else Modifier) { content() }
+        Box(if (LocalOverlayLook.current == OverlayLook.LCD) Modifier.glass(if (small) 3.dp else 5.dp, GlassShape) else Modifier) { content() }
     }
 }
 
@@ -163,7 +144,7 @@ internal fun JoinedFigures(modifier: Modifier, content: @Composable () -> Unit) 
 @Composable
 private fun JoinableFigures(figures: List<PillFigure>, words: String?, description: String, visibility: State<Float>, onClick: (() -> Unit)?, narrow: Boolean) {
     val small = LocalSmallOverlay.current
-    val lcd = LocalFigureStyle.current == FigureStyle.LCD
+    val lcd = LocalOverlayLook.current == OverlayLook.LCD
     val side = if (narrow) 8.dp else if (small) 11.dp else if (lcd) 13.dp else 16.dp
     val line = if (lcd) Lcd.rim else Cab.colors.line
     val cell = Modifier

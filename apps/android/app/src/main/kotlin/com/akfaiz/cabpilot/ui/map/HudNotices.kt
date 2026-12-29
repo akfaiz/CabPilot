@@ -34,7 +34,9 @@ import com.akfaiz.cabpilot.ui.asString
 import com.akfaiz.cabpilot.ui.components.ActionButton
 import com.akfaiz.cabpilot.ui.components.ActionKind
 import com.akfaiz.cabpilot.ui.components.FuelGlyph
+import com.akfaiz.cabpilot.ui.components.CARD_SHARE
 import com.akfaiz.cabpilot.ui.components.HudScale
+import com.akfaiz.cabpilot.ui.components.LocalSmallOverlay
 import com.akfaiz.cabpilot.ui.components.MapsGlyph
 import com.akfaiz.cabpilot.ui.components.NoticeBanner
 import com.akfaiz.cabpilot.ui.components.RestGlyph
@@ -78,9 +80,9 @@ internal fun NextTurn(hud: Hud, fit: HudFit) {
     ) {
         val shownTurn = lastTurn
         val shownRoute = lastRoute
-        if (shownTurn != null && shownRoute != null) HudScale {
+        if (shownTurn != null && shownRoute != null) HudScale(if (hud.room.dashboard || LocalSmallOverlay.current) 1f else CARD_SHARE) {
             // The room under the strip leaves with it.
-            if (hud.room.dashboard) TurnStrip(shownTurn, shownRoute, Modifier.padding(bottom = 8.dp), hud.drive.fresh, lastLight, low = fit.short && fit.wide)
+            if (hud.room.dashboard) TurnStrip(shownTurn, shownRoute, Modifier.padding(bottom = 8.dp), hud.drive.fresh, lastLight, low = fit.short)
             else TurnCard(shownTurn, shownRoute, fresh = hud.drive.fresh, lightM = lastLight.takeUnless { fit.lightApart }, low = fit.short && !fit.wide, leftOnly = fit.lightApart)
         }
     }

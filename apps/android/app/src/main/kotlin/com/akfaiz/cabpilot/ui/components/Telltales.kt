@@ -44,6 +44,7 @@ private val DarkOnBlack = Color(0xFF4B4D50)
 private val Plate = Color(0xFF111213)
 
 private val LampLargest = 32.dp
+private val LampLeast = 8.dp
 
 /** Shares of a lamp's size: the room between two, a blinker, and the edge of the retro bar's plate. */
 private const val GAP = 0.36f
@@ -109,14 +110,16 @@ fun LampBar(readings: Readings, fresh: Boolean, style: DashboardStyle, onOpen: (
         telltale(signals.liftAxle, LampAmber, R.string.signal_lift_axle) { color, size -> LiftAxleGlyph(color, size) },
     ) + warnings + listOfNotNull(right)
     if (lamps.isEmpty()) return
-    val visibility = gaugeVisibility(fresh)
+    val visibility = freshVisibility(fresh)
     val open = onOpen.takeIf { readings.showsLamps }
     val label = stringResource(R.string.detail_show)
     BoxWithConstraints {
         val shares = lamps.fold(GAP * (lamps.size - 1)) { sum, lamp -> sum + lamp.size } + if (retro) PLATE_SIDE * 2 else 0f
         // A little less than fits: each size is rounded to whole pixels, and the last lamp would pay for all of them.
         val lamp = minOf(LampLargest, maxWidth / shares - 0.5.dp, maxHeight / (if (retro) PLATE_HEIGHT else BLINKER))
-        val plate = if (retro) Modifier.background(Chrome, CabShapes.inner).padding(2.dp).background(Plate, CabShapes.inner) else Modifier
+        // In a narrow window, as a split screen, what stands beside them can leave no room for lamps that can be told apart.
+        if (lamp < LampLeast) return@BoxWithConstraints
+        val plate = if (retro) Modifier.background(Chrome, CabShapes.inner).padding(MetalEdge).background(Plate, CabShapes.inner) else Modifier
         Row(
             Modifier.clip(CabShapes.inner)
                 .then(if (open == null) Modifier else Modifier.clickable(onClickLabel = label, role = Role.Button, onClick = open))

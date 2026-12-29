@@ -92,8 +92,6 @@ fun BrakeRingGlyph(color: Color, size: Dp = IconSize) = MapIcon(R.drawable.ic_br
 @Composable
 fun RecenterGlyph(color: Color) = MapIcon(R.drawable.ic_my_location, color)
 
-private val NorthRed = Color(0xFFD64541)
-
 /**
  * Where north is on the map as it is shown: a needle whose red half points there, or, with north at the top, a red
  * arrow over an "N". [bearing] is the camera's, in degrees clockwise from north; it is read while drawing, so a
@@ -101,6 +99,7 @@ private val NorthRed = Color(0xFFD64541)
  */
 @Composable
 fun CompassGlyph(bearing: () -> Float, color: Color) {
+    val red = NorthRed
     Spacer(
         Modifier.size(32.dp).drawWithCache {
             val w = size.width
@@ -136,11 +135,11 @@ fun CompassGlyph(bearing: () -> Float, color: Color) {
                 val turned = bearing()
                 // How far the camera is from north-up, either way round.
                 if (Display.isNorth(turned)) {
-                    drawPath(arrow, NorthRed)
+                    drawPath(arrow, red)
                     drawPath(letter, color, style = letterLine)
                 } else {
                     rotate(-turned) {
-                        drawPath(north, NorthRed)
+                        drawPath(north, red)
                         drawPath(south, faint)
                     }
                 }

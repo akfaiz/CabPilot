@@ -5,11 +5,13 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.State
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -23,6 +25,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.core.domain.TelemetryWidget
@@ -34,7 +37,7 @@ import com.akfaiz.cabpilot.ui.theme.StatusColors
 
 /*
  * The readings as figures inside rings, for the digital layout, which is the default: each figure is large enough to read
- * at a glance, and its ring says how much that is, with no scale or needle. Like the dials of the classic one (Gauges.kt)
+ * at a glance, and its ring says how much that is, with no scale or needle. Like the dials of the classic one (ClassicGauges.kt)
  * everything is a share of the reading's size.
  */
 
@@ -42,7 +45,7 @@ import com.akfaiz.cabpilot.ui.theme.StatusColors
 private const val RING_START = 135f
 private const val RING_SWEEP = 270f
 
-private val EngineRing = DialScale(max = 3000, step = 1000, minorStep = 1000, start = RING_START, sweep = RING_SWEEP)
+private val EngineRing = DialScale(max = RPM_MAX, step = 1000, minorStep = 1000, start = RING_START, sweep = RING_SWEEP)
 
 private val FuelRing = DialScale(max = 100, step = 50, minorStep = 50, start = RING_START, sweep = RING_SWEEP)
 
@@ -59,9 +62,6 @@ private const val SPEED_WIDTH = 0.076f
 /** The same for the smaller two. */
 private const val RING_INSET = 0.076f
 private const val RING_WIDTH = 0.066f
-
-/** The red of the rings: the sign's by day, and a lighter one that stands out from the navy by night. */
-internal val RingRed: Color @Composable @ReadOnlyComposable get() = if (LocalDarkTheme.current) Color(0xFFFF6A60) else SignRed
 
 /**
  * The speed in a ring of segments that fill with it. The road's [limit] is a red mark on the ring, with what lies past it in
@@ -176,7 +176,7 @@ private fun DrawScope.ring(track: Color, fill: Color, scale: DialScale, value: F
 
 /** The gear on a pill of its own, where the engine's speed is hidden; sized for that being [engine] wide. */
 @Composable
-internal fun GearPill(readings: Readings, engine: Dp, visibility: State<Float>) {
+internal fun DigitalGear(readings: Readings, engine: Dp, visibility: State<Float>) {
     val description = stringResource(R.string.map_gear_description, readings.gear)
     Panel(Modifier.clearAndSetSemantics { contentDescription = description }, shape = CabShapes.pill, elevation = OverlayElevation) {
         Text(
@@ -188,6 +188,9 @@ internal fun GearPill(readings: Readings, engine: Dp, visibility: State<Float>) 
         )
     }
 }
+
+/** As large as four digits and the unit can be in the opening of the ring on a narrow screen. */
+private val SmallestRange = 9.5.dp
 
 /**
  * What is in the tank, in a ring of how full that is, and how far it goes in the ring's opening. No ring from a PC that does not
@@ -205,7 +208,17 @@ internal fun DigitalFuel(readings: Readings, size: Dp, visibility: State<Float>,
         // Litres and kWh are a longer word than a share.
         At(0.585f, size) { Text(fuelWords(readings), style = dialText(size * (if (percent == null) 0.18f else 0.225f), FontWeight.Bold), color = ink, maxLines = 1, softWrap = false) }
         readings.fuelRange?.let { range ->
-            At(0.83f, size) { Text(stringResource(LocalUnits.current.longDistance, "%,d".format(range)), style = dialText(size * 0.113f, FontWeight.SemiBold), color = ink, maxLines = 1, softWrap = false) }
+            // In the small ring of a narrow screen it keeps a size that can be read, lower down, clear of the ends of the ring.
+            val words = (size * 0.113f).coerceAtLeast(SmallestRange)
+            At(if (words > size * 0.113f) 0.855f else 0.83f, size) { Text(stringResource(LocalUnits.current.longDistance, "%,d".format(range)), style = dialText(words, FontWeight.SemiBold), color = ink, maxLines = 1, softWrap = false) }
         }
+    }
+}
+
+/** A round face that floats over the map; what is on it is dimmed by [visibility], the face never. */
+@Composable
+private fun Dial(size: Dp, description: String, visibility: State<Float>, onClick: (() -> Unit)? = null, content: @Composable BoxScope.() -> Unit) {
+    Panel(Modifier.size(size).describedButton(description, onClick), shape = CircleShape, elevation = OverlayElevation) {
+        Box(Modifier.fillMaxSize().pressable(onClick).graphicsLayer { alpha = visibility.value }, content = content)
     }
 }

@@ -1,7 +1,5 @@
 package com.akfaiz.cabpilot.ui.components
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -48,14 +46,14 @@ private class JobInks(val ink: Color, val quiet: Color, val alert: Color, val no
 fun JobCard(readings: Readings, fresh: Boolean, onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val job = readings.job?.takeIf { readings.showsJob } ?: return
     val description = jobDescription(readings, job)
-    val visibility = animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "jobFresh")
+    val visibility = freshVisibility(fresh)
     val lines: @Composable (JobInks, Boolean, Modifier) -> Unit = { inks, small, inside ->
         JobLines(readings, job, inks, small, inside.fillMaxWidth().graphicsLayer { alpha = visibility.value })
     }
     // On the dashboard it stands straight on the panel, or on the display, as the other figures of the trip.
     val onPanel = modifier.clip(CabShapes.inner).pressable(onOpen).describedButton(description, onOpen)
     val inPanel = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-    when (LocalPanelStyle.current) {
+    when (LocalDashboardStyle.current) {
         DashboardStyle.MODERN -> Column(onPanel) { lines(JobInks(Cab.colors.ink, Cab.colors.inkQuiet, DashboardRed, Cab.colors.accent), true, inPanel) }
         DashboardStyle.RETRO -> Column(onPanel) { lines(JobInks(GlassLit, GlassQuiet, AlertInk, GlassLit), true, inPanel) }
         null -> {

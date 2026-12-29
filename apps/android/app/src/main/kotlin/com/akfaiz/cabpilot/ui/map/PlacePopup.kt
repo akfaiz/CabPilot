@@ -30,12 +30,11 @@ import com.akfaiz.cabpilot.core.presentation.PreviewItem
 import com.akfaiz.cabpilot.core.presentation.PreviewSubject
 import com.akfaiz.cabpilot.ui.components.ActionButton
 import com.akfaiz.cabpilot.ui.components.ActionKind
+import com.akfaiz.cabpilot.ui.components.CardFace
 import com.akfaiz.cabpilot.ui.components.CloseGlyph
 import com.akfaiz.cabpilot.ui.components.DirectionsGlyph
 import com.akfaiz.cabpilot.ui.components.GlyphButton
 import com.akfaiz.cabpilot.ui.components.NextGlyph
-import com.akfaiz.cabpilot.ui.components.OverlayElevation
-import com.akfaiz.cabpilot.ui.components.Panel
 import com.akfaiz.cabpilot.ui.components.PreviousGlyph
 import com.akfaiz.cabpilot.ui.components.Text
 import com.akfaiz.cabpilot.ui.components.durationWords
@@ -109,10 +108,11 @@ private fun PopupCard(
     val (area, below) = whereWords(item)
     val closeWords = stringResource(R.string.nav_panel_close)
     val title = titleOf(item)
-    Panel(Modifier.widthIn(max = 364.dp), elevation = OverlayElevation) {
-        Column(Modifier.padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    CardFace(CabShapes.card, Modifier.widthIn(max = 364.dp)) { frame ->
+        val side = 18.dp - frame
+        Column(Modifier.padding(bottom = 16.dp - frame), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.Top) {
-                Column(Modifier.weight(1f).padding(start = 18.dp, top = 16.dp).animateContentSize(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(Modifier.weight(1f).padding(start = side, top = 16.dp - frame).animateContentSize(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(title, style = CabType.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     // Where it is: the city and country, ahead of the distances, as an address comes first.
                     if (area != null) Text(area, style = CabType.note, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -122,7 +122,7 @@ private fun PopupCard(
             }
             val several = preview.items.size > 1
             if (choice.onAddStop == null) {
-                Row(Modifier.padding(start = 18.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.padding(start = side, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     ActionButton(stringResource(R.string.place_preview_navigate), choice.onNavigate, Modifier.weight(1f, fill = false), enabled = choice.canNavigate) { DirectionsGlyph(it) }
                     if (several) PlaceStepper(preview, choice, Modifier.padding(start = 6.dp))
                 }
@@ -131,9 +131,9 @@ private fun PopupCard(
                 if (several) PlaceStepper(preview, choice, Modifier.align(Alignment.CenterHorizontally))
                 val actions: @Composable (Modifier) -> Unit = { PlaceActions(choice, it) }
                 if (LocalDensity.current.fontScale > SharedRowMaxFontScale) {
-                    Column(Modifier.padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { actions(Modifier.fillMaxWidth()) }
+                    Column(Modifier.padding(horizontal = side), verticalArrangement = Arrangement.spacedBy(8.dp)) { actions(Modifier.fillMaxWidth()) }
                 } else {
-                    Row(Modifier.padding(horizontal = 18.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.padding(horizontal = side).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         actions(Modifier.weight(1f).fillMaxHeight())
                     }
                 }
@@ -164,15 +164,15 @@ fun PlaceStrip(
             if (below != null) Text(below, style = CabType.caption, color = Cab.colors.inkQuiet, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
-    Panel(modifier.fillMaxWidth(), shape = CabShapes.button, elevation = OverlayElevation) {
-        Column(Modifier.padding(bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    CardFace(CabShapes.button, modifier.fillMaxWidth()) { frame ->
+        Column(Modifier.padding(bottom = 10.dp - frame), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             // The close button's row is shared with stepping between the places or, for a single one, with what it is.
             Row(verticalAlignment = Alignment.Top) {
-                if (several) PlaceStepper(preview, choice, Modifier.weight(1f), title = titleOf(item)) else about(Modifier.weight(1f).padding(start = 12.dp, top = 10.dp))
+                if (several) PlaceStepper(preview, choice, Modifier.weight(1f), title = titleOf(item)) else about(Modifier.weight(1f).padding(start = 12.dp - frame, top = 10.dp - frame))
                 GlyphButton(stringResource(R.string.nav_panel_close), choice.onClose, color = Cab.colors.inkQuiet) { CloseGlyph(it) }
             }
-            if (several) about(Modifier.padding(horizontal = 12.dp))
-            Row(Modifier.padding(horizontal = 10.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (several) about(Modifier.padding(horizontal = 12.dp - frame))
+            Row(Modifier.padding(horizontal = 10.dp - frame).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PlaceActions(choice, Modifier.weight(1f).fillMaxHeight(), snug = true)
             }
         }

@@ -118,17 +118,20 @@ object StatusColors {
     val live: Color @Composable @ReadOnlyComposable get() = if (LocalDarkTheme.current) Brand.NavigationTeal else Brand.DarkTeal
     val stale: Color @Composable @ReadOnlyComposable get() = if (LocalDarkTheme.current) Color(0xFFF2C46D) else Color(0xFF8A5A00)
     val offline: Color @Composable @ReadOnlyComposable get() = if (LocalDarkTheme.current) Color(0xFF9AA4AD) else Color(0xFF5B6B77)
-    val problem: Color @Composable @ReadOnlyComposable get() = LocalDashboardColors.current?.danger ?: if (LocalDarkTheme.current) Color(0xFFFF9A8F) else Color(0xFFB42318)
+    val problem: Color @Composable @ReadOnlyComposable get() = Cab.colors.danger
 }
 
 /**
  * The colors of what floats over the map. Light: neutral ink on white, so the cards do not compete with the route.
  * Dark: the brand's navy, as the rest of the app, so they belong to the navy map under them. Actions keep the app's
- * teal, so a button reads the same on the map as on every other screen.
+ * teal, so a button reads the same on the map as on every other screen. [black]: the plates beside black instruments, which
+ * are the same in either theme.
  */
 @Composable
-fun MapOverlayTheme(content: @Composable () -> Unit) {
-    val colors = LocalDashboardColors.current ?: if (LocalDarkTheme.current) {
+fun MapOverlayTheme(black: Boolean, content: @Composable () -> Unit) {
+    val colors = LocalDashboardColors.current ?: if (black) {
+        InstrumentColors
+    } else if (LocalDarkTheme.current) {
         DarkColors
     } else {
         LightColors.copy(
@@ -139,8 +142,23 @@ fun MapOverlayTheme(content: @Composable () -> Unit) {
             line = Color(0xFFE4E4E4),
         )
     }
-    WithColors(colors, content)
+    CompositionLocalProvider(LocalDarkTheme provides (black || LocalDarkTheme.current)) { WithColors(colors, content) }
 }
+
+/** The plates beside the instruments of the classic layout: as black as their faces, with the app's teal for actions. */
+private val InstrumentColors = DarkColors.copy(
+    page = Color(0xFF0B0B0C),
+    card = Color(0xFF1B1C1E),
+    edge = Color(0xFF7C8084),
+    soft = Color(0xFF2D2F32),
+    ink = Color(0xFFF4F5F5),
+    inkQuiet = Color(0xFFB4B7BA),
+    line = Color(0xFF3F4246),
+    onAccent = Color(0xFF0B1F1C),
+    accentSoft = Color(0xFF17403C),
+    danger = Color(0xFFFF6459),
+    dangerSoft = Color(0xFF43201A),
+)
 
 /** The red of the modern dashboard, and of the lamps of both: the rings, lamps, figures and cards all warn in the same one. */
 val DashboardRed = Color(0xFFFF5A50)

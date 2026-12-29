@@ -98,7 +98,7 @@ fun Modifier.face(shape: Shape, color: Color, edge: Color = Color.Transparent, e
         .background(color)
         .border(1.dp, edge, shape)
 
-/** A card. What is under it (the map) takes no touch through it. */
+/** A card, with the edge of the look around it. What is under it (the map) takes no touch through it. */
 @Composable
 fun Panel(
     modifier: Modifier = Modifier,
@@ -108,7 +108,7 @@ fun Panel(
     content: @Composable BoxScope.() -> Unit,
 ) {
     CompositionLocalProvider(LocalInk provides Cab.colors.ink) {
-        Box(modifier.face(shape, color, Cab.colors.edge, elevation).pointerInput(Unit) {}, propagateMinConstraints = true, content = content)
+        Box(modifier.cardFace(shape, color, elevation).pointerInput(Unit) {}, propagateMinConstraints = true, content = content)
     }
 }
 

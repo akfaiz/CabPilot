@@ -65,9 +65,13 @@ import com.akfaiz.cabpilot.core.presentation.destinationAt
 import com.akfaiz.cabpilot.core.presentation.lineOnMap
 import com.akfaiz.cabpilot.core.presentation.noticeFor
 import com.akfaiz.cabpilot.core.presentation.routeOnMap
+import com.akfaiz.cabpilot.ui.components.LandscapeOnly
+import com.akfaiz.cabpilot.ui.components.LocalOverlayLook
 import com.akfaiz.cabpilot.ui.components.LocalSmallOverlay
+import com.akfaiz.cabpilot.ui.components.OverlayLook
 import com.akfaiz.cabpilot.ui.components.Readings
 import com.akfaiz.cabpilot.ui.components.lastLive
+import com.akfaiz.cabpilot.ui.components.overlayLook
 import com.akfaiz.cabpilot.ui.components.rememberLeatherPanel
 import com.akfaiz.cabpilot.ui.speech.Voice
 import com.akfaiz.cabpilot.ui.statusLabel
@@ -124,6 +128,7 @@ fun MapScreen(
     val places = remember { HudPlaces() }
     val scope = rememberCoroutineScope()
     val dashboard = screenMode == ScreenMode.DASHBOARD
+    LandscapeOnly(dashboard)
     val room = MapRoom(LocalDensity.current, LocalWindowInfo.current.containerSize, dashboard, layout == MapLayout.MINIMALIST && !dashboard, state.side, places)
 
     // The units of the game that is running, or before it says, of the game the open map is of.
@@ -156,7 +161,7 @@ fun MapScreen(
     LaunchedEffect(room.besidePanel) { state.placeAgain() }
     val choice = placeChoice(hud, manifest, canAddStop, onSetDestination, onAddStop, onSearch)
     val panels = SidePanels(
-        search = { panelModifier, narrow -> SearchPanel(hud, manifest, onSearch, panelModifier, narrow) },
+        search = { panelModifier -> SearchPanel(hud, manifest, onSearch, panelModifier, narrow = dashboard) },
         buttons = { panelModifier -> ButtonBoxPanel(buttonBox, live, onButton, onButtonBox, onDismiss = { state.side = null }, panelModifier) },
     )
     // The panel keeps what it shows while it leaves.
@@ -208,12 +213,12 @@ fun MapScreen(
             )
 
             // Nothing here but the cards and buttons takes a touch: the rest of the screen is the map's.
-            MapOverlay(small = room.small) {
+            MapOverlay(room.small, overlayLook(layout, style)) {
                 // The keyboard comes up over the cards at the bottom, it does not push them up the map.
                 Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)).padding(room.margin)) {
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                         val fit = HudFit(maxWidth, maxHeight, room)
-                        if (style != null) DashboardHud(hud, fit, style, leather, choice, search = { narrow -> panels.Show(sideShown, Modifier.fillMaxWidth(), narrow) })
+                        if (style != null) DashboardHud(hud, fit, style, leather, choice, search = { panels.Show(sideShown, Modifier.fillMaxWidth()) })
                         else MapHud(hud, fit, layout)
                     }
                     PanelBelow(room, panels)
@@ -251,7 +256,6 @@ private fun driveOn(manifest: VectorManifest, live: LiveState, readings: Reading
         news = newsOf(live),
         // While all is well a word is enough; anything else is said in full, with the game it is about.
         status = if (game == null || statusColor == StatusColors.live) statusWords else stringResource(R.string.map_status_line, game, statusWords),
-        statusColor = statusColor,
         showTrafficLights = showTrafficLights,
     )
 }
@@ -336,10 +340,10 @@ private fun placeChoice(
     )
 }
 
-/** The colors of what floats over the map, and whether it is drawn [small]. */
+/** The colors and the [look] of what floats over the map, and whether it is drawn [small]. */
 @Composable
-internal fun MapOverlay(small: Boolean, content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalSmallOverlay provides small) { MapOverlayTheme(content) }
+internal fun MapOverlay(small: Boolean, look: OverlayLook, content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalSmallOverlay provides small, LocalOverlayLook provides look) { MapOverlayTheme(black = look == OverlayLook.CLASSIC, content) }
 }
 
 /** At this place on the screen, and as large. */

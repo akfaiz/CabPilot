@@ -25,18 +25,19 @@ import com.akfaiz.cabpilot.core.domain.TelemetryWidget
 import com.akfaiz.cabpilot.core.presentation.RouteOnMap
 import com.akfaiz.cabpilot.ui.components.ArrivalCard
 import com.akfaiz.cabpilot.ui.components.GaugeCluster
+import com.akfaiz.cabpilot.ui.components.CARD_SHARE
 import com.akfaiz.cabpilot.ui.components.HudScale
 import com.akfaiz.cabpilot.ui.components.JobCard
-import com.akfaiz.cabpilot.ui.components.FigureStyle
+import com.akfaiz.cabpilot.ui.components.OverlayLook
 import com.akfaiz.cabpilot.ui.components.JoinedFigures
-import com.akfaiz.cabpilot.ui.components.LocalFigureStyle
+import com.akfaiz.cabpilot.ui.components.LocalOverlayLook
 import com.akfaiz.cabpilot.ui.components.LocalSmallOverlay
 import com.akfaiz.cabpilot.ui.components.LowFuelPill
 import com.akfaiz.cabpilot.ui.components.Readings
 import com.akfaiz.cabpilot.ui.components.RestPill
 import com.akfaiz.cabpilot.ui.components.TruckCard
 import com.akfaiz.cabpilot.ui.components.TruckPills
-import com.akfaiz.cabpilot.ui.components.figureStyle
+import com.akfaiz.cabpilot.ui.components.overlayLook
 
 /** Between two things that float above one another. */
 private val CornerGap = 12.dp
@@ -48,15 +49,15 @@ private val ReadingsRoom = 135.dp
 private const val MostByJob = 2
 
 /** The dials and figures of a narrow screen are this share of their usual size, as the cards around them are small too. */
-private const val NARROW_READINGS = 0.8f
+private const val NARROW_READINGS = 0.7f
 
 /** The panel and the display are lower than the rings and dials, so they can stay a little larger. */
-private const val NARROW_PANEL = 0.86f
+private const val NARROW_PANEL = 0.75f
 
 /** The height a small card has beside the speed on a narrow screen: over the smaller rings, and over the smaller dials. */
-private val RingHeadroom = 24.dp
+private val RingHeadroom = 21.dp
 
-private val DialHeadroom = 46.dp
+private val DialHeadroom = 40.dp
 
 /** What the turn card needs beside the cards to keep its usual size. */
 private val TurnRoom = 260.dp
@@ -132,7 +133,7 @@ fun HudCards(
 ) {
     val small = short || layout == MapLayout.MINIMALIST
     CompositionLocalProvider(LocalSmallOverlay provides small) {
-        HudScale {
+        HudScale(if (small) 1f else CARD_SHARE) {
             Column(modifier, horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(if (short) 8.dp else 10.dp)) {
                 val text = LocalDensity.current.fontScale
                 // Under many of these, or on a [low] screen any, the job's card would push the buttons at the top away: it is a figure among them then.
@@ -148,10 +149,10 @@ fun HudCards(
                 } else {
                     LowFuelPill(readings, fresh, onFuel)
                     // Room for two with labels side by side; the panel's have wider margins.
-                    val widest = when (figureStyle(layout)) {
-                        FigureStyle.PLAIN -> 280.dp
-                        FigureStyle.ROUND, FigureStyle.LCD -> 304.dp
-                        FigureStyle.PANEL -> 324.dp
+                    val widest = when (overlayLook(layout)) {
+                        OverlayLook.PLAIN, OverlayLook.CLASSIC, OverlayLook.RETRO -> 280.dp
+                        OverlayLook.ROUND, OverlayLook.LCD -> 304.dp
+                        OverlayLook.PANEL -> 324.dp
                     }
                     Pills(Modifier.widthIn(max = widest * text)) {
                         TruckPills(readings, fresh, onTruck, cards = TruckCard.entries.filter { it != TruckCard.JOB || !jobCard }, jobTime = true)
@@ -176,7 +177,7 @@ fun HudCards(
 }
 
 /**
- * What floats along the bottom of a narrow screen: the warnings, the readings, and the arrival over the whole width.
+ * What floats along the bottom of a narrow screen: the warnings, the readings, and the arrival over the whole width, as a strip of two lines.
  * On a [short] screen low fuel joins the times left where those are one figure at most, and they and the arrival are drawn small. Where large text leaves a short screen all but no
  * room ([tight]), the truck's cards shrink to their pictures and stand beside the speed's signs, taking no row of their
  * own. [gauges] goes on the readings and [arrival] on the arrival.
@@ -224,8 +225,8 @@ fun NarrowHud(
             val corner: @Composable () -> Unit = {
                 if (inCorner) CompositionLocalProvider(LocalSmallOverlay provides true) { Pills { TruckPills(readings, fresh, onTruck, tight = true) } }
             }
-            RestOverReadings(roomBeside, taken, headroom, warnings, corner, { GaugeCluster(readings, layout, fresh, onFuel, Modifier.fillMaxWidth(), gauges, share = if (!small) 1f else if (figureStyle(layout).joined) NARROW_PANEL else NARROW_READINGS) })
-            if (route != null) CompositionLocalProvider(LocalSmallOverlay provides small) { ArrivalCard(route, fresh, onClear, onTrip, arrival.fillMaxWidth()) }
+            RestOverReadings(roomBeside, taken, headroom, warnings, corner, { GaugeCluster(readings, layout, fresh, onFuel, Modifier.fillMaxWidth(), gauges, share = if (!small) 1f else if (overlayLook(layout).joined) NARROW_PANEL else NARROW_READINGS) })
+            if (route != null) CompositionLocalProvider(LocalSmallOverlay provides small) { ArrivalCard(route, fresh, onClear, onTrip, arrival.fillMaxWidth(), strip = true) }
         }
     }
 }
@@ -234,7 +235,7 @@ fun NarrowHud(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Pills(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    if (LocalFigureStyle.current.joined) return JoinedFigures(modifier, content)
+    if (LocalOverlayLook.current.joined) return JoinedFigures(modifier, content)
     FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
 }
 

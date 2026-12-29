@@ -3,7 +3,7 @@ package com.akfaiz.cabpilot.ui.components
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-class LcdTest {
+class LcdReadingsTest {
     @Test
     fun every_digit_lights_its_own_segments() {
         assertEquals(10, ('0'..'9').map(::litSegments).toSet().size)

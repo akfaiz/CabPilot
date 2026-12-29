@@ -96,6 +96,14 @@ class MapRoomTest {
     }
 
     @Test
+    fun the_dashboard_stands_as_on_its_side_in_an_upright_window_too() {
+        val buttons = room(phone, SidePanel.BUTTONS, dashboard = true)
+        assertFalse(buttons.buttonsBelow)
+        assertTrue(buttons.sideOpen)
+        assertTrue(buttons.panelStays)
+    }
+
+    @Test
     fun a_place_leaves_room_for_its_popup_under_the_turn_but_never_goes_under_the_cards() {
         val at = LonLat(1.0, 2.0)
         val room = room(phone, places = stack)

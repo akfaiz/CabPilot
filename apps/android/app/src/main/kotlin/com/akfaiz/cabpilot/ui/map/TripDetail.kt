@@ -37,10 +37,9 @@ import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.core.domain.StopKind
 import com.akfaiz.cabpilot.core.presentation.Display
 import com.akfaiz.cabpilot.core.presentation.RouteOnMap
+import com.akfaiz.cabpilot.ui.components.CardFace
 import com.akfaiz.cabpilot.ui.components.CloseGlyph
 import com.akfaiz.cabpilot.ui.components.GlyphButton
-import com.akfaiz.cabpilot.ui.components.OverlayElevation
-import com.akfaiz.cabpilot.ui.components.Panel
 import com.akfaiz.cabpilot.ui.components.StopGlyph
 import com.akfaiz.cabpilot.ui.components.Text
 import com.akfaiz.cabpilot.ui.components.TripHead
@@ -78,9 +77,9 @@ internal fun TripDetail(
     val title = stringResource(R.string.trip_title)
     val close = stringResource(R.string.nav_panel_close)
     DetailPlace(right, bottom, modifier, over) {
-        Panel(Modifier.widthIn(max = DetailCardWidth).semantics { paneTitle = title }, shape = CabShapes.card, elevation = OverlayElevation) {
+        CardFace(CabShapes.card, Modifier.widthIn(max = DetailCardWidth).semantics { paneTitle = title }) { frame ->
             Column(
-                Modifier.clickable(onClickLabel = close, onClick = onDismiss).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 13.dp),
+                Modifier.clickable(onClickLabel = close, onClick = onDismiss).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp - frame).padding(top = 12.dp - frame, bottom = 13.dp - frame),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 // Old figures are dimmed, as on the card.

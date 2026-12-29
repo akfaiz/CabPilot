@@ -6,7 +6,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -24,7 +23,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -47,12 +45,8 @@ import com.akfaiz.cabpilot.ui.theme.StatusColors
 
 private val SpeedWidth = 150.dp
 
-/** The limit's sign beside the speed, and where the speed is hidden. */
-private val SignBeside = 38.dp
-private val SignAlone = 56.dp
-
-private val TileWidth = 68.dp
-private val TankWidth = 82.dp
+private val GearWidth = 68.dp
+private val FuelWidth = 82.dp
 
 /** The engine's speed in figures, with its unit. */
 private val RpmWidth = 78.dp
@@ -67,24 +61,8 @@ private val BodyHeight = 86.dp
 private val BarsHeight = 22.dp
 private val BarsGap = 11.dp
 
-private const val RPM_MAX = 3000
-private const val RPM_BAR = 100
-private const val TANK_PARTS = 8
-
 /** The part of a bar's place that is the bar itself; the rest is the room to the next. */
 private const val BAR_SHARE = 0.76f
-
-/**
- * One card with all the readings, [width] by [height] at its usual size, fitted to the room as [GaugeCluster] says. [content] is
- * told how much larger than usual it is to be, and how far what stands on the card is dimmed.
- */
-@Composable
-internal fun FittedReadings(width: Dp, height: Dp, share: Float, fresh: Boolean, modifier: Modifier, content: @Composable (Float, State<Float>) -> Unit) {
-    BoxWithConstraints(modifier, contentAlignment = Alignment.BottomStart) {
-        val scale = minOf(LocalDensity.current.fontScale.coerceIn(1f, LARGEST) * share, maxWidth / width, maxHeight * HEIGHT_SHARE / height).coerceAtLeast(SMALLEST)
-        content(scale, animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "cardFresh"))
-    }
-}
 
 /** The readings on their card, without those the driver hid, and no card at all where none is left. */
 @Composable
@@ -95,7 +73,7 @@ internal fun PanelReadings(readings: Readings, fresh: Boolean, onFuel: () -> Uni
     val fuel = readings.shows(TelemetryWidget.FUEL)
     // The set speed keeps its place while there is none, so the fuel does not move whenever the cruise control is used.
     val tile = readings.shows(TelemetryWidget.GEAR) || speed && readings.shows(TelemetryWidget.CRUISE)
-    val parts = listOfNotNull(if (speed) SpeedWidth else SignAlone.takeIf { limit != null }, TileWidth.takeIf { tile }, TankWidth.takeIf { fuel })
+    val parts = listOfNotNull(if (speed) SpeedWidth else SignAlone.takeIf { limit != null }, GearWidth.takeIf { tile }, FuelWidth.takeIf { fuel })
     if (parts.isEmpty() && !engine) return
     val partsWidth = parts.fold(0.dp) { sum, part -> sum + part } + PartGap * maxOf(0, parts.size - 1)
     val inner = if (engine) maxOf(partsWidth, WidthWithBars) else partsWidth
@@ -106,13 +84,13 @@ internal fun PanelReadings(readings: Readings, fresh: Boolean, onFuel: () -> Uni
                 Modifier.padding(horizontal = SidePadding * scale, vertical = EndPadding * scale).width(inner * scale),
                 verticalArrangement = Arrangement.spacedBy(BarsGap * scale),
             ) {
-                if (engine) EngineBars(readings, scale, visibility)
+                if (engine) PanelEngine(readings, scale, visibility)
                 if (parts.isNotEmpty()) Row(Modifier.fillMaxWidth().height(BodyHeight * scale), horizontalArrangement = Arrangement.spacedBy(PartGap * scale), verticalAlignment = Alignment.CenterVertically) {
                     // The engine's bars can be wider than the rest: the first that can use the room takes it.
-                    if (speed) SpeedPart(readings, limit, scale, visibility, Modifier.weight(1f))
+                    if (speed) PanelSpeed(readings, limit, scale, visibility, Modifier.weight(1f))
                     else if (limit != null) LimitSign(limit, SignAlone * scale, Modifier, visibility, elevation = 0.dp)
-                    if (tile) GearTile(readings, scale, visibility, if (!speed && !fuel) Modifier.weight(1f) else Modifier.width(TileWidth * scale))
-                    if (fuel) TankPart(readings, scale, visibility, onFuel, if (speed) Modifier.width(TankWidth * scale) else Modifier.weight(1f))
+                    if (tile) PanelGear(readings, scale, visibility, if (!speed && !fuel) Modifier.weight(1f) else Modifier.width(GearWidth * scale))
+                    if (fuel) PanelFuel(readings, scale, visibility, onFuel, if (speed) Modifier.width(FuelWidth * scale) else Modifier.weight(1f))
                 }
             }
         }
@@ -121,7 +99,7 @@ internal fun PanelReadings(readings: Readings, fresh: Boolean, onFuel: () -> Uni
 
 /** The engine's speed as bars that light up with it, green where it runs best and red where too fast, with lines under them that mark both. */
 @Composable
-private fun EngineBars(readings: Readings, scale: Float, visibility: State<Float>) {
+private fun PanelEngine(readings: Readings, scale: Float, visibility: State<Float>) {
     val description = engineDescription(readings)
     val reach = animateFloatAsState(Display.dialValue((readings.rpm ?: 0).toFloat(), RPM_MAX), tween(220), label = "engineBars")
     val off = Cab.colors.line
@@ -158,7 +136,7 @@ private fun EngineBars(readings: Readings, scale: Float, visibility: State<Float
 
 /** The speed with the road's [limit] beside it, over a bar on which the limit is a red mark and what lies past it red. */
 @Composable
-private fun SpeedPart(readings: Readings, limit: Int?, scale: Float, visibility: State<Float>, modifier: Modifier) {
+private fun PanelSpeed(readings: Readings, limit: Int?, scale: Float, visibility: State<Float>, modifier: Modifier) {
     val description = speedDescription(readings)
     val shown = speedWords(readings)
     val max = LocalUnits.current.speedDialMax
@@ -206,7 +184,7 @@ private fun SpeedPart(readings: Readings, limit: Int?, scale: Float, visibility:
 
 /** The gear, and the speed the cruise control holds under it. With the gear hidden that has the tile to itself, and is a dash while there is none. */
 @Composable
-private fun GearTile(readings: Readings, scale: Float, visibility: State<Float>, modifier: Modifier) {
+private fun PanelGear(readings: Readings, scale: Float, visibility: State<Float>, modifier: Modifier) {
     val gear = readings.shows(TelemetryWidget.GEAR)
     val cruise = readings.cruise.takeIf { readings.showsCruise }
     val gearDescription = stringResource(R.string.map_gear_description, readings.gear)
@@ -239,7 +217,7 @@ private fun GearTile(readings: Readings, scale: Float, visibility: State<Float>,
 
 /** What is in the tank, over a bar in parts of how full that is and how far it goes. No bar from a PC that does not send how much the tank holds. */
 @Composable
-private fun TankPart(readings: Readings, scale: Float, visibility: State<Float>, onClick: () -> Unit, modifier: Modifier) {
+private fun PanelFuel(readings: Readings, scale: Float, visibility: State<Float>, onClick: () -> Unit, modifier: Modifier) {
     val percent = readings.fuelPercent
     val ink = if (readings.fuelAlert) StatusColors.problem else Cab.colors.ink
     val lit = if (readings.fuelAlert) StatusColors.problem else Cab.colors.accent
@@ -252,13 +230,7 @@ private fun TankPart(readings: Readings, scale: Float, visibility: State<Float>,
                 // Litres and kWh are a longer word than a share.
                 Text(fuelWords(readings), style = dialText(words * scale, FontWeight.Bold), color = ink, maxLines = 1, softWrap = false)
             }
-            if (percent != null) Canvas(Modifier.fillMaxWidth().height(9.dp * scale)) {
-                // Never without a part: an empty bar would look like one with nothing to say.
-                val full = Display.tankParts(percent, TANK_PARTS)
-                val gap = 2.dp.toPx() * scale
-                val part = (size.width - gap * (TANK_PARTS - 1)) / TANK_PARTS
-                for (index in 0 until TANK_PARTS) drawRect(if (index < full) lit else off, Offset((part + gap) * index, 0f), Size(part, size.height))
-            }
+            if (percent != null) TankBar(percent, lit, off, height = 9.dp * scale, gap = 2.dp * scale)
             readings.fuelRange?.let { range ->
                 Text(stringResource(LocalUnits.current.longDistance, "%,d".format(range)), style = dialText(14.dp * scale, FontWeight.SemiBold), color = ink, maxLines = 1, softWrap = false)
             }

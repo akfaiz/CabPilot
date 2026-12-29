@@ -28,11 +28,10 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.akfaiz.cabpilot.R
+import com.akfaiz.cabpilot.ui.components.CardFace
 import com.akfaiz.cabpilot.ui.components.CloseGlyph
 import com.akfaiz.cabpilot.ui.components.GlyphButton
 import com.akfaiz.cabpilot.ui.components.HudScale
-import com.akfaiz.cabpilot.ui.components.OverlayElevation
-import com.akfaiz.cabpilot.ui.components.Panel
 import com.akfaiz.cabpilot.ui.components.Text
 import com.akfaiz.cabpilot.ui.theme.Cab
 import com.akfaiz.cabpilot.ui.theme.CabShapes
@@ -70,15 +69,16 @@ internal fun DetailCard(
     content: @Composable () -> Unit,
 ) {
     DetailPlace(right, bottom, modifier, over) {
-        Panel(Modifier.widthIn(max = DetailCardWidth).semantics { paneTitle = title }, shape = CabShapes.button, elevation = OverlayElevation) {
-            Column(Modifier.padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        CardFace(CabShapes.button, Modifier.widthIn(max = DetailCardWidth).semantics { paneTitle = title }) { frame ->
+            val side = 14.dp - frame
+            Column(Modifier.padding(bottom = 12.dp - frame), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.padding(start = side), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     glyph(Cab.colors.ink, 20.dp)
                     Text(title, style = CabType.label, modifier = Modifier.weight(1f))
                     GlyphButton(stringResource(R.string.nav_panel_close), onDismiss, color = Cab.colors.inkQuiet) { CloseGlyph(it) }
                 }
-                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
-                if (action != null) Box(Modifier.padding(horizontal = 14.dp)) { action() }
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = side), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+                if (action != null) Box(Modifier.padding(horizontal = side)) { action() }
             }
         }
     }

@@ -40,6 +40,7 @@ import com.akfaiz.cabpilot.ui.map.DrivingPreview
 import com.akfaiz.cabpilot.ui.theme.Cab
 import com.akfaiz.cabpilot.ui.theme.CabShapes
 import com.akfaiz.cabpilot.ui.theme.CabType
+import kotlin.math.ceil
 
 /** A preview is as wide as this or wider: that of a wide screen needs more, as it is low. */
 private val WideTile = 220.dp
@@ -57,8 +58,11 @@ fun DrivingViewScreen(settings: AppSettings, onSelect: (DrivingView) -> Unit, on
         Column(Modifier.widthIn(max = 960.dp).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             ScreenHeader(stringResource(R.string.settings_driving_view), onBack)
             BoxWithConstraints(Modifier.weight(1f)) {
+                val columns = (maxWidth / tile).toInt().coerceIn(1, MOST_COLUMNS)
+                // A dashboard is seen on its side in an upright window too, and is as low there: on a phone it takes the whole row.
+                val across = ceil(WideTile * columns / maxWidth).toInt().coerceIn(1, columns)
                 LazyVerticalGrid(
-                    GridCells.Fixed((maxWidth / tile).toInt().coerceIn(1, MOST_COLUMNS)),
+                    GridCells.Fixed(columns),
                     Modifier.fillMaxSize().selectableGroup(),
                     contentPadding = PaddingValues(bottom = pageEnd()),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -71,7 +75,7 @@ fun DrivingViewScreen(settings: AppSettings, onSelect: (DrivingView) -> Unit, on
                                 Text(stringResource(screenModeNote(mode)), style = CabType.note, color = Cab.colors.inkQuiet)
                             }
                         }
-                        items(DrivingView.entries.filter { it.mode == mode }, key = { it }, contentType = { "view" }) { view ->
+                        items(DrivingView.entries.filter { it.mode == mode }, key = { it }, span = { GridItemSpan(if (mode == ScreenMode.DASHBOARD) across else 1) }, contentType = { "view" }) { view ->
                             ViewTile(view, settings, selected = view == settings.drivingView, onSelect = { onSelect(view) })
                         }
                     }

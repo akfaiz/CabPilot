@@ -31,12 +31,12 @@ import com.akfaiz.cabpilot.ui.components.HudScale
 
 /** The two panels, wherever the screen has room for them. */
 internal class SidePanels(
-    val search: @Composable (Modifier, narrow: Boolean) -> Unit,
+    val search: @Composable (Modifier) -> Unit,
     val buttons: @Composable (Modifier) -> Unit,
 ) {
     @Composable
-    fun Show(which: SidePanel, modifier: Modifier, narrow: Boolean) {
-        if (which == SidePanel.BUTTONS) buttons(modifier) else search(modifier, narrow)
+    fun Show(which: SidePanel, modifier: Modifier) {
+        if (which == SidePanel.BUTTONS) buttons(modifier) else search(modifier)
     }
 }
 
@@ -101,12 +101,12 @@ internal fun PanelAtSide(room: MapRoom, panels: SidePanels, shown: SidePanel, pl
         ) {
             if (!room.panelBeside) {
                 // The buttons are pressed while driving: they leave the truck its half of the map.
-                panels.Show(shown, if (shown == SidePanel.BUTTONS) Modifier.width(room.buttonsOverWidth) else Modifier.fillMaxWidth(), narrow = false)
+                panels.Show(shown, if (shown == SidePanel.BUTTONS) Modifier.width(room.buttonsOverWidth) else Modifier.fillMaxWidth())
             } else {
                 // Beside the panel the map is too narrow for a popup clear of the turn and the cards: what the place is
                 // stands under the panel instead, which gives it the height. The keyboard leaves no room for both.
                 Column(Modifier.width(NavigationPanelWidth), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    panels.Show(shown, Modifier.fillMaxWidth().weight(1f, fill = false), narrow = false)
+                    panels.Show(shown, Modifier.fillMaxWidth().weight(1f, fill = false))
                     if (room.sideOpen && place != null && !WindowInsets.isImeVisible) {
                         HudScale { PlaceStrip(place, choice, brief = room.height < ShortHeight * 1.2f) }
                     }

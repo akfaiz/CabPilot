@@ -123,40 +123,54 @@ Cards, square buttons and round readings float over the map in neutral black on 
 
 **Units.** The wire is metric; the screen and the spoken directions are metric or US. **Units** in Settings (`UnitsChoice`) is By game by default: US while American Truck Simulator runs, or its map is open before the game is known, and metric otherwise. A battery stays in kWh. The conversions are in `presentation/Units.kt` in `:core`.
 
-**Readings.** Five layouts (`MapLayout`): Digital (`Digital.kt`) shows large figures in rings, Panel (`PanelReadings.kt`) all of them on one card, LCD (`Lcd.kt`) on the glass of a segment display, Minimalist (`Chips.kt`) small chips, with the cards and buttons small too (`LocalSmallOverlay`), and Classic (`Gauges.kt`) dials with needles. On a narrow screen (under 600 dp, a phone held upright) the cards and buttons are small in every layout, and the figures and dials 80 % of their size (the panel and the display 86 %).
+**Readings.** Five layouts (`MapLayout`), of which `GaugeCluster` draws the chosen one: Digital (`DigitalGauges.kt`) shows large figures in rings, Panel (`PanelReadings.kt`) all of them on one card, LCD (`LcdReadings.kt`) on the glass of a segment display, Minimalist (`MinimalistReadings.kt`) small chips, with the cards and buttons small too (`LocalSmallOverlay`), and Classic (`ClassicGauges.kt`) black instruments with needles. On a narrow screen (under 600 dp, a phone held upright) the cards and buttons are small in every layout, the arrival is a strip of two lines, as on the dashboard, and the figures and dials are 70 % of their size (the panel and the display 75 %). On a wide one the readings, the turn and the cards at the right are 90 % of theirs (`CARD_SHARE`), and the readings of a phone on its side 85 %; the buttons keep their size.
 
-In the digital layout the speed's ring fills in segments of 5, up to the last figure of the classic dial. The road's limit is a red mark on it, with the stretch past it in red, and its sign stands in the ring's opening; the set speed of the cruise control is over the figure, with a pointer in the ring. The engine's ring has the gear in it, and the fuel's how far it goes. The small cards are round there (`FigureStyle.ROUND`): each picture on a disc, the damage in a ring of its share, and a label over the figure, which a small card leaves out.
+In the digital layout the speed's ring fills in segments of 5, up to the last figure of the classic dial. The road's limit is a red mark on it, with the stretch past it in red, and its sign stands in the ring's opening; the set speed of the cruise control is over the figure, with a pointer in the ring. The engine's ring has the gear in it, and the fuel's how far it goes. The small cards are round there (`OverlayLook.ROUND`): each picture on a disc, the damage in a ring of its share, and a label over the figure, which a small card leaves out.
+
+The classic instruments are black in a chrome rim in either theme, with the needle, hub and colors of the retro dashboard. The numbers are drawn over the needle, so it never hides the one it points at. The road's limit and the set speed stand in the corners under the speed's dial, and the gear is the large figure on the engine's.
 
 In the panel layout the engine's speed is a row of bars, one for each 100 rpm, green where it runs best and red where too fast. Under it stand the speed with the limit's sign, over a bar on which the limit is a red mark; a tile with the gear and the set speed of the cruise control, a dash while there is none and the gear is hidden; and the fuel in eight parts with how far it goes. The card is as wide as what is shown needs. The small cards are one card there too (`JoinedFigures`), with a line between two figures, and each part still opens its own details.
 
-In the LCD layout the readings are digits of seven segments, drawn and not a font; those that are off show faintly. The engine's speed is bars that rise, red where it runs too fast, with a line under those where it runs best. Under it stand the speed with the limit's sign and the set speed of the cruise control, the gear over the engine's speed, and the fuel in eight parts with how far it goes. The display has colors of its own for day and night. The small cards are one display too, with the numbers in segments and no labels. So is every other card that tells something: the turn, the arrival, the job, the notices, the clock and the state (`CardFace`, with `Figure` for the numbers). The buttons and the details a press opens look as in the other layouts.
+In the LCD layout the readings are digits of seven segments, drawn and not a font; those that are off show faintly. The engine's speed is bars that rise, red where it runs too fast, with a line under those where it runs best. Under it stand the speed with the limit's sign and the set speed of the cruise control, the gear over the engine's speed, and the fuel in eight parts with how far it goes. The display has colors of its own for day and night. The small cards are one display too, with the numbers in segments and no labels. So is every other card that tells something: the turn, the arrival, the job, the notices, the clock and the state (`CardFace`, with `Figure` for the numbers). The details a press opens, the popup over a place and the two panels stand on the same glass, in the app's own letters.
 
-In all five:
+**Buttons and cards.** What floats over the map is made of what the readings beside it are (`OverlayLook`, given to all of it by `MapOverlay`):
+
+| Look | Buttons | On (Voice, Buttons) | Cards |
+|---|---|---|---|
+| Digital | Round | Teal | White or navy, the small ones round |
+| Panel, Minimalist, Modern | Rounded squares | The accent color | White or navy; Modern's own black |
+| LCD | The glass of the display in a frame | The display turned over: a lit ground | The same glass |
+| Classic | Round and black in a chrome rim | A green picture, as the cruise control's | Black with a chrome edge, in either theme |
+| Retro | Black with a chrome edge | Amber | The same, as the bar of lamps |
+
+Only the face differs: a button's size, place and touch area do not. The red of the compass is the display's in LCD and that of the needles in Classic and Retro.
+
+In all five layouts:
 
 - The speed is red when faster than the road allows, which a screen reader is told too.
 - The engine's bands are the same for every truck, as the PC does not send the engine's own limit (ASSUMPTION: typical for a heavy diesel).
 - Fuel has no bar or ring while the size of the tank is not known, and is red while the game's low fuel warning is lit or it does not last to the job's destination.
 - Each `TelemetryWidget` can be shown or hidden in Settings; the others take the room of a hidden one. Hiding fuel also hides the low fuel card, but not the trip warnings under the turn card, and the map then has the offer of a gas station in its place.
 
-**Dashboard.** The screen mode (`ScreenMode`) can make the driving screen a dashboard instead (`Dashboard.kt`), laid out as a truck's. It has colors of its own whatever the theme, and the layout above does not apply. Its style (`DashboardStyle`) is **Modern** (`ModernGauges.kt`) or **Retro** (`RetroGauges.kt`, as in an American truck; `Leather.kt` works out the grain of the panel itself, so no picture is shipped). Both show the app's own map styles in other colors (`MapRecolor` in `:core`).
+**Dashboard.** The screen mode (`ScreenMode`) can make the driving screen a dashboard instead (`Dashboard.kt`), laid out as a truck's. It has colors of its own whatever the theme, and the layout above does not apply. It is made for a screen on its side only, and locks the driving screen to that, either way up (`LandscapeOnly`); the other screens turn as they like. Android takes no notice of the lock in a split screen and, from version 16 on, on a tablet (a smallest width of 600 dp or more): the parts then stand in the upright window as they do in a wide one. Its style (`DashboardStyle`) is **Modern** (`ModernGauges.kt`) or **Retro** (`RetroGauges.kt`, as in an American truck; `Leather.kt` works out the grain of the panel itself, so no picture is shipped). Both show the app's own map styles in other colors (`MapRecolor` in `:core`).
 
 | Where | What |
 |---|---|
 | Along the top | The game clock and the status, the bar of lamps, then Buttons, Navigate and Settings |
-| The sides | Two gauges of the same size: the speed, with the limit, the cruise control's set speed and the odometer, and the engine with the gear |
+| The sides | Two gauges of the same size: the speed, with the limit, the cruise control's set speed and the odometer, and the engine with the gear. Modern has the gear in the middle and the engine's speed in small figures; Retro says the speed on a display too, as the needle hides the number it points at |
 | Under the speed | Small gauges for the fuel, the AdBlue and the brakes' air |
 | Under the engine | Small gauges for the coolant's temperature, the oil's pressure and the battery's voltage |
-| Between the gauges | The map, 30 % of the width, and under it the times left, the damage and the job |
+| Between the gauges | The map, 30 % of the width, and under it the times left, the damage and the job. On a phone on its side it is 42 % or more, with the arrival under the map too; while a panel is open at the side it is 30 %. Then, and on a small phone, the job is only its picture there |
 
-An upright screen has the map over the lamps, the two gauges, the small ones in one row and the trip; on a narrow one the clock, the status and the buttons at the top are small. What differs from the map screen:
+What differs from the map screen:
 
 - The small gauges are worked out in `:core` (`Instrument`). Red on a scale is where the game says it warns; without that level there is no red. The scales end at 10 bar for the air, 7 bar for the oil and 40 to 120 °C for the coolant; the battery's is that of a 24 V system, or of a 12 V one where the level it warns at (or, without it, the voltage) is below 18 V (ASSUMPTION: these fit the game's trucks).
 - The lamps (`Telltales.kt`) stay dark while off, and are not there when the game does not tell of them. While a warning is lit a press on the bar tells what it is.
-- The next turn and the arrival are low strips on the map itself (`TurnStrip`, and `ArrivalCard` as a strip); the camera keeps the truck in what they leave clear. On a phone on its side the lanes take the place of the turn's words. There, and on a low phone held upright, a trip warning takes the place of the arrival for eight seconds, and so does news from the game, that also with large text. On a phone on its side and with large text on a wide screen Voice and the compass stand with the buttons at the top.
-- The times left, the damage and the job are the map screen's cards (`FigurePill`) as a part of the panel (`LocalPanelStyle`).
+- The next turn and, except on a phone on its side, the arrival are low strips on the map itself (`TurnStrip`, and `ArrivalCard` as a strip); the camera keeps the truck in what they leave clear. On a phone on its side the lanes take the place of the turn's words. There a trip warning takes the place of the arrival for eight seconds, and so does news from the game, that also with large text. On a phone on its side and with large text on a wide screen Voice and the compass stand with the buttons at the top.
+- The times left, the damage and the job are the map screen's cards (`FigurePill`) as a part of the panel (`LocalDashboardStyle`).
 - The offer of a stop is not shown by itself: the gauge or card of what runs out opens to the same button.
 - What it shows is chosen apart from the map's (`AppSettings.widgets`), the lamps and the small gauges too; Settings lists those the map screen does not have only in this mode (`TelemetryWidget.dashboardOnly`).
-- The Navigate panel stands where the engine is, or over the map on an upright screen. A place looked at has a low card in the place of the arrival (`PlaceStrip`), and the map takes the room of the trip too.
+- The Navigate panel stands where the engine is. A place looked at has a low card in the place of the arrival (`PlaceStrip`), and the map takes the room of the trip too.
 - The map's view cannot be clipped to a shape, so its round corners are painted over it.
 - The device's text size makes the words beside the gauges at most 1.25 times larger.
 
@@ -198,9 +212,9 @@ What the PC cannot say is left out. The nearest stops show one at a time, with p
 
 | Screen | Where it stands |
 |---|---|
-| Upright | At the bottom, with everything else above it. Where that leaves little height, the arrival, the small gauges and, on the map, the buttons at the top give way until it is closed |
+| Upright map | At the bottom, with everything else above it. Where that leaves little height, the arrival and the buttons at the top give way until it is closed |
 | Wide map | Down the right edge, as the Navigate panel; on a narrower one over the right half |
-| Wide dashboard | Where the engine is |
+| Dashboard | Where the engine is |
 
 - A button is down as long as the finger is (`ConnectionViewModel.pressButton`), so the horn sounds until it is lifted. A drag scrolls the panel and presses nothing.
 - **Lights.** A filled dot is on, a ring is off, and a number is the step of the retarder (`ButtonLight` in `:core`). They come from the telemetry and not from the press. A button the game says nothing of, such as the radio's, has none.
@@ -253,7 +267,7 @@ The screen also has a "Forget PC" action (confirm dialog; clears the credential 
 
 ### Previews of the driving screen
 
-`DrivingPreview` is no picture that is shipped: it draws the real `MapHud` or `DashboardHud` on a made-up drive, laid out for the size of this window and made small by a coarser `LocalDensity`. So it follows the theme, the language, the units, the text size and **Info shown**, and a change to a card or gauge shows in it by itself. In place of MapLibre it has `MapPicture`, a drawn piece of map in the colors of the styles. Its four colors of each style are copied from `light.json` and `dark.json`: change them together. A preview takes no touch and no focus, and a screen reader hears only the name of the look.
+`DrivingPreview` is no picture that is shipped: it draws the real `MapHud` or `DashboardHud` on a made-up drive, laid out for the size of this window (a dashboard for that of the window on its side, and as wide as the page where the others stand two to a row) and made small by a coarser `LocalDensity`. So it follows the theme, the language, the units, the text size and **Info shown**, and a change to a card or gauge shows in it by itself. In place of MapLibre it has `MapPicture`, a drawn piece of map in the colors of the styles. Its four colors of each style are copied from `light.json` and `dark.json`: change them together. A preview takes no touch and no focus, and a screen reader hears only the name of the look.
 
 ### Update the app
 
@@ -267,16 +281,19 @@ The app draws its own components on Compose's `foundation`; it does not use a Ma
 
 | File | What |
 |---|---|
-| `ui/theme/Theme.kt` | `Cab.colors` (page, card, soft, ink, accent, danger and so on, light and dark, from the brand palette: Cab Navy, Navigation Teal, Ice White, Ink, Dark Teal), `CabShapes` (18 dp cards, 14 dp buttons, 10 dp inside them), `StatusColors`, and `MapOverlayTheme`, which makes the light ink and greys neutral over the map |
+| `ui/theme/Theme.kt` | `Cab.colors` (page, card, soft, ink, accent, danger and so on, light and dark, from the brand palette: Cab Navy, Navigation Teal, Ice White, Ink, Dark Teal), `CabShapes` (18 dp cards, 14 dp buttons, 10 dp inside them), `StatusColors`, and `MapOverlayTheme`, which makes the light ink and greys neutral over the map, or everything black in the classic layout |
 | `ui/theme/Type.kt` | `CabType`: seven text sizes in Inter, and `TabularNumbers` for figures that change |
 | `ui/theme/PressShade.kt` | How everything pressed answers: its whole face shades, there is no ripple. It is the default indication, so `clickable` is enough |
 | `ui/components/Kit.kt` | `Text`, `Panel` (a card), `ActionButton` (primary, quiet, danger), `GlyphButton`, `Field`, `Question` (a dialog) |
 | `ui/components/Rows.kt`, `Progress.kt` | The rows of a card (`SwitchRow`, `SliderRow`, `Segments`, `ChoiceRow`, `DropdownRow`), and `ProgressBar`, `BusyBar`, `BusyRing` |
 | `ui/components/Glyphs.kt`, `ManeuverGlyph.kt`, `LaneArrows.kt`, `Telltales.kt` | The drawn signs: those of the buttons, the next maneuver, the lanes and the lamps |
 | `ui/components/Page.kt` | The frame of every screen that is not the map: `Page` (with `toEdge` a list goes on under the navigation bar and ends with `pageEnd`), `ScreenHeader`, `SectionTitle`, `InfoCard`, `RowsCard`, `PageButton`, `Problem` |
-| `ui/components/MapOverlay.kt`, `Hud.kt` | What everything over the map is made of: the buttons, the status pill, the banners, and how its text grows (`HudScale`) |
+| `ui/components/MapOverlay.kt`, `OverlayLook.kt`, `Hud.kt` | What everything over the map is made of: the buttons, the status pill, the banners, the look they take from the readings (`OverlayLook`), and how their text grows (`HudScale`) |
 | `ui/components/TurnCard.kt`, `ArrivalCard.kt`, `TripLine.kt`, `Pills.kt`, `Lengths.kt` | The next turn, the arrival, the line of the trip, the pills for the next light (on a small phone with large text), the fuel and the rest, and the words for a distance or a time |
-| `ui/components/Readings.kt`, `Gauges.kt`, `Digital.kt`, `Chips.kt`, `ModernGauges.kt`, `RetroGauges.kt`, `Leather.kt`, `InstrumentRow.kt` | `Readings`, made once from a snapshot, and the ways to draw it: as dials, figures, chips and the dashboard's instruments |
+| `ui/components/Readings.kt`, `Gauges.kt`, `InstrumentRow.kt` | `Readings`, made once from a snapshot, what picks the way to draw it (`GaugeCluster`, `InstrumentRow`), and the words and signs all of them share |
+| `ui/components/DigitalGauges.kt`, `ClassicGauges.kt`, `ModernGauges.kt`, `RetroGauges.kt`, `Leather.kt` | One look each, of readings that stand by themselves: `<Look>Speed`, `<Look>Engine` and so on |
+| `ui/components/PanelReadings.kt`, `LcdReadings.kt`, `MinimalistReadings.kt` | One look each, of readings that are laid out together: `<Look>Readings` |
+| `ui/components/DialParts.kt`, `FittedReadings.kt`, `CardFace.kt` | What several looks are made of: scales, needles and the black instrument; how readings fit the room; and the card that is glass in the LCD layout |
 
 Teal is for the main action, what is on and the needles. Red is for danger and for what is over a limit, always with words or a sign beside it. A button is at least 48 dp, and 56 dp on the map (48 dp in the minimalist layout and on a narrow screen, where the faces are smaller than what they answer to).
 
