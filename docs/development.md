@@ -260,7 +260,7 @@ Pushing a tag such as `v0.1.0` starts [`release.yml`](../.github/workflows/relea
 - `cabpilot-<version>-android-arm64-v8a.apk` for nearly every phone and tablet, and `cabpilot-<version>-android-universal.apk` for any device, both signed;
 - `cabpilot-<version>-linux-x86_64.AppImage` for Linux, and its `.zsync` file for [other update tools](#linux).
 
-The tag is the version. `scripts/set-version.ps1` writes it into `Cargo.toml` and `Cargo.lock` of each build, so About shows it in both apps; nothing is committed. The notes are the section of that version in the [changelog](../CHANGELOG.md), taken by `scripts/release-notes.ps1`.
+The tag is the version. `scripts/set-version.ps1` writes it into `Cargo.toml` and `Cargo.lock` of each build, so About shows it in both apps; nothing is committed. The notes are the section of that version in the [changelog](../CHANGELOG.md), taken by `scripts/release-notes.ps1`, which adds a **Full Changelog** link to the commits since the version before it in that file.
 
 A version is `MAJOR.MINOR.PATCH` with 0 to 99 in the last two numbers, or one before it: `0.2.0-alpha.1`, `0.2.0-beta.1` or `0.2.0-rc.1` (1 to 29), which is published as a pre-release. Android's `versionCode` is made from it and rises in that order, so an update installs over an older version.
 

@@ -5,6 +5,8 @@
 .DESCRIPTION
   Stops if the changelog has no section for the version, or an empty one. Links to files of the repository
   are written out in full, to the file at the tag, as a relative link does not work on a release page.
+  The last line links to all commits since the version before, which is the next section of the changelog.
+  The first version has no such line.
 
 .PARAMETER Version
   The version without the v of its tag, such as 0.1.0.
@@ -29,8 +31,10 @@ if (-not $Changelog) { $Changelog = Join-Path $root 'CHANGELOG.md' }
 $notes = New-Object Collections.Generic.List[string]
 $inside = $false
 $seen = $false
+$previous = $null
 foreach ($line in [IO.File]::ReadAllLines((Resolve-Path $Changelog).ProviderPath)) {
     if ($line -match '^## ') {
+        if ($seen -and -not $previous -and $line -match '^## \[?(\d[^\]\s]*)') { $previous = $Matches[1] }
         $inside = $line -match ('^## \[?' + [regex]::Escape($Version) + '\]?(\s|$)')
         if ($inside) { $seen = $true }
         continue
@@ -43,8 +47,13 @@ if (-not $seen) { throw "CHANGELOG.md has no section '## [$Version]'. Rename Unr
 $text = ($notes -join "`n").Trim()
 if (-not $text) { throw "The section of $Version in CHANGELOG.md is empty." }
 
-$files = "https://github.com/akfaiz/CabPilot/blob/v$Version/"
+$repository = 'https://github.com/akfaiz/CabPilot'
+$files = "$repository/blob/v$Version/"
 $text = [regex]::Replace($text, '\]\((?![a-zA-Z][a-zA-Z0-9+.-]*:|#|/)(?:\./)?', "]($files")
+if ($previous) {
+    $range = "v$previous...v$Version"
+    $text += "`n`n**Full Changelog**: [$range]($repository/compare/$range)"
+}
 
 $path = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutFile)
 [IO.File]::WriteAllText($path, "$text`n", (New-Object Text.UTF8Encoding $false))
