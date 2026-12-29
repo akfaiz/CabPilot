@@ -37,12 +37,15 @@ $withoutFile = @{
     'pathfinder_geometry' = 'pathfinder.txt'; 'pathfinder_simd' = 'pathfinder.txt'; 'spirv' = 'apache-2.0.txt'
     'zed-xim-ctext' = 'xim-rs.txt'; 'zed-xim-parser' = 'xim-rs.txt'
     'rust-i18n-support' = 'rust-i18n.txt'; 'seahash' = 'seahash.txt'; 'svg_fmt' = 'svg_fmt.txt'; 'taffy' = 'taffy.txt'
+    'alloc-stdlib' = 'alloc-stdlib.txt'; 'geo-traits' = 'geo.txt'; 'i_key_sort' = 'i_key_sort.txt'
+    'i_overlay' = 'i_overlay.txt'; 'usize_cast' = 'apache-2.0.txt'; 'wuff' = 'wuff.txt'
 }
 # What is in the programs and is not a crate of its own.
 $others = @(
     @{ Name = 'SCS Telemetry SDK'; License = 'MIT'; File = 'crates\scs-sdk-sys\SDK_LICENSE.txt' }
     @{ Name = 'CityHash 1.0.3 (Google)'; License = 'MIT'; File = 'docs\licenses\texts\cityhash.txt' }
     @{ Name = 'Lucide icons'; License = 'ISC AND MIT'; File = 'apps\desktop\assets\ui\LICENSE-LUCIDE' }
+    @{ Name = 'Noto Sans (glyphs of the map preview)'; License = 'OFL-1.1'; File = 'apps\android\app\src\main\assets\glyphs\LICENSE-NotoSans-OFL.txt' }
 )
 if ($linux) {
     $others += @{ Name = 'AppImage type 2 runtime 20251108'; License = 'MIT, with musl, libfuse (LGPL-2.1), squashfuse, zstd, zlib and mimalloc'; File = 'docs\licenses\texts\appimage-runtime.txt' }

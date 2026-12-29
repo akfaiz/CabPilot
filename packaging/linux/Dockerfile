@@ -26,6 +26,8 @@ COPY Cargo.toml Cargo.lock ./
 COPY crates crates
 COPY tools tools
 COPY apps/desktop apps/desktop
+# The map preview draws with the tablet's style and glyphs.
+COPY apps/android/app/src/main/assets apps/android/app/src/main/assets
 COPY docs/protocol/fixtures docs/protocol/fixtures
 
 FROM source AS check-linux

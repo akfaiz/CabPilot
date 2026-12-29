@@ -30,7 +30,7 @@ pub use mvt::{LayerBuilder, TileBuilder, TilePoint};
 pub use mvt_read::{DecodedFeature, DecodedLayer, DecodedTile, GeometryKind, decode_tile};
 pub use package::{Fingerprint, PackageError, manifest_path};
 pub use pmtiles::{
-    HomeBox, LayerInfo, PackageView, PmtilesPackage, PmtilesWriter, ProfileInfo,
+    Archive, HomeBox, LayerInfo, PackageView, PmtilesPackage, PmtilesWriter, ProfileInfo,
     VECTOR_SCHEMA_VERSION, VectorInfo, VectorManifest, VectorTileInfo,
 };
 pub use png::encode_rgba as encode_png;

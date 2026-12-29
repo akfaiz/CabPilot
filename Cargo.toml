@@ -20,6 +20,8 @@ members = [
     "tools/world-data",
     "crates/telemetry-ipc",
 ]
+# Not ours to build: see [patch.crates-io].
+exclude = ["apps/desktop/patches"]
 # Add a crate only when something uses it; no empty placeholder crates.
 
 [workspace.package]
@@ -52,3 +54,7 @@ scs-vfs = { path = "crates/scs-vfs" }
 scs-world = { path = "crates/scs-world" }
 telemetry-ipc = { path = "crates/telemetry-ipc" }
 telemetry-replay = { path = "tools/telemetry-replay" }
+
+# GPUI's browser platform, never compiled here, holds back a crate that mln-rs needs newer. The reason is in its Cargo.toml.
+[patch.crates-io]
+gpui_platform_web = { path = "apps/desktop/patches/gpui_platform_web" }

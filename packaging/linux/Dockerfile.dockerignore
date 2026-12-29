@@ -7,6 +7,7 @@
 !crates
 !tools
 !apps/desktop
+!apps/android/app/src/main/assets
 !docs/protocol/fixtures
 !packaging/linux
 !target/appimage-licenses

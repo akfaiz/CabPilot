@@ -1,27 +1,20 @@
-//! A preview of a map package on this PC, drawn with GPUI itself: the package's
-//! vector tiles are read here and painted as paths, in the tablet's style, so the
-//! administrator can see what the tablet will show before it downloads.
+//! A preview of a map package on this PC, drawn by MapLibre (`mln-rs`) in the
+//! tablet's own style, so the administrator can see what the tablet will show
+//! before it downloads.
 //!
-//! Ownership: [`MapPreview`] owns the opened package, the viewport, the tiles read
-//! so far and the tasks reading more. It draws only what is loaded, asks for the
-//! tiles the view needs after every change of view, and keeps a few more than it
-//! needs so that moving back is instant. Reading and decoding a tile happens off
-//! the UI thread; painting only reads finished tiles.
+//! Ownership: [`MapPreview`] owns the viewport, the last picture drawn and the
+//! [`Renderer`], a thread that owns the map and the opened package. Painting puts
+//! the last picture where the view is now and asks the thread for the one that is
+//! wanted; it never waits for it.
 //!
-//! Pieces: `viewport` is the arithmetic of the view, `scene` makes a decoded tile
-//! ready to draw, `style` holds the tablet's colors and sizes, `frame` turns a
-//! viewport and its tiles into what to paint, `pictures` decodes the package's
-//! pictures, `overlay` paints them and the names. Their logic is tested without a window.
+//! Pieces: `viewport` is the arithmetic of the view, `renderer` the thread that
+//! draws, `resources` what it draws from.
 
-mod frame;
-mod overlay;
-mod pictures;
-mod scene;
-mod style;
+mod renderer;
+mod resources;
 mod viewport;
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -33,24 +26,19 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    Bounds, ContentMask, Context, FocusHandle, KeyDownEvent, MouseButton, MouseDownEvent,
+    Bounds, ContentMask, Context, Corners, FocusHandle, KeyDownEvent, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, Pixels, Point, Role, ScrollEvent, SharedString, Task,
-    TestSupportExt as _, Window, canvas, div, px,
+    TestSupportExt as _, Window, canvas, div, point, px, rgb, size,
 };
-use map_tiles::{PackageError, PackageView, PmtilesPackage, TileId, decode_tile};
+use map_tiles::{PackageError, PackageView, PmtilesPackage};
 
 use crate::i18n::{self, tr};
 use crate::ui::theme::{CARD_RADIUS, is_dark};
-use frame::Frame;
-use pictures::Pictures;
-use scene::PreparedTile;
-use style::MapStyle;
+use renderer::{Drawing, Drawn, Order, Renderer};
 use viewport::Viewport;
 
 /// The size the view is drawn at until the first paint says what it really is.
 const FIRST_SIZE: [f64; 2] = [960.0, 600.0];
-/// How many tiles are kept; the ones longest unused go first.
-const MAX_TILES: usize = 160;
 /// A step of the arrow keys, in logical pixels.
 const KEY_PAN_PX: f64 = 96.0;
 /// How far one press of + or - zooms.
@@ -65,8 +53,6 @@ pub struct MapPreview {
     focus: FocusHandle,
     /// Where the map is in the window, written while painting and read to turn pointer positions into view positions.
     surface: Rc<Cell<Bounds<Pixels>>>,
-    /// The last picture built, with what it was built for.
-    painted: Rc<RefCell<Painted>>,
     /// Where the pointer was at the last drag event, while the button is down.
     drag: Option<Point<Pixels>>,
 }
@@ -85,39 +71,16 @@ enum Load {
 }
 
 struct Ready {
-    package: Arc<PmtilesPackage>,
-    pictures: Arc<Pictures>,
     viewport: Viewport,
     /// The first paint has said how big the view is.
     measured: bool,
-    tiles: HashMap<TileId, Slot>,
-    /// Tiles being read; dropping a task cancels the wait for it.
-    loading: HashMap<TileId, Task<()>>,
-    /// Counts reads that finished, so a cached picture knows it is out of date.
-    revision: u64,
-    /// Counts requests, to tell which tile was used last.
-    clock: u64,
-}
-
-enum Slot {
-    Loaded(Arc<PreparedTile>, u64),
-    /// The package has no such tile, or it could not be read: not asked for again.
-    Absent,
-}
-
-#[derive(Default)]
-struct Painted {
-    key: Option<PaintKey>,
-    frame: Rc<Frame>,
-}
-
-/// What a picture was built for; a new one is built only when this changes.
-#[derive(PartialEq)]
-struct PaintKey {
-    viewport: Viewport,
-    revision: u64,
-    dark: bool,
-    origin: [u32; 2],
+    /// Shared with the paint, which alone knows the scale of the screen.
+    renderer: Rc<RefCell<Renderer>>,
+    drawing: Option<Drawing>,
+    /// Why no picture can be drawn on this PC.
+    problem: Option<String>,
+    /// Takes the pictures as they come.
+    _pictures: Task<()>,
 }
 
 impl MapPreview {
@@ -135,10 +98,10 @@ impl MapPreview {
         });
         // The window keeps a copy of each picture it painted until told otherwise.
         cx.on_release(|this: &mut Self, cx| {
-            if let Load::Ready(ready) = &this.load {
-                for picture in ready.pictures.take() {
-                    cx.drop_image(picture, None);
-                }
+            if let Load::Ready(ready) = &mut this.load
+                && let Some(drawing) = ready.drawing.take()
+            {
+                cx.drop_image(drawing.image, None);
             }
         })
         .detach();
@@ -146,7 +109,6 @@ impl MapPreview {
             load: Load::Opening(task),
             focus: cx.focus_handle().tab_stop(true),
             surface: Rc::default(),
-            painted: Rc::default(),
             drag: None,
         }
     }
@@ -172,26 +134,19 @@ impl MapPreview {
         }
     }
 
-    /// How many tiles are read and kept (for tests).
+    /// Why the map cannot be drawn on this PC, if that is so.
     #[must_use]
-    pub fn loaded_tiles(&self) -> usize {
+    pub fn problem(&self) -> Option<&str> {
         match &self.load {
-            Load::Ready(ready) => ready
-                .tiles
-                .values()
-                .filter(|slot| matches!(slot, Slot::Loaded(..)))
-                .count(),
-            _ => 0,
+            Load::Ready(ready) => ready.problem.as_deref(),
+            _ => None,
         }
     }
 
-    /// How many of the package's pictures are decoded (for tests).
+    /// True once a picture of the map is there.
     #[must_use]
-    pub fn loaded_pictures(&self) -> usize {
-        match &self.load {
-            Load::Ready(ready) => ready.pictures.len(),
-            _ => 0,
-        }
+    pub fn is_drawn(&self) -> bool {
+        matches!(&self.load, Load::Ready(ready) if ready.drawing.is_some())
     }
 
     fn opened(
@@ -199,21 +154,44 @@ impl MapPreview {
         opened: Result<(Arc<PmtilesPackage>, PackageView), PackageError>,
         cx: &mut Context<Self>,
     ) {
-        match opened {
+        self.load = match opened {
             Ok((package, view)) => {
-                self.load = Load::Ready(Box::new(Ready {
-                    package,
-                    pictures: Arc::new(Pictures::new(cx.svg_renderer())),
+                let (renderer, drawn) = Renderer::start(package);
+                let pictures = cx.spawn(async move |this, cx| {
+                    while let Ok(drawn) = drawn.recv().await {
+                        if this.update(cx, |this, cx| this.drawn(drawn, cx)).is_err() {
+                            return;
+                        }
+                    }
+                    // The thread ended on its own. If it told no reason, it panicked.
+                    let _ = this.update(cx, |this, cx| this.stopped(cx));
+                });
+                Load::Ready(Box::new(Ready {
                     viewport: Viewport::new(FIRST_SIZE, &view),
                     measured: false,
-                    tiles: HashMap::new(),
-                    loading: HashMap::new(),
-                    revision: 0,
-                    clock: 0,
-                }));
-                self.request_tiles(cx);
+                    renderer: Rc::new(RefCell::new(renderer)),
+                    drawing: None,
+                    problem: None,
+                    _pictures: pictures,
+                }))
             }
-            Err(error) => self.load = Load::Failed(error.to_string()),
+            Err(error) => Load::Failed(error.to_string()),
+        };
+        cx.notify();
+    }
+
+    /// A picture is finished, or there will be none.
+    fn drawn(&mut self, drawn: Drawn, cx: &mut Context<Self>) {
+        let Load::Ready(ready) = &mut self.load else {
+            return;
+        };
+        match drawn {
+            Ok(drawing) => {
+                if let Some(old) = ready.drawing.replace(drawing) {
+                    cx.drop_image(old.image, None);
+                }
+            }
+            Err(problem) => ready.problem = Some(problem),
         }
         cx.notify();
     }
@@ -229,11 +207,20 @@ impl MapPreview {
             ready.measured = true;
             ready.viewport.fit();
         }
-        self.request_tiles(cx);
         cx.notify();
     }
 
-    /// Changes the view and reads what the new view needs.
+    /// No more pictures will come.
+    fn stopped(&mut self, cx: &mut Context<Self>) {
+        if let Load::Ready(ready) = &mut self.load {
+            ready
+                .problem
+                .get_or_insert_with(|| "the map renderer stopped".into());
+            cx.notify();
+        }
+    }
+
+    /// Changes the view. The next paint asks for its picture.
     fn change_view(&mut self, change: impl FnOnce(&mut Viewport), cx: &mut Context<Self>) {
         let Load::Ready(ready) = &mut self.load else {
             return;
@@ -241,7 +228,6 @@ impl MapPreview {
         let before = ready.viewport;
         change(&mut ready.viewport);
         if ready.viewport != before {
-            self.request_tiles(cx);
             cx.notify();
         }
     }
@@ -256,61 +242,6 @@ impl MapPreview {
 
     pub fn show_whole_map(&mut self, cx: &mut Context<Self>) {
         self.change_view(Viewport::fit, cx);
-    }
-
-    /// Starts reading the tiles the view needs that are not read or being read,
-    /// and lets go of the ones longest unused when there are too many.
-    fn request_tiles(&mut self, cx: &mut Context<Self>) {
-        let Load::Ready(ready) = &mut self.load else {
-            return;
-        };
-        let wanted = ready.viewport.visible_tiles();
-        ready.clock += 1;
-        let clock = ready.clock;
-        for id in &wanted {
-            match ready.tiles.get_mut(id) {
-                Some(Slot::Loaded(_, used)) => {
-                    *used = clock;
-                    continue;
-                }
-                Some(Slot::Absent) => continue,
-                None => {}
-            }
-            if ready.loading.contains_key(id) {
-                continue;
-            }
-            let (id, package) = (*id, ready.package.clone());
-            let pictures = ready.pictures.clone();
-            let task = cx.spawn(async move |this, cx| {
-                let read = cx
-                    .background_spawn(async move { read_tile(&package, &pictures, id) })
-                    .await;
-                this.update(cx, |this, cx| this.tile_read(id, read, cx))
-                    .ok();
-            });
-            ready.loading.insert(id, task);
-        }
-        evict(&mut ready.tiles, &wanted);
-    }
-
-    fn tile_read(
-        &mut self,
-        id: TileId,
-        read: Result<Option<PreparedTile>, PackageError>,
-        cx: &mut Context<Self>,
-    ) {
-        let Load::Ready(ready) = &mut self.load else {
-            return;
-        };
-        ready.loading.remove(&id);
-        let slot = match read {
-            Ok(Some(tile)) => Slot::Loaded(Arc::new(tile), ready.clock),
-            // A tile that cannot be read leaves a hole in the map; the rest still draws.
-            Ok(None) | Err(_) => Slot::Absent,
-        };
-        ready.tiles.insert(id, slot);
-        ready.revision += 1;
-        cx.notify();
     }
 
     fn begin_drag(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -379,77 +310,6 @@ impl MapPreview {
     }
 }
 
-/// Reads a tile, makes it ready to draw and reads the pictures it shows. `None`
-/// when the package has no such tile.
-fn read_tile(
-    package: &PmtilesPackage,
-    pictures: &Pictures,
-    id: TileId,
-) -> Result<Option<PreparedTile>, PackageError> {
-    let Some(bytes) = package.tile(id)? else {
-        return Ok(None);
-    };
-    let tile = PreparedTile::from_decoded(&decode_tile(&bytes)?);
-    for icon in &tile.icons {
-        pictures.load(package, &icon.picture);
-    }
-    Ok(Some(tile))
-}
-
-/// Lets go of the tiles longest unused while more than [`MAX_TILES`] are kept,
-/// never one of those wanted now.
-fn evict(tiles: &mut HashMap<TileId, Slot>, wanted: &[TileId]) {
-    while tiles.len() > MAX_TILES {
-        let oldest = tiles
-            .iter()
-            .filter(|(id, _)| !wanted.contains(id))
-            .map(|(id, slot)| match slot {
-                Slot::Loaded(_, used) => (*used, *id),
-                Slot::Absent => (0, *id),
-            })
-            .min();
-        let Some((_, id)) = oldest else {
-            return;
-        };
-        tiles.remove(&id);
-    }
-}
-
-impl Ready {
-    /// The tiles to paint: for each the view needs, the tile if it is read, else the
-    /// nearest read tile above it (coarser, but there), those first so the sharper ones cover them.
-    fn drawable(&self) -> Vec<(TileId, Arc<PreparedTile>)> {
-        let wanted = self.viewport.visible_tiles();
-        let mut coarse: Vec<(TileId, Arc<PreparedTile>)> = Vec::new();
-        let mut sharp = Vec::new();
-        for id in wanted {
-            if let Some(Slot::Loaded(tile, _)) = self.tiles.get(&id) {
-                sharp.push((id, tile.clone()));
-                continue;
-            }
-            let mut parent = id;
-            for _ in 0..3 {
-                if parent.zoom == 0 {
-                    break;
-                }
-                parent = TileId {
-                    zoom: parent.zoom - 1,
-                    x: parent.x / 2,
-                    y: parent.y / 2,
-                };
-                if let Some(Slot::Loaded(tile, _)) = self.tiles.get(&parent) {
-                    if !coarse.iter().any(|(seen, _)| *seen == parent) {
-                        coarse.push((parent, tile.clone()));
-                    }
-                    break;
-                }
-            }
-        }
-        coarse.extend(sharp);
-        coarse
-    }
-}
-
 impl Render for MapPreview {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = i18n::current(cx);
@@ -506,55 +366,61 @@ impl MapPreview {
             .into_any_element()
     }
 
-    /// The map itself: a canvas that paints the picture, with the zoom buttons over it.
+    /// The map itself: a canvas that paints the last picture, with the zoom buttons over it.
     fn surface_of(&self, ready: &Ready, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
         let t = i18n::current(cx);
         let dark = is_dark(cx);
-        let style = MapStyle::for_mode(dark);
         let viewport = ready.viewport;
-        let revision = ready.revision;
-        let tiles = ready.drawable();
-        let blank = ready.loading.is_empty() && tiles.iter().all(|(_, tile)| tile.is_empty());
-        let (surface, painted) = (self.surface.clone(), self.painted.clone());
-        let pictures = ready.pictures.clone();
+        let measured_before = ready.measured;
+        let (surface, renderer) = (self.surface.clone(), ready.renderer.clone());
+        let drawing = ready.drawing.clone();
+        let problem = ready
+            .problem
+            .as_ref()
+            .map(|why| tr!(t, "preview_cannot_draw", why = why));
         let weak = cx.entity().downgrade();
-        let paint_tiles = tiles;
         let map = canvas(
             move |bounds, window, cx| {
                 surface.set(bounds);
                 let measured = [f64::from(bounds.size.width), f64::from(bounds.size.height)];
                 let known = viewport.size();
-                if (measured[0] - known[0]).abs() > 0.5 || (measured[1] - known[1]).abs() > 0.5 {
+                if !measured_before
+                    || (measured[0] - known[0]).abs() > 0.5
+                    || (measured[1] - known[1]).abs() > 0.5
+                {
                     // Report it after this frame: the view cannot be changed while it paints.
                     let weak = weak.clone();
                     window.defer(cx, move |_, cx| {
                         weak.update(cx, |this, cx| this.resized(measured, cx)).ok();
                     });
+                } else {
+                    renderer.borrow_mut().draw(Order {
+                        viewport,
+                        scale: window.scale_factor(),
+                        dark,
+                    });
                 }
-                bounds
             },
-            move |_, bounds, window, cx| {
-                let origin = [f32::from(bounds.origin.x), f32::from(bounds.origin.y)];
-                let key = PaintKey {
-                    viewport,
-                    revision,
-                    dark,
-                    origin: origin.map(f32::to_bits),
+            move |bounds, (), window, _| {
+                // A picture in the colors of the other theme would flash.
+                let Some(drawing) = drawing.filter(|drawing| drawing.order.dark == dark) else {
+                    return;
                 };
-                let picture = {
-                    let mut painted = painted.borrow_mut();
-                    if painted.key.as_ref() != Some(&key) {
-                        painted.frame =
-                            Rc::new(frame::build(&viewport, &paint_tiles, style, origin));
-                        painted.key = Some(key);
-                    }
-                    painted.frame.clone()
-                };
+                let (origin, side) = viewport.place(&drawing.order.viewport, drawing.size);
+                let place = Bounds::new(
+                    bounds.origin + point(px(origin[0] as f32), px(origin[1] as f32)),
+                    size(px(side[0] as f32), px(side[1] as f32)),
+                );
                 window.with_content_mask(Some(ContentMask { bounds }), |window| {
-                    for item in &picture.items {
-                        window.paint_path(item.path.clone(), item.color);
-                    }
-                    overlay::paint(&picture, &pictures, window, cx);
+                    // An error says that the window has no room for the picture; the next one may fit.
+                    let _ = window.paint_image(
+                        bounds,
+                        place,
+                        Corners::all(px(CARD_RADIUS)),
+                        drawing.image,
+                        0,
+                        false,
+                    );
                 });
             },
         )
@@ -616,7 +482,7 @@ impl MapPreview {
             .border_1()
             .border_color(cx.theme().border)
             .focus_visible(|style| style.border_color(cx.theme().ring))
-            .bg(frame::color(style.background, 1.0))
+            .bg(rgb(resources::sea(dark)))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::begin_drag))
             .on_mouse_move(cx.listener(Self::drag_to))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::end_drag))
@@ -624,55 +490,27 @@ impl MapPreview {
             .on_scroll(cx.listener(Self::scroll))
             .on_key_down(cx.listener(Self::press))
             .child(map)
-            .when(blank, |surface| {
+            .when_some(problem, |surface, problem| {
                 surface.child(
                     div()
+                        .id("map-preview-problem")
+                        .role(Role::Alert)
+                        .test_support()
+                        .aria_label(problem.clone())
                         .absolute()
                         .top_3()
                         .left_3()
-                        .text_color(frame::color(style.place_text, 1.0))
-                        .child(tr!(t, "preview_empty")),
+                        .right_3()
+                        .p_3()
+                        .rounded(cx.theme().radius)
+                        .border_1()
+                        .border_color(cx.theme().border)
+                        .bg(cx.theme().background)
+                        .text_color(cx.theme().danger)
+                        .child(problem),
                 )
             })
             .child(controls)
             .into_any_element()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn id(zoom: u8, x: u32, y: u32) -> TileId {
-        TileId { zoom, x, y }
-    }
-
-    #[test]
-    fn the_tiles_used_longest_ago_go_first_and_wanted_ones_stay() {
-        let mut tiles = HashMap::new();
-        for x in 0..(MAX_TILES as u32 + 5) {
-            tiles.insert(
-                id(10, x, 0),
-                Slot::Loaded(Arc::new(PreparedTile::default()), u64::from(x) + 1),
-            );
-        }
-        // The very oldest is wanted, so it stays while the next oldest go.
-        let wanted = [id(10, 0, 0)];
-        evict(&mut tiles, &wanted);
-        assert_eq!(tiles.len(), MAX_TILES);
-        assert!(tiles.contains_key(&id(10, 0, 0)));
-        assert!(!tiles.contains_key(&id(10, 1, 0)));
-        assert!(tiles.contains_key(&id(10, MAX_TILES as u32 + 4, 0)));
-    }
-
-    #[test]
-    fn nothing_is_evicted_when_everything_kept_is_wanted() {
-        let mut tiles = HashMap::new();
-        let wanted: Vec<TileId> = (0..(MAX_TILES as u32 + 3)).map(|x| id(8, x, 0)).collect();
-        for tile in &wanted {
-            tiles.insert(*tile, Slot::Absent);
-        }
-        evict(&mut tiles, &wanted);
-        assert_eq!(tiles.len(), wanted.len());
     }
 }

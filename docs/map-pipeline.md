@@ -290,7 +290,7 @@ A renderer that has the heights themselves can light the slopes. They are in the
 - **The sea stays plain.** The renderer shades the sea as it does the land, so a package with heights has the sea as polygons too, in the [`water` layer](protocol/map-package.md#layers), which the styles draw over the shading. They are what the land leaves of the coast field (`sea_pieces` in `map-tiles/src/contour.rs`), so they meet the land at the coast with no gap. They make the package about 3 percent larger. The sea outside the game's part has no heights and is only the background.
 - **Size and time:** 49.8 MB for ETS2 and 42.6 MB for ATS, 4 to 6 s of the build.
 
-The desktop preview does not draw the shading.
+The desktop preview draws with the same styles, so it shows the shading too.
 
 ### Parts that can be left out
 
