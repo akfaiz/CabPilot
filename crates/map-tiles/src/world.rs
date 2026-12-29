@@ -1,5 +1,5 @@
 //! The rest of the world: real land and lakes, put on the plane of a game that
-//! draws the real world.
+//! draws the real world. And the borders of the real countries, which no game has.
 //!
 //! The picture the game draws under its map ends where its painter stopped
 //! (Africa, Russia). Past it the land comes from Natural Earth, a public domain
@@ -33,13 +33,13 @@ const LEAVE_LATITUDE: [f64; 2] = [31.0, 88.0];
 const STEP_DEGREES: f64 = 0.5;
 /// Units of a degree in the stored data.
 const UNITS: f64 = 100.0;
-const MAGIC: &[u8; 8] = b"CPWORLD1";
+const MAGIC: &[u8; 8] = b"CPWORLD2";
 /// The most the data may be when unpacked.
 const MAX_BYTES: u64 = 16 << 20;
 
-/// The version of the data and of how it is projected, in the identity of a
-/// package that uses it.
-pub const WORLD_VERSION: u32 = 1;
+/// The version of the data, of how it is projected and of how the borders are moved to
+/// the roads, in the identity of a package that uses it.
+pub const WORLD_VERSION: u32 = 2;
 
 /// How a game places the real world on its plane, from its `climate.sii`.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -157,11 +157,46 @@ fn cone(phi: f64) -> f64 {
 /// An outline and its holes; every ring closed implicitly.
 pub type Outline = Vec<Vec<[f64; 2]>>;
 
-/// The land and the lakes of the world, in longitude and latitude.
+/// A border between two countries, or two states of one.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Border {
+    /// What lies left and right of the line as one goes along it, north being up: a
+    /// country by its ISO 3166-1 code of three letters (`deu`), a state of the USA or a
+    /// province of Canada by that of ISO 3166-2 without the dash (`usnv`). They are the
+    /// codes the games give their countries (`iso_country_code`), Kosovo's `xxk` too.
+    pub sides: [String; 2],
+    pub points: Vec<[f64; 2]>,
+}
+
+impl Border {
+    /// Which side a country or state lies on: 0 left, 1 right. A state is also on the
+    /// side of its country (`usca` at the border of `usa` and `mex`).
+    #[must_use]
+    pub fn side_of(&self, code: &str) -> Option<usize> {
+        let country = match code.as_bytes() {
+            [b'u', b's', _, _] => "usa",
+            [b'c', b'a', _, _] => "can",
+            _ => code,
+        };
+        self.sides
+            .iter()
+            .position(|side| side == code || side == country)
+    }
+
+    /// Whether it is one between two states of a country.
+    #[must_use]
+    pub fn is_of_states(&self) -> bool {
+        self.sides.iter().all(|side| side.len() == 4)
+    }
+}
+
+/// The land, the lakes and the borders of the world, in longitude and latitude.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct World {
     pub land: Vec<Outline>,
     pub lakes: Vec<Outline>,
+    /// Those nobody disputes.
+    pub borders: Vec<Border>,
 }
 
 impl World {
@@ -186,17 +221,17 @@ impl World {
             for outline in outlines {
                 put(&mut raw, outline.len() as u64);
                 for ring in outline {
-                    put(&mut raw, ring.len() as u64);
-                    let mut last = [0_i64; 2];
-                    for point in ring {
-                        for k in 0..2 {
-                            let v = (point[k] * UNITS).round() as i64;
-                            put_signed(&mut raw, v - last[k]);
-                            last[k] = v;
-                        }
-                    }
+                    put_points(&mut raw, ring);
                 }
             }
+        }
+        put(&mut raw, self.borders.len() as u64);
+        for border in &self.borders {
+            for side in &border.sides {
+                put(&mut raw, side.len() as u64);
+                raw.extend_from_slice(side.as_bytes());
+            }
+            put_points(&mut raw, &border.points);
         }
         let mut gzip = GzEncoder::new(Vec::new(), Compression::best());
         gzip.write_all(&raw)?;
@@ -222,20 +257,42 @@ impl World {
             for _ in 0..from.count()? {
                 let mut outline = Vec::new();
                 for _ in 0..from.count()? {
-                    let mut ring = Vec::new();
-                    let mut last = [0_i64; 2];
-                    for _ in 0..from.count()? {
-                        for v in &mut last {
-                            *v = v.checked_add(from.signed()?).ok_or("a number too big")?;
-                        }
-                        ring.push(last.map(|v| v as f64 / UNITS));
-                    }
-                    outline.push(ring);
+                    outline.push(from.points()?);
                 }
                 outlines.push(outline);
             }
         }
+        for _ in 0..from.count()? {
+            world.borders.push(Border {
+                sides: [from.text()?, from.text()?],
+                points: from.points()?,
+            });
+        }
         Ok(world)
+    }
+
+    /// The borders on the plane of a game, with points added so that long straight
+    /// ones bend as they should.
+    #[must_use]
+    pub fn borders_on(&self, projection: &WorldProjection) -> Vec<Border> {
+        let place = |border: &Border| {
+            let mut points = Vec::with_capacity(border.points.len());
+            for pair in border.points.windows(2) {
+                let [a, b] = [pair[0], pair[1]];
+                let step = [b[0] - a[0], b[1] - a[1]];
+                let pieces = (step[0].abs().max(step[1].abs()) / STEP_DEGREES).ceil();
+                for k in 0..pieces as usize {
+                    let t = k as f64 / pieces;
+                    points.push(projection.project(a[0] + step[0] * t, a[1] + step[1] * t));
+                }
+            }
+            points.extend(border.points.last().map(|p| projection.project(p[0], p[1])));
+            Border {
+                sides: border.sides.clone(),
+                points,
+            }
+        };
+        self.borders.iter().map(place).collect()
     }
 
     /// The land and the lakes on the plane of a game.
@@ -392,6 +449,19 @@ fn put_signed(out: &mut Vec<u8>, v: i64) {
     put(out, ((v << 1) ^ (v >> 63)) as u64);
 }
 
+/// A line or a ring: how many points, and each as the difference from the one before.
+fn put_points(out: &mut Vec<u8>, points: &[[f64; 2]]) {
+    put(out, points.len() as u64);
+    let mut last = [0_i64; 2];
+    for point in points {
+        for k in 0..2 {
+            let v = (point[k] * UNITS).round() as i64;
+            put_signed(out, v - last[k]);
+            last[k] = v;
+        }
+    }
+}
+
 struct Reader<'a>(&'a [u8]);
 
 impl Reader<'_> {
@@ -411,6 +481,26 @@ impl Reader<'_> {
     fn signed(&mut self) -> Result<i64, String> {
         let v = self.number()?;
         Ok((v >> 1) as i64 ^ -((v & 1) as i64))
+    }
+
+    /// What [`put_points`] wrote.
+    fn points(&mut self) -> Result<Vec<[f64; 2]>, String> {
+        let mut points = Vec::new();
+        let mut last = [0_i64; 2];
+        for _ in 0..self.count()? {
+            for v in &mut last {
+                *v = v.checked_add(self.signed()?).ok_or("a number too big")?;
+            }
+            points.push(last.map(|v| v as f64 / UNITS));
+        }
+        Ok(points)
+    }
+
+    fn text(&mut self) -> Result<String, String> {
+        let len = self.count()?;
+        let (text, rest) = self.0.split_at(len);
+        self.0 = rest;
+        String::from_utf8(text.to_vec()).map_err(|_| "a name that is not text".to_owned())
     }
 
     /// A number of things that follow, each at least a byte long.
@@ -540,6 +630,10 @@ mod tests {
                 vec![[1.0, 1.0], [2.0, 1.0], [2.0, 2.0]],
             ]],
             lakes: vec![vec![vec![[-5.57, 7.5], [-5.5, 7.5], [-5.5, 7.6]]]],
+            borders: vec![Border {
+                sides: ["deu".to_owned(), "pol".to_owned()],
+                points: vec![[14.25, 53.9], [14.6, 52.0]],
+            }],
         };
         let bytes = world.to_bytes().unwrap();
         assert_eq!(World::from_bytes(&bytes).unwrap(), world);
@@ -547,7 +641,7 @@ mod tests {
         assert!(World::from_bytes(&bytes[..bytes.len() / 2]).is_err());
         assert!(World::from_bytes(b"nothing").is_err());
         let mut lie = GzEncoder::new(Vec::new(), Compression::fast());
-        lie.write_all(b"CPWORLD1\xff\xff\xff\xff\x7f").unwrap();
+        lie.write_all(b"CPWORLD2\xff\xff\xff\xff\x7f").unwrap();
         assert!(World::from_bytes(&lie.finish().unwrap()).is_err());
     }
 
@@ -586,6 +680,53 @@ mod tests {
                 assert!(!is_land(&land, &p, lon, lat), "{name}");
             }
         }
+    }
+
+    #[test]
+    fn the_built_in_world_knows_what_lies_on_each_side_of_a_border() {
+        let world = World::built_in();
+        for (placement, border, left, right) in [
+            // Poland, Germany; Nevada, California; Mexico, Texas.
+            (ETS2, ["pol", "deu"], [19.0, 52.0], [10.0, 51.5]),
+            (ATS, ["usnv", "usca"], [-116.5, 39.5], [-120.5, 37.5]),
+            (ATS, ["mex", "usa"], [-103.0, 26.0], [-100.0, 32.0]),
+        ] {
+            let p = WorldProjection::new(placement).unwrap();
+            let mut found = 0;
+            for line in world.borders_on(&p) {
+                let (Some(a), Some(b)) = (line.side_of(border[0]), line.side_of(border[1])) else {
+                    continue;
+                };
+                // Both are on the side of the USA at a border of that.
+                if a == b {
+                    continue;
+                }
+                for (at, side) in [(left, a), (right, b)] {
+                    let at = p.project(at[0], at[1]);
+                    let (first, last) = (line.points[0], *line.points.last().unwrap());
+                    // z goes south, so what is left of the line has a negative product.
+                    let turn = (last[0] - first[0]) * (at[1] - first[1])
+                        - (last[1] - first[1]) * (at[0] - first[0]);
+                    assert_eq!(usize::from(turn > 0.0), side, "{border:?}");
+                }
+                found += 1;
+            }
+            assert!(found > 0, "{border:?}");
+        }
+        let states = |code: &str| {
+            let of = |b: &&Border| b.side_of(code).is_some() && b.is_of_states();
+            world.borders.iter().filter(of).count()
+        };
+        assert!(states("usks") >= 4);
+        assert_eq!(states("deu"), 0);
+        // Disputed ones are left out: here north of Crimea and in Kashmir, and one that
+        // is not, in the Pyrenees.
+        let near = |at: [f64; 2]| {
+            (world.borders.iter().flat_map(|b| &b.points))
+                .any(|p| (p[0] - at[0]).hypot(p[1] - at[1]) < 0.3)
+        };
+        assert!(!near([34.35, 46.06]) && !near([74.21, 34.0]));
+        assert!(near([0.7, 42.7]));
     }
 
     #[test]

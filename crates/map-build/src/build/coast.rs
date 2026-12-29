@@ -3,7 +3,7 @@
 
 use super::options::CoastMode;
 use map_tiles::{
-    Area, Backdrop, Box2, Building, Built, HomeBox, LAND_CELL_M, Land, LandSettings, Line,
+    Area, Backdrop, Border, Box2, Building, Built, HomeBox, LAND_CELL_M, Land, LandSettings, Line,
     Placement, Route, Window, World, WorldLand, WorldPlacement, WorldProjection, road_networks,
 };
 
@@ -52,6 +52,8 @@ pub(super) struct Rest {
     pub(super) seam: Box2,
     /// The game's own part: what its picture shows.
     pub(super) home: Box2,
+    /// The real borders of the whole world.
+    pub(super) borders: Vec<Border>,
 }
 
 /// `HomeBox` of a box in game meters.
@@ -219,6 +221,7 @@ fn backdrop_land(
             land: Land::from_world(&found.land, LAND_CELL_M)?,
             seam: land.inner_box(),
             home: found.shown,
+            borders: found.borders,
         })
     });
     Ok(Ground { land, world })
@@ -229,13 +232,15 @@ struct Found {
     land: WorldLand,
     /// The part of the picture that shows it.
     shown: Box2,
+    borders: Vec<Border>,
 }
 
 /// The real world on the plane of the game, if the game's picture shows that world.
 fn real_world(placement: WorldPlacement, picture: &Window, roads: Box2) -> Result<Found, String> {
     let projection =
         WorldProjection::new(placement).ok_or("the projection of the game is not one of ours")?;
-    let land = World::built_in().on(&projection);
+    let world = World::built_in();
+    let land = world.on(&projection);
     let compared = Compared::new(picture, &land);
     let shown = compared.shown(roads);
     let agreement = compared.agreement(shown);
@@ -254,6 +259,7 @@ fn real_world(placement: WorldPlacement, picture: &Window, roads: Box2) -> Resul
     Ok(Found {
         land,
         shown: (compared.at(low), compared.at(high)),
+        borders: world.borders_on(&projection),
     })
 }
 

@@ -10,7 +10,7 @@ The projection, the vector tile generator and the PMTiles package with its manif
 | `pmtiles`, `package`, `png` | The package, its manifest and fingerprint, and the small pictures in it |
 | `backdrop`, `land`, `contour` | The picture under the game's map, the land and its coast, and the elevation bands |
 | `heights` | The heights of the ground as raster tiles, for shading slopes |
-| `world` | The land and lakes of the real world (`data/world.bin`), and the game's projection of it |
+| `world` | The land, lakes and borders of the real world (`data/world.bin`), and the game's projection of it |
 | `road` | Road classes |
 
 The file format is the [map package specification](../../docs/protocol/map-package.md); land and elevation are in [Map pipeline](../../docs/map-pipeline.md#land-coast-and-elevation).
@@ -25,11 +25,11 @@ cargo test -p map-tiles
 
 - **Default zooms 6 to 14.** At zoom 14 a tile unit is about 0.6 m. Overzooming avoids storing a deeper level for data that rarely provides measured road widths and lanes. Zoom 6 is low enough to show the full map of the game; a map that goes on to the whole world starts at zoom 4, and has only main roads and motorways below zoom 6.
 - **Default region.** Build the whole map as one package per profile, with no country or DLC split.
-- **Per shape:** simplify (Douglas-Peucker; lines and closed area rings; routes and coast the same; elevation bands are already cut for the zoom and are not simplified), project to fractional tile coordinates, find the tiles it reaches with the buffer, clip to tile plus buffer (lines by polyline clipping, polygons by Sutherland-Hodgman), quantize to integer units (rounded; repeated points dropped; points on a far edge clamped inside the tile), encode as MVT, gzip.
+- **Per shape:** simplify (Douglas-Peucker; lines and closed area rings; routes, coast and borders the same; elevation bands are already cut for the zoom and are not simplified), project to fractional tile coordinates, find the tiles it reaches with the buffer, clip to tile plus buffer (lines by polyline clipping, polygons by Sutherland-Hodgman), quantize to integer units (rounded; repeated points dropped; points on a far edge clamped inside the tile), encode as MVT, gzip.
 - **Quantization and simplification error:** at most half a unit from quantization (about 0.3 m at zoom 14; computed), and 0.75 units from simplification (about 0.45 m at zoom 14, larger at lower zooms by design; less for roads, see above). The [marker alignment check](../../docs/testing.md#marker-alignment-tolerance) was run on zoom 14 data.
 - **Points** (places, pois, logos) are written once, in the tile that holds them, with no buffer copy; the renderer places labels across tile edges.
-- **Features:** roads are grouped per class, secret state and level (one feature per group per tile), their shades (`fades`) per level, rise and class; prefabs per color; buildings one feature per building (no holes); contours per elevation; water one feature per river or lake, with its islands as holes (the only layer with holes), and one for the sea in the tile; routes one per route per tile; coast one multi-line feature, from pieces of at most 64 points so that a continent is not tried against every tile of the map.
-- **Layer order in a tile:** `contours`, `water`, `coast`, `prefabs`, `buildings`, `routes`, `roads`, `fades`, `pois`, `logos`, `places`. Empty layers are omitted; an empty tile is absent.
+- **Features:** roads are grouped per class, secret state and level (one feature per group per tile), their shades (`fades`) per level, rise and class; prefabs per color; buildings one feature per building (no holes); contours per elevation; water one feature per river or lake, with its islands as holes (the only layer with holes), and one for the sea in the tile; routes one per route per tile; coast one multi-line feature, from pieces of at most 64 points so that a continent is not tried against every tile of the map; borders the same, one feature per kind.
+- **Layer order in a tile:** `contours`, `water`, `coast`, `borders`, `prefabs`, `buildings`, `routes`, `roads`, `fades`, `pois`, `logos`, `places`. Empty layers are omitted; an empty tile is absent.
 - **MVT encoder:** the project's own (no crate), pinned by the byte sequences of the MVT specification's own examples for line strings, polygons and points; the project's reader decodes them back (used by tests). Polygon rings are written closed with a consistent winding.
 - An attribute with no data is omitted, never invented. Stable game identifiers are kept apart from display labels.
 - A new layer, attribute or changed meaning bumps `LAYER_SCHEMA_REVISION`, which is part of `mapId`, so installed packages are replaced by a rebuild.

@@ -663,6 +663,7 @@ mod tests {
             name: key.to_uppercase(),
             name_key: None,
             position: [x, 0.0],
+            iso_code: None,
             imperial_units: false,
         };
         let countries = [

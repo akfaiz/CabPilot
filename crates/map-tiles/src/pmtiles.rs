@@ -30,9 +30,9 @@ use crate::mercator::{MercatorInfo, MercatorProjection};
 use crate::package::{PackageError, digest_file, manifest_path, with_suffix};
 use crate::tile::TileId;
 use crate::vtiler::{
-    LAYER_BUILDINGS, LAYER_COAST, LAYER_CONTOURS, LAYER_FADES, LAYER_LOGOS, LAYER_PLACES,
-    LAYER_POIS, LAYER_PREFABS, LAYER_ROADS, LAYER_ROUTES, LAYER_SCHEMA_REVISION, LAYER_WATER,
-    VectorTile,
+    LAYER_BORDERS, LAYER_BUILDINGS, LAYER_COAST, LAYER_CONTOURS, LAYER_FADES, LAYER_LOGOS,
+    LAYER_PLACES, LAYER_POIS, LAYER_PREFABS, LAYER_ROADS, LAYER_ROUTES, LAYER_SCHEMA_REVISION,
+    LAYER_WATER, VectorTile,
 };
 
 /// Version of the package schema and manifest.
@@ -139,6 +139,18 @@ impl LayerInfo {
                 "The coast of the land and the banks of its wider water: lines with no attributes"
                     .to_owned(),
             fields: BTreeMap::new(),
+        }
+    }
+
+    /// The layer of the borders as the tiler writes it.
+    #[must_use]
+    pub fn borders() -> Self {
+        Self {
+            id: LAYER_BORDERS.to_owned(),
+            description:
+                "Borders between the countries of the map, and between the states of a country: the real ones, moved near the roads to where the game has them"
+                    .to_owned(),
+            fields: BTreeMap::from([("kind".to_owned(), "String".to_owned())]),
         }
     }
 

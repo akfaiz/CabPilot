@@ -50,9 +50,11 @@ class VectorStyleTest {
             assertEquals(seaColor, layers[3].getValue("paint").jsonObject.getValue("fill-color").jsonPrimitive.content)
             // The coast line lies right over the land and its water, and under everything else.
             assertEquals("coast", ids[4], "$ids")
+            // Borders are over the ground and under the areas and the roads that pass them.
+            assertEquals(listOf("borders-states", "borders-countries"), ids.subList(5, 7), "$ids")
             // Areas are drawn under every road.
             assertTrue(ids.indexOfLast { it.startsWith("prefabs-") } < ids.indexOfFirst { it.startsWith("roads-") }, "$ids")
-            assertEquals(setOf("contours", "water", "coast", "roads", "fades", "prefabs", "buildings", "routes", "pois", "logos", "places"), layers.mapNotNull { it["source-layer"]?.jsonPrimitive?.content }.toSet())
+            assertEquals(setOf("contours", "water", "coast", "borders", "roads", "fades", "prefabs", "buildings", "routes", "pois", "logos", "places"), layers.mapNotNull { it["source-layer"]?.jsonPrimitive?.content }.toSet())
             // Building footprints lie under the roads; the 3D walls stand over them and under the icons.
             assertTrue(ids.indexOf("buildings-footprint") < ids.indexOfFirst { it.startsWith("roads-") }, "$ids")
             assertTrue(ids.indexOf("buildings-3d") in (ids.indexOfLast { it.startsWith("roads-") } + 1) until ids.indexOf("pois"), "$ids")

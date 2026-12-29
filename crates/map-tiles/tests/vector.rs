@@ -7,7 +7,7 @@ use std::io::Read;
 
 use flate2::read::GzDecoder;
 use map_tiles::{
-    Area, AreaColor, BUILDINGS_MIN_ZOOM, Building, ContourBand, DEFAULT_EXTENT, Fade, Line,
+    Area, AreaColor, BUILDINGS_MIN_ZOOM, Border, Building, ContourBand, DEFAULT_EXTENT, Fade, Line,
     MercatorProjection, Place, Poi, Points, Polyline, ROAD_LEVELS_MIN_ZOOM, RoadClass, TileBuilder,
     TileId, TilePoint, VectorSettings, VectorTile, WORLD_SPAN_M, build_zoom, build_zoom_full,
     build_zoom_with_areas, chain, chain_flat, clip_polygon, clip_polyline, simplify,
@@ -1383,6 +1383,49 @@ fn a_long_coast_is_whole_though_it_is_cut_into_pieces() {
     )
     .unwrap();
     assert!((found / wanted - 1.0).abs() < 0.01, "{found} of {wanted}");
+}
+
+#[test]
+fn borders_say_whether_they_are_of_countries_or_of_states() {
+    let border = |sides: [&str; 2], z: f64| Border {
+        sides: sides.map(str::to_owned),
+        points: vec![[5.0, z], [65.0, z]],
+    };
+    let mut layers = Vec::new();
+    build_zoom_full::<()>(
+        &projection(),
+        &[],
+        &[],
+        &Points {
+            borders: &[
+                border(["deu", "pol"], 5.0),
+                border(["usnv", "usca"], 15.0),
+                border(["usca", "mex"], 25.0),
+            ],
+            ..Points::default()
+        },
+        14,
+        &VectorSettings::default(),
+        |t: VectorTile| {
+            layers.extend(decode(&gunzip(&t.data)));
+            Ok(())
+        },
+    )
+    .unwrap();
+    let mut kinds: Vec<(String, usize)> = layers
+        .iter()
+        .inspect(|l| assert_eq!(l.name, "borders"))
+        .flat_map(|l| &l.features)
+        .map(|f| (format!("{:?}", f.tags), f.parts.len()))
+        .collect();
+    kinds.sort();
+    kinds.dedup_by(|a, b| a.0 == b.0);
+    assert_eq!(kinds.len(), 2, "{kinds:?}");
+    assert!(
+        kinds[0].0.contains("country") && kinds[0].1 == 2,
+        "{kinds:?}"
+    );
+    assert!(kinds[1].0.contains("state") && kinds[1].1 == 1, "{kinds:?}");
 }
 
 #[test]

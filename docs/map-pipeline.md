@@ -14,7 +14,7 @@ Related documents: the file format is [protocol/map-package.md](protocol/map-pac
 | Projection | `cabpilot-mercator-v1`, synthetic, 1 game meter = 1 Mercator meter, centered on longitude 0, latitude 0 |
 | Zoom range | 6 to 14, or 4 to 14 where the map goes on to [the rest of the world](#the-rest-of-the-world); whole map, no region split |
 | One package per | game profile (its mods and map module) |
-| [Layers](protocol/map-package.md#layers) | `contours`, `water`, `coast`, `prefabs`, `buildings`, `routes`, `roads`, `pois`, `logos`, `places` |
+| [Layers](protocol/map-package.md#layers) | `contours`, `water`, `coast`, `borders`, `prefabs`, `buildings`, `routes`, `roads`, `pois`, `logos`, `places` |
 | Drawn by | MapLibre Native 13.8.1 on Android, from styles bundled in the APK; no network |
 | Builder | `map-build` library, run by the desktop program as a child process of itself |
 
@@ -48,7 +48,7 @@ Stages in code order (`crates/map-build/src/build/`, `run` in `mod.rs`):
 3. **Parse.** `Library::load` reads the definitions, `Sectors::load` every `.base` and `.aux` sector of `map/<module>` and of the [maps apart](#maps-apart-from-the-world). Sectors that cannot be read are counted and listed as a warning; the build does not guess.
 4. **Route graph.** Built from the same library and sectors, beside the ground and the coast, and written before tiling starts ([navigation.md](navigation.md)).
 5. **Geometry.** Lines, areas, points and pictures are collected (next sections).
-6. **Land, coast, extent.** The land comes first, because the picture's land can extend beyond the roads and the extent must hold it.
+6. **Land, coast, borders, extent.** The land comes first, because the picture's land can extend beyond the roads and the extent must hold it.
 7. **Tiles.** For each zoom, shapes are simplified, clipped to tile plus buffer, quantized and encoded ([map-tiles](../crates/map-tiles/README.md#tiles)).
 8. **Package.** The writer produces the PMTiles file and the manifest, then the tool re-opens the package as a client would and checks it.
 9. **Identity re-check.** Before the manifest is written, the source identity is computed again; if it differs from the one taken at the start, the build fails. Reason: a build takes seconds to minutes and must not certify inputs that moved under it.
@@ -86,7 +86,7 @@ Reading the sectors peaks at 1.7 to 1.8 GiB in the three large setups; the land 
 | Game installation and user folder | `version.scs`, base archives and installed DLCs, local and Workshop mods | The desktop finds the installation through Steam or Settings; ZIP mod `base` and installed `dlc_*` subfolders are mounted at the root |
 | Game log (`game.log.txt`) | the live session marker, profile, version and actual mounts | Live verification uses what the running game actually mounted |
 | Mounted archives | everything drawn where the game's map is | It is the game's own map |
-| World data in the program (Natural Earth, public domain) | land and lakes past the game's picture | The game has none of it; the build stays offline ([The rest of the world](#the-rest-of-the-world)) |
+| World data in the program (Natural Earth, public domain) | land and lakes past the game's picture, borders | The game has none of it; the build stays offline ([The rest of the world](#the-rest-of-the-world)) |
 
 The profile file is parsed under caps (4 MB file, 16 MB text after decompression, at most 1000 mods, names validated); a damaged or unexpected file is an error, never a guess. Nothing is written to a profile.
 
@@ -97,7 +97,7 @@ A mod that is an unpacked folder is mounted like an archive if it has a `map`, `
 | Identity | Meaning | Hashed | Not hashed |
 |---|---|---|---|
 | `sourceMapId` (`blake3:...`) | "these game files and these mods" | prefix `cabpilot-source-map-v1`, game, game version, module, number of base archives; then per archive in mount order: file name, size, modification time in nanoseconds, mount subfolder (empty for a whole archive); number of mod folders and, for each, its parent folder name and its own name | archive content, paths, bounds, zoom, projection, style, profile |
-| `mapId` (`blake3:...`) | "this exact package build" | `cabpilot-package-v1`, `sourceMapId`, profile id, parser version, layer schema revision, vector schema version, projection type and parameters, zoom range, extent, buffer, simplification tolerance, `--dir`, module, coast mode, `COAST_VERSION`, the version of the world data if it is drawn, `--bounds` if given | archive details directly (they are in `sourceMapId`), the Android style |
+| `mapId` (`blake3:...`) | "this exact package build" | `cabpilot-package-v1`, `sourceMapId`, profile id, parser version, layer schema revision, vector schema version, projection type and parameters, zoom range, extent, buffer, simplification tolerance, `--dir`, module, coast mode, `COAST_VERSION`, the version of the world data and its borders if they are drawn, `--bounds` if given | archive details directly (they are in `sourceMapId`), the Android style |
 
 Rules:
 
@@ -214,7 +214,7 @@ The game has neither a coast line nor a height map. It has roads, a world pictur
 
 ### The rest of the world
 
-The game's picture ends somewhere (in the base game at North Africa and western Russia). Where that picture shows the real world, the land goes on past it to the whole world, from [Natural Earth](https://www.naturalearthdata.com/) at 1:50 million: land and lakes, 120 KB in the program (`crates/map-tiles/data/world.bin`, made by [`world-data`](../tools/world-data/README.md)). There are no roads, cities, borders, heights or names out there.
+The game's picture ends somewhere (in the base game at North Africa and western Russia). Where that picture shows the real world, the land goes on past it to the whole world, from [Natural Earth](https://www.naturalearthdata.com/) at 1:50 million: land, lakes and [borders](#borders-borders), 150 KB in the program (`crates/map-tiles/data/world.bin`, made by [`world-data`](../tools/world-data/README.md)). There are no roads, cities, heights or names out there, and borders only near the roads of the map.
 
 - **When.** All of these hold; otherwise the build prints the reason and the map ends as the picture does:
   - the land comes from the picture, the picture is not one in editor coordinates, and there is no `--bounds`;
@@ -246,6 +246,17 @@ From zoom 11, where a cell is more than a pixel or two, the coverage is smoothed
 - In the base game with DLC 0.058 percent of the points of roads lie in the sea with it and 0.055 without in ETS2, 0.004 either way in ATS. It makes a package about 13 percent larger.
 
 The `coast` layer holds closed rings as line features with no attributes, simplified for the zoom, at every zoom. The coast of the world is cut into open lines where it meets that of the picture, and the coast is open at river mouths, where the lines of the banks join it ([Water on the land](#water-on-the-land-water)). The style draws it over the elevation bands.
+
+### Borders (`borders`)
+
+No game has the borders of its countries as lines, but every node of a map carries the id of its country, and the definition of most countries has an ISO code (`iso_country_code`: `deu`, or `usnv` for a state of the USA). So the lines are those of the real world, from Natural Earth like [the rest of the world](#the-rest-of-the-world), put on the game's plane by the same projection and moved to agree with the roads (`borders.rs`).
+
+- **When.** Only where the world goes on past the picture. A map of another world (Grand Utopia), one with editor coordinates and a build with `--bounds` get none.
+- **Which.** Borders between countries, and between the states of the USA and the provinces of Canada, that have a road of one of the two within 10 to 20 km of game. ETS2 has those of countries only, since its countries have no states. Lines that Natural Earth marks as disputed, indefinite or a line of control are left out (Crimea, a part of Kashmir); the border of Kosovo is not marked so and is drawn. A country of a mod without an ISO code has only the borders its neighbors give it.
+- **Why they are moved.** The game shrinks the world 19 times and lays its roads by hand. A road passes the border a median of 0.5 km of game from the real line in ETS2 and 0.3 km in ATS (90 percent within 1.3 and 0.9 km), which shows from zoom 10 on.
+- **How they are moved.** Two things pull a line: a road that goes from one country to the next pulls it to where it does, and a road that lies in one country but beyond its line pulls it 100 m past itself. Nothing pulls farther than 3 km. Each point moves by the mean of the pulls, a nearer one counting more, and what they say fades over about 4 km, so away from the roads the lines are the real ones.
+- **No folds.** Two pulls that differ by more than half of the distance between them would fold the line; the later one is dropped. The passing roads are heard first.
+- **Result.** Share of the roads on the wrong side of a border of their country, in the base games with their map DLCs: 4.0 percent with the real lines and 0.9 with the moved ones in ETS2, 3.1 and 0.7 in ATS. Most of what is left in ETS2 is in Switzerland and Turkey, where roads near each other contradict.
 
 ### Water on the land (`water`)
 
@@ -330,6 +341,7 @@ The builder fits the road lines, prefab areas and land into a square with a 64 m
 | Coast | Road-derived coast is rough to a kilometer or two. A picture in a block format other than BC1, BC3 or BC7 falls back to it. Where the picture does not show the real world, land stops at its edge and the coast runs along it. |
 | Water | In pieces, near roads only. Far from the roads, where no ground is known, harbors and wide lakes with buildings or a shore road on their sheet are cut off, and a sheet with nothing built on it may reach too far inland. |
 | Rest of the world | Far continents are bent, because the game's map has to stay where its roads are. Its coast is rough to about 250 m of game (5 km of the real world). |
+| Borders | About 1 in 100 roads is on the wrong side of a border. A line ends where the real coast is, which can be a little off the coast of the game. |
 | Elevation | The ground of the game near the roads; an estimate from it elsewhere, broad where roads are few. |
 | Packages | Only `.pmtiles` with `schemaVersion` 1 are listed or read. There is no migration: a map of another layer revision or route graph version shows as out of date and is built again. |
 | Unpacked mods | Checked against synthetic folders only: no real unpacked map mod has been built or compared with a live load. ASSUMPTION: the game logs its mount as it does a sound pack's, and reads its names without regard to case. |

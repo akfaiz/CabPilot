@@ -4,6 +4,7 @@
 //! country_data : country.data.germany
 //! {
 //!     name: "Deutschland"
+//!     iso_country_code: deu
 //!     pos: (-2770, 0, -370)
 //!     imperial_units: true     (only where signs are in miles)
 //! }
@@ -26,6 +27,9 @@ pub struct CountryDef {
     pub name: String,
     /// The key of its name in the locale files (`name_localized`, without the `@@` marks), if it has one.
     pub name_key: Option<String>,
+    /// `iso_country_code`: `deu` for a country, `usnv` for a state of the USA, in
+    /// lower case, if it has one.
+    pub iso_code: Option<String>,
     /// Where the label goes, in world meters `[x east, z south]`.
     pub position: [f64; 2],
     /// `imperial_units`: the country's speed limits are in miles per hour (the
@@ -59,6 +63,7 @@ pub fn parse_country_defs(text: &str) -> Vec<CountryDef> {
     let mut position: Option<[f64; 2]> = None;
     let mut id: Option<u32> = None;
     let mut name_key: Option<String> = None;
+    let mut iso_code: Option<String> = None;
     let mut imperial_units = false;
     let mut key = String::new();
     for raw in text.lines() {
@@ -72,6 +77,7 @@ pub fn parse_country_defs(text: &str) -> Vec<CountryDef> {
             position = None;
             id = None;
             name_key = None;
+            iso_code = None;
             imperial_units = false;
             // `country_data : country.data.germany {`: the part after the last dot.
             key = line
@@ -92,6 +98,10 @@ pub fn parse_country_defs(text: &str) -> Vec<CountryDef> {
                         .map(|k| k.trim_start_matches("@@").trim_end_matches("@@"))
                         .filter(|k| !k.is_empty())
                         .map(str::to_owned);
+                }
+                "iso_country_code" => {
+                    iso_code = Some(value.trim().trim_matches('"').to_ascii_lowercase())
+                        .filter(|code| !code.is_empty());
                 }
                 "imperial_units" => imperial_units = value.trim() == "true",
                 "pos" => {
@@ -119,6 +129,7 @@ pub fn parse_country_defs(text: &str) -> Vec<CountryDef> {
                 key: std::mem::take(&mut key),
                 name,
                 name_key: name_key.take(),
+                iso_code: iso_code.take(),
                 position,
                 imperial_units,
             });
@@ -134,7 +145,7 @@ mod tests {
 
     #[test]
     fn a_country_has_a_name_and_a_label_position() {
-        let text = "country_data : country.data.germany\n{\n\tcountry_id: 5\n\n\tname: \"Deutschland\"\n\tname_localized: \"@@germany@@\"\n\tpos: (-2770, 0, -370)\n\tfuel_price: 2.244\n}\n";
+        let text = "country_data : country.data.germany\n{\n\tcountry_id: 5\n\n\tname: \"Deutschland\"\n\tname_localized: \"@@germany@@\"\n\tiso_country_code: deu\n\tpos: (-2770, 0, -370)\n\tfuel_price: 2.244\n}\n";
         assert_eq!(
             parse_country_defs(text),
             [CountryDef {
@@ -142,6 +153,7 @@ mod tests {
                 key: "germany".into(),
                 name: "Deutschland".into(),
                 name_key: Some("germany".into()),
+                iso_code: Some("deu".into()),
                 position: [-2770.0, -370.0],
                 imperial_units: false
             }]
@@ -151,12 +163,14 @@ mod tests {
         assert_eq!(germany.display_name(&l10n), "Germany");
         assert_eq!(germany.display_name(&Default::default()), "Deutschland");
         let states = parse_country_defs(
-            "country_data : country.data.california\n{\n name: \"California\"\n imperial_units: true\n pos: (1, 0, 2)\n}\ncountry_data : country.data.germany\n{\n name: \"Deutschland\"\n pos: (3, 0, 4)\n}\n",
+            "country_data : country.data.california\n{\n name: \"California\"\n iso_country_code: \"USCA\"\n imperial_units: true\n pos: (1, 0, 2)\n}\ncountry_data : country.data.germany\n{\n name: \"Deutschland\"\n pos: (3, 0, 4)\n}\n",
         );
         assert_eq!(
             states.iter().map(|c| c.imperial_units).collect::<Vec<_>>(),
             [true, false]
         );
+        assert_eq!(states[0].iso_code.as_deref(), Some("usca"));
+        assert_eq!(states[1].iso_code, None);
         assert!(
             parse_country_defs("country_data : country.data.x\n{\n name: \"X\"\n}\n").is_empty()
         );

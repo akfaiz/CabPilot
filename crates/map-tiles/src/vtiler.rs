@@ -17,6 +17,7 @@ use crate::mercator::MercatorProjection;
 use crate::mvt::{LayerBuilder, TileBuilder, TilePoint};
 use crate::road::RoadClass;
 use crate::tile::{ProjectionError, TileId};
+use crate::world::Border;
 
 /// One straight piece of road, in game coordinates (x east, z south, meters).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -79,6 +80,9 @@ pub const LAYER_CONTOURS: &str = "contours";
 /// Name of the layer of the coast line.
 pub const LAYER_COAST: &str = "coast";
 
+/// Name of the layer of the borders between countries and states.
+pub const LAYER_BORDERS: &str = "borders";
+
 /// Name of the layer of rivers, lakes and canals on the land.
 pub const LAYER_WATER: &str = "water";
 
@@ -115,9 +119,9 @@ pub const ROAD_LEVELS_MIN_ZOOM: u8 = 12;
 /// Below this zoom, where the map is a small part of the world, a tile holds only
 /// main roads and motorways.
 const LOCAL_ROADS_MIN_ZOOM: u8 = 6;
-/// The most points of a coast line in one piece: a tile is cut from every piece whose
+/// The most points of a coast line or a border in one piece: a tile is cut from every piece whose
 /// box it touches, and the coast of a continent has a box as big as the map.
-const COAST_PIECE_POINTS: usize = 64;
+const STROKE_PIECE_POINTS: usize = 64;
 /// How far a road may move when simplified in an overview, in tile units (a tile is
 /// drawn 512 px wide, 4096 units: 8 units are a pixel).
 const OVERVIEW_TOLERANCE_UNITS: f64 = 2.0;
@@ -408,6 +412,9 @@ pub struct Points<'a> {
     /// The coast and the banks of water as lines (a closed ring repeats its first point), in game
     /// meters: the `coast` layer, simplified for the zoom.
     pub coast: &'a [Vec<[f64; 2]>],
+    /// The borders of the countries and states in game meters: the `borders` layer,
+    /// simplified for the zoom, the string attribute `kind`.
+    pub borders: &'a [Border],
     /// Water on the land, each the rings of its outline and its islands (closed
     /// implicitly), in game meters: the `water` layer, simplified for the zoom.
     pub water: &'a [Vec<Vec<[f64; 2]>>],
@@ -492,6 +499,14 @@ fn ring_area(ring: &[[f64; 2]]) -> f64 {
     twice.abs() / 2.0
 }
 
+/// What a line that is no road is.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Stroke {
+    Coast,
+    StateBorder,
+    CountryBorder,
+}
+
 /// What one tile holds: indices into the road shapes and the area shapes.
 #[derive(Default)]
 struct Bucket {
@@ -504,7 +519,7 @@ struct Bucket {
     buildings: Vec<u32>,
     routes: Vec<u32>,
     contours: Vec<u32>,
-    coast: Vec<u32>,
+    strokes: Vec<u32>,
     water: Vec<u32>,
     sea: Vec<u32>,
 }
@@ -754,13 +769,22 @@ pub fn build_zoom_full<E>(
         }
     }
 
-    // The coast: lines like the routes, simplified for the zoom.
-    let mut coast_shapes: Vec<Vec<[f64; 2]>> = Vec::new();
-    for ring in points.coast {
-        if ring.len() < 2 || !ring.iter().flatten().all(|v| v.is_finite()) {
+    // The coast and the borders: lines like the routes, simplified for the zoom.
+    let mut stroke_shapes: Vec<(Stroke, Vec<[f64; 2]>)> = Vec::new();
+    let coast = points.coast.iter().map(|line| (Stroke::Coast, line));
+    let borders = (points.borders.iter()).map(|border| {
+        let stroke = if border.is_of_states() {
+            Stroke::StateBorder
+        } else {
+            Stroke::CountryBorder
+        };
+        (stroke, &border.points)
+    });
+    for (stroke, line) in coast.chain(borders) {
+        if line.len() < 2 || !line.iter().flatten().all(|v| v.is_finite()) {
             continue;
         }
-        let simplified = simplify(ring, tolerance);
+        let simplified = simplify(line, tolerance);
         if simplified.len() < 2 {
             continue;
         }
@@ -772,16 +796,16 @@ pub fn build_zoom_full<E>(
             shape.push([fx, fy]);
         }
         // Pieces that share their end points.
-        for start in (0..shape.len() - 1).step_by(COAST_PIECE_POINTS - 1) {
-            let piece = &shape[start..(start + COAST_PIECE_POINTS).min(shape.len())];
+        for start in (0..shape.len() - 1).step_by(STROKE_PIECE_POINTS - 1) {
+            let piece = &shape[start..(start + STROKE_PIECE_POINTS).min(shape.len())];
             let Some((x0, x1, y0, y1)) = reach(piece) else {
                 continue;
             };
-            let index = coast_shapes.len() as u32;
-            coast_shapes.push(piece.to_vec());
+            let index = stroke_shapes.len() as u32;
+            stroke_shapes.push((stroke, piece.to_vec()));
             for y in y0..=y1 {
                 for x in x0..=x1 {
-                    buckets.entry((y, x)).or_default().coast.push(index);
+                    buckets.entry((y, x)).or_default().strokes.push(index);
                 }
             }
         }
@@ -1031,16 +1055,24 @@ pub fn build_zoom_full<E>(
                 .collect();
             inland.add_polygon_with_holes(&rings, &[]);
         }
+        let mut by_stroke: BTreeMap<Stroke, Vec<Vec<TilePoint>>> = BTreeMap::new();
+        for index in bucket.strokes {
+            let (stroke, shape) = &stroke_shapes[index as usize];
+            for part in clip_polyline(&to_tile(shape), low, high) {
+                let points = quantize(&part);
+                if points.len() >= 2 {
+                    by_stroke.entry(*stroke).or_default().push(points);
+                }
+            }
+        }
         let mut shore = LayerBuilder::new(LAYER_COAST, settings.extent);
-        let parts: Vec<Vec<TilePoint>> = bucket
-            .coast
-            .iter()
-            .flat_map(|index| clip_polyline(&to_tile(&coast_shapes[*index as usize]), low, high))
-            .map(|part| quantize(&part))
-            .filter(|part| part.len() >= 2)
-            .collect();
-        if !parts.is_empty() {
-            shore.add_line_string(&parts, &[]);
+        let mut borders = LayerBuilder::new(LAYER_BORDERS, settings.extent);
+        for (stroke, parts) in &by_stroke {
+            match stroke {
+                Stroke::Coast => shore.add_line_string(parts, &[]),
+                Stroke::StateBorder => borders.add_line_string(parts, &[("kind", "state")]),
+                Stroke::CountryBorder => borders.add_line_string(parts, &[("kind", "country")]),
+            };
         }
         let mut blocks = LayerBuilder::new(LAYER_BUILDINGS, settings.extent);
         for (height, rings) in &by_height {
@@ -1095,6 +1127,7 @@ pub fn build_zoom_full<E>(
         tile.add_layer(ground);
         tile.add_layer(inland);
         tile.add_layer(shore);
+        tile.add_layer(borders);
         tile.add_layer(fills);
         tile.add_layer(blocks);
         tile.add_layer(sea);

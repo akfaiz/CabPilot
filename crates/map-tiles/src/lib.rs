@@ -37,11 +37,13 @@ pub use png::encode_rgba as encode_png;
 pub use road::RoadClass;
 pub use tile::{MAX_ZOOM, ProjectionError, TileId};
 pub use vtiler::{
-    Area, AreaColor, BUILDINGS_MIN_ZOOM, Building, DEFAULT_EXTENT, Fade, LAYER_BUILDINGS,
-    LAYER_COAST, LAYER_CONTOURS, LAYER_FADES, LAYER_LOGOS, LAYER_PLACES, LAYER_POIS, LAYER_PREFABS,
-    LAYER_ROADS, LAYER_ROUTES, LAYER_SCHEMA_REVISION, LAYER_WATER, Line, MAX_ROAD_LEVEL,
-    MAX_ROAD_RISE, Place, Poi, Points, Polyline, ROAD_LEVELS_MIN_ZOOM, Route, VectorBuildError,
-    VectorSettings, VectorTile, build_zoom, build_zoom_full, build_zoom_with_areas, chain,
-    chain_flat, clip_polygon, clip_polyline, simplify,
+    Area, AreaColor, BUILDINGS_MIN_ZOOM, Building, DEFAULT_EXTENT, Fade, LAYER_BORDERS,
+    LAYER_BUILDINGS, LAYER_COAST, LAYER_CONTOURS, LAYER_FADES, LAYER_LOGOS, LAYER_PLACES,
+    LAYER_POIS, LAYER_PREFABS, LAYER_ROADS, LAYER_ROUTES, LAYER_SCHEMA_REVISION, LAYER_WATER, Line,
+    MAX_ROAD_LEVEL, MAX_ROAD_RISE, Place, Poi, Points, Polyline, ROAD_LEVELS_MIN_ZOOM, Route,
+    VectorBuildError, VectorSettings, VectorTile, build_zoom, build_zoom_full,
+    build_zoom_with_areas, chain, chain_flat, clip_polygon, clip_polyline, simplify,
 };
-pub use world::{Outline, WORLD_VERSION, World, WorldLand, WorldPlacement, WorldProjection};
+pub use world::{
+    Border, Outline, WORLD_VERSION, World, WorldLand, WorldPlacement, WorldProjection,
+};
