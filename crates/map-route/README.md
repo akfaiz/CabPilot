@@ -6,7 +6,8 @@ The directed road graph of the game's map: its file format, snapping a position 
 |---|---|
 | `graph`, `rings` | Vertices and edges, and roundabouts built out of several junctions |
 | `format` | The `.cabroute` file |
-| `router`, `forks`, `straight`, `lanes`, `round_lanes` | Snapping, A*, and the splits, crossings and lanes worth telling |
+| `router`, `forks`, `straight`, `turns`, `lanes`, `round_lanes` | Snapping, A*, and the splits, crossings, turns and lanes worth telling |
+| `jogs` | Takes sideways steps that no road has out of the line of a route |
 | `guide` | Where along a route the truck is, and how far is left |
 | `search` | Finding a city, depot, dealer or landmark by name; `PlaceIndex` is only that part of a graph, for the desktop's map preview |
 

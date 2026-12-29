@@ -63,7 +63,7 @@ Pro of TruckSim GPS is a subscription bought in the app, which shows the price f
 | Source of the map | Built on the PC from the game, DLC and active mods | Prebuilt; optionally built on the PC | Downloaded; ETS2, ATS and 15 mod combinations | Downloaded; 591 map mods and road connections |
 | Where the route is computed | On the PC | On the viewing device | On the viewing device | On its servers |
 | Account | None | Optional, for trip history | None | Optional; otherwise a guest account is created |
-| Leaves the home network | Nothing | Telemetry through the relay; account data and position if shared | Map and update downloads | Route requests, driving distance, game profile data and usage analytics; advertising data on Free |
+| Leaves the home network | Only a daily check for a new version, which can be turned off | Telemetry through the relay; account data and position if shared | Map and update downloads | Route requests, driving distance, game profile data and usage analytics; advertising data on Free |
 
 ### Access to the game
 
@@ -85,9 +85,9 @@ Every app installs a telemetry plugin in the game's folder.
 | Lane guidance | Yes | Yes | No | Yes |
 | Route preference | Best, shortest or small roads | Fastest or shortest | Best, shortest or scenic | Not listed |
 | Uses the in-game GPS | No | Optional, by reading the latest save | No | Takes its waypoint as the destination |
-| Dashboard | Full dashboard in two styles, or readings over the map | Full dashboard in several styles, or readings over the map | Cards for speed, fuel, rest, damage and the job | Speed, fuel, gear and compass over the map; a trip card |
+| Dashboard | Full dashboard in five styles, or readings over the map | Full dashboard in several styles, or readings over the map | Cards for speed, fuel, rest, damage and the job | Speed, fuel, gear and compass over the map; a trip card |
 | Fuel, rest and deadline warnings | Yes | Yes | Yes | Shown on the trip card; warnings not listed |
-| Alerts for the road ahead | No | Distance to the next traffic light and level crossing | No | Speed cameras, speed limit drops, railway crossings, weigh stations, tolls and more |
+| Alerts for the road ahead | Distance to the next traffic light | Distance to the next traffic light and level crossing | No | Speed cameras, speed limit drops, railway crossings, weigh stations, tolls and more |
 | Trip history | No | Yes, with an account | No | Summary after each job; history not listed |
 | Overlays | No | In the game and for OBS | No | Not listed |
 | Buttons for the game | Yes | Yes | No | Not listed |

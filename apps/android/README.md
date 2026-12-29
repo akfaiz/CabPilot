@@ -265,7 +265,7 @@ What the PC cannot say is left out. The nearest stops show one at a time, with p
 |---|---|
 | Upright map | At the bottom, with everything else above it. Where that leaves little height, the arrival and the buttons at the top give way until it is closed |
 | Wide map | Down the right edge, as the Navigate panel; on a narrower one over the right half |
-| Dashboard | Where the engine is |
+| Dashboard | Where the Navigate panel stands in that style: in the place of the engine in Modern and Retro, at the right in the others |
 
 - A button is down as long as the finger is (`ConnectionViewModel.pressButton`), so the horn sounds until it is lifted. A drag scrolls the panel and presses nothing.
 - **Lights.** A filled dot is on, a ring is off, and a number is the step of the retarder (`ButtonLight` in `:core`). They come from the telemetry and not from the press. A button the game says nothing of, such as the radio's, has none.
@@ -311,6 +311,8 @@ Stored in a private SharedPreferences file `settings`. Under the link to the map
 | Speech engine | the device's | the engines installed on the device, by package in `speech_engine`; one that is gone means the device's. Another engine starts with its own voice. Shown only where there are several; Samsung's is left out from Android 15 on, as it then refuses other apps and Android then starts another without a word |
 | Voice | Automatic | the engine's voices for the language spoken that need no internet, by number (and country where there are several), kept by the engine's name for it in `speech_voice`; one that is not there means Automatic |
 | Speaking speed | Normal | Slow, Normal, Fast, against the speed the device is set to. **Try the voice** says a sample as it would be heard on the way |
+| Language | the device's | English, Bahasa Indonesia, Deutsch or Português (Brasil), each written in itself; kept in `language`. It is there without a paired PC too |
+| Units | By game | By game (miles in ATS, kilometers in ETS2), kilometers or miles, kept in `units` |
 | Keep the screen on | On | applies while paired |
 | Check for updates automatically | On | in About; kept in `check_for_updates` ([Update the app](#update-the-app)) |
 

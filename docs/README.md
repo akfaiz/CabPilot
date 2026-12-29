@@ -26,7 +26,7 @@ The docs describe the project as it is now. When behavior, a format or a protoco
 Each crate and tool has a README with its purpose, its modules and the reference that belongs to it alone. What spans several is in `docs/`.
 
 - [crates/README.md](../crates/README.md): every crate, and a diagram of what depends on what.
-- [Developer tools](development.md#developer-tools): `map-build`, `map-check`, `scs-inspect` and `telemetry-replay`.
+- [Developer tools](development.md#developer-tools): `map-build`, `map-check`, `scs-inspect`, `telemetry-replay` and `world-data`.
 
 Shared test fixtures that both Rust and Kotlin read live in [protocol/fixtures](protocol/fixtures).
 

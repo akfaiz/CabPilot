@@ -27,12 +27,16 @@ CabPilot is a second screen for your truck. A desktop app for Windows and Linux 
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/navigation.webp" alt="The map with the route, the next turn and its lanes, the speed and the arrival time"><br><sub>The map, with the next turn and the lanes to use</sub></td>
-    <td width="50%"><img src="docs/images/button-box.webp" alt="The button box open beside the map"><br><sub>The button box</sub></td>
+    <td width="50%"><img src="docs/images/navigation.webp" alt="The map in the Alps with the route into Innsbruck, the next turn, the speed, gear and fuel, and the arrival time"><br><sub>The map, with your route, your next turn and the shape of the land</sub></td>
+    <td width="50%"><img src="docs/images/button-box.webp" alt="The button box open beside the map, with the lanes to use at the top left"><br><sub>The button box, beside the map</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/images/dashboard-modern.webp" alt="Speed and engine gauges on both sides of a small map, with lamps above and small gauges below"><br><sub>The dashboard, Modern style</sub></td>
-    <td width="50%"><img src="docs/images/dashboard-retro.webp" alt="The same dashboard with round dials and needles"><br><sub>The dashboard, Retro style</sub></td>
+    <td width="50%"><img src="docs/images/dashboard-cockpit.webp" alt="A dark dashboard with the speed and engine on moving scales beside the map and small gauges below"><br><sub>The dashboard, Cockpit style</sub></td>
+    <td width="50%"><img src="docs/images/dashboard-signs.webp" alt="A light dashboard drawn like road signs, with a large speed, the speed limit and a blue turn sign on the map"><br><sub>The dashboard, Road signs style</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/screen-style.webp" alt="The Screen style page with previews of the five dashboards: Modern, Retro, Road signs, VFD and Cockpit"><br><sub>Ten looks to pick from; these are the dashboards</sub></td>
+    <td width="50%"><img src="docs/images/desktop-map.webp" alt="The map preview on the PC, with shaded mountains, country borders and a search for Innsbruck"><br><sub>Your finished map, previewed on the PC</sub></td>
   </tr>
 </table>
 
@@ -42,7 +46,8 @@ CabPilot is a second screen for your truck. A desktop app for Windows and Linux 
 ## Features
 
 - **Live dashboard.** Speed, speed limit, gear, fuel and the time left until you must rest, over the map or on a full truck dashboard.
-- **Maps that match your game.** Built from your own game, DLC and map mods, and kept on your device for offline use.
+- **Ten looks to choose from.** Five over the map and five dashboards, from needles and chrome to road signs, a glowing VFD and an airliner's cockpit. Pick one from its preview.
+- **Maps that match your game.** Built from your own game, DLC and map mods, and kept on your device for offline use. Shaded slopes, colors for height and borders show the lay of the land, and you choose what goes into the file.
 - **Turn-by-turn navigation.** Spoken directions, the lanes to use and up to three stops, to your job's destination or any place you pick.
 - **Button box.** Tap to work the lights, brakes, cruise control, radio, cameras and more. You choose the buttons and their order.
 - **Places nearby.** Find the nearest gas station, rest stop, repair shop or garage, or search for a city, company, truck dealer or landmark.
@@ -92,6 +97,8 @@ Get the files for your PC and your Android device from the [latest release](http
 The Windows installer is not signed, so Windows may warn you before it runs.
 
 Both apps look for a new version once a day, which you can turn off in **Settings**, and install it when you say so. Version 0.1.0 does not have this yet: install the newer version over it, or on Linux replace the AppImage.
+
+Keep both apps on the same version. With a desktop app of version 0.1.1 or older, a newer Android app shows the route but no directions, and says that the PC needs an update.
 
 ### Set it up
 

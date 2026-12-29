@@ -8,7 +8,7 @@ The formats are documented beside the code that reads them; this page says where
 |---|---|
 | HashFS and ZIP archives, textures | [scs-archive](../crates/scs-archive/README.md#archives) |
 | Mount order, game log, active mods, `profile.sii` | [scs-vfs](../crates/scs-vfs/README.md#virtual-file-system-and-mount-order) |
-| Definition files, tokens, sectors, nodes, roads, prefab descriptors, traffic lights, cities, ferries, models, localization | [scs-map](../crates/scs-map/README.md#text-definition-files-sii--sui) |
+| Definition files, tokens, sectors, nodes, roads, prefab descriptors, traffic lights, cities, ferries, models, ground and water, localization | [scs-map](../crates/scs-map/README.md#text-definition-files-sii--sui) |
 | Prefab placement and shape, facilities and icons | [scs-world](../crates/scs-world/README.md#placement) |
 | The picture under the game map | [map-build](../crates/map-build/README.md#the-picture-under-the-game-map) |
 
@@ -79,7 +79,7 @@ Behavior rules:
 - Prefab descriptor versions 21 to 23 (no real file), and salted HashFS archives (no real file).
 - Spawn point types 1, 2, 5, 8, 9, 10, 14 (as a drawn kind), 19, 20, 25; service item type 4; the unread bytes of the item header (0x18 to 0x33), node (0x24 to 0x33) and sector header (0x04 to 0x0f); the meaning of the prefab item's part and connection lists.
 - Road widths and lane positions (road template `.pmd`/`.pmg` models are not read); which side a one-way look's lane is on.
-- Bus stop item layout; `.data`, `.desc`, `.snd` sector files; textures with several mip levels or block-compressed formats; `base` and `dlc_*` parts in an unpacked mod folder.
+- `.desc` and `.snd` sector files, and what of `.data` is not the ground beside the roads; textures with several mip levels or block-compressed formats; `base` and `dlc_*` parts in an unpacked mod folder.
 - Other game versions, left-hand traffic semantics.
 - Which of several overlapping subdirectory views the game mounts first; the game's own mount order for base archives versus file-name order.
 - Larger roundabouts, ramps in other regions and a drive on a map mod have not been compared with a truck.

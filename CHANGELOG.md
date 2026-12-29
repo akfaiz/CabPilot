@@ -12,7 +12,12 @@ What changed in CabPilot for the people who use it. The format follows [Keep a C
 - Before the PC builds a map, it asks what goes into it: shaded relief, rivers and lakes, colors for height, and buildings. The more you leave out, the smaller the file. The choice is kept for the next map.
 - The preview of a map on the PC looks like the map on Android: with the shaded slopes, the same names and the same icons.
 - The preview opens in a window of its own, which can fill the screen (F11), and finds cities, companies, truck dealers and landmarks by name (Ctrl+F). **Plain**, **Elevation** and **Terrain** in it are the choices that **Map type** has on Android.
-- **Screen style** in the Android settings shows a preview of every look of the driving screen, and a tap picks one: Digital, Minimalist and Classic over the map, or the Modern and the Retro dashboard. The previews have your own theme, units and choice of info. The page takes the place of the settings for the screen and its gauges.
+- **Screen style** in the Android settings shows a preview of every look of the driving screen, and a tap picks one of five over the map or one of five dashboards. The previews have your own theme, units and choice of info. The page takes the place of the settings for the screen and its gauges.
+- Two new looks over the map on Android: **Panel** puts all readings on one card, and **LCD** shows them on the glass of a segment display, with colors for day and night.
+- Three new dashboards on Android, each with a larger map than Modern and Retro have:
+  - **Road signs**: the gauges on white plates, and the turn and the arrival on blue motorway signs. It is light, also with the dark theme.
+  - **VFD**: a glowing display on black glass, with the engine's speed as bars that climb under a curve and its figures in segments.
+  - **Cockpit**: after the main display of an airliner, with the speed, the engine and the heading on moving tapes. Two dashed arcs ahead of the truck show how far away the road there is.
 
 ### Changed
 
@@ -20,7 +25,12 @@ What changed in CabPilot for the people who use it. The format follows [Keep a C
 - An Android device that connects on the way shows the next turn at once, and speaks from the next announcement on.
 - Roads that pass over or under each other look more natural on the map. The road below fades away gently before it goes under, and the one above runs on unbroken; the dark shadows at the crossings are gone.
 - The colors for height on the map follow the ground of the game itself near its roads, so valleys and mountains beside the road show better. The colors are stronger and change in finer steps, most of all in the low country, where nearly all roads are. With everything in it, a map file is about twice as large as before (125 MB for Euro Truck Simulator 2); without shaded relief it is about a quarter larger. Far from any road the height is still an estimate.
-- Building a map uses all cores of the PC and is much faster: on a PC with 12 threads, the map of a game without mods takes about half a minute instead of over a minute. It still runs at low priority, so that a running game comes first.
+- Building a map uses all cores of the PC and is much faster: on a PC with 12 threads, the map of a game without mods takes about 40 seconds instead of over a minute. It still runs at low priority, so that a running game comes first.
+- **Digital** on Android shows the speed, the engine and the fuel in rings that fill, with the speed limit and the set speed in the ring of the speed.
+- The dials of **Classic** on Android are black instruments in chrome, in the light theme too.
+- The buttons and cards on the Android driving screen match the look you chose: round in Digital, black and chrome in Classic and Retro, and so on. What lies over the map is a little smaller, so you see more of it.
+- The dashboard on Android always shows with the screen on its side, and no longer has a layout for an upright one. On a tablet with Android 16 or newer, and in a split screen, the system may still turn it.
+- On a phone, the main figures of the Modern and the Retro dashboard are larger, and the arrival stands under the map instead of on it.
 - **Theme** is near the top of the Android settings, right under **Screen style**, so you no longer have to scroll down to it.
 - **Build your maps again after this update.** The **Maps** page on the PC says that they are out of date. Then download them again on your Android device.
 
@@ -37,6 +47,16 @@ What changed in CabPilot for the people who use it. The format follows [Keep a C
 - Roads no longer break off at the gates of borders and toll stations; the map draws them through.
 - Buildings that stand over a tunnel or under a bridge no longer appear in the middle of the road; the map leaves them out.
 - The map of American Truck Simulator no longer shows straight rivers along the borders of the states.
+
+### Known limitations
+
+- The game's own GPS route cannot be read, so CabPilot's route can differ from it. Points you set on the game's own map are not followed.
+- A job's route ends at the gate of the company's yard, not where the load is left.
+- Lane guidance names the lanes to use, but cannot tell which lane your truck is in.
+- The Windows installer is not signed.
+- American Truck Simulator has been checked on a few jobs only, and has not been tried on a Steam Deck.
+
+More are listed for [navigation](docs/navigation.md#known-limitations) and [maps](docs/map-pipeline.md#known-limitations-and-open-items).
 
 ## [0.1.1] - 2026-12-27
 

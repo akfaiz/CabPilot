@@ -119,7 +119,8 @@ Checklist, for what the change touches (say which you did not check):
 
 1. **Map and truck**: the truck follows on real roads at the set speed, road shields and buildings draw, the truck
    is not under a card; the readings show the speed, the limit sign, the gear and the fuel, in every
-   layout (Settings, Screen style: Digital, Panel, LCD, Minimalist and Classic).
+   layout (Settings, Screen style: Digital, Panel, LCD, Minimalist and Classic). For the dashboards (Modern, Retro, Road
+   signs, VFD and Cockpit) look too with `--lights` and `--faults`; they always turn the screen on its side.
 2. **Long press** a road: a popup over the pin says "Dropped pin", the city and country ("Near Lille, France"), the
    distance by road (a ferry or train apart: "3.3 km road + 2.7 km train"), and **Navigate here**. A tap on the
    map closes it.
@@ -170,6 +171,8 @@ Keep names of players, profile names, pairing links and tokens out of the report
   screen: look again after the route draws before calling it stuck.
 - The card of a popup grows when the city line arrives (about half a second): take a second screenshot before judging
   it cut off, and wait for it to settle before tapping its button.
+- An emulator without a window (`-no-window`) uses a software renderer and crashes when Screen style opens: add
+  `-gpu host`.
 - A debug `serve` holds `serve.exe` open: stop it before `cargo build` replaces it ("Access is denied").
 - `Small_Tablet`-style AVDs are 1920x1200 at about 960 dp wide: that is the wide layout. For the narrow one change the
   size and density as above.
