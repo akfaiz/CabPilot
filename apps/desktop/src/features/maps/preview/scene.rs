@@ -6,7 +6,7 @@
 
 use map_tiles::{
     DecodedFeature, DecodedLayer, DecodedTile, GeometryKind, LAYER_BUILDINGS, LAYER_COAST,
-    LAYER_CONTOURS, LAYER_LOGOS, LAYER_PLACES, LAYER_POIS, LAYER_PREFABS, LAYER_ROADS,
+    LAYER_CONTOURS, LAYER_FADES, LAYER_LOGOS, LAYER_PLACES, LAYER_POIS, LAYER_PREFABS, LAYER_ROADS,
     LAYER_ROUTES, LAYER_WATER,
 };
 
@@ -39,8 +39,18 @@ pub enum RoadKind {
 /// drawn later), then its class.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Road {
-    /// 0 on the ground; 1 and 2 pass over other roads (the `level` attribute).
+    /// 0 on the ground; from 1 on it passes over other roads (the `level` attribute).
     pub level: u8,
+    pub class: RoadKind,
+}
+
+/// What the shade of a road near a crossing is drawn by: its level, then its rise (the
+/// road that has sunk less is drawn later), then its class.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Shade {
+    pub level: u8,
+    /// Above 0 where the road passes over another, below 0 where it passes under one.
+    pub rise: i8,
     pub class: RoadKind,
 }
 
@@ -111,6 +121,7 @@ pub struct PreparedTile {
     pub routes: Vec<Strokes<()>>,
     pub route_names: Vec<NamedLine>,
     pub roads: Vec<Strokes<Road>>,
+    pub fades: Vec<Strokes<Shade>>,
     pub icons: Vec<Icon>,
     pub places: Vec<Place>,
 }
@@ -143,13 +154,13 @@ impl PreparedTile {
                     prepared.route_names.extend(route_names(layer));
                 }
                 LAYER_ROADS => prepared.roads.extend(strokes(layer, |f| Road {
-                    level: f.tag("level").and_then(|l| l.parse().ok()).unwrap_or(0),
-                    class: match f.tag("class") {
-                        Some("junction") => RoadKind::Junction,
-                        Some("main") => RoadKind::Main,
-                        Some("motorway") => RoadKind::Motorway,
-                        _ => RoadKind::Local,
-                    },
+                    level: level(f),
+                    class: road_kind(f),
+                })),
+                LAYER_FADES => prepared.fades.extend(strokes(layer, |f| Shade {
+                    level: level(f),
+                    rise: f.tag("rise").and_then(|r| r.parse().ok()).unwrap_or(0),
+                    class: road_kind(f),
                 })),
                 LAYER_POIS => prepared.icons.extend(icons(layer, |f| {
                     let kind = f.tag("kind").filter(|k| !k.is_empty())?;
@@ -276,6 +287,23 @@ fn upright(mut ring: Vec<TilePos>) -> Vec<TilePos> {
     ring
 }
 
+/// How many roads the road passes over.
+fn level(feature: &DecodedFeature) -> u8 {
+    feature
+        .tag("level")
+        .and_then(|l| l.parse().ok())
+        .unwrap_or(0)
+}
+
+fn road_kind(feature: &DecodedFeature) -> RoadKind {
+    match feature.tag("class") {
+        Some("junction") => RoadKind::Junction,
+        Some("main") => RoadKind::Main,
+        Some("motorway") => RoadKind::Motorway,
+        _ => RoadKind::Local,
+    }
+}
+
 fn strokes<K>(layer: &DecodedLayer, kind: impl Fn(&DecodedFeature) -> K) -> Vec<Strokes<K>> {
     let factor = scale(layer);
     layer
@@ -374,6 +402,11 @@ mod tests {
             &[vec![[0, 0], [5, 5]]],
             &[("class", "something-new"), ("level", "2")],
         );
+        let mut fades = LayerBuilder::new(LAYER_FADES, 4096);
+        fades.add_line_string(
+            &[vec![[0, 0], [2048, 1024]]],
+            &[("class", "main"), ("rise", "-7")],
+        );
         let mut prefabs = LayerBuilder::new(LAYER_PREFABS, 4096);
         prefabs.add_polygon(
             &[vec![[0, 0], [2048, 0], [2048, 2048], [0, 2048]]],
@@ -407,7 +440,9 @@ mod tests {
             &[("kind", "ferry"), ("name", "Calais - Dover")],
         );
         let mut builder = TileBuilder::new();
-        for layer in [roads, prefabs, contours, water, places, logos, pois, routes] {
+        for layer in [
+            roads, fades, prefabs, contours, water, places, logos, pois, routes,
+        ] {
             builder.add_layer(layer);
         }
         PreparedTile::from_decoded(&decode_tile(&builder.encode()).unwrap())
@@ -425,6 +460,12 @@ mod tests {
         // A class this program does not know is drawn as a local road.
         assert_eq!(tile.roads[2].kind.class, RoadKind::Local);
         assert_eq!(tile.roads[2].kind.level, 2);
+        let shade = Shade {
+            level: 0,
+            rise: -7,
+            class: RoadKind::Main,
+        };
+        assert_eq!(tile.fades[0].kind, shade);
         assert_eq!(tile.prefabs[0].kind, AreaKind::Green);
         assert_eq!(tile.contours[0].kind, 40);
         assert_eq!(tile.water[0].bounds, [0.0, 0.0, 0.25, 0.25]);

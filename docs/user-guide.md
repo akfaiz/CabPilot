@@ -43,7 +43,7 @@ If the game asks about SDK features the next time it starts, accept, or the plug
 
 | Part | What you see |
 |---|---|
-| Shaded relief | Valleys and mountains stand out on the Android map. It is the largest part of the file: a map of ETS2 is about 116 MB with it and 66 MB without |
+| Shaded relief | Valleys and mountains stand out on the Android map. It is the largest part of the file: a map of ETS2 is about 125 MB with it and 75 MB without |
 | Rivers and lakes | Water on land. The sea is always there |
 | Colors for height | Low land is green and high land brown. Without them all land has one color |
 | Buildings | The outlines of buildings when you zoom in |

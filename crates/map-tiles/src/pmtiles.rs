@@ -30,8 +30,9 @@ use crate::mercator::{MercatorInfo, MercatorProjection};
 use crate::package::{PackageError, digest_file, manifest_path, with_suffix};
 use crate::tile::TileId;
 use crate::vtiler::{
-    LAYER_BUILDINGS, LAYER_COAST, LAYER_CONTOURS, LAYER_LOGOS, LAYER_PLACES, LAYER_POIS,
-    LAYER_PREFABS, LAYER_ROADS, LAYER_ROUTES, LAYER_SCHEMA_REVISION, LAYER_WATER, VectorTile,
+    LAYER_BUILDINGS, LAYER_COAST, LAYER_CONTOURS, LAYER_FADES, LAYER_LOGOS, LAYER_PLACES,
+    LAYER_POIS, LAYER_PREFABS, LAYER_ROADS, LAYER_ROUTES, LAYER_SCHEMA_REVISION, LAYER_WATER,
+    VectorTile,
 };
 
 /// Version of the package schema and manifest.
@@ -56,6 +57,23 @@ impl LayerInfo {
             fields: BTreeMap::from([
                 ("class".to_owned(), "String".to_owned()),
                 ("secret".to_owned(), "String".to_owned()),
+                ("level".to_owned(), "String".to_owned()),
+            ]),
+        }
+    }
+}
+
+impl LayerInfo {
+    /// The layer of the shades of roads near a crossing as the tiler writes it.
+    #[must_use]
+    pub fn fades() -> Self {
+        Self {
+            id: LAYER_FADES.to_owned(),
+            description: "Roads near a crossing with another, by how far above or below it"
+                .to_owned(),
+            fields: BTreeMap::from([
+                ("class".to_owned(), "String".to_owned()),
+                ("rise".to_owned(), "String".to_owned()),
                 ("level".to_owned(), "String".to_owned()),
             ]),
         }

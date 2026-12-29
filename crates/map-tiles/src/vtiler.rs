@@ -28,20 +28,41 @@ pub struct Line {
     /// feature carries `secret` = `1`.
     pub secret: bool,
     /// How many roads it passes over: 0 on the ground, 1 over a road that is
-    /// on the ground, 2 over one that is itself over another. Capped at
+    /// on the ground, 2 over one that is itself over another and so on. Capped at
     /// [`MAX_ROAD_LEVEL`]. Above 0 the tile feature carries `level` and the
-    /// style draws it over the roads under it, with a shadow.
+    /// style draws it over the roads under it.
     pub level: u8,
 }
 
+/// A stretch of road near a crossing, to be drawn once more over the roads of its
+/// level: in the shade its `rise` gives it, and without a casing.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Fade {
+    /// In game coordinates (x east, z south, meters).
+    pub points: Vec<[f64; 2]>,
+    pub class: RoadClass,
+    /// As [`Line::level`].
+    pub level: u8,
+    /// How far the road is above (more than 0) or below (less than 0) the one it
+    /// crosses: [`MAX_ROAD_RISE`] at the crossing, fading to 0 along the road.
+    pub rise: i8,
+}
+
+/// The most a road can rise, and minus it the most it can sink. It fades out in this
+/// many steps, too many to tell one from the next.
+pub const MAX_ROAD_RISE: i8 = 16;
+
 /// The `level` attribute of each level above the ground.
-const LEVEL_TEXT: [&str; MAX_ROAD_LEVEL as usize + 1] = ["0", "1", "2"];
+const LEVEL_TEXT: [&str; MAX_ROAD_LEVEL as usize + 1] = ["0", "1", "2", "3"];
 
 /// The highest road level that is written; a road over more than this is drawn as this one.
-pub const MAX_ROAD_LEVEL: u8 = 2;
+pub const MAX_ROAD_LEVEL: u8 = 3;
 
 /// Name of the road layer.
 pub const LAYER_ROADS: &str = "roads";
+
+/// Name of the layer of the shades of roads near a crossing.
+pub const LAYER_FADES: &str = "fades";
 
 /// Name of the layer of filled prefab areas (depots, service areas, parking, grass).
 pub const LAYER_PREFABS: &str = "prefabs";
@@ -70,7 +91,7 @@ pub const LAYER_PLACES: &str = "places";
 
 /// Raise when a layer, an attribute or its meaning changes, or when the same game files give more on the map: it is part
 /// of the map identity, so maps are built again.
-pub const LAYER_SCHEMA_REVISION: u32 = 2;
+pub const LAYER_SCHEMA_REVISION: u32 = 3;
 
 /// Name of the layer of icons (gas stations, places to sleep).
 pub const LAYER_POIS: &str = "pois";
@@ -86,7 +107,11 @@ pub const DEFAULT_EXTENT: u32 = 4096;
 
 /// Below this zoom the roads are an overview: the style draws every road as a thin
 /// line, and a tile holds the roads of a whole region.
-const OVERVIEW_BELOW_ZOOM: u8 = 12;
+const OVERVIEW_BELOW_ZOOM: u8 = ROAD_LEVELS_MIN_ZOOM;
+/// The first zoom whose tiles tell which road passes over which. Below it the roads are
+/// too thin for it: there are no `fades`, and the roads are to come from
+/// [`chain_flat`], in long runs.
+pub const ROAD_LEVELS_MIN_ZOOM: u8 = 12;
 /// Below this zoom, where the map is a small part of the world, a tile holds only
 /// main roads and motorways.
 const LOCAL_ROADS_MIN_ZOOM: u8 = 6;
@@ -96,6 +121,8 @@ const COAST_PIECE_POINTS: usize = 64;
 /// How far a road may move when simplified in an overview, in tile units (a tile is
 /// drawn 512 px wide, 4096 units: 8 units are a pixel).
 const OVERVIEW_TOLERANCE_UNITS: f64 = 2.0;
+/// How far a road may move when simplified nearer than an overview, in tile units.
+const NEAR_TOLERANCE_UNITS: f64 = 0.2;
 /// A piece of road shorter than this in an overview is left out: it would be a
 /// dot, and the roads it touches go on without it.
 const OVERVIEW_MIN_PART_UNITS: f64 = 6.0;
@@ -109,6 +136,13 @@ pub struct Polyline {
     pub class: RoadClass,
     pub secret: bool,
     pub level: u8,
+}
+
+/// [`chain`] with every road on the ground, for the zooms below [`ROAD_LEVELS_MIN_ZOOM`].
+#[must_use]
+pub fn chain_flat(lines: &[Line]) -> Vec<Polyline> {
+    let flat: Vec<Line> = lines.iter().map(|l| Line { level: 0, ..*l }).collect();
+    chain(&flat)
 }
 
 /// Joins straight pieces of one class that meet end to start (exactly) into
@@ -364,6 +398,8 @@ pub struct Points<'a> {
     pub logos: &'a [Poi],
     /// Building footprints: the `buildings` layer, from [`BUILDINGS_MIN_ZOOM`].
     pub buildings: &'a [Building],
+    /// The shades of roads near a crossing: the `fades` layer, from [`ROAD_LEVELS_MIN_ZOOM`].
+    pub fades: &'a [Fade],
     /// Ferry and train lines: the `routes` layer.
     pub routes: &'a [Route],
     /// Elevation bands for this zoom (the caller cuts them at a resolution that suits it):
@@ -460,6 +496,7 @@ fn ring_area(ring: &[[f64; 2]]) -> f64 {
 #[derive(Default)]
 struct Bucket {
     lines: Vec<u32>,
+    fades: Vec<u32>,
     areas: Vec<u32>,
     places: Vec<u32>,
     pois: Vec<u32>,
@@ -520,7 +557,8 @@ pub fn build_zoom_full<E>(
     let road_tolerance = if overview {
         tolerance.max(OVERVIEW_TOLERANCE_UNITS * unit_meters)
     } else {
-        tolerance
+        // A shade lies on its road only if both keep to the same points, so few may go.
+        tolerance.min(NEAR_TOLERANCE_UNITS * unit_meters)
     };
     let side = 1_u32 << zoom;
     let extent = f64::from(settings.extent);
@@ -609,6 +647,31 @@ pub fn build_zoom_full<E>(
         for y in y0..=y1 {
             for x in x0..=x1 {
                 buckets.entry((y, x)).or_default().areas.push(index);
+            }
+        }
+    }
+
+    let mut fade_shapes: Vec<(usize, Vec<[f64; 2]>)> = Vec::new();
+    for (fade_index, fade) in points.fades.iter().enumerate() {
+        if zoom < ROAD_LEVELS_MIN_ZOOM || !fade.points.iter().flatten().all(|v| v.is_finite()) {
+            continue;
+        }
+        let simplified = simplify(&fade.points, road_tolerance);
+        let mut shape = Vec::with_capacity(simplified.len());
+        for p in &simplified {
+            let (fx, fy) = projection
+                .tile_position(p[0], p[1], zoom)
+                .map_err(VectorBuildError::Projection)?;
+            shape.push([fx, fy]);
+        }
+        let Some((x0, x1, y0, y1)) = reach(&shape) else {
+            continue;
+        };
+        let index = fade_shapes.len() as u32;
+        fade_shapes.push((fade_index, shape));
+        for y in y0..=y1 {
+            for x in x0..=x1 {
+                buckets.entry((y, x)).or_default().fades.push(index);
             }
         }
     }
@@ -912,6 +975,32 @@ pub fn build_zoom_full<E>(
             }
             layer.add_line_string(parts, &tags);
         }
+        // In the order of the rise, so where two overlap the one that has sunk less is on top.
+        let mut by_rise: BTreeMap<(u8, i8, RoadClass), Vec<Vec<TilePoint>>> = BTreeMap::new();
+        for index in bucket.fades {
+            let (fade_index, shape) = &fade_shapes[index as usize];
+            let fade = &points.fades[*fade_index];
+            let key = (
+                fade.level.min(MAX_ROAD_LEVEL),
+                fade.rise.clamp(-MAX_ROAD_RISE, MAX_ROAD_RISE),
+                fade.class,
+            );
+            for part in clip_polyline(&to_tile(shape), low, high) {
+                let points = quantize(&part);
+                if points.len() >= 2 {
+                    by_rise.entry(key).or_default().push(points);
+                }
+            }
+        }
+        let mut shades = LayerBuilder::new(LAYER_FADES, settings.extent);
+        for ((level, rise, class), parts) in &by_rise {
+            let rise = rise.to_string();
+            let mut tags = vec![("class", class.name()), ("rise", rise.as_str())];
+            if *level > 0 {
+                tags.push(("level", LEVEL_TEXT[usize::from(*level)]));
+            }
+            shades.add_line_string(parts, &tags);
+        }
         let mut by_elevation: BTreeMap<i32, Vec<Vec<TilePoint>>> = BTreeMap::new();
         for index in bucket.contours {
             let (elevation, shape) = &contour_shapes[index as usize];
@@ -1010,6 +1099,7 @@ pub fn build_zoom_full<E>(
         tile.add_layer(blocks);
         tile.add_layer(sea);
         tile.add_layer(layer);
+        tile.add_layer(shades);
         tile.add_layer(icons);
         tile.add_layer(logos);
         tile.add_layer(labels);

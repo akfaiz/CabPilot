@@ -143,7 +143,7 @@ Controls: drag to pan; mouse wheel zoom (a 40 px notch, 240 px per zoom level); 
 
 Parameters: tiles are 512 px; cache of 160 tiles with least-recently-used eviction; over-scroll 25%; fit uses 90% of the panel (on the package's `home`, or all of it without one); zoom range is the package's minus 1 to plus 2, or from the zoom that fits all of it for a map that goes on to the whole world; while a tile loads the nearest parent tile (up to 3 levels up) is drawn; at most 400 places, 400 line names and 1,500 pictures; at most 2,000 decoded pictures of up to 256 KiB and 512 px a side, decoded as tiles first name them and let go when the preview closes. Pictures are drawn at the style's icon sizes times 0.6 for each of their pixels.
 
-Lines shorter than half a pixel on screen are not drawn. A frame is built on the UI thread whenever the view changes, and a built path cannot be moved, so dragging rebuilds it. In the base game, with a package of the current revision, a frame of the busiest tile of a zoom takes 8 to 10 ms at zoom 6 and 7, 16 to 20 ms at 8 and 9, 26 ms at 10, 37 ms at 11, 15 ms at 12, 7 ms at 13 and under 2 ms at 14 (the shapes only, not the pictures and names painted over them; release build, 1200 x 700 view; measured by the ignored tests `real_package_*` in `frame.rs`).
+Lines shorter than half a pixel on screen are not drawn. A frame is built on the UI thread whenever the view changes, and a built path cannot be moved, so dragging rebuilds it. In the base game, with a package of the current revision, a frame of the busiest tile of a zoom takes 8 to 10 ms at zoom 6 and 7, 16 to 20 ms at 8 and 9, 26 ms at 10, 37 ms at 11, 21 ms at 12, 9 ms at 13 and about 2 ms at 14 (the shapes only, not the pictures and names painted over them; release build, 1200 x 700 view; measured by the ignored tests `real_package_*` in `frame.rs`).
 
 Draws, in order:
 
@@ -151,7 +151,7 @@ Draws, in order:
 2. the flat land (faded in from zoom 10 to 11) and over it the elevation bands (less opaque from zoom 6 to 14), both from the `contours` layer;
 3. the `water` layer (rivers and lakes, and the sea of a map with shading) in the color of the sea, coast, prefab areas (light, dark, green, other) and building footprints;
 4. routes (ferry and train lines);
-5. roads (casings, roads; secret roads dashed), then each level of roads over others again with a shade (from zoom 12), a casing and the road;
+5. roads (casings, roads; secret roads dashed) with their shades near a crossing (the `fades` layer, from zoom 12), then each level of roads over others again: casings, roads, shades;
 6. pictures (from the zoom the package first carries them), and names with a halo: countries and cities, ferry and train lines (from zoom 8), facilities (from zoom 12).
 
 Where two would cover one another the more important is kept: places, line names, company logos and road shields, traffic lights, facility icons, facility names. A line's name is written level, once, where the line comes nearest the middle of the view.

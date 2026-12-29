@@ -1,11 +1,11 @@
 //! What the parsed map holds, in the shapes the tiles are built from.
 
-use super::levels::{Piece, levels};
+use super::levels::{Piece, Standing, standings};
 use super::pictures::Logos;
 use super::report::Skipped;
 use crate::icons;
 use crate::route;
-use map_tiles::{Area, AreaColor, Building, Line, Place, Poi, RoadClass, Route};
+use map_tiles::{Area, AreaColor, Building, Fade, Line, Place, Poi, RoadClass, Route};
 use scs_world::{
     FacilityKind, Library, Sectors, TrafficKind, building_footprint, facilities, place,
     road_polyline, shape_of, traffic_points,
@@ -17,12 +17,12 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 const COUNTRY_ROAD_WITHIN_M: f64 = 5000.0;
 
 /// Every visible road and prefab road link as straight lines in world meters,
-/// and the area outlines of the visible prefabs. A line that passes over
-/// another road has a `level` (see [`levels`]).
+/// the shades of the roads near a crossing, and the area outlines of the visible
+/// prefabs. A line that passes over another road has a `level` (see [`standings`]).
 pub(super) fn collect_lines(
     library: &Library,
     sectors: &Sectors,
-) -> (Vec<Line>, Vec<Area>, Skipped) {
+) -> (Vec<Line>, Vec<Fade>, Vec<Area>, Skipped) {
     let mut lines = Vec::new();
     let mut areas = Vec::new();
     let mut skipped = Skipped::default();
@@ -74,24 +74,28 @@ pub(super) fn collect_lines(
         item_nodes.push(vec![road.start_node, road.end_node]);
         let count = (curve.len() - 1) as f64;
         for (k, pair) in curve.windows(2).enumerate() {
-            if class != RoadClass::Hidden {
-                let at = |i: f64| from + (to - from) * i / count;
-                pieces.push(Piece {
-                    a: pair[0],
-                    b: pair[1],
-                    height_a: at(k as f64),
-                    height_b: at(k as f64 + 1.0),
-                    item,
+            let at = |i: f64| from + (to - from) * i / count;
+            let ends = [at(k as f64), at(k as f64 + 1.0)];
+            for (a, b, [height_a, height_b]) in short_pieces(pair[0], pair[1], ends, longest(class))
+            {
+                if class != RoadClass::Hidden {
+                    pieces.push(Piece {
+                        a,
+                        b,
+                        height_a,
+                        height_b,
+                        item,
+                    });
+                    piece_line.push(lines.len());
+                }
+                lines.push(Line {
+                    a,
+                    b,
+                    class,
+                    secret,
+                    level: 0,
                 });
-                piece_line.push(lines.len());
             }
-            lines.push(Line {
-                a: pair[0],
-                b: pair[1],
-                class,
-                secret,
-                level: 0,
-            });
         }
     }
     for prefab in &sectors.prefabs {
@@ -125,13 +129,12 @@ pub(super) fn collect_lines(
                 Some(([node.position[0], node.position[2]], *node_class.get(uid)?))
             })
             .collect();
-        // A prefab has no height of its own along its roads: the middle of its nodes.
-        let height = world
-            .as_ref()
-            .map(|nodes| {
-                nodes.iter().map(|n| n.position[1]).sum::<f64>() / nodes.len().max(1) as f64
-            })
-            .unwrap_or(f64::NAN);
+        // A prefab has no height of its own along its roads: it comes from its nodes.
+        let nodes: Vec<[f64; 3]> = world
+            .iter()
+            .flatten()
+            .map(|n| n.position.map(f64::from))
+            .collect();
         let item = item_nodes.len() as u32;
         item_nodes.push(prefab.nodes.clone());
         for (a, b) in shape.roads {
@@ -140,23 +143,26 @@ pub(super) fn collect_lines(
             } else {
                 class_near(&attached, a, b)
             };
-            if class != RoadClass::Hidden {
-                pieces.push(Piece {
+            let ends = [height_between(&nodes, a), height_between(&nodes, b)];
+            for (a, b, [height_a, height_b]) in short_pieces(a, b, ends, longest(class)) {
+                if class != RoadClass::Hidden {
+                    pieces.push(Piece {
+                        a,
+                        b,
+                        height_a,
+                        height_b,
+                        item,
+                    });
+                    piece_line.push(lines.len());
+                }
+                lines.push(Line {
                     a,
                     b,
-                    height_a: height,
-                    height_b: height,
-                    item,
+                    class,
+                    secret: prefab.secret,
+                    level: 0,
                 });
-                piece_line.push(lines.len());
             }
-            lines.push(Line {
-                a,
-                b,
-                class,
-                secret: prefab.secret,
-                level: 0,
-            });
         }
         if prefab.hidden {
             continue;
@@ -192,10 +198,118 @@ pub(super) fn collect_lines(
             _ => skipped.map_areas_without_nodes += 1,
         }
     }
-    for (level, line) in levels(&pieces, &item_nodes).into_iter().zip(piece_line) {
-        lines[line].level = level;
+    let standings = standings(&pieces, &item_nodes);
+    for (standing, &line) in standings.iter().zip(&piece_line) {
+        lines[line].level = standing.level;
     }
-    (lines, areas, skipped)
+    let near: Vec<(&Line, Standing)> = (piece_line.iter().map(|&line| &lines[line]))
+        .zip(standings)
+        .collect();
+    let fades = fades_of(&near);
+    (lines, fades, areas, skipped)
+}
+
+/// The longest piece of drawn road (meters): a level begins and a shade changes only from one
+/// piece to the next, and a prefab's roads can be 40 m from point to point.
+const PIECE_MAX_M: f64 = 10.0;
+
+/// How long a piece of a road of this class may be: one that no tile carries stays whole.
+fn longest(class: RoadClass) -> f64 {
+    if class == RoadClass::Hidden {
+        f64::INFINITY
+    } else {
+        PIECE_MAX_M
+    }
+}
+
+/// The piece from `a` to `b`, with the heights at its ends, in parts of `longest` meters
+/// at most.
+fn short_pieces(
+    a: [f64; 2],
+    b: [f64; 2],
+    heights: [f64; 2],
+    longest: f64,
+) -> impl Iterator<Item = ([f64; 2], [f64; 2], [f64; 2])> {
+    let length = (b[0] - a[0]).hypot(b[1] - a[1]);
+    // The game's roads are far shorter than the most parts this allows.
+    let parts = (length / longest).ceil().clamp(1.0, 1000.0);
+    let at = move |k: f64| {
+        // The ends exactly: roads that meet there are joined by them.
+        if k >= parts {
+            return (b, heights[1]);
+        }
+        let between = |from: f64, to: f64| from + (to - from) * k / parts;
+        (
+            [between(a[0], b[0]), between(a[1], b[1])],
+            between(heights[0], heights[1]),
+        )
+    };
+    (0..parts as u32).map(move |k| {
+        let ((a, from), (b, to)) = (at(f64::from(k)), at(f64::from(k) + 1.0));
+        (a, b, [from, to])
+    })
+}
+
+/// How far (meters) a shade goes on past its end, so that none of the road shows
+/// between it and the next one.
+const FADE_OVERLAP_M: f64 = 1.0;
+
+/// The shades of the roads that have any, one for every run of pieces that stand alike.
+fn fades_of(pieces: &[(&Line, Standing)]) -> Vec<Fade> {
+    let mut fades: Vec<Fade> = Vec::new();
+    for (line, standing) in pieces {
+        // A secret road is drawn dashed, on its own.
+        if line.secret || (standing.rise, standing.skirt) == (0, 0) {
+            continue;
+        }
+        if let Some(last) = fades.last_mut()
+            && (last.class, last.level, last.rise) == (line.class, standing.skirt, standing.rise)
+            && last.points.last() == Some(&line.a)
+        {
+            last.points.push(line.b);
+            continue;
+        }
+        fades.push(Fade {
+            points: vec![line.a, line.b],
+            class: line.class,
+            level: standing.skirt,
+            rise: standing.rise,
+        });
+    }
+    for fade in &mut fades {
+        let end = fade.points.len() - 1;
+        let first = beyond(fade.points[1], fade.points[0]);
+        fade.points[end] = beyond(fade.points[end - 1], fade.points[end]);
+        fade.points[0] = first;
+    }
+    fades
+}
+
+/// The point [`FADE_OVERLAP_M`] past `to`, coming from `from`.
+fn beyond(from: [f64; 2], to: [f64; 2]) -> [f64; 2] {
+    let way = [to[0] - from[0], to[1] - from[1]];
+    let length = way[0].hypot(way[1]);
+    if length <= 0.0 {
+        return to;
+    }
+    [0, 1].map(|axis| to[axis] + way[axis] / length * FADE_OVERLAP_M)
+}
+
+/// The height at `p` in a prefab whose nodes are at these places: that of a node at the
+/// node itself, and between them the more like a node's the nearer it is.
+fn height_between(nodes: &[[f64; 3]], p: [f64; 2]) -> f64 {
+    let (mut sum, mut weights) = (0.0, 0.0);
+    for [x, height, z] in nodes {
+        // Within a centimeter it is the node.
+        let weight = 1.0 / ((x - p[0]).powi(2) + (z - p[1]).powi(2)).max(1e-4);
+        sum += height * weight;
+        weights += weight;
+    }
+    if weights > 0.0 {
+        sum / weights
+    } else {
+        f64::NAN
+    }
 }
 
 /// The class of a piece of prefab road from `a` to `b`: that of the road hanging
@@ -565,6 +679,66 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_long_piece_is_cut_and_keeps_its_ends_and_slope() {
+        let cut = |longest: f64| -> Vec<_> {
+            short_pieces([0.1, 0.2], [25.1, 0.2], [100.0, 110.0], longest).collect()
+        };
+        assert_eq!(
+            cut(f64::INFINITY),
+            [([0.1, 0.2], [25.1, 0.2], [100.0, 110.0])]
+        );
+        let parts = cut(PIECE_MAX_M);
+        assert_eq!(parts.len(), 3);
+        assert_eq!((parts[0].0, parts[2].1), ([0.1, 0.2], [25.1, 0.2]));
+        assert_eq!((parts[0].2[0], parts[2].2[1]), (100.0, 110.0));
+        assert!(
+            parts
+                .windows(2)
+                .all(|w| (w[0].1, w[0].2[1]) == (w[1].0, w[1].2[0]))
+        );
+    }
+
+    #[test]
+    fn the_height_in_a_prefab_is_that_of_its_nodes_at_them_and_between_them_in_between() {
+        let nodes = [[0.0, 100.0, 0.0], [40.0, 110.0, 0.0]];
+        let at = |x: f64| height_between(&nodes, [x, 0.0]);
+        assert!((at(0.0) - 100.0).abs() < 0.01 && (at(40.0) - 110.0).abs() < 0.01);
+        assert!((at(20.0) - 105.0).abs() < 1e-9);
+        assert!(height_between(&[], [0.0, 0.0]).is_nan());
+    }
+
+    #[test]
+    fn a_shade_is_one_line_as_long_as_it_stands_alike_and_reaches_over_its_ends() {
+        let line = |x: f64, secret: bool| Line {
+            a: [x, 0.0],
+            b: [x + 10.0, 0.0],
+            class: RoadClass::Main,
+            secret,
+            level: 0,
+        };
+        let stands = |rise: i8, skirt: u8| Standing {
+            level: 0,
+            skirt,
+            rise,
+        };
+        let lines = [0.0, 10.0, 20.0, 30.0, 40.0].map(|x| line(x, x == 40.0));
+        let standings = [
+            stands(0, 0),
+            stands(-3, 0),
+            stands(-3, 0),
+            stands(0, 1),
+            stands(5, 0),
+        ];
+        let pieces: Vec<_> = lines.iter().zip(standings).collect();
+        let fades = fades_of(&pieces);
+        let got: Vec<_> = fades.iter().map(|f| (f.level, f.rise)).collect();
+        // None on the road that stands on the ground, nor on the secret one.
+        assert_eq!(got, [(0, -3), (1, 0)]);
+        assert_eq!(fades[0].points, [[9.0, 0.0], [20.0, 0.0], [31.0, 0.0]]);
+        assert_eq!(fades[1].points, [[29.0, 0.0], [41.0, 0.0]]);
+    }
+
     /// A hidden road is left to the land only; a secret one stays on the map,
     /// hidden or not, classed by its lanes.
     #[test]
@@ -603,13 +777,12 @@ mod tests {
             sectors.roads.push((road, hidden, [0.0; 3]));
         }
 
-        let (lines, _, skipped) = collect_lines(&library, &sectors);
+        let (lines, _, _, skipped) = collect_lines(&library, &sectors);
 
         assert_eq!(skipped.roads_without_look, 0);
-        let per_road = lines.len() / flags.len();
-        assert!(per_road > 0 && lines.len() % flags.len() == 0);
+        // Each road begins at the first node.
         let got: Vec<(RoadClass, bool)> = lines
-            .chunks(per_road)
+            .chunk_by(|_, next| next.a != [0.0, 0.0])
             .map(|road| {
                 assert!(
                     road.iter()

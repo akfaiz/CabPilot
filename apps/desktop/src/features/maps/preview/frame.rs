@@ -4,7 +4,8 @@
 //!
 //! The order is the tablet's style: land, ground, coast, prefab areas, buildings,
 //! routes, roads (casings, then the roads, the secret ones dashed, then the roads
-//! that pass over others, each level with its shade), then pictures and names.
+//! that pass over others, level by level; each level with the shades of its roads near
+//! a crossing), then pictures and names.
 //! Every layer is drawn for all tiles before the next one begins, so a tile's
 //! ground never covers a neighbour's roads.
 
@@ -15,9 +16,9 @@ use gpui_kit::{
     FillOptions, FillRule, Hsla, LineCap, LineJoin, Path, PathBuilder, PathStyle, Pixels, Point,
     StrokeOptions, point, px, rgb,
 };
-use map_tiles::TileId;
+use map_tiles::{MAX_ROAD_LEVEL, TileId};
 
-use super::scene::{Area, IconKind, PreparedTile, Road, Strokes, TilePos};
+use super::scene::{Area, IconKind, PreparedTile, Road, Shade, Strokes, TilePos};
 #[cfg(test)]
 use super::scene::{AreaKind, RoadKind};
 use super::style::{self, MapStyle};
@@ -33,8 +34,6 @@ const MIN_LINE_PX: f32 = 0.5;
 const ROUND_FROM_PX: f32 = 6.0;
 /// How far past the view a shape may lie and still be drawn, for its line width.
 const MARGIN_PX: f32 = 24.0;
-/// How much wider than the casing the shade under an elevated road is.
-const SHADOW_PX: f32 = 4.0;
 /// Names are limited to this many a picture, however many the tiles hold.
 const MAX_LABELS: usize = 400;
 /// And the pictures of places likewise.
@@ -235,7 +234,8 @@ pub fn build(
         };
         frame.items.push(item(path, fill, 1.0));
     }
-    for level in 1..=2 {
+    shades(&mut frame, &placed, size, zoom, style, 0);
+    for level in 1..=MAX_ROAD_LEVEL {
         elevated(&mut frame, &placed, size, zoom, style, level);
     }
 
@@ -248,7 +248,7 @@ pub fn build(
 }
 
 /// The roads of one level above the ground, drawn again over everything below
-/// them: the shade they cast, their casing and themselves.
+/// them: their casing, themselves and their shades.
 fn elevated(
     frame: &mut Frame,
     placed: &[Placed<'_>],
@@ -258,7 +258,7 @@ fn elevated(
     level: u8,
 ) {
     let casing = style::casing_width(zoom);
-    let pass = |frame: &mut Frame, extra: f32, hex: u32, alpha: f32| {
+    let pass = |frame: &mut Frame, extra: f32, hex: u32| {
         let look = |road: Road, secret: bool| {
             (road.level == level && !secret).then(|| Look {
                 width: style::road_width(road.class, zoom) + extra,
@@ -267,20 +267,36 @@ fn elevated(
             })
         };
         for (_, _, path) in stroke_passes(placed, size, |t| &t.roads, look) {
-            frame.items.push(item(path, hex, alpha));
+            frame.items.push(item(path, hex, 1.0));
         }
     };
-    if zoom >= 12.0 {
-        pass(
-            frame,
-            2.0 * casing.unwrap_or(0.0) + SHADOW_PX,
-            0,
-            style.shadow_opacity,
-        );
-    }
     if let Some(casing) = casing {
-        pass(frame, 2.0 * casing, style.elevated_casing, 1.0);
-        pass(frame, 0.0, style.road, 1.0);
+        pass(frame, 2.0 * casing, style.road_casing);
+        pass(frame, 0.0, style.road);
+        shades(frame, placed, size, zoom, style, level);
+    }
+}
+
+/// The roads of one level near a crossing, in the shade of how far they are over or under
+/// the other road.
+fn shades(
+    frame: &mut Frame,
+    placed: &[Placed<'_>],
+    size: [f32; 2],
+    zoom: f32,
+    style: &MapStyle,
+    level: u8,
+) {
+    let look = |shade: Shade, _: bool| {
+        (shade.level == level).then(|| Look {
+            width: style::road_width(shade.class, zoom),
+            dashed: false,
+            butt: true,
+        })
+    };
+    for (shade, _, path) in stroke_passes(placed, size, |t| &t.fades, look) {
+        let hex = style.road_shade(shade.rise);
+        frame.items.push(item(path, hex, 1.0));
     }
 }
 
@@ -683,12 +699,17 @@ mod tests {
         assert_eq!(frame.labels[1].text, "Bonn");
     }
 
-    /// A tile with a bridge, a ferry line and pictures, seen at `zoom`.
+    /// A tile with a bridge and its shade, a ferry line and pictures, seen at `zoom`.
     fn busy_frame(zoom: u8) -> Frame {
         let mut roads = LayerBuilder::new("roads", 4096);
         roads.add_line_string(
             &[vec![[0, 2048], [4096, 2048]]],
             &[("class", "main"), ("level", "1")],
+        );
+        let mut fades = LayerBuilder::new("fades", 4096);
+        fades.add_line_string(
+            &[vec![[1024, 2048], [3072, 2048]]],
+            &[("class", "main"), ("rise", "16"), ("level", "1")],
         );
         let mut routes = LayerBuilder::new("routes", 4096);
         // Two pieces of one line: it is named once.
@@ -703,7 +724,7 @@ mod tests {
         let mut logos = LayerBuilder::new("logos", 4096);
         logos.add_point([2100, 2048], &[("logo", "itcc")]);
         let mut tile = TileBuilder::new();
-        for layer in [roads, routes, pois, logos] {
+        for layer in [roads, fades, routes, pois, logos] {
             tile.add_layer(layer);
         }
         let tile = Arc::new(PreparedTile::from_decoded(
@@ -723,16 +744,16 @@ mod tests {
     }
 
     #[test]
-    fn a_road_over_another_is_drawn_again_with_its_shade_and_casing() {
+    fn a_road_over_another_is_drawn_again_with_its_casing_and_shade() {
         let style = MapStyle::for_mode(false);
         let colors: Vec<Hsla> = busy_frame(13).items.iter().map(|i| i.color).collect();
         let last = &colors[colors.len() - 3..];
         assert_eq!(
             last,
             [
-                color(0, style.shadow_opacity),
-                color(style.elevated_casing, 1.0),
+                color(style.road_casing, 1.0),
                 color(style.road, 1.0),
+                color(style.road_shade(16), 1.0),
             ]
         );
     }

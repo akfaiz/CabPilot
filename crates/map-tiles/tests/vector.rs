@@ -7,10 +7,10 @@ use std::io::Read;
 
 use flate2::read::GzDecoder;
 use map_tiles::{
-    Area, AreaColor, BUILDINGS_MIN_ZOOM, Building, ContourBand, DEFAULT_EXTENT, Line,
-    MercatorProjection, Place, Poi, Points, Polyline, RoadClass, TileBuilder, TileId, TilePoint,
-    VectorSettings, VectorTile, WORLD_SPAN_M, build_zoom, build_zoom_full, build_zoom_with_areas,
-    chain, clip_polygon, clip_polyline, simplify,
+    Area, AreaColor, BUILDINGS_MIN_ZOOM, Building, ContourBand, DEFAULT_EXTENT, Fade, Line,
+    MercatorProjection, Place, Poi, Points, Polyline, ROAD_LEVELS_MIN_ZOOM, RoadClass, TileBuilder,
+    TileId, TilePoint, VectorSettings, VectorTile, WORLD_SPAN_M, build_zoom, build_zoom_full,
+    build_zoom_with_areas, chain, chain_flat, clip_polygon, clip_polyline, simplify,
 };
 
 // ---- a decoder, from the spec ----
@@ -1082,10 +1082,67 @@ fn a_road_over_another_carries_its_level_and_is_not_chained_across_levels() {
         "{found:?}"
     );
     assert!(
-        found.iter().any(|t| t.contains("\"level\", \"2\"")),
+        found.iter().any(|t| t.contains("\"level\", \"3\"")),
         "{found:?}"
     );
     assert!(found.iter().all(|t| !t.contains("\"9\"")), "{found:?}");
+}
+
+#[test]
+fn far_away_every_road_is_one_line_whatever_it_passes_over() {
+    let line = |x: f64, level: u8| Line {
+        a: [x, 0.0],
+        b: [x + 10.0, 0.0],
+        class: RoadClass::Main,
+        secret: false,
+        level,
+    };
+    let lines = [line(0.0, 0), line(10.0, 1), line(20.0, 0)];
+    assert_eq!(chain(&lines).len(), 3);
+    let flat = chain_flat(&lines);
+    assert_eq!((flat.len(), flat[0].points.len(), flat[0].level), (1, 4, 0));
+}
+
+/// The shades of roads near a crossing are a layer of their own, from the zoom that shows
+/// levels, in the order of their rise.
+#[test]
+fn shades_are_written_by_level_and_rise_from_their_first_zoom() {
+    let fade = |z: f64, level: u8, rise: i8| Fade {
+        points: vec![[-100.0, z], [100.0, z]],
+        class: RoadClass::Main,
+        level,
+        rise,
+    };
+    let fades = [fade(0.0, 0, 5), fade(20.0, 0, -100), fade(40.0, 1, 0)];
+    let at = |zoom: u8| -> Vec<String> {
+        let mut found = Vec::new();
+        let points = Points {
+            fades: &fades,
+            ..Points::default()
+        };
+        let settings = VectorSettings::default();
+        build_zoom_full::<()>(&projection(), &[], &[], &points, zoom, &settings, |tile| {
+            for layer in decode(&gunzip(&tile.data)) {
+                assert_eq!(layer.name, "fades");
+                let tags = layer.features.iter().map(|f| format!("{:?}", f.tags));
+                found.push(tags.collect::<Vec<_>>().join(" "));
+            }
+            Ok(())
+        })
+        .unwrap();
+        found.sort();
+        found.dedup();
+        found
+    };
+    assert!(at(ROAD_LEVELS_MIN_ZOOM - 1).is_empty());
+    let found = at(ROAD_LEVELS_MIN_ZOOM);
+    assert_eq!(found.len(), 1, "{found:?}");
+    let places: Vec<Option<usize>> = ["\"-16\"", "\"5\"", "\"0\"", "\"level\", \"1\""]
+        .iter()
+        .map(|tag| found[0].find(tag))
+        .collect();
+    assert!(places.iter().all(Option::is_some), "{found:?}");
+    assert!(places.is_sorted(), "{found:?}");
 }
 
 /// Buildings are separate features with their height, and only from the zoom

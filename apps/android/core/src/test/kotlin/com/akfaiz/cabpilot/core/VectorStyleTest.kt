@@ -52,7 +52,7 @@ class VectorStyleTest {
             assertEquals("coast", ids[4], "$ids")
             // Areas are drawn under every road.
             assertTrue(ids.indexOfLast { it.startsWith("prefabs-") } < ids.indexOfFirst { it.startsWith("roads-") }, "$ids")
-            assertEquals(setOf("contours", "water", "coast", "roads", "prefabs", "buildings", "routes", "pois", "logos", "places"), layers.mapNotNull { it["source-layer"]?.jsonPrimitive?.content }.toSet())
+            assertEquals(setOf("contours", "water", "coast", "roads", "fades", "prefabs", "buildings", "routes", "pois", "logos", "places"), layers.mapNotNull { it["source-layer"]?.jsonPrimitive?.content }.toSet())
             // Building footprints lie under the roads; the 3D walls stand over them and under the icons.
             assertTrue(ids.indexOf("buildings-footprint") < ids.indexOfFirst { it.startsWith("roads-") }, "$ids")
             assertTrue(ids.indexOf("buildings-3d") in (ids.indexOfLast { it.startsWith("roads-") } + 1) until ids.indexOf("pois"), "$ids")
@@ -152,9 +152,9 @@ class VectorStyleTest {
         }
     }
 
-    /** A road over another is drawn again over everything on the ground, with a shadow, level 1 before level 2. */
+    /** A road over another is drawn again over everything on the ground, the lowest level first, and near a crossing in the shade of its rise. */
     @Test
-    fun roads_over_other_roads_are_drawn_over_them_with_a_shadow() {
+    fun roads_over_other_roads_are_drawn_over_them_and_shaded_near_the_crossing() {
         for (name in listOf("light", "dark")) {
             val built = Json.parseToJsonElement(VectorStyle.build(template(name), path)).jsonObject
             val layers = built.getValue("layers").jsonArray.map { it.jsonObject }
@@ -162,28 +162,36 @@ class VectorStyleTest {
             val classes = listOf("local", "junction", "main", "motorway")
             val lastOnGround = maxOf(ids.indexOf("roads-motorway"), ids.indexOf("secret-roads-motorway"))
             var previous = lastOnGround
-            for (level in 1..2) {
-                for (part in listOf("shadow", "casing", "roads")) {
+            for (level in 1..3) {
+                for (part in listOf("casing", "roads", "fades")) {
                     for (c in classes) {
                         val id = "elevated-$part-$c-$level"
                         assertTrue(id in ids, "$name $id")
-                        // Shadows of a level, then its casings, then its roads: a shadow never falls on a road of its own level.
+                        // The casings of a level, then its roads, then their shades: a casing never runs over a road of its own level.
                         assertTrue(ids.indexOf(id) > previous, "$name $id is out of order")
                         val filter = layers[ids.indexOf(id)].getValue("filter").toString()
                         assertTrue("\"level\"" in filter && "\"$level\"" in filter, "$name $id: $filter")
-                        assertTrue("\"!\"" in filter, "$name $id leaves secret roads to their own layers")
+                        if (part != "fades") assertTrue("\"!\"" in filter, "$name $id leaves secret roads to their own layers")
                     }
                     previous = ids.indexOf("elevated-$part-motorway-$level")
                 }
             }
             assertTrue(previous < ids.indexOf("buildings-3d"), "$name: the walls of buildings stand over the roads")
-            // The shadow is soft and even on both sides of the deck (an offset would smear it onto one end); the road itself is the same as on the ground.
-            val shadow = layers[ids.indexOf("elevated-shadow-main-1")].getValue("paint").jsonObject
-            assertTrue("line-blur" in shadow, name)
-            assertFalse("line-translate" in shadow, name)
-            val ground = layers[ids.indexOf("roads-main")].getValue("paint").jsonObject
-            val over = layers[ids.indexOf("elevated-roads-main-1")].getValue("paint").jsonObject
-            assertEquals(ground, over, name)
+            fun paint(id: String) = layers[ids.indexOf(id)].getValue("paint").jsonObject
+            for (c in classes) {
+                val shade = paint("fades-$c")
+                assertTrue(ids.indexOf("fades-$c") in ids.indexOf("roads-motorway") + 1 until ids.indexOf("elevated-casing-local-1"), "$name $c")
+                for (level in 1..3) {
+                    // A road keeps its look from the ground onto a bridge, or its line would break where the level begins.
+                    for (part in listOf("casing", "roads")) assertEquals(paint("$part-$c"), paint("elevated-$part-$c-$level"), "$name $part $c")
+                    assertEquals(shade, paint("elevated-fades-$c-$level"), "$name $c")
+                }
+                // The shade covers the road and no more, and where it has faded out it is the road.
+                val road = paint("roads-$c")
+                assertEquals(road["line-width"], shade["line-width"], "$name $c")
+                val stops = shade.getValue("line-color").jsonArray
+                assertEquals(road["line-color"], stops[stops.indexOfFirst { it.toString() == "0" } + 1], "$name $c")
+            }
         }
     }
 

@@ -11,7 +11,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 class MapRecolorTest {
-    private val recolor = MapRecolor(mapOf("#ffffff" to "#000000"), Regex("roads-main"), "#ff0000")
+    private val recolor = MapRecolor(mapOf("#ffffff" to "#000000"), Regex("roads-main"), mapOf("#ffffff" to "#ff0000"))
 
     @Test
     fun exchangesTheColorsOfThePaintAndGivesThePickedRoadsTheirOwn() {
@@ -20,6 +20,23 @@ class MapRecolorTest {
             """{"layers":[{"id":"roads-local","paint":{"line-color":["step",["zoom"],"#000000",8,"#123456"],"line-width":2}},{"id":"roads-main","paint":{"line-color":"#ff0000"}},{"id":"places","layout":{"text-field":"#ffffff"}}]}""",
             recolor.apply(style),
         )
+    }
+
+    /** The roads near a crossing go from the color of their road to a darker and a lighter one: all three have to be of the dashboard. */
+    @Test
+    fun theDashboardsExchangeEveryColorOfTheRoads() {
+        val color = Regex("#[0-9a-f]{6}")
+        val road = Regex("(elevated-)?(roads|fades|casing)-.*")
+        fun roads(style: String) = Json.parseToJsonElement(style).jsonObject.getValue("layers").jsonArray.map { it.jsonObject }
+            .filter { road.matches(it.getValue("id").jsonPrimitive.content) }
+            .associate { layer -> layer.getValue("id").jsonPrimitive.content to color.findAll(layer.getValue("paint").toString()).map { it.value }.toList() }
+        val dark = File("../app/src/main/assets/styles/dark.json").readText()
+        val before = roads(dark).values.flatten().toSet()
+        for (recolor in listOf(MapRecolor.MODERN, MapRecolor.RETRO)) {
+            val after = roads(recolor.apply(dark))
+            assertEquals(emptySet(), after.values.flatten().toSet() intersect before)
+            for (kind in listOf("local", "motorway")) assertEquals(after.getValue("roads-$kind").single(), after.getValue("fades-$kind")[1], kind)
+        }
     }
 
     /** A color of the ground that is new in the dark style and not here would show as green land on the gray dashboards. */
