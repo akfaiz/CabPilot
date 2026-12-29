@@ -287,16 +287,22 @@ fn shades(
     style: &MapStyle,
     level: u8,
 ) {
-    let look = |shade: Shade, _: bool| {
-        (shade.level == level).then(|| Look {
-            width: style::road_width(shade.class, zoom),
-            dashed: false,
-            butt: true,
-        })
-    };
-    for (shade, _, path) in stroke_passes(placed, size, |t| &t.fades, look) {
-        let hex = style.road_shade(shade.rise);
-        frame.items.push(item(path, hex, 1.0));
+    // A road on the ground that is wide enough ends round, and a flat shade would leave its tip
+    // in the color of the road: there the shades come with round ends first.
+    for round in [true, false] {
+        let look = |shade: Shade, _: bool| {
+            let width = style::road_width(shade.class, zoom);
+            let wanted = !round || (level == 0 && width >= ROUND_FROM_PX);
+            (shade.level == level && wanted).then_some(Look {
+                width,
+                dashed: false,
+                butt: !round,
+            })
+        };
+        for (shade, _, path) in stroke_passes(placed, size, |t| &t.fades, look) {
+            let hex = style.road_shade(shade.rise);
+            frame.items.push(item(path, hex, 1.0));
+        }
     }
 }
 
