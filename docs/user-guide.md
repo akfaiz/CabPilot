@@ -102,15 +102,13 @@ If the text is too large or too small in Game Mode, set the launch options of Ca
 
 **Stops on the way.** While a route is shown, pick a place and tap **Add stop**, up to three times. Tap the arrival card to see or remove them. **Navigate here** drops all stops.
 
-**Checkpoints of the game's map.** Set them on the game's map and save the game. Then open **Navigate** and tap **Use the game's checkpoints**. CabPilot reads your newest save, so it does not know a checkpoint you set after it. It follows four at most, the last of them as the destination.
-
 **Voice.** Directions are silent until you tap the speaker button on the map. **Settings → Navigation and voice** has the voice and its speed.
 
 **Navigation mode.** **Best**, **Shortest** or **Small roads**, in the same place. It applies to all your paired devices.
 
 ### Why the route differs from the game's GPS
 
-Other programs cannot read the route on the game's GPS, so CabPilot plans its own. To bring them closer, choose the same navigation mode as in the game, or put checkpoints on the game's map and follow those.
+Other programs cannot read the route on the game's GPS, so CabPilot plans its own. To bring them closer, choose the same navigation mode as in the game.
 
 ### Two kinds of distance
 
@@ -156,7 +154,7 @@ A map is made for one profile, from the game version, DLC and mods it uses. Buil
 | On the PC | What it does |
 |---|---|
 | Closing the window | Ask, keep CabPilot in the tray, or quit |
-| Button box, Game checkpoints | What paired devices may do |
+| Button box | What paired devices may do |
 | Installation folder, User folder | Where each game and its profiles are, if CabPilot does not find them. Restart CabPilot after a change |
 
 To take away a device's access, choose **Remove** beside it on the **Devices** page. CabPilot can have up to 16 paired devices.

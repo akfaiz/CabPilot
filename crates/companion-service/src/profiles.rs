@@ -94,14 +94,6 @@ impl GameSource {
         .collect()
     }
 
-    /// What asks the tool for the checkpoints in the newest save of `profile`.
-    pub(crate) fn checkpoint_arguments(&self, profile: &str) -> Vec<OsString> {
-        let mut args: Vec<OsString> =
-            vec!["checkpoints".into(), "--profile".into(), profile.into()];
-        args.extend(self.roots(self.installation().as_deref()));
-        args
-    }
-
     fn arguments(&self, only: Option<&str>) -> Vec<OsString> {
         let game_dir = self.installation();
         let mut args: Vec<OsString> = vec![

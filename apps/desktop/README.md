@@ -25,7 +25,7 @@ It runs on Windows and on Linux (x86_64, Wayland or X11, Vulkan), where the game
 
 **Quit** in the sidebar and the Windows close button open the same confirmation. Its checkbox remembers the choice for the close button, which then keeps CabPilot in the tray or quits without asking; the Settings page changes it back. The sidebar always asks. **Keep in tray** closes the window and frees its GPU surface while the service keeps running. **Quit CabPilot** removes the tray icon, releases the instance guard, calls `shutdown()` on the service (closing streams and withdrawing the mDNS announcement), and quits GPUI. **Cancel** or Escape keeps the window open. If the tray icon could not be created, only Cancel and Quit CabPilot are offered.
 
-Data folder contents: `identity/`, `devices.json`, `navigation.json`, `controls.json`, `checkpoints.json`, `maps/`, `maps-build/` (staging), `updates/`, `update-check.json`, `desktop-settings.txt`.
+Data folder contents: `identity/`, `devices.json`, `navigation.json`, `controls.json`, `maps/`, `maps-build/` (staging), `updates/`, `update-check.json`, `desktop-settings.txt`.
 
 ## 3. Tray
 
@@ -100,7 +100,7 @@ From top to bottom: the build's status (only once a build has been started), the
 Cards of rows (`ui/setting.rs`): the name and explanation of a setting at the left, what changes it at the right, or under the words where both do not fit. The page scrolls to the card that gets the keyboard.
 
 - **General:** theme (System, Light or Dark; default System), language (English, Bahasa Indonesia, Deutsch or Português (Brasil); default English) and what the close button does (ask, keep in tray or quit; default ask). The language changes the window and tray without a restart.
-- **Paired devices:** two switches, on by default, that apply at once. **Button box** lets devices press the game's buttons ([what bounds it](../../docs/security.md#the-button-box)). **Game checkpoints** lets them be led by the checkpoints of the in-game map ([what is read](../../docs/navigation.md#destination)); while it is off no save is read.
+- **Paired devices:** a switch, on by default, that applies at once. **Button box** lets devices press the game's buttons ([what bounds it](../../docs/security.md#the-button-box)).
 - **Euro Truck Simulator 2** and **American Truck Simulator:** the game's folders and its plugin. Each installation folder defaults to Steam library discovery, and each user folder with profiles and mods to Windows Documents, or on Linux to the Documents folder in the game's Proton prefix. The row says which folder was found, or that there is none. A change applies at the next start; while one is waiting, that game's card has a button that restarts the app. The plugin can be installed and updated here as on the Overview, and removed, after a question.
 - **About and updates:** the version, from `CARGO_PKG_VERSION`, whether it is the newest, and a button to look now; a newer version with the buttons to install it and to read what is new; and a switch, on by default, for looking once a day. Last, the license and a button that opens the source code on GitHub in the browser. A copy that cannot [update itself](../../crates/companion-service/README.md#updater) has a link to the download page instead.
 

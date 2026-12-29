@@ -49,7 +49,7 @@ CabPilot is a second screen for your truck. A desktop app for Windows and Linux 
 - **Timely warnings.** Know when your fuel, your sleep or the delivery deadline will not last to the destination.
 - **English, Indonesian, German and Brazilian Portuguese**, in both apps.
 
-CabPilot plans its own route, because other programs cannot read the one on the game's GPS. The two can differ. It can lead by the checkpoints you put on the game's map, once the game is saved.
+CabPilot plans its own route, because other programs cannot read the one on the game's GPS. The two can differ.
 
 ## How it works
 

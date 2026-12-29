@@ -191,8 +191,6 @@
   "paired_heading": "Gekoppelte Geräte",
   "button_box_heading": "Tastenfeld",
   "button_box_note": "Gekoppelte Smartphones und Tablets können Licht, Hupe, Bremsen und andere Funktionen bedienen, während das Spiel läuft.",
-  "checkpoints_heading": "Wegpunkte aus dem Spiel",
-  "checkpoints_note": "Geräte können den Wegpunkten auf der Spielkarte folgen. Dafür liest CabPilot Ihren neuesten Spielstand und verändert ihn nie. Ist dies ausgeschaltet, wird kein Spielstand gelesen.",
   "update_label": "Automatisch nach Updates suchen",
   "update_note": "CabPilot fragt GitHub nach der neuesten Version. Heruntergeladen wird erst, wenn Sie das Update starten.",
   "update_unknown": "CabPilot hat noch nicht nach Updates gesucht.",

@@ -4,16 +4,14 @@
 mod support;
 
 use std::sync::Arc;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 
 use cabpilot_protocol::messages::{
     CoachJob, CoachStop, DestinationSource, GameKind, GameStatus, Guidance, JobPlaces, LaneWay,
     NavigationMode, Position, RouteProgress, RouteStatus, RouteUpdate, StopKind, StreamMessage,
     StretchKind, TelemetrySnapshot, TripWarning, TurnKind,
 };
-use companion_server::navigation::{
-    Navigator, NoRoutes, RouteSource, SavedCheckpoints, spawn_stage,
-};
+use companion_server::navigation::{Navigator, NoRoutes, RouteSource, spawn_stage};
 use companion_server::pairing::AutoApprove;
 use companion_server::telemetry::{TelemetryHub, disconnected_snapshot};
 use hyper::StatusCode;
@@ -1880,65 +1878,4 @@ fn a_job_under_way_when_first_seen_is_not_at_its_start() {
     assert!((done - 4200.0).abs() < 15.0, "{done}");
     // The next job leads to the same place, and is told of too.
     assert_eq!(trip_done(&navigator, 1100.0, 2000, 100.0), 0.0);
-}
-
-const CHECKPOINTS: &str = "/api/v1/navigation/checkpoints";
-
-#[tokio::test]
-async fn the_checkpoints_of_the_game_are_led_to_in_their_order() {
-    let (server, input, token) = started().await;
-    let client = server.client();
-    let mut socket = client.websocket(Some(&token)).await.unwrap();
-    let saved = |points: &[[f64; 2]]| {
-        *server.checkpoints.saved.lock().unwrap() = Some(SavedCheckpoints {
-            saved_at: SystemTime::now() - Duration::from_secs(90),
-            points: points.to_vec(),
-        });
-    };
-    let ask = async || client.post(CHECKPOINTS, Some(&token), "").await;
-    assert_eq!(
-        client.post(CHECKPOINTS, None, "").await.status,
-        StatusCode::UNAUTHORIZED
-    );
-    let job = to_tradeaux;
-    route_by_way_of(&mut socket, &input, 100.0, job(), &[]).await;
-    assert_eq!(ask().await.status, StatusCode::NOT_FOUND, "no save");
-
-    // One far from every road is left out, and the last there is on the map leads.
-    saved(&[[900.0, 5.0], [1700.0, 0.0], [90_000.0, 90_000.0]]);
-    let answer = ask().await.json();
-    assert_eq!(
-        (&answer["taken"], &answer["offMap"], &answer["leftOut"]),
-        (&2.into(), &1.into(), &0.into())
-    );
-    assert!((90..100).contains(&answer["savedAgoS"].as_u64().unwrap()));
-    let route = route_by_way_of(&mut socket, &input, 100.0, job(), &[900.0]).await;
-    let to = route.destination.unwrap();
-    assert_eq!((to.source, to.x), (DestinationSource::User, 1700.0));
-
-    // Switched off on the PC, the save is not read and the route stays.
-    let off = |off| (server.checkpoints.off).store(off, std::sync::atomic::Ordering::Relaxed);
-    off(true);
-    let refused = ask().await;
-    assert_eq!(refused.status, StatusCode::FORBIDDEN);
-    assert_eq!(refused.json()["code"], "checkpoints_off");
-    assert_eq!(server.navigator.current().vias.len(), 1);
-    off(false);
-
-    // A save without any changes nothing.
-    saved(&[]);
-    assert_eq!(ask().await.json()["taken"], 0);
-    assert_eq!(server.navigator.current().vias.len(), 1);
-
-    // The job's own destination stays the job's. Of too many, the first and the last are taken.
-    let many = [900.0, 1100.0, 1300.0, 1500.0, 1700.0].map(|x| [x, 0.0]);
-    saved(&[&many[..], &[[2500.0, 6.0]]].concat());
-    let answer = ask().await.json();
-    assert_eq!(
-        (&answer["taken"], &answer["leftOut"]),
-        (&4.into(), &2.into())
-    );
-    let stops = [900.0, 1100.0, 1300.0];
-    let route = route_by_way_of(&mut socket, &input, 100.0, job(), &stops).await;
-    assert_eq!(route.destination.unwrap().source, DestinationSource::Job);
 }

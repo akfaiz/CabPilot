@@ -93,12 +93,6 @@ pub trait AdminApi: Send + Sync + 'static {
         Err(CommandError::SwitchNotSaved)
     }
 
-    /// Let paired devices be led by the checkpoints of the in-game map, or not
-    /// (see [`AdminStatus::game_checkpoints`]). While off no save is read.
-    fn set_game_checkpoints(&self, _on: bool) -> Result<(), CommandError> {
-        Err(CommandError::SwitchNotSaved)
-    }
-
     /// Look for a newer version of the app now. Watch [`AdminStatus::update`].
     fn check_for_update(&self) {}
 

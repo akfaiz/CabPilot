@@ -56,7 +56,7 @@ pub struct ProfileFile {
     pub active_mods: Vec<ProfileMod>,
 }
 
-/// Why a profile file or a saved game could not be read.
+/// Why a profile file could not be read.
 #[derive(Debug)]
 pub enum ProfileFileError {
     Io(std::io::Error),
@@ -94,7 +94,7 @@ pub fn read_profile_file(path: &Path) -> Result<ProfileFile, ProfileFileError> {
 /// The profile in the bytes of a `profile.sii`, plain or `ScsC`.
 pub fn parse_profile_bytes(bytes: &[u8]) -> Result<ProfileFile, ProfileFileError> {
     let text = if bytes.starts_with(b"ScsC") {
-        unpack(bytes, MAX_TEXT_BYTES)?
+        unpack(bytes)?
     } else if bytes.starts_with(b"BSII") {
         return Err(ProfileFileError::Format(
             "the profile is in the binary format",
@@ -112,8 +112,8 @@ pub fn parse_profile_bytes(bytes: &[u8]) -> Result<ProfileFile, ProfileFileError
     Ok(parse_text(text))
 }
 
-/// What is inside a `ScsC` container, up to `max_bytes` of it.
-pub(crate) fn unpack(bytes: &[u8], max_bytes: u64) -> Result<Vec<u8>, ProfileFileError> {
+/// What is inside a `ScsC` container.
+fn unpack(bytes: &[u8]) -> Result<Vec<u8>, ProfileFileError> {
     if bytes.len() <= HEADER {
         return Err(ProfileFileError::Format("the file is cut short"));
     }
@@ -129,10 +129,10 @@ pub(crate) fn unpack(bytes: &[u8], max_bytes: u64) -> Result<Vec<u8>, ProfileFil
     let mut text = Vec::new();
     // Zero padding follows the zlib stream; the decoder stops at its end.
     ZlibDecoder::new(buffer.as_slice())
-        .take(max_bytes + 1)
+        .take(MAX_TEXT_BYTES + 1)
         .read_to_end(&mut text)
         .map_err(|_| ProfileFileError::Format("the file is damaged"))?;
-    if text.len() as u64 > max_bytes {
+    if text.len() as u64 > MAX_TEXT_BYTES {
         return Err(ProfileFileError::TooLarge);
     }
     Ok(text)

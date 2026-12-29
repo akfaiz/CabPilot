@@ -12,7 +12,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
-import com.akfaiz.cabpilot.connection.CheckpointsAnswer
 import com.akfaiz.cabpilot.connection.StopsAnswer
 import com.akfaiz.cabpilot.core.domain.StopKind
 import com.akfaiz.cabpilot.core.domain.VectorManifest
@@ -20,7 +19,6 @@ import com.akfaiz.cabpilot.core.presentation.Display
 import com.akfaiz.cabpilot.core.presentation.PlacePreview
 import com.akfaiz.cabpilot.ui.UiText
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** What stands at the side of the screen: the search for a place, or the buttons of the game. */
@@ -53,9 +51,6 @@ internal class MapScreenState(
 
     /** The words that last and have been said for long enough. */
     var told by mutableStateOf(emptySet<String>())
-
-    /** What came of asking for the checkpoints of the game. The search panel says it while it is open, else a banner, for a while. */
-    var checkpoints by mutableStateOf<CheckpointsAnswer?>(null)
 
     /** Counts the compass presses that only turn the map back to north. */
     var northRequest by mutableIntStateOf(0)
@@ -135,35 +130,7 @@ internal class MapScreenState(
             lookingUp = false
         }
     }
-
-    /**
-     * Leads by the checkpoints of the in-game map. The panel goes when all were taken; else it has something to say. Where the
-     * [banner] would have no room, the panel says that too, and goes when it can have been read.
-     */
-    fun byCheckpoints(scope: CoroutineScope, banner: Boolean, ask: suspend () -> CheckpointsAnswer) {
-        if (lookingUp) return
-        lookingUp = true
-        stopProblem = null
-        checkpoints = null
-        scope.launch {
-            val answer = ask()
-            val all = answer is CheckpointsAnswer.Led && answer.all
-            if (all && banner) chosen()
-            checkpoints = answer
-            lookingUp = false
-            if (all && !banner) {
-                delay(READ_MS)
-                if (checkpoints === answer && side == SidePanel.SEARCH) {
-                    checkpoints = null
-                    chosen()
-                }
-            }
-        }
-    }
 }
-
-/** How long the panel stands to have its last words read. */
-private const val READ_MS = 4_000L
 
 /** What is open and how the map is looked at outlives a rotation; the rest starts anew. */
 @Composable

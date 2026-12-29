@@ -191,8 +191,6 @@
   "paired_heading": "Paired devices",
   "button_box_heading": "Button box",
   "button_box_note": "Paired phones and tablets can work lights, horn, brakes and other controls while the game runs.",
-  "checkpoints_heading": "Game checkpoints",
-  "checkpoints_note": "Devices can follow the checkpoints on the game’s map. For that CabPilot reads your latest save and never changes it. While this is off, no save is read.",
   "update_label": "Check for updates automatically",
   "update_note": "CabPilot checks GitHub for the latest release. Nothing is downloaded until you choose to update.",
   "update_unknown": "CabPilot hasn’t checked for updates yet.",

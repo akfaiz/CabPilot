@@ -108,8 +108,6 @@ pub struct SettingsPage {
     plugin_result: Option<(Game, PluginAction, Result<(), CommandError>)>,
     /// Why the last change of the button box switch was not kept.
     button_box_error: Option<CommandError>,
-    /// The same of the switch for the checkpoints of the game.
-    checkpoints_error: Option<CommandError>,
     /// The same of the switch for looking for a newer version.
     update_error: Option<CommandError>,
     scroll: ScrollHandle,
@@ -204,7 +202,6 @@ impl SettingsPage {
             _status: status,
             plugin_result: None,
             button_box_error: None,
-            checkpoints_error: None,
             update_error: None,
             scroll: ScrollHandle::new(),
             section_focus,
@@ -369,12 +366,6 @@ impl SettingsPage {
 
     fn set_button_box(&mut self, on: bool, cx: &mut Context<Self>) {
         self.button_box_error = self.model.read(cx).api().set_button_box(on).err();
-        self.model.update(cx, |model, cx| model.refresh(cx));
-        cx.notify();
-    }
-
-    fn set_checkpoints(&mut self, on: bool, cx: &mut Context<Self>) {
-        self.checkpoints_error = self.model.read(cx).api().set_game_checkpoints(on).err();
         self.model.update(cx, |model, cx| model.refresh(cx));
         cx.notify();
     }
@@ -618,26 +609,15 @@ impl SettingsPage {
 
     fn devices(&self, status: &AdminStatus, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let t = i18n::current(cx);
-        vec![
-            Self::switch_row(
-                ("button-box", "button-box-error"),
-                tr!(t, "button_box_heading"),
-                tr!(t, "button_box_note"),
-                status.button_box,
-                self.button_box_error.as_ref(),
-                Self::set_button_box,
-                cx,
-            ),
-            Self::switch_row(
-                ("game-checkpoints", "game-checkpoints-error"),
-                tr!(t, "checkpoints_heading"),
-                tr!(t, "checkpoints_note"),
-                status.game_checkpoints,
-                self.checkpoints_error.as_ref(),
-                Self::set_checkpoints,
-                cx,
-            ),
-        ]
+        vec![Self::switch_row(
+            ("button-box", "button-box-error"),
+            tr!(t, "button_box_heading"),
+            tr!(t, "button_box_note"),
+            status.button_box,
+            self.button_box_error.as_ref(),
+            Self::set_button_box,
+            cx,
+        )]
     }
 
     /// A setting that is on or off, and why it was not kept if so.

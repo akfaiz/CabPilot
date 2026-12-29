@@ -13,7 +13,6 @@
 //! later call. The route line goes to devices as a [`RouteUpdate`] when it
 //! changes; progress along it rides in every snapshot.
 
-mod checkpoints;
 mod follow;
 mod guidance;
 mod mode;
@@ -47,7 +46,6 @@ use truck::{Truck, start_for};
 use want::{Via, Want, clean_label, is_position};
 use warnings::trip_warnings;
 
-pub use checkpoints::{CheckpointSource, NoCheckpoints, SavedCheckpoints};
 pub use source::{FolderRoutes, GRAPH_SUFFIX, NoRoutes, RouteSource, graph_source};
 
 /// Shortest wait between two searches, so a truck that cannot be placed on a

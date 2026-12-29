@@ -22,6 +22,10 @@ What changed in CabPilot for the people who use it. The format follows [Keep a C
 - Building a map uses all cores of the PC and is much faster: on a PC with 12 threads, the map of a game without mods takes about half a minute instead of over a minute. It still runs at low priority, so that a running game comes first.
 - **Build your maps again after this update.** The **Maps** page on the PC says that they are out of date. Then download them again on your Android device.
 
+### Removed
+
+- Following the checkpoints of the game's own map, with its switch **Game checkpoints** on the PC. CabPilot could only read them from a save, so you had to save the game first each time. To go by way of places, use **Add stop** in the Android app. CabPilot no longer opens your saves.
+
 ### Fixed
 
 - The names of countries, and of states in American Truck Simulator, show on the map when you zoom out. Before, the names of cities hid nearly all of them. They are in English now, as the cities are: Finland instead of Suomi.

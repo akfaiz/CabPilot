@@ -76,10 +76,6 @@ impl AdminApi for Service {
         self.commands.set_button_box(on)
     }
 
-    fn set_game_checkpoints(&self, on: bool) -> Result<(), CommandError> {
-        self.commands.set_game_checkpoints(on)
-    }
-
     fn check_for_update(&self) {
         self.commands.check_for_update();
     }
@@ -507,7 +503,6 @@ struct PluginApi {
     installs: Mutex<u32>,
     removals: Mutex<u32>,
     button_box: Mutex<Vec<bool>>,
-    checkpoints: Mutex<Vec<bool>>,
     refuse: Mutex<Option<CommandError>>,
 }
 
@@ -518,11 +513,6 @@ impl AdminApi for PluginApi {
 
     fn set_button_box(&self, on: bool) -> Result<(), CommandError> {
         self.button_box.lock().unwrap().push(on);
-        self.refuse.lock().unwrap().clone().map_or(Ok(()), Err)
-    }
-
-    fn set_game_checkpoints(&self, on: bool) -> Result<(), CommandError> {
-        self.checkpoints.lock().unwrap().push(on);
         self.refuse.lock().unwrap().clone().map_or(Ok(()), Err)
     }
 
@@ -638,33 +628,6 @@ async fn the_button_box_is_switched_in_settings_and_a_refusal_is_said(cx: &mut T
     })
     .unwrap();
     assert_eq!(*api.button_box.lock().unwrap(), [false, true]);
-}
-
-#[gpui_kit::test]
-async fn the_checkpoints_of_the_game_are_switched_in_settings(cx: &mut TestAppContext) {
-    let api = Arc::new(PluginApi::default());
-    let status = |game_checkpoints| AdminStatus {
-        game_checkpoints,
-        ..AdminStatus::default()
-    };
-    let (handle, settings) = open_screen(cx, status(true), api.clone(), SettingsPage::new).await;
-
-    cx.update_window(handle, |_, window, cx| {
-        window.render_frame(cx);
-        window.click("game-checkpoints", cx);
-        settings.show(cx, status(false));
-        window.render_frame(cx);
-        assert!(window.try_find("game-checkpoints-error").is_none());
-
-        *api.refuse.lock().unwrap() = Some(CommandError::SwitchNotSaved);
-        window.click("game-checkpoints", cx);
-        window.render_frame(cx);
-        assert!(window.try_find("game-checkpoints-error").is_some());
-        assert!(window.try_find("button-box-error").is_none());
-    })
-    .unwrap();
-    assert_eq!(*api.checkpoints.lock().unwrap(), [false, true]);
-    assert!(api.button_box.lock().unwrap().is_empty());
 }
 
 #[gpui_kit::test]

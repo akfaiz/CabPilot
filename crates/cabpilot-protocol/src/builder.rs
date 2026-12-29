@@ -44,13 +44,6 @@ pub enum BuilderEvent {
     PackageWritten,
     /// One game profile, from the `profiles` command.
     Profile(Box<ProfileReport>),
-    /// The checkpoints ahead in the newest saved game of a profile, from the `checkpoints` command.
-    Checkpoints {
-        /// When the game was saved, in milliseconds since 1970.
-        saved_ms: u64,
-        /// In order, in game meters (x east, z south).
-        points: Vec<[f64; 2]>,
-    },
 }
 
 impl BuilderEvent {
@@ -186,10 +179,6 @@ mod tests {
         for event in [
             BuilderEvent::Mounted,
             BuilderEvent::TilingStarted { first: 6, last: 14 },
-            BuilderEvent::Checkpoints {
-                saved_ms: 5,
-                points: vec![[-72_784.859_375, 1.5]],
-            },
             report,
         ] {
             let line = event.to_line().unwrap();

@@ -6,7 +6,6 @@
 //!           [--dir map/europe] [--bounds minx,minz,maxx,maxz] [--min-zoom N] [--max-zoom N] [--module europe]
 //!           [--coast auto|background|roads] [--without shading,water,elevation,buildings]
 //! map-build profiles --user-dir <game user folder> [--game-dir <game folder>] [--root <profiles folder>]... [--only <ID>]
-//! map-build checkpoints --profile <ID> [--root <profiles folder>]...
 //! map-build identity <game.log.txt>
 //! map-build profile <profile.sii>
 //! ```
@@ -18,9 +17,8 @@
 //! Next to the package it writes `<package>.cabroute`, the road graph that
 //! routes are computed on.
 //!
-//! `profiles` reads each profile under the roots and says what its map would be made from. `checkpoints` reads those
-//! still ahead of the in-game GPS from the newest saved game of a profile. Besides the lines a person
-//! reads, `build`, `profiles` and `checkpoints` print the messages of [`cabpilot_protocol::builder`] for the desktop service.
+//! `profiles` reads each profile under the roots and says what its map would be made from. Besides the lines a person
+//! reads, `build` and `profiles` print the messages of [`cabpilot_protocol::builder`] for the desktop service.
 //!
 //! Writes the vector PMTiles package and its manifest: zoom 6
 //! (4 where the map goes on to the whole world) to 14 unless `--min-zoom` / `--max-zoom` say otherwise. `--bounds` keeps
@@ -28,7 +26,6 @@
 //! without it the whole map is built.
 
 mod build;
-mod checkpoints;
 mod icons;
 mod lanes;
 mod profiles;
@@ -38,7 +35,6 @@ use std::process::ExitCode;
 
 use cabpilot_protocol::builder::BuilderEvent;
 
-pub use checkpoints::saved_checkpoints;
 pub use profiles::{ProfilesRequest, read_profiles};
 
 const USAGE: &str = "usage:
@@ -46,7 +42,6 @@ const USAGE: &str = "usage:
             [--dir map/europe] [--bounds minx,minz,maxx,maxz] [--min-zoom N] [--max-zoom N] [--module europe]
             [--coast auto|background|roads] [--without shading,water,elevation,buildings]
   map-build profiles --user-dir <game user folder> [--game-dir <game folder>] [--root <profiles folder>]... [--only <ID>]
-  map-build checkpoints --profile <ID> [--root <profiles folder>]...
   map-build identity <game.log.txt>
   map-build profile <profile.sii>";
 
@@ -70,7 +65,6 @@ fn run(args: &[String]) -> Result<(), String> {
     match command.as_str() {
         "build" => build::run(rest),
         "profiles" => profiles::run(rest),
-        "checkpoints" => checkpoints::run(rest),
         "identity" => {
             let [log] = rest else {
                 return Err(USAGE.into());

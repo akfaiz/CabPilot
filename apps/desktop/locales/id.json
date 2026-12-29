@@ -191,8 +191,6 @@
   "paired_heading": "Perangkat yang dipasangkan",
   "button_box_heading": "Panel tombol",
   "button_box_note": "Ponsel dan tablet yang dipasangkan dapat mengoperasikan lampu, klakson, rem, dan kontrol lain saat game berjalan.",
-  "checkpoints_heading": "Checkpoint dari game",
-  "checkpoints_note": "Perangkat dapat mengikuti checkpoint di peta game. Untuk itu CabPilot membaca save terbaru Anda tanpa pernah mengubahnya. Jika opsi ini nonaktif, save tidak akan dibaca.",
   "update_label": "Periksa pembaruan secara otomatis",
   "update_note": "CabPilot memeriksa rilis terbaru di GitHub. Tidak ada yang diunduh sebelum Anda memilih untuk memperbarui.",
   "update_unknown": "CabPilot belum memeriksa pembaruan.",

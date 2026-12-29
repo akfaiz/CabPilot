@@ -191,8 +191,6 @@
   "paired_heading": "Dispositivos pareados",
   "button_box_heading": "Painel de botões",
   "button_box_note": "Celulares e tablets pareados podem acionar luzes, buzina, freios e outros controles enquanto o jogo está em execução.",
-  "checkpoints_heading": "Checkpoints do jogo",
-  "checkpoints_note": "Os dispositivos podem seguir os checkpoints do mapa do jogo. Para isso o CabPilot lê o seu save mais recente e nunca o altera. Com esta opção desligada, nenhum save é lido.",
   "update_label": "Procurar atualizações automaticamente",
   "update_note": "O CabPilot consulta no GitHub qual é a versão mais recente. Nada é baixado até você escolher atualizar.",
   "update_unknown": "O CabPilot ainda não procurou atualizações.",

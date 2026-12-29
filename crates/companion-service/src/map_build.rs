@@ -637,7 +637,7 @@ fn phase_of(event: &BuilderEvent) -> Option<MapBuildPhase> {
         | BuilderEvent::ShadingDrawn
         | BuilderEvent::ZoomBuilt { .. } => Some(MapBuildPhase::Tiling),
         BuilderEvent::PackageWritten => Some(MapBuildPhase::Publishing),
-        BuilderEvent::Profile(_) | BuilderEvent::Checkpoints { .. } => None,
+        BuilderEvent::Profile(_) => None,
     }
 }
 

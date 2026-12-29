@@ -8,7 +8,6 @@
 
 mod api;
 mod approval;
-mod checkpoints;
 mod map_build;
 #[cfg(any(windows, target_os = "linux", test))]
 mod map_identity;
