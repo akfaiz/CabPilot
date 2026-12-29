@@ -90,7 +90,7 @@ internal fun WayFigures(way: WayLength, small: Boolean, named: Boolean, modifier
         fun Part(meters: Float, name: Int, glyph: @Composable () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 glyph()
-                Text(distanceWords(meters).let { if (named) stringResource(name, it) else it }, style = style, maxLines = 1, softWrap = false)
+                Figure(distanceWords(meters).let { if (named) stringResource(name, it) else it }, style)
             }
         }
         // All of the way may be on the water.

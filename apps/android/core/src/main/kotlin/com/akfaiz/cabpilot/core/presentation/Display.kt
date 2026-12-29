@@ -101,6 +101,9 @@ object Display {
     /** Where a needle stands for [value] on a dial from 0 to [max]: on the end mark past it, and in reverse by how fast it is. */
     fun dialValue(value: Float, max: Int): Float = if (value.isFinite()) abs(value).coerceAtMost(max.toFloat()) else 0f
 
+    /** How many of the [parts] of a fuel bar are lit at [percent]: at least one, as a bar with none looks like one that knows nothing. */
+    fun tankParts(percent: Int, parts: Int): Int = (percent * parts / 100f).roundToInt().coerceIn(1, parts)
+
     /** Whether the rest is close enough to say so: under one hour of game time. */
     fun restIsDue(minutes: Int): Boolean = minutes < 60
 

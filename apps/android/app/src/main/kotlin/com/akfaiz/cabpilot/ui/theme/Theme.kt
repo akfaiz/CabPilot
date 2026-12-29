@@ -235,7 +235,7 @@ fun CabPilotTheme(mode: ThemeMode, content: @Composable () -> Unit) {
 
 /** Hands [colors] to everything inside, with the press shade and the text cursor that go with them. */
 @Composable
-private fun WithColors(colors: CabColors, content: @Composable () -> Unit) {
+internal fun WithColors(colors: CabColors, content: @Composable () -> Unit) {
     val press = remember(colors) { PressShade(colors.ink) }
     val selection = remember(colors) { TextSelectionColors(handleColor = colors.accent, backgroundColor = colors.accent.copy(alpha = 0.3f)) }
     CompositionLocalProvider(

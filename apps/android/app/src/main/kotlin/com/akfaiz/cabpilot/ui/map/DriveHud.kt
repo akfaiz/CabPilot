@@ -27,12 +27,16 @@ import com.akfaiz.cabpilot.ui.components.ArrivalCard
 import com.akfaiz.cabpilot.ui.components.GaugeCluster
 import com.akfaiz.cabpilot.ui.components.HudScale
 import com.akfaiz.cabpilot.ui.components.JobCard
+import com.akfaiz.cabpilot.ui.components.FigureStyle
+import com.akfaiz.cabpilot.ui.components.JoinedFigures
+import com.akfaiz.cabpilot.ui.components.LocalFigureStyle
 import com.akfaiz.cabpilot.ui.components.LocalSmallOverlay
 import com.akfaiz.cabpilot.ui.components.LowFuelPill
 import com.akfaiz.cabpilot.ui.components.Readings
 import com.akfaiz.cabpilot.ui.components.RestPill
 import com.akfaiz.cabpilot.ui.components.TruckCard
 import com.akfaiz.cabpilot.ui.components.TruckPills
+import com.akfaiz.cabpilot.ui.components.figureStyle
 
 /** Between two things that float above one another. */
 private val CornerGap = 12.dp
@@ -45,6 +49,14 @@ private const val MostByJob = 2
 
 /** The dials and figures of a narrow screen are this share of their usual size, as the cards around them are small too. */
 private const val NARROW_READINGS = 0.8f
+
+/** The panel and the display are lower than the rings and dials, so they can stay a little larger. */
+private const val NARROW_PANEL = 0.86f
+
+/** The height a small card has beside the speed on a narrow screen: over the smaller rings, and over the smaller dials. */
+private val RingHeadroom = 24.dp
+
+private val DialHeadroom = 46.dp
 
 /** What the turn card needs beside the cards to keep its usual size. */
 private val TurnRoom = 260.dp
@@ -135,7 +147,13 @@ fun HudCards(
                     }
                 } else {
                     LowFuelPill(readings, fresh, onFuel)
-                    Pills(Modifier.widthIn(max = 280.dp * text)) {
+                    // Room for two with labels side by side; the panel's have wider margins.
+                    val widest = when (figureStyle(layout)) {
+                        FigureStyle.PLAIN -> 280.dp
+                        FigureStyle.ROUND, FigureStyle.LCD -> 304.dp
+                        FigureStyle.PANEL -> 324.dp
+                    }
+                    Pills(Modifier.widthIn(max = widest * text)) {
                         TruckPills(readings, fresh, onTruck, cards = TruckCard.entries.filter { it != TruckCard.JOB || !jobCard }, jobTime = true)
                         RestPill(readings, fresh, onRest)
                     }
@@ -183,8 +201,8 @@ fun NarrowHud(
     HudScale {
         Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val small = short || LocalSmallOverlay.current
-            // Only the speed under its sign stands high enough for something beside it.
-            val roomBeside = layout != MapLayout.MINIMALIST && readings.shows(TelemetryWidget.SPEED) && readings.shows(TelemetryWidget.SPEED_LIMIT)
+            // Only the speed stands high enough for something beside it: the ring by itself, and the dial under its sign.
+            val roomBeside = readings.shows(TelemetryWidget.SPEED) && (layout == MapLayout.DIGITAL || layout == MapLayout.CLASSIC && readings.shows(TelemetryWidget.SPEED_LIMIT))
             val inCorner = tight && roomBeside
             if (!short) LowFuelPill(readings, fresh, onFuel)
             val warnings: @Composable () -> Unit = {
@@ -199,45 +217,45 @@ fun NarrowHud(
                     }
                 }
             }
-            val gearAbove = layout == MapLayout.DIGITAL && readings.shows(TelemetryWidget.ENGINE) && readings.shows(TelemetryWidget.GEAR)
-            // The set speed stands at the speed's other shoulder, and takes its width from them too.
+            val speedAlone = !readings.shows(TelemetryWidget.ENGINE) && !readings.shows(TelemetryWidget.FUEL)
+            val headroom = if (layout == MapLayout.DIGITAL && !speedAlone) RingHeadroom else DialHeadroom
+            // The dial's sign stands at one shoulder and the set speed at the other, and takes its width from them too.
+            val taken = if (layout == MapLayout.DIGITAL) 126.dp else if (readings.showsCruise) 160.dp else 58.dp
             val corner: @Composable () -> Unit = {
                 if (inCorner) CompositionLocalProvider(LocalSmallOverlay provides true) { Pills { TruckPills(readings, fresh, onTruck, tight = true) } }
             }
-            RestOverReadings(roomBeside, gearAbove, readings.showsCruise, warnings, corner, { GaugeCluster(readings, layout, fresh, onFuel, Modifier.fillMaxWidth(), gauges, share = if (small) NARROW_READINGS else 1f) })
+            RestOverReadings(roomBeside, taken, headroom, warnings, corner, { GaugeCluster(readings, layout, fresh, onFuel, Modifier.fillMaxWidth(), gauges, share = if (!small) 1f else if (figureStyle(layout).joined) NARROW_PANEL else NARROW_READINGS) })
             if (route != null) CompositionLocalProvider(LocalSmallOverlay provides small) { ArrivalCard(route, fresh, onClear, onTrip, arrival.fillMaxWidth()) }
         }
     }
 }
 
-/** Small cards side by side, at the right; those a row has no room for go to the next. */
+/** Small cards side by side, at the right; those a row has no room for go to the next. In the panel and the LCD layout they are one card. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Pills(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    if (LocalFigureStyle.current.joined) return JoinedFigures(modifier, content)
     FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
 }
 
 /**
- * The times left over the right of the readings. The speed stands higher than the others, so there is room for them beside the
- * limit's sign ([roomBeside]); where they need more than one row of that, and where nothing stands higher, they stand above.
- * With the [gearAbove] the engine's figure they reach a little higher. What is in the [corner] stands at the right,
- * level with the signs, and then the times stand above.
+ * The times left over the right of the readings. The speed stands higher than the others, so there is room for them beside it
+ * ([roomBeside]), past the [taken] width; where they need more than one row of that, and where nothing stands higher, they
+ * stand above. They reach higher than the speed by what they need over the [headroom] above the others. What is in the
+ * [corner] stands at the right, level with the top of the speed, and then the times stand above.
  */
 @Composable
-private fun RestOverReadings(roomBeside: Boolean, gearAbove: Boolean, cruise: Boolean, rest: @Composable () -> Unit, corner: @Composable () -> Unit, readings: @Composable () -> Unit) {
+private fun RestOverReadings(roomBeside: Boolean, taken: Dp, headroom: Dp, rest: @Composable () -> Unit, corner: @Composable () -> Unit, readings: @Composable () -> Unit) {
     Layout(contents = listOf({ Box { rest() } }, { Box { corner() } }, { Box { readings() } })) { (restPart, cornerPart, readingsPart), constraints ->
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
         val below = readingsPart.single().measure(loose)
         val pill = restPart.single().measure(loose)
         val sharing = cornerPart.single().measure(loose)
-        val sign = (50.dp * fontScale.coerceAtMost(1.3f) + 8.dp).roundToPx()
-        val taken = if (cruise) (160.dp * fontScale.coerceAtMost(1.3f)).roundToPx() else sign
-        val beside = roomBeside && sharing.width == 0 && pill.width <= constraints.maxWidth - taken && pill.height <= (46.dp * fontScale).roundToPx()
-        // The gear over the engine's figure takes some of the room beside the sign, which is given back.
-        val gear = if (gearAbove) (16.dp * fontScale).roundToPx() else 0
+        val left = (taken * fontScale.coerceAtMost(1.3f)).roundToPx()
+        val beside = roomBeside && sharing.width == 0 && pill.width <= constraints.maxWidth - left && pill.height <= (DialHeadroom * fontScale).roundToPx()
         val top = when {
             pill.width == 0 -> 0
-            beside -> gear
+            beside -> (pill.height - (headroom * fontScale.coerceAtMost(1.3f)).roundToPx()).coerceAtLeast(0)
             below.height == 0 -> pill.height
             else -> pill.height + 10.dp.roundToPx()
         }

@@ -45,7 +45,6 @@ import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.ui.theme.Cab
 import com.akfaiz.cabpilot.ui.theme.CabShapes
 import com.akfaiz.cabpilot.ui.theme.CabType
-import com.akfaiz.cabpilot.ui.theme.StatusColors
 import com.akfaiz.cabpilot.ui.theme.TabularNumbers
 
 /** The size of a floating button on the map: well above the 48 dp touch minimum, because this is read on a dash. */
@@ -108,13 +107,16 @@ fun OverlayButton(
     ) { content(ink) }
 }
 
+/** The frame around the glass of what is a line high, in the LCD layout. */
+private val ChipFrame = 3.dp
+
 /** The state pill at the top of the map: a dot in the state's color and its words, never the color alone. The dot breathes while [pulsing] (the app is still trying to connect). */
 @Composable
 fun StatusChip(words: String, color: Color, modifier: Modifier = Modifier, pulsing: Boolean = false) {
     val small = LocalSmallOverlay.current
-    Panel(modifier.widthIn(max = 320.dp), shape = if (small) CabShapes.inner else CabShapes.button, elevation = OverlayElevation) {
+    CardFace(if (small) CabShapes.inner else CabShapes.button, modifier.widthIn(max = 320.dp), ChipFrame) { frame ->
         Row(
-            Modifier.heightIn(min = if (small) 28.dp else 34.dp).padding(horizontal = if (small) 11.dp else 14.dp, vertical = if (small) 4.dp else 6.dp),
+            Modifier.heightIn(min = (if (small) 28.dp else 34.dp) - frame * 2).padding(horizontal = (if (small) 11.dp else 14.dp) - frame, vertical = (if (small) 4.dp else 6.dp) - frame),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(9.dp),
         ) {
@@ -131,14 +133,14 @@ fun GameClock(minuteOfDay: Int, fresh: Boolean, modifier: Modifier = Modifier) {
     val time = stringResource(R.string.game_clock, minuteOfDay / 60, minuteOfDay % 60)
     val description = stringResource(R.string.game_clock_description, time)
     val visibility = animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "clockFresh")
-    Panel(modifier.clearAndSetSemantics { contentDescription = description }, shape = if (small) CabShapes.inner else CabShapes.button, elevation = OverlayElevation) {
+    CardFace(if (small) CabShapes.inner else CabShapes.button, modifier.clearAndSetSemantics { contentDescription = description }, ChipFrame) { frame ->
         Row(
-            Modifier.heightIn(min = if (small) 28.dp else 34.dp).padding(horizontal = if (small) 11.dp else 14.dp, vertical = if (small) 4.dp else 6.dp).graphicsLayer { alpha = visibility.value },
+            Modifier.heightIn(min = (if (small) 28.dp else 34.dp) - frame * 2).padding(horizontal = (if (small) 11.dp else 14.dp) - frame, vertical = (if (small) 4.dp else 6.dp) - frame).graphicsLayer { alpha = visibility.value },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
             MapIcon(R.drawable.ic_schedule, Cab.colors.ink, if (small) 14.dp else 16.dp)
-            Text(time, style = TabularNumbers.merge(if (small) CabType.caption else CabType.label), maxLines = 1, softWrap = false)
+            Figure(time, TabularNumbers.merge(if (small) CabType.caption else CabType.label))
         }
     }
 }
@@ -164,12 +166,12 @@ private fun breathing(): State<Float> = rememberInfiniteTransition(label = "stat
 @Composable
 fun NoticeBanner(words: String, modifier: Modifier = Modifier, problem: Boolean = false, action: (@Composable () -> Unit)? = null) {
     val description = if (problem) stringResource(R.string.problem_description, words) else words
-    Panel(modifier.widthIn(max = 420.dp), shape = CabShapes.button, elevation = OverlayElevation) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    CardFace(CabShapes.button, modifier.widthIn(max = 420.dp), ChipFrame) { frame ->
+        Column(Modifier.padding(horizontal = 16.dp - frame, vertical = 11.dp - frame), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
                 words,
                 style = CabType.note,
-                color = if (problem) StatusColors.problem else Cab.colors.ink,
+                color = if (problem) Cab.colors.danger else Cab.colors.ink,
                 modifier = Modifier.semantics { contentDescription = description },
             )
             action?.invoke()

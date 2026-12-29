@@ -78,33 +78,32 @@ internal val SignRed = Color(0xFFD5202A)
 
 /**
  * How wide each reading is at its usual size, the limit's [sign], and how far that stands out above the speed ([rise]).
- * They grow with the text size setting no further than [largest]: the figures are large to begin with.
+ * Below the share [withRpm] of that size three readings are hard to read: the engine's gives its room to the others.
  */
-private class ClusterSizes(val speed: Dp, val engine: Dp, val fuel: Dp, val sign: Dp, val rise: Dp, val largest: Float)
+private class ClusterSizes(val speed: Dp, val engine: Dp, val fuel: Dp, val sign: Dp, val rise: Dp, val withRpm: Float)
 
-private val DialSizes = ClusterSizes(speed = 144.dp, engine = 126.dp, fuel = 86.dp, sign = 48.dp, rise = 38.dp, largest = 1.3f)
+private val DialSizes = ClusterSizes(speed = 144.dp, engine = 126.dp, fuel = 86.dp, sign = 48.dp, rise = 38.dp, withRpm = 0.78f)
 
-private val DigitalSizes = ClusterSizes(speed = 121.dp, engine = 93.dp, fuel = 77.dp, sign = 45.dp, rise = 42.dp, largest = 1.1f)
+/** The signs are inside the speed's ring, so nothing stands out; the figures are larger than those of the dials, and read when smaller. */
+private val DigitalSizes = ClusterSizes(speed = 144.dp, engine = 106.dp, fuel = 106.dp, sign = 45.dp, rise = 0.dp, withRpm = 0.7f)
+
+/** The readings grow with the text size setting no further than this: the figures are large to begin with. */
+internal const val LARGEST = 1.3f
 
 private val DialGap = 10.dp
 
-/** The gear on its own is this share of the engine's width, and the engine with the gear above it this much of its height. */
+/** The gear on its own is this share of the engine's width. */
 private const val GEAR_WIDTH = 0.6f
 
-private const val ENGINE_HEIGHT = 1.4f
-
-/** Below this share of their size three readings are hard to read: the engine's gives its room to the others. */
-private const val SMALLEST_WITH_RPM = 0.78f
-
 /** However short of room, no smaller than this. */
-private const val SMALLEST = 0.6f
+internal const val SMALLEST = 0.6f
 
 /** The readings take no more than this share of the height. */
-private const val HEIGHT_SHARE = 0.5f
+internal const val HEIGHT_SHARE = 0.5f
 
 /**
  * The readings in the corner of the map: the speed with the road's limit as its sign, the engine with the gear, and the
- * fuel, as figures or, in the classic [layout], as dials with needles (the minimalist one has [ReadingChips]). What the
+ * fuel, as figures in rings or, in the classic [layout], as dials with needles (the minimalist one has [ReadingChips], the panel [PanelReadings], the display [LcdReadings]). What the
  * driver hid leaves its room to the others. They fit themselves to the room: larger with a large text size, smaller
  * beside a panel, and without the engine's where they would be too small with it. [share] is how much of their usual size they are to be. [dials] goes on the readings themselves. Old values are dimmed, so a needle
  * that stopped never looks current.
@@ -117,6 +116,8 @@ fun GaugeCluster(readings: Readings, layout: MapLayout, fresh: Boolean, onFuel: 
         }
         return
     }
+    if (layout == MapLayout.PANEL) return PanelReadings(readings, fresh, onFuel, modifier, dials, share)
+    if (layout == MapLayout.LCD) return LcdReadings(readings, fresh, onFuel, modifier, dials, share)
     BoxWithConstraints(modifier, contentAlignment = Alignment.BottomStart) {
         val classic = layout == MapLayout.CLASSIC
         val sizes = if (classic) DialSizes else DigitalSizes
@@ -126,25 +127,25 @@ fun GaugeCluster(readings: Readings, layout: MapLayout, fresh: Boolean, onFuel: 
         val gear = readings.shows(TelemetryWidget.GEAR)
         val fuel = readings.shows(TelemetryWidget.FUEL)
         val cruise = readings.cruise.takeIf { readings.showsCruise }
-        // The signs stand over the speed's shoulders; their room is kept while there is no limit or set speed to show.
+        // The signs stand over the dial's shoulders; their room is kept while there is no limit or set speed to show.
         val rise = if (speed && (readings.shows(TelemetryWidget.SPEED_LIMIT) || readings.shows(TelemetryWidget.CRUISE))) sizes.rise else 0.dp
         val others = listOfNotNull(if (speed) sizes.speed else if (limit != null) sizes.sign else null, sizes.fuel.takeIf { fuel })
         val all = others + listOfNotNull(if (engine) sizes.engine else if (gear) sizes.engine * GEAR_WIDTH else null)
         fun run(parts: List<Dp>) = parts.fold(0.dp) { sum, part -> sum + part } + DialGap * maxOf(0, parts.size - 1)
-        val withEngine = others.isEmpty() || maxWidth / run(all) >= SMALLEST_WITH_RPM
-        val tallest = maxOf(if (speed) sizes.speed + rise else sizes.sign, if (engine) sizes.engine * ENGINE_HEIGHT else 0.dp, if (fuel) sizes.fuel * 1.05f else 0.dp)
+        val withEngine = others.isEmpty() || maxWidth / run(all) >= sizes.withRpm
+        val tallest = maxOf(if (speed) sizes.speed + rise else sizes.sign, if (engine) sizes.engine else 0.dp, if (fuel) sizes.fuel else 0.dp)
         val scale = minOf(
-            LocalDensity.current.fontScale.coerceIn(1f, sizes.largest) * share,
+            LocalDensity.current.fontScale.coerceIn(1f, LARGEST) * share,
             maxWidth / maxOf(1.dp, run(if (withEngine) all else others)),
             maxHeight * HEIGHT_SHARE / tallest,
         ).coerceAtLeast(SMALLEST)
         val visibility = animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "gaugesFresh")
         Row(dials, verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(DialGap * scale)) {
-            if (speed || limit != null) {
+            if (speed && !classic) {
+                DigitalSpeed(readings, limit, cruise, sizes.speed * scale, visibility)
+            } else if (speed || limit != null) {
                 Box(Modifier.padding(top = rise * scale)) {
-                    if (speed) {
-                        if (classic) SpeedDial(readings, sizes.speed * scale, visibility) else DigitalSpeed(readings, sizes.speed * scale, visibility)
-                    }
+                    if (speed) SpeedDial(readings, sizes.speed * scale, visibility)
                     limit?.let { LimitSign(it, sizes.sign * scale, Modifier.offset(y = -rise * scale), visibility) }
                     cruise?.let { CruiseSign(it, sizes.sign * scale, Modifier.align(Alignment.TopEnd).offset(y = -rise * scale), visibility) }
                 }

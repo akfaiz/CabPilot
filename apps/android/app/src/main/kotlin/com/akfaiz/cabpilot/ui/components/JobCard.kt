@@ -33,7 +33,6 @@ import com.akfaiz.cabpilot.ui.theme.Cab
 import com.akfaiz.cabpilot.ui.theme.CabShapes
 import com.akfaiz.cabpilot.ui.theme.CabType
 import com.akfaiz.cabpilot.ui.theme.DashboardRed
-import com.akfaiz.cabpilot.ui.theme.StatusColors
 import com.akfaiz.cabpilot.ui.theme.TabularNumbers
 
 /** The colors of the job's words on what they stand on. [note] is for what is still to be done. */
@@ -61,11 +60,11 @@ fun JobCard(readings: Readings, fresh: Boolean, onOpen: () -> Unit, modifier: Mo
         DashboardStyle.RETRO -> Column(onPanel) { lines(JobInks(GlassLit, GlassQuiet, AlertInk, GlassLit), true, inPanel) }
         null -> {
             val small = LocalSmallOverlay.current
-            Panel(modifier.describedButton(description, onOpen), shape = if (small) CabShapes.button else CabShapes.card, elevation = OverlayElevation) {
+            CardFace(if (small) CabShapes.button else CabShapes.card, modifier.describedButton(description, onOpen)) { frame ->
                 Column(Modifier.pressable(onOpen)) {
                     lines(
-                        JobInks(Cab.colors.ink, Cab.colors.inkQuiet, StatusColors.problem, Cab.colors.accent), small,
-                        if (small) Modifier.padding(horizontal = 12.dp, vertical = 7.dp) else Modifier.padding(start = 16.dp, end = 16.dp, top = 9.dp, bottom = 10.dp),
+                        JobInks(Cab.colors.ink, Cab.colors.inkQuiet, Cab.colors.danger, Cab.colors.accent), small,
+                        if (small) Modifier.padding(horizontal = 12.dp - frame, vertical = 7.dp - frame) else Modifier.padding(start = 16.dp - frame, end = 16.dp - frame, top = 9.dp - frame, bottom = 10.dp - frame),
                     )
                 }
             }
@@ -82,7 +81,7 @@ private fun JobLines(readings: Readings, job: JobFigures, inks: JobInks, small: 
             // The name gives way, never the pay.
             Text(jobName(job), Modifier.weight(1f), style = if (small) CabType.label else CabType.heading, color = inks.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             job.income?.let {
-                Text(money(it, readings.game), style = TabularNumbers.copy(fontSize = if (small) 14.sp else 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold), color = inks.ink, maxLines = 1, softWrap = false)
+                Figure(money(it, readings.game), TabularNumbers.copy(fontSize = if (small) 14.sp else 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold), color = inks.ink)
             }
         }
         val time = jobTime(job)
@@ -92,7 +91,7 @@ private fun JobLines(readings: Readings, job: JobFigures, inks: JobInks, small: 
                 val alert = readings.jobAlert
                 Text(time.label, Modifier.alignByBaseline(), style = caption, color = if (alert) inks.alert else inks.quiet, maxLines = 1, softWrap = false)
                 time.left?.let {
-                    Text(it, Modifier.alignByBaseline(), style = TabularNumbers.copy(fontSize = if (small) 16.sp else 18.sp, lineHeight = if (small) 20.sp else 23.sp, fontWeight = FontWeight.Bold), color = if (alert) inks.alert else inks.ink, maxLines = 1, softWrap = false)
+                    Figure(it, TabularNumbers.copy(fontSize = if (small) 16.sp else 18.sp, lineHeight = if (small) 20.sp else 23.sp, fontWeight = FontWeight.Bold), Modifier.alignByBaseline(), if (alert) inks.alert else inks.ink)
                 }
             }
             if (load != null) {
@@ -107,8 +106,9 @@ private fun JobLines(readings: Readings, job: JobFigures, inks: JobInks, small: 
 @Composable
 internal fun JobPill(readings: Readings, fresh: Boolean, onOpen: () -> Unit, brief: Boolean, narrow: Boolean) {
     val job = readings.job?.takeIf { readings.showsJob } ?: return
-    val figure = jobTime(job)?.let { it.left ?: it.label }.takeUnless { brief }
-    FigurePill(figure, null, jobDescription(readings, job), alert = readings.jobAlert, fresh = fresh, onClick = onOpen, narrow = narrow) { ink, size -> JobGlyph(job, ink, size) }
+    val time = jobTime(job)
+    val figure = time?.let { it.left ?: it.label }.takeUnless { brief }
+    FigurePill(figure, null, jobDescription(readings, job), alert = readings.jobAlert, fresh = fresh, onClick = onOpen, narrow = narrow, label = time?.label.takeIf { figure != null && figure == time?.left }) { ink, size -> JobGlyph(job, ink, size) }
 }
 
 @Composable
