@@ -195,7 +195,7 @@ fun MapScreen(
                 onBearingChange = { state.bearing = it },
                 showSecretRoads = showSecretRoads,
                 showTrafficLights = showTrafficLights,
-                shadeSlopes = mapType == MapType.TERRAIN,
+                mapType = mapType,
                 // How close the camera follows goes by km/h whatever is shown.
                 followZoom = Display.followZoom(drive.vehicle?.speedMps?.let { Display.speedKmh(it) }, drive.turn?.distanceM?.toDouble(), mapZoom),
                 bottomInsetPx = room.truckBottomInset,

@@ -25,6 +25,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use companion_service::MapPart;
 use gpui_kit::component::{ActiveTheme as _, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
@@ -84,8 +85,7 @@ struct Ready {
     viewport: Viewport,
     projection: MercatorProjection,
     marked: Option<Marked>,
-    /// The package has the heights that the slopes are shaded from.
-    has_terrain: bool,
+    ground: Ground,
     /// The first paint has said how big the view is.
     measured: bool,
     /// Shared with the paint, which alone knows the scale of the screen.
@@ -97,6 +97,25 @@ struct Ready {
     _pictures: Task<()>,
 }
 
+/// What the package has to draw the ground with, beyond its shape.
+#[derive(Clone, Copy)]
+struct Ground {
+    /// The colors for height.
+    colors: bool,
+    /// The heights that the slopes are shaded from.
+    heights: bool,
+}
+
+impl Ground {
+    fn has(self, map_type: MapType) -> bool {
+        match map_type {
+            MapType::Plain => true,
+            MapType::Elevation => self.colors,
+            MapType::Terrain => self.heights,
+        }
+    }
+}
+
 /// The place that was looked for.
 struct Marked {
     place: FoundPlace,
@@ -105,15 +124,20 @@ struct Marked {
 }
 
 impl MapPreview {
-    /// Starts opening the package at `path`. The view shows that it is opening, then the map.
-    pub fn open(path: PathBuf, cx: &mut Context<Self>) -> Self {
+    /// Starts opening the package at `path`, which was built without `left_out`. The view shows that it is opening,
+    /// then the map.
+    pub fn open(path: PathBuf, left_out: &[MapPart], cx: &mut Context<Self>) -> Self {
+        let colors = !left_out.contains(&MapPart::Elevation);
         let task = cx.spawn(async move |this, cx| {
             let opened = cx
                 .background_spawn(async move {
                     let package = PmtilesPackage::open(&path)?;
                     let view = package.view()?;
-                    let has_terrain = package.archive_range(Archive::Heights, 0, 0)?.is_some();
-                    Ok::<_, PackageError>((Arc::new(package), view, has_terrain))
+                    let ground = Ground {
+                        colors,
+                        heights: package.archive_range(Archive::Heights, 0, 0)?.is_some(),
+                    };
+                    Ok::<_, PackageError>((Arc::new(package), view, ground))
                 })
                 .await;
             this.update(cx, |this, cx| this.opened(opened, cx)).ok();
@@ -174,11 +198,11 @@ impl MapPreview {
 
     fn opened(
         &mut self,
-        opened: Result<(Arc<PmtilesPackage>, PackageView, bool), PackageError>,
+        opened: Result<(Arc<PmtilesPackage>, PackageView, Ground), PackageError>,
         cx: &mut Context<Self>,
     ) {
         self.load = match opened {
-            Ok((package, view, has_terrain)) => {
+            Ok((package, view, ground)) => {
                 let (renderer, drawn) = Renderer::start(package);
                 let pictures = cx.spawn(async move |this, cx| {
                     while let Ok(drawn) = drawn.recv().await {
@@ -193,7 +217,7 @@ impl MapPreview {
                     viewport: Viewport::new(FIRST_SIZE, &view),
                     projection: view.projection,
                     marked: None,
-                    has_terrain,
+                    ground,
                     measured: false,
                     renderer: Rc::new(RefCell::new(renderer)),
                     drawing: None,
@@ -279,20 +303,24 @@ impl MapPreview {
         }
     }
 
-    /// Whether the package has what the slopes are shaded from.
+    /// Whether the package has what a map of this type shows.
     #[must_use]
-    pub fn has_terrain(&self) -> bool {
-        matches!(&self.load, Load::Ready(ready) if ready.has_terrain)
+    pub fn has_type(&self, map_type: MapType) -> bool {
+        match &self.load {
+            Load::Ready(ready) => ready.ground.has(map_type),
+            _ => map_type == MapType::Plain,
+        }
     }
 
-    /// How the ground is drawn: [`MapType::Terrain`] only where the package has it.
+    /// How the ground is drawn: as chosen, or the nearest simpler type that the package has.
     #[must_use]
     pub fn map_type(&self) -> MapType {
-        if self.has_terrain() {
-            self.map_type
-        } else {
-            MapType::Normal
-        }
+        MapType::ALL
+            .into_iter()
+            .rev()
+            .skip_while(|map_type| *map_type != self.map_type)
+            .find(|map_type| self.has_type(*map_type))
+            .unwrap_or(MapType::Plain)
     }
 
     pub fn set_map_type(&mut self, map_type: MapType, cx: &mut Context<Self>) {
@@ -453,7 +481,7 @@ impl MapPreview {
     ) -> gpui_kit::AnyElement {
         let t = i18n::current(cx);
         let dark = is_dark(cx);
-        let terrain = self.map_type() == MapType::Terrain;
+        let map_type = self.map_type();
         let viewport = ready.viewport;
         let measured_before = ready.measured;
         let (surface, renderer) = (self.surface.clone(), ready.renderer.clone());
@@ -482,7 +510,7 @@ impl MapPreview {
                         viewport,
                         scale: window.scale_factor(),
                         dark,
-                        terrain,
+                        map_type,
                     });
                 }
             },

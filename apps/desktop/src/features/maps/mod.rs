@@ -148,6 +148,7 @@ impl Maps {
             return;
         };
         let profile = package.profile.name.clone();
+        let left_out = package.left_out.clone();
         let path = self.model.read(cx).api().map_package_path(&id);
         let Some(path) = path else {
             self.map_error = Some(CommandError::MapGone);
@@ -155,7 +156,11 @@ impl Maps {
             return;
         };
         self.map_error = None;
-        let map = PreviewedMap { path, profile };
+        let map = PreviewedMap {
+            path,
+            profile,
+            left_out,
+        };
         if InGameMode::is_on(cx) {
             let screen = cx.new(|cx| PreviewScreen::new(Place::Page, map, window, cx));
             let left = cx.subscribe(&screen, |page, _, event, cx| match event {

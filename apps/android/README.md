@@ -73,7 +73,7 @@ The APK bundles Noto Sans Bold glyphs for ranges 0–1279, 7680–7935 and 8192�
 
 The styles define the layers and their order. What is not obvious from them:
 
-- `land` and `contours` draw the same package layer: flat land from zoom 10, and over it the height bands at every zoom, less opaque closer in. The sea is the background.
+- `land-plain`, `land` and `contours` draw the same package layer. `land` is flat land from zoom 10, and `contours` over it the height bands at every zoom, less opaque closer in. `land-plain` is flat land at every zoom, hidden until the map type is Plain. The sea is the background.
 - `hillshade` shades the slopes, over the bands and under the water. Its source `heights` is a second archive inside the package, copied to `<sha256>.heights.pmtiles` beside it when the map is opened (`PmtilesArchive.copyHeights`) and removed with the map. For a package without heights, or when there is no room for the copy, `VectorStyle` leaves the source and the layer out.
 - `water`, the rivers and lakes on the land, has the color of the sea and lies under the coast line, so that a river mouth has no edge. In a package with heights it holds the sea too, which keeps the shading off it.
 - `borders-*` are the borders of countries and, fainter, of states, under the roads. Dashes and dots tell them from the plain dashes of ferry lines and secret roads.
@@ -229,7 +229,7 @@ Stored in a private SharedPreferences file `settings`. Under the link to the map
 | Map gauges | Digital | Digital, Minimalist, Classic: how the map shows speed, engine and fuel, and how large what floats over it is (section 5) |
 | Info shown | Map: speed, limit, cruise control, fuel, warning lamps, event notices. Dashboard: everything but the damage | a row that says how many are shown and opens a dialog (`WidgetsDialog`) with a switch for each reading of the mode (section 5), grouped, with **Show all** and **Default**; the map and the dashboard each keep their own, as the shown ones in `map_widgets` and `dashboard_widgets`, so a new reading is off for who has kept settings |
 | Buttons on the panel | 12: lights, high beam, beacon, wipers, the blinkers and hazard lights, engine and parking brake, differential lock, trailer, horn | opens the editor (section 5). Kept as the shown ones in their order in `button_box`; a name the app does not know is skipped |
-| Map type | Terrain | Normal or Terrain, kept in `map_type`: hides or shows the `hillshade` layer at once, on the map and the dashboard alike. It changes nothing on a map without heights |
+| Map type | Terrain | Plain, Elevation or Terrain, kept in `map_type`: shows and hides the layers of the ground (`VectorStyle.groundLayers`) at once, on the map and the dashboard alike. Plain shows `land-plain`, Elevation `land` and `contours`, Terrain those and `hillshade`. Without heights in the map Terrain looks as Elevation does |
 | Map zoom | 100% | a slider (`SliderRow`) from 50% to 200% in steps, kept in `map_zoom`: how large the map is while it follows the truck, on the map and the dashboard alike |
 | Heading-up map | On | the map's starting orientation |
 | Secret roads | On | the dashed `secret-roads-*` layers; the switch changes their visibility at once, without loading the style again |

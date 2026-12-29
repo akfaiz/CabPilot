@@ -408,8 +408,9 @@
     <string name="settings_secret_roads">Geheime Straßen</string>
     <string name="settings_secret_roads_note">Straßen, die das Spiel auf seiner eigenen Karte verbirgt, gestrichelt gezeichnet.</string>
     <string name="settings_map_type">Kartentyp</string>
-    <string name="settings_map_type_note">„Gelände“ schattiert die Hänge, wenn die Karte mit Reliefschattierung erstellt wurde.</string>
-    <string name="map_type_normal">Normal</string>
+    <string name="settings_map_type_note">„Höhen“ färbt das Land nach der Höhe. „Gelände“ schattiert auch die Hänge, wenn die Karte mit Reliefschattierung erstellt wurde.</string>
+    <string name="map_type_plain">Schlicht</string>
+    <string name="map_type_elevation">Höhen</string>
     <string name="map_type_terrain">Gelände</string>
     <string name="settings_traffic_lights">Ampeln</string>
     <string name="settings_traffic_lights_note">Mit der Entfernung zur nächsten auf Ihrer Route.</string>

@@ -1,5 +1,6 @@
 package com.akfaiz.cabpilot.core.presentation
 
+import com.akfaiz.cabpilot.core.domain.MapType
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -34,8 +35,14 @@ object VectorStyle {
     /** The layer of the traffic lights and nothing else; the setting shows or hides it. */
     const val TRAFFIC_LIGHT_LAYER = "traffic-lights"
 
-    /** The layer that shades the slopes, in a style with heights; the type of the map shows or hides it. */
+    /** The layer that shades the slopes, in a style with heights. */
     const val HILLSHADE_LAYER = "hillshade"
+
+    /** The layers of the ground that not every type of the map shows, and whether [type] does. */
+    fun groundLayers(type: MapType): Map<String, Boolean> {
+        val plain = type == MapType.PLAIN
+        return mapOf("land-plain" to plain, "land" to !plain, "contours" to !plain, HILLSHADE_LAYER to (type == MapType.TERRAIN))
+    }
 
     /** The lowest style layer of icons and names, all of which are over the roads and buildings: the route goes under it. */
     const val FIRST_ICON_LAYER = "pois"

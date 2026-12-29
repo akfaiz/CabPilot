@@ -10,6 +10,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import com.akfaiz.cabpilot.core.domain.MapType
 import com.akfaiz.cabpilot.core.presentation.VectorStyle
 
 class VectorStyleTest {
@@ -34,24 +35,28 @@ class VectorStyleTest {
             val layers = built.getValue("layers").jsonArray.map { it.jsonObject }
             val ids = layers.map { it.getValue("id").jsonPrimitive.content }
             assertEquals("background", ids.first())
-            // From zoom 10 the land is drawn flat, in a color other than the sea (the background).
-            assertEquals("land", ids[1], "$ids")
-            val land = layers[1]
+            // From zoom 10 the land is drawn flat, in a color other than the sea (the background). The plain map has it so at every zoom.
+            assertEquals(listOf("land-plain", "land"), ids.subList(1, 3), "$ids")
+            val plain = layers[1]
+            val land = layers[2]
+            assertTrue("minzoom" !in plain && "maxzoom" !in plain, "$name ends the plain land at a zoom")
+            assertEquals(land.getValue("source-layer"), plain.getValue("source-layer"))
+            assertEquals(land.getValue("paint").jsonObject["fill-color"], plain.getValue("paint").jsonObject["fill-color"])
             // The ground colored by height lies over it at every zoom, under the water and the areas.
-            assertEquals("contours", ids[2], "$ids")
-            assertTrue("maxzoom" !in layers[2], "$name ends the heights at a zoom")
+            assertEquals("contours", ids[3], "$ids")
+            assertTrue("maxzoom" !in layers[3], "$name ends the heights at a zoom")
             assertEquals("contours", land.getValue("source-layer").jsonPrimitive.content)
             assertEquals(10, land.getValue("minzoom").jsonPrimitive.content.toInt())
             val seaColor = layers.first().getValue("paint").jsonObject.getValue("background-color").jsonPrimitive.content
             val landColor = land.getValue("paint").jsonObject.getValue("fill-color").jsonPrimitive.content
             assertTrue(seaColor != landColor, "$name draws the land in the color of the sea")
             // Water on the land has the color of the sea, so that a river mouth has no edge in it.
-            assertEquals("water", ids[3], "$ids")
-            assertEquals(seaColor, layers[3].getValue("paint").jsonObject.getValue("fill-color").jsonPrimitive.content)
+            assertEquals("water", ids[4], "$ids")
+            assertEquals(seaColor, layers[4].getValue("paint").jsonObject.getValue("fill-color").jsonPrimitive.content)
             // The coast line lies right over the land and its water, and under everything else.
-            assertEquals("coast", ids[4], "$ids")
+            assertEquals("coast", ids[5], "$ids")
             // Borders are over the ground and under the areas and the roads that pass them.
-            assertEquals(listOf("borders-states", "borders-countries"), ids.subList(5, 7), "$ids")
+            assertEquals(listOf("borders-states", "borders-countries"), ids.subList(6, 8), "$ids")
             // Areas are drawn under every road.
             assertTrue(ids.indexOfLast { it.startsWith("prefabs-") } < ids.indexOfFirst { it.startsWith("roads-") }, "$ids")
             assertEquals(setOf("contours", "water", "coast", "borders", "roads", "fades", "prefabs", "buildings", "routes", "pois", "logos", "places"), layers.mapNotNull { it["source-layer"]?.jsonPrimitive?.content }.toSet())
@@ -204,6 +209,20 @@ class VectorStyleTest {
         }
     }
 
+    /** A layer the types do not name would be drawn on all of them, and a name without a layer would do nothing. */
+    @Test
+    fun each_type_of_the_map_shows_its_own_layers_of_the_ground() {
+        fun shown(type: MapType) = VectorStyle.groundLayers(type).filterValues { it }.keys
+        assertEquals(setOf("land-plain"), shown(MapType.PLAIN))
+        assertEquals(setOf("land", "contours"), shown(MapType.ELEVATION))
+        assertEquals(setOf("land", "contours", VectorStyle.HILLSHADE_LAYER), shown(MapType.TERRAIN))
+        for (name in listOf("light", "dark")) {
+            val layers = Json.parseToJsonElement(template(name)).jsonObject.getValue("layers").jsonArray.map { it.jsonObject }
+            val ground = layers.filter { it["source-layer"]?.jsonPrimitive?.content == "contours" || it["source"]?.jsonPrimitive?.content == VectorStyle.HEIGHTS }
+            assertEquals(VectorStyle.groundLayers(MapType.PLAIN).keys, ground.map { it.getValue("id").jsonPrimitive.content }.toSet(), name)
+        }
+    }
+
     /** The slopes are shaded from the heights beside the package, and without them the map is the same but for that. */
     @Test
     fun the_shading_is_there_only_with_heights() {
@@ -218,8 +237,8 @@ class VectorStyleTest {
             val layers = with.getValue("layers").jsonArray
             val ids = layers.map { it.jsonObject.getValue("id").jsonPrimitive.content }
             // Over the bands it shades, under the water, which is level.
-            assertEquals(listOf("contours", VectorStyle.HILLSHADE_LAYER, "water"), ids.subList(2, 5), name)
-            assertEquals(layers.filterIndexed { i, _ -> i != 3 }, without.getValue("layers").jsonArray.toList(), name)
+            assertEquals(listOf("contours", VectorStyle.HILLSHADE_LAYER, "water"), ids.subList(3, 6), name)
+            assertEquals(layers.filterIndexed { i, _ -> i != 4 }, without.getValue("layers").jsonArray.toList(), name)
             assertFalse("{{" in with.toString() || "{{" in without.toString(), name)
         }
     }

@@ -12,7 +12,8 @@ use cabpilot_desktop::model::ServiceModel;
 use cabpilot_desktop::platform::game_mode::InGameMode;
 use cabpilot_desktop::settings::{self, MapType};
 use companion_service::{
-    AdminApi, AdminStatus, CommandError, MapBuildPhase, MapBuildState, ProfileRef, PublishedMap,
+    AdminApi, AdminStatus, CommandError, MapBuildPhase, MapBuildState, MapPart, ProfileRef,
+    PublishedMap,
 };
 use flate2::{Compression, write::GzEncoder};
 use gpui_kit::test::TestWindowExt;
@@ -477,7 +478,7 @@ fn map_type(cx: &mut TestAppContext, maps: &Entity<Maps>) -> MapType {
 }
 
 #[gpui_kit::test]
-async fn the_slopes_are_shaded_or_not_and_the_choice_is_kept(cx: &mut TestAppContext) {
+async fn the_type_of_the_map_is_chosen_and_kept(cx: &mut TestAppContext) {
     let dir = Dir::new("type");
     // Nothing reads these heights here but the question whether there are any.
     write_package_with(&dir.path("map.pmtiles"), Some(vec![0; 256]));
@@ -486,44 +487,80 @@ async fn the_slopes_are_shaded_or_not_and_the_choice_is_kept(cx: &mut TestAppCon
     assert_eq!(map_type(cx, &maps), MapType::Terrain);
     cx.update_window(handle, |_, window, cx| {
         assert_eq!(window.find("preview-map-type").label(), Some("Map type"));
-        window.click("preview-type-normal", cx);
+        window.click("preview-type-plain", cx);
     })
     .unwrap();
-    assert_eq!(map_type(cx, &maps), MapType::Normal);
+    assert_eq!(map_type(cx, &maps), MapType::Plain);
     assert_eq!(
         cx.update(|cx| settings::current(cx).map_type),
-        MapType::Normal
+        MapType::Plain
     );
 
-    // The next preview starts with it, and can go back.
+    // The next preview starts with it, and can have another.
     cx.update_window(handle, |_, window, _| window.remove_window())
         .unwrap();
     cx.run_until_parked();
     let handle = open_preview(cx, page);
-    assert_eq!(map_type(cx, &maps), MapType::Normal);
-    cx.update_window(handle, |_, window, cx| {
-        window.click("preview-type-terrain", cx);
-    })
-    .unwrap();
-    assert_eq!(map_type(cx, &maps), MapType::Terrain);
+    assert_eq!(map_type(cx, &maps), MapType::Plain);
+    for (button, chosen) in [
+        ("preview-type-elevation", MapType::Elevation),
+        ("preview-type-terrain", MapType::Terrain),
+    ] {
+        cx.update_window(handle, |_, window, cx| window.click(button, cx))
+            .unwrap();
+        assert_eq!(map_type(cx, &maps), chosen);
+    }
 }
 
-#[gpui_kit::test]
-async fn a_map_built_without_terrain_has_only_the_normal_type(cx: &mut TestAppContext) {
-    let dir = Dir::new("no-terrain");
-    write_package(&dir.path("map.pmtiles"));
-    let (page, maps, _) = open_maps(cx, PreviewApi::new(Some(dir.path("map.pmtiles")))).await;
+/// Opens a map built without the parts in `left_out` while Terrain is chosen, as it is at first. The map shows
+/// `shown`, the nearest type it has, and the buttons in `off` do nothing.
+async fn check_types_of_map_without(
+    cx: &mut TestAppContext,
+    left_out: &[MapPart],
+    shown: MapType,
+    off: &[&'static str],
+) {
+    let dir = Dir::new(&format!("without-{}", left_out.len()));
+    let path = dir.path("map.pmtiles");
+    write_package(&path);
+    let api = PreviewApi::new(Some(path));
+    api.status.lock().unwrap().map_packages[0].left_out = left_out.to_vec();
+    let (page, maps, _) = open_maps(cx, api).await;
     let handle = open_preview(cx, page);
-    assert_eq!(map_type(cx, &maps), MapType::Normal);
-    // There is nothing to choose: a click does nothing, and the choice stays for the maps that have both.
-    cx.update_window(handle, |_, window, cx| {
-        window.click("preview-type-normal", cx);
-    })
-    .unwrap();
+    assert_eq!(map_type(cx, &maps), shown);
+    for button in off {
+        cx.update_window(handle, |_, window, cx| window.click(*button, cx))
+            .unwrap();
+    }
+    assert_eq!(map_type(cx, &maps), shown);
+    // The choice stays for the maps that have it.
     assert_eq!(
         cx.update(|cx| settings::current(cx).map_type),
         MapType::Terrain
     );
+    cx.update_window(handle, |_, window, cx| {
+        window.click("preview-type-plain", cx);
+    })
+    .unwrap();
+    assert_eq!(map_type(cx, &maps), MapType::Plain);
+}
+
+#[gpui_kit::test]
+async fn a_map_built_without_shaded_relief_has_no_terrain(cx: &mut TestAppContext) {
+    let off = ["preview-type-terrain"];
+    check_types_of_map_without(cx, &[MapPart::Shading], MapType::Elevation, &off).await;
+}
+
+#[gpui_kit::test]
+async fn a_map_built_without_colors_for_height_is_plain(cx: &mut TestAppContext) {
+    let off = ["preview-type-terrain", "preview-type-elevation"];
+    check_types_of_map_without(
+        cx,
+        &[MapPart::Shading, MapPart::Elevation],
+        MapType::Plain,
+        &off,
+    )
+    .await;
 }
 
 #[gpui_kit::test]

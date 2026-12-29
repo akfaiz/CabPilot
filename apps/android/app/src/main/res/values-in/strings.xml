@@ -406,8 +406,9 @@
     <string name="settings_secret_roads">Jalan rahasia</string>
     <string name="settings_secret_roads_note">Jalan yang disembunyikan di peta game, digambar putus-putus.</string>
     <string name="settings_map_type">Jenis peta</string>
-    <string name="settings_map_type_note">“Terrain” memberi bayangan pada lereng, jika peta dibuat dengan relief berbayang.</string>
-    <string name="map_type_normal">Normal</string>
+    <string name="settings_map_type_note">“Ketinggian” mewarnai daratan menurut ketinggian. “Terrain” juga memberi bayangan pada lereng, jika peta dibuat dengan relief berbayang.</string>
+    <string name="map_type_plain">Polos</string>
+    <string name="map_type_elevation">Ketinggian</string>
     <string name="map_type_terrain">Terrain</string>
     <string name="settings_traffic_lights">Lampu lalu lintas</string>
     <string name="settings_traffic_lights_note">Dengan jarak ke lampu berikutnya di rute Anda.</string>

@@ -410,8 +410,9 @@
     <string name="settings_secret_roads">Estradas secretas</string>
     <string name="settings_secret_roads_note">Estradas que o jogo esconde no próprio mapa, desenhadas tracejadas.</string>
     <string name="settings_map_type">Tipo de mapa</string>
-    <string name="settings_map_type_note">“Relevo” sombreia as encostas, se o mapa foi criado com relevo sombreado.</string>
-    <string name="map_type_normal">Normal</string>
+    <string name="settings_map_type_note">“Altitude” colore a terra pela altura. “Relevo” também sombreia as encostas, se o mapa foi criado com relevo sombreado.</string>
+    <string name="map_type_plain">Simples</string>
+    <string name="map_type_elevation">Altitude</string>
     <string name="map_type_terrain">Relevo</string>
     <string name="settings_traffic_lights">Semáforos</string>
     <string name="settings_traffic_lights_note">Com a distância até o próximo da sua rota.</string>

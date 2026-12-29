@@ -7,6 +7,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use companion_service::MapPart;
 use gpui_kit::component::button::{Button, ButtonGroup, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::list::{ListEvent, ListState};
@@ -56,6 +57,8 @@ pub struct PreviewedMap {
     pub path: PathBuf,
     /// The profile it was built for.
     pub profile: String,
+    /// What it was built without.
+    pub left_out: Vec<MapPart>,
 }
 
 pub struct PreviewScreen {
@@ -148,7 +151,7 @@ impl PreviewScreen {
         .detach();
         let map_type = settings::current(cx).map_type;
         let view = cx.new(|cx| {
-            let mut view = MapPreview::open(map.path, cx);
+            let mut view = MapPreview::open(map.path, &map.left_out, cx);
             view.set_map_type(map_type, cx);
             view
         });
@@ -330,11 +333,11 @@ impl PreviewScreen {
             })
     }
 
-    /// Normal or terrain. A map built without shaded relief says so and has no choice.
+    /// The types of the map. One that the map was built without is off, and says why.
     fn type_choice(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let t = i18n::current(cx);
         let map = self.shown.map.read(cx);
-        let (chosen, has_terrain) = (map.map_type(), map.has_terrain());
+        let chosen = map.map_type();
         div()
             .id("preview-map-type")
             .role(Role::Group)
@@ -347,10 +350,12 @@ impl PreviewScreen {
             .shadow_md()
             .child(
                 ButtonGroup::new("preview-map-types")
-                    .disabled(!has_terrain)
                     .children(MapType::ALL.map(|map_type| {
                         let (id, name) = match map_type {
-                            MapType::Normal => ("preview-type-normal", tr!(t, "map_type_normal")),
+                            MapType::Plain => ("preview-type-plain", tr!(t, "map_type_plain")),
+                            MapType::Elevation => {
+                                ("preview-type-elevation", tr!(t, "map_type_elevation"))
+                            }
                             MapType::Terrain => {
                                 ("preview-type-terrain", tr!(t, "map_type_terrain"))
                             }
@@ -366,8 +371,11 @@ impl PreviewScreen {
                                     button.outline()
                                 }
                             })
-                            .when(!has_terrain, |button| {
-                                button.tooltip(tr!(t, "map_type_no_terrain"))
+                            .when(!map.has_type(map_type), |button| {
+                                button.disabled(true).tooltip(match map_type {
+                                    MapType::Terrain => tr!(t, "map_type_no_terrain"),
+                                    _ => tr!(t, "map_type_no_elevation"),
+                                })
                             })
                     }))
                     .on_click(cx.listener(|this, chosen: &Vec<usize>, _, cx| {

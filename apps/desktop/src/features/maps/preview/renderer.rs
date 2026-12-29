@@ -25,6 +25,7 @@ use mln_rs::{
 
 use super::resources::{self, PackageResources};
 use super::viewport::Viewport;
+use crate::settings::MapType;
 
 /// The time between two pictures while something on the map still moves, such as names that fade in.
 const FRAME_TIME: Duration = Duration::from_millis(16);
@@ -36,8 +37,8 @@ pub struct Order {
     /// Pixels of the screen for each logical pixel.
     pub scale: f32,
     pub dark: bool,
-    /// Shade the slopes, if the package has the heights for it.
-    pub terrain: bool,
+    /// How the ground is drawn. The slopes are shaded only if the package has the heights for it.
+    pub map_type: MapType,
 }
 
 impl Order {
@@ -224,18 +225,18 @@ impl Canvas {
         for picture in &self.pictures {
             self.map.set_style_image(picture.clone())?;
         }
-        self.shade(order.terrain)
+        self.show_ground(order.map_type)
     }
 
-    /// Shows or hides the shading of the slopes. The rest of the map stays as it is loaded.
-    fn shade(&mut self, terrain: bool) -> Result<(), Box<dyn std::error::Error>> {
-        if self.has_heights {
-            let visibility = if terrain { r#""visible""# } else { r#""none""# };
-            self.map.set_style_layer_property(
-                resources::HILLSHADE_LAYER,
-                "visibility",
-                visibility,
-            )?;
+    /// Shows the layers of the ground that belong to `map_type`. The rest of the map stays as it is loaded.
+    fn show_ground(&mut self, map_type: MapType) -> Result<(), Box<dyn std::error::Error>> {
+        for (layer, shown) in resources::ground_layers(map_type) {
+            if layer == resources::HILLSHADE_LAYER && !self.has_heights {
+                continue;
+            }
+            let visibility = if shown { r#""visible""# } else { r#""none""# };
+            self.map
+                .set_style_layer_property(layer, "visibility", visibility)?;
         }
         Ok(())
     }
@@ -262,8 +263,8 @@ impl Canvas {
         }
         if order.dark != self.shown.dark {
             self.set_style(&order)?;
-        } else if order.terrain != self.shown.terrain {
-            self.shade(order.terrain)?;
+        } else if order.map_type != self.shown.map_type {
+            self.show_ground(order.map_type)?;
         }
         if order.viewport != self.shown.viewport {
             self.look(&order.viewport)?;
@@ -395,17 +396,17 @@ mod tests {
         viewport.zoom_by_around_center(6.5 - viewport.zoom());
         let (mut renderer, drawn) = Renderer::start(package);
         let (light_green, dark_green) = ([0xd2, 0xe6, 0xdd], [0x10, 0x30, 0x2c]);
-        for (dark, terrain, green) in [
-            (false, true, light_green),
-            (false, false, light_green),
-            (true, false, dark_green),
-            (true, true, dark_green),
+        for (dark, map_type, green) in [
+            (false, MapType::Terrain, light_green),
+            (false, MapType::Plain, light_green),
+            (true, MapType::Elevation, dark_green),
+            (true, MapType::Terrain, dark_green),
         ] {
             let order = Order {
                 viewport,
                 scale: 1.5,
                 dark,
-                terrain,
+                map_type,
             };
             renderer.draw(order);
             let started = Instant::now();
@@ -457,7 +458,7 @@ mod tests {
                     viewport,
                     scale: 1.0,
                     dark: false,
-                    terrain: true,
+                    map_type: MapType::Terrain,
                 };
                 let asked = Instant::now();
                 renderer.draw(order);

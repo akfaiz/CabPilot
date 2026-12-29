@@ -35,9 +35,9 @@ class SettingsRepositoryCharacterizationTest {
 
     @Test
     fun it_reads_the_twenty_keys_from_the_preferences_file_named_settings() {
-        app.prefs("settings").edit().putString("theme", "dark").putBoolean("keep_screen_on", false).putBoolean("heading_up", false).putString("language", "id").putBoolean("show_secret_roads", false).putBoolean("show_traffic_lights", false).putString("map_type", "normal").putString("layout", "classic").putString("map_widgets", "").putString("dashboard_widgets", "gear,fuel").putString("screen_mode", "dashboard").putString("dashboard_style", "retro").putString("units", "imperial").putInt("map_zoom", 140).putString("button_box", "horn,lights").putBoolean("voice_on", true).putString("speech_engine", "org.example.tts").putString("speech_voice", "id-a").putString("speech_rate", "slow").putBoolean("check_for_updates", false).apply()
+        app.prefs("settings").edit().putString("theme", "dark").putBoolean("keep_screen_on", false).putBoolean("heading_up", false).putString("language", "id").putBoolean("show_secret_roads", false).putBoolean("show_traffic_lights", false).putString("map_type", "plain").putString("layout", "classic").putString("map_widgets", "").putString("dashboard_widgets", "gear,fuel").putString("screen_mode", "dashboard").putString("dashboard_style", "retro").putString("units", "imperial").putInt("map_zoom", 140).putString("button_box", "horn,lights").putBoolean("voice_on", true).putString("speech_engine", "org.example.tts").putString("speech_voice", "id-a").putString("speech_rate", "slow").putBoolean("check_for_updates", false).apply()
         assertEquals(
-            AppSettings(ThemeMode.DARK, keepScreenOn = false, headingUp = false, language = AppLanguage.INDONESIAN, showSecretRoads = false, showTrafficLights = false, mapType = MapType.NORMAL, layout = MapLayout.CLASSIC, mapWidgets = emptySet(), dashboardWidgets = setOf(TelemetryWidget.GEAR, TelemetryWidget.FUEL), screenMode = ScreenMode.DASHBOARD, dashboardStyle = DashboardStyle.RETRO, units = UnitsChoice.IMPERIAL, mapZoom = 140, buttonBox = listOf(BoxButton.HORN, BoxButton.LIGHTS), voice = VoiceSettings(on = true, engine = "org.example.tts", voice = "id-a", rate = SpeechRate.SLOW), checkForUpdates = false),
+            AppSettings(ThemeMode.DARK, keepScreenOn = false, headingUp = false, language = AppLanguage.INDONESIAN, showSecretRoads = false, showTrafficLights = false, mapType = MapType.PLAIN, layout = MapLayout.CLASSIC, mapWidgets = emptySet(), dashboardWidgets = setOf(TelemetryWidget.GEAR, TelemetryWidget.FUEL), screenMode = ScreenMode.DASHBOARD, dashboardStyle = DashboardStyle.RETRO, units = UnitsChoice.IMPERIAL, mapZoom = 140, buttonBox = listOf(BoxButton.HORN, BoxButton.LIGHTS), voice = VoiceSettings(on = true, engine = "org.example.tts", voice = "id-a", rate = SpeechRate.SLOW), checkForUpdates = false),
             SettingsRepository(app).settings.value,
         )
     }
@@ -90,12 +90,12 @@ class SettingsRepositoryCharacterizationTest {
     fun every_setting_is_written_under_its_own_key() {
         val prefs = app.prefs("settings")
         val repository = SettingsRepository(app)
-        repository.update { AppSettings(ThemeMode.DARK, keepScreenOn = false, headingUp = false, language = AppLanguage.ENGLISH, showSecretRoads = false, showTrafficLights = false, mapType = MapType.NORMAL, layout = MapLayout.CLASSIC, mapWidgets = emptySet(), dashboardWidgets = setOf(TelemetryWidget.GEAR, TelemetryWidget.FUEL), screenMode = ScreenMode.DASHBOARD, dashboardStyle = DashboardStyle.RETRO, units = UnitsChoice.METRIC, mapZoom = 80, buttonBox = emptyList(), voice = VoiceSettings(on = true, engine = "org.example.tts", voice = "en-b", rate = SpeechRate.FAST), checkForUpdates = false) }
+        repository.update { AppSettings(ThemeMode.DARK, keepScreenOn = false, headingUp = false, language = AppLanguage.ENGLISH, showSecretRoads = false, showTrafficLights = false, mapType = MapType.PLAIN, layout = MapLayout.CLASSIC, mapWidgets = emptySet(), dashboardWidgets = setOf(TelemetryWidget.GEAR, TelemetryWidget.FUEL), screenMode = ScreenMode.DASHBOARD, dashboardStyle = DashboardStyle.RETRO, units = UnitsChoice.METRIC, mapZoom = 80, buttonBox = emptyList(), voice = VoiceSettings(on = true, engine = "org.example.tts", voice = "en-b", rate = SpeechRate.FAST), checkForUpdates = false) }
         assertEquals(
-            mapOf("theme" to "dark", "keep_screen_on" to false, "heading_up" to false, "language" to "en", "show_secret_roads" to false, "show_traffic_lights" to false, "map_type" to "normal", "layout" to "classic", "map_widgets" to "", "dashboard_widgets" to "gear,fuel", "screen_mode" to "dashboard", "dashboard_style" to "retro", "units" to "metric", "map_zoom" to 80, "button_box" to "", "voice_on" to true, "speech_engine" to "org.example.tts", "speech_voice" to "en-b", "speech_rate" to "fast", "check_for_updates" to false),
+            mapOf("theme" to "dark", "keep_screen_on" to false, "heading_up" to false, "language" to "en", "show_secret_roads" to false, "show_traffic_lights" to false, "map_type" to "plain", "layout" to "classic", "map_widgets" to "", "dashboard_widgets" to "gear,fuel", "screen_mode" to "dashboard", "dashboard_style" to "retro", "units" to "metric", "map_zoom" to 80, "button_box" to "", "voice_on" to true, "speech_engine" to "org.example.tts", "speech_voice" to "en-b", "speech_rate" to "fast", "check_for_updates" to false),
             prefs.values,
         )
-        assertEquals(AppSettings(ThemeMode.DARK, false, false, AppLanguage.ENGLISH, false, false, MapType.NORMAL, MapLayout.CLASSIC, emptySet(), setOf(TelemetryWidget.GEAR, TelemetryWidget.FUEL), ScreenMode.DASHBOARD, DashboardStyle.RETRO, UnitsChoice.METRIC, 80, emptyList(), VoiceSettings(true, "org.example.tts", "en-b", SpeechRate.FAST), false), SettingsRepository(app).settings.value)
+        assertEquals(AppSettings(ThemeMode.DARK, false, false, AppLanguage.ENGLISH, false, false, MapType.PLAIN, MapLayout.CLASSIC, emptySet(), setOf(TelemetryWidget.GEAR, TelemetryWidget.FUEL), ScreenMode.DASHBOARD, DashboardStyle.RETRO, UnitsChoice.METRIC, 80, emptyList(), VoiceSettings(true, "org.example.tts", "en-b", SpeechRate.FAST), false), SettingsRepository(app).settings.value)
     }
 
     @Test
@@ -132,7 +132,7 @@ class SettingsRepositoryCharacterizationTest {
         viewModel.setLanguage(AppLanguage.INDONESIAN)
         viewModel.setShowSecretRoads(false)
         viewModel.setShowTrafficLights(false)
-        viewModel.setMapType(MapType.NORMAL)
+        viewModel.setMapType(MapType.PLAIN)
         viewModel.setLayout(MapLayout.CLASSIC)
         viewModel.setMapZoom(60)
         viewModel.setButtonBox(listOf(BoxButton.HORN))
@@ -145,14 +145,14 @@ class SettingsRepositoryCharacterizationTest {
         viewModel.setWidgetShown(TelemetryWidget.JOB, false)
         viewModel.setScreenMode(ScreenMode.MAP)
         assertEquals(
-            AppSettings(ThemeMode.DARK, keepScreenOn = false, headingUp = false, language = AppLanguage.INDONESIAN, showSecretRoads = false, showTrafficLights = false, mapType = MapType.NORMAL, layout = MapLayout.CLASSIC, mapWidgets = TelemetryWidget.MapDefaults - TelemetryWidget.FUEL + TelemetryWidget.GEAR, dashboardWidgets = TelemetryWidget.DashboardDefaults - TelemetryWidget.JOB, mapZoom = 60, buttonBox = listOf(BoxButton.HORN), voice = VoiceSettings(on = true)),
+            AppSettings(ThemeMode.DARK, keepScreenOn = false, headingUp = false, language = AppLanguage.INDONESIAN, showSecretRoads = false, showTrafficLights = false, mapType = MapType.PLAIN, layout = MapLayout.CLASSIC, mapWidgets = TelemetryWidget.MapDefaults - TelemetryWidget.FUEL + TelemetryWidget.GEAR, dashboardWidgets = TelemetryWidget.DashboardDefaults - TelemetryWidget.JOB, mapZoom = 60, buttonBox = listOf(BoxButton.HORN), voice = VoiceSettings(on = true)),
             viewModel.settings.value,
         )
         viewModel.setKeepScreenOn(true)
         assertTrue(viewModel.settings.value.keepScreenOn)
         assertFalse(viewModel.settings.value.headingUp)
         assertEquals(
-            mapOf("theme" to "dark", "keep_screen_on" to true, "heading_up" to false, "language" to "id", "show_secret_roads" to false, "show_traffic_lights" to false, "map_type" to "normal", "layout" to "classic", "map_widgets" to "speed,speed_limit,gear,cruise,warnings,events", "dashboard_widgets" to "speed,speed_limit,engine,gear,fuel,rest,game_time,cruise,warnings,events,signals,brakes,coolant,adblue,air_pressure,oil_pressure,battery", "screen_mode" to "map", "dashboard_style" to "modern", "units" to "game", "map_zoom" to 60, "button_box" to "horn", "voice_on" to true, "speech_engine" to "", "speech_voice" to "", "speech_rate" to "normal", "check_for_updates" to true),
+            mapOf("theme" to "dark", "keep_screen_on" to true, "heading_up" to false, "language" to "id", "show_secret_roads" to false, "show_traffic_lights" to false, "map_type" to "plain", "layout" to "classic", "map_widgets" to "speed,speed_limit,gear,cruise,warnings,events", "dashboard_widgets" to "speed,speed_limit,engine,gear,fuel,rest,game_time,cruise,warnings,events,signals,brakes,coolant,adblue,air_pressure,oil_pressure,battery", "screen_mode" to "map", "dashboard_style" to "modern", "units" to "game", "map_zoom" to 60, "button_box" to "horn", "voice_on" to true, "speech_engine" to "", "speech_voice" to "", "speech_rate" to "normal", "check_for_updates" to true),
             app.prefs("settings").values,
         )
     }

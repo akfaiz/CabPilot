@@ -46,9 +46,10 @@ enum class ScreenMode(val key: String) {
     }
 }
 
-/** How the ground of the map is drawn: in its colors only, or with its slopes shaded. [key] is what is kept on disk. */
+/** How the ground of the map is drawn: in one color, in the colors for height, or in those with the slopes shaded too. [key] is what is kept on disk. */
 enum class MapType(val key: String) {
-    NORMAL("normal"),
+    PLAIN("plain"),
+    ELEVATION("elevation"),
     TERRAIN("terrain"),
     ;
 
@@ -200,7 +201,7 @@ data class AppSettings(
     val showSecretRoads: Boolean = true,
     /** Traffic lights are marked on the map, and the distance to the next one on the route is shown. */
     val showTrafficLights: Boolean = true,
-    /** A map that was built without the heights for it has no slopes to shade, whatever is chosen. */
+    /** A map that was built without the heights has no slopes to shade, whatever is chosen, and one without the colors for height has one color. */
     val mapType: MapType = MapType.TERRAIN,
     val layout: MapLayout = MapLayout.DIGITAL,
     /** What the map shows, and what the dashboard does: each has its own, as they have not the same room. */

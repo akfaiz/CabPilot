@@ -48,7 +48,7 @@ If the game asks about SDK features the next time it starts, accept, or the plug
 | Colors for height | Low land is green and high land brown. Without them all land has one color |
 | Buildings | The outlines of buildings when you zoom in |
 
-CabPilot keeps your choice for the next map. Building usually takes under a minute. **Preview** shows the result in a window of its own: search for a city, company, truck dealer or landmark at the top (Ctrl+F), press F11 for full screen, and choose **Normal** or **Terrain** to see the map without or with shaded slopes.
+CabPilot keeps your choice for the next map. Building usually takes under a minute. **Preview** shows the result in a window of its own: search for a city, company, truck dealer or landmark at the top (Ctrl+F), press F11 for full screen, and choose **Plain**, **Elevation** or **Terrain** to see the land in one color, colored by height, or with shaded slopes too.
 
 ### 3. Pair your device
 
@@ -147,7 +147,7 @@ A map is made for one profile, from the game version, DLC and mods it uses. Buil
 |---|---|
 | Units | Kilometers or miles. **By game** uses miles in American Truck Simulator |
 | Map gauges | Digital, Minimalist or Classic |
-| Map type | **Terrain** shades the slopes; **Normal** does not. A map built without shaded relief looks the same with both |
+| Map type | **Plain** draws the land in one color, **Elevation** colors it by height, and **Terrain** shades the slopes too. A map built without shaded relief looks the same with the last two, and one built without colors for height has one color with **Elevation** as well |
 | Map zoom | How close the map is while it follows the truck |
 | Keep the screen on | Keeps the screen from turning off while you are paired |
 | Language, Theme | English, Indonesian, German or Brazilian Portuguese; light or dark |

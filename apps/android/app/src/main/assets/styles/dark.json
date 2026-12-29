@@ -25,6 +25,19 @@
       }
     },
     {
+      "id": "land-plain",
+      "type": "fill",
+      "source": "map",
+      "source-layer": "contours",
+      "layout": {
+        "visibility": "none"
+      },
+      "paint": {
+        "fill-color": "#192d29",
+        "fill-antialias": true
+      }
+    },
+    {
       "id": "land",
       "type": "fill",
       "source": "map",

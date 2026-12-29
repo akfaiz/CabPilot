@@ -15,6 +15,8 @@ use mln_rs::mln_style::image::StyleImage;
 use mln_rs::{ResourceProvider, ResourceRequest};
 use serde_json::Value;
 
+use crate::settings::MapType;
+
 const LIGHT: &str = include_str!("../../../../../android/app/src/main/assets/styles/light.json");
 const DARK: &str = include_str!("../../../../../android/app/src/main/assets/styles/dark.json");
 
@@ -47,8 +49,19 @@ const MAP_URL: &str = "cabpilot://map";
 const HEIGHTS_URL: &str = "cabpilot://heights";
 /// The source with the heights of the ground, which a package may lack.
 const HEIGHTS_SOURCE: &str = "heights";
-/// The layer that shades the slopes. A map of the normal type hides it.
+/// The layer that shades the slopes.
 pub const HILLSHADE_LAYER: &str = "hillshade";
+/// The layers of the ground that not every type of the map shows, and whether `map_type` does.
+#[must_use]
+pub fn ground_layers(map_type: MapType) -> [(&'static str, bool); 4] {
+    let plain = map_type == MapType::Plain;
+    [
+        ("land-plain", plain),
+        ("land", !plain),
+        ("contours", !plain),
+        (HILLSHADE_LAYER, map_type == MapType::Terrain),
+    ]
+}
 
 /// What the styles put before the name of a picture.
 const PICTURE_PREFIX: &str = "logo-";
@@ -199,6 +212,24 @@ mod tests {
                 .map(|layer| &layer["id"])
                 .collect();
             assert_eq!(of_heights, [HILLSHADE_LAYER]);
+        }
+    }
+
+    #[test]
+    fn every_layer_of_the_ground_is_shown_by_a_type_and_hidden_by_another() {
+        let shown = |map_type| -> Vec<&str> {
+            let layers = ground_layers(map_type).into_iter();
+            layers.filter(|(_, on)| *on).map(|(id, _)| id).collect()
+        };
+        assert_eq!(shown(MapType::Plain), ["land-plain"]);
+        assert_eq!(shown(MapType::Elevation), ["land", "contours"]);
+        assert_eq!(shown(MapType::Terrain), ["land", "contours", "hillshade"]);
+        for dark in [false, true] {
+            let style = parsed(dark, true);
+            let layers = style["layers"].as_array().unwrap();
+            for (id, _) in ground_layers(MapType::Plain) {
+                assert!(layers.iter().any(|layer| layer["id"] == id), "{id}");
+            }
         }
     }
 

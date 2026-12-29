@@ -67,22 +67,24 @@ impl CloseAction {
     }
 }
 
-/// How the preview draws the ground of a map: in its colors only, or with its slopes shaded. The choice, its words
-/// and its default are those of the tablet.
+/// How the preview draws the ground of a map: in one color, in the colors for height, or in those with the slopes
+/// shaded too. The choice, its words and its default are those of the tablet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum MapType {
-    Normal,
+    Plain,
+    Elevation,
     #[default]
     Terrain,
 }
 
 impl MapType {
-    pub const ALL: [Self; 2] = [Self::Normal, Self::Terrain];
+    pub const ALL: [Self; 3] = [Self::Plain, Self::Elevation, Self::Terrain];
 
     /// The word kept in the settings file.
     pub fn key(self) -> &'static str {
         match self {
-            Self::Normal => "normal",
+            Self::Plain => "plain",
+            Self::Elevation => "elevation",
             Self::Terrain => "terrain",
         }
     }
@@ -356,8 +358,8 @@ mod tests {
         }
         let parsed = Settings::parse("map_left_out=buildings, roads,shading");
         assert_eq!(parsed.map_left_out, [MapPart::Shading, MapPart::Buildings]);
-        let parsed = Settings::parse("map_type=normal\nmap_type=satellite");
-        assert_eq!(parsed.map_type, MapType::Normal);
+        let parsed = Settings::parse("map_type=plain\nmap_type=satellite");
+        assert_eq!(parsed.map_type, MapType::Plain);
         let parsed = Settings::parse("future=1\ntheme = dark\ntheme=purple\n");
         assert_eq!(parsed.theme, ThemePreference::Dark);
     }
@@ -374,7 +376,7 @@ mod tests {
             ats_user_dir: Some(dir.join("ATS data")),
             close: CloseAction::Tray,
             map_left_out: vec![MapPart::Shading, MapPart::Buildings],
-            map_type: MapType::Normal,
+            map_type: MapType::Elevation,
         };
         settings.save(&dir).unwrap();
         assert_eq!(Settings::load(&dir), settings);

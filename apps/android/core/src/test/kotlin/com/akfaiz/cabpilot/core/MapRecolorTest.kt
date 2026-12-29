@@ -44,7 +44,7 @@ class MapRecolorTest {
     fun theDashboardsExchangeEveryColorOfTheGround() {
         val color = Regex("#[0-9a-f]{6}")
         fun ground(style: String) = Json.parseToJsonElement(style).jsonObject.getValue("layers").jsonArray.map { it.jsonObject }
-            .filter { it.getValue("id").jsonPrimitive.content in setOf("background", "land", "contours", "water") }
+            .filter { it.getValue("id").jsonPrimitive.content in setOf("background", "land-plain", "land", "contours", "water") }
             .flatMap { layer -> color.findAll(layer.getValue("paint").toString()).map { it.value } }
         val dark = File("../app/src/main/assets/styles/dark.json").readText()
         val before = ground(dark)

@@ -311,7 +311,8 @@ private fun unitsName(units: UnitsChoice): Int = when (units) {
 }
 
 private fun mapTypeName(type: MapType): Int = when (type) {
-    MapType.NORMAL -> R.string.map_type_normal
+    MapType.PLAIN -> R.string.map_type_plain
+    MapType.ELEVATION -> R.string.map_type_elevation
     MapType.TERRAIN -> R.string.map_type_terrain
 }
 
