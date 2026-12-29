@@ -14,8 +14,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.toColorInt
-import com.akfaiz.cabpilot.core.presentation.MapRecolor
-import com.akfaiz.cabpilot.ui.theme.Cab
 import com.akfaiz.cabpilot.ui.theme.LocalDarkTheme
 
 /** Some colors of a map style, as its file has them. */
@@ -27,10 +25,11 @@ private val DarkStyle = StyleColors(land = "#192d29", water = "#0a1621", casing 
 
 /**
  * A made-up piece of map with the truck on its route, for a picture of the driving screen: in the colors of the real one,
- * [recolor]ed as that is, but with no map package behind it. The truck stands [truckAt] this share of the height.
+ * with the [look] of that, but with no map package behind it. The truck stands [truckAt] this share of the height and [across] this of the width.
  */
 @Composable
-internal fun MapPicture(recolor: MapRecolor?, truckAt: Float, modifier: Modifier = Modifier) {
+internal fun MapPicture(look: MapLook, truckAt: Float, modifier: Modifier = Modifier, across: Float = 0.5f) {
+    val recolor = look.recolor
     val style = if (LocalDarkTheme.current) DarkStyle else LightStyle
     fun color(of: String, ofLine: Boolean = false) = Color((recolor?.of(of, ofLine) ?: of).toColorInt())
     val land = color(style.land)
@@ -38,11 +37,11 @@ internal fun MapPicture(recolor: MapRecolor?, truckAt: Float, modifier: Modifier
     val casing = color(style.casing)
     val small = color(style.road)
     val large = color(style.road, ofLine = true)
-    val route = Cab.colors.accent
-    val routeEdge = Cab.colors.card
+    val route = look.route
+    val routeEdge = look.edge
     Spacer(
         modifier.drawWithCache {
-            val truck = Offset(size.width / 2, size.height * truckAt)
+            val truck = Offset(size.width * across, size.height * truckAt)
             // The turn is up the road from the truck, wherever that stands.
             val turn = Offset(truck.x, truck.y * 0.45f)
             val lake = lake(size)
@@ -61,8 +60,8 @@ internal fun MapPicture(recolor: MapRecolor?, truckAt: Float, modifier: Modifier
                 drawRect(land)
                 drawPath(lake, water)
                 for ((path, ink, stroke) in lines) drawPath(path, ink, style = stroke)
-                drawPath(arrow, route)
-                drawPath(arrow, Color.White, style = rim)
+                drawPath(arrow, look.truck)
+                drawPath(arrow, look.truckEdge, style = rim)
             }
         },
     )

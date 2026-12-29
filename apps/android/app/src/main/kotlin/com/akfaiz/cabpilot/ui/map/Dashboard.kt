@@ -21,9 +21,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -62,7 +65,9 @@ import androidx.compose.ui.unit.toRect
 /** The corners of the map, and the room between the parts of the dashboard. */
 private val MapCorner = 22.dp
 private val Gap = 12.dp
-private val RimWidth = 8.dp
+
+/** A frame around the map: what it is made of, how wide it is, and the [corner] of the map in it. */
+class MapFrame(val brush: Brush, val width: Dp, val corner: Dp = MapCorner)
 
 /** The map's share of the width, where that is enough for the cards over it. */
 private const val MAP_WIDTH = 0.3f
@@ -83,6 +88,18 @@ internal fun timesRoom(fontScale: Float): Dp = TimesPictures + TimesWords * font
 private const val TRIP_HEIGHT = 0.5f
 private const val LOW_TRIP_HEIGHT = 0.6f
 
+/** Among road signs: the share of the width the plates have beside the map, that of the height the speed's has of both, and how high the row along the bottom is. */
+private const val PLATES_WIDTH = 0.365f
+private const val SPEED_PLATE = 0.71f
+private const val ROW_SHARE = 0.18f
+private const val LOW_ROW_SHARE = 0.22f
+private val RowMost = 120.dp
+
+/** Signs on a map as wide as this stand on its left, no wider than this or this share of it, and the truck drives beside them; on a narrower one they are as wide as it is. */
+private val SignsBeside = 420.dp
+private val SignsWidth = 300.dp
+private const val SIGNS_SHARE = 0.46f
+
 /** The bar of lamps is no higher than this. */
 private val LampsHeight = 48.dp
 
@@ -95,6 +112,9 @@ private val LampsHeight = 48.dp
  * side, the map is wider and the [arrival] stands under it, so that the road ahead is seen.
  *
  * While [searching], [search] stands where the engine is, with the speed and the map still in sight. It ends over the keyboard.
+ *
+ * With [signs] it is laid out for road signs instead ([signsPolicy]): the speed over the engine beside a large map, on which the turn and the arrival
+ * stand at the left in every size, and the [trip] with the small gauges in a row along the bottom.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -120,40 +140,47 @@ internal fun DashboardLayout(
     searching: Boolean,
     search: @Composable () -> Unit,
     modifier: Modifier = Modifier,
-    /** A rim around the map; null for none. */
-    mapRim: Brush? = null,
+    /** A frame around the map; null for none. */
+    mapFrame: MapFrame? = null,
     /** The panel behind everything, as it is from a place in the window on; null where it is the color of the page. */
     panel: ((Offset) -> Brush)? = null,
     /** Drawn as the map where that is not behind this; null where it is. */
     picture: (@Composable () -> Unit)? = null,
     /** What the trip's figures stand on together; null where each stands by itself. */
     tripFace: Modifier? = null,
+    /** What there is to show of the road signs; null for a truck's dashboard. */
+    signs: SignParts? = null,
 ) {
+    val corner = mapFrame?.corner ?: MapCorner
     val map: @Composable (Modifier) -> Unit = { mapModifier ->
         val page = Cab.colors.page
         var place by remember { mutableStateOf(Offset.Zero) }
         Box(mapModifier.onPlaceInRoot { place = it.topLeft.toOffset(); onMapPlaced(it.toRect()) }) {
-            if (picture != null) Box(Modifier.fillMaxSize().clip(RoundedCornerShape(MapCorner))) { picture() }
+            if (picture != null) Box(Modifier.fillMaxSize().clip(RoundedCornerShape(corner))) { picture() }
             // The map's view cannot be clipped to a shape, so what is outside its round corners is painted over.
             Box(
                 Modifier.fillMaxSize().drawWithCache {
                     val corners = Path().apply {
                         fillType = PathFillType.EvenOdd
                         addRect(Rect(0f, 0f, size.width, size.height))
-                        addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(MapCorner.toPx())))
+                        addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(corner.toPx())))
                     }
-                    val rim = RimWidth.toPx()
                     val behind = if (picture == null) panel?.invoke(place) ?: SolidColor(page) else null
                     onDrawBehind {
                         if (behind != null) drawPath(corners, behind)
-                        if (mapRim != null) {
+                        if (mapFrame != null) {
+                            val rim = mapFrame.width.toPx()
                             val inner = Size(size.width - rim, size.height - rim)
-                            drawRoundRect(mapRim, Offset(rim / 2, rim / 2), inner, CornerRadius(MapCorner.toPx() - rim / 2), style = Stroke(rim))
+                            drawRoundRect(mapFrame.brush, Offset(rim / 2, rim / 2), inner, CornerRadius(corner.toPx() - rim / 2), style = Stroke(rim))
                         }
                     }
                 },
             )
-            val inset = if (mapRim == null) 8.dp else RimWidth + 6.dp
+            val inset = if (mapFrame == null) 8.dp else mapFrame.width + 6.dp
+            if (signs != null) {
+                SignsOverMap(inset, onMapCovered, turn, overMapTop, overMapStart, overMapEnd, arrival)
+                return@Box
+            }
             val insetPx = with(LocalDensity.current) { inset.roundToPx() }
             var cover by remember { mutableStateOf(MapCover()) }
             fun covered(now: MapCover) {
@@ -181,7 +208,7 @@ internal fun DashboardLayout(
     }
     Box(modifier.fillMaxSize()) {
         val keyboard = WindowInsets.ime.exclude(WindowInsets.systemBars)
-        val policy = remember(low, instruments, searching, keyboard) { dashboardPolicy(low, instruments, searching, keyboard) }
+        val policy = remember(low, instruments, signs, searching, keyboard) { if (signs != null) signsPolicy(signs, low, searching, keyboard) else dashboardPolicy(low, instruments, searching, keyboard) }
         Layout(
             // One box for each part, in the order of [Part]: a part that shows nothing takes no room, nor a gap.
             content = {
@@ -201,7 +228,7 @@ internal fun DashboardLayout(
                 }
                 Box { speedInstruments() }
                 Box { engineInstruments() }
-                Column {
+                if (signs != null) Box { trip() } else Column {
                     if (low) arrival()
                     FlowRow(
                         (tripFace ?: Modifier).fillMaxWidth(),
@@ -216,8 +243,53 @@ internal fun DashboardLayout(
     }
 }
 
-/** How many pixels of the map's top and bottom lie under the cards over it. */
-data class MapCover(val top: Int = 0, val bottom: Int = 0)
+/** How many pixels of the map's top, bottom and left lie under the cards over it. */
+data class MapCover(val top: Int = 0, val bottom: Int = 0, val left: Int = 0)
+
+/** Which of the road signs have something to show: the plates of the [speed] and of the [engine], and the [row] along the bottom. */
+data class SignParts(val speed: Boolean, val engine: Boolean, val row: Boolean)
+
+/** What lies over the map among road signs: the [turn] and the [arrival] on its left, one over the other, and the buttons in the corner across from them. */
+@Composable
+private fun SignsOverMap(
+    inset: Dp,
+    onMapCovered: (MapCover) -> Unit,
+    turn: @Composable () -> Unit,
+    overMapTop: @Composable () -> Unit,
+    overMapStart: @Composable () -> Unit,
+    overMapEnd: @Composable () -> Unit,
+    arrival: @Composable () -> Unit,
+) {
+    BoxWithConstraints(Modifier.fillMaxSize().padding(inset)) {
+        val beside = maxWidth >= SignsBeside
+        val density = LocalDensity.current
+        val column = if (beside) minOf(SignsWidth * density.fontScale, maxWidth * SIGNS_SHARE) else maxWidth
+        val insetPx = with(density) { inset.roundToPx() }
+        val columnPx = with(density) { column.roundToPx() }
+        var top by remember { mutableIntStateOf(0) }
+        var bottom by remember { mutableIntStateOf(0) }
+        val cover = when {
+            beside -> MapCover(left = if (top + bottom > 0) columnPx + insetPx else 0)
+            else -> MapCover(top = if (top > 0) top + insetPx else 0, bottom = if (bottom > 0) bottom + insetPx else 0)
+        }
+        LaunchedEffect(cover) { onMapCovered(cover) }
+        Column(Modifier.align(Alignment.TopStart).width(column).onSizeChanged { top = it.height }) {
+            turn()
+            overMapTop()
+        }
+        val buttons: @Composable (Modifier, Arrangement.Horizontal) -> Unit = { buttonsModifier, arrangement ->
+            Row(buttonsModifier, arrangement, Alignment.Bottom) {
+                Box { overMapStart() }
+                Box { overMapEnd() }
+            }
+        }
+        if (beside) buttons(Modifier.align(Alignment.BottomEnd), Arrangement.spacedBy(8.dp))
+        Column(Modifier.align(Alignment.BottomStart).width(column)) {
+            if (!beside) buttons(Modifier.fillMaxWidth(), Arrangement.SpaceBetween)
+            Box(Modifier.onSizeChanged { bottom = it.height }) { arrival() }
+        }
+    }
+}
 
 private enum class Part { STATUS, BUTTONS, LAMPS, MAP, SPEED, ENGINE, SEARCH, SPEED_INSTRUMENTS, ENGINE_INSTRUMENTS, TRIP }
 
@@ -300,6 +372,45 @@ private fun dashboardPolicy(low: Boolean, instruments: InstrumentRoom?, searchin
             engine.place(width - side, head)
             engineSmall.place(width - side, height - small)
         }
+        search.place(width - side, 0)
+    }
+}
+
+/**
+ * For road signs: the lamps along the top, the speed over the engine at the left with the map beside them, and the row of the small signs along the
+ * bottom. A plate that shows nothing leaves its room to the other one, or to the map. The search takes the right of the map, over the row.
+ */
+private fun signsPolicy(signs: SignParts, low: Boolean, searching: Boolean, keyboard: WindowInsets) = MeasurePolicy { parts, constraints ->
+    val gap = Gap.roundToPx()
+    val width = constraints.maxWidth
+    val height = constraints.maxHeight
+    val side = side(width, wider = false).coerceAtLeast(0)
+    val top = topRow(parts, constraints, side, searching)
+    val head = top.height
+    val room = (height - head).coerceAtLeast(0)
+
+    val rowHeight = if (signs.row) (room * (if (low) LOW_ROW_SHARE else ROW_SHARE)).roundToInt().coerceAtMost(RowMost.roundToPx()) else 0
+    val row = parts.part(Part.TRIP).measure(Constraints.fixed(width, rowHeight))
+    val middle = (room - row.withGap(gap)).coerceAtLeast(0)
+    val plates = if (signs.speed || signs.engine) (width * PLATES_WIDTH).roundToInt() else 0
+    val speedHeight = when {
+        !signs.speed -> 0
+        !signs.engine -> middle
+        else -> ((middle - gap) * SPEED_PLATE).roundToInt().coerceAtLeast(0)
+    }
+    val engineHeight = if (!signs.engine) 0 else if (!signs.speed) middle else (middle - gap - speedHeight).coerceAtLeast(0)
+    val speed = parts.part(Part.SPEED).measure(Constraints.fixed(plates, speedHeight))
+    val engine = parts.part(Part.ENGINE).measure(Constraints.fixed(plates, engineHeight))
+    val mapFrom = if (plates == 0) 0 else plates + gap
+    val map = parts.part(Part.MAP).measure(Constraints.fixed((width - mapFrom - (if (searching) side + gap else 0)).coerceAtLeast(0), middle))
+    val searchHeight = minOf(height - keyboard.getBottom(this), height - row.withGap(gap)).coerceAtLeast(0)
+    val search = parts.part(Part.SEARCH).measure(Constraints(maxWidth = side, maxHeight = searchHeight))
+    layout(width, height) {
+        with(top) { place(width, withButtons = !searching) }
+        speed.place(0, head)
+        engine.place(0, head + middle - engineHeight)
+        map.place(mapFrom, head)
+        row.place(0, height - row.height)
         search.place(width - side, 0)
     }
 }

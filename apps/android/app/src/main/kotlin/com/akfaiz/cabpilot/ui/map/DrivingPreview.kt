@@ -50,7 +50,6 @@ import com.akfaiz.cabpilot.core.domain.Turn
 import com.akfaiz.cabpilot.core.domain.Vehicle
 import com.akfaiz.cabpilot.core.presentation.GameFigures
 import com.akfaiz.cabpilot.core.presentation.MapNotice
-import com.akfaiz.cabpilot.core.presentation.MapRecolor
 import com.akfaiz.cabpilot.core.presentation.RouteLine
 import com.akfaiz.cabpilot.core.presentation.RouteOnMap
 import com.akfaiz.cabpilot.ui.components.Readings
@@ -64,6 +63,10 @@ import com.akfaiz.cabpilot.ui.theme.DashboardTheme
 private const val WIDE_TRUCK = 0.66f
 private const val UPRIGHT_TRUCK = 0.58f
 private const val DASHBOARD_TRUCK = 0.62f
+
+/** Among road signs it drives beside those on the map: how far across that, and down. */
+private const val SIGNS_TRUCK_ACROSS = 0.7f
+private const val SIGNS_TRUCK = 0.72f
 
 /**
  * The driving screen as [view] would show it in this very window, or in it on its side, made small: the real cards, gauges and buttons, in the
@@ -121,19 +124,19 @@ private fun SmallScreen(view: DrivingView, settings: AppSettings, density: Densi
             showTrafficLights = settings.showTrafficLights,
         )
         val hud = Hud(state, drive, SampleRoute, room, places, settings.voice.on, NoActions)
-        val recolor = when (view.style) {
-            DashboardStyle.RETRO -> MapRecolor.RETRO
-            DashboardStyle.MODERN -> MapRecolor.MODERN
-            null -> null
-        }
+        val look = mapLook(view.style)
         Box(Modifier.fillMaxSize().background(Cab.colors.page).then(if (panel != null) Modifier.background(panel) else Modifier)) {
-            if (!dashboard) MapPicture(recolor, if (room.upright) UPRIGHT_TRUCK else WIDE_TRUCK, Modifier.fillMaxSize())
+            if (!dashboard) MapPicture(look, if (room.upright) UPRIGHT_TRUCK else WIDE_TRUCK, Modifier.fillMaxSize())
             MapOverlay(room.small, overlayLook(view.layout ?: settings.layout, view.style)) {
                 BoxWithConstraints(Modifier.fillMaxSize().padding(bars).padding(room.margin)) {
                     val fit = HudFit(maxWidth, maxHeight, room)
                     val style = view.style
                     if (style != null) {
-                        DashboardHud(hud, fit, style, leather = null, NoChoice, picture = { MapPicture(recolor, DASHBOARD_TRUCK, Modifier.fillMaxSize()) }, search = {})
+                        val picture: @Composable () -> Unit = {
+                            if (style == DashboardStyle.SIGNS) MapPicture(look, SIGNS_TRUCK, Modifier.fillMaxSize(), SIGNS_TRUCK_ACROSS)
+                            else MapPicture(look, DASHBOARD_TRUCK, Modifier.fillMaxSize())
+                        }
+                        DashboardHud(hud, fit, style, leather = null, NoChoice, picture, search = {})
                     } else {
                         MapHud(hud, fit, view.layout ?: settings.layout)
                     }

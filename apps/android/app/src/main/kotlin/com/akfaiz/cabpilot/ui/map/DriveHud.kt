@@ -150,7 +150,7 @@ fun HudCards(
                     LowFuelPill(readings, fresh, onFuel)
                     // Room for two with labels side by side; the panel's have wider margins.
                     val widest = when (overlayLook(layout)) {
-                        OverlayLook.PLAIN, OverlayLook.CLASSIC, OverlayLook.RETRO -> 280.dp
+                        OverlayLook.PLAIN, OverlayLook.CLASSIC, OverlayLook.RETRO, OverlayLook.SIGN -> 280.dp
                         OverlayLook.ROUND, OverlayLook.LCD -> 304.dp
                         OverlayLook.PANEL -> 324.dp
                     }

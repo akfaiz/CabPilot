@@ -56,7 +56,6 @@ import com.akfaiz.cabpilot.core.domain.Way
 import com.akfaiz.cabpilot.core.domain.Whereabouts
 import com.akfaiz.cabpilot.core.presentation.Display
 import com.akfaiz.cabpilot.core.presentation.EventNotices
-import com.akfaiz.cabpilot.core.presentation.MapRecolor
 import com.akfaiz.cabpilot.core.presentation.PlacePreview
 import com.akfaiz.cabpilot.core.presentation.PreviewItem
 import com.akfaiz.cabpilot.core.presentation.PreviewSubject
@@ -156,7 +155,7 @@ fun MapScreen(
         manifest.projection.toLonLat(preview.current.x, preview.current.z)?.let { room.focus(state.focusTick, it, stepper = canAddStop && preview.items.size > 1) }
     }
     // The card that tells of the place on the dashboard is as tall as what it has to say, which may come later: the pin is then moved clear of it.
-    LaunchedEffect(dashboard, places.mapCover.bottom) { if (dashboard) state.placeAgain() }
+    LaunchedEffect(dashboard, places.mapCover) { if (dashboard) state.placeAgain() }
     // The panel coming or going moves what the place is told in, under the panel or over the pin: the pin makes room for it.
     LaunchedEffect(room.besidePanel) { state.placeAgain() }
     val choice = placeChoice(hud, manifest, canAddStop, onSetDestination, onAddStop, onSearch)
@@ -183,11 +182,7 @@ fun MapScreen(
                 onProblem = { state.problem = it },
                 modifier = room.slot?.let { Modifier.within(it) } ?: Modifier.fillMaxSize(),
                 route = drive.route?.drawn,
-                recolor = when (style) {
-                    DashboardStyle.RETRO -> MapRecolor.RETRO
-                    DashboardStyle.MODERN -> MapRecolor.MODERN
-                    null -> null
-                },
+                look = mapLook(style),
                 onBearingChange = { state.bearing = it },
                 showSecretRoads = showSecretRoads,
                 showTrafficLights = showTrafficLights,
@@ -197,6 +192,7 @@ fun MapScreen(
                 bottomInsetPx = room.truckBottomInset,
                 topInsetPx = room.truckTopInset,
                 rightInsetPx = room.panelInset,
+                leftInsetPx = room.truckLeftInset,
                 onLongPress = { lon, lat ->
                     // Only on the map the game runs, and only while the PC is there to answer.
                     if (drive.connected) {

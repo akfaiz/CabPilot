@@ -38,8 +38,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.akfaiz.cabpilot.R
 import com.akfaiz.cabpilot.ui.theme.Cab
 import com.akfaiz.cabpilot.ui.theme.CabShapes
@@ -117,6 +119,13 @@ fun StatusChip(words: String, color: Color, modifier: Modifier = Modifier, pulsi
     val small = LocalSmallOverlay.current
     // While all is well the dot is one more segment of the display; what is wrong keeps its color there too.
     val dot = if (LocalOverlayLook.current == OverlayLook.LCD && color == StatusColors.live) Lcd.lit else color
+    // Beside the signs it is written on the panel itself, as the clock is.
+    if (LocalOverlayLook.current == OverlayLook.SIGN) {
+        return Row(modifier.widthIn(max = 320.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            StatusDot(dot, pulsing = pulsing)
+            Text(words, style = if (small) CabType.caption else CabType.label, color = Cab.colors.inkQuiet, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        }
+    }
     CardFace(if (small) CabShapes.inner else CabShapes.button, modifier.widthIn(max = 320.dp), ChipFrame) { frame ->
         Row(
             Modifier.heightIn(min = (if (small) 28.dp else 34.dp) - frame * 2).padding(horizontal = (if (small) 11.dp else 14.dp) - frame, vertical = (if (small) 4.dp else 6.dp) - frame),
@@ -136,6 +145,10 @@ fun GameClock(minuteOfDay: Int, fresh: Boolean, modifier: Modifier = Modifier) {
     val time = stringResource(R.string.game_clock, minuteOfDay / 60, minuteOfDay % 60)
     val description = stringResource(R.string.game_clock_description, time)
     val visibility = freshVisibility(fresh)
+    if (LocalOverlayLook.current == OverlayLook.SIGN) {
+        val style = TabularNumbers.copy(fontSize = if (small) 22.sp else 32.sp, lineHeight = if (small) 26.sp else 38.sp, fontWeight = FontWeight.Bold)
+        return Text(time, modifier.padding(horizontal = 4.dp).clearAndSetSemantics { contentDescription = description }.graphicsLayer { alpha = visibility.value }, style = style, maxLines = 1, softWrap = false)
+    }
     CardFace(if (small) CabShapes.inner else CabShapes.button, modifier.clearAndSetSemantics { contentDescription = description }, ChipFrame) { frame ->
         Row(
             Modifier.heightIn(min = (if (small) 28.dp else 34.dp) - frame * 2).padding(horizontal = (if (small) 11.dp else 14.dp) - frame, vertical = (if (small) 4.dp else 6.dp) - frame).graphicsLayer { alpha = visibility.value },

@@ -7,14 +7,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -34,10 +38,12 @@ import com.akfaiz.cabpilot.core.domain.Then
 import com.akfaiz.cabpilot.core.domain.Turn
 import com.akfaiz.cabpilot.core.presentation.RouteOnMap
 import com.akfaiz.cabpilot.core.presentation.distance
+import com.akfaiz.cabpilot.ui.theme.BlueSignColors
 import com.akfaiz.cabpilot.ui.theme.Cab
 import com.akfaiz.cabpilot.ui.theme.CabShapes
 import com.akfaiz.cabpilot.ui.theme.CabType
 import com.akfaiz.cabpilot.ui.theme.TabularNumbers
+import com.akfaiz.cabpilot.ui.theme.WithColors
 
 /**
  * The next maneuver: its arrow, how far to it and what to do there, at the side how far to the next traffic light
@@ -137,7 +143,7 @@ private fun NextLightRow(distance: String, style: TextStyle) {
 
 /** How wide [text] is on one line. */
 @Composable
-private fun textWidth(text: String, style: TextStyle): Dp {
+internal fun textWidth(text: String, style: TextStyle): Dp {
     val measurer = rememberTextMeasurer()
     return with(LocalDensity.current) { measurer.measure(text, style, softWrap = false, maxLines = 1).size.width.toDp() }
 }
@@ -208,6 +214,74 @@ fun TurnStrip(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, 
                 if (turn.lanes.isNotEmpty()) LaneArrows(turn.lanes, turn.laneChoice, turn.turn, turn.arrow, if (small) 24.dp else 30.dp)
             }
         }
+    }
+}
+
+/** A sign that is blue with a white line, as those over a motorway. What is under it (the map) takes no touch through it. */
+@Composable
+internal fun BlueSign(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    WithColors(BlueSignColors) {
+        CompositionLocalProvider(LocalInk provides Cab.colors.ink) {
+            Box(modifier.sign(Cab.colors.card, Cab.colors.edge).pointerInput(Unit) {}.padding(SignLineInset + SignLineWidth), propagateMinConstraints = true) { content() }
+        }
+    }
+}
+
+/**
+ * The next maneuver on a [BlueSign], as wide as its room: the arrow and the distance, and under them what to do with the lanes
+ * beside it on a darker ground, or under it where they are many. On a [low] screen such lanes take the place of the words.
+ */
+@Composable
+fun TurnSign(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, fresh: Boolean = true, lightM: Float? = null, low: Boolean = false) {
+    val small = LocalSmallOverlay.current
+    val visibility = freshVisibility(fresh)
+    BlueSign(modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+        BoxWithConstraints(Modifier.padding(horizontal = if (small) 9.dp else 15.dp, vertical = if (small) 6.dp else 13.dp).graphicsLayer { alpha = visibility.value }) {
+            val lanes = turn.lanes
+            val lane = if (small) 24.dp else 32.dp
+            val lanesWidth = (lane + 12.dp) * lanes.size + 2.dp * (lanes.size - 1).coerceAtLeast(0)
+            val lanesBeside = lanes.isNotEmpty() && lanesWidth <= maxWidth * 0.48f
+            val brief = low && lanes.isNotEmpty() && !lanesBeside
+            val what = maneuverWords(turn.turn, turn.exit)
+            val gap = if (small) 10.dp else 14.dp
+            val glyph = if (small) 34.dp else 54.dp
+            val figure = TabularNumbers.copy(fontSize = if (small) 26.sp else 44.sp, lineHeight = if (small) 30.sp else 50.sp, fontWeight = FontWeight.Bold)
+            val distance = distanceWords(turn.distanceM)
+            val light = lightM?.let { distanceWords(it) }
+            val lightStyle = TabularNumbers.copy(fontSize = if (small) 13.sp else 15.sp, lineHeight = if (small) 16.sp else 19.sp, fontWeight = FontWeight.SemiBold)
+            val lightBeside = light != null && turn.then == null && glyph + gap * 2 + textWidth(distance, figure) + textWidth(light, lightStyle) <= maxWidth
+            val words: @Composable (String, Modifier) -> Unit = { text, wordsModifier ->
+                Text(text, wordsModifier, style = CabType.title.copy(fontSize = if (small) 15.sp else 20.sp, lineHeight = if (small) 18.sp else 24.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            // The same two cases without a distance as on [TurnCard].
+            val alone = if (route.arrived && turn.turn == Turn.ARRIVE) stringResource(R.string.nav_arrived) else what.takeIf { turn.turn.boards && turn.distanceM <= 0f }
+            Column(verticalArrangement = Arrangement.spacedBy(if (small) 3.dp else 8.dp)) {
+                Row(if (brief) Modifier.semantics { contentDescription = what } else Modifier, Arrangement.spacedBy(gap), Alignment.CenterVertically) {
+                    ManeuverGlyph(turn.turn, turn.exit, Cab.colors.ink, glyph)
+                    if (alone != null) words(alone, Modifier.weight(1f))
+                    else Box(Modifier.weight(1f)) { WithThen(turn.then, small = true) { DistanceFigure(distance, figure) } }
+                    if (light != null && lightBeside) NextLightColumn(light, lightStyle, if (small) 18.dp else 24.dp)
+                }
+                if (light != null && !lightBeside) NextLightRow(light, lightStyle)
+                val said = alone == null && !brief
+                if (said || lanesBeside) Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
+                    if (said) words(what, Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
+                    if (lanesBeside) LaneArrows(lanes, turn.laneChoice, turn.turn, turn.arrow, lane, Modifier.width(lanesWidth).clip(CabShapes.inner), fill = false)
+                }
+                if (lanes.isNotEmpty() && !lanesBeside) LaneArrows(lanes, turn.laneChoice, turn.turn, turn.arrow, lane, Modifier.clip(CabShapes.inner))
+            }
+        }
+    }
+}
+
+/** A distance on one line, its unit smaller than the figure. */
+@Composable
+private fun DistanceFigure(distance: String, style: TextStyle) {
+    val figure = distance.trimEnd { !it.isDigit() }.ifEmpty { distance }
+    val unit = distance.removePrefix(figure).trim()
+    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Text(figure, Modifier.alignByBaseline(), style = style, maxLines = 1, softWrap = false)
+        if (unit.isNotEmpty()) Text(unit, Modifier.alignByBaseline(), style = style.copy(fontSize = style.fontSize * 0.6f), maxLines = 1, softWrap = false)
     }
 }
 

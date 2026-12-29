@@ -25,7 +25,7 @@ data class InstrumentRoom(val inRow: Int, val share: Float, private val height: 
     fun heightIn(width: Dp): Dp = height ?: (dialIn(width) + RetroFrame * 2)
 }
 
-/** Null while there are no small gauges: then the large ones have their room. */
+/** Null while there are no small gauges, or where they stand elsewhere: then the large ones have their room. */
 fun instrumentRoom(readings: Readings, style: DashboardStyle): InstrumentRoom? {
     val shown = readings.shownInstruments.ifEmpty { return null }
     // The side with the most counts for both, so the two large gauges are as large as each other.
@@ -34,6 +34,8 @@ fun instrumentRoom(readings: Readings, style: DashboardStyle): InstrumentRoom? {
         DashboardStyle.MODERN -> InstrumentRoom(1, 0.26f, ModernBarHeight * most)
         // As in an American truck they are nearly instruments of their own: with less than three they are larger.
         DashboardStyle.RETRO -> InstrumentRoom(most.coerceIn(2, 3), 0.34f)
+        // They are signs in the row along the bottom ([SignRow]).
+        DashboardStyle.SIGNS -> null
     }
 }
 
@@ -52,12 +54,16 @@ internal class ShownInstrument(val instrument: Instrument, val words: Instrument
  */
 @Composable
 fun InstrumentRow(readings: Readings, bySpeed: Boolean, style: DashboardStyle, fresh: Boolean, onFuel: () -> Unit) {
-    val shown = readings.shownInstruments.filter { it.kind.bySpeed == bySpeed }.map { instrument ->
-        // The AdBlue is told of in the fuel's details, which are hidden with it.
-        ShownInstrument(instrument, instrumentWords(instrument, readings), onFuel.takeIf { instrument.kind.widget in Tanks && readings.shows(TelemetryWidget.FUEL) })
-    }
+    val shown = shownInstruments(readings, onFuel).filter { it.instrument.kind.bySpeed == bySpeed }
     if (style == DashboardStyle.MODERN) return ModernInstruments(shown, readings.electric, fresh)
     instrumentRoom(readings, style)?.let { RetroInstruments(shown, it, readings.electric, fresh) }
+}
+
+/** All the small gauges the driver did not hide. The tanks' open the details of the fuel ([onFuel]). */
+@Composable
+internal fun shownInstruments(readings: Readings, onFuel: () -> Unit): List<ShownInstrument> = readings.shownInstruments.map { instrument ->
+    // The AdBlue is told of in the fuel's details, which are hidden with it.
+    ShownInstrument(instrument, instrumentWords(instrument, readings), onFuel.takeIf { instrument.kind.widget in Tanks && readings.shows(TelemetryWidget.FUEL) })
 }
 
 @Composable

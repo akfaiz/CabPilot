@@ -41,12 +41,13 @@ private val BeamBlue = Color(0xFF5AA2FF)
 private val LampAmber = Color(0xFFFFB02E)
 private val DarkOnScreen = Color(0xFF343D47)
 private val DarkOnBlack = Color(0xFF4B4D50)
+private val DarkOnSign = Color(0xFF41484C)
 private val Plate = Color(0xFF111213)
 
 private val LampLargest = 32.dp
 private val LampLeast = 8.dp
 
-/** Shares of a lamp's size: the room between two, a blinker, and the edge of the retro bar's plate. */
+/** Shares of a lamp's size: the room between two, a blinker, and the edge of the plate the bar stands on. */
 private const val GAP = 0.36f
 private const val BLINKER = 1.25f
 private const val PLATE_SIDE = 0.5f
@@ -87,10 +88,12 @@ private fun brake(signals: Signals): Telltale {
 /** The bar, as large as its room allows. While a warning is lit a press ([onOpen]) tells what is wrong. */
 @Composable
 fun LampBar(readings: Readings, fresh: Boolean, style: DashboardStyle, onOpen: () -> Unit) {
-    val retro = style == DashboardStyle.RETRO
+    // The modern panel is as black as a plate itself.
+    val onPlate = style != DashboardStyle.MODERN
     val dark = when (style) {
         DashboardStyle.MODERN -> DarkOnScreen
         DashboardStyle.RETRO -> DarkOnBlack
+        DashboardStyle.SIGNS -> DarkOnSign
     }
     val signals = readings.signals.takeIf { readings.shows(TelemetryWidget.SIGNALS) } ?: Signals()
     val left = blinker(signals.left, toLeft = true, signals.hazard)
@@ -114,17 +117,21 @@ fun LampBar(readings: Readings, fresh: Boolean, style: DashboardStyle, onOpen: (
     val open = onOpen.takeIf { readings.showsLamps }
     val label = stringResource(R.string.detail_show)
     BoxWithConstraints {
-        val shares = lamps.fold(GAP * (lamps.size - 1)) { sum, lamp -> sum + lamp.size } + if (retro) PLATE_SIDE * 2 else 0f
+        val shares = lamps.fold(GAP * (lamps.size - 1)) { sum, lamp -> sum + lamp.size } + if (onPlate) PLATE_SIDE * 2 else 0f
         // A little less than fits: each size is rounded to whole pixels, and the last lamp would pay for all of them.
-        val lamp = minOf(LampLargest, maxWidth / shares - 0.5.dp, maxHeight / (if (retro) PLATE_HEIGHT else BLINKER))
+        val lamp = minOf(LampLargest, maxWidth / shares - 0.5.dp, maxHeight / (if (onPlate) PLATE_HEIGHT else BLINKER))
         // In a narrow window, as a split screen, what stands beside them can leave no room for lamps that can be told apart.
         if (lamp < LampLeast) return@BoxWithConstraints
-        val plate = if (retro) Modifier.background(Chrome, CabShapes.inner).padding(MetalEdge).background(Plate, CabShapes.inner) else Modifier
+        val plate = when (style) {
+            DashboardStyle.MODERN -> Modifier
+            DashboardStyle.RETRO -> Modifier.background(Chrome, CabShapes.inner).padding(MetalEdge).background(Plate, CabShapes.inner)
+            DashboardStyle.SIGNS -> Modifier.background(SignBlack, CabShapes.inner).padding(MetalEdge)
+        }
         Row(
             Modifier.clip(CabShapes.inner)
                 .then(if (open == null) Modifier else Modifier.clickable(onClickLabel = label, role = Role.Button, onClick = open))
                 .then(plate)
-                .then(if (retro) Modifier.padding(horizontal = lamp * PLATE_SIDE - 2.dp, vertical = lamp * 0.14f) else Modifier)
+                .then(if (onPlate) Modifier.padding(horizontal = lamp * PLATE_SIDE - 2.dp, vertical = lamp * 0.14f) else Modifier)
                 .graphicsLayer { alpha = visibility.value },
             horizontalArrangement = Arrangement.spacedBy(lamp * GAP),
             verticalAlignment = Alignment.CenterVertically,

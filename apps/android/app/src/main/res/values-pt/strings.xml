@@ -327,12 +327,13 @@
     <string name="settings_driving_view">Estilo da tela</string>
     <string name="settings_driving_view_chosen">%1$s: %2$s</string>
     <string name="screen_mode_map_note">O mapa ocupa a tela, com os dados de direção sobre ele.</string>
-    <string name="screen_mode_dashboard_note">Os mostradores e luzes do seu caminhão, com um mapa pequeno entre eles.</string>
+    <string name="screen_mode_dashboard_note">Os mostradores e luzes do seu caminhão, com o mapa entre eles.</string>
     <string name="screen_mode_map">Mapa</string>
     <string name="screen_mode_dashboard">Painel</string>
     <string name="rpm_scale_hundreds">rpm × 100</string>
     <string name="dashboard_style_modern">Moderno</string>
     <string name="dashboard_style_retro">Retrô</string>
+    <string name="dashboard_style_signs">Placas de trânsito</string>
     <string name="settings_navigation">Navegação e voz</string>
     <string name="settings_navigation_mode">Modo de navegação</string>
     <string name="navigation_mode_best">Melhor</string>

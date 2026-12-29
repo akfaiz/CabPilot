@@ -356,12 +356,13 @@
     <string name="settings_driving_view">Screen style</string>
     <string name="settings_driving_view_chosen">%1$s: %2$s</string>
     <string name="screen_mode_map_note">The map fills the screen, with your driving info on it.</string>
-    <string name="screen_mode_dashboard_note">Your truck’s gauges and lamps, with a small map between them.</string>
+    <string name="screen_mode_dashboard_note">Your truck’s gauges and lamps, with the map among them.</string>
     <string name="screen_mode_map">Map</string>
     <string name="screen_mode_dashboard">Dashboard</string>
     <string name="rpm_scale_hundreds">rpm × 100</string>
     <string name="dashboard_style_modern">Modern</string>
     <string name="dashboard_style_retro">Retro</string>
+    <string name="dashboard_style_signs">Road signs</string>
     <string name="settings_navigation">Navigation and voice</string>
     <string name="settings_navigation_mode">Navigation mode</string>
     <string name="navigation_mode_best">Best</string>

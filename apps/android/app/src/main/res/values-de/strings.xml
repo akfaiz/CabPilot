@@ -325,12 +325,13 @@
     <string name="settings_driving_view">Bildschirmstil</string>
     <string name="settings_driving_view_chosen">%1$s: %2$s</string>
     <string name="screen_mode_map_note">Die Karte füllt den Bildschirm, mit Ihren Fahrdaten darauf.</string>
-    <string name="screen_mode_dashboard_note">Anzeigen und Kontrollleuchten Ihres Trucks, dazwischen eine kleine Karte.</string>
+    <string name="screen_mode_dashboard_note">Anzeigen und Kontrollleuchten Ihres Trucks, dazwischen die Karte.</string>
     <string name="screen_mode_map">Karte</string>
     <string name="screen_mode_dashboard">Armaturenbrett</string>
     <string name="rpm_scale_hundreds">U/min × 100</string>
     <string name="dashboard_style_modern">Modern</string>
     <string name="dashboard_style_retro">Retro</string>
+    <string name="dashboard_style_signs">Verkehrsschilder</string>
     <string name="settings_navigation">Navigation und Sprache</string>
     <string name="settings_navigation_mode">Navigationsmodus</string>
     <string name="navigation_mode_best">Optimal</string>
