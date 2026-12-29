@@ -320,6 +320,8 @@ The screen also has a "Forget PC" action (confirm dialog; clears the credential 
 
 `DrivingPreview` is no picture that is shipped: it draws the real `MapHud` or `DashboardHud` on a made-up drive, laid out for the size of this window (a dashboard for that of the window on its side, and as wide as the page where the others stand two to a row) and made small by a coarser `LocalDensity`. So it follows the theme, the language, the units, the text size and **Info shown**, and a change to a card or gauge shows in it by itself. In place of MapLibre it has `MapPicture`, a drawn piece of map in the colors of the styles. Its four colors of each style are copied from `light.json` and `dark.json`: change them together. A preview takes no touch and no focus, and a screen reader hears only the name of the look.
 
+Each preview is a whole screen to build and to draw. So the page puts them in one at a time, with an empty frame until then, and keeps them all while it is open instead of only those in sight; each is kept as a picture (an offscreen layer), so scrolling draws none of them again; and a press on a look does not change what they are given.
+
 ### Update the app
 
 `UpdateViewModel` asks `GitHubReleases` (`:core`) for a newer version when the app comes to the front, at most once every 24 hours, or an hour after a failure. A failure is told only to a person who pressed **Check for updates**. While there is a newer version the button to Settings has a dot, and a card at the top of Settings offers it. Nothing is shown over the map.

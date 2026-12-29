@@ -21,6 +21,8 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -75,9 +77,11 @@ private const val COCKPIT_TRUCK = 0.7f
  * The driving screen as [view] would show it in this very window, or in it on its side, made small: the real cards, gauges and buttons, in the
  * driver's own units and with what they chose to see, on a made-up drive over a [MapPicture]. It is only to be looked at:
  * it takes no touch and no focus, and a screen reader passes it by.
+ *
+ * That is a whole screen to build, so it is an empty frame of the same size until [drawn], and is kept as a picture from then on: moving it draws nothing again.
  */
 @Composable
-internal fun DrivingPreview(view: DrivingView, settings: AppSettings, modifier: Modifier = Modifier) {
+internal fun DrivingPreview(view: DrivingView, settings: AppSettings, modifier: Modifier = Modifier, drawn: Boolean = true) {
     val whole = LocalWindowInfo.current.containerSize
     // A dashboard is only ever seen on its side.
     val window = if (view.mode == ScreenMode.DASHBOARD) IntSize(maxOf(whole.width, whole.height), minOf(whole.width, whole.height)) else whole
@@ -86,7 +90,7 @@ internal fun DrivingPreview(view: DrivingView, settings: AppSettings, modifier: 
     // The system's bars take their room here too, though they are not drawn: how much fits goes by what they leave.
     val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
     Box(modifier.fillMaxWidth().aspectRatio(window.width.toFloat() / window.height).clearAndSetSemantics {}.focusProperties { canFocus = false }) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
+        if (drawn) BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
             // A coarser density makes everything small and still leaves it to be laid out as on the whole window, and sharp.
             val density = Density(device.density * constraints.maxWidth / window.width, device.fontScale)
             CompositionLocalProvider(LocalDensity provides density) {
