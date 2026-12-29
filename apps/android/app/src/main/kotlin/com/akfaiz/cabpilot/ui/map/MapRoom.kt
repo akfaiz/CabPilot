@@ -21,7 +21,7 @@ import kotlin.math.roundToInt
 /** Where what floats over the map has come to stand, on the screen, in pixels: told by the layout, for the map to keep clear of. */
 @Stable
 internal class HudPlaces {
-    /** Where the dashboard has its map, and how much of it the cards along its top and bottom cover. */
+    /** Where the dashboard has its map, and how much of it the cards on it cover. */
     var dashboardBottom by mutableIntStateOf(0)
     var mapSlot by mutableStateOf<Rect?>(null)
     var mapCover by mutableStateOf(MapCover())
@@ -120,6 +120,9 @@ internal class MapRoom(
     val truckBottomInset = if (dashboard) places.mapCover.bottom else if (middleIsFree) 0 else hudInset
     val truckTopInset = if (dashboard) places.mapCover.top else if (middleIsFree) 0 else places.topCards
 
+    /** On the dashboard of road signs they stand on the left of its map, and the truck beside them. */
+    val truckLeftInset = if (dashboard) places.mapCover.left else 0
+
     /** On a narrow screen the popup leaves the buttons down the side their column too, where it is still wide enough without it. */
     val popupClear = (EdgeMargin + buttonSize - bleed).let { column -> if (!wideScreen && width - column >= PopupLeastWidth) column else 0.dp }
 
@@ -136,7 +139,7 @@ internal class MapRoom(
         fun underTurn(needed: Int) = minOf(places.topCards + needed, lowest).coerceAtLeast(0)
         return when {
             // On the dashboard between the turn and the card that tells of the place.
-            dashboard -> MapFocus(tick, at.lon, at.lat, bottomInsetPx = places.mapCover.bottom, highestPx = places.mapCover.top + px(DashboardPinRoom))
+            dashboard -> MapFocus(tick, at.lon, at.lat, bottomInsetPx = places.mapCover.bottom, highestPx = places.mapCover.top + px(DashboardPinRoom), leftInsetPx = places.mapCover.left)
             // Told of in the panel's column, it has no popup over it: it only stands clear of the turn.
             besidePanel -> MapFocus(tick, at.lon, at.lat, panelInset, hudInset, underTurn(px(DashboardPinRoom)))
             else -> {
@@ -146,8 +149,8 @@ internal class MapRoom(
         }
     }
 
-    /** Where the details of a card open: over the cards on the map; on the dashboard over its map, so the gauges stay in sight. */
-    fun detailRight(): Int = slot?.let { it.center.x.roundToInt() + px(DetailCardWidth) / 2 } ?: places.cardsRight
+    /** Where the details of a card open: over the cards on the map; on the dashboard over its map, so the gauges stay in sight, beside the signs on it. */
+    fun detailRight(): Int = slot?.let { it.center.x.roundToInt() + (truckLeftInset + px(DetailCardWidth)) / 2 } ?: places.cardsRight
 
     fun detailBottom(): Int = if (slot == null) places.cardsTop else places.dashboardBottom + px(DetailCardGap)
 

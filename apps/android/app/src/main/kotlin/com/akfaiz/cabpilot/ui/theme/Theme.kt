@@ -197,6 +197,40 @@ private val RetroColors = CabColors(
     dangerSoft = Color(0xFF43201A),
 )
 
+/** Those of the road signs dashboard: white plates with black edges on pale concrete, and the blue of motorway signs for what is picked out. */
+private val SignColors = CabColors(
+    page = Color(0xFFD9DBD6),
+    card = Color.White,
+    edge = Color(0xFF15181A),
+    soft = Color(0xFFE9EBE7),
+    ink = Color(0xFF15181A),
+    inkQuiet = Color(0xFF4C5357),
+    line = Color(0xFFB9BDB9),
+    accent = Color(0xFF0A4DA2),
+    onAccent = Color.White,
+    accentSoft = Color(0xFFD5E3F4),
+    onAccentSoft = Color(0xFF083D82),
+    danger = Color(0xFFC4161F),
+    dangerSoft = Color(0xFFFBE2E1),
+)
+
+/** What is written on a blue sign: white, and the lanes on a darker blue. */
+internal val BlueSignColors = CabColors(
+    page = Color(0xFF0A4DA2),
+    card = Color(0xFF0A4DA2),
+    edge = Color.White,
+    soft = Color(0xFF083D82),
+    ink = Color.White,
+    inkQuiet = Color(0xFFD3E2F5),
+    line = Color(0xFF3D73BB),
+    accent = Color.White,
+    onAccent = Color(0xFF0A4DA2),
+    accentSoft = Color(0xFF083D82),
+    onAccentSoft = Color.White,
+    danger = Color(0xFFFFB3AA),
+    dangerSoft = Color(0xFF083D82),
+)
+
 /** The dashboard's colors while it is shown; what floats on the map then takes them too. */
 private val LocalDashboardColors = staticCompositionLocalOf<CabColors?> { null }
 
@@ -213,14 +247,19 @@ fun DashboardTheme(style: DashboardStyle?, units: UnitSystem, wholeWindow: Boole
         null -> Cab.colors
         DashboardStyle.MODERN -> ModernColors
         DashboardStyle.RETRO -> RetroColors
+        DashboardStyle.SIGNS -> SignColors
     }
-    // What says a state, and the map's own style, are those of a dark surface: both panels are.
-    val dark = style != null || appDark
+    // What says a state, and the map's own style, are those of a dark surface or a light one, as the panel is.
+    val dark = when (style) {
+        null -> appDark
+        DashboardStyle.MODERN, DashboardStyle.RETRO -> true
+        DashboardStyle.SIGNS -> false
+    }
     val view = LocalView.current
     if (style != null && wholeWindow && !view.isInEditMode) {
-        // Both panels are dark enough for light icons. Said again with each composition: the app's theme says otherwise
-        // whenever it is composed.
-        SideEffect { view.darkBars(false) }
+        // The icons are to be read on the panel. Said again with each composition: the app's theme says otherwise whenever
+        // it is composed.
+        SideEffect { view.darkBars(!dark) }
         DisposableEffect(view) { onDispose { view.darkBars(!appDark) } }
     }
     CompositionLocalProvider(LocalDarkTheme provides dark, LocalDashboardColors provides colors.takeIf { style != null }, LocalUnits provides units) {

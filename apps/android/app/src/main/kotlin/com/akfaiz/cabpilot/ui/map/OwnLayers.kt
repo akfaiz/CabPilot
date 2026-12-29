@@ -36,7 +36,7 @@ private const val PREVIEW_SOURCE = "preview"
 private const val PREVIEW_LAYER = "preview-pin"
 
 /** What the app draws on the map itself: the [route] with the truck and the place looked at, their [edge], and the [destination] with the stops. */
-internal class OwnColors(val route: Int, val edge: Int, val destination: Int)
+internal class OwnColors(val route: Int, val edge: Int, val destination: Int, val truck: Int, val truckEdge: Int)
 
 /** Where the app's own layers take what they draw from. */
 internal class OwnSources(
@@ -49,7 +49,7 @@ internal class OwnSources(
 
 /** Adds the app's own layers to a style that has just loaded, with nothing on them yet. */
 internal fun Style.addOwnLayers(colors: OwnColors, density: Float): OwnSources {
-    addImage(TRUCK_IMAGE, truckArrow(colors.route, density))
+    addImage(TRUCK_IMAGE, truckArrow(colors.truck, colors.truckEdge, density))
     // The route goes over the roads and under the map's icons and names, so a traffic light on it is seen; its
     // destination goes over those, under the truck.
     val line = GeoJsonSource(ROUTE_SOURCE, FeatureCollection.fromFeatures(emptyList()))
@@ -131,7 +131,7 @@ private fun byZoom(far: Float, near: Float): Expression =
     Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(8, far), Expression.stop(13, near))
 
 /** A truck arrow pointing north (up); the symbol layer rotates it by the bearing. */
-private fun truckArrow(color: Int, density: Float): Bitmap {
+private fun truckArrow(color: Int, edge: Int, density: Float): Bitmap {
     // In dp, so it is as large on a dense screen as on any other: the arrow shows about 44 by 56 dp.
     val size = (66 * density).roundToInt()
     val unit = size / 96f
@@ -145,6 +145,6 @@ private fun truckArrow(color: Int, density: Float): Bitmap {
         close()
     }
     canvas.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color })
-    canvas.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = android.graphics.Color.WHITE; style = Paint.Style.STROKE; strokeWidth = 5 * unit })
+    canvas.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = edge; style = Paint.Style.STROKE; strokeWidth = 5 * unit })
     return bitmap
 }

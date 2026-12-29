@@ -56,6 +56,20 @@ fun JobCard(readings: Readings, fresh: Boolean, onOpen: () -> Unit, modifier: Mo
     when (LocalDashboardStyle.current) {
         DashboardStyle.MODERN -> Column(onPanel) { lines(JobInks(Cab.colors.ink, Cab.colors.inkQuiet, DashboardRed, Cab.colors.accent), true, inPanel) }
         DashboardStyle.RETRO -> Column(onPanel) { lines(JobInks(GlassLit, GlassQuiet, AlertInk, GlassLit), true, inPanel) }
+        DashboardStyle.SIGNS -> {
+            val time = jobTime(job)
+            SignJob(
+                name = jobName(job),
+                pay = job.income?.let { money(it, readings.game) },
+                time = time?.let { listOfNotNull(it.label, it.left).joinToString(" ") },
+                late = readings.jobAlert,
+                // What is still to be done comes before how heavy it is.
+                load = if (job.toPickUp) pickUpWords(job) else loadWords(job),
+                modifier = modifier.describedButton(description, onOpen),
+                onClick = onOpen,
+                visibility = visibility,
+            ) { ink, size -> JobGlyph(job, ink, size) }
+        }
         null -> {
             val small = LocalSmallOverlay.current
             CardFace(if (small) CabShapes.button else CabShapes.card, modifier.describedButton(description, onOpen)) { frame ->
@@ -83,7 +97,7 @@ private fun JobLines(readings: Readings, job: JobFigures, inks: JobInks, small: 
             }
         }
         val time = jobTime(job)
-        val load = job.coach?.onBoard?.let { pluralStringResource(R.plurals.coach_passengers, it, it) } ?: job.massKg?.let { massWords(it) }
+        val load = loadWords(job)
         if (time != null || load != null) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (time != null) {
                 val alert = readings.jobAlert
@@ -115,6 +129,10 @@ private fun JobGlyph(job: JobFigures, color: Color, size: Dp) = if (job.coach !=
 /** What the job is called: its load, or the stop a coach drives to. */
 @Composable
 private fun jobName(job: JobFigures): String = job.cargo ?: job.coach?.nextStop ?: job.to ?: stringResource(R.string.job_title)
+
+/** How heavy the load is, or how many a coach has on board. */
+@Composable
+private fun loadWords(job: JobFigures): String? = job.coach?.onBoard?.let { pluralStringResource(R.plurals.coach_passengers, it, it) } ?: job.massKg?.let { massWords(it) }
 
 /** What a time is about, and the time; null [left] where the label says it all. */
 private class JobTime(val label: String, val left: String?)

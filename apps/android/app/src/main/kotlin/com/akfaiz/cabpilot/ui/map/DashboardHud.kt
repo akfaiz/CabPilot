@@ -20,10 +20,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.akfaiz.cabpilot.core.domain.DashboardStyle
+import com.akfaiz.cabpilot.core.domain.TelemetryWidget
 import com.akfaiz.cabpilot.ui.components.Aluminium
 import com.akfaiz.cabpilot.ui.components.ArrivalCard
 import com.akfaiz.cabpilot.ui.components.HudScale
@@ -39,10 +41,15 @@ import com.akfaiz.cabpilot.ui.components.RestPill
 import com.akfaiz.cabpilot.ui.components.RetroEngine
 import com.akfaiz.cabpilot.ui.components.RetroSpeed
 import com.akfaiz.cabpilot.ui.components.RetroTripDisplay
+import com.akfaiz.cabpilot.ui.components.SignEngine
+import com.akfaiz.cabpilot.ui.components.SignRow
+import com.akfaiz.cabpilot.ui.components.SignSpeed
 import com.akfaiz.cabpilot.ui.components.SmallOverlayButtonBleed
 import com.akfaiz.cabpilot.ui.components.TruckCard
 import com.akfaiz.cabpilot.ui.components.TruckPills
+import com.akfaiz.cabpilot.ui.components.hasSignRow
 import com.akfaiz.cabpilot.ui.components.instrumentRoom
+import com.akfaiz.cabpilot.ui.theme.Cab
 
 /**
  * The dashboard's parts, in their places of [DashboardLayout]. [choice] is what can be done with the place looked at.
@@ -58,6 +65,10 @@ internal fun DashboardHud(hud: Hud, fit: HudFit, style: DashboardStyle, leather:
     val actions = hud.actions
     val places = hud.places
     val retro = style == DashboardStyle.RETRO
+    val signs = style == DashboardStyle.SIGNS
+    // In a narrow window, or beside an open panel, the map of the road signs is as small as the others' always are.
+    val narrowMap = signs && (hud.room.sideOpen || with(hud.room.density) { hud.room.screen.width.toDp() } < SignsWideWindow)
+    val smallOnMap = fit.lowMap || narrowMap
     // One thing at a time. A place looked at has the rest of the map.
     val looking = state.preview != null
     // On a phone on its side there is no room for a warning between the turn and the arrival.
@@ -66,7 +77,7 @@ internal fun DashboardHud(hud: Hud, fit: HudFit, style: DashboardStyle, leather:
     // News on a low map would cover the truck: it takes the place of the arrival until it has gone.
     val below = first?.takeIf { fit.lowMap && it.passing && drive.route != null || noRoom && (it.passing || it.lasting) }
     // On a phone on its side the arrival stands under the map, and not on it: clear of what is over it on the map, or of the times under it.
-    val arrivalRoom = if (fit.short) Modifier.padding(bottom = 6.dp) else Modifier.padding(top = 8.dp)
+    val arrivalRoom = if (signs) Modifier else if (fit.short) Modifier.padding(bottom = 6.dp) else Modifier.padding(top = 8.dp)
     // The words beside the gauges grow less than elsewhere: every line more is taken from the gauges and the map.
     val words = Density(hud.room.density.density, minOf(hud.room.density.fontScale, DashboardFontScale))
     // Where the times have no room for the job's in their row it is only its picture: a second row would be taken from the map.
@@ -79,7 +90,7 @@ internal fun DashboardHud(hud: Hud, fit: HudFit, style: DashboardStyle, leather:
             onMapCovered = { places.mapCover = it },
             modifier = Modifier.onPlaceInRoot { places.dashboardBottom = it.bottom },
             status = {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     Clock(hud, fit)
                     StateChip(hud)
                 }
@@ -88,35 +99,44 @@ internal fun DashboardHud(hud: Hud, fit: HudFit, style: DashboardStyle, leather:
                 // On a phone on its side every bit of height is the gauges'.
                 if (fit.lowMap) CompositionLocalProvider(LocalSmallOverlay provides true) {
                     Row(Modifier.offset(x = SmallOverlayButtonBleed)) {
-                        VoiceButton(hud, visible = !looking)
-                        Appear(!looking) { CompassButton(state) }
+                        // Among road signs the map is large enough for its own.
+                        if (!signs) {
+                            VoiceButton(hud, visible = !looking)
+                            Appear(!looking) { CompassButton(state) }
+                        }
                         PlaceButtons(hud)
                     }
                 } else PlaceButtonsRow(hud)
             },
             lamps = { LampBar(readings, fresh, style) { actions.openTruck(TruckCard.WARNINGS) } },
-            turn = { CompositionLocalProvider(LocalSmallOverlay provides fit.lowMap) { NextTurn(hud, fit) } },
+            // The card of a place looked at is taller than the arrival: among road signs the turn over it makes room.
+            turn = { CompositionLocalProvider(LocalSmallOverlay provides (smallOnMap || signs && looking)) { NextTurn(hud, fit) } },
             // Under the turn and clear of the truck and the buttons. The offers of a stop are not here: the card
             // of what runs out opens to the same button.
             overMapTop = {
-                CompositionLocalProvider(LocalSmallOverlay provides fit.lowMap) {
+                CompositionLocalProvider(LocalSmallOverlay provides smallOnMap) {
                     // There is no room for one under the lanes on a low map.
                     val top = first?.takeIf { below == null }?.takeUnless { fit.lowMap && drive.turn?.lanes?.isNotEmpty() == true }
                     Banner(top?.words, top?.problem == true, action = top?.action)
                 }
             },
             // In the bottom corners of the map, over the arrival and clear of the truck in the middle.
-            overMapStart = { CompositionLocalProvider(LocalSmallOverlay provides true) { RecenterButton(hud, visible = !looking) } },
+            overMapStart = { CompositionLocalProvider(LocalSmallOverlay provides (smallOnMap || !signs)) { RecenterButton(hud, visible = !looking) } },
             overMapEnd = {
-                // The map is small: its buttons are too.
-                if (!fit.lowMap) CompositionLocalProvider(LocalSmallOverlay provides true) {
-                    Column {
+                // On a small map its buttons are small too. On one that is low as well there is no room for them among the signs.
+                val shown = if (signs) !(fit.short && narrowMap) else !fit.lowMap
+                if (shown) CompositionLocalProvider(LocalSmallOverlay provides (smallOnMap || !signs)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(if (signs && !smallOnMap) ButtonGap else 0.dp)) {
                         VoiceButton(hud, visible = !looking)
                         Appear(!looking) { CompassButton(state) }
                     }
                 }
             },
-            mapRim = Aluminium.takeIf { retro },
+            mapFrame = when (style) {
+                DashboardStyle.MODERN -> null
+                DashboardStyle.RETRO -> MapFrame(Aluminium, 8.dp)
+                DashboardStyle.SIGNS -> MapFrame(SolidColor(Cab.colors.edge), 5.dp, corner = 16.dp)
+            },
             panel = leather,
             picture = picture,
             tripFace = RetroTripDisplay.takeIf { retro },
@@ -124,20 +144,28 @@ internal fun DashboardHud(hud: Hud, fit: HudFit, style: DashboardStyle, leather:
                 when (style) {
                     DashboardStyle.MODERN -> ModernSpeed(readings, size, fresh)
                     DashboardStyle.RETRO -> RetroSpeed(readings, size, room, fresh)
+                    DashboardStyle.SIGNS -> SignSpeed(readings, fresh)
                 }
             },
             engine = { size, _ ->
                 when (style) {
                     DashboardStyle.MODERN -> ModernEngine(readings, size, fresh)
                     DashboardStyle.RETRO -> RetroEngine(readings, size, fresh)
+                    DashboardStyle.SIGNS -> SignEngine(readings, fresh)
                 }
             },
             instruments = instrumentRoom(readings, style),
             speedInstruments = { InstrumentRow(readings, bySpeed = true, style, fresh, actions.openFuel) },
             engineInstruments = { InstrumentRow(readings, bySpeed = false, style, fresh, actions.openFuel) },
+            signs = if (!signs) null else SignParts(
+                speed = readings.shows(TelemetryWidget.SPEED) || readings.limit != null && readings.shows(TelemetryWidget.SPEED_LIMIT),
+                engine = readings.shows(TelemetryWidget.ENGINE) || readings.shows(TelemetryWidget.GEAR),
+                row = readings.hasSignRow(),
+            ),
             trip = {
+                if (signs) SignRow(readings, fresh, actions.openFuel, actions.openRest, actions.openTruck)
                 // A place looked at has the room of the trip too.
-                if (!looking) HudScale {
+                else if (!looking) HudScale {
                     CompositionLocalProvider(LocalDashboardStyle provides style) {
                         RestPill(readings, fresh, actions.openRest, brief = true)
                         TruckPills(readings, fresh, actions.openTruck, cards = if (fit.lowMap) listOf(TruckCard.DAMAGE, TruckCard.JOB) else listOf(TruckCard.DAMAGE), jobTime = jobTime)
@@ -151,7 +179,7 @@ internal fun DashboardHud(hud: Hud, fit: HudFit, style: DashboardStyle, leather:
                     HudScale { PlaceStrip(looked, choice, brief = fit.short) }
                 } else if (hud.trip != null) {
                     HudScale {
-                        CompositionLocalProvider(LocalSmallOverlay provides fit.lowMap) {
+                        CompositionLocalProvider(LocalSmallOverlay provides smallOnMap) {
                             AnimatedContent(below?.words, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(140)) }, contentAlignment = Alignment.BottomStart, label = "dashboardNews") { told ->
                                 if (told != null) NoticeBanner(told, Modifier.fillMaxWidth().then(arrivalRoom))
                                 else ArrivalCard(hud.trip, fresh, hud.onClear, actions.openTrip, Modifier.fillMaxWidth().then(arrivalRoom).underDetails(hud), brief = true, strip = true)
@@ -168,3 +196,6 @@ internal fun DashboardHud(hud: Hud, fit: HudFit, style: DashboardStyle, leather:
 
 /** How much the text size chosen on the device makes of the dashboard's words. */
 private const val DashboardFontScale = 1.25f
+
+/** From this width of the window the map of the road signs has room for the signs beside the truck. */
+private val SignsWideWindow = 700.dp

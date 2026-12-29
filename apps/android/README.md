@@ -102,6 +102,7 @@ The styles define the layers and their order. What is not obvious from them:
 | `HudNotices.kt`, `HudButtons.kt` | The next turn with what there is to say under it, and the buttons with the clock and the status |
 | `MapDetails.kt`, `MapPanels.kt`, `PlacePopup.kt` | The details of a pressed card, the search and button panels, and the popup of a place |
 | `DrivingPreview.kt`, `MapPicture.kt` | The driving screen made small, for the page that chooses its look |
+| `MapLook.kt` | The colors of the map, the route and the truck for each style of the dashboard |
 | `VectorMapView.kt`, `OwnLayers.kt`, `MapViewLifecycle.kt` | MapLibre: the camera and the style, the app's own layers (route, pins, truck), and the view's lifecycle |
 
 ### When the truck and route are drawn
@@ -142,8 +143,9 @@ In the LCD layout the readings are digits of seven segments, drawn and not a fon
 | LCD | The glass of the display in a frame | The display turned over: a lit ground | The same glass |
 | Classic | Round and black in a chrome rim | A green picture, as the cruise control's | Black with a chrome edge, in either theme |
 | Retro | Black with a chrome edge | Amber | The same, as the bar of lamps |
+| Road signs | White with a black edge, and flat | The blue of the signs | The same white plates; the turn and the arrival on a blue sign (`BlueSign`), and the clock and the state written on the panel without a card |
 
-Only the face differs: a button's size, place and touch area do not. The red of the compass is the display's in LCD and that of the needles in Classic and Retro.
+Only the face differs: a button's size, place and touch area do not. The red of the compass is the display's in LCD, that of the needles in Classic and Retro, and that of the limit's sign among road signs.
 
 In all five layouts:
 
@@ -152,7 +154,9 @@ In all five layouts:
 - Fuel has no bar or ring while the size of the tank is not known, and is red while the game's low fuel warning is lit or it does not last to the job's destination.
 - Each `TelemetryWidget` can be shown or hidden in Settings; the others take the room of a hidden one. Hiding fuel also hides the low fuel card, but not the trip warnings under the turn card, and the map then has the offer of a gas station in its place.
 
-**Dashboard.** The screen mode (`ScreenMode`) can make the driving screen a dashboard instead (`Dashboard.kt`), laid out as a truck's. It has colors of its own whatever the theme, and the layout above does not apply. It is made for a screen on its side only, and locks the driving screen to that, either way up (`LandscapeOnly`); the other screens turn as they like. Android takes no notice of the lock in a split screen and, from version 16 on, on a tablet (a smallest width of 600 dp or more): the parts then stand in the upright window as they do in a wide one. Its style (`DashboardStyle`) is **Modern** (`ModernGauges.kt`) or **Retro** (`RetroGauges.kt`, as in an American truck; `Leather.kt` works out the grain of the panel itself, so no picture is shipped). Both show the app's own map styles in other colors (`MapRecolor` in `:core`).
+**Dashboard.** The screen mode (`ScreenMode`) can make the driving screen a dashboard instead (`Dashboard.kt`), laid out as a truck's. It has colors of its own whatever the theme, and the layout above does not apply. It is made for a screen on its side only, and locks the driving screen to that, either way up (`LandscapeOnly`); the other screens turn as they like. Android takes no notice of the lock in a split screen and, from version 16 on, on a tablet (a smallest width of 600 dp or more): the parts then stand in the upright window as they do in a wide one. Its style (`DashboardStyle`) is **Modern** (`ModernGauges.kt`), **Retro** (`RetroGauges.kt`, as in an American truck; `Leather.kt` works out the grain of the panel itself, so no picture is shipped) or **Road signs** (`SignGauges.kt`, `SignRow.kt`), which is light and has [a layout of its own](#road-signs). All show the app's own map styles in other colors (`MapRecolor` in `:core`, picked by `MapLook`): the dark one, and for the road signs the light one.
+
+Modern and Retro are laid out so:
 
 | Where | What |
 |---|---|
@@ -173,6 +177,19 @@ What differs from the map screen:
 - The Navigate panel stands where the engine is. A place looked at has a low card in the place of the arrival (`PlaceStrip`), and the map takes the room of the trip too.
 - The map's view cannot be clipped to a shape, so its round corners are painted over it.
 - The device's text size makes the words beside the gauges at most 1.25 times larger.
+
+#### Road signs
+
+This style draws the panel as road signs, by the same `DashboardHud` and `DashboardLayout` with a policy of its own (`signsPolicy`). It differs from the other two in this:
+
+| Where | What |
+|---|---|
+| Left, 36.5 % of the width | Two white plates (`SignSpeed`, `SignEngine`): the speed with the limit's sign, the odometer and the set speed over a road, driven as far as the speed, with a red mark at the limit; and the gear on green beside the engine's speed. A plate with nothing to show leaves its room to the other one, or to the map |
+| Right | The map, with the turn (`TurnSign`) and the arrival on blue signs at its left and Voice and the compass in the corner across, on a phone on its side too. The camera keeps the truck, and a place looked at, in the part beside the signs (`MapCover.left`). On a map narrower than 420 dp, as beside an open panel, the signs are as wide as it is and the truck stands between them |
+| Along the bottom | `SignRow`: a blue sign for each small gauge, the damage, the times left, and the job on a yellow one. They share the whole width, and one that has something wrong turns red |
+
+- The words on the plates and in the row are sized with their sign, not with the device's text size, and get smaller where they would not fit.
+- The Navigate panel takes the right of the map, over the row. A place looked at has its card (`PlaceStrip`) in the place of the arrival, and the row stays.
 
 **Cards.** Each is there only while there is something to say:
 
@@ -246,7 +263,7 @@ Stored in a private SharedPreferences file `settings`. Under the link to the map
 
 | Setting | Default | Notes |
 |---|---|---|
-| Screen style | Map: Digital | opens a page (`DrivingViewScreen`) with a [preview](#previews-of-the-driving-screen) of each look: Digital, Panel, LCD, Minimalist and Classic of the map, Modern and Retro of the dashboard (section 5). A press takes one at once and stays on the page. Kept in `screen_mode`, `layout` and `dashboard_style`, which `DrivingView` in `:core` joins, so the map keeps its look while the dashboard is on |
+| Screen style | Map: Digital | opens a page (`DrivingViewScreen`) with a [preview](#previews-of-the-driving-screen) of each look: Digital, Panel, LCD, Minimalist and Classic of the map, Modern, Retro and Road signs of the dashboard (section 5). A press takes one at once and stays on the page. Kept in `screen_mode`, `layout` and `dashboard_style`, which `DrivingView` in `:core` joins, so the map keeps its look while the dashboard is on |
 | Theme | System | System, Light, Dark; both from the brand palette (section 8). The dashboard keeps its own colors, and the page says so while it is on |
 | Info shown | Map: speed, limit, cruise control, fuel, warning lamps, event notices. Dashboard: everything but the damage | a row that says how many are shown and opens a dialog (`WidgetsDialog`) with a switch for each reading of the mode (section 5), grouped, with **Show all** and **Default**; the map and the dashboard each keep their own, as the shown ones in `map_widgets` and `dashboard_widgets`, so a new reading is off for who has kept settings |
 | Buttons on the panel | 12: lights, high beam, beacon, wipers, the blinkers and hazard lights, engine and parking brake, differential lock, trailer, horn | opens the editor (section 5). Kept as the shown ones in their order in `button_box`; a name the app does not know is skipped |
@@ -292,6 +309,7 @@ The app draws its own components on Compose's `foundation`; it does not use a Ma
 | `ui/components/TurnCard.kt`, `ArrivalCard.kt`, `TripLine.kt`, `Pills.kt`, `Lengths.kt` | The next turn, the arrival, the line of the trip, the pills for the next light (on a small phone with large text), the fuel and the rest, and the words for a distance or a time |
 | `ui/components/Readings.kt`, `Gauges.kt`, `InstrumentRow.kt` | `Readings`, made once from a snapshot, what picks the way to draw it (`GaugeCluster`, `InstrumentRow`), and the words and signs all of them share |
 | `ui/components/DigitalGauges.kt`, `ClassicGauges.kt`, `ModernGauges.kt`, `RetroGauges.kt`, `Leather.kt` | One look each, of readings that stand by themselves: `<Look>Speed`, `<Look>Engine` and so on |
+| `ui/components/SignGauges.kt`, `SignRow.kt` | The road signs: the plates of the speed and the engine, and the row along the bottom |
 | `ui/components/PanelReadings.kt`, `LcdReadings.kt`, `MinimalistReadings.kt` | One look each, of readings that are laid out together: `<Look>Readings` |
 | `ui/components/DialParts.kt`, `FittedReadings.kt`, `CardFace.kt` | What several looks are made of: scales, needles and the black instrument; how readings fit the room; and the card that is glass in the LCD layout |
 

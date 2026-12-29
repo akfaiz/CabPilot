@@ -21,12 +21,13 @@ import com.akfaiz.cabpilot.ui.theme.CabShapes
  * What the cards and buttons over the map are made of, to match the readings they stand beside: [PLAIN]; [ROUND], with round
  * buttons, each picture of a small card on a disc and its label over the figure, beside the rings of the digital layout; [PANEL],
  * with the label too, beside the panel; [LCD], in segments on glass, beside the display; [CLASSIC], black in chrome with round
- * buttons, beside the instruments; or [RETRO], the black plates with a metal edge of that dashboard.
+ * buttons, beside the instruments; [RETRO], the black plates with a metal edge of that dashboard; or [SIGN], flat white plates with a black
+ * edge, as road signs, with the way on blue ones ([BlueSign]).
  *
  * Small cards that are [joined] stand together on one, with a line between two figures. Those of [metal] have an edge of it.
  */
 enum class OverlayLook(val joined: Boolean = false, val metal: Boolean = false) {
-    PLAIN, ROUND, PANEL(joined = true), LCD(joined = true), CLASSIC(metal = true), RETRO(metal = true)
+    PLAIN, ROUND, PANEL(joined = true), LCD(joined = true), CLASSIC(metal = true), RETRO(metal = true), SIGN
 }
 
 /** [OverlayLook.PLAIN] on every screen that is not the map's. */
@@ -36,6 +37,7 @@ val LocalOverlayLook = staticCompositionLocalOf { OverlayLook.PLAIN }
 fun overlayLook(layout: MapLayout, style: DashboardStyle? = null): OverlayLook = when (style) {
     DashboardStyle.MODERN -> OverlayLook.PLAIN
     DashboardStyle.RETRO -> OverlayLook.RETRO
+    DashboardStyle.SIGNS -> OverlayLook.SIGN
     null -> when (layout) {
         MapLayout.DIGITAL -> OverlayLook.ROUND
         MapLayout.PANEL -> OverlayLook.PANEL
@@ -48,11 +50,20 @@ fun overlayLook(layout: MapLayout, style: DashboardStyle? = null): OverlayLook =
 /** As wide as that of the retro dashboard's bar of lamps. */
 internal val MetalEdge = 2.dp
 
-/** The [face] of a card in the look around it: with a thin line or, in those of metal, an edge of chrome. */
+/** The black edge of a white plate. */
+private val PlateEdge = 2.5.dp
+
+/** The [face] of a card in the look around it: with a thin line, in those of metal an edge of chrome, or that of a sign. */
 @Composable
-internal fun Modifier.cardFace(shape: Shape, color: Color, elevation: Dp): Modifier =
-    if (LocalOverlayLook.current.metal) face(shape, color, elevation = elevation).border(MetalEdge, Chrome, shape)
-    else face(shape, color, Cab.colors.edge, elevation)
+internal fun Modifier.cardFace(shape: Shape, color: Color, elevation: Dp): Modifier {
+    val look = LocalOverlayLook.current
+    return when {
+        look.metal -> face(shape, color, elevation = elevation).border(MetalEdge, Chrome, shape)
+        // A sign is flat: its edge tells it from the map.
+        look == OverlayLook.SIGN -> face(shape, color).border(PlateEdge, Cab.colors.edge, shape)
+        else -> face(shape, color, Cab.colors.edge, elevation)
+    }
+}
 
 /** The colors of a button over the map: its [ground] and what stands on it. */
 internal class ButtonInks(val ground: Color, val ink: Color)
@@ -97,5 +108,6 @@ internal val NorthRed: Color
     @Composable get() = when (LocalOverlayLook.current) {
         OverlayLook.LCD -> Lcd.red
         OverlayLook.CLASSIC, OverlayLook.RETRO -> NeedleRed
+        OverlayLook.SIGN -> SignRed
         else -> Color(0xFFD64541)
     }

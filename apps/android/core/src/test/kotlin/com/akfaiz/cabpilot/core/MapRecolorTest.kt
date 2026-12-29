@@ -53,4 +53,23 @@ class MapRecolorTest {
             assertEquals(emptySet(), ground(recolor.apply(dark)).toSet() intersect before.toSet())
         }
     }
+
+    /** The road signs are light: they exchange the light style's colors, all of them there, and draw only the motorways yellow. */
+    @Test
+    fun theRoadSignsExchangeTheLightStyleAndDrawTheMotorwaysYellow() {
+        val color = Regex("#[0-9a-f]{6}")
+        val light = File("../app/src/main/assets/styles/light.json").readText()
+        fun layers(style: String) = Json.parseToJsonElement(style).jsonObject.getValue("layers").jsonArray.map { it.jsonObject }
+            .associate { layer -> layer.getValue("id").jsonPrimitive.content to color.findAll(layer["paint"].toString()).map { it.value }.toList() }
+        val before = layers(light)
+        val after = layers(MapRecolor.SIGNS.apply(light))
+        for (ground in listOf("background", "land-plain", "land", "contours", "water")) {
+            assertEquals(emptySet(), after.getValue(ground).toSet() intersect before.getValue(ground).toSet(), ground)
+        }
+        for (road in listOf("roads-local", "roads-main")) assertEquals(listOf("#ffffff"), after.getValue(road), road)
+        for (road in listOf("roads-motorway", "elevated-roads-motorway-1")) assertEquals(listOf("#ffd84d"), after.getValue(road), road)
+        // No gray of a white road is left where a yellow one goes under another.
+        for (kind in listOf("local", "motorway")) assertEquals(after.getValue("roads-$kind").single(), after.getValue("fades-$kind")[1], kind)
+        assertEquals("#dcb93c", after.getValue("fades-motorway")[0])
+    }
 }

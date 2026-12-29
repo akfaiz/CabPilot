@@ -126,4 +126,5 @@ internal fun drivingViewName(view: DrivingView): Int = when (view) {
     DrivingView.CLASSIC -> R.string.layout_classic
     DrivingView.MODERN -> R.string.dashboard_style_modern
     DrivingView.RETRO -> R.string.dashboard_style_retro
+    DrivingView.SIGNS -> R.string.dashboard_style_signs
 }

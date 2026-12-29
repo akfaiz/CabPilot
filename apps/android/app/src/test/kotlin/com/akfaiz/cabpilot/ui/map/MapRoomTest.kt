@@ -1,5 +1,6 @@
 package com.akfaiz.cabpilot.ui.map
 
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -70,6 +71,19 @@ class MapRoomTest {
         val room = room(tablet, dashboard = true, places = places)
         assertEquals(70, room.truckBottomInset)
         assertEquals(30, room.truckTopInset)
+        assertEquals(0, room.truckLeftInset)
+    }
+
+    @Test
+    fun beside_the_road_signs_on_the_map_stand_the_truck_a_place_and_the_details() {
+        val places: HudPlaces.() -> Unit = {
+            mapSlot = Rect(400f, 100f, 1200f, 600f)
+            mapCover = MapCover(left = 300)
+        }
+        val room = room(tablet, dashboard = true, places = places)
+        assertEquals(300, room.truckLeftInset)
+        assertEquals(300, room.focus(1, LonLat(0.0, 0.0), stepper = false).leftInsetPx)
+        assertEquals("in the middle of what the signs leave", 700 + 500 / 2 + DetailCardWidth.value.toInt() / 2, room.detailRight())
     }
 
     @Test

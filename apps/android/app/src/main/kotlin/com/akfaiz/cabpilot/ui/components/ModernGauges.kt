@@ -226,7 +226,7 @@ fun ModernEngine(readings: Readings, size: Dp, fresh: Boolean) {
 
 /** How far the truck has driven, by its own count. */
 @Composable
-private fun Odometer(driven: Int, size: Dp, visibility: State<Float>) {
+internal fun Odometer(driven: Int, size: Dp, visibility: State<Float>) {
     val figure = stringResource(LocalUnits.current.longDistance, "%,d".format(driven))
     val description = stringResource(R.string.odometer_description, figure)
     Text(

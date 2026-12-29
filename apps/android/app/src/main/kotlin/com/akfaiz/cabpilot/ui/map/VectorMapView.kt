@@ -28,7 +28,6 @@ import com.akfaiz.cabpilot.core.domain.LiveMarker
 import com.akfaiz.cabpilot.core.domain.LonLatBounds
 import com.akfaiz.cabpilot.core.domain.MapType
 import com.akfaiz.cabpilot.core.presentation.Display
-import com.akfaiz.cabpilot.core.presentation.MapRecolor
 import com.akfaiz.cabpilot.core.presentation.RouteLine
 import com.akfaiz.cabpilot.core.presentation.VectorStyle
 import com.akfaiz.cabpilot.ui.UiText
@@ -94,7 +93,7 @@ private const val FIRST_LOOK_ZOOM_IN = 1.0
  * [rightInsetPx] and [bottomInsetPx] are how much of the right and bottom edges of the map is covered, so the pin
  * lands in what is left. It lands at least [highestPx] down the map, where its popup needs that much over it.
  */
-data class MapFocus(val tick: Int, val lon: Double, val lat: Double, val rightInsetPx: Int = 0, val bottomInsetPx: Int = 0, val highestPx: Int = 0)
+data class MapFocus(val tick: Int, val lon: Double, val lat: Double, val rightInsetPx: Int = 0, val bottomInsetPx: Int = 0, val highestPx: Int = 0, val leftInsetPx: Int = 0)
 
 private fun LonLatBounds.toCamera(): LatLngBounds =
     LatLngBounds.Builder().include(LatLng(south, west)).include(LatLng(north, east)).build()
@@ -116,6 +115,8 @@ fun VectorMapView(
     /** Grows each time the map is asked to turn back to north, where it is and as close as it is. */
     northRequest: Int,
     onProblem: (UiText) -> Unit,
+    /** What it is drawn in. */
+    look: MapLook,
     modifier: Modifier = Modifier,
     /**
      * The CabPilot route to draw (already through the identity gate, `routeOnMap`), or null. Another instance is drawn
@@ -140,14 +141,14 @@ fun VectorMapView(
     showTrafficLights: Boolean = true,
     /** How the ground is drawn, as far as the map was built with what that takes; it takes effect as [showSecretRoads] does. */
     mapType: MapType = MapType.TERRAIN,
-    /** Other colors for the style's template, as the retro dashboard has; null for the template's own. */
-    recolor: MapRecolor? = null,
     /** How much of the bottom of the view is covered under the truck; it is kept above that. */
     bottomInsetPx: Int = 0,
     /** How much of the top of the view is covered by cards over its middle; the truck is kept below them. */
     topInsetPx: Int = 0,
     /** How much of the right of the view a panel covers; the truck is kept in the middle of the rest. */
     rightInsetPx: Int = 0,
+    /** The same of its left, where signs stand on it. */
+    leftInsetPx: Int = 0,
 ) {
     val context = LocalContext.current
     val manifest = pkg.manifest
@@ -161,8 +162,8 @@ fun VectorMapView(
     val currentFocus by rememberUpdatedState(focus)
     val currentFocusScreen by rememberUpdatedState(onFocusScreen)
     val currentBearingChange by rememberUpdatedState(onBearingChange)
-    // The edge of the route is the page's own surface: white on the light map, deep navy on the dark one, never a glare.
-    val colors = OwnColors(route = Cab.colors.accent.toArgb(), edge = Cab.colors.card.toArgb(), destination = Cab.colors.danger.toArgb())
+    val colors = OwnColors(look.route.toArgb(), look.edge.toArgb(), destination = Cab.colors.danger.toArgb(), look.truck.toArgb(), look.truckEdge.toArgb())
+    val recolor = look.recolor
 
     val mapView = rememberMapView(pkg)
     var map by remember(mapView) { mutableStateOf<MapLibreMap?>(null) }
@@ -315,7 +316,7 @@ fun VectorMapView(
         val view = CameraPosition.Builder(now)
             .target(LatLng(target.lat, target.lon))
             .zoom(zoom)
-            .padding(0.0, maxOf(0.0, pinY * 2 - mapView.height), target.rightInsetPx.toDouble(), maxOf(0.0, mapView.height - pinY * 2))
+            .padding(target.leftInsetPx.toDouble(), maxOf(0.0, pinY * 2 - mapView.height), target.rightInsetPx.toDouble(), maxOf(0.0, mapView.height - pinY * 2))
             .build()
         ready.animateCamera(CameraUpdateFactory.newCameraPosition(view), PREVIEW_FLIGHT_MS)
     }
@@ -358,7 +359,7 @@ fun VectorMapView(
     }
 
     // The marker, and the camera while following. It comes with every snapshot, and waits for nothing: no coroutine.
-    SideEffect(map, sources, marker, following, headingUp, followZoom, bottomInsetPx, topInsetPx, rightInsetPx, viewSize) {
+    SideEffect(map, sources, marker, following, headingUp, followZoom, bottomInsetPx, topInsetPx, rightInsetPx, leftInsetPx, viewSize) {
         val ready = map ?: return@SideEffect
         val source = sources?.truck ?: return@SideEffect
         if (marker == null) {
@@ -376,7 +377,7 @@ fun VectorMapView(
                     .tilt(if (headingUp) FOLLOW_TILT else 0.0)
                     .bearing(if (headingUp) marker.bearingDegrees else 0.0)
                     // Turning with the truck, it sits in the lower part of what is left, so the road ahead shows.
-                    .padding(0.0, top + ahead, rightInsetPx.toDouble(), bottomInsetPx.toDouble())
+                    .padding(leftInsetPx.toDouble(), top + ahead, rightInsetPx.toDouble(), bottomInsetPx.toDouble())
                     .build(),
             )
             // The first placement is a cut; after it, the camera glides.

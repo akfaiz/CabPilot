@@ -323,12 +323,13 @@
     <string name="settings_driving_view">Gaya layar</string>
     <string name="settings_driving_view_chosen">%1$s: %2$s</string>
     <string name="screen_mode_map_note">Peta memenuhi layar, dengan info berkendara di atasnya.</string>
-    <string name="screen_mode_dashboard_note">Instrumen dan lampu indikator truk, dengan peta kecil di tengah.</string>
+    <string name="screen_mode_dashboard_note">Instrumen dan lampu indikator truk, dengan peta di antaranya.</string>
     <string name="screen_mode_map">Peta</string>
     <string name="screen_mode_dashboard">Dasbor</string>
     <string name="rpm_scale_hundreds">rpm × 100</string>
     <string name="dashboard_style_modern">Modern</string>
     <string name="dashboard_style_retro">Retro</string>
+    <string name="dashboard_style_signs">Rambu</string>
     <string name="settings_navigation">Navigasi dan suara</string>
     <string name="settings_navigation_mode">Mode navigasi</string>
     <string name="navigation_mode_best">Terbaik</string>

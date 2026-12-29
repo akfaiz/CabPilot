@@ -55,7 +55,7 @@ internal fun placeWords(route: RouteOnMap): String = route.label ?: stringResour
  * is by the PC's route; [brief] leaves its name to its picture. The card says only how far the trip has come and what is
  * left of the way: a press ([onTrip]) tells of the times and the stops. As a [strip] it is low and as wide as its room, in
  * two lines: the place beside the time, and the way left beside the line of the trip. The next stop then stands in the place of
- * where the route ends.
+ * where the route ends. Beside the road signs the strip is a blue one itself: the place and how far, over the time of arrival and how long.
  */
 @Composable
 fun ArrivalCard(route: RouteOnMap, fresh: Boolean, onClear: (() -> Unit)?, onTrip: () -> Unit, modifier: Modifier = Modifier, brief: Boolean = false, strip: Boolean = false) {
@@ -110,6 +110,44 @@ fun ArrivalCard(route: RouteOnMap, fresh: Boolean, onClear: (() -> Unit)?, onTri
     val clearing = onClear.takeIf { route.source == DestinationSource.USER }
     val clear: @Composable (Modifier) -> Unit = { clearModifier ->
         if (clearing != null) GlyphButton(stringResource(R.string.nav_clear_description), clearing, clearModifier) { CloseGlyph(it) }
+    }
+    if (strip && LocalOverlayLook.current == OverlayLook.SIGN) {
+        BlueSign(modifier) {
+            Row(Modifier.pressable(openTrip), verticalAlignment = Alignment.CenterVertically) {
+                val side = if (small) 9.dp else 15.dp
+                Column(
+                    Modifier.weight(1f).padding(start = side, end = if (clearing == null) side else 0.dp).padding(vertical = if (small) 4.dp else 9.dp).graphicsLayer { alpha = visibility.value }.describedButton(description, openTrip),
+                    verticalArrangement = Arrangement.spacedBy(if (small) 0.dp else 3.dp),
+                ) {
+                    val way = route.wayLeft.takeIf { !route.arrived && offRoute == null }
+                    val wayFigures: @Composable () -> Unit = { if (way != null) WayFigures(way, small, named = false) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) {
+                            if (next != null) nextStop()
+                            else Text(place, style = if (small) CabType.label else CabType.title.copy(fontWeight = FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        // A ferry's figure beside the road's would leave the name nothing.
+                        if (way?.crosses == false) wayFigures()
+                    }
+                    if (way?.crosses == true) wayFigures()
+                    if (route.arrived) {
+                        Text(stringResource(R.string.nav_arrived), style = CabType.label, maxLines = 1)
+                    } else {
+                        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                            Row(Modifier.alignByBaseline(), Arrangement.spacedBy(8.dp)) {
+                                Box(Modifier.alignByBaseline()) { ClockFigure(arrives ?: "–", small) }
+                                if (planned) Text(stringResource(R.string.nav_planned), Modifier.alignByBaseline(), style = CabType.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            val left = (game?.timeS ?: time)?.takeUnless { planned }
+                            if (left != null) Text(durationWords(left), Modifier.alignByBaseline(), style = TabularNumbers.copy(fontSize = if (small) 15.sp else 19.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold), maxLines = 1, softWrap = false)
+                        }
+                        if (offRoute != null) Text(offRoute, style = CabType.caption, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                clear(Modifier)
+            }
+        }
+        return
     }
     if (strip) {
         CardFace(CabShapes.button, modifier) { frame ->
