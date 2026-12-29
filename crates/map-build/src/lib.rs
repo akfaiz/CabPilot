@@ -4,7 +4,7 @@
 //! ```text
 //! map-build build <game folder> --out <package.pmtiles> --user-dir <game user folder> --profile <ID> --profile-file <profile.sii>
 //!           [--dir map/europe] [--bounds minx,minz,maxx,maxz] [--min-zoom N] [--max-zoom N] [--module europe]
-//!           [--coast auto|background|roads]
+//!           [--coast auto|background|roads] [--without shading,water,elevation,buildings]
 //! map-build profiles --user-dir <game user folder> [--game-dir <game folder>] [--root <profiles folder>]... [--only <ID>]
 //! map-build checkpoints --profile <ID> [--root <profiles folder>]...
 //! map-build identity <game.log.txt>
@@ -44,7 +44,7 @@ pub use profiles::{ProfilesRequest, read_profiles};
 const USAGE: &str = "usage:
   map-build build <game folder> --out <package.pmtiles> --user-dir <game user folder> --profile <ID> --profile-file <profile.sii>
             [--dir map/europe] [--bounds minx,minz,maxx,maxz] [--min-zoom N] [--max-zoom N] [--module europe]
-            [--coast auto|background|roads]
+            [--coast auto|background|roads] [--without shading,water,elevation,buildings]
   map-build profiles --user-dir <game user folder> [--game-dir <game folder>] [--root <profiles folder>]... [--only <ID>]
   map-build checkpoints --profile <ID> [--root <profiles folder>]...
   map-build identity <game.log.txt>

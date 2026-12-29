@@ -284,6 +284,7 @@ fn synthetic_vector_map(
         max_zoom: 14,
         layers: vec![LayerInfo::roads()],
         capabilities: vec!["roads".into()],
+        left_out: vec![],
         warnings: vec!["Synthetic test map; not game geometry".into()],
     })?;
     Ok(())

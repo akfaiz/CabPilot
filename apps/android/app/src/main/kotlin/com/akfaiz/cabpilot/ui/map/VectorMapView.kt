@@ -137,6 +137,8 @@ fun VectorMapView(
     showSecretRoads: Boolean = true,
     /** Whether traffic lights are marked; it takes effect as [showSecretRoads] does. */
     showTrafficLights: Boolean = true,
+    /** Whether the slopes are shaded, on a map that has the heights for it; it takes effect as [showSecretRoads] does. */
+    shadeSlopes: Boolean = true,
     /** Other colors for the style's template, as the retro dashboard has; null for the template's own. */
     recolor: MapRecolor? = null,
     /** How much of the bottom of the view is covered under the truck; it is kept above that. */
@@ -261,9 +263,9 @@ fun VectorMapView(
         }
     }
 
-    // Secret roads and traffic lights are shown or hidden by their layers' visibility: on each new style (it comes from the template) and
+    // Secret roads, traffic lights and the shading of the slopes are shown or hidden by their layers' visibility: on each new style (it comes from the template) and
     // whenever the setting changes.
-    LaunchedEffect(map, styleVersion, showSecretRoads, showTrafficLights) {
+    LaunchedEffect(map, styleVersion, showSecretRoads, showTrafficLights, shadeSlopes) {
         val ready = map ?: return@LaunchedEffect
         if (styleVersion == 0) return@LaunchedEffect
         fun visibility(shown: Boolean) = PropertyFactory.visibility(if (shown) Property.VISIBLE else Property.NONE)
@@ -271,6 +273,7 @@ fun VectorMapView(
             for (layer in style.layers) {
                 if (layer.id.startsWith(VectorStyle.SECRET_ROAD_LAYER_PREFIX)) layer.setProperties(visibility(showSecretRoads))
                 if (layer.id == VectorStyle.TRAFFIC_LIGHT_LAYER) layer.setProperties(visibility(showTrafficLights))
+                if (layer.id == VectorStyle.HILLSHADE_LAYER) layer.setProperties(visibility(shadeSlopes))
             }
         }
     }

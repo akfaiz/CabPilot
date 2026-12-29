@@ -228,6 +228,7 @@ Stored in a private SharedPreferences file `settings`. Under the link to the map
 | Map gauges | Digital | Digital, Minimalist, Classic: how the map shows speed, engine and fuel, and how large what floats over it is (section 5) |
 | Info shown | Map: speed, limit, cruise control, fuel, warning lamps, event notices. Dashboard: everything but the damage | a row that says how many are shown and opens a dialog (`WidgetsDialog`) with a switch for each reading of the mode (section 5), grouped, with **Show all** and **Default**; the map and the dashboard each keep their own, as the shown ones in `map_widgets` and `dashboard_widgets`, so a new reading is off for who has kept settings |
 | Buttons on the panel | 12: lights, high beam, beacon, wipers, the blinkers and hazard lights, engine and parking brake, differential lock, trailer, horn | opens the editor (section 5). Kept as the shown ones in their order in `button_box`; a name the app does not know is skipped |
+| Map type | Relief | Normal or Relief, kept in `map_type`: hides or shows the `hillshade` layer at once, on the map and the dashboard alike. It changes nothing on a map without heights |
 | Map zoom | 100% | a slider (`SliderRow`) from 50% to 200% in steps, kept in `map_zoom`: how large the map is while it follows the truck, on the map and the dashboard alike |
 | Heading-up map | On | the map's starting orientation |
 | Secret roads | On | the dashed `secret-roads-*` layers; the switch changes their visibility at once, without loading the style again |

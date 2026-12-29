@@ -441,6 +441,10 @@
     <string name="settings_heading_up_note">When off, north is always up.</string>
     <string name="settings_secret_roads">Secret roads</string>
     <string name="settings_secret_roads_note">Roads the game hides on its own map, drawn dashed.</string>
+    <string name="settings_map_type">Map type</string>
+    <string name="settings_map_type_note">“Relief” shades the slopes, if the map was built with shaded relief.</string>
+    <string name="map_type_normal">Normal</string>
+    <string name="map_type_relief">Relief</string>
     <string name="settings_traffic_lights">Traffic lights</string>
     <string name="settings_traffic_lights_note">With the distance to the next one on your route.</string>
     <string name="settings_pc_heading">Paired PC</string>

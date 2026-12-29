@@ -7,6 +7,7 @@ import com.akfaiz.cabpilot.core.domain.AppLanguage
 import com.akfaiz.cabpilot.core.domain.AppSettings
 import com.akfaiz.cabpilot.core.domain.DashboardStyle
 import com.akfaiz.cabpilot.core.domain.MapLayout
+import com.akfaiz.cabpilot.core.domain.MapType
 import com.akfaiz.cabpilot.core.domain.MapZoom
 import com.akfaiz.cabpilot.core.domain.ScreenMode
 import com.akfaiz.cabpilot.core.domain.SpeechRate
@@ -127,6 +128,13 @@ class SettingsTest {
     @Test
     fun traffic_lights_are_shown_until_the_driver_hides_them() {
         assertTrue(AppSettings().showTrafficLights)
+    }
+
+    @Test
+    fun the_slopes_are_shaded_until_the_driver_wants_the_normal_map() {
+        assertEquals(MapType.RELIEF, AppSettings().mapType)
+        assertEquals(MapType.entries, MapType.entries.map { MapType.fromKey(it.key) })
+        for (bad in listOf(null, "", "satellite")) assertEquals(MapType.RELIEF, MapType.fromKey(bad))
     }
 
     @Test

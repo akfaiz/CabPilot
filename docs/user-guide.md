@@ -38,9 +38,17 @@ If the game asks about SDK features the next time it starts, accept, or the plug
 ### 2. Build your map
 
 1. Load your profile in the game at least once, so that the game saves its files.
-2. In CabPilot open **Maps** and choose **Build map** beside your profile.
+2. In CabPilot open **Maps** and choose **Build map…** beside your profile.
+3. Choose what goes into the map, then **Build map**. If you are not sure, leave everything ticked.
 
-This usually takes under a minute. **Preview** shows the result.
+| Part | What you see |
+|---|---|
+| Shaded relief | Valleys and mountains stand out on the Android map. It is the largest part of the file: a map of ETS2 is about 116 MB with it and 66 MB without |
+| Rivers and lakes | Water on land. The sea is always there |
+| Colors for height | Low land is green and high land brown. Without them all land has one color |
+| Buildings | The outlines of buildings when you zoom in |
+
+CabPilot keeps your choice for the next map. Building usually takes under a minute. **Preview** shows the result.
 
 ### 3. Pair your device
 
@@ -124,7 +132,7 @@ To stop all devices from pressing buttons, turn off **Button box** in the Settin
 
 A map is made for one profile, from the game version, DLC and mods it uses. Build it again after you change mods or the game gets an update. The **Maps** page on the PC then says that the map is out of date.
 
-1. On the PC, choose **Build again** beside the profile.
+1. On the PC, choose **Build again…** beside the profile.
 2. On your device, open **Settings → Maps** and download the new map.
 3. If the game was running while you changed files, restart it.
 
@@ -139,6 +147,7 @@ A map is made for one profile, from the game version, DLC and mods it uses. Buil
 |---|---|
 | Units | Kilometers or miles. **By game** uses miles in American Truck Simulator |
 | Map gauges | Digital, Minimalist or Classic |
+| Map type | **Relief** shades the slopes; **Normal** does not. A map built without shaded relief looks the same with both |
 | Map zoom | How close the map is while it follows the truck |
 | Keep the screen on | Keeps the screen from turning off while you are paired |
 | Language, Theme | English, Indonesian, German or Brazilian Portuguese; light or dark |

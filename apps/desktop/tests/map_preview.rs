@@ -118,6 +118,7 @@ fn write_package(path: &Path) {
                 LayerInfo::places(),
             ],
             capabilities: vec![],
+            left_out: vec![],
             warnings: vec![],
         })
         .unwrap();
@@ -173,6 +174,7 @@ fn status() -> AdminStatus {
     AdminStatus {
         map_packages: vec![PublishedMap {
             complete: true,
+            left_out: vec![],
             id: MAP_ID.into(),
             game: Some("ets2".into()),
             module: Some("europe".into()),

@@ -58,6 +58,46 @@ impl BuilderEvent {
     }
 }
 
+/// A part of a map that can be left out when it is built, for a smaller file. The roads and what goes with them are
+/// always in it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum MapPart {
+    /// The heights a client shades the slopes with.
+    Shading,
+    /// Rivers, lakes and canals on the land.
+    Water,
+    /// The colors of the land by its height.
+    Elevation,
+    Buildings,
+}
+
+impl MapPart {
+    pub const ALL: [Self; 4] = [Self::Shading, Self::Water, Self::Elevation, Self::Buildings];
+
+    /// Its name on the tool's command line, in a manifest and in a settings file.
+    #[must_use]
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::Shading => "shading",
+            Self::Water => "water",
+            Self::Elevation => "elevation",
+            Self::Buildings => "buildings",
+        }
+    }
+
+    #[must_use]
+    pub fn from_code(code: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|part| part.code() == code)
+    }
+
+    /// The parts as one value: their codes with commas between.
+    #[must_use]
+    pub fn join(parts: &[Self]) -> String {
+        let codes: Vec<&str> = parts.iter().map(|part| part.code()).collect();
+        codes.join(",")
+    }
+}
+
 /// What a profile's own `profile.sii` says.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProfileMods {

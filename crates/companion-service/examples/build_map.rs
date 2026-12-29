@@ -84,7 +84,7 @@ fn main() {
     )
     .expect("not a profile name")
     .id;
-    builder.start(game, profile).expect("start");
+    builder.start(game, profile, Vec::new()).expect("start");
     let mut last = None;
     let mut last_percent = None;
     let started = std::time::Instant::now();

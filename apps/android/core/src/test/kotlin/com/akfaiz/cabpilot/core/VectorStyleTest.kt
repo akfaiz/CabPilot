@@ -201,7 +201,7 @@ class VectorStyleTest {
             val layers = with.getValue("layers").jsonArray
             val ids = layers.map { it.jsonObject.getValue("id").jsonPrimitive.content }
             // Over the bands it shades, under the water, which is level.
-            assertEquals(listOf("contours", "hillshade", "water"), ids.subList(2, 5), name)
+            assertEquals(listOf("contours", VectorStyle.HILLSHADE_LAYER, "water"), ids.subList(2, 5), name)
             assertEquals(layers.filterIndexed { i, _ -> i != 3 }, without.getValue("layers").jsonArray.toList(), name)
             assertFalse("{{" in with.toString() || "{{" in without.toString(), name)
         }

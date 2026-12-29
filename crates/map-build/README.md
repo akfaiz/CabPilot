@@ -24,13 +24,14 @@ Builds a map without the desktop app: `cargo run --release -p map-build -- <argu
 map-build build <game folder> --out <package.pmtiles> --user-dir <game user folder> --profile <ID> --profile-file <profile.sii>
           [--dir map/europe] [--module europe] [--bounds minx,minz,maxx,maxz]
           [--min-zoom N] [--max-zoom N] [--coast auto|background|roads]
+          [--without shading,water,elevation,buildings]
 map-build profiles --user-dir <game user folder> --root <profiles folder> [--root ...] [--game-dir <game folder>] [--only <ID>]
 map-build checkpoints --profile <ID> --root <profiles folder> [--root ...]
 map-build identity <game.log.txt>
 map-build profile <profile.sii>
 ```
 
-- `build` needs `--user-dir`, `--profile` and `--profile-file` together; there is no `--mod` option (a profile's mods come from its own `profile.sii`). `<ID>` is the profile's folder name (the hex of its UTF-8 name). Defaults: `--dir map/europe`, `--module europe`, zoom 6 to 14, or 4 to 14 for a map that goes on to the whole world (maximum allowed 24), whole map when `--bounds` is absent (game meters, x east, z south), `--coast auto`.
+- `build` needs `--user-dir`, `--profile` and `--profile-file` together; there is no `--mod` option (a profile's mods come from its own `profile.sii`). `<ID>` is the profile's folder name (the hex of its UTF-8 name). Defaults: `--dir map/europe`, `--module europe`, zoom 6 to 14, or 4 to 14 for a map that goes on to the whole world (maximum allowed 24), whole map when `--bounds` is absent (game meters, x east, z south), `--coast auto`, nothing left out (`--without` takes any of the [four parts](../../docs/map-pipeline.md#parts-that-can-be-left-out), with commas between).
 - Output: `<out>` (PMTiles v3), its manifest `<out>.manifest.json`, and the route graph `<out>.cabroute`. Details in [map-pipeline.md](../../docs/map-pipeline.md) and [navigation.md](../../docs/navigation.md). The build fails if the profile's mods or game files change while it runs.
 - `profiles` is what the service runs to list profiles: it looks only in the `--root` folders and prints one `@cabpilot` message per profile, with profile names and paths in it.
 - `checkpoints` is what the service runs when a device asks to be led by the checkpoints of the in-game map. It prints one `@cabpilot` message with the time of the save and the points.

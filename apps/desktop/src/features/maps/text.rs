@@ -1,7 +1,7 @@
 //! What the Maps page says for each state of the map build and each profile. Pure functions of the state and the
 //! catalog, so the wording and its rules are tested without a window.
 
-use companion_service::{MapBuildPhase, MapBuildState, ProfileStatus, PublishedMap};
+use companion_service::{MapBuildPhase, MapBuildState, MapPart, ProfileStatus, PublishedMap};
 use gpui_kit::SharedString;
 
 use crate::i18n::{Language, tr};
@@ -16,7 +16,17 @@ fn region(module: &str, t: Language) -> SharedString {
     }
 }
 
-/// One map on offer: "ETS2 Europe for Alex, 13.8 MB, built 5 minutes ago".
+/// A part of a map that can be left out of it, by name.
+pub fn part_name(part: MapPart, t: Language) -> SharedString {
+    match part {
+        MapPart::Shading => tr!(t, "part_shading"),
+        MapPart::Water => tr!(t, "part_water"),
+        MapPart::Elevation => tr!(t, "part_elevation"),
+        MapPart::Buildings => tr!(t, "part_buildings"),
+    }
+}
+
+/// One map on offer: "ETS2 Europe for Alex, 13.8 MB, built 5 minutes ago", and what was left out of it if anything.
 /// Without `name_profile`, for a list under its profile, the name is left out.
 pub fn package_line(
     package: &PublishedMap,
@@ -42,7 +52,15 @@ pub fn package_line(
         .map(|when| tr!(t, "built_ago", when = &when))
         .unwrap_or_default();
     let megabytes = t.one_decimal(package.size_bytes as f64 / 1_000_000.0);
-    format!("{game}{region}{profile}, {megabytes} MB{built}").into()
+    let left_out = if package.left_out.is_empty() {
+        SharedString::default()
+    } else {
+        let parts: Vec<_> = (package.left_out.iter())
+            .map(|part| part_name(*part, t))
+            .collect();
+        tr!(t, "map_left_out", parts = &parts.join(", "))
+    };
+    format!("{game}{region}{profile}, {megabytes} MB{built}{left_out}").into()
 }
 
 /// What is known of a profile, in one line: whether it is in the game, what
@@ -168,6 +186,7 @@ mod tests {
         let t = english();
         let map = |module: &str, size_bytes, built_ms| PublishedMap {
             complete: true,
+            left_out: vec![],
             id: format!("blake3:{module}{size_bytes}"),
             game: Some("ets2".into()),
             module: Some(module.into()),

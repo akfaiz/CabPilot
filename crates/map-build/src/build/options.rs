@@ -1,5 +1,6 @@
 //! The command line of `map-build build`.
 
+use cabpilot_protocol::builder::MapPart;
 use scs_world::mounting::Sources;
 use std::path::PathBuf;
 
@@ -36,6 +37,14 @@ pub(super) struct Options {
     pub(super) bounds: Option<[f64; 4]>,
     pub(super) max_zoom: Option<u8>,
     pub(super) module: String,
+    /// What is left out of the map, in the order of [`MapPart::ALL`].
+    pub(super) without: Vec<MapPart>,
+}
+
+impl Options {
+    pub(super) fn has(&self, part: MapPart) -> bool {
+        !self.without.contains(&part)
+    }
 }
 
 pub(super) fn parse(args: &[String]) -> Result<Options, String> {
@@ -48,6 +57,7 @@ pub(super) fn parse(args: &[String]) -> Result<Options, String> {
     let mut min_zoom = None;
     let mut module = "europe".to_owned();
     let mut coast = CoastMode::Auto;
+    let mut without = Vec::new();
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         let mut value = |name: &str| iter.next().cloned().ok_or(format!("{name} needs a value"));
@@ -73,6 +83,7 @@ pub(super) fn parse(args: &[String]) -> Result<Options, String> {
                 );
             }
             "--bounds" => bounds = Some(parse_bounds(&value("--bounds")?)?),
+            "--without" => without = parse_parts(&value("--without")?)?,
             "--coast" => {
                 coast = match value("--coast")?.as_str() {
                     "auto" => CoastMode::Auto,
@@ -100,7 +111,23 @@ pub(super) fn parse(args: &[String]) -> Result<Options, String> {
         bounds,
         max_zoom,
         module,
+        without,
     })
+}
+
+/// The parts named in `text`, with commas between.
+fn parse_parts(text: &str) -> Result<Vec<MapPart>, String> {
+    let named: Vec<MapPart> = text
+        .split(',')
+        .map(|code| {
+            MapPart::from_code(code.trim()).ok_or_else(|| {
+                let all = MapPart::join(&MapPart::ALL).replace(',', ", ");
+                format!("--without: {code} is none of {all}")
+            })
+        })
+        .collect::<Result<_, _>>()?;
+    let all = MapPart::ALL.into_iter();
+    Ok(all.filter(|part| named.contains(part)).collect())
 }
 
 fn parse_bounds(text: &str) -> Result<[f64; 4], String> {
@@ -120,6 +147,16 @@ fn parse_bounds(text: &str) -> Result<[f64; 4], String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parts_are_left_out_by_name_in_one_order() {
+        let parts = [MapPart::Shading, MapPart::Buildings];
+        assert_eq!(parse_parts("buildings, shading,buildings").unwrap(), parts);
+        assert_eq!(parse_parts(&MapPart::join(&parts)).unwrap(), parts);
+        for bad in ["", "roads", "shading,", "Shading"] {
+            assert!(parse_parts(bad).is_err(), "{bad:?} was accepted");
+        }
+    }
 
     #[test]
     fn bounds_need_four_numbers_with_min_below_max() {

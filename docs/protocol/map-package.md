@@ -106,6 +106,7 @@ The numbers are an illustration, not a real map. The profile is a made-up exampl
 - `home` (optional; also an object in the metadata) is the game's own part of the map as a box in game meters, inside the extent. It is there when the package goes on far past the game's map, to [the whole world](../map-pipeline.md#the-rest-of-the-world) or to [a map apart](../map-pipeline.md#maps-apart-from-the-world), and says what to show first. A client without it, or with one that is not a box inside the extent, shows the whole extent. It has no part in the pose or identity checks.
 - `sha256` is of the whole `.pmtiles` file.
 - `layers` and `capabilities` report the layer IDs advertised by the builder. The `vector_layers` metadata describes those layers with package-wide zoom limits; a tile can omit a layer because of its zoom or because it has no features there.
+- `leftOut` (optional, absent when empty) names what the player left out of the map: `shading`, `water`, `elevation`, `buildings` ([what each does](../map-pipeline.md#parts-that-can-be-left-out)). It is for showing; a client passes over a name it does not know.
 - `warnings` carries build warnings (for example a missing node, a city with no definition).
 
 ## What a client must do

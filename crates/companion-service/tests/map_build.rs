@@ -15,7 +15,7 @@ use cabpilot_protocol::builder::BuilderEvent;
 use companion_server::maps::{FolderMaps, MapCatalog};
 use companion_service::{
     BuildProcess, CommandError, Game, GameSource, MapBuildPhase, MapBuildProblem, MapBuildSettings,
-    MapBuildState, MapBuilder, PackageCheck, ProcessEnd, ProfileListing, ToolProcess,
+    MapBuildState, MapBuilder, MapPart, PackageCheck, ProcessEnd, ProfileListing, ToolProcess,
 };
 use map_build::{ProfilesRequest, read_profiles};
 
@@ -237,6 +237,15 @@ impl BuildProcess for Fake {
                         .as_ref()
                         .map(|(id, name)| (id.as_str(), name.as_str())),
                 );
+                // What it was told to leave out goes in the manifest.
+                if let Some(w) = args.windows(2).find(|w| w[0] == "--without") {
+                    let codes = w[1].to_str().unwrap().replace(',', "\",\"");
+                    let mut path = out.clone().into_os_string();
+                    path.push(".manifest.json");
+                    let manifest = fs::read_to_string(&path).unwrap();
+                    let left_out = format!("{{\"leftOut\":[\"{codes}\",\"later\"],");
+                    fs::write(&path, manifest.replacen('{', &left_out, 1)).unwrap();
+                }
                 // The builder writes the route graph beside the package.
                 let mut graph = out.clone().into_os_string();
                 graph.push(".cabroute");
@@ -274,7 +283,9 @@ fn start(f: &Fixture, fake: Fake) -> (MapBuilder, Arc<Fake>) {
 fn start_with(f: &Fixture, fake: Fake, profile: &str) -> (MapBuilder, Arc<Fake>) {
     let fake = Arc::new(fake);
     let builder = MapBuilder::new(f.settings(), fake.clone());
-    builder.start(Game::Ets2, profile.to_owned()).unwrap();
+    builder
+        .start(Game::Ets2, profile.to_owned(), Vec::new())
+        .unwrap();
     (builder, fake)
 }
 
@@ -509,6 +520,26 @@ fn a_build_for_a_profile_uses_its_own_file_and_labels_the_package() {
 }
 
 #[test]
+fn what_the_player_leaves_out_is_told_to_the_tool_and_read_from_the_map() {
+    let f = Fixture::new("left-out");
+    let (builder, fake) = start(&f, Fake::new(f.source_id(), write_ok()));
+    finished(&builder);
+    assert!(!args_of(&fake).iter().any(|arg| arg == "--without"));
+    assert!(builder.published()[0].left_out.is_empty());
+
+    let parts = vec![MapPart::Shading, MapPart::Buildings];
+    builder
+        .start(Game::Ets2, ALEX.to_owned(), parts.clone())
+        .unwrap();
+    assert!(matches!(finished(&builder), MapBuildState::Succeeded(_)));
+    let args = args_of(&fake);
+    let at = args.iter().position(|arg| arg == "--without").unwrap();
+    assert_eq!(args[at + 1], "shading,buildings");
+    // A part this app does not know is passed over.
+    assert_eq!(builder.published()[0].left_out, parts);
+}
+
+#[test]
 fn a_profile_that_has_never_run_is_built_from_its_own_mods() {
     let f = Fixture::new("profile-other");
     let base_source = f.source_id();
@@ -531,7 +562,9 @@ fn a_profile_that_cannot_be_planned_says_why_and_never_starts_the_tool() {
     let fake = Arc::new(Fake::new(f.source_id(), Outcome::Fail("unused")));
     let builder = MapBuilder::new(f.settings(), fake.clone());
     let why = |builder: &MapBuilder, id: &str| {
-        builder.start(Game::Ets2, id.to_owned()).unwrap();
+        builder
+            .start(Game::Ets2, id.to_owned(), Vec::new())
+            .unwrap();
         let MapBuildState::Failed(problem) = finished(builder) else {
             panic!("{id}: {:?}", builder.state());
         };
@@ -713,17 +746,23 @@ fn phases_advance_with_the_tools_output() {
     let fake = Arc::new(fake);
     let builder = MapBuilder::new(f.settings(), fake);
     assert_eq!(builder.state(), MapBuildState::Idle);
-    builder.start(Game::Ets2, ALEX.to_owned()).unwrap();
+    builder
+        .start(Game::Ets2, ALEX.to_owned(), Vec::new())
+        .unwrap();
     // Held after the zoom lines: the job is in the tiling step.
     wait_until(|| builder.state() == MapBuildState::Running(MapBuildPhase::Tiling));
     assert!(
-        builder.start(Game::Ets2, ALEX.to_owned()).is_err(),
+        builder
+            .start(Game::Ets2, ALEX.to_owned(), Vec::new())
+            .is_err(),
         "a second build must not start"
     );
     release.send(()).unwrap();
     assert!(matches!(finished(&builder), MapBuildState::Succeeded(_)));
     // It can run again after finishing.
-    builder.start(Game::Ets2, ALEX.to_owned()).unwrap();
+    builder
+        .start(Game::Ets2, ALEX.to_owned(), Vec::new())
+        .unwrap();
     assert!(matches!(finished(&builder), MapBuildState::Succeeded(_)));
 }
 
@@ -738,7 +777,9 @@ fn canceling_publishes_nothing_and_clears_staging() {
     assert!(FolderMaps::new(&f.maps).list().is_empty());
     assert!(!f.staging.exists());
     // A canceled job can be started again.
-    builder.start(Game::Ets2, ALEX.to_owned()).unwrap();
+    builder
+        .start(Game::Ets2, ALEX.to_owned(), Vec::new())
+        .unwrap();
     builder.cancel();
     assert_eq!(finished(&builder), MapBuildState::Canceled);
 }
@@ -799,7 +840,9 @@ fn an_incomplete_or_missing_installation_never_starts_the_tool() {
 
     // An installation that is not there says so differently.
     fs::remove_file(f.game.join("bin/win_x64/eurotrucks2.exe")).unwrap();
-    builder.start(Game::Ets2, ALEX.to_owned()).unwrap();
+    builder
+        .start(Game::Ets2, ALEX.to_owned(), Vec::new())
+        .unwrap();
     let MapBuildState::Failed(problem) = finished(&builder) else {
         panic!("{:?}", builder.state());
     };
@@ -998,7 +1041,9 @@ fn the_percentage_follows_the_tools_steps_and_starts_over_for_each_build() {
     let release = fake.hold();
     let builder = MapBuilder::new(f.settings(), Arc::new(fake));
     assert_eq!(builder.percent(), 0);
-    builder.start(Game::Ets2, ALEX.to_owned()).unwrap();
+    builder
+        .start(Game::Ets2, ALEX.to_owned(), Vec::new())
+        .unwrap();
     // Held after the zoom line: the lines up to "road lines" have been read.
     wait_until(|| builder.state() == MapBuildState::Running(MapBuildPhase::Tiling));
     let held = builder.percent();
@@ -1006,7 +1051,9 @@ fn the_percentage_follows_the_tools_steps_and_starts_over_for_each_build() {
     release.send(()).unwrap();
     assert!(matches!(finished(&builder), MapBuildState::Succeeded(_)));
     // Starting again resets it before the tool says anything.
-    builder.start(Game::Ets2, ALEX.to_owned()).unwrap();
+    builder
+        .start(Game::Ets2, ALEX.to_owned(), Vec::new())
+        .unwrap();
     assert!(builder.percent() < 99);
     assert!(matches!(finished(&builder), MapBuildState::Succeeded(_)));
 }
@@ -1063,7 +1110,9 @@ fn the_two_games_keep_their_profiles_and_maps_apart() {
     assert!(of(Game::Ets2).map.is_some());
     assert!(of(Game::Ats).map.is_none(), "ETS2's map is not ATS's");
 
-    builder.start(Game::Ats, ALEX.to_owned()).unwrap();
+    builder
+        .start(Game::Ats, ALEX.to_owned(), Vec::new())
+        .unwrap();
     let MapBuildState::Succeeded(summary) = finished(&builder) else {
         panic!("{:?}", builder.state());
     };
