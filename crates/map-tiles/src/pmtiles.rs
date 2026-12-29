@@ -323,6 +323,8 @@ const IMAGES_KEY: &str = "cabpilot_images";
 const HEIGHTS_KEY: &str = "cabpilot_heights";
 /// The largest picture read, in bytes of PNG: the game's are a few KB.
 const MAX_IMAGE_BYTES: u64 = 256 * 1024;
+/// The longest range read at once: a client asks for a tile, a directory or the metadata.
+const MAX_RANGE_BYTES: u64 = 32 * 1024 * 1024;
 
 /// Writes a package.
 #[derive(Debug)]
@@ -939,6 +941,15 @@ pub struct PackageView {
     pub home: Option<HomeBox>,
 }
 
+/// One of the archives in a package's file, each a PMTiles archive of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Archive {
+    /// The package itself, with the tiles of the map.
+    Map,
+    /// The heights of the ground, if the package has them.
+    Heights,
+}
+
 /// A finished package opened for reading (read-only).
 #[derive(Debug)]
 pub struct PmtilesPackage {
@@ -1114,8 +1125,50 @@ impl PmtilesPackage {
         Ok(Some(self.read_at(at, length)?))
     }
 
+    /// The names of the pictures the package holds, in no order that means anything.
+    pub fn image_names(&self) -> impl Iterator<Item = &str> {
+        self.metadata
+            .get(IMAGES_KEY)
+            .and_then(serde_json::Value::as_object)
+            .into_iter()
+            .flat_map(|images| images.keys().map(String::as_str))
+    }
+
     /// The archive of the heights of the ground, if the package has them.
     pub fn heights(&self) -> Result<Option<Vec<u8>>, PackageError> {
+        let Some((start, length)) = self.extent_of(Archive::Heights)? else {
+            return Ok(None);
+        };
+        Ok(Some(self.read_at(start, length)?))
+    }
+
+    /// The bytes `first..=last` of an archive, for a PMTiles client that reads by range,
+    /// or what there is of them before its end. `None` if the package has no such archive.
+    pub fn archive_range(
+        &self,
+        archive: Archive,
+        first: u64,
+        last: u64,
+    ) -> Result<Option<Vec<u8>>, PackageError> {
+        let Some((start, length)) = self.extent_of(archive)? else {
+            return Ok(None);
+        };
+        if first > last || first >= length {
+            return Err(PackageError::Format("a range beyond the archive".into()));
+        }
+        let wanted = last.min(length - 1) - first + 1;
+        if wanted > MAX_RANGE_BYTES {
+            return Err(too_big());
+        }
+        Ok(Some(self.read_at(start + first, wanted)?))
+    }
+
+    /// Where an archive begins in the file and how long it is, checked against the file's size.
+    fn extent_of(&self, archive: Archive) -> Result<Option<(u64, u64)>, PackageError> {
+        let size = self.file.lock().map_err(|_| too_big())?.metadata()?.len();
+        if archive == Archive::Map {
+            return Ok(Some((0, size)));
+        }
         let Some(at) = self.metadata.get(HEIGHTS_KEY) else {
             return Ok(None);
         };
@@ -1126,11 +1179,10 @@ impl PmtilesPackage {
         let start = (self.header.data_offset + self.header.data_length)
             .checked_add(offset)
             .ok_or_else(too_big)?;
-        let size = self.file.lock().map_err(|_| too_big())?.metadata()?.len();
         if start.checked_add(length).is_none_or(|end| end > size) {
             return Err(PackageError::Format("heights beyond the file".into()));
         }
-        Ok(Some(self.read_at(start, length)?))
+        Ok(Some((start, length)))
     }
 
     /// How many tiles the package addresses.

@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use map_tiles::{
-    Fingerprint, HomeBox, LayerInfo, MercatorProjection, PackageError, PmtilesPackage,
+    Archive, Fingerprint, HomeBox, LayerInfo, MercatorProjection, PackageError, PmtilesPackage,
     PmtilesWriter, ProfileInfo, TileId, VECTOR_SCHEMA_VERSION, VectorInfo, VectorManifest,
     VectorTile, manifest_path,
 };
@@ -424,11 +424,25 @@ fn the_heights_follow_the_pictures_and_are_read_back() {
     let package = PmtilesPackage::open_verified(&path, &manifest).unwrap();
     assert_eq!(package.heights().unwrap(), Some(vec![7, 8, 9, 10]));
     assert_eq!(package.image("itcc").unwrap(), Some(vec![1, 2, 3]));
+    assert_eq!(package.image_names().collect::<Vec<_>>(), ["itcc"]);
+
+    // By range, as a PMTiles client reads: cut at the end of the archive, never past it.
+    let range = |first, last| package.archive_range(Archive::Heights, first, last);
+    assert_eq!(range(1, 2).unwrap(), Some(vec![8, 9]));
+    assert_eq!(range(2, 16_383).unwrap(), Some(vec![9, 10]));
+    assert!(range(4, 5).is_err());
+    assert!(range(2, 1).is_err());
+    let file = std::fs::read(&path).unwrap();
+    let head = package.archive_range(Archive::Map, 0, 126).unwrap();
+    assert_eq!(head.as_deref(), Some(&file[..127]));
 
     let without = dir.path("n.pmtiles");
     let manifest = build(&without);
     let package = PmtilesPackage::open_verified(&without, &manifest).unwrap();
     assert_eq!(package.heights().unwrap(), None);
+    let range = package.archive_range(Archive::Heights, 0, 1).unwrap();
+    assert_eq!(range, None);
+    assert_eq!(package.image_names().count(), 0);
 }
 
 #[test]

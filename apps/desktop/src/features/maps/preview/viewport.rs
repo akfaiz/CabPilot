@@ -2,12 +2,11 @@
 //! any window.
 //!
 //! The map plane is a square of side 1 ("world units"): `(0, 0)` is its north
-//! west corner. The tile at zoom `z` is the cell `(x, y)` of a `2^z` grid over it
-//! (the Web Mercator scheme the package is written in). A zoom here is the one
-//! the tablet's style is written for: at zoom `z` a tile of zoom `z` is
+//! west corner, as in the Web Mercator scheme the package is written in. A zoom here
+//! is the one the tablet's style is written for: at zoom `z` the plane is `2^z` times
 //! [`TILE_PX`] logical pixels wide.
 
-use map_tiles::{PackageView, TileId, WORLD_SPAN_M};
+use map_tiles::{PackageView, WORLD_SPAN_M};
 
 /// How wide a tile is on screen at its own zoom, in logical pixels. 512 is the
 /// size MapLibre draws vector tiles at, so zoom levels agree with the tablet's.
@@ -186,55 +185,33 @@ impl Viewport {
         ]
     }
 
-    /// The zoom of the tiles to draw: the whole zoom nearest the view's, kept
-    /// within what the package has.
+    /// The middle of the view as the map's synthetic longitude and latitude, in degrees.
     #[must_use]
-    pub fn tile_zoom(&self) -> u8 {
-        let nearest = self.zoom.round().clamp(0.0, 24.0) as u8;
-        nearest.clamp(self.min_tile_zoom, self.max_tile_zoom)
+    pub fn lon_lat(&self) -> [f64; 2] {
+        use std::f64::consts::PI;
+        [
+            (self.center[0] - 0.5) * 360.0,
+            (PI * (1.0 - 2.0 * self.center[1]))
+                .sinh()
+                .atan()
+                .to_degrees(),
+        ]
     }
 
-    /// The tile's top left on screen and its side, in logical pixels.
+    /// Where a picture of the view `drawn`, `size` logical pixels large, belongs in this
+    /// view: its top left and its size. That is the whole view once the picture shows
+    /// what is wanted; until then the last picture moves and grows with the map.
     #[must_use]
-    pub fn tile_rect(&self, id: TileId) -> ([f64; 2], f64) {
-        let tiles = f64::from(id.zoom).exp2();
-        let origin = self.to_screen([f64::from(id.x) / tiles, f64::from(id.y) / tiles]);
-        (origin, self.scale() / tiles)
-    }
-
-    /// The tiles of [`Viewport::tile_zoom`] that touch the view and the game's
-    /// square, north to south, west to east.
-    #[must_use]
-    pub fn visible_tiles(&self) -> Vec<TileId> {
-        let zoom = self.tile_zoom();
-        let tiles = f64::from(zoom).exp2();
-        let top_left = self.to_world([0.0, 0.0]);
-        let bottom_right = self.to_world(self.size);
-        let range = |low: f64, high: f64, extent_low: f64, extent_high: f64| {
-            let low = low.max(extent_low) * tiles;
-            let high = high.min(extent_high) * tiles;
-            if high < low {
-                return None;
-            }
-            let last = tiles - 1.0;
-            Some((
-                low.floor().clamp(0.0, last) as u32,
-                high.floor().clamp(0.0, last) as u32,
-            ))
-        };
-        let (Some((x0, x1)), Some((y0, y1))) = (
-            range(top_left[0], bottom_right[0], self.extent[0], self.extent[2]),
-            range(top_left[1], bottom_right[1], self.extent[1], self.extent[3]),
-        ) else {
-            return Vec::new();
-        };
-        let mut ids = Vec::new();
-        for y in y0..=y1 {
-            for x in x0..=x1 {
-                ids.push(TileId { zoom, x, y });
-            }
-        }
-        ids
+    pub fn place(self, drawn: &Self, size: [f64; 2]) -> ([f64; 2], [f64; 2]) {
+        let grown = (self.zoom - drawn.zoom).exp2();
+        let middle = self.to_screen(drawn.center);
+        (
+            [
+                middle[0] - drawn.size[0] / 2.0 * grown,
+                middle[1] - drawn.size[1] / 2.0 * grown,
+            ],
+            size.map(|side| side * grown),
+        )
     }
 }
 
@@ -354,45 +331,37 @@ mod tests {
     }
 
     #[test]
-    fn the_tile_zoom_stays_within_the_package() {
-        let mut viewport = Viewport::new([800.0, 600.0], &package());
-        assert_eq!(viewport.tile_zoom(), 6);
-        viewport.zoom_by_around_center(100.0);
-        assert_eq!(viewport.tile_zoom(), 14);
-        viewport.zoom_by_around_center(-3.2);
-        assert_eq!(viewport.tile_zoom(), 13);
+    fn the_middle_of_the_view_is_told_in_the_packages_degrees() {
+        let package = package();
+        let mut viewport = Viewport::new([800.0, 600.0], &package);
+        let [longitude, latitude] = viewport.lon_lat();
+        assert!(close(longitude, 0.0) && close(latitude, 0.0));
+        // The corner of the game's square, by the projection itself.
+        let (west, _, _, north) = package.projection.lon_lat_bounds();
+        viewport.center = [viewport.extent[0], viewport.extent[1]];
+        let [longitude, latitude] = viewport.lon_lat();
+        assert!(close(longitude, west) && close(latitude, north));
     }
 
     #[test]
-    fn the_tiles_to_draw_are_those_that_touch_the_view_and_the_game() {
-        let mut viewport = Viewport::new([800.0, 600.0], &package());
-        let all = viewport.visible_tiles();
-        assert!(!all.is_empty());
-        assert!(all.iter().all(|id| id.zoom == 6));
-        // The game's square is a small part of the plane: a few tiles hold it.
-        assert!(all.len() <= 16, "{all:?}");
+    fn a_picture_fills_the_view_it_was_drawn_for_and_moves_with_the_map_after() {
+        let drawn = Viewport::new([800.0, 600.0], &package());
+        let size = [800.0, 600.0];
+        let (origin, placed) = drawn.place(&drawn, size);
+        assert!(close(origin[0], 0.0) && close(origin[1], 0.0));
+        assert_eq!(placed, size);
 
-        viewport.zoom_by_around_center(100.0);
-        let near = viewport.visible_tiles();
-        assert!(!near.is_empty() && near.len() <= 12, "{}", near.len());
-        // Each tile drawn is on screen at least in part.
-        for id in near {
-            let (origin, side) = viewport.tile_rect(id);
-            assert!(origin[0] < 800.0 && origin[0] + side > 0.0);
-            assert!(origin[1] < 600.0 && origin[1] + side > 0.0);
-        }
-    }
+        let mut moved = drawn;
+        moved.pan_by([30.0, -12.0]);
+        let (origin, placed) = moved.place(&drawn, size);
+        assert!(close(origin[0], 30.0) && close(origin[1], -12.0));
+        assert_eq!(placed, size);
 
-    #[test]
-    fn a_tile_is_512_pixels_at_its_own_whole_zoom() {
-        let mut viewport = Viewport::new([800.0, 600.0], &package());
-        viewport.zoom_by_around_center(10.0 - viewport.zoom());
-        assert!(close(viewport.zoom(), 10.0));
-        let (_, side) = viewport.tile_rect(TileId {
-            zoom: 10,
-            x: 512,
-            y: 512,
-        });
-        assert!(close(side, TILE_PX));
+        // Closer by one level: twice as large, and the point under the pointer stays.
+        let mut closer = drawn;
+        closer.zoom_by(1.0, [200.0, 150.0]);
+        let (origin, placed) = closer.place(&drawn, size);
+        assert!(close(placed[0], 1600.0) && close(placed[1], 1200.0));
+        assert!(close(origin[0], -200.0) && close(origin[1], -150.0));
     }
 }

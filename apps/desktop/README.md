@@ -137,26 +137,21 @@ Defaults: whole map, zoom 6 to 14 (from 4 where it goes on to the whole world). 
 
 ## 8. Map preview
 
-A check that a package is good, not a driving view. It opens the PMTiles file with the map crate's reader, decodes tiles off the UI thread and paints them with GPUI paths, in the Android app's light or dark style (following the window theme), with the package's own pictures (company logos, road shields, traffic signs and facility icons). It sits in a panel (32 rem tall) under the map card titled "Preview of the map for <profile>".
+A check that a package is good, not a driving view. MapLibre Native in Rust (`mln-rs`) draws the package in the Android app's own style, light or dark with the window theme, so the preview shows what the device will show: the same layers, names, pictures and shaded slopes. It leaves out the live truck position and the navigation route. The panel (32 rem tall) sits under the map card and is titled "Preview of the map for <profile>".
 
-Controls: drag to pan; mouse wheel zoom (a 40 px notch, 240 px per zoom level); double-click zoom; arrow keys pan 96 px; `+` and `-` zoom by 0.5; `0` or Home fits the game's part of the map, which is also the first view; a map that goes on to the whole world is seen by zooming out or dragging. Zoom in, zoom out and fit are one group of icon buttons in the bottom right corner; a zoom button is off at its end of the range. Hint text: "Drag to move. Scroll or press + and - to zoom." A failure reads "The map could not be opened: ...".
+Controls: drag to pan; mouse wheel zoom (a 40 px notch, 240 px per zoom level); double-click zoom; arrow keys pan 96 px; `+` and `-` zoom by 0.5; `0` or Home fits the game's part of the map, which is also the first view; a map that goes on to the whole world is seen by zooming out or dragging. Zoom in, zoom out and fit are one group of icon buttons in the bottom right corner; a zoom button is off at its end of the range. Hint text: "Drag to move. Scroll or press + and - to zoom." A failure reads "The map could not be opened: ...", or "This PC cannot draw the map: ..." over the panel.
 
-Parameters: tiles are 512 px; cache of 160 tiles with least-recently-used eviction; over-scroll 25%; fit uses 90% of the panel (on the package's `home`, or all of it without one); zoom range is the package's minus 1 to plus 2, or from the zoom that fits all of it for a map that goes on to the whole world; while a tile loads the nearest parent tile (up to 3 levels up) is drawn; at most 400 places, 400 line names and 1,500 pictures; at most 2,000 decoded pictures of up to 256 KiB and 512 px a side, decoded as tiles first name them and let go when the preview closes. Pictures are drawn at the style's icon sizes times 0.6 for each of their pixels.
+Parameters: tiles are 512 px; over-scroll 25%; fit uses 90% of the panel (on the package's `home`, or all of it without one); zoom range is the package's minus 1 to plus 2, or from the zoom that fits all of it for a map that goes on to the whole world; at most 2,000 pictures of up to 256 KiB and 512 px a side. Pictures are drawn at the style's icon sizes times 0.6 for each of their pixels.
 
-Lines shorter than half a pixel on screen are not drawn. A frame is built on the UI thread whenever the view changes, and a built path cannot be moved, so dragging rebuilds it. In the base game, with a package of the current revision, a frame of the busiest tile of a zoom takes 8 to 10 ms at zoom 6 and 7, 16 to 20 ms at 8 and 9, 26 ms at 10, 37 ms at 11, 21 ms at 12, 9 ms at 13 and about 2 ms at 14 (the shapes only, not the pictures and names painted over them; release build, 1200 x 700 view; measured by the ignored tests `real_package_*` in `frame.rs`).
+How it draws (`features/maps/preview`):
 
-Draws, in order:
+- **A thread of its own** (`renderer.rs`, named `map-preview`) holds the map and the graphics device while a preview is open. The window sends it the view it wants; it draws off screen, reads the pixels back and hands the window a picture. Reason: GPUI takes no texture of another renderer on Windows and Linux. Only the newest view and the newest picture count, so a slow drawing drops frames and does not fall behind.
+- **While a picture is on its way** the window moves and scales the last one to the view (`Viewport::place`), so the map follows the pointer at once.
+- **Graphics:** Vulkan, or OpenGL where Vulkan fails for any reason. A PC with neither gets the message; the rest of the app does not depend on it.
+- **Nothing from the network** (`resources.rs`): the style and the glyphs are compiled in from the Android app's assets, and the tiles and pictures come from the package. A request for anything else is answered with "not found". MapLibre's cache database is not built in and its shader cache is off, so the preview writes no files.
+- **GPUI's browser platform** is replaced by an empty crate ([patches](patches/gpui_platform_web/Cargo.toml)), because its pin of `unicode-properties` leaves no version for `mln-rs`.
 
-1. the sea (the style's background color);
-2. the flat land (faded in from zoom 10 to 11) and over it the elevation bands (less opaque from zoom 6 to 14), both from the `contours` layer;
-3. the `water` layer (rivers and lakes, and the sea of a map with shading) in the color of the sea, coast, prefab areas (light, dark, green, other) and building footprints;
-4. routes (ferry and train lines);
-5. roads (casings, roads; secret roads dashed) with their shades near a crossing (the `fades` layer, from zoom 12), then each level of roads over others again: casings, roads, shades;
-6. pictures (from the zoom the package first carries them), and names with a halo: countries and cities, ferry and train lines (from zoom 8), facilities (from zoom 12).
-
-Where two would cover one another the more important is kept: places, line names, company logos and road shields, traffic lights, facility icons, facility names. A line's name is written level, once, where the line comes nearest the middle of the view.
-
-The preview omits 3D buildings (the footprints are drawn), live truck position, navigation routes and the APK's glyph fonts.
+Time from a new view to its picture, with a package of the base game at 1200 x 700 while dragging, at zoom 8 to 14: median 1.5 ms and 95% under 3.1 ms with Vulkan, 1.6 to 3.1 ms and under 4.6 ms with OpenGL; the first picture takes about 0.2 s (release build, GeForce RTX 5060 Ti; the ignored test `real_package_drag` in `renderer.rs`). ASSUMPTION: integrated graphics are slower but fast enough; none was measured.
 
 ## 9. Build and run
 

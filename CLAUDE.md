@@ -66,7 +66,7 @@ Cross-language rules:
 - Wire values are SI units and an absent value is `null`, never `0`. Positions and distances are game meters (x east, y up, z south); Mercator is for drawing only.
 - Staleness is judged by the receiver on its own monotonic clock.
 
-Adding or changing a map layer touches `map-build`, `map-tiles/src/vtiler.rs` (bump `LAYER_SCHEMA_REVISION`, or old packages are not replaced), both `light.json` and `dark.json` Android styles, and possibly the desktop preview. See [Extending the map](docs/development.md#extending-the-map).
+Adding or changing a map layer touches `map-build`, `map-tiles/src/vtiler.rs` (bump `LAYER_SCHEMA_REVISION`, or old packages are not replaced), and both `light.json` and `dark.json` Android styles, which the desktop preview draws with too. See [Extending the map](docs/development.md#extending-the-map).
 
 ## Constraints
 

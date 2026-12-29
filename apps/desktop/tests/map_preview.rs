@@ -210,6 +210,8 @@ async fn open_maps_in(
     Entity<Maps>,
     Entity<ServiceModel>,
 ) {
+    // The map is drawn by a thread of its own, which wakes the window when a picture is there.
+    cx.executor().allow_parking();
     cx.update(gpui_kit::init);
     let model = cx.update(|cx| cx.new(|_| ServiceModel::new(api)));
     let (handle, maps) = cx
@@ -281,12 +283,31 @@ async fn a_map_is_previewed_zoomed_and_closed(cx: &mut TestAppContext) {
         assert!(window.find("close-preview").visible());
     })
     .unwrap();
-    // All 16 tiles the whole map spans were read, off the UI thread.
-    let tiles = cx.update(|cx| maps.read(cx).preview().unwrap().read(cx).loaded_tiles());
-    assert_eq!(tiles, 16);
-    // And the one picture they name that the package holds.
-    let pictures = cx.update(|cx| maps.read(cx).preview().unwrap().read(cx).loaded_pictures());
-    assert_eq!(pictures, 1);
+    // The thread that draws answers: with a picture, or with why this machine can draw none.
+    let preview = cx.update(|cx| maps.read(cx).preview().unwrap().clone());
+    let started = std::time::Instant::now();
+    let answered = loop {
+        cx.run_until_parked();
+        let (drawn, problem) = cx.update(|cx| {
+            let preview = preview.read(cx);
+            (preview.is_drawn(), preview.problem().map(str::to_owned))
+        });
+        if drawn || problem.is_some() {
+            break problem;
+        }
+        assert!(
+            started.elapsed().as_secs() < 30,
+            "no picture and no problem"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    };
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        // The map can be moved either way; a problem is said over it.
+        let said = window.try_find("map-preview-problem").is_some();
+        assert_eq!(said, answered.is_some(), "{answered:?}");
+    })
+    .unwrap();
 
     let whole = zoom_of(cx, &maps);
     cx.update_window(handle, |_, window, cx| {

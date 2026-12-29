@@ -21,6 +21,15 @@ companion-service.workspace = true
 map-build.workspace = true
 # Reads the map package for the preview on the Maps page (no network, no new dependency of its own).
 map-tiles.workspace = true
+# Draws the map of the preview (BSD-2-Clause). Exact pin: every release changes its API. Vulkan first, else OpenGL;
+# without its cache database, and it never sees the network (features/maps/preview/resources.rs).
+mln-rs = { version = "=0.0.28", default-features = false, features = ["vulkan", "gl"] }
+# Hands the drawn pictures from the thread that draws to the window; already in the tree through GPUI.
+async-channel = "2.5"
+# The buffer type GPUI takes pictures in; already in the tree through GPUI.
+image = { version = "0.25", default-features = false }
+# Fills in the map's style; already in the tree.
+serde_json = "1"
 # QR code encoder (MIT OR Apache-2.0), used to draw the pairing code.
 qrcode = { version = "0.15.0", default-features = false }
 # Exact pin (spike S1): GPUI, platform, base, components and default icons ship
@@ -64,7 +73,6 @@ embed-resource = "3"
 gpui-kit = { version = "=1.2.0", features = ["test-support"] }
 # Writes the tiles of the small package the preview tests open (same version as map-tiles uses).
 flate2 = "1"
-serde_json = "1"
 
 [features]
 # Lets a script click, type and screenshot the running app (development only).
