@@ -6,6 +6,8 @@
 //!
 //! Sizes are in logical pixels at a zoom of the viewport (the style's zoom).
 
+use map_tiles::MAX_ROAD_RISE;
+
 use super::scene::{AreaKind, IconKind, RoadKind};
 
 /// One look of the map, as 0xRRGGBB.
@@ -33,10 +35,9 @@ pub struct MapStyle {
     pub halo: u32,
     /// The names of ferry and train lines.
     pub route_text: u32,
-    /// The casing of a road that passes over another.
-    pub elevated_casing: u32,
-    /// How dark the shade under such a road is.
-    pub shadow_opacity: f32,
+    /// A road where it passes under another, and where it passes over one.
+    sunk: u32,
+    raised: u32,
 }
 
 pub const LIGHT: MapStyle = MapStyle {
@@ -66,8 +67,8 @@ pub const LIGHT: MapStyle = MapStyle {
     country_text: 0x4d6a80,
     halo: 0xe8edf0,
     route_text: 0x3f6784,
-    elevated_casing: 0x707e88,
-    shadow_opacity: 0.2,
+    sunk: 0xc8d5db,
+    raised: 0xffffff,
 };
 
 pub const DARK: MapStyle = MapStyle {
@@ -97,8 +98,8 @@ pub const DARK: MapStyle = MapStyle {
     country_text: 0x7e9db5,
     halo: 0x0d1c2a,
     route_text: 0x8db6d0,
-    elevated_casing: 0x8094a7,
-    shadow_opacity: 0.35,
+    sunk: 0x243644,
+    raised: 0x4d6985,
 };
 
 impl MapStyle {
@@ -115,6 +116,15 @@ impl MapStyle {
             AreaKind::Green => self.prefab[2],
             AreaKind::Other => self.prefab[3],
         }
+    }
+
+    /// The color of a road near a crossing, by its rise there: its own at 0, and up to
+    /// [`MAX_ROAD_RISE`] more like that of a road over another, or under one.
+    #[must_use]
+    pub fn road_shade(&self, rise: i8) -> u32 {
+        let end = if rise < 0 { self.sunk } else { self.raised };
+        let part = (f32::from(rise) / f32::from(MAX_ROAD_RISE)).abs().min(1.0);
+        mix(self.road, end, part)
     }
 
     /// How opaque the elevation bands are: less as the zoom grows and the roads need
@@ -327,6 +337,17 @@ mod tests {
         assert!((road_width(RoadKind::Local, 16.0) - 5.024).abs() < 1e-4);
         assert!(road_width(RoadKind::Main, 15.0) > road_width(RoadKind::Main, 14.0));
         assert!(road_width(RoadKind::Motorway, 13.0) > road_width(RoadKind::Local, 13.0));
+    }
+
+    #[test]
+    fn a_road_near_a_crossing_goes_from_its_own_color_to_that_of_the_crossing() {
+        for style in [&LIGHT, &DARK] {
+            assert_eq!(style.road_shade(0), style.road);
+            assert_eq!(style.road_shade(-MAX_ROAD_RISE), style.sunk);
+            assert_eq!(style.road_shade(MAX_ROAD_RISE), style.raised);
+            assert_eq!(style.road_shade(i8::MIN), style.sunk);
+        }
+        assert_eq!(LIGHT.road_shade(-MAX_ROAD_RISE / 2), 0xe4eaed);
     }
 
     #[test]

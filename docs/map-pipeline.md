@@ -10,7 +10,7 @@ Related documents: the file format is [protocol/map-package.md](protocol/map-pac
 |---|---|
 | Output | `<name>.pmtiles` (PMTiles v3, gzip MVT, extent 4096) + `<name>.pmtiles.manifest.json` + `<name>.pmtiles.cabroute` (route graph) |
 | Manifest `schemaVersion` / PMTiles metadata `schema_version` | 1 |
-| Layer schema revision (`LAYER_SCHEMA_REVISION`) | 2 |
+| Layer schema revision (`LAYER_SCHEMA_REVISION`) | 3 |
 | Projection | `cabpilot-mercator-v1`, synthetic, 1 game meter = 1 Mercator meter, centered on longitude 0, latitude 0 |
 | Zoom range | 6 to 14, or 4 to 14 where the map goes on to [the rest of the world](#the-rest-of-the-world); whole map, no region split |
 | One package per | game profile (its mods and map module) |
@@ -128,11 +128,14 @@ The layers and their attributes are in the [package format](protocol/map-package
 - **Secret.** A road or prefab road with the game's secret flag carries `secret` = `1` and is never chained to a non-secret line. The style draws it dashed in its own `secret-roads-*` layers, which an Android setting shows or hides.
 - **Prefab areas.** Each visible prefab's filled outline becomes a `prefabs` polygon with the color of the prefab's flags (bit 1 `light`, bit 2 `dark`, bit 3 `green`, else `other`). ASSUMPTION: the mapping follows TsMap's reading of those flags, not game documentation.
 - **Map areas** (rest-area ground, car parks, green spaces) are added to the same layer. Hidden areas, areas whose flags match the mask `0x1000_0010` (the secret flag; ASSUMPTION: from another project's reading), navigation colors 4 to 8 and areas with a missing node are left out.
-- **Levels.** A road that passes over another carries `level` `1`, or `2` over a road of level 1 (`build/levels.rs`).
-  - Where two pieces of items that share no node cross on the map and their heights there differ by at least 4 m, the higher one is over the lower one, and so are the pieces beside it on the same road. Heights are the nodes'; a prefab has one, the mean of its nodes. ASSUMPTION: the 4 m threshold; in the base game 4,318 of 4,321 crossings of unconnected visible roads differ by 4 m or more, mostly 6 to 12 m.
+- **Levels.** A road that passes over another carries `level` `1`, `2` over a road of level 1, and `3` over one of level 2 (`build/levels.rs`). The style draws the levels over the ground one after the other.
+  - Where two pieces of items that share no node cross on the map and their heights there differ by at least 4 m, the higher one is over the lower one. Heights are the nodes'; inside a prefab they lie between those of its nodes, the nearer node counting more. ASSUMPTION: the 4 m threshold; in the base game 4,318 of 4,321 crossings of unconnected visible roads differ by 4 m or more, mostly 6 to 12 m.
+  - A level goes on 60 m along the road past the crossing, over every branch, so that it does not begin or end in the middle of an interchange. Roads side by side at one height (less than 14 m apart) get the same level. Where three levels are not enough, or two roads pass over each other in turns, the lower road gives way within 20 m of the crossing.
   - A road with a level is cut where it turns back on itself by more than 120 degrees (a prefab's fork), so each branch ends flat instead of in a round tip.
-  - The style draws a road with a level again over everything on the ground, with a soft shadow, level 1 before level 2.
-- **Chaining.** Pieces of one class, secret state and level that meet end to start are joined into polylines before tiling, where exactly two runs of that kind end. Simplification can thin a polyline but not pieces of two points: in the base game a zoom 8 view went from 204,000 road lines to 13,000.
+- **Shades.** Near a crossing the road below sinks away and the one above stands out, by color alone. The `fades` layer holds those stretches with their `rise`: 16 where the road passes over another, -16 where it passes under one, both together 0. It is full for 15 m and fades to 0 at 180 m along the road, over every branch; roads side by side are evened out.
+  - The style draws a shade over its own road without a casing, so the road and its casing stay one unbroken line under it. A shade also covers the last 25 m past the end of a level, with `rise` `0` if need be: there the casing of one carriageway would else run over the one beside it.
+  - A drawn piece of road is at most 10 m long before chaining, since a level or a shade changes only between pieces.
+- **Chaining.** Pieces of one class, secret state and level that meet end to start are joined into polylines before tiling, where exactly two runs of that kind end. Simplification can thin a polyline but not pieces of two points: in the base game a zoom 8 view went from 204,000 road lines to 13,000. Below zoom 12 roads are chained without their level, so that a bridge does not cut them.
 
 ### Buildings
 

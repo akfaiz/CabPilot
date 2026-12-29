@@ -12,10 +12,10 @@ use super::{DEFAULT_VECTOR_ZOOMS, WORLD_MIN_ZOOM, confirm_source, is_apart};
 use crate::tell;
 use cabpilot_protocol::builder::{BuilderEvent, MapPart};
 use map_tiles::{
-    Area, Box2, Building, Fingerprint, HEIGHTS_MIN_ZOOM, LAYER_SCHEMA_REVISION, Land, LandField,
-    LayerInfo, Line, MercatorProjection, Place, PmtilesPackage, PmtilesWriter, Poi, Points,
-    ProfileInfo, Route, VectorInfo, VectorSettings, WORLD_VERSION, build_zoom_full, chain,
-    contour_bands, height_tiles, land_pieces, sea_pieces,
+    Area, Box2, Building, Fade, Fingerprint, HEIGHTS_MIN_ZOOM, LAYER_SCHEMA_REVISION, Land,
+    LandField, LayerInfo, Line, MercatorProjection, Place, PmtilesPackage, PmtilesWriter, Poi,
+    Points, ProfileInfo, ROAD_LEVELS_MIN_ZOOM, Route, VectorInfo, VectorSettings, WORLD_VERSION,
+    build_zoom_full, chain, chain_flat, contour_bands, height_tiles, land_pieces, sea_pieces,
 };
 use scs_map::SurfaceGrid;
 use scs_world::mounting;
@@ -101,6 +101,7 @@ impl Fields {
 /// logos, in world meters.
 pub(super) struct Drawing<'a> {
     pub(super) lines: &'a [Line],
+    pub(super) fades: &'a [Fade],
     pub(super) areas: &'a [Area],
     pub(super) places: &'a [Place],
     pub(super) pois: &'a [Poi],
@@ -177,6 +178,7 @@ pub(super) fn run_vector(
 ) -> Result<(), String> {
     let Drawing {
         lines,
+        fades,
         areas,
         places,
         pois,
@@ -192,6 +194,7 @@ pub(super) fn run_vector(
         logos,
     } = *drawing;
     let polylines = chain(lines);
+    let far_polylines = chain_flat(lines);
     // They are the ground of the land and lie over water also where they are not drawn.
     let drawn_buildings: &[Building] = if options.has(MapPart::Buildings) {
         buildings
@@ -354,13 +357,18 @@ pub(super) fn run_vector(
         coast_lines += coast.len();
         let count = build_zoom_full(
             &projection,
-            &polylines,
+            if zoom < ROAD_LEVELS_MIN_ZOOM {
+                &far_polylines
+            } else {
+                &polylines
+            },
             areas,
             &Points {
                 places: &places,
                 pois,
                 logos: &logos.points,
                 buildings: drawn_buildings,
+                fades,
                 routes,
                 contours: &bands,
                 coast: &coast,
@@ -391,6 +399,9 @@ pub(super) fn run_vector(
         .ok_or("the profile has no name")?;
     let warnings = warnings(&skipped, options.bounds.is_some());
     let mut layers = vec![LayerInfo::roads()];
+    if !fades.is_empty() {
+        layers.push(LayerInfo::fades());
+    }
     if !areas.is_empty() {
         layers.push(LayerInfo::prefabs());
     }

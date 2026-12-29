@@ -907,6 +907,294 @@
       }
     },
     {
+      "id": "fades-local",
+      "type": "line",
+      "source": "map",
+      "source-layer": "fades",
+      "minzoom": 12,
+      "filter": [
+        "all",
+        [
+          "==",
+          [
+            "get",
+            "class"
+          ],
+          "local"
+        ],
+        [
+          "!",
+          [
+            "has",
+            "level"
+          ]
+        ]
+      ],
+      "layout": {
+        "line-cap": "butt",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "to-number",
+            [
+              "get",
+              "rise"
+            ]
+          ],
+          -16,
+          "#c8d5db",
+          0,
+          "#ffffff"
+        ],
+        "line-width": [
+          "interpolate",
+          [
+            "exponential",
+            2
+          ],
+          [
+            "zoom"
+          ],
+          6,
+          0.6,
+          10,
+          1.0,
+          12,
+          1.6,
+          14,
+          1.8,
+          16,
+          5.024,
+          18,
+          20.096,
+          22,
+          321.536
+        ]
+      }
+    },
+    {
+      "id": "fades-junction",
+      "type": "line",
+      "source": "map",
+      "source-layer": "fades",
+      "minzoom": 12,
+      "filter": [
+        "all",
+        [
+          "==",
+          [
+            "get",
+            "class"
+          ],
+          "junction"
+        ],
+        [
+          "!",
+          [
+            "has",
+            "level"
+          ]
+        ]
+      ],
+      "layout": {
+        "line-cap": "butt",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "to-number",
+            [
+              "get",
+              "rise"
+            ]
+          ],
+          -16,
+          "#c8d5db",
+          0,
+          "#ffffff"
+        ],
+        "line-width": [
+          "interpolate",
+          [
+            "exponential",
+            2
+          ],
+          [
+            "zoom"
+          ],
+          6,
+          0.8,
+          10,
+          1.4,
+          12,
+          2.2,
+          14,
+          2.4,
+          16,
+          5.86,
+          18,
+          23.44,
+          22,
+          375.04
+        ]
+      }
+    },
+    {
+      "id": "fades-main",
+      "type": "line",
+      "source": "map",
+      "source-layer": "fades",
+      "minzoom": 12,
+      "filter": [
+        "all",
+        [
+          "==",
+          [
+            "get",
+            "class"
+          ],
+          "main"
+        ],
+        [
+          "!",
+          [
+            "has",
+            "level"
+          ]
+        ]
+      ],
+      "layout": {
+        "line-cap": "butt",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "to-number",
+            [
+              "get",
+              "rise"
+            ]
+          ],
+          -16,
+          "#c8d5db",
+          0,
+          "#ffffff"
+        ],
+        "line-width": [
+          "interpolate",
+          [
+            "exponential",
+            2
+          ],
+          [
+            "zoom"
+          ],
+          6,
+          0.8,
+          10,
+          1.4,
+          12,
+          2.2,
+          14,
+          2.8,
+          16,
+          7.536,
+          18,
+          30.144,
+          22,
+          482.304
+        ]
+      }
+    },
+    {
+      "id": "fades-motorway",
+      "type": "line",
+      "source": "map",
+      "source-layer": "fades",
+      "minzoom": 12,
+      "filter": [
+        "all",
+        [
+          "==",
+          [
+            "get",
+            "class"
+          ],
+          "motorway"
+        ],
+        [
+          "!",
+          [
+            "has",
+            "level"
+          ]
+        ]
+      ],
+      "layout": {
+        "line-cap": "butt",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "to-number",
+            [
+              "get",
+              "rise"
+            ]
+          ],
+          -16,
+          "#c8d5db",
+          0,
+          "#ffffff"
+        ],
+        "line-width": [
+          "interpolate",
+          [
+            "exponential",
+            2
+          ],
+          [
+            "zoom"
+          ],
+          6,
+          1.0,
+          10,
+          1.8,
+          12,
+          2.8,
+          14,
+          3.4,
+          16,
+          10.884,
+          18,
+          43.536,
+          22,
+          696.576
+        ]
+      }
+    },
+    {
       "id": "secret-roads-local",
       "type": "line",
       "source": "map",
@@ -1131,275 +1419,11 @@
       }
     },
     {
-      "id": "elevated-shadow-local-1",
-      "type": "line",
-      "source": "map",
-      "source-layer": "roads",
-      "minzoom": 12,
-      "filter": [
-        "all",
-        [
-          "==",
-          [
-            "get",
-            "class"
-          ],
-          "local"
-        ],
-        [
-          "!",
-          [
-            "has",
-            "secret"
-          ]
-        ],
-        [
-          "==",
-          [
-            "get",
-            "level"
-          ],
-          "1"
-        ]
-      ],
-      "layout": {
-        "line-cap": "butt",
-        "line-join": "round"
-      },
-      "paint": {
-        "line-color": "#000000",
-        "line-opacity": 0.65,
-        "line-blur": 5,
-        "line-width": [
-          "interpolate",
-          [
-            "exponential",
-            2
-          ],
-          [
-            "zoom"
-          ],
-          6,
-          7.2,
-          10,
-          7.6,
-          12,
-          8.467,
-          14,
-          9.2,
-          16,
-          13.224,
-          18,
-          32.134,
-          22,
-          454.15
-        ]
-      }
-    },
-    {
-      "id": "elevated-shadow-junction-1",
-      "type": "line",
-      "source": "map",
-      "source-layer": "roads",
-      "minzoom": 12,
-      "filter": [
-        "all",
-        [
-          "==",
-          [
-            "get",
-            "class"
-          ],
-          "junction"
-        ],
-        [
-          "!",
-          [
-            "has",
-            "secret"
-          ]
-        ],
-        [
-          "==",
-          [
-            "get",
-            "level"
-          ],
-          "1"
-        ]
-      ],
-      "layout": {
-        "line-cap": "butt",
-        "line-join": "round"
-      },
-      "paint": {
-        "line-color": "#000000",
-        "line-opacity": 0.65,
-        "line-blur": 5,
-        "line-width": [
-          "interpolate",
-          [
-            "exponential",
-            2
-          ],
-          [
-            "zoom"
-          ],
-          6,
-          7.4,
-          10,
-          8.0,
-          12,
-          9.067,
-          14,
-          9.8,
-          16,
-          14.06,
-          18,
-          36.816,
-          22,
-          529.056
-        ]
-      }
-    },
-    {
-      "id": "elevated-shadow-main-1",
-      "type": "line",
-      "source": "map",
-      "source-layer": "roads",
-      "minzoom": 12,
-      "filter": [
-        "all",
-        [
-          "==",
-          [
-            "get",
-            "class"
-          ],
-          "main"
-        ],
-        [
-          "!",
-          [
-            "has",
-            "secret"
-          ]
-        ],
-        [
-          "==",
-          [
-            "get",
-            "level"
-          ],
-          "1"
-        ]
-      ],
-      "layout": {
-        "line-cap": "butt",
-        "line-join": "round"
-      },
-      "paint": {
-        "line-color": "#000000",
-        "line-opacity": 0.65,
-        "line-blur": 5,
-        "line-width": [
-          "interpolate",
-          [
-            "exponential",
-            2
-          ],
-          [
-            "zoom"
-          ],
-          6,
-          7.4,
-          10,
-          8.0,
-          12,
-          9.067,
-          14,
-          10.2,
-          16,
-          15.736,
-          18,
-          46.202,
-          22,
-          679.226
-        ]
-      }
-    },
-    {
-      "id": "elevated-shadow-motorway-1",
-      "type": "line",
-      "source": "map",
-      "source-layer": "roads",
-      "minzoom": 12,
-      "filter": [
-        "all",
-        [
-          "==",
-          [
-            "get",
-            "class"
-          ],
-          "motorway"
-        ],
-        [
-          "!",
-          [
-            "has",
-            "secret"
-          ]
-        ],
-        [
-          "==",
-          [
-            "get",
-            "level"
-          ],
-          "1"
-        ]
-      ],
-      "layout": {
-        "line-cap": "butt",
-        "line-join": "round"
-      },
-      "paint": {
-        "line-color": "#000000",
-        "line-opacity": 0.65,
-        "line-blur": 5,
-        "line-width": [
-          "interpolate",
-          [
-            "exponential",
-            2
-          ],
-          [
-            "zoom"
-          ],
-          6,
-          7.6,
-          10,
-          8.4,
-          12,
-          9.667,
-          14,
-          10.8,
-          16,
-          19.084,
-          18,
-          64.95,
-          22,
-          979.206
-        ]
-      }
-    },
-    {
       "id": "elevated-casing-local-1",
       "type": "line",
       "source": "map",
       "source-layer": "roads",
-      "minzoom": 11,
+      "minzoom": 12,
       "filter": [
         "all",
         [
@@ -1431,7 +1455,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#707e88",
+        "line-color": "#90a2ae",
         "line-gap-width": [
           "interpolate",
           [
@@ -1480,7 +1504,7 @@
       "type": "line",
       "source": "map",
       "source-layer": "roads",
-      "minzoom": 11,
+      "minzoom": 12,
       "filter": [
         "all",
         [
@@ -1512,7 +1536,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#707e88",
+        "line-color": "#90a2ae",
         "line-gap-width": [
           "interpolate",
           [
@@ -1561,7 +1585,7 @@
       "type": "line",
       "source": "map",
       "source-layer": "roads",
-      "minzoom": 11,
+      "minzoom": 12,
       "filter": [
         "all",
         [
@@ -1593,7 +1617,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#707e88",
+        "line-color": "#90a2ae",
         "line-gap-width": [
           "interpolate",
           [
@@ -1642,7 +1666,7 @@
       "type": "line",
       "source": "map",
       "source-layer": "roads",
-      "minzoom": 11,
+      "minzoom": 12,
       "filter": [
         "all",
         [
@@ -1674,7 +1698,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#707e88",
+        "line-color": "#90a2ae",
         "line-gap-width": [
           "interpolate",
           [
@@ -1723,7 +1747,7 @@
       "type": "line",
       "source": "map",
       "source-layer": "roads",
-      "minzoom": 11,
+      "minzoom": 12,
       "filter": [
         "all",
         [
@@ -1787,7 +1811,7 @@
       "type": "line",
       "source": "map",
       "source-layer": "roads",
-      "minzoom": 11,
+      "minzoom": 12,
       "filter": [
         "all",
         [
@@ -1851,7 +1875,7 @@
       "type": "line",
       "source": "map",
       "source-layer": "roads",
-      "minzoom": 11,
+      "minzoom": 12,
       "filter": [
         "all",
         [
@@ -1915,7 +1939,7 @@
       "type": "line",
       "source": "map",
       "source-layer": "roads",
-      "minzoom": 11,
+      "minzoom": 12,
       "filter": [
         "all",
         [
@@ -1975,10 +1999,10 @@
       }
     },
     {
-      "id": "elevated-shadow-local-2",
+      "id": "elevated-fades-local-1",
       "type": "line",
       "source": "map",
-      "source-layer": "roads",
+      "source-layer": "fades",
       "minzoom": 12,
       "filter": [
         "all",
@@ -1991,19 +2015,12 @@
           "local"
         ],
         [
-          "!",
-          [
-            "has",
-            "secret"
-          ]
-        ],
-        [
           "==",
           [
             "get",
             "level"
           ],
-          "2"
+          "1"
         ]
       ],
       "layout": {
@@ -2011,9 +2028,23 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#000000",
-        "line-opacity": 0.65,
-        "line-blur": 5,
+        "line-color": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "to-number",
+            [
+              "get",
+              "rise"
+            ]
+          ],
+          -16,
+          "#c8d5db",
+          0,
+          "#ffffff"
+        ],
         "line-width": [
           "interpolate",
           [
@@ -2024,27 +2055,27 @@
             "zoom"
           ],
           6,
-          7.2,
+          0.6,
           10,
-          7.6,
+          1.0,
           12,
-          8.467,
+          1.6,
           14,
-          9.2,
+          1.8,
           16,
-          13.224,
+          5.024,
           18,
-          32.134,
+          20.096,
           22,
-          454.15
+          321.536
         ]
       }
     },
     {
-      "id": "elevated-shadow-junction-2",
+      "id": "elevated-fades-junction-1",
       "type": "line",
       "source": "map",
-      "source-layer": "roads",
+      "source-layer": "fades",
       "minzoom": 12,
       "filter": [
         "all",
@@ -2057,19 +2088,12 @@
           "junction"
         ],
         [
-          "!",
-          [
-            "has",
-            "secret"
-          ]
-        ],
-        [
           "==",
           [
             "get",
             "level"
           ],
-          "2"
+          "1"
         ]
       ],
       "layout": {
@@ -2077,9 +2101,23 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#000000",
-        "line-opacity": 0.65,
-        "line-blur": 5,
+        "line-color": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "to-number",
+            [
+              "get",
+              "rise"
+            ]
+          ],
+          -16,
+          "#c8d5db",
+          0,
+          "#ffffff"
+        ],
         "line-width": [
           "interpolate",
           [
@@ -2090,27 +2128,27 @@
             "zoom"
           ],
           6,
-          7.4,
+          0.8,
           10,
-          8.0,
+          1.4,
           12,
-          9.067,
+          2.2,
           14,
-          9.8,
+          2.4,
           16,
-          14.06,
+          5.86,
           18,
-          36.816,
+          23.44,
           22,
-          529.056
+          375.04
         ]
       }
     },
     {
-      "id": "elevated-shadow-main-2",
+      "id": "elevated-fades-main-1",
       "type": "line",
       "source": "map",
-      "source-layer": "roads",
+      "source-layer": "fades",
       "minzoom": 12,
       "filter": [
         "all",
@@ -2123,19 +2161,12 @@
           "main"
         ],
         [
-          "!",
-          [
-            "has",
-            "secret"
-          ]
-        ],
-        [
           "==",
           [
             "get",
             "level"
           ],
-          "2"
+          "1"
         ]
       ],
       "layout": {
@@ -2143,9 +2174,23 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#000000",
-        "line-opacity": 0.65,
-        "line-blur": 5,
+        "line-color": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "to-number",
+            [
+              "get",
+              "rise"
+            ]
+          ],
+          -16,
+          "#c8d5db",
+          0,
+          "#ffffff"
+        ],
         "line-width": [
           "interpolate",
           [
@@ -2156,27 +2201,27 @@
             "zoom"
           ],
           6,
-          7.4,
+          0.8,
           10,
-          8.0,
+          1.4,
           12,
-          9.067,
+          2.2,
           14,
-          10.2,
+          2.8,
           16,
-          15.736,
+          7.536,
           18,
-          46.202,
+          30.144,
           22,
-          679.226
+          482.304
         ]
       }
     },
     {
-      "id": "elevated-shadow-motorway-2",
+      "id": "elevated-fades-motorway-1",
       "type": "line",
       "source": "map",
-      "source-layer": "roads",
+      "source-layer": "fades",
       "minzoom": 12,
       "filter": [
         "all",
@@ -2189,19 +2234,12 @@
           "motorway"
         ],
         [
-          "!",
-          [
-            "has",
-            "secret"
-          ]
-        ],
-        [
           "==",
           [
             "get",
             "level"
           ],
-          "2"
+          "1"
         ]
       ],
       "layout": {
@@ -2209,9 +2247,23 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#000000",
-        "line-opacity": 0.65,
-        "line-blur": 5,
+        "line-color": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "to-number",
+            [
+              "get",
+              "rise"
+            ]
+          ],
+          -16,
+          "#c8d5db",
+          0,
+          "#ffffff"
+        ],
         "line-width": [
           "interpolate",
           [
@@ -2222,19 +2274,19 @@
             "zoom"
           ],
           6,
-          7.6,
+          1.0,
           10,
-          8.4,
+          1.8,
           12,
-          9.667,
+          2.8,
           14,
-          10.8,
+          3.4,
           16,
-          19.084,
+          10.884,
           18,
-          64.95,
+          43.536,
           22,
-          979.206
+          696.576
         ]
       }
     },
@@ -2243,7 +2295,7 @@
       "type": "line",
       "source": "map",
       "source-layer": "roads",
-      "minzoom": 11,
+      "minzoom": 12,
       "filter": [
         "all",
         [
@@ -2275,7 +2327,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#707e88",
+        "line-color": "#90a2ae",
         "line-gap-width": [
           "interpolate",
           [
@@ -2324,7 +2376,7 @@
       "type": "line",
       "source": "map",
       "source-layer": "roads",
-      "minzoom": 11,
+      "minzoom": 12,
       "filter": [
         "all",
         [
@@ -2356,7 +2408,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#707e88",
+        "line-color": "#90a2ae",
         "line-gap-width": [
           "interpolate",
           [
@@ -2405,7 +2457,7 @@
       "type": "line",
       "source": "map",
       "source-layer": "roads",
-      "minzoom": 11,
+      "minzoom": 12,
       "filter": [
         "all",
         [
@@ -2437,7 +2489,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#707e88",
+        "line-color": "#90a2ae",
         "line-gap-width": [
           "interpolate",
           [
@@ -2486,7 +2538,7 @@
       "type": "line",
       "source": "map",
       "source-layer": "roads",
-      "minzoom": 11,
+      "minzoom": 12,
       "filter": [
         "all",
         [
@@ -2518,7 +2570,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#707e88",
+        "line-color": "#90a2ae",
         "line-gap-width": [
           "interpolate",
           [
@@ -2567,7 +2619,7 @@
       "type": "line",
       "source": "map",
       "source-layer": "roads",
-      "minzoom": 11,
+      "minzoom": 12,
       "filter": [
         "all",
         [
@@ -2631,7 +2683,7 @@
       "type": "line",
       "source": "map",
       "source-layer": "roads",
-      "minzoom": 11,
+      "minzoom": 12,
       "filter": [
         "all",
         [
@@ -2695,7 +2747,7 @@
       "type": "line",
       "source": "map",
       "source-layer": "roads",
-      "minzoom": 11,
+      "minzoom": 12,
       "filter": [
         "all",
         [
@@ -2759,7 +2811,7 @@
       "type": "line",
       "source": "map",
       "source-layer": "roads",
-      "minzoom": 11,
+      "minzoom": 12,
       "filter": [
         "all",
         [
@@ -2792,6 +2844,1170 @@
       },
       "paint": {
         "line-color": "#ffffff",
+        "line-width": [
+          "interpolate",
+          [
+            "exponential",
+            2
+          ],
+          [
+            "zoom"
+          ],
+          6,
+          1.0,
+          10,
+          1.8,
+          12,
+          2.8,
+          14,
+          3.4,
+          16,
+          10.884,
+          18,
+          43.536,
+          22,
+          696.576
+        ]
+      }
+    },
+    {
+      "id": "elevated-fades-local-2",
+      "type": "line",
+      "source": "map",
+      "source-layer": "fades",
+      "minzoom": 12,
+      "filter": [
+        "all",
+        [
+          "==",
+          [
+            "get",
+            "class"
+          ],
+          "local"
+        ],
+        [
+          "==",
+          [
+            "get",
+            "level"
+          ],
+          "2"
+        ]
+      ],
+      "layout": {
+        "line-cap": "butt",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "to-number",
+            [
+              "get",
+              "rise"
+            ]
+          ],
+          -16,
+          "#c8d5db",
+          0,
+          "#ffffff"
+        ],
+        "line-width": [
+          "interpolate",
+          [
+            "exponential",
+            2
+          ],
+          [
+            "zoom"
+          ],
+          6,
+          0.6,
+          10,
+          1.0,
+          12,
+          1.6,
+          14,
+          1.8,
+          16,
+          5.024,
+          18,
+          20.096,
+          22,
+          321.536
+        ]
+      }
+    },
+    {
+      "id": "elevated-fades-junction-2",
+      "type": "line",
+      "source": "map",
+      "source-layer": "fades",
+      "minzoom": 12,
+      "filter": [
+        "all",
+        [
+          "==",
+          [
+            "get",
+            "class"
+          ],
+          "junction"
+        ],
+        [
+          "==",
+          [
+            "get",
+            "level"
+          ],
+          "2"
+        ]
+      ],
+      "layout": {
+        "line-cap": "butt",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "to-number",
+            [
+              "get",
+              "rise"
+            ]
+          ],
+          -16,
+          "#c8d5db",
+          0,
+          "#ffffff"
+        ],
+        "line-width": [
+          "interpolate",
+          [
+            "exponential",
+            2
+          ],
+          [
+            "zoom"
+          ],
+          6,
+          0.8,
+          10,
+          1.4,
+          12,
+          2.2,
+          14,
+          2.4,
+          16,
+          5.86,
+          18,
+          23.44,
+          22,
+          375.04
+        ]
+      }
+    },
+    {
+      "id": "elevated-fades-main-2",
+      "type": "line",
+      "source": "map",
+      "source-layer": "fades",
+      "minzoom": 12,
+      "filter": [
+        "all",
+        [
+          "==",
+          [
+            "get",
+            "class"
+          ],
+          "main"
+        ],
+        [
+          "==",
+          [
+            "get",
+            "level"
+          ],
+          "2"
+        ]
+      ],
+      "layout": {
+        "line-cap": "butt",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "to-number",
+            [
+              "get",
+              "rise"
+            ]
+          ],
+          -16,
+          "#c8d5db",
+          0,
+          "#ffffff"
+        ],
+        "line-width": [
+          "interpolate",
+          [
+            "exponential",
+            2
+          ],
+          [
+            "zoom"
+          ],
+          6,
+          0.8,
+          10,
+          1.4,
+          12,
+          2.2,
+          14,
+          2.8,
+          16,
+          7.536,
+          18,
+          30.144,
+          22,
+          482.304
+        ]
+      }
+    },
+    {
+      "id": "elevated-fades-motorway-2",
+      "type": "line",
+      "source": "map",
+      "source-layer": "fades",
+      "minzoom": 12,
+      "filter": [
+        "all",
+        [
+          "==",
+          [
+            "get",
+            "class"
+          ],
+          "motorway"
+        ],
+        [
+          "==",
+          [
+            "get",
+            "level"
+          ],
+          "2"
+        ]
+      ],
+      "layout": {
+        "line-cap": "butt",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "to-number",
+            [
+              "get",
+              "rise"
+            ]
+          ],
+          -16,
+          "#c8d5db",
+          0,
+          "#ffffff"
+        ],
+        "line-width": [
+          "interpolate",
+          [
+            "exponential",
+            2
+          ],
+          [
+            "zoom"
+          ],
+          6,
+          1.0,
+          10,
+          1.8,
+          12,
+          2.8,
+          14,
+          3.4,
+          16,
+          10.884,
+          18,
+          43.536,
+          22,
+          696.576
+        ]
+      }
+    },
+    {
+      "id": "elevated-casing-local-3",
+      "type": "line",
+      "source": "map",
+      "source-layer": "roads",
+      "minzoom": 12,
+      "filter": [
+        "all",
+        [
+          "==",
+          [
+            "get",
+            "class"
+          ],
+          "local"
+        ],
+        [
+          "!",
+          [
+            "has",
+            "secret"
+          ]
+        ],
+        [
+          "==",
+          [
+            "get",
+            "level"
+          ],
+          "3"
+        ]
+      ],
+      "layout": {
+        "line-cap": "butt",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#90a2ae",
+        "line-gap-width": [
+          "interpolate",
+          [
+            "exponential",
+            2
+          ],
+          [
+            "zoom"
+          ],
+          6,
+          0.6,
+          10,
+          1.0,
+          12,
+          1.6,
+          14,
+          1.8,
+          16,
+          5.024,
+          18,
+          20.096,
+          22,
+          321.536
+        ],
+        "line-width": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          11,
+          0.8,
+          14,
+          1.2,
+          16,
+          1.6,
+          18,
+          2.0
+        ]
+      }
+    },
+    {
+      "id": "elevated-casing-junction-3",
+      "type": "line",
+      "source": "map",
+      "source-layer": "roads",
+      "minzoom": 12,
+      "filter": [
+        "all",
+        [
+          "==",
+          [
+            "get",
+            "class"
+          ],
+          "junction"
+        ],
+        [
+          "!",
+          [
+            "has",
+            "secret"
+          ]
+        ],
+        [
+          "==",
+          [
+            "get",
+            "level"
+          ],
+          "3"
+        ]
+      ],
+      "layout": {
+        "line-cap": "butt",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#90a2ae",
+        "line-gap-width": [
+          "interpolate",
+          [
+            "exponential",
+            2
+          ],
+          [
+            "zoom"
+          ],
+          6,
+          0.8,
+          10,
+          1.4,
+          12,
+          2.2,
+          14,
+          2.4,
+          16,
+          5.86,
+          18,
+          23.44,
+          22,
+          375.04
+        ],
+        "line-width": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          11,
+          0.8,
+          14,
+          1.2,
+          16,
+          1.6,
+          18,
+          2.0
+        ]
+      }
+    },
+    {
+      "id": "elevated-casing-main-3",
+      "type": "line",
+      "source": "map",
+      "source-layer": "roads",
+      "minzoom": 12,
+      "filter": [
+        "all",
+        [
+          "==",
+          [
+            "get",
+            "class"
+          ],
+          "main"
+        ],
+        [
+          "!",
+          [
+            "has",
+            "secret"
+          ]
+        ],
+        [
+          "==",
+          [
+            "get",
+            "level"
+          ],
+          "3"
+        ]
+      ],
+      "layout": {
+        "line-cap": "butt",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#90a2ae",
+        "line-gap-width": [
+          "interpolate",
+          [
+            "exponential",
+            2
+          ],
+          [
+            "zoom"
+          ],
+          6,
+          0.8,
+          10,
+          1.4,
+          12,
+          2.2,
+          14,
+          2.8,
+          16,
+          7.536,
+          18,
+          30.144,
+          22,
+          482.304
+        ],
+        "line-width": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          11,
+          0.8,
+          14,
+          1.2,
+          16,
+          1.6,
+          18,
+          2.0
+        ]
+      }
+    },
+    {
+      "id": "elevated-casing-motorway-3",
+      "type": "line",
+      "source": "map",
+      "source-layer": "roads",
+      "minzoom": 12,
+      "filter": [
+        "all",
+        [
+          "==",
+          [
+            "get",
+            "class"
+          ],
+          "motorway"
+        ],
+        [
+          "!",
+          [
+            "has",
+            "secret"
+          ]
+        ],
+        [
+          "==",
+          [
+            "get",
+            "level"
+          ],
+          "3"
+        ]
+      ],
+      "layout": {
+        "line-cap": "butt",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#90a2ae",
+        "line-gap-width": [
+          "interpolate",
+          [
+            "exponential",
+            2
+          ],
+          [
+            "zoom"
+          ],
+          6,
+          1.0,
+          10,
+          1.8,
+          12,
+          2.8,
+          14,
+          3.4,
+          16,
+          10.884,
+          18,
+          43.536,
+          22,
+          696.576
+        ],
+        "line-width": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          11,
+          0.8,
+          14,
+          1.2,
+          16,
+          1.6,
+          18,
+          2.0
+        ]
+      }
+    },
+    {
+      "id": "elevated-roads-local-3",
+      "type": "line",
+      "source": "map",
+      "source-layer": "roads",
+      "minzoom": 12,
+      "filter": [
+        "all",
+        [
+          "==",
+          [
+            "get",
+            "class"
+          ],
+          "local"
+        ],
+        [
+          "!",
+          [
+            "has",
+            "secret"
+          ]
+        ],
+        [
+          "==",
+          [
+            "get",
+            "level"
+          ],
+          "3"
+        ]
+      ],
+      "layout": {
+        "line-cap": "butt",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#ffffff",
+        "line-width": [
+          "interpolate",
+          [
+            "exponential",
+            2
+          ],
+          [
+            "zoom"
+          ],
+          6,
+          0.6,
+          10,
+          1.0,
+          12,
+          1.6,
+          14,
+          1.8,
+          16,
+          5.024,
+          18,
+          20.096,
+          22,
+          321.536
+        ]
+      }
+    },
+    {
+      "id": "elevated-roads-junction-3",
+      "type": "line",
+      "source": "map",
+      "source-layer": "roads",
+      "minzoom": 12,
+      "filter": [
+        "all",
+        [
+          "==",
+          [
+            "get",
+            "class"
+          ],
+          "junction"
+        ],
+        [
+          "!",
+          [
+            "has",
+            "secret"
+          ]
+        ],
+        [
+          "==",
+          [
+            "get",
+            "level"
+          ],
+          "3"
+        ]
+      ],
+      "layout": {
+        "line-cap": "butt",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#ffffff",
+        "line-width": [
+          "interpolate",
+          [
+            "exponential",
+            2
+          ],
+          [
+            "zoom"
+          ],
+          6,
+          0.8,
+          10,
+          1.4,
+          12,
+          2.2,
+          14,
+          2.4,
+          16,
+          5.86,
+          18,
+          23.44,
+          22,
+          375.04
+        ]
+      }
+    },
+    {
+      "id": "elevated-roads-main-3",
+      "type": "line",
+      "source": "map",
+      "source-layer": "roads",
+      "minzoom": 12,
+      "filter": [
+        "all",
+        [
+          "==",
+          [
+            "get",
+            "class"
+          ],
+          "main"
+        ],
+        [
+          "!",
+          [
+            "has",
+            "secret"
+          ]
+        ],
+        [
+          "==",
+          [
+            "get",
+            "level"
+          ],
+          "3"
+        ]
+      ],
+      "layout": {
+        "line-cap": "butt",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#ffffff",
+        "line-width": [
+          "interpolate",
+          [
+            "exponential",
+            2
+          ],
+          [
+            "zoom"
+          ],
+          6,
+          0.8,
+          10,
+          1.4,
+          12,
+          2.2,
+          14,
+          2.8,
+          16,
+          7.536,
+          18,
+          30.144,
+          22,
+          482.304
+        ]
+      }
+    },
+    {
+      "id": "elevated-roads-motorway-3",
+      "type": "line",
+      "source": "map",
+      "source-layer": "roads",
+      "minzoom": 12,
+      "filter": [
+        "all",
+        [
+          "==",
+          [
+            "get",
+            "class"
+          ],
+          "motorway"
+        ],
+        [
+          "!",
+          [
+            "has",
+            "secret"
+          ]
+        ],
+        [
+          "==",
+          [
+            "get",
+            "level"
+          ],
+          "3"
+        ]
+      ],
+      "layout": {
+        "line-cap": "butt",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#ffffff",
+        "line-width": [
+          "interpolate",
+          [
+            "exponential",
+            2
+          ],
+          [
+            "zoom"
+          ],
+          6,
+          1.0,
+          10,
+          1.8,
+          12,
+          2.8,
+          14,
+          3.4,
+          16,
+          10.884,
+          18,
+          43.536,
+          22,
+          696.576
+        ]
+      }
+    },
+    {
+      "id": "elevated-fades-local-3",
+      "type": "line",
+      "source": "map",
+      "source-layer": "fades",
+      "minzoom": 12,
+      "filter": [
+        "all",
+        [
+          "==",
+          [
+            "get",
+            "class"
+          ],
+          "local"
+        ],
+        [
+          "==",
+          [
+            "get",
+            "level"
+          ],
+          "3"
+        ]
+      ],
+      "layout": {
+        "line-cap": "butt",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "to-number",
+            [
+              "get",
+              "rise"
+            ]
+          ],
+          -16,
+          "#c8d5db",
+          0,
+          "#ffffff"
+        ],
+        "line-width": [
+          "interpolate",
+          [
+            "exponential",
+            2
+          ],
+          [
+            "zoom"
+          ],
+          6,
+          0.6,
+          10,
+          1.0,
+          12,
+          1.6,
+          14,
+          1.8,
+          16,
+          5.024,
+          18,
+          20.096,
+          22,
+          321.536
+        ]
+      }
+    },
+    {
+      "id": "elevated-fades-junction-3",
+      "type": "line",
+      "source": "map",
+      "source-layer": "fades",
+      "minzoom": 12,
+      "filter": [
+        "all",
+        [
+          "==",
+          [
+            "get",
+            "class"
+          ],
+          "junction"
+        ],
+        [
+          "==",
+          [
+            "get",
+            "level"
+          ],
+          "3"
+        ]
+      ],
+      "layout": {
+        "line-cap": "butt",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "to-number",
+            [
+              "get",
+              "rise"
+            ]
+          ],
+          -16,
+          "#c8d5db",
+          0,
+          "#ffffff"
+        ],
+        "line-width": [
+          "interpolate",
+          [
+            "exponential",
+            2
+          ],
+          [
+            "zoom"
+          ],
+          6,
+          0.8,
+          10,
+          1.4,
+          12,
+          2.2,
+          14,
+          2.4,
+          16,
+          5.86,
+          18,
+          23.44,
+          22,
+          375.04
+        ]
+      }
+    },
+    {
+      "id": "elevated-fades-main-3",
+      "type": "line",
+      "source": "map",
+      "source-layer": "fades",
+      "minzoom": 12,
+      "filter": [
+        "all",
+        [
+          "==",
+          [
+            "get",
+            "class"
+          ],
+          "main"
+        ],
+        [
+          "==",
+          [
+            "get",
+            "level"
+          ],
+          "3"
+        ]
+      ],
+      "layout": {
+        "line-cap": "butt",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "to-number",
+            [
+              "get",
+              "rise"
+            ]
+          ],
+          -16,
+          "#c8d5db",
+          0,
+          "#ffffff"
+        ],
+        "line-width": [
+          "interpolate",
+          [
+            "exponential",
+            2
+          ],
+          [
+            "zoom"
+          ],
+          6,
+          0.8,
+          10,
+          1.4,
+          12,
+          2.2,
+          14,
+          2.8,
+          16,
+          7.536,
+          18,
+          30.144,
+          22,
+          482.304
+        ]
+      }
+    },
+    {
+      "id": "elevated-fades-motorway-3",
+      "type": "line",
+      "source": "map",
+      "source-layer": "fades",
+      "minzoom": 12,
+      "filter": [
+        "all",
+        [
+          "==",
+          [
+            "get",
+            "class"
+          ],
+          "motorway"
+        ],
+        [
+          "==",
+          [
+            "get",
+            "level"
+          ],
+          "3"
+        ]
+      ],
+      "layout": {
+        "line-cap": "butt",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "to-number",
+            [
+              "get",
+              "rise"
+            ]
+          ],
+          -16,
+          "#c8d5db",
+          0,
+          "#ffffff"
+        ],
         "line-width": [
           "interpolate",
           [

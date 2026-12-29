@@ -52,11 +52,12 @@ header (127 bytes) | root directory | metadata (JSON) | leaf directories | tile 
 
 ## Layers
 
-Each layer is filled only where the game data provides it; an attribute with no data is omitted, never invented. The layer schema revision is **2** (`LAYER_SCHEMA_REVISION`); it goes up whenever the content of a layer changes, and it is part of `mapId`, so a map of another revision is built again.
+Each layer is filled only where the game data provides it; an attribute with no data is omitted, never invented. The layer schema revision is **3** (`LAYER_SCHEMA_REVISION`); it goes up whenever the content of a layer changes, and it is part of `mapId`, so a map of another revision is built again.
 
 | Layer | Geometry | Attributes and content |
 |---|---|---|
-| `roads` | LineString | `class`: `local`, `main`, `motorway` (a prefab road has the class of the road it joins) or `junction` (a prefab road with no road at any of its nodes); roads the game does not show on its own map are left out. `secret` = `1` on a road or prefab road the game flags as secret (road flag bit 16, prefab flag bit 5), absent otherwise. `level` = `1` or `2` on a road that passes over another road (by height at their crossing), absent on the ground. Below zoom 6 only `main` and `motorway` |
+| `roads` | LineString | `class`: `local`, `main`, `motorway` (a prefab road has the class of the road it joins) or `junction` (a prefab road with no road at any of its nodes); roads the game does not show on its own map are left out. `secret` = `1` on a road or prefab road the game flags as secret (road flag bit 16, prefab flag bit 5), absent otherwise. `level` = `1`, `2` or `3` on a road that passes over another road (by height at their crossing) and a little way on from there, absent on the ground and below zoom 12. Below zoom 6 only `main` and `motorway` |
+| `fades` | LineString | Stretches of the `roads` near a crossing of two roads at different heights, to be drawn once more over the roads of their level, as wide as them and without a casing. `class` and `level` as in `roads`; `rise`: a whole number (a string) from `-16` where the road passes under another to `16` where it passes over one, fading to `0` along the road. The features of a tile are in the order of level, then rise. No secret roads. Only in tiles of zoom 12 and up. How it is made: [Roads and prefabs (`roads`, `prefabs`)](../map-pipeline.md#roads-and-prefabs-roads-prefabs) |
 | `prefabs` | Polygon (filled, no holes) | `color`: `light`, `dark`, `green`, `other`, the color the game's own map gives the area, from the prefab's color flags. The layer also holds the game's *map area* items (the paved ground of a rest area, car parks, green spaces) with the same values: index 0 (road) is `other`, 1 `light`, 2 `dark`, 3 `green`; hidden and secret areas and the navigation colors (4 to 8) are left out. The meaning of `light` as "paved" is an ASSUMPTION; bit 0 of the flags ("drawn over roads") is not kept |
 | `places` | Point | `name` (UTF-8) and `rank`. Rank `0` is a country name, from the country definition and carried from zoom 6, or from zoom 5 on a map that goes on to the whole world. A country with no road is not in the layer. Ranks `1` to `4` are cities, from the population: 1 from 500,000, 2 from 150,000, 3 from 50,000, else 4. One point per city, at the mean of its city items. A tile carries a place only from its first zoom (rank 1 from 6, 2 from 8, 3 from 10, 4 from 11). Cities with no definition are left out |
 | `contours` | Polygon | `elevation`: the lower limit in meters of a band 10 m high (a string; game heights run from about -75 to 500). Ground colored by height, from the ground of the game and, where there is none, the nodes of roads and prefabs, over the land and up to its coast; between them the height is an estimate. Every zoom, cut finer as the zoom grows (cells of 4000 m up to zoom 6, 2000, 1000, 500, 250 and 125 m at zoom 7, 8, 9, 10 and 11, and those of zoom 11 above it). Land without heights is flat pieces, all `elevation` `0`. The pieces of a band touch and have no holes. The style draws the bands under everything, less opaque as the zoom grows, over the flat land from zoom 10 on; the sea is the style's background |
@@ -88,11 +89,11 @@ Stable game identifiers are kept apart from display labels. Geometry is clipped 
   "home": { "minX": -80000.0, "minZ": -110000.0, "maxX": 100000.0, "maxZ": 70000.0 },
   "tiles": { "format": "mvt", "compression": "gzip", "extent": 4096, "scheme": "xyz",
              "minZoom": 6, "maxZoom": 14 },
-  "layers": ["roads", "prefabs", "places", "pois", "logos", "buildings", "routes", "contours", "water", "coast"],
+  "layers": ["roads", "fades", "prefabs", "places", "pois", "logos", "buildings", "routes", "contours", "water", "coast"],
   "tileCount": 0,
   "packageSize": 0,
   "sha256": "…64 lowercase hex…",
-  "capabilities": ["roads", "prefabs", "places", "pois", "logos", "buildings", "routes", "contours", "water", "coast"],
+  "capabilities": ["roads", "fades", "prefabs", "places", "pois", "logos", "buildings", "routes", "contours", "water", "coast"],
   "warnings": []
 }
 ```

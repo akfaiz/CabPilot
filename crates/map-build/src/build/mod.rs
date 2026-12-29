@@ -91,7 +91,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     );
     tell(&BuilderEvent::SectorsRead);
 
-    let (mut lines, mut areas, mut skipped) = collect_lines(&library, &sectors);
+    let (mut lines, mut fades, mut areas, mut skipped) = collect_lines(&library, &sectors);
     skipped.sectors = sectors.skipped;
     let (mut places, unnamed) = city_places(
         sectors.cities.iter().map(|c| (c.token, c.position)),
@@ -180,6 +180,10 @@ pub fn run(args: &[String]) -> Result<(), String> {
             let (lo, hi) = bounding_box(b.ring.iter().copied());
             hi[0] >= x0 && lo[0] <= x1 && hi[1] >= z0 && lo[1] <= z1
         });
+        fades.retain(|f| {
+            let (lo, hi) = bounding_box(f.points.iter().copied());
+            hi[0] >= x0 && lo[0] <= x1 && hi[1] >= z0 && lo[1] <= z1
+        });
         water.retain(|w| {
             let (lo, hi) = bounding_box(w.corners.iter().copied());
             hi[0] >= x0 && lo[0] <= x1 && hi[1] >= z0 && lo[1] <= z1
@@ -235,6 +239,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
         &mounted,
         &Drawing {
             lines: &lines,
+            fades: &fades,
             areas: &areas,
             places: &places,
             pois: &pois,

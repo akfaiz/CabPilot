@@ -11,26 +11,27 @@ import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * The same style in other colors, so that one more look of the map is no further style file. Each color in a layer's
- * paint that is in [colors] is exchanged, wherever an expression holds it. The layers whose id [lines] matches take
- * [lineColor] for their line, for roads that the template draws in the same color as others.
+ * paint that is in [colors] is exchanged, wherever an expression holds it. In the layers whose id [lines] matches,
+ * [lineColors] come first, for roads that the template draws in the same colors as others.
  */
-class MapRecolor(private val colors: Map<String, String>, private val lines: Regex, private val lineColor: String) {
+class MapRecolor(private val colors: Map<String, String>, private val lines: Regex, lineColors: Map<String, String>) {
+    private val ofLines = colors + lineColors
+
     fun apply(style: String): String {
         val root = Json.parseToJsonElement(style).jsonObject
         val layers = root.getValue("layers").jsonArray.map { layer ->
             val fields = layer.jsonObject
             val paint = fields["paint"]?.jsonObject ?: return@map layer
-            var recolored = JsonObject(paint.mapValues { exchange(it.value) })
-            if (lines.matches(fields.getValue("id").jsonPrimitive.content)) recolored = JsonObject(recolored + ("line-color" to JsonPrimitive(lineColor)))
-            JsonObject(fields + ("paint" to recolored))
+            val by = if (lines.matches(fields.getValue("id").jsonPrimitive.content)) ofLines else colors
+            JsonObject(fields + ("paint" to JsonObject(paint.mapValues { exchange(it.value, by) })))
         }
         return JsonObject(root + ("layers" to JsonArray(layers))).toString()
     }
 
-    private fun exchange(value: JsonElement): JsonElement = when (value) {
-        is JsonArray -> JsonArray(value.map(::exchange))
-        is JsonObject -> JsonObject(value.mapValues { exchange(it.value) })
-        is JsonPrimitive -> colors[value.content.takeIf { value.isString }]?.let(::JsonPrimitive) ?: value
+    private fun exchange(value: JsonElement, by: Map<String, String>): JsonElement = when (value) {
+        is JsonArray -> JsonArray(value.map { exchange(it, by) })
+        is JsonObject -> JsonObject(value.mapValues { exchange(it.value, by) })
+        is JsonPrimitive -> by[value.content.takeIf { value.isString }]?.let(::JsonPrimitive) ?: value
     }
 
     companion object {
@@ -60,14 +61,15 @@ class MapRecolor(private val colors: Map<String, String>, private val lines: Reg
                 "#7790a5" to "#7d8791",
                 "#5c768e" to "#59636d",
                 "#3a5066" to "#3b434b",
-                "#8094a7" to "#7f8a94",
+                "#243644" to "#23282d",
+                "#4d6985" to "#4c5660",
                 "#0d1c2a" to "#07090c",
                 "#8db6d0" to "#a9b4be",
                 "#7e9db5" to "#8b96a0",
                 "#9fb8c4" to "#b2b7bc",
             ),
-            lines = Regex("(elevated-)?roads-(main|motorway)(-\\d+)?"),
-            lineColor = "#525c66",
+            lines = Regex("(elevated-)?(roads|fades)-(main|motorway)(-\\d+)?"),
+            lineColors = mapOf("#3a5066" to "#525c66", "#243644" to "#31383f", "#4d6985" to "#6a7681"),
         )
 
         /** The dark style in neutral grays, a little lighter than the modern one, for an amber route. */
@@ -96,15 +98,16 @@ class MapRecolor(private val colors: Map<String, String>, private val lines: Reg
                 "#7790a5" to "#8f8d8a",
                 "#5c768e" to "#686664",
                 "#3a5066" to "#4b4947",
-                "#8094a7" to "#8b8986",
+                "#243644" to "#2f2e2d",
+                "#4d6985" to "#5f5d5a",
                 "#e6edf3" to "#f0efed",
                 "#0d1c2a" to "#121111",
                 "#8db6d0" to "#c2c0bc",
                 "#7e9db5" to "#9d9b98",
                 "#9fb8c4" to "#bcb9b5",
             ),
-            lines = Regex("(elevated-)?roads-(main|motorway)(-\\d+)?"),
-            lineColor = "#696764",
+            lines = Regex("(elevated-)?(roads|fades)-(main|motorway)(-\\d+)?"),
+            lineColors = mapOf("#3a5066" to "#696764", "#243644" to "#403e3c", "#4d6985" to "#85827e"),
         )
     }
 }
