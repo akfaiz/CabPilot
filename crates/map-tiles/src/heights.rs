@@ -18,15 +18,23 @@ use crate::tile::TileId;
 
 /// The side of a tile in pixels.
 const TILE_PX: usize = 512;
-/// The zooms with tiles all over. A pixel is 76 m at the last; the one after it has tiles
-/// only where the ground is known more finely (see [`Finer`]).
+/// The zooms with tiles all over. A pixel is 76 m at the last.
 const MIN_ZOOM: u8 = 6;
 const MAX_ZOOM: u8 = 10;
+/// The zooms after those, with tiles only where the ground is known more finely (see
+/// [`Finer`]). A pixel is 19 m at the last.
+const FINER_ZOOMS: u8 = 2;
 /// How far past its edge a finer tile is worked out, in pixels, so that the estimate
 /// between the points is the same on both sides of the edge.
 const MARGIN_PX: usize = 32;
 /// The pixels on each side of an edge that are changed for the slopes to meet there.
 const EDGE_PX: usize = 2;
+/// How much of the difference between a height and the ground round it is added to it at the
+/// finer zooms, for the small shapes of a slope to show in the shade of the large ones.
+const RELIEF: f32 = 0.5;
+/// How far round a place the ground is that its height is held against, in meters: the
+/// standard deviation of the weights.
+const RELIEF_M: f64 = 80.0;
 
 /// The points of the ground nearer to each other than those of the grid: gives those in the
 /// box between two corners, `[x, z, height]`, always in the same order.
@@ -45,8 +53,8 @@ struct Level {
 /// The archive of height tiles for the points `[x, z, height]` on `land`, or `None` if no
 /// point is on it. Points in the sea are left out, so its bed is not shaded, and points
 /// that are not finite or lie off the map. A map too large for the finest zoom starts at a
-/// coarser one. The tiles of one more zoom are made from the points of `finer`, where it
-/// has any.
+/// coarser one. The tiles of two more zooms are made from the points of `finer`, where it
+/// has any, with the small shapes of the ground brought out: heights to shade, not to read.
 pub fn height_tiles(
     points: &[[f64; 3]],
     finer: Finer<'_>,
@@ -240,80 +248,40 @@ impl Level {
             .collect()
     }
 
-    /// The tiles of the zoom after this one that have a point of `finer` on `land` in them:
-    /// its heights where there are any, and between them those of this zoom. A renderer
-    /// enlarges the tiles of this zoom for the others. Each tile is worked out for itself,
-    /// so the size of the map does not matter.
+    /// The tiles of the [`FINER_ZOOMS`] after this one that have a point of `finer` on `land`
+    /// in them. A renderer enlarges the tiles of the zoom above for the others. Each tile is
+    /// worked out for itself, so the size of the map does not matter.
     fn refined(
         &self,
         finer: Finer<'_>,
         land: &Land,
         projection: &MercatorProjection,
     ) -> Vec<(TileId, Vec<u8>)> {
-        let zoom = self.zoom + 1;
-        let cell = crate::WORLD_SPAN_M / f64::from(1_u32 << zoom) / TILE_PX as f64;
-        let size = TILE_PX + 2 * MARGIN_PX;
-        let (cx, cz) = projection.center();
-        let half = f64::from(1_u32 << zoom) / 2.0;
         let coarse = self.tiles.map(|n| n * TILE_PX);
         let across = self.tiles[0] * 2;
-        let tile = |k: usize| {
-            let tile = [k % across, k / across];
-            let id = [0, 1].map(|a| self.first[a] * 2 + tile[a] as u32);
-            // The corner of the first cell, the margin included.
-            let corner = [(id[0], cx), (id[1], cz)].map(|(t, c)| {
-                c + ((f64::from(t) - half) * TILE_PX as f64 - MARGIN_PX as f64) * cell
-            });
-            let end = corner.map(|v| v + size as f64 * cell);
-            let mut sum = vec![0.0_f32; size * size];
-            let mut count = vec![0_u32; size * size];
-            finer(corner, end, &mut |p| {
-                let [i, j] = [0, 1].map(|a| ((p[a] - corner[a]) / cell).floor());
-                let inside = |v: f64| (0.0..size as f64).contains(&v);
-                if inside(i) && inside(j) && p[2].is_finite() {
-                    sum[j as usize * size + i as usize] += p[2] as f32;
-                    count[j as usize * size + i as usize] += 1;
-                }
-            });
-            for (k, count) in count
-                .iter_mut()
-                .enumerate()
-                .filter(|(_, count)| **count > 0)
-            {
-                let [x, z] = [(k % size, 0), (k / size, 1)]
-                    .map(|(v, a)| corner[a] + (v as f64 + 0.5) * cell);
-                if !land.holds(x, z) {
-                    *count = 0;
-                }
-            }
-            if count.iter().all(|count| *count == 0) {
-                return None;
-            }
-            let mut heights: Vec<f32> = (0..size * size)
-                .map(|k| {
-                    if count[k] > 0 {
-                        return sum[k] / count[k] as f32;
-                    }
-                    // The same place on the grid of this zoom, twice as fine.
-                    let at = [k % size, k / size];
+        (0..across * self.tiles[1] * 2)
+            .into_par_iter()
+            .flat_map_iter(|k| {
+                let tile = [k % across, k / across];
+                let id = TileId {
+                    zoom: self.zoom + 1,
+                    x: self.first[0] * 2 + tile[0] as u32,
+                    y: self.first[1] * 2 + tile[1] as u32,
+                };
+                // The same place on the grid of this zoom, twice as fine.
+                let above = |at: [usize; 2]| {
                     let at = [0, 1].map(|a| {
                         let place = (tile[a] * TILE_PX + at[a]).saturating_sub(MARGIN_PX);
                         place.min(coarse[a] * 2 - 1)
                     });
                     between(&self.heights, coarse, at)
-                })
-                .collect();
-            even_out(&mut heights, size, |k| count[k] == 0);
-            let at = |place: [isize; 2]| {
-                let [i, j] = place.map(|v| MARGIN_PX.saturating_add_signed(v));
-                heights[j * size + i]
-            };
-            let [x, y] = id;
-            png_tile(at).map(|png| (TileId { zoom, x, y }, png))
-        };
-        (0..across * self.tiles[1] * 2)
-            .into_par_iter()
-            .filter_map(tile)
+                };
+                let mut tiles = Vec::new();
+                if let Some(patch) = Patch::new(id, finer, land, projection, above) {
+                    patch.encode(FINER_ZOOMS - 1, finer, land, projection, &mut tiles);
+                }
+                tiles
+            })
             .collect()
     }
 
@@ -349,6 +317,138 @@ impl Level {
             heights,
         }
     }
+}
+
+/// The heights of one tile of a finer zoom, with [`MARGIN_PX`] round it.
+struct Patch {
+    id: TileId,
+    cell: f64,
+    heights: Vec<f32>,
+}
+
+impl Patch {
+    /// The side in pixels.
+    const SIZE: usize = TILE_PX + 2 * MARGIN_PX;
+
+    /// The heights of `finer` where there are any on `land`, and between them those of the
+    /// zoom `above`, given for a pixel of the patch. `None` without any.
+    fn new(
+        id: TileId,
+        finer: Finer<'_>,
+        land: &Land,
+        projection: &MercatorProjection,
+        above: impl Fn([usize; 2]) -> f32,
+    ) -> Option<Self> {
+        let size = Self::SIZE;
+        let cell = crate::WORLD_SPAN_M / f64::from(1_u32 << id.zoom) / TILE_PX as f64;
+        let (cx, cz) = projection.center();
+        let half = f64::from(1_u32 << id.zoom) / 2.0;
+        // The corner of the first cell, the margin included.
+        let corner = [(id.x, cx), (id.y, cz)]
+            .map(|(t, c)| c + ((f64::from(t) - half) * TILE_PX as f64 - MARGIN_PX as f64) * cell);
+        let end = corner.map(|v| v + size as f64 * cell);
+        let mut sum = vec![0.0_f32; size * size];
+        let mut count = vec![0_u32; size * size];
+        finer(corner, end, &mut |p| {
+            let [i, j] = [0, 1].map(|a| ((p[a] - corner[a]) / cell).floor());
+            let inside = |v: f64| (0.0..size as f64).contains(&v);
+            if inside(i) && inside(j) && p[2].is_finite() {
+                sum[j as usize * size + i as usize] += p[2] as f32;
+                count[j as usize * size + i as usize] += 1;
+            }
+        });
+        for (k, count) in (count.iter_mut().enumerate()).filter(|(_, count)| **count > 0) {
+            let [x, z] =
+                [(k % size, 0), (k / size, 1)].map(|(v, a)| corner[a] + (v as f64 + 0.5) * cell);
+            if !land.holds(x, z) {
+                *count = 0;
+            }
+        }
+        if count.iter().all(|count| *count == 0) {
+            return None;
+        }
+        let mut heights: Vec<f32> = (0..size * size)
+            .map(|k| match count[k] {
+                0 => above([k % size, k / size]),
+                count => sum[k] / count as f32,
+            })
+            .collect();
+        even_out(&mut heights, size, |k| count[k] == 0);
+        Some(Self { id, cell, heights })
+    }
+
+    /// Adds this tile to `tiles`, and those under it of `more` zooms.
+    fn encode(
+        &self,
+        more: u8,
+        finer: Finer<'_>,
+        land: &Land,
+        projection: &MercatorProjection,
+        tiles: &mut Vec<(TileId, Vec<u8>)>,
+    ) {
+        let heights = with_relief(&self.heights, Self::SIZE, self.cell);
+        let at = |place: [isize; 2]| {
+            let [i, j] = place.map(|v| MARGIN_PX.saturating_add_signed(v));
+            heights[j * Self::SIZE + i]
+        };
+        tiles.extend(png_tile(at).map(|png| (self.id, png)));
+        if more == 0 {
+            return;
+        }
+        for (x, y) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+            let id = TileId {
+                zoom: self.id.zoom + 1,
+                x: self.id.x * 2 + x,
+                y: self.id.y * 2 + y,
+            };
+            // The margin round this patch is twice as many pixels of the next zoom.
+            let above = |at: [usize; 2]| {
+                let at =
+                    [(x, at[0]), (y, at[1])].map(|(t, at)| t as usize * TILE_PX + MARGIN_PX + at);
+                between(&self.heights, [Self::SIZE; 2], at)
+            };
+            if let Some(patch) = Self::new(id, finer, land, projection, above) {
+                patch.encode(more - 1, finer, land, projection, tiles);
+            }
+        }
+    }
+}
+
+/// The heights of a grid `width` wide with the small shapes brought out: [`RELIEF`] of what
+/// each is above or below the mean of the ground round it is added to it.
+fn with_relief(heights: &[f32], width: usize, cell: f64) -> Vec<f32> {
+    let deviation = RELIEF_M / cell;
+    let reach = (deviation * 3.0).ceil() as usize;
+    let weights: Vec<f32> = (0..=reach)
+        .map(|k| (-0.5 * (k as f64 / deviation).powi(2)).exp() as f32)
+        .collect();
+    let all = weights[0] + 2.0 * weights[1..].iter().sum::<f32>();
+    let rows = heights.len() / width;
+    // Along the rows, then the columns of that.
+    let mut along = vec![0.0_f32; heights.len()];
+    for (out, row) in along.chunks_mut(width).zip(heights.chunks(width)) {
+        for (i, out) in out.iter_mut().enumerate() {
+            let side = |k: usize| row[i.saturating_sub(k)] + row[(i + k).min(width - 1)];
+            let sides = (1..=reach).map(|k| weights[k] * side(k)).sum::<f32>();
+            *out = (weights[0] * row[i] + sides) / all;
+        }
+    }
+    let mut mean = vec![0.0_f32; heights.len()];
+    for (j, out) in mean.chunks_mut(width).enumerate() {
+        let mut add = |row: usize, weight: f32| {
+            for (out, v) in out.iter_mut().zip(&along[row * width..]) {
+                *out += v * weight / all;
+            }
+        };
+        add(j, weights[0]);
+        for (k, weight) in weights.iter().enumerate().skip(1) {
+            add(j.saturating_sub(k), *weight);
+            add((j + k).min(rows - 1), *weight);
+        }
+    }
+    let both = heights.iter().zip(&mean);
+    both.map(|(height, mean)| height + RELIEF * (height - mean))
+        .collect()
 }
 
 #[cfg(test)]
@@ -420,8 +520,14 @@ mod tests {
         };
         let bytes = height_tiles(&points, &finer, &land, &projection);
         let archive = PngArchive::open(bytes.unwrap().unwrap()).unwrap();
-        assert_eq!(archive.zooms(), (MIN_ZOOM, MAX_ZOOM + 1));
-        let at = |x: f64, z: f64| height(&archive, &projection, [x, z], MAX_ZOOM + 1);
+        assert_eq!(archive.zooms(), (MIN_ZOOM, MAX_ZOOM + FINER_ZOOMS));
+        for zoom in MAX_ZOOM + 1..=MAX_ZOOM + FINER_ZOOMS {
+            check_strip(&|x, z| height(&archive, &projection, [x, z], zoom));
+        }
+    }
+
+    /// The heights of that map at one of the finer zooms.
+    fn check_strip(at: &dyn Fn(f64, f64) -> f64) {
         // On the strip its own height, all along it and so over the edges of the tiles.
         for k in 0..240 {
             let x = 5500.0 + f64::from(k) * 100.0;
@@ -492,6 +598,24 @@ mod tests {
         let height = here(200, 300) / 10.0 - 10_000.0;
         let (x, y) = (3 * TILE_PX as isize + 200, 5 * TILE_PX as isize + 300);
         assert!((height - f64::from(ground(x, y))).abs() < 0.06);
+    }
+
+    #[test]
+    fn small_shapes_are_brought_out_and_even_ground_is_kept() {
+        let (size, cell) = (120, 19.0);
+        let slope = |k: usize| (k % size) as f32 * 2.0 + (k / size) as f32;
+        let inside = |k: &usize| [k % size, k / size].iter().all(|v| (20..100).contains(v));
+        let plane: Vec<f32> = (0..size * size).map(slope).collect();
+        let even = with_relief(&plane, size, cell);
+        for k in (0..size * size).filter(inside) {
+            assert!((even[k] - plane[k]).abs() < 0.01, "{k}: {}", even[k]);
+        }
+        // A bank 5 m high and 57 m wide gets half as high again, less what is its own mean.
+        let bank = |k: usize| f32::from(u8::from((59..62).contains(&(k % size)))) * 5.0;
+        let banked: Vec<f32> = (0..size * size).map(|k| slope(k) + bank(k)).collect();
+        let top = size * 60 + 60;
+        let raised = with_relief(&banked, size, cell)[top] - plane[top];
+        assert!((6.5..7.5).contains(&raised), "{raised}");
     }
 
     #[test]

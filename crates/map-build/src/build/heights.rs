@@ -7,13 +7,13 @@ use std::collections::HashMap;
 
 /// The side of a cell in meters for the bands: finer than their finest cell.
 const BANDS_CELL_M: f64 = 50.0;
-/// And for the shading, whose finest pixel is 38 m.
-const SHADING_CELL_M: f64 = 20.0;
+/// And for the shading, whose finest pixel is 19 m.
+const SHADING_CELL_M: f64 = 12.0;
 /// Heights outside are placeholders, as with the nodes of roads.
 const HEIGHTS_M: std::ops::Range<f64> = -500.0..5000.0;
 /// Ground in more blocks than this is left out. The maps of the games have a few
-/// thousand for the bands and under ten thousand for the shading, and a damaged file must not
-/// fill the memory.
+/// thousand for the bands and under twenty-five thousand for the shading, and a damaged file must
+/// not fill the memory.
 const BLOCKS_MOST: usize = 50_000;
 
 /// The highest ground in the middle of each cell, by block.
@@ -201,8 +201,9 @@ mod tests {
             heights.points(&[]).as_slice().to_vec()
         );
         let some = visited([-10.0, 0.0], [10.0, 50.0]);
-        for x in [-10.0, 10.0] {
-            assert!(some.contains(&[x, 10.0, 5.0]), "{x}");
+        let middle = SHADING_CELL_M / 2.0;
+        for x in [-middle, middle] {
+            assert!(some.contains(&[x, middle, 5.0]), "{x}");
         }
         assert!(some.len() < heights.points(&[]).len());
         assert!(visited([20_000.0; 2], [21_000.0; 2]).is_empty());
