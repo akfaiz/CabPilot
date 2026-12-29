@@ -59,6 +59,8 @@ import com.akfaiz.cabpilot.core.presentation.EventNotices
 import com.akfaiz.cabpilot.core.presentation.PlacePreview
 import com.akfaiz.cabpilot.core.presentation.PreviewItem
 import com.akfaiz.cabpilot.core.presentation.PreviewSubject
+import com.akfaiz.cabpilot.core.presentation.RangeRing
+import com.akfaiz.cabpilot.core.presentation.RangeRings
 import com.akfaiz.cabpilot.core.presentation.RouteOnMap
 import com.akfaiz.cabpilot.core.presentation.destinationAt
 import com.akfaiz.cabpilot.core.presentation.lineOnMap
@@ -69,6 +71,7 @@ import com.akfaiz.cabpilot.ui.components.LocalOverlayLook
 import com.akfaiz.cabpilot.ui.components.LocalSmallOverlay
 import com.akfaiz.cabpilot.ui.components.OverlayLook
 import com.akfaiz.cabpilot.ui.components.Readings
+import com.akfaiz.cabpilot.ui.components.distanceWords
 import com.akfaiz.cabpilot.ui.components.lastLive
 import com.akfaiz.cabpilot.ui.components.overlayLook
 import com.akfaiz.cabpilot.ui.components.rememberLeatherPanel
@@ -172,6 +175,8 @@ fun MapScreen(
     val wholePanel = remember(leather) { leather?.invoke(Offset.Zero) }
     DashboardTheme(style, unitSystem) {
         Box(Modifier.fillMaxSize().background(Cab.colors.page).then(if (wholePanel != null) Modifier.background(wholePanel) else Modifier)) {
+            // How close the camera follows goes by km/h whatever is shown.
+            val followZoom = Display.followZoom(drive.vehicle?.speedMps?.let { Display.speedKmh(it) }, drive.turn?.distanceM?.toDouble(), mapZoom)
             VectorMapView(
                 pkg = pkg,
                 marker = drive.marker,
@@ -187,8 +192,8 @@ fun MapScreen(
                 showSecretRoads = showSecretRoads,
                 showTrafficLights = showTrafficLights,
                 mapType = mapType,
-                // How close the camera follows goes by km/h whatever is shown.
-                followZoom = Display.followZoom(drive.vehicle?.speedMps?.let { Display.speedKmh(it) }, drive.turn?.distanceM?.toDouble(), mapZoom),
+                followZoom = followZoom,
+                rings = if (style == DashboardStyle.COCKPIT) RangeRings.radii(followZoom, unitSystem).map { RangeRing(it, distanceWords(it.toFloat())) } else emptyList(),
                 bottomInsetPx = room.truckBottomInset,
                 topInsetPx = room.truckTopInset,
                 rightInsetPx = room.panelInset,

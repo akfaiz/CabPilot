@@ -47,6 +47,9 @@ object VectorStyle {
     /** The lowest style layer of icons and names, all of which are over the roads and buildings: the route goes under it. */
     const val FIRST_ICON_LAYER = "pois"
 
+    /** The font of the names on the map, the only one the app has glyphs of. */
+    const val FONT = "NotoSans-Bold"
+
     /** The one glyph location a style may name: font ranges bundled in the APK (OFL, `assets/glyphs`). */
     const val GLYPHS = "asset://glyphs/{fontstack}/{range}.pbf"
 

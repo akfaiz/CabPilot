@@ -7,7 +7,10 @@ import android.graphics.Path
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.core.graphics.createBitmap
+import com.akfaiz.cabpilot.core.domain.LiveMarker
 import com.akfaiz.cabpilot.core.domain.LonLat
+import com.akfaiz.cabpilot.core.presentation.RangeRing
+import com.akfaiz.cabpilot.core.presentation.RangeRings
 import com.akfaiz.cabpilot.core.presentation.VectorStyle
 import kotlin.math.roundToInt
 import org.maplibre.android.maps.Style
@@ -19,6 +22,7 @@ import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
+import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 
 // The names of the app's own sources, layers and image in the style.
@@ -28,6 +32,12 @@ private const val TRUCK_LAYER = "truck-layer"
 private const val ROUTE_SOURCE = "route"
 private const val ROUTE_CASING_LAYER = "route-casing"
 private const val ROUTE_LAYER = "route-line"
+private const val RINGS_SOURCE = "rings"
+private const val RINGS_LAYER = "rings-arcs"
+private const val RINGS_NAMES_LAYER = "rings-names"
+
+/** What a ring's place on the map says. */
+private const val RING_WORDS = "words"
 private const val DESTINATION_SOURCE = "destination"
 private const val DESTINATION_LAYER = "destination-pin"
 private const val STOPS_SOURCE = "stops"
@@ -35,8 +45,8 @@ private const val STOPS_LAYER = "stops-pins"
 private const val PREVIEW_SOURCE = "preview"
 private const val PREVIEW_LAYER = "preview-pin"
 
-/** What the app draws on the map itself: the [route] with the truck and the place looked at, their [edge], and the [destination] with the stops. */
-internal class OwnColors(val route: Int, val edge: Int, val destination: Int, val truck: Int, val truckEdge: Int)
+/** What the app draws on the map itself: the [route] with the truck and the place looked at, their [edge], the [destination] with the stops, and the [rings] ahead of the truck, null for none. */
+internal class OwnColors(val route: Int, val edge: Int, val destination: Int, val truck: Int, val truckEdge: Int, val rings: Int?)
 
 /** Where the app's own layers take what they draw from. */
 internal class OwnSources(
@@ -45,6 +55,7 @@ internal class OwnSources(
     val destination: GeoJsonSource,
     val stops: GeoJsonSource,
     val preview: GeoJsonSource,
+    val rings: GeoJsonSource?,
 )
 
 /** Adds the app's own layers to a style that has just loaded, with nothing on them yet. */
@@ -78,6 +89,7 @@ internal fun Style.addOwnLayers(colors: OwnColors, density: Float): OwnSources {
         ),
         VectorStyle.FIRST_ICON_LAYER,
     )
+    val rings = colors.rings?.let { addRings(it) }
     addLayer(
         CircleLayer(DESTINATION_LAYER, DESTINATION_SOURCE).withProperties(
             PropertyFactory.circleRadius(byZoom(5f, 9f)),
@@ -117,7 +129,51 @@ internal fun Style.addOwnLayers(colors: OwnColors, density: Float): OwnSources {
             PropertyFactory.iconIgnorePlacement(true),
         ),
     )
-    return OwnSources(truck = source, route = line, destination = pin, stops = stops, preview = preview)
+    return OwnSources(truck = source, route = line, destination = pin, stops = stops, preview = preview, rings = rings)
+}
+
+/** The rings ahead of the truck, dashed, over the route and under the map's icons and names. */
+private fun Style.addRings(color: Int): GeoJsonSource {
+    val source = GeoJsonSource(RINGS_SOURCE, FeatureCollection.fromFeatures(emptyList()))
+    addSource(source)
+    addLayerBelow(
+        LineLayer(RINGS_LAYER, RINGS_SOURCE).withProperties(
+            PropertyFactory.lineColor(color),
+            PropertyFactory.lineOpacity(0.55f),
+            PropertyFactory.lineWidth(1.5f),
+            PropertyFactory.lineDasharray(arrayOf(4f, 4.5f)),
+        ),
+        VectorStyle.FIRST_ICON_LAYER,
+    )
+    addLayer(
+        SymbolLayer(RINGS_NAMES_LAYER, RINGS_SOURCE).withFilter(Expression.has(RING_WORDS)).withProperties(
+            PropertyFactory.textField(Expression.get(RING_WORDS)),
+            PropertyFactory.textFont(arrayOf(VectorStyle.FONT)),
+            PropertyFactory.textSize(11f),
+            PropertyFactory.textColor(color),
+            PropertyFactory.textOpacity(0.7f),
+            PropertyFactory.textAnchor("left"),
+            PropertyFactory.textOffset(arrayOf(0.5f, 0f)),
+            PropertyFactory.textAllowOverlap(true),
+            PropertyFactory.textIgnorePlacement(true),
+        ),
+    )
+    return source
+}
+
+/** Draws [rings] ahead of the [truck], each with its distance. */
+internal fun GeoJsonSource.showRings(truck: LiveMarker, rings: List<RangeRing>) {
+    fun point(at: LonLat) = Point.fromLngLat(at.lon, at.lat)
+    setGeoJson(
+        FeatureCollection.fromFeatures(
+            rings.flatMap { ring ->
+                listOf(
+                    Feature.fromGeometry(LineString.fromLngLats(RangeRings.arc(truck, ring.radiusM).map(::point))),
+                    Feature.fromGeometry(point(RangeRings.label(truck, ring.radiusM))).also { it.addStringProperty(RING_WORDS, ring.words) },
+                )
+            },
+        ),
+    )
 }
 
 /** Draws [places] on this source, instead of what was there. */

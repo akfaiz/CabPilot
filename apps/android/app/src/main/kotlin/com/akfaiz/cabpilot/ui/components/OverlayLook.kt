@@ -22,12 +22,13 @@ import com.akfaiz.cabpilot.ui.theme.CabShapes
  * buttons, each picture of a small card on a disc and its label over the figure, beside the rings of the digital layout; [PANEL],
  * with the label too, beside the panel; [LCD], in segments on glass, beside the display; [CLASSIC], black in chrome with round
  * buttons, beside the instruments; [RETRO], the black plates with a metal edge of that dashboard; [SIGN], flat white plates with a black
- * edge, as road signs, with the way on blue ones ([BlueSign]); or [VFD], black glass in a thin line with its numbers in segments.
+ * edge, as road signs, with the way on blue ones ([BlueSign]); [VFD], black glass in a thin line with its numbers in segments; or [COCKPIT], black in
+ * a thin line too, with the way in magenta.
  *
  * Small cards that are [joined] stand together on one, with a line between two figures. Those of [metal] have an edge of it.
  */
 enum class OverlayLook(val joined: Boolean = false, val metal: Boolean = false) {
-    PLAIN, ROUND, PANEL(joined = true), LCD(joined = true), CLASSIC(metal = true), RETRO(metal = true), SIGN, VFD
+    PLAIN, ROUND, PANEL(joined = true), LCD(joined = true), CLASSIC(metal = true), RETRO(metal = true), SIGN, VFD, COCKPIT
 }
 
 /** [OverlayLook.PLAIN] on every screen that is not the map's. */
@@ -39,6 +40,7 @@ fun overlayLook(layout: MapLayout, style: DashboardStyle? = null): OverlayLook =
     DashboardStyle.RETRO -> OverlayLook.RETRO
     DashboardStyle.SIGNS -> OverlayLook.SIGN
     DashboardStyle.VFD -> OverlayLook.VFD
+    DashboardStyle.COCKPIT -> OverlayLook.COCKPIT
     null -> when (layout) {
         MapLayout.DIGITAL -> OverlayLook.ROUND
         MapLayout.PANEL -> OverlayLook.PANEL
@@ -54,10 +56,10 @@ internal val MetalEdge = 2.dp
 /** The black edge of a white plate. */
 private val PlateEdge = 2.5.dp
 
-/** The line around what lies on black glass. */
+/** The line around what lies on black glass, and in the cockpit. */
 private val GlassEdge = 1.5.dp
 
-/** The [face] of a card in the look around it: with a thin line, in those of metal an edge of chrome, or that of a sign. On black glass its corners are those of a display. */
+/** The [face] of a card in the look around it: with a thin line, in those of metal an edge of chrome, or that of a sign. On black glass and in the cockpit its corners are those of a display. */
 @Composable
 internal fun Modifier.cardFace(shape: Shape, color: Color, elevation: Dp): Modifier {
     val look = LocalOverlayLook.current
@@ -66,6 +68,7 @@ internal fun Modifier.cardFace(shape: Shape, color: Color, elevation: Dp): Modif
         // A sign is flat: its edge tells it from the map.
         look == OverlayLook.SIGN -> face(shape, color).border(PlateEdge, Cab.colors.edge, shape)
         look == OverlayLook.VFD -> face(VfdShape, color).border(GlassEdge, Cab.colors.edge, VfdShape)
+        look == OverlayLook.COCKPIT -> face(CockpitShape, color).border(GlassEdge, Cab.colors.edge, CockpitShape)
         else -> face(shape, color, Cab.colors.edge, elevation)
     }
 }
@@ -78,7 +81,7 @@ internal class ButtonInks(val ground: Color, val ink: Color)
 internal fun buttonInks(on: Boolean): ButtonInks = when (LocalOverlayLook.current) {
     OverlayLook.LCD -> if (on) ButtonInks(Lcd.lit, Lcd.glass) else ButtonInks(Lcd.glass, Lcd.lit)
     OverlayLook.CLASSIC -> ButtonInks(DialBlack, if (on) CruiseGreen else DialInk)
-    OverlayLook.VFD -> ButtonInks(Cab.colors.soft, if (on) Cab.colors.accent else Cab.colors.ink)
+    OverlayLook.VFD, OverlayLook.COCKPIT -> ButtonInks(Cab.colors.soft, if (on) Cab.colors.accent else Cab.colors.ink)
     else -> if (on) ButtonInks(Cab.colors.accent, Cab.colors.onAccent) else ButtonInks(Cab.colors.card, Cab.colors.ink)
 }
 
@@ -116,5 +119,6 @@ internal val NorthRed: Color
         OverlayLook.CLASSIC, OverlayLook.RETRO -> NeedleRed
         OverlayLook.SIGN -> SignRed
         OverlayLook.VFD -> VfdRed
+        OverlayLook.COCKPIT -> CockpitRed
         else -> Color(0xFFD64541)
     }

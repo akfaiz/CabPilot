@@ -45,6 +45,7 @@ import com.akfaiz.cabpilot.ui.components.RestGlyph
 import com.akfaiz.cabpilot.ui.components.TrafficLightPill
 import com.akfaiz.cabpilot.ui.components.TurnCard
 import com.akfaiz.cabpilot.ui.components.TurnDisplay
+import com.akfaiz.cabpilot.ui.components.TurnPlate
 import com.akfaiz.cabpilot.ui.components.TurnSign
 import com.akfaiz.cabpilot.ui.components.TurnStrip
 import com.akfaiz.cabpilot.ui.components.tripWarningWords
@@ -63,7 +64,7 @@ internal fun TurnAndNotices(hud: Hud, fit: HudFit, modifier: Modifier = Modifier
 /** Tells how far down the cards along the top reach. */
 internal fun Modifier.topCards(hud: Hud): Modifier = onPlaceInRoot { hud.places.topCards = it.bottom }
 
-/** The next turn, while there is one: a card on the map, a strip on the dashboard, a sign among road signs, or in segments on the VFD one. */
+/** The next turn, while there is one: a card on the map, a strip on the dashboard, a sign among road signs, in segments on the VFD one, or a plate in the cockpit. */
 @Composable
 internal fun NextTurn(hud: Hud, fit: HudFit) {
     val turn = hud.drive.turn
@@ -87,6 +88,7 @@ internal fun NextTurn(hud: Hud, fit: HudFit) {
         if (shownTurn != null && shownRoute != null) HudScale(if (hud.room.dashboard || LocalSmallOverlay.current) 1f else CARD_SHARE) {
             // The room under the strip leaves with it.
             if (LocalOverlayLook.current == OverlayLook.VFD) TurnDisplay(shownTurn, shownRoute, Modifier.padding(bottom = 8.dp), hud.drive.fresh, lastLight)
+            else if (LocalOverlayLook.current == OverlayLook.COCKPIT) TurnPlate(shownTurn, shownRoute, Modifier.padding(bottom = 8.dp), hud.drive.fresh, lastLight, brief = fit.short && hud.state.preview != null)
             else if (LocalOverlayLook.current == OverlayLook.SIGN) TurnSign(shownTurn, shownRoute, Modifier.padding(bottom = 8.dp), hud.drive.fresh, lastLight, low = fit.short)
             else if (hud.room.dashboard) TurnStrip(shownTurn, shownRoute, Modifier.padding(bottom = 8.dp), hud.drive.fresh, lastLight, low = fit.short)
             else TurnCard(shownTurn, shownRoute, fresh = hud.drive.fresh, lightM = lastLight.takeUnless { fit.lightApart }, low = fit.short && !fit.wide, leftOnly = fit.lightApart)

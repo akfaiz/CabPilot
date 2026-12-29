@@ -8,6 +8,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -57,10 +58,15 @@ internal fun MapPicture(look: MapLook, truckAt: Float, modifier: Modifier = Modi
                 Triple(way, routeEdge, line(13.dp)), Triple(way, route, line(9.dp)),
             )
             val rim = line(2.5.dp)
+            val dashes = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 8.dp.toPx())))
             onDrawBehind {
                 drawRect(land)
                 drawPath(lake, water)
                 for ((path, ink, stroke) in lines) drawPath(path, ink, style = stroke)
+                if (look.rings != null) for (share in listOf(0.3f, 0.62f)) {
+                    val radius = truck.y * share
+                    drawArc(look.rings, -158f, 136f, useCenter = false, truck - Offset(radius, radius), Size(radius * 2, radius * 2), alpha = 0.5f, style = dashes)
+                }
                 drawPath(arrow, look.truck)
                 drawPath(arrow, look.truckEdge, style = rim)
             }

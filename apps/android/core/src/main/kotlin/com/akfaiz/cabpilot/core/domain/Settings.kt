@@ -65,6 +65,7 @@ enum class DashboardStyle(val key: String) {
     RETRO("retro"),
     SIGNS("signs"),
     VFD("vfd"),
+    COCKPIT("cockpit"),
     ;
 
     companion object {
@@ -105,6 +106,7 @@ enum class DrivingView(val mode: ScreenMode, val layout: MapLayout? = null, val 
     RETRO(ScreenMode.DASHBOARD, style = DashboardStyle.RETRO),
     SIGNS(ScreenMode.DASHBOARD, style = DashboardStyle.SIGNS),
     VFD(ScreenMode.DASHBOARD, style = DashboardStyle.VFD),
+    COCKPIT(ScreenMode.DASHBOARD, style = DashboardStyle.COCKPIT),
 }
 
 /** One thing the truck tells that is drawn on the map or the dashboard, and that the driver can show or hide on each. [key] is what is kept on disk. */

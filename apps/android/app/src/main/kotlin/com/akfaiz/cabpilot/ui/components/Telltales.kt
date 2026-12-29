@@ -91,9 +91,9 @@ private fun brake(signals: Signals): Telltale {
 @Composable
 fun LampBar(readings: Readings, fresh: Boolean, style: DashboardStyle, onOpen: () -> Unit) {
     // These panels are as black as a plate themselves.
-    val onPlate = style != DashboardStyle.MODERN && style != DashboardStyle.VFD
+    val onPlate = style != DashboardStyle.MODERN && style != DashboardStyle.VFD && style != DashboardStyle.COCKPIT
     val dark = when (style) {
-        DashboardStyle.MODERN -> DarkOnScreen
+        DashboardStyle.MODERN, DashboardStyle.COCKPIT -> DarkOnScreen
         DashboardStyle.RETRO -> DarkOnBlack
         DashboardStyle.SIGNS -> DarkOnSign
         DashboardStyle.VFD -> DarkOnGlass
@@ -126,7 +126,7 @@ fun LampBar(readings: Readings, fresh: Boolean, style: DashboardStyle, onOpen: (
         // In a narrow window, as a split screen, what stands beside them can leave no room for lamps that can be told apart.
         if (lamp < LampLeast) return@BoxWithConstraints
         val plate = when (style) {
-            DashboardStyle.MODERN, DashboardStyle.VFD -> Modifier
+            DashboardStyle.MODERN, DashboardStyle.VFD, DashboardStyle.COCKPIT -> Modifier
             DashboardStyle.RETRO -> Modifier.background(Chrome, CabShapes.inner).padding(MetalEdge).background(Plate, CabShapes.inner)
             DashboardStyle.SIGNS -> Modifier.background(SignBlack, CabShapes.inner).padding(MetalEdge)
         }

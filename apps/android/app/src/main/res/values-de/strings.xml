@@ -307,6 +307,11 @@
     <string name="map_engine_description">Gang %1$s, %2$s Umdrehungen pro Minute</string>
     <string name="map_rpm_description">%1$s Umdrehungen pro Minute</string>
     <string name="map_gear_description">Gang %1$s</string>
+    <string name="map_heading_description">Fahrtrichtung %1$d°</string>
+    <string name="heading_north">N</string>
+    <string name="heading_east">O</string>
+    <string name="heading_south">S</string>
+    <string name="heading_west">W</string>
     <string name="map_fuel_description">Kraftstoff %1$s</string>
     <string name="map_fuel_range_description">Kraftstoff %1$s, reicht für %2$s</string>
     <string name="map_battery_description">Akku %1$s</string>
@@ -333,6 +338,7 @@
     <string name="dashboard_style_retro">Retro</string>
     <string name="dashboard_style_signs">Verkehrsschilder</string>
     <string name="dashboard_style_vfd">VFD</string>
+    <string name="dashboard_style_cockpit">Cockpit</string>
     <string name="settings_navigation">Navigation und Sprache</string>
     <string name="settings_navigation_mode">Navigationsmodus</string>
     <string name="navigation_mode_best">Optimal</string>

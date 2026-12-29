@@ -28,6 +28,7 @@ import com.akfaiz.cabpilot.core.domain.LiveMarker
 import com.akfaiz.cabpilot.core.domain.LonLatBounds
 import com.akfaiz.cabpilot.core.domain.MapType
 import com.akfaiz.cabpilot.core.presentation.Display
+import com.akfaiz.cabpilot.core.presentation.RangeRing
 import com.akfaiz.cabpilot.core.presentation.RouteLine
 import com.akfaiz.cabpilot.core.presentation.VectorStyle
 import com.akfaiz.cabpilot.ui.UiText
@@ -149,6 +150,8 @@ fun VectorMapView(
     rightInsetPx: Int = 0,
     /** The same of its left, where signs stand on it. */
     leftInsetPx: Int = 0,
+    /** The rings ahead of the truck, where the [look] has them. They are for the road ahead: with the camera elsewhere there are none. */
+    rings: List<RangeRing> = emptyList(),
 ) {
     val context = LocalContext.current
     val manifest = pkg.manifest
@@ -162,7 +165,7 @@ fun VectorMapView(
     val currentFocus by rememberUpdatedState(focus)
     val currentFocusScreen by rememberUpdatedState(onFocusScreen)
     val currentBearingChange by rememberUpdatedState(onBearingChange)
-    val colors = OwnColors(look.route.toArgb(), look.edge.toArgb(), destination = Cab.colors.danger.toArgb(), look.truck.toArgb(), look.truckEdge.toArgb())
+    val colors = OwnColors(look.route.toArgb(), look.edge.toArgb(), destination = Cab.colors.danger.toArgb(), look.truck.toArgb(), look.truckEdge.toArgb(), look.rings?.toArgb())
     val recolor = look.recolor
 
     val mapView = rememberMapView(pkg)
@@ -359,9 +362,10 @@ fun VectorMapView(
     }
 
     // The marker, and the camera while following. It comes with every snapshot, and waits for nothing: no coroutine.
-    SideEffect(map, sources, marker, following, headingUp, followZoom, bottomInsetPx, topInsetPx, rightInsetPx, leftInsetPx, viewSize) {
+    SideEffect(map, sources, marker, following, headingUp, followZoom, bottomInsetPx, topInsetPx, rightInsetPx, leftInsetPx, viewSize, rings) {
         val ready = map ?: return@SideEffect
         val source = sources?.truck ?: return@SideEffect
+        sources?.rings?.let { if (marker != null && following) it.showRings(marker, rings) else it.clear() }
         if (marker == null) {
             source.clear()
             return@SideEffect
