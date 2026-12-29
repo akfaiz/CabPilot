@@ -4,6 +4,8 @@ What changed in CabPilot for the people who use it. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-30
+
 ### Added
 
 - The map on Android shades the slopes, so valleys and mountains stand out. Far from any road the shape of the ground is an estimate, as the colors for height are.
@@ -47,6 +49,7 @@ What changed in CabPilot for the people who use it. The format follows [Keep a C
 - Roads no longer break off at the gates of borders and toll stations; the map draws them through.
 - Buildings that stand over a tunnel or under a bridge no longer appear in the middle of the road; the map leaves them out.
 - The map of American Truck Simulator no longer shows straight rivers along the borders of the states.
+- Long texts in the desktop app are no longer cut off at the edge, such as the result of pairing or why a device could not be added.
 
 ## [0.1.1] - 2026-12-27
 
@@ -129,6 +132,7 @@ The first release.
 - An encrypted connection pinned to your PC, on private networks only. No cloud, no account and no analytics.
 - The device finds the PC again by itself after its address changes.
 
-[Unreleased]: https://github.com/akfaiz/CabPilot/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/akfaiz/CabPilot/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/akfaiz/CabPilot/releases/tag/v0.2.0
 [0.1.1]: https://github.com/akfaiz/CabPilot/releases/tag/v0.1.1
 [0.1.0]: https://github.com/akfaiz/CabPilot/releases/tag/v0.1.0
