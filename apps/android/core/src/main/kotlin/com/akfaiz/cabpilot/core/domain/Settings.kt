@@ -49,12 +49,12 @@ enum class ScreenMode(val key: String) {
 /** How the ground of the map is drawn: in its colors only, or with its slopes shaded. [key] is what is kept on disk. */
 enum class MapType(val key: String) {
     NORMAL("normal"),
-    RELIEF("relief"),
+    TERRAIN("terrain"),
     ;
 
     companion object {
         /** An unknown or missing key means the default, so a damaged preference never breaks the app. */
-        fun fromKey(key: String?): MapType = entries.firstOrNull { it.key == key } ?: RELIEF
+        fun fromKey(key: String?): MapType = entries.firstOrNull { it.key == key } ?: TERRAIN
     }
 }
 
@@ -201,7 +201,7 @@ data class AppSettings(
     /** Traffic lights are marked on the map, and the distance to the next one on the route is shown. */
     val showTrafficLights: Boolean = true,
     /** A map that was built without the heights for it has no slopes to shade, whatever is chosen. */
-    val mapType: MapType = MapType.RELIEF,
+    val mapType: MapType = MapType.TERRAIN,
     val layout: MapLayout = MapLayout.DIGITAL,
     /** What the map shows, and what the dashboard does: each has its own, as they have not the same room. */
     val mapWidgets: Set<TelemetryWidget> = TelemetryWidget.MapDefaults,

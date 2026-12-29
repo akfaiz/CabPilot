@@ -7,11 +7,12 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::button::{Button, ButtonGroup, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::list::{ListEvent, ListState};
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, h_flex, v_flex,
+    ActiveTheme as _, Disableable as _, Icon, IconName, Selectable as _, Sizable as _, h_flex,
+    v_flex,
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
@@ -23,6 +24,7 @@ use gpui_kit::{
 use super::MapPreview;
 use super::places::{Answer, FoundPlace, PlaceList, Places};
 use crate::i18n::{self, Language, tr};
+use crate::settings::{self, MapType};
 use crate::ui::{icons, theme, title_bar};
 
 /// The first size of the preview's window, and the smallest it can have.
@@ -144,7 +146,12 @@ impl PreviewScreen {
             read.index();
         })
         .detach();
-        let view = cx.new(|cx| MapPreview::open(map.path, cx));
+        let map_type = settings::current(cx).map_type;
+        let view = cx.new(|cx| {
+            let mut view = MapPreview::open(map.path, cx);
+            view.set_map_type(map_type, cx);
+            view
+        });
         window.focus(&view.read(cx).focus_handle(), cx);
         let list = cx.new(|cx| ListState::new(PlaceList::new(places.clone()), window, cx));
         Shown {
@@ -227,6 +234,22 @@ impl PreviewScreen {
         cx.notify();
     }
 
+    /// Draws the ground so from now on, also in the next preview.
+    fn choose_type(&mut self, map_type: MapType, cx: &mut Context<Self>) {
+        self.shown
+            .map
+            .update(cx, |map, cx| map.set_map_type(map_type, cx));
+        let mut settings = settings::current(cx);
+        if settings.map_type != map_type {
+            settings.map_type = map_type;
+            // If it cannot be written it lasts until the app closes.
+            if let Err(error) = settings::change(settings, cx) {
+                eprintln!("cabpilot: could not save the map type of the preview ({error})");
+            }
+        }
+        cx.notify();
+    }
+
     fn toggle_full_screen(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.place == Place::Window {
             window.toggle_fullscreen();
@@ -305,6 +328,55 @@ impl PreviewScreen {
                         .child(said),
                 )
             })
+    }
+
+    /// Normal or terrain. A map built without shaded relief says so and has no choice.
+    fn type_choice(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let t = i18n::current(cx);
+        let map = self.shown.map.read(cx);
+        let (chosen, has_terrain) = (map.map_type(), map.has_terrain());
+        div()
+            .id("preview-map-type")
+            .role(Role::Group)
+            .test_support()
+            .aria_label(tr!(t, "map_type"))
+            .flex_none()
+            .occlude()
+            .rounded(cx.theme().radius)
+            .bg(cx.theme().popover)
+            .shadow_md()
+            .child(
+                ButtonGroup::new("preview-map-types")
+                    .disabled(!has_terrain)
+                    .children(MapType::ALL.map(|map_type| {
+                        let (id, name) = match map_type {
+                            MapType::Normal => ("preview-type-normal", tr!(t, "map_type_normal")),
+                            MapType::Terrain => {
+                                ("preview-type-terrain", tr!(t, "map_type_terrain"))
+                            }
+                        };
+                        Button::new(id)
+                            .label(name)
+                            .selected(map_type == chosen)
+                            // The mere tint of a selected outline button is lost over a map.
+                            .map(|button| {
+                                if map_type == chosen {
+                                    button.primary()
+                                } else {
+                                    button.outline()
+                                }
+                            })
+                            .when(!has_terrain, |button| {
+                                button.tooltip(tr!(t, "map_type_no_terrain"))
+                            })
+                    }))
+                    .on_click(cx.listener(|this, chosen: &Vec<usize>, _, cx| {
+                        if let Some(map_type) = chosen.first().and_then(|at| MapType::ALL.get(*at))
+                        {
+                            this.choose_type(*map_type, cx);
+                        }
+                    })),
+            )
     }
 
     /// Zoom, the whole map and the full screen: one narrow group in the corner. It blocks the mouse, so that
@@ -403,18 +475,24 @@ impl Render for PreviewScreen {
                     .items_start()
                     .justify_between()
                     .child(self.search_field(cx))
-                    .when(self.place == Place::Page, |bar| {
-                        bar.child(
-                            div().flex_none().occlude().child(
-                                Button::new("close-preview")
-                                    .outline()
-                                    .label(tr!(t, "preview_close"))
-                                    .on_click(cx.listener(|_, _, _, cx| {
-                                        cx.emit(PreviewEvent::Close);
-                                    })),
-                            ),
-                        )
-                    }),
+                    .child(
+                        h_flex()
+                            .flex_none()
+                            .gap_3()
+                            .when(is_ready, |bar| bar.child(self.type_choice(cx)))
+                            .when(self.place == Place::Page, |bar| {
+                                bar.child(
+                                    div().flex_none().occlude().child(
+                                        Button::new("close-preview")
+                                            .outline()
+                                            .label(tr!(t, "preview_close"))
+                                            .on_click(cx.listener(|_, _, _, cx| {
+                                                cx.emit(PreviewEvent::Close);
+                                            })),
+                                    ),
+                                )
+                            }),
+                    ),
             )
             .when(is_ready, |screen| screen.child(self.controls(window, cx)))
     }

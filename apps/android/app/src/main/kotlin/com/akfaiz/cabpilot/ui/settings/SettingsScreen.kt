@@ -312,7 +312,7 @@ private fun unitsName(units: UnitsChoice): Int = when (units) {
 
 private fun mapTypeName(type: MapType): Int = when (type) {
     MapType.NORMAL -> R.string.map_type_normal
-    MapType.RELIEF -> R.string.map_type_relief
+    MapType.TERRAIN -> R.string.map_type_terrain
 }
 
 private fun dashboardStyleName(style: DashboardStyle): Int = when (style) {

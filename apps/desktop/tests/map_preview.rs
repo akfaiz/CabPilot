@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 use cabpilot_desktop::features::maps::{MapPreview, Maps};
 use cabpilot_desktop::model::ServiceModel;
 use cabpilot_desktop::platform::game_mode::InGameMode;
+use cabpilot_desktop::settings::{self, MapType};
 use companion_service::{
     AdminApi, AdminStatus, CommandError, MapBuildPhase, MapBuildState, ProfileRef, PublishedMap,
 };
@@ -80,7 +81,14 @@ fn tile_bytes() -> Vec<u8> {
 
 /// A package of the 16 tiles of zoom 6 that hold a game square of 2000 km.
 fn write_package(path: &Path) {
+    write_package_with(path, None);
+}
+
+fn write_package_with(path: &Path, heights: Option<Vec<u8>>) {
     let mut writer = PmtilesWriter::create(path).unwrap();
+    if let Some(heights) = heights {
+        writer.set_heights(heights);
+    }
     writer
         .add_image(
             "facility-gas",
@@ -461,6 +469,61 @@ async fn a_map_without_route_data_says_that_it_cannot_be_searched(cx: &mut TestA
     })
     .unwrap();
     assert_eq!(marked(cx, &maps), None);
+}
+
+fn map_type(cx: &mut TestAppContext, maps: &Entity<Maps>) -> MapType {
+    let map = map_of(cx, maps);
+    cx.update(|cx| map.read(cx).map_type())
+}
+
+#[gpui_kit::test]
+async fn the_slopes_are_shaded_or_not_and_the_choice_is_kept(cx: &mut TestAppContext) {
+    let dir = Dir::new("type");
+    // Nothing reads these heights here but the question whether there are any.
+    write_package_with(&dir.path("map.pmtiles"), Some(vec![0; 256]));
+    let (page, maps, _) = open_maps(cx, PreviewApi::new(Some(dir.path("map.pmtiles")))).await;
+    let handle = open_preview(cx, page);
+    assert_eq!(map_type(cx, &maps), MapType::Terrain);
+    cx.update_window(handle, |_, window, cx| {
+        assert_eq!(window.find("preview-map-type").label(), Some("Map type"));
+        window.click("preview-type-normal", cx);
+    })
+    .unwrap();
+    assert_eq!(map_type(cx, &maps), MapType::Normal);
+    assert_eq!(
+        cx.update(|cx| settings::current(cx).map_type),
+        MapType::Normal
+    );
+
+    // The next preview starts with it, and can go back.
+    cx.update_window(handle, |_, window, _| window.remove_window())
+        .unwrap();
+    cx.run_until_parked();
+    let handle = open_preview(cx, page);
+    assert_eq!(map_type(cx, &maps), MapType::Normal);
+    cx.update_window(handle, |_, window, cx| {
+        window.click("preview-type-terrain", cx);
+    })
+    .unwrap();
+    assert_eq!(map_type(cx, &maps), MapType::Terrain);
+}
+
+#[gpui_kit::test]
+async fn a_map_built_without_terrain_has_only_the_normal_type(cx: &mut TestAppContext) {
+    let dir = Dir::new("no-terrain");
+    write_package(&dir.path("map.pmtiles"));
+    let (page, maps, _) = open_maps(cx, PreviewApi::new(Some(dir.path("map.pmtiles")))).await;
+    let handle = open_preview(cx, page);
+    assert_eq!(map_type(cx, &maps), MapType::Normal);
+    // There is nothing to choose: a click does nothing, and the choice stays for the maps that have both.
+    cx.update_window(handle, |_, window, cx| {
+        window.click("preview-type-normal", cx);
+    })
+    .unwrap();
+    assert_eq!(
+        cx.update(|cx| settings::current(cx).map_type),
+        MapType::Terrain
+    );
 }
 
 #[gpui_kit::test]

@@ -36,6 +36,8 @@ pub struct Order {
     /// Pixels of the screen for each logical pixel.
     pub scale: f32,
     pub dark: bool,
+    /// Shade the slopes, if the package has the heights for it.
+    pub terrain: bool,
 }
 
 impl Order {
@@ -211,16 +213,29 @@ impl Canvas {
                 .is_some(),
             pictures: resources::pictures(&package),
         };
-        canvas.set_style(order.dark)?;
+        canvas.set_style(&order)?;
         canvas.look(&order.viewport)?;
         Ok(canvas)
     }
 
-    fn set_style(&mut self, dark: bool) -> Result<(), Box<dyn std::error::Error>> {
+    fn set_style(&mut self, order: &Order) -> Result<(), Box<dyn std::error::Error>> {
         self.map
-            .set_style_json(&resources::style(dark, self.has_heights)?)?;
+            .set_style_json(&resources::style(order.dark, self.has_heights)?)?;
         for picture in &self.pictures {
             self.map.set_style_image(picture.clone())?;
+        }
+        self.shade(order.terrain)
+    }
+
+    /// Shows or hides the shading of the slopes. The rest of the map stays as it is loaded.
+    fn shade(&mut self, terrain: bool) -> Result<(), Box<dyn std::error::Error>> {
+        if self.has_heights {
+            let visibility = if terrain { r#""visible""# } else { r#""none""# };
+            self.map.set_style_layer_property(
+                resources::HILLSHADE_LAYER,
+                "visibility",
+                visibility,
+            )?;
         }
         Ok(())
     }
@@ -246,7 +261,9 @@ impl Canvas {
                 .resize(LogicalExtent::new(order.size(), f64::from(order.scale)))?;
         }
         if order.dark != self.shown.dark {
-            self.set_style(order.dark)?;
+            self.set_style(&order)?;
+        } else if order.terrain != self.shown.terrain {
+            self.shade(order.terrain)?;
         }
         if order.viewport != self.shown.viewport {
             self.look(&order.viewport)?;
@@ -313,6 +330,8 @@ mod tests {
         gzip.write_all(&tile.encode()).unwrap();
         let data = gzip.finish().unwrap();
         let mut writer = PmtilesWriter::create(path).unwrap();
+        // Heights that cannot be read: enough for the style to have the layer that shades them.
+        writer.set_heights(vec![0; 256]);
         for (x, y) in [(31, 31), (32, 31), (31, 32), (32, 32)] {
             let id = TileId { zoom: 6, x, y };
             let data = data.clone();
@@ -375,11 +394,18 @@ mod tests {
         let mut viewport = Viewport::new([400.0, 300.0], &package.view().unwrap());
         viewport.zoom_by_around_center(6.5 - viewport.zoom());
         let (mut renderer, drawn) = Renderer::start(package);
-        for (dark, green) in [(false, [0xd2, 0xe6, 0xdd]), (true, [0x10, 0x30, 0x2c])] {
+        let (light_green, dark_green) = ([0xd2, 0xe6, 0xdd], [0x10, 0x30, 0x2c]);
+        for (dark, terrain, green) in [
+            (false, true, light_green),
+            (false, false, light_green),
+            (true, false, dark_green),
+            (true, true, dark_green),
+        ] {
             let order = Order {
                 viewport,
                 scale: 1.5,
                 dark,
+                terrain,
             };
             renderer.draw(order);
             let started = Instant::now();
@@ -431,6 +457,7 @@ mod tests {
                     viewport,
                     scale: 1.0,
                     dark: false,
+                    terrain: true,
                 };
                 let asked = Instant::now();
                 renderer.draw(order);

@@ -7,10 +7,10 @@ What changed in CabPilot for the people who use it. The format follows [Keep a C
 ### Added
 
 - The map on Android shades the slopes, so valleys and mountains stand out. Far from any road the shape of the ground is an estimate, as the colors for height are.
-- **Map type** in the Android settings: **Relief** is the map with the slopes shaded, **Normal** the map without.
+- **Map type** in the Android settings: **Terrain** is the map with the slopes shaded, **Normal** the map without.
 - Before the PC builds a map, it asks what goes into it: shaded relief, rivers and lakes, colors for height, and buildings. The more you leave out, the smaller the file. The choice is kept for the next map.
 - The preview of a map on the PC looks like the map on Android: with the shaded slopes, the same names and the same icons.
-- The preview opens in a window of its own, which can fill the screen (F11), and finds cities, companies, truck dealers and landmarks by name (Ctrl+F).
+- The preview opens in a window of its own, which can fill the screen (F11), and finds cities, companies, truck dealers and landmarks by name (Ctrl+F). **Normal** and **Terrain** in it show the map without and with the shaded slopes, as **Map type** does on Android.
 
 ### Changed
 
