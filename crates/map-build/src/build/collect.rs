@@ -5,10 +5,10 @@ use super::pictures::Logos;
 use super::report::Skipped;
 use crate::icons;
 use crate::route;
-use map_tiles::{Area, AreaColor, Building, Fade, Line, Place, Poi, RoadClass, Route};
+use map_tiles::{Area, AreaColor, Fade, Line, Place, Poi, RoadClass, Route};
 use scs_world::{
-    FacilityKind, Library, Sectors, TrafficKind, building_footprint, facilities, place,
-    road_polyline, shape_of, traffic_points,
+    FacilityKind, Library, Sectors, TrafficKind, facilities, place, road_polyline, shape_of,
+    traffic_points,
 };
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -18,11 +18,12 @@ const COUNTRY_ROAD_WITHIN_M: f64 = 5000.0;
 
 /// Every visible road and prefab road link as straight lines in world meters,
 /// the shades of the roads near a crossing, and the area outlines of the visible
-/// prefabs. A line that passes over another road has a `level` (see [`standings`]).
+/// prefabs. A line that passes over another road has a `level` (see [`standings`]). The
+/// pieces are the drawn roads once more, with their heights.
 pub(super) fn collect_lines(
     library: &Library,
     sectors: &Sectors,
-) -> (Vec<Line>, Vec<Fade>, Vec<Area>, Skipped) {
+) -> (Vec<Line>, Vec<Fade>, Vec<Area>, Vec<Piece>, Skipped) {
     let mut lines = Vec::new();
     let mut areas = Vec::new();
     let mut skipped = Skipped::default();
@@ -206,12 +207,12 @@ pub(super) fn collect_lines(
         .zip(standings)
         .collect();
     let fades = fades_of(&near);
-    (lines, fades, areas, skipped)
+    (lines, fades, areas, pieces, skipped)
 }
 
 /// The longest piece of drawn road (meters): a level begins and a shade changes only from one
 /// piece to the next, and a prefab's roads can be 40 m from point to point.
-const PIECE_MAX_M: f64 = 10.0;
+pub(super) const PIECE_MAX_M: f64 = 10.0;
 
 /// How long a piece of a road of this class may be: one that no tile carries stays whole.
 fn longest(class: RoadClass) -> f64 {
@@ -420,24 +421,6 @@ pub(super) fn collect_routes(library: &Library, sectors: &Sectors) -> Vec<Route>
         });
     }
     routes
-}
-
-/// The footprint of every building model placed on the map.
-pub(super) fn collect_buildings(library: &Library, sectors: &Sectors) -> Vec<Building> {
-    sectors
-        .models
-        .iter()
-        .filter_map(|m| {
-            let bounds = library.buildings.get(&m.model)?;
-            let node = sectors.nodes.get(&m.node)?;
-            let (ring, height) = building_footprint(bounds, m.scale, node)?;
-            // Under a meter is a fence or a wall, not worth a polygon.
-            (height >= 1.0).then(|| Building {
-                ring: ring.to_vec(),
-                height: height.round().min(f64::from(u16::MAX)) as u16,
-            })
-        })
-        .collect()
 }
 
 /// An icon for every facility the game's map marks: gas stations,
@@ -777,7 +760,7 @@ mod tests {
             sectors.roads.push((road, hidden, [0.0; 3]));
         }
 
-        let (lines, _, _, skipped) = collect_lines(&library, &sectors);
+        let (lines, _, _, _, skipped) = collect_lines(&library, &sectors);
 
         assert_eq!(skipped.roads_without_look, 0);
         // Each road begins at the first node.

@@ -139,7 +139,7 @@ The layers and their attributes are in the [package format](protocol/map-package
 
 ### Buildings
 
-A building footprint is the bounding box of its model (from the `.pmg` header), scaled and turned to the model node's facing, with `height` in whole meters. Models are taken from `.base` and `.aux` sectors (most buildings are only in `.aux`); the model definition must be a building (path under `model/building/` or a panorama path containing `building`). Models under 1 m tall (fences, walls) are dropped. The tiler carries buildings from zoom 12 (`BUILDINGS_MIN_ZOOM`).
+A building footprint is the bounding box of its model (from the `.pmg` header), scaled and turned to the model node's facing, with `height` in whole meters. Models are taken from `.base` and `.aux` sectors (most buildings are only in `.aux`); the model definition must be a building (path under `model/building/` or a panorama path containing `building`). Models under 1 m tall (fences, walls) are dropped. So is a building that covers a drawn road (its footprint comes within 4 m of the middle of the road) whose height there differs from that of the building's node by 4 m or more: it stands over a tunnel or under a bridge, and since the map has every building on the ground, it would stand on the road. A building at the height of the road, such as a gatehouse or a car wash, stays. The tiler carries buildings from zoom 12 (`BUILDINGS_MIN_ZOOM`).
 
 ### Ferry and train lines (`routes`)
 
