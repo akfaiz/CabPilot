@@ -8,7 +8,7 @@ The directed road graph of the game's map: its file format, snapping a position 
 | `format` | The `.cabroute` file |
 | `router`, `forks`, `straight`, `lanes`, `round_lanes` | Snapping, A*, and the splits, crossings and lanes worth telling |
 | `guide` | Where along a route the truck is, and how far is left |
-| `search` | Finding a city or a depot by name |
+| `search` | Finding a city, depot, dealer or landmark by name; `PlaceIndex` is only that part of a graph, for the desktop's map preview |
 
 These are CabPilot routes, not the game's own GPS route. How the server and the app use them is in [Navigation](../../docs/navigation.md); how edges are made is in [map-build](../map-build/README.md#what-becomes-an-edge).
 

@@ -93,7 +93,7 @@ From top to bottom: the build's status (only once a build has been started), the
 - **Profile block:** the profile in the game comes first when it is verified. Each has the name, mod count, module (a ProMods map package is recognized by its file name), whether the PC's map is up to date, out of date (the mods, the game files or the map format changed) or missing, a Build button and its own maps with Preview and Delete.
 - **Build button:** primary only for a profile without a current map that is being played or is the only one. A blocked profile shows why and what to do, and its button is disabled. All Build, Preview and Delete buttons are disabled while a build runs.
 - **What goes into the map** is asked before every build (`build_dialog.rs`): a checkbox for each [part that can be left out](../../docs/map-pipeline.md#parts-that-can-be-left-out), as they were for the last build. **Build map** (or Enter) starts and keeps the choice in the settings; **Cancel**, Escape or a click beside it changes nothing. The line of a map says what was left out of it.
-- **Preview** opens under its own map, and the page scrolls just enough to show it. It closes automatically when its map is deleted or replaced or when a build starts, because an open file cannot be deleted on Windows.
+- **Preview** opens the map in a [window of its own](#8-map-preview). There is one such window: Preview on another map shows that one in it, and on the same map brings it to the front. It closes when its map is deleted or replaced, when a build starts, and with the main window.
 
 ### Settings
 
@@ -137,11 +137,17 @@ Defaults: whole map, zoom 6 to 14 (from 4 where it goes on to the whole world). 
 
 ## 8. Map preview
 
-A check that a package is good, not a driving view. MapLibre Native in Rust (`mln-rs`) draws the package in the Android app's own style, light or dark with the window theme, so the preview shows what the device will show: the same layers, names, pictures and shaded slopes. It leaves out the live truck position and the navigation route. The panel (32 rem tall) sits under the map card and is titled "Preview of the map for <profile>".
+A check that a package is good, not a driving view. MapLibre Native in Rust (`mln-rs`) draws the package in the Android app's own style, light or dark with the window theme, so the preview shows what the device will show: the same layers, names, pictures and shaded slopes. It leaves out the live truck position and the navigation route.
 
-Controls: drag to pan; mouse wheel zoom (a 40 px notch, 240 px per zoom level); double-click zoom; arrow keys pan 96 px; `+` and `-` zoom by 0.5; `0` or Home fits the game's part of the map, which is also the first view; a map that goes on to the whole world is seen by zooming out or dragging. Zoom in, zoom out and fit are one group of icon buttons in the bottom right corner; a zoom button is off at its end of the range. Hint text: "Drag to move. Scroll or press + and - to zoom." A failure reads "The map could not be opened: ...", or "This PC cannot draw the map: ..." over the panel.
+The map fills a window titled "Preview of the map for <profile>", 1100 x 760 at first (at most 90% of the screen) and 480 x 360 at least. In Game Mode, which shows one window at a time, it takes the place of the Maps page instead, with a **Close preview** button and without the full screen button.
 
-Parameters: tiles are 512 px; over-scroll 25%; fit uses 90% of the panel (on the package's `home`, or all of it without one); zoom range is the package's minus 1 to plus 2, or from the zoom that fits all of it for a map that goes on to the whole world; at most 2,000 pictures of up to 256 KiB and 512 px a side. Pictures are drawn at the style's icon sizes times 0.6 for each of their pixels.
+Search: the field in the top left corner (Ctrl+F) finds cities, company depots, truck dealers and landmarks by name, up to 30, with the [search the device uses](../../docs/navigation.md#destination); without a truck to measure from, the order can differ. The arrow keys and Enter choose; Enter alone takes the first. The map then goes there at zoom 12.5 and marks the place with its name until the field is emptied. It reads the route data beside the package (`.cabroute`), off the UI thread when the preview opens, and keeps only the places and names of it (`PlaceIndex`). A map without that data says that it cannot be searched.
+
+Full screen: F11 or the button in the corner. Escape goes one step back at a time: from the field to the map, then out of the full screen, and in Game Mode out of the preview; it does not close the window.
+
+Controls: drag to pan; mouse wheel zoom (a 40 px notch, 240 px per zoom level); double-click zoom; arrow keys pan 96 px; `+` and `-` zoom by 0.5; `0` or Home fits the game's part of the map, which is also the first view; a map that goes on to the whole world is seen by zooming out or dragging. Zoom in, zoom out, fit and full screen are one group of icon buttons in the bottom right corner; a zoom button is off at its end of the range. A failure reads "The map could not be opened: ...", or "This PC cannot draw the map: ..." over the map.
+
+Parameters: tiles are 512 px; over-scroll 25%; fit uses 90% of the view (on the package's `home`, or all of it without one); zoom range is the package's minus 1 to plus 2, or from the zoom that fits all of it for a map that goes on to the whole world; at most 2,000 pictures of up to 256 KiB and 512 px a side. Pictures are drawn at the style's icon sizes times 0.6 for each of their pixels.
 
 How it draws (`features/maps/preview`):
 
@@ -151,7 +157,7 @@ How it draws (`features/maps/preview`):
 - **Nothing from the network** (`resources.rs`): the style and the glyphs are compiled in from the Android app's assets, and the tiles and pictures come from the package. A request for anything else is answered with "not found". MapLibre's cache database is not built in and its shader cache is off, so the preview writes no files.
 - **GPUI's browser platform** is replaced by an empty crate ([patches](patches/gpui_platform_web/Cargo.toml)), because its pin of `unicode-properties` leaves no version for `mln-rs`.
 
-Time from a new view to its picture, with a package of the base game at 1200 x 700 while dragging, at zoom 8 to 14: median 1.5 ms and 95% under 3.1 ms with Vulkan, 1.6 to 3.1 ms and under 4.6 ms with OpenGL; the first picture takes about 0.2 s (release build, GeForce RTX 5060 Ti; the ignored test `real_package_drag` in `renderer.rs`). ASSUMPTION: integrated graphics are slower but fast enough; none was measured.
+Time from a new view to its picture, with a package of the base game at 1200 x 700 while dragging, at zoom 8 to 14: median 1.5 ms and 95% under 3.1 ms with Vulkan, 1.6 to 3.1 ms and under 4.6 ms with OpenGL; the first picture takes about 0.2 s (release build, GeForce RTX 5060 Ti; the ignored test `real_package_drag` in `renderer.rs`). A full screen takes longer: at 1920 x 1080 a median of 3 to 4 ms and 95% under 5 ms, at 3840 x 2160 a median of 12 to 14 ms and 95% under 31 ms. ASSUMPTION: integrated graphics are slower but fast enough; none was measured.
 
 ## 9. Build and run
 

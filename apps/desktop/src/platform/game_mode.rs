@@ -33,6 +33,18 @@ pub fn prepare() -> bool {
     true
 }
 
+/// Whether the app runs in Game Mode, for what it shows otherwise there. Absent means no.
+#[derive(Clone, Copy, Debug)]
+pub struct InGameMode(pub bool);
+
+impl gpui_kit::Global for InGameMode {}
+
+impl InGameMode {
+    pub fn is_on(cx: &gpui_kit::App) -> bool {
+        cx.try_global::<Self>().is_some_and(|mode| mode.0)
+    }
+}
+
 #[cfg(not(target_os = "linux"))]
 pub fn prepare() -> bool {
     false

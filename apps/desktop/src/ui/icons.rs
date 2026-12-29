@@ -1,4 +1,4 @@
-//! The sidebar's icons: small line drawings embedded in the program (see `assets/ui/README.md`).
+//! Icons that are not in GPUI Kit's default set: small line drawings embedded in the program (see `assets/ui/README.md`).
 
 use gpui_kit::component::Icon;
 
@@ -13,6 +13,16 @@ pub fn of(page: Page) -> Icon {
         Page::Settings => include_bytes!("../../assets/ui/settings.svg"),
     };
     Icon::default().data(svg)
+}
+
+/// Make the window fill the screen.
+pub fn expand() -> Icon {
+    Icon::default().data(include_bytes!("../../assets/ui/expand.svg"))
+}
+
+/// Leave the full screen.
+pub fn shrink() -> Icon {
+    Icon::default().data(include_bytes!("../../assets/ui/shrink.svg"))
 }
 
 /// The icon of the Quit button.

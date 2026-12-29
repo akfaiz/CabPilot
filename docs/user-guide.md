@@ -48,7 +48,7 @@ If the game asks about SDK features the next time it starts, accept, or the plug
 | Colors for height | Low land is green and high land brown. Without them all land has one color |
 | Buildings | The outlines of buildings when you zoom in |
 
-CabPilot keeps your choice for the next map. Building usually takes under a minute. **Preview** shows the result.
+CabPilot keeps your choice for the next map. Building usually takes under a minute. **Preview** shows the result in a window of its own: search for a city, company, truck dealer or landmark at the top (Ctrl+F), and press F11 for full screen.
 
 ### 3. Pair your device
 

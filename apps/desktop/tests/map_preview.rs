@@ -1,28 +1,32 @@
-//! UI integration tests for the map preview on the Maps page: a real package is
-//! written, opened from the page, drawn, zoomed and closed, in a headless window.
+//! UI integration tests for the map preview: a real package is written, opened
+//! from the Maps page in a window of its own, drawn, zoomed, searched and closed,
+//! in headless windows.
 
 use std::io::Write as _;
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use cabpilot_desktop::features::maps::Maps;
+use cabpilot_desktop::features::maps::{MapPreview, Maps};
 use cabpilot_desktop::model::ServiceModel;
+use cabpilot_desktop::platform::game_mode::InGameMode;
 use companion_service::{
     AdminApi, AdminStatus, CommandError, MapBuildPhase, MapBuildState, ProfileRef, PublishedMap,
 };
 use flate2::{Compression, write::GzEncoder};
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
-    AppContext, Bounds, Entity, ScrollDelta, SharedString, TestAppContext, WindowBounds,
-    WindowOptions, point, px, size,
+    AnyWindowHandle, AppContext, Bounds, Entity, ScrollDelta, SharedString, TestAppContext,
+    WindowBounds, WindowOptions, point, px, size,
 };
+use map_route::GraphBuilder;
 use map_tiles::{
     LayerBuilder, LayerInfo, MercatorProjection, PmtilesWriter, ProfileInfo, TileBuilder, TileId,
     VectorInfo, VectorTile, encode_png,
 };
 
 const MAP_ID: &str = "blake3:preview";
+const OTHER_ID: &str = "blake3:other";
 
 /// A folder that is removed when the test ends.
 struct Dir(PathBuf);
@@ -124,6 +128,20 @@ fn write_package(path: &Path) {
         .unwrap();
 }
 
+/// The route data beside the package at `path`: two cities, with a depot in one.
+fn write_places(path: &Path) {
+    let mut graph = GraphBuilder::new();
+    graph.add_place(1, 0, [100_000.0, -200_000.0]);
+    graph.add_place(1, 10, [100_500.0, -200_000.0]);
+    graph.add_place(2, 0, [-300_000.0, 50_000.0]);
+    graph.name_city(1, "Köln");
+    graph.name_city(2, "Kiel");
+    graph.name_company(10, "Stokes");
+    let mut file = path.as_os_str().to_owned();
+    file.push(".cabroute");
+    std::fs::write(file, graph.finish("blake3:source").to_bytes()).unwrap();
+}
+
 /// Answers where the package is, and records deletions.
 struct PreviewApi {
     status: Mutex<AdminStatus>,
@@ -193,11 +211,7 @@ fn status() -> AdminStatus {
 async fn open_maps(
     cx: &mut TestAppContext,
     api: Arc<PreviewApi>,
-) -> (
-    gpui_kit::AnyWindowHandle,
-    Entity<Maps>,
-    Entity<ServiceModel>,
-) {
+) -> (AnyWindowHandle, Entity<Maps>, Entity<ServiceModel>) {
     open_maps_in(cx, api, 1100.).await
 }
 
@@ -205,11 +219,7 @@ async fn open_maps_in(
     cx: &mut TestAppContext,
     api: Arc<PreviewApi>,
     height: f32,
-) -> (
-    gpui_kit::AnyWindowHandle,
-    Entity<Maps>,
-    Entity<ServiceModel>,
-) {
+) -> (AnyWindowHandle, Entity<Maps>, Entity<ServiceModel>) {
     // The map is drawn by a thread of its own, which wakes the window when a picture is there.
     cx.executor().allow_parking();
     cx.update(gpui_kit::init);
@@ -234,31 +244,49 @@ async fn open_maps_in(
     (handle, maps, model)
 }
 
-/// Clicks Preview and lets the package open and its tiles be read.
-fn open_preview(cx: &mut TestAppContext, handle: gpui_kit::AnyWindowHandle) {
-    cx.update_window(handle, |_, window, cx| {
+fn press_preview(cx: &mut TestAppContext, page: AnyWindowHandle, id: &str) {
+    cx.update_window(page, |_, window, cx| {
         window.render_frame(cx);
-        window.click(SharedString::from(format!("preview-map-{MAP_ID}")), cx);
+        window.click(SharedString::from(format!("preview-map-{id}")), cx);
     })
     .unwrap();
     cx.run_until_parked();
-    // The first paint says how big the view is, which asks for its tiles.
-    cx.update_window(handle, |_, window, cx| window.render_frame(cx))
-        .unwrap();
-    cx.run_until_parked();
-    cx.update_window(handle, |_, window, cx| window.render_frame(cx))
-        .unwrap();
+}
+
+/// Clicks Preview and lets the package open. Returns the window the map is in.
+fn open_preview(cx: &mut TestAppContext, page: AnyWindowHandle) -> AnyWindowHandle {
+    press_preview(cx, page, MAP_ID);
+    let windows = cx.windows();
+    assert_eq!(windows.len(), 2, "the preview has a window of its own");
+    let window = *windows.iter().find(|window| **window != page).unwrap();
+    settle(cx, window);
+    window
+}
+
+/// The first paint says how big the view is, which asks for its picture.
+fn settle(cx: &mut TestAppContext, window: AnyWindowHandle) {
+    for _ in 0..3 {
+        cx.update_window(window, |_, window, cx| window.render_frame(cx))
+            .unwrap();
+        cx.run_until_parked();
+    }
+}
+
+fn map_of(cx: &mut TestAppContext, maps: &Entity<Maps>) -> Entity<MapPreview> {
+    cx.update(|cx| {
+        let screen = maps.read(cx).preview().expect("a preview is open");
+        screen.read(cx).map().clone()
+    })
 }
 
 fn zoom_of(cx: &mut TestAppContext, maps: &Entity<Maps>) -> f64 {
-    cx.update(|cx| {
-        maps.read(cx)
-            .preview()
-            .expect("a preview is open")
-            .read(cx)
-            .zoom()
-            .expect("the package is open")
-    })
+    let map = map_of(cx, maps);
+    cx.update(|cx| map.read(cx).zoom().expect("the package is open"))
+}
+
+fn marked(cx: &mut TestAppContext, maps: &Entity<Maps>) -> Option<SharedString> {
+    let map = map_of(cx, maps);
+    cx.update(|cx| map.read(cx).marked())
 }
 
 #[gpui_kit::test]
@@ -266,25 +294,18 @@ async fn a_map_is_previewed_zoomed_and_closed(cx: &mut TestAppContext) {
     let dir = Dir::new("open");
     write_package(&dir.path("map.pmtiles"));
     let api = PreviewApi::new(Some(dir.path("map.pmtiles")));
-    let (handle, maps, _) = open_maps(cx, api).await;
-
-    cx.update_window(handle, |_, window, cx| {
-        window.render_frame(cx);
-        assert!(window.try_find("map-preview-surface").is_none());
-    })
-    .unwrap();
-    open_preview(cx, handle);
+    let (page, maps, _) = open_maps(cx, api).await;
+    let handle = open_preview(cx, page);
 
     cx.update_window(handle, |_, window, _| {
-        assert_eq!(
-            window.find("map-preview-surface").label(),
-            Some("Map preview")
-        );
-        assert!(window.find("close-preview").visible());
+        let map = window.find("map-preview-surface");
+        assert_eq!(map.label(), Some("Map preview"));
+        // The map has all of the window.
+        assert_eq!(map.bounds().size, window.viewport_size());
     })
     .unwrap();
     // The thread that draws answers: with a picture, or with why this machine can draw none.
-    let preview = cx.update(|cx| maps.read(cx).preview().unwrap().clone());
+    let preview = map_of(cx, &maps);
     let started = std::time::Instant::now();
     let answered = loop {
         cx.run_until_parked();
@@ -301,6 +322,7 @@ async fn a_map_is_previewed_zoomed_and_closed(cx: &mut TestAppContext) {
         );
         std::thread::sleep(std::time::Duration::from_millis(10));
     };
+    drop(preview);
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
         // The map can be moved either way; a problem is said over it.
@@ -330,25 +352,229 @@ async fn a_map_is_previewed_zoomed_and_closed(cx: &mut TestAppContext) {
     .unwrap();
     assert!((zoom_of(cx, &maps) - whole).abs() < 1e-9);
 
-    cx.update_window(handle, |_, window, cx| {
-        window.render_frame(cx);
-        window.click("close-preview", cx);
-    })
-    .unwrap();
-    cx.update_window(handle, |_, window, cx| {
-        window.render_frame(cx);
-        assert!(window.try_find("map-preview-surface").is_none());
-    })
-    .unwrap();
+    // The window is closed as any other, and the page knows.
+    cx.update_window(handle, |_, window, _| window.remove_window())
+        .unwrap();
+    cx.run_until_parked();
+    assert_eq!(cx.windows(), [page]);
     assert!(cx.update(|cx| maps.read(cx).preview().is_none()));
+    open_preview(cx, page);
 }
 
 #[gpui_kit::test]
-async fn the_wheel_and_the_keys_zoom_the_map_and_not_the_page(cx: &mut TestAppContext) {
+async fn a_place_is_found_by_name_and_marked(cx: &mut TestAppContext) {
+    let dir = Dir::new("search");
+    write_package(&dir.path("map.pmtiles"));
+    write_places(&dir.path("map.pmtiles"));
+    let (page, maps, _) = open_maps(cx, PreviewApi::new(Some(dir.path("map.pmtiles")))).await;
+    let handle = open_preview(cx, page);
+
+    // Without the accent, and Enter goes to the best match.
+    let find = |cx: &mut TestAppContext, text: &str, key: &str| {
+        cx.update_window(handle, |_, window, cx| {
+            window.press("ctrl-f", cx);
+            window.press("ctrl-a", cx);
+            window.input(text, cx);
+        })
+        .unwrap();
+        settle(cx, handle);
+        cx.update_window(handle, |_, window, cx| window.press(key, cx))
+            .unwrap();
+        settle(cx, handle);
+    };
+    find(cx, "koln", "enter");
+    assert_eq!(marked(cx, &maps).as_deref(), Some("Köln"));
+    // The deepest tiles are of zoom 8 here, and the view goes 2 beyond.
+    assert!((zoom_of(cx, &maps) - 10.0).abs() < 1e-9);
+    cx.update_window(handle, |_, window, _| {
+        assert_eq!(window.find("map-preview-mark").label(), Some("Köln, City"));
+        // The mark is over the middle of the view, where the place is.
+        let mark = window.find("map-preview-mark").bounds();
+        let middle = window.viewport_size().width / 2.;
+        assert!((mark.center().x - middle).abs() < px(1.), "{mark:?}");
+        assert!(mark.bottom() < window.viewport_size().height / 2.);
+    })
+    .unwrap();
+
+    // The second row by the arrow keys: the city itself comes first, then its depot.
+    cx.update_window(handle, |_, window, cx| {
+        window.press("ctrl-f", cx);
+        window.press("ctrl-a", cx);
+        window.input("koln", cx);
+    })
+    .unwrap();
+    settle(cx, handle);
+    cx.update_window(handle, |_, window, cx| {
+        window.press("down", cx);
+        window.press("down", cx);
+        window.press("enter", cx);
+    })
+    .unwrap();
+    settle(cx, handle);
+    assert_eq!(marked(cx, &maps).as_deref(), Some("Stokes"));
+
+    // The keyboard is the map's again.
+    let zoom = zoom_of(cx, &maps);
+    cx.update_window(handle, |_, window, cx| window.press("-", cx))
+        .unwrap();
+    assert!((zoom_of(cx, &maps) - (zoom - 0.5)).abs() < 1e-9);
+
+    // Nothing by that name: said, and the mark stays where it was.
+    find(cx, "nowhere", "enter");
+    cx.update_window(handle, |_, window, _| {
+        assert_eq!(
+            window.find("preview-search-status").label(),
+            Some("Nothing found")
+        );
+    })
+    .unwrap();
+    assert_eq!(marked(cx, &maps).as_deref(), Some("Stokes"));
+
+    // An empty field takes the mark off.
+    cx.update_window(handle, |_, window, cx| {
+        window.press("ctrl-f", cx);
+        window.press("ctrl-a", cx);
+        window.press("backspace", cx);
+    })
+    .unwrap();
+    settle(cx, handle);
+    assert_eq!(marked(cx, &maps), None);
+}
+
+#[gpui_kit::test]
+async fn a_map_without_route_data_says_that_it_cannot_be_searched(cx: &mut TestAppContext) {
+    let dir = Dir::new("no-routes");
+    write_package(&dir.path("map.pmtiles"));
+    let (page, maps, _) = open_maps(cx, PreviewApi::new(Some(dir.path("map.pmtiles")))).await;
+    let handle = open_preview(cx, page);
+    cx.update_window(handle, |_, window, cx| {
+        window.press("ctrl-f", cx);
+        window.input("koln", cx);
+    })
+    .unwrap();
+    settle(cx, handle);
+    cx.update_window(handle, |_, window, _| {
+        assert_eq!(
+            window.find("preview-search-status").label(),
+            Some("This map can’t be searched. Build it again to search it.")
+        );
+    })
+    .unwrap();
+    assert_eq!(marked(cx, &maps), None);
+}
+
+#[gpui_kit::test]
+async fn the_window_fills_the_screen_and_escape_steps_back(cx: &mut TestAppContext) {
+    let dir = Dir::new("full-screen");
+    write_package(&dir.path("map.pmtiles"));
+    let (page, _, _) = open_maps(cx, PreviewApi::new(Some(dir.path("map.pmtiles")))).await;
+    let handle = open_preview(cx, page);
+    cx.update_window(handle, |_, window, cx| {
+        window.press("f11", cx);
+        assert!(window.is_fullscreen());
+        assert_eq!(
+            window.find("preview-full-screen").label(),
+            Some("Leave full screen (F11)")
+        );
+        // From the search field Escape goes to the map first.
+        window.press("ctrl-f", cx);
+        window.press("escape", cx);
+        assert!(window.is_fullscreen());
+        window.press("escape", cx);
+        assert!(!window.is_fullscreen());
+        // And no farther: the window stays.
+        window.press("escape", cx);
+        window.click("preview-full-screen", cx);
+        assert!(window.is_fullscreen());
+    })
+    .unwrap();
+    assert_eq!(cx.windows().len(), 2);
+}
+
+#[gpui_kit::test]
+async fn another_map_is_shown_in_the_same_window(cx: &mut TestAppContext) {
+    let dir = Dir::new("other");
+    write_package(&dir.path("map.pmtiles"));
+    let api = PreviewApi::new(Some(dir.path("map.pmtiles")));
+    {
+        let mut status = api.status.lock().unwrap();
+        let mut other = status.map_packages[0].clone();
+        other.id = OTHER_ID.into();
+        status.map_packages.push(other);
+    }
+    let (page, maps, model) = open_maps(cx, api.clone()).await;
+    let handle = open_preview(cx, page);
+    let first = map_of(cx, &maps);
+
+    // The same map again: its window comes to the front, as it is.
+    press_preview(cx, page, MAP_ID);
+    assert_eq!(map_of(cx, &maps), first);
+
+    press_preview(cx, page, OTHER_ID);
+    settle(cx, handle);
+    assert_eq!(cx.windows().len(), 2);
+    assert_ne!(map_of(cx, &maps), first);
+
+    // It is the other map's preview now: that the first one goes does not close it.
+    api.status.lock().unwrap().map_packages.remove(0);
+    cx.update(|cx| model.update(cx, ServiceModel::refresh));
+    assert_eq!(cx.windows().len(), 2);
+    api.status.lock().unwrap().map_packages.clear();
+    cx.update(|cx| model.update(cx, ServiceModel::refresh));
+    assert_eq!(cx.windows(), [page]);
+}
+
+#[gpui_kit::test]
+async fn in_game_mode_the_preview_takes_the_place_of_the_page(cx: &mut TestAppContext) {
+    let dir = Dir::new("game-mode");
+    write_package(&dir.path("map.pmtiles"));
+    cx.update(|cx| cx.set_global(InGameMode(true)));
+    let (page, maps, _) = open_maps(cx, PreviewApi::new(Some(dir.path("map.pmtiles")))).await;
+    let row = SharedString::from(format!("map-row-{MAP_ID}"));
+    for leave_by_key in [false, true] {
+        press_preview(cx, page, MAP_ID);
+        settle(cx, page);
+        assert_eq!(cx.windows(), [page]);
+        cx.update_window(page, |_, window, cx| {
+            assert!(window.find("map-preview-surface").visible());
+            assert!(window.try_find(row.clone()).is_none());
+            // gamescope decides how large the window is.
+            assert!(window.try_find("preview-full-screen").is_none());
+            if leave_by_key {
+                window.press("escape", cx);
+            } else {
+                window.click("close-preview", cx);
+            }
+        })
+        .unwrap();
+        cx.update_window(page, |_, window, cx| {
+            window.render_frame(cx);
+            assert!(window.find(row.clone()).visible());
+        })
+        .unwrap();
+        assert!(cx.update(|cx| maps.read(cx).preview().is_none()));
+    }
+}
+
+#[gpui_kit::test]
+async fn the_preview_does_not_outlive_the_main_window(cx: &mut TestAppContext) {
+    let dir = Dir::new("main-closed");
+    write_package(&dir.path("map.pmtiles"));
+    let (page, maps, _) = open_maps(cx, PreviewApi::new(Some(dir.path("map.pmtiles")))).await;
+    open_preview(cx, page);
+    drop(maps);
+    cx.update_window(page, |_, window, _| window.remove_window())
+        .unwrap();
+    cx.run_until_parked();
+    assert!(cx.windows().is_empty());
+}
+
+#[gpui_kit::test]
+async fn the_wheel_and_the_keys_zoom_the_map(cx: &mut TestAppContext) {
     let dir = Dir::new("keys");
     write_package(&dir.path("map.pmtiles"));
-    let (handle, maps, _) = open_maps(cx, PreviewApi::new(Some(dir.path("map.pmtiles")))).await;
-    open_preview(cx, handle);
+    let (page, maps, _) = open_maps(cx, PreviewApi::new(Some(dir.path("map.pmtiles")))).await;
+    let handle = open_preview(cx, page);
     let whole = zoom_of(cx, &maps);
 
     // The preview has the keyboard after it is opened: + zooms in by half a level, - back out.
@@ -385,8 +611,8 @@ async fn the_wheel_and_the_keys_zoom_the_map_and_not_the_page(cx: &mut TestAppCo
 async fn a_map_that_cannot_be_opened_says_so(cx: &mut TestAppContext) {
     let dir = Dir::new("broken");
     std::fs::write(dir.path("map.pmtiles"), b"this is not a package").unwrap();
-    let (handle, _, _) = open_maps(cx, PreviewApi::new(Some(dir.path("map.pmtiles")))).await;
-    open_preview(cx, handle);
+    let (page, _, _) = open_maps(cx, PreviewApi::new(Some(dir.path("map.pmtiles")))).await;
+    let handle = open_preview(cx, page);
     cx.update_window(handle, |_, window, _| {
         let message = window.find("map-preview-message");
         assert!(
@@ -396,51 +622,6 @@ async fn a_map_that_cannot_be_opened_says_so(cx: &mut TestAppContext) {
             "{:?}",
             message.label()
         );
-    })
-    .unwrap();
-}
-
-#[gpui_kit::test]
-async fn the_preview_opens_under_its_own_map_and_is_scrolled_into_sight(cx: &mut TestAppContext) {
-    let dir = Dir::new("place");
-    write_package(&dir.path("map.pmtiles"));
-    let api = PreviewApi::new(Some(dir.path("map.pmtiles")));
-    {
-        // The previewed map is the first of many.
-        let mut status = api.status.lock().unwrap();
-        for n in 0..12 {
-            let mut other = status.map_packages[0].clone();
-            other.id = format!("blake3:other{n}");
-            status.map_packages.push(other);
-        }
-    }
-    let (handle, _, _) = open_maps_in(cx, api, 700.).await;
-    open_preview(cx, handle);
-    cx.update_window(handle, |_, window, cx| {
-        window.render_frame(cx);
-        window.render_frame(cx);
-        let preview = window.find("map-preview-surface").bounds();
-        assert!(preview.top() >= px(0.), "{preview:?}");
-        assert!(preview.bottom() <= px(700.), "{preview:?}");
-        let next = window.find("map-row-blake3:other0").bounds();
-        assert!(next.top() >= preview.bottom(), "{next:?} {preview:?}");
-    })
-    .unwrap();
-}
-
-#[gpui_kit::test]
-async fn a_long_profile_name_leaves_the_close_button_in_the_preview(cx: &mut TestAppContext) {
-    let dir = Dir::new("long-name");
-    write_package(&dir.path("map.pmtiles"));
-    let api = PreviewApi::new(Some(dir.path("map.pmtiles")));
-    api.status.lock().unwrap().map_packages[0].profile.name = "A long profile name ".repeat(10);
-    let (handle, _, _) = open_maps(cx, api).await;
-    open_preview(cx, handle);
-    cx.update_window(handle, |_, window, cx| {
-        window.render_frame(cx);
-        let close = window.find("close-preview").bounds();
-        let map = window.find("map-preview-surface").bounds();
-        assert!(close.right() <= map.right(), "{close:?} {map:?}");
     })
     .unwrap();
 }
@@ -471,7 +652,7 @@ async fn deleting_the_map_or_starting_a_build_closes_its_preview(cx: &mut TestAp
     let api = PreviewApi::new(Some(dir.path("map.pmtiles")));
     let (handle, maps, model) = open_maps(cx, api.clone()).await;
 
-    // Deleting lets go of the file first (Windows cannot delete a file that is open).
+    // Deleting closes its window.
     open_preview(cx, handle);
     assert!(cx.update(|cx| maps.read(cx).preview().is_some()));
     cx.update_window(handle, |_, window, cx| {
@@ -485,6 +666,7 @@ async fn deleting_the_map_or_starting_a_build_closes_its_preview(cx: &mut TestAp
     .unwrap();
     assert_eq!(*api.deleted.lock().unwrap(), [MAP_ID]);
     assert!(cx.update(|cx| maps.read(cx).preview().is_none()));
+    assert_eq!(cx.windows(), [handle]);
 
     // A build that starts closes it too: the build replaces the old maps.
     open_preview(cx, handle);

@@ -125,6 +125,13 @@ impl Viewport {
         self.clamp();
     }
 
+    /// Bring the world point `center` to the middle, at `zoom` or the nearest the map has.
+    pub fn look_at(&mut self, center: [f64; 2], zoom: f64) {
+        self.center = center;
+        self.zoom = zoom;
+        self.clamp();
+    }
+
     /// The view changed size (the window was resized); the middle stays put.
     pub fn set_size(&mut self, size: [f64; 2]) {
         self.size = [size[0].max(1.0), size[1].max(1.0)];
@@ -289,6 +296,22 @@ mod tests {
         assert!(close(viewport.zoom(), viewport.fit_zoom(viewport.extent)));
         viewport.fit();
         assert_eq!(viewport, first);
+    }
+
+    #[test]
+    fn looking_at_a_place_puts_it_in_the_middle_no_closer_than_the_map_goes() {
+        let package = package();
+        let mut viewport = Viewport::new([800.0, 600.0], &package);
+        let (x, y) = package
+            .projection
+            .tile_position(1_000.0, -2_000.0, 0)
+            .unwrap();
+        viewport.look_at([x, y], 12.5);
+        let [across, down] = viewport.to_screen([x, y]);
+        assert!(close(across, 400.0) && close(down, 300.0));
+        assert!(close(viewport.zoom(), 12.5));
+        viewport.look_at([x, y], 100.0);
+        assert!(close(viewport.zoom(), 16.0));
     }
 
     #[test]

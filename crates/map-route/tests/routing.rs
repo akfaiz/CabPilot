@@ -2,9 +2,9 @@
 
 use map_route::{
     Crossing, EdgeKind, FormatError, FoundKind, GraphBuilder, Guide, HEAD_BYTES, HIDDEN_PENALTY,
-    Lane, Lanes, LineKind, MAGIC, PoiKind, Reach, RoadClass, Route, RouteGraph, RouteMode, Router,
-    SERVICE_PENALTY, Side, SnapOptions, StopKind, Way, peek_source_map_id, simplify,
-    simplify_keeping,
+    Lane, Lanes, LineKind, MAGIC, PlaceIndex, PoiKind, Reach, RoadClass, Route, RouteGraph,
+    RouteMode, Router, SERVICE_PENALTY, Side, SnapOptions, StopKind, Way, peek_source_map_id,
+    simplify, simplify_keeping,
 };
 
 const SPEED: f32 = 10.0;
@@ -464,8 +464,15 @@ fn places_are_found_by_name_whatever_the_accents_and_a_city_leads_to_a_depot() {
     assert!(graph.search("   ", from, 10).is_empty());
     assert!(graph.search("nowhere", from, 10).is_empty());
 
+    // Without the roads the same is found.
+    let index = PlaceIndex::new(graph.clone()).unwrap();
+    for query in ["dusseldorf", "stokes", "nowhere"] {
+        assert_eq!(index.search(query, from, 10), graph.search(query, from, 10));
+    }
+
     let unnamed = GraphBuilder::new().finish("map");
     assert!(!unnamed.has_names());
+    assert!(PlaceIndex::new(unnamed).is_none());
 }
 
 #[test]

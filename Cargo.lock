@@ -1129,6 +1129,7 @@ dependencies = [
  "gpui-kit",
  "image",
  "map-build",
+ "map-route",
  "map-tiles",
  "mln-rs",
  "png",

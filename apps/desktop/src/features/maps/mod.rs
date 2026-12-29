@@ -9,7 +9,7 @@ use companion_service::{
     AdminStatus, CommandError, Game, MapBuildState, MapPart, ProfileListing, PublishedMap,
 };
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, ElementExt as _,
+    ActiveTheme as _, Disableable as _,
     button::{Button, ButtonVariants as _},
     h_flex,
     progress::Progress,
@@ -17,12 +17,13 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    Bounds, Entity, EventEmitter, Pixels, Role, ScrollHandle, SharedString, Subscription,
-    TestSupportExt as _, Window, div, px,
+    AnyWindowHandle, App, Entity, EventEmitter, Role, ScrollHandle, SharedString, Subscription,
+    TestSupportExt as _, Window, WindowId, div, px,
 };
 
 use crate::i18n::{self, Language, tr};
 use crate::model::ServiceModel;
+use crate::platform::game_mode::InGameMode;
 use crate::ui::card::card;
 use crate::ui::confirm::{Question, confirm};
 use crate::ui::feedback::{inline_error, status_text};
@@ -36,7 +37,8 @@ mod preview;
 mod state;
 mod text;
 use build_dialog::ask_what_to_build;
-pub use preview::MapPreview;
+pub use preview::{MapPreview, PreviewScreen};
+use preview::{Place, PreviewEvent, PreviewedMap};
 use state::{
     ProfileRow, ProfilesNote, building_name, game_of, games_in_order, is_map_of, is_other_map,
     profile_rows, profiles_notes,
@@ -62,18 +64,25 @@ pub struct Maps {
     scroll: ScrollHandle,
     /// The map being looked at, if the administrator opened a preview.
     preview: Option<OpenPreview>,
-    _status: Subscription,
+    _subscriptions: [Subscription; 2],
 }
 
 /// A map whose preview is open.
 struct OpenPreview {
     /// The map's ID.
     id: String,
-    /// The profile it was built for, for the panel's title.
-    profile: String,
-    view: Entity<MapPreview>,
-    /// It was opened and has not been scrolled to yet.
-    reveal: bool,
+    at: PreviewAt,
+}
+
+enum PreviewAt {
+    /// Its window is being made.
+    Opening,
+    Window(AnyWindowHandle, Entity<PreviewScreen>),
+    /// In place of this page.
+    Page {
+        screen: Entity<PreviewScreen>,
+        _left: Subscription,
+    },
 }
 
 impl std::fmt::Debug for Maps {
@@ -84,25 +93,41 @@ impl std::fmt::Debug for Maps {
 
 impl Maps {
     pub fn new(model: Entity<ServiceModel>, cx: &mut Context<Self>) -> Self {
-        let status = cx.observe(&model, Self::status_changed);
+        let page = cx.entity().downgrade();
+        let subscriptions = [
+            cx.observe(&model, Self::status_changed),
+            cx.on_window_closed(move |cx, closed| {
+                // Later: the page may be what closes the window right now.
+                let page = page.clone();
+                cx.defer(move |cx| {
+                    let _ = page.update(cx, |page, cx| page.window_closed(closed, cx));
+                });
+            }),
+        ];
+        // The preview's window does not outlive the page: nothing else would close it before its map is deleted.
+        cx.on_release(|page: &mut Self, cx| page.leave_preview(cx))
+            .detach();
         Self {
             model,
             map_error: None,
             building: None,
             scroll: ScrollHandle::new(),
             preview: None,
-            _status: status,
+            _subscriptions: subscriptions,
         }
     }
 
     /// The open preview, if the administrator opened one.
     #[must_use]
-    pub fn preview(&self) -> Option<&Entity<MapPreview>> {
-        self.preview.as_ref().map(|open| &open.view)
+    pub fn preview(&self) -> Option<&Entity<PreviewScreen>> {
+        match &self.preview.as_ref()?.at {
+            PreviewAt::Opening => None,
+            PreviewAt::Window(_, screen) | PreviewAt::Page { screen, .. } => Some(screen),
+        }
     }
 
-    /// A map that is gone, or about to be replaced by a build, is not previewed: the preview holds its file open, and
-    /// a file in use cannot be deleted on Windows.
+    /// A map that is gone, or about to be replaced by a build, is not previewed: the preview would show what is no
+    /// longer there, from a file it keeps open.
     fn status_changed(&mut self, model: Entity<ServiceModel>, cx: &mut Context<Self>) {
         let status = model.read(cx).status();
         let still_there = self
@@ -110,12 +135,13 @@ impl Maps {
             .as_ref()
             .is_none_or(|open| status.map_packages.iter().any(|map| map.id == open.id));
         if !still_there || status.map_build.is_running() {
-            self.preview = None;
+            self.leave_preview(cx);
         }
         cx.notify();
     }
 
-    /// Opens the preview of the map `id` on this PC.
+    /// Shows the map `id` on this PC: in the preview's window, which is opened if there is none, or brought to the
+    /// front.
     fn open_preview(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
         let status = self.model.read(cx).status();
         let Some(package) = status.map_packages.iter().find(|map| map.id == id) else {
@@ -129,21 +155,110 @@ impl Maps {
             return;
         };
         self.map_error = None;
-        let view = cx.new(|cx| MapPreview::open(path, cx));
-        let focus = view.read(cx).focus_handle();
-        window.focus(&focus, cx);
-        self.preview = Some(OpenPreview {
-            id,
-            profile,
-            view,
-            reveal: true,
-        });
-        cx.notify();
+        let map = PreviewedMap { path, profile };
+        if InGameMode::is_on(cx) {
+            let screen = cx.new(|cx| PreviewScreen::new(Place::Page, map, window, cx));
+            let left = cx.subscribe(&screen, |page, _, event, cx| match event {
+                PreviewEvent::Close => {
+                    page.leave_preview(cx);
+                    cx.notify();
+                }
+            });
+            self.preview = Some(OpenPreview {
+                id,
+                at: PreviewAt::Page {
+                    screen,
+                    _left: left,
+                },
+            });
+            cx.notify();
+            return;
+        }
+        match &mut self.preview {
+            // A second press before the first has shown anything.
+            Some(OpenPreview {
+                at: PreviewAt::Opening,
+                ..
+            }) => {}
+            Some(open) => {
+                if let PreviewAt::Window(handle, screen) = &open.at {
+                    let is_other = open.id != id;
+                    let shown = handle.update(cx, |_, window, cx| {
+                        if is_other {
+                            screen.update(cx, |screen, cx| screen.show(map, window, cx));
+                        }
+                        window.activate_window();
+                    });
+                    if shown.is_ok() {
+                        open.id = id;
+                    }
+                }
+            }
+            None => {
+                self.preview = Some(OpenPreview {
+                    id,
+                    at: PreviewAt::Opening,
+                });
+                cx.spawn(async move |page, cx| {
+                    let opened = cx.update(|cx| preview::open_window(map, cx)).await;
+                    cx.update(|cx| {
+                        let handle = opened.as_ref().ok().map(|(handle, _)| *handle);
+                        let kept = page.update(cx, |page, cx| page.window_opened(opened, cx));
+                        // The page has gone, or no longer wants it.
+                        if let Some(handle) = handle
+                            && !kept.unwrap_or(false)
+                        {
+                            close_window(handle, cx);
+                        }
+                    });
+                })
+                .detach();
+            }
+        }
     }
 
-    fn close_preview(&mut self, cx: &mut Context<Self>) {
-        self.preview = None;
+    /// The preview's window is there, or could not be made. False when it is no longer wanted.
+    fn window_opened(
+        &mut self,
+        opened: gpui_kit::Result<(AnyWindowHandle, Entity<PreviewScreen>)>,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(open) = self
+            .preview
+            .as_mut()
+            .filter(|open| matches!(open.at, PreviewAt::Opening))
+        else {
+            return false;
+        };
+        match opened {
+            Ok((handle, screen)) => open.at = PreviewAt::Window(handle, screen),
+            Err(error) => {
+                eprintln!("cabpilot: could not open the preview's window ({error})");
+                self.preview = None;
+            }
+        }
         cx.notify();
+        true
+    }
+
+    /// Some window was closed: forget the preview if it was that one's.
+    fn window_closed(&mut self, closed: WindowId, cx: &mut Context<Self>) {
+        if let Some(open) = &self.preview
+            && let PreviewAt::Window(handle, _) = &open.at
+            && handle.window_id() == closed
+        {
+            self.preview = None;
+            cx.notify();
+        }
+    }
+
+    /// Closes the preview, wherever it is.
+    fn leave_preview(&mut self, cx: &mut App) {
+        if let Some(open) = self.preview.take()
+            && let PreviewAt::Window(handle, _) = open.at
+        {
+            close_window(handle, cx);
+        }
     }
 
     /// Asks what goes into the map of a profile, and then builds it.
@@ -185,23 +300,6 @@ impl Maps {
         cx.notify();
     }
 
-    /// The preview was laid out at `panel`: right after it was opened, scroll as little as shows all of it, or its top
-    /// where the window is too low for that.
-    fn reveal_preview(&mut self, panel: Bounds<Pixels>, cx: &mut Context<Self>) {
-        let Some(open) = self.preview.as_mut().filter(|open| open.reveal) else {
-            return;
-        };
-        open.reveal = false;
-        let page = self.scroll.bounds();
-        let hidden = panel.bottom() - page.bottom();
-        if hidden > px(0.) {
-            let mut offset = self.scroll.offset();
-            offset.y -= hidden.min(panel.top() - page.top());
-            self.scroll.set_offset(offset);
-            cx.notify();
-        }
-    }
-
     fn ask_to_delete(
         &mut self,
         package: &PublishedMap,
@@ -230,8 +328,7 @@ impl Maps {
 
     fn delete_map(&mut self, id: &str, cx: &mut Context<Self>) {
         if self.preview.as_ref().is_some_and(|open| open.id == id) {
-            // Let go of the file first: a file that is open cannot be deleted on Windows.
-            self.preview = None;
+            self.leave_preview(cx);
         }
         self.map_error = self.model.read(cx).api().delete_map(id).err();
         cx.notify();
@@ -405,8 +502,7 @@ impl Maps {
     }
 
     /// The maps `wanted` picks, newest first, each with Preview and a Delete
-    /// that asks first, and under the one being looked at its preview. `name_profile` says whose map each is, for a list
-    /// that is not already under its profile.
+    /// that asks first. `name_profile` says whose map each is, for a list that is not already under its profile.
     fn map_rows(
         &self,
         status: &AdminStatus,
@@ -426,10 +522,6 @@ impl Maps {
                 let line = package_line(package, now, true, t);
                 let shown = package_line(package, now, name_profile, t);
                 let id = package.id.clone();
-                let previewing = self
-                    .preview
-                    .as_ref()
-                    .is_some_and(|open| open.id == package.id);
                 let deleted = package.clone();
                 let actions = h_flex()
                     .gap_2()
@@ -437,7 +529,7 @@ impl Maps {
                         Button::new(SharedString::from(format!("preview-map-{}", package.id)))
                             .outline()
                             .label(tr!(t, "preview"))
-                            .disabled(previewing || running)
+                            .disabled(running)
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 this.open_preview(id.clone(), window, cx);
                             })),
@@ -451,7 +543,7 @@ impl Maps {
                                 this.ask_to_delete(&deleted, window, cx);
                             })),
                     );
-                let row = h_flex()
+                h_flex()
                     .id(SharedString::from(format!("map-row-{}", package.id)))
                     .role(Role::ListItem)
                     .test_support()
@@ -461,11 +553,7 @@ impl Maps {
                     .items_center()
                     .justify_between()
                     .child(div().flex_1().min_w(gpui_kit::rems(12.0)).child(shown))
-                    .child(div().flex_none().child(actions));
-                v_flex()
-                    .gap_3()
-                    .child(row)
-                    .children(previewing.then(|| self.preview_panel(cx)).flatten())
+                    .child(div().flex_none().child(actions))
                     .into_any_element()
             })
             .collect()
@@ -618,6 +706,13 @@ impl Maps {
 
 impl Render for Maps {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if let Some(OpenPreview {
+            at: PreviewAt::Page { screen, .. },
+            ..
+        }) = &self.preview
+        {
+            return screen.clone().into_any_element();
+        }
         let t = i18n::current(cx);
         let content = self.content(cx);
         let page = scrollable_page("maps")
@@ -636,58 +731,13 @@ impl Render for Maps {
                     ),
             )
             .child(column().child(content));
-        with_scrollbar(page, &self.scroll)
+        with_scrollbar(page, &self.scroll).into_any_element()
     }
 }
 
-impl Maps {
-    /// The preview of one map, under its row.
-    fn preview_panel(&self, cx: &mut Context<Self>) -> Option<gpui_kit::AnyElement> {
-        let open = self.preview.as_ref()?;
-        let t = i18n::current(cx);
-        let title = tr!(t, "preview_title", profile = &open.profile);
-        let page = cx.entity().downgrade();
-        Some(
-            v_flex()
-                .id("map-preview-panel")
-                .gap_3()
-                .on_prepaint(move |panel, window, cx| {
-                    let page = page.clone();
-                    window.defer(cx, move |_, cx| {
-                        let _ = page.update(cx, |page, cx| page.reveal_preview(panel, cx));
-                    });
-                })
-                .child(
-                    h_flex()
-                        .gap_3()
-                        .items_center()
-                        .justify_between()
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                                .child(title),
-                        )
-                        .child(
-                            Button::new("close-preview")
-                                .flex_none()
-                                .outline()
-                                .label(tr!(t, "preview_close"))
-                                .on_click(cx.listener(|this, _, _, cx| this.close_preview(cx))),
-                        ),
-                )
-                .child(
-                    // Cached: the map is repainted when it changes, not each time something else on the page does.
-                    div().h(gpui_kit::rems(32.0)).child(
-                        open.view
-                            .clone()
-                            .cached(gpui_kit::StyleRefinement::default().size_full()),
-                    ),
-                )
-                .into_any_element(),
-        )
-    }
+fn close_window(handle: AnyWindowHandle, cx: &mut App) {
+    // An error says that it is closed already.
+    let _ = handle.update(cx, |_, window, _| window.remove_window());
 }
 
 /// The page's column: full width up to the shared content width.

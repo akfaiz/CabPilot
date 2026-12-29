@@ -36,4 +36,4 @@ pub use round_lanes::AGAIN;
 pub use router::{
     FASTEST_MPS, Fork, Reach, Route, RouteMode, Router, Side, Snap, SnapOptions, Stretch,
 };
-pub use search::{Found, FoundKind, Located};
+pub use search::{Found, FoundKind, Located, PlaceIndex};
