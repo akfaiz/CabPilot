@@ -52,7 +52,7 @@ header (127 bytes) | root directory | metadata (JSON) | leaf directories | tile 
 
 ## Layers
 
-Each layer is filled only where the game data provides it; an attribute with no data is omitted, never invented. The layer schema revision is **3** (`LAYER_SCHEMA_REVISION`); it goes up whenever the content of a layer changes, and it is part of `mapId`, so a map of another revision is built again.
+Each layer is filled only where the game data provides it; an attribute with no data is omitted, never invented. The layer schema revision is **4** (`LAYER_SCHEMA_REVISION`); it goes up whenever the content of a layer changes, and it is part of `mapId`, so a map of another revision is built again.
 
 | Layer | Geometry | Attributes and content |
 |---|---|---|
@@ -83,7 +83,7 @@ Stable game identifiers are kept apart from display labels. Geometry is clipped 
   "buildMode": "profile",
   "gameVersion": null,
   "parserVersion": "0.1.0",
-  "layerSchemaRevision": 3,
+  "layerSchemaRevision": 4,
   "projection": { "type": "cabpilot-mercator-v1", "originX": -93118.0, "originZ": -121962.0,
                   "span": 208896.0, "zPositive": "south", "earthRadiusM": 6378137 },
   "home": { "minX": -80000.0, "minZ": -110000.0, "maxX": 100000.0, "maxZ": 70000.0 },

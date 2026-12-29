@@ -10,7 +10,7 @@ Related documents: the file format is [protocol/map-package.md](protocol/map-pac
 |---|---|
 | Output | `<name>.pmtiles` (PMTiles v3, gzip MVT, extent 4096) + `<name>.pmtiles.manifest.json` + `<name>.pmtiles.cabroute` (route graph) |
 | Manifest `schemaVersion` / PMTiles metadata `schema_version` | 1 |
-| Layer schema revision (`LAYER_SCHEMA_REVISION`) | 3 |
+| Layer schema revision (`LAYER_SCHEMA_REVISION`) | 4 |
 | Projection | `cabpilot-mercator-v1`, synthetic, 1 game meter = 1 Mercator meter, centered on longitude 0, latitude 0 |
 | Zoom range | 6 to 14, or 4 to 14 where the map goes on to [the rest of the world](#the-rest-of-the-world); whole map, no region split |
 | One package per | game profile (its mods and map module) |
@@ -163,7 +163,7 @@ One point per company site, road overlay item or terminal, from zoom 12 (traffic
 | Picture name | Source |
 |---|---|
 | `<company unit name>` | The company's small logo: the texture its material names (`material/ui/company/small/<name>.mat`), with `<name>.tobj` as fallback. A company whose logo cannot be read is counted and listed (a few names) in the warnings. |
-| `road-<token>` | Road shield, toll, border or weigh overlay picture (`material/ui/map/road/road_<token>.mat`); also the ferry terminal (`road-port_overlay`) and train terminal (`road-train_ico`) pictures, placed at the terminal node. A hyphen never occurs in a company name, so names cannot collide. |
+| `road-<token>` | Road shield, toll, border or weigh overlay picture (`material/ui/map/road/road_<token>.mat`); also the ferry terminal (`road-port_overlay`) and train terminal (`road-train_ico`) pictures, placed at the terminal node. The few that are distance fields (toll, border, weigh station, quarry, the terminals) are drawn out like the facility icons. A hyphen never occurs in a company name, so names cannot collide. |
 | `traffic-roadwork`, `traffic-railcrossing`, `traffic-light` | Drawn by `map-build` itself (the game has no map icon for them); road works are prefabs whose path holds `/roadwork/`, level crossings are `rail<N>_x_road` prefabs; hidden prefabs excluded. A traffic light is one point per crossing, at the middle of the places where its traffic waits; prefabs with lights within 40 m are one crossing (see [Traffic lights](../crates/scs-map/README.md#traffic-lights)). The picture shows all three lamps because the state is not known. |
 
 **One size.** The game's pictures are of 32 to 128 pixels and fill them more or less, and those drawn by `map-build` are different again. Each is cut to what is seen of it and scaled to cover the area of a square of 64 pixels (`standard_png`), at most 2.2 sides wide and 1.25 high. The styles draw every picture at the same scale, so a road number, a logo, a gas station and a traffic light look equally large.
