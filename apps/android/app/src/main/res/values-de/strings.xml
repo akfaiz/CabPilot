@@ -365,6 +365,8 @@
     <string name="units_metric">km</string>
     <string name="units_imperial">Meilen</string>
     <string name="layout_digital">Digital</string>
+    <string name="layout_panel">Panel</string>
+    <string name="layout_lcd">LCD</string>
     <string name="layout_minimalist">Minimalistisch</string>
     <string name="layout_classic">Klassisch</string>
     <string name="settings_widgets">Angezeigte Infos</string>

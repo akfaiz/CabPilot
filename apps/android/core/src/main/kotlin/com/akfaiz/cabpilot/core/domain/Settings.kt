@@ -72,11 +72,13 @@ enum class DashboardStyle(val key: String) {
 }
 
 /**
- * How the readings look on the map: as large figures, as small ones among smaller cards and buttons, or as dials with
- * needles. [key] is what is kept on disk.
+ * How the readings look on the map: as large figures in rings, together on one panel or on a segment display, as small
+ * figures among smaller cards and buttons, or as dials with needles. [key] is what is kept on disk.
  */
 enum class MapLayout(val key: String) {
     DIGITAL("digital"),
+    PANEL("panel"),
+    LCD("lcd"),
     MINIMALIST("minimalist"),
     CLASSIC("classic"),
     ;
@@ -93,6 +95,8 @@ enum class MapLayout(val key: String) {
  */
 enum class DrivingView(val mode: ScreenMode, val layout: MapLayout? = null, val style: DashboardStyle? = null) {
     DIGITAL(ScreenMode.MAP, layout = MapLayout.DIGITAL),
+    PANEL(ScreenMode.MAP, layout = MapLayout.PANEL),
+    LCD(ScreenMode.MAP, layout = MapLayout.LCD),
     MINIMALIST(ScreenMode.MAP, layout = MapLayout.MINIMALIST),
     CLASSIC(ScreenMode.MAP, layout = MapLayout.CLASSIC),
     MODERN(ScreenMode.DASHBOARD, style = DashboardStyle.MODERN),

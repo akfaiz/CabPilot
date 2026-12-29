@@ -91,7 +91,7 @@ If the text is too large or too small in Game Mode, set the launch options of Ca
 
 - **Tap a card** to see more. The fuel shows its range, and the arrival shows your stops.
 - **Compass:** switches between a map that turns with the truck and one with north up.
-- **Screen style:** **Settings → Screen style** shows a preview of every look, and a tap picks it. Digital, Minimalist and Classic fill the screen with the map. Modern and Retro are dashboards: a full set of gauges with a small map.
+- **Screen style:** **Settings → Screen style** shows a preview of every look, and a tap picks it. Digital, Panel, LCD, Minimalist and Classic fill the screen with the map. Modern and Retro are dashboards: a full set of gauges with a small map.
 - **Info shown:** choose which readings you see. The map and the dashboard each keep their own choice, and the map starts with only a few.
 
 ## Navigation

@@ -154,13 +154,13 @@ fun ArrivalCard(route: RouteOnMap, fresh: Boolean, onClear: (() -> Unit)?, onTri
         }
         return
     }
-    Panel(modifier, shape = if (small) CabShapes.button else CabShapes.card, elevation = OverlayElevation) {
+    CardFace(if (small) CabShapes.button else CabShapes.card, modifier) { frame ->
         Row(Modifier.width(IntrinsicSize.Max).pressable(openTrip), verticalAlignment = Alignment.Top) {
             Column(
                 // As wide as its widest line, which the trip's line then fills.
                 Modifier.weight(1f)
-                    .padding(start = if (small) 12.dp else 16.dp, end = if (clearing != null) 0.dp else if (small) 12.dp else 16.dp)
-                    .padding(top = if (small) 7.dp else 12.dp, bottom = if (small) 8.dp else 13.dp)
+                    .padding(start = (if (small) 12.dp else 16.dp) - frame, end = if (clearing != null) 0.dp else (if (small) 12.dp else 16.dp) - frame)
+                    .padding(top = (if (small) 7.dp else 12.dp) - frame, bottom = (if (small) 8.dp else 13.dp) - frame)
                     .graphicsLayer { alpha = visibility.value }
                     .describedButton(description, openTrip),
                 verticalArrangement = Arrangement.spacedBy(if (small) 2.dp else 4.dp),
@@ -206,12 +206,10 @@ internal fun arrivalClock(route: RouteOnMap): String? = (route.progress?.remaini
 internal fun TripHead(arrives: String?, percent: Int?, place: String, small: Boolean) {
     Column {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(
+            Figure(
                 arrives ?: "–",
+                TabularNumbers.copy(fontSize = if (small) 22.sp else 28.sp, lineHeight = if (small) 27.sp else 34.sp, fontWeight = FontWeight.Bold),
                 Modifier.alignByBaseline(),
-                style = TabularNumbers.copy(fontSize = if (small) 22.sp else 28.sp, lineHeight = if (small) 27.sp else 34.sp, fontWeight = FontWeight.Bold),
-                maxLines = 1,
-                softWrap = false,
             )
             if (percent != null) SharePercent(percent, small, Modifier.alignByBaseline().padding(start = 12.dp))
         }
@@ -222,13 +220,11 @@ internal fun TripHead(arrives: String?, percent: Int?, place: String, small: Boo
 
 /** How many [percent] of the trip are done. */
 @Composable
-private fun SharePercent(percent: Int, small: Boolean, modifier: Modifier) = Text(
+private fun SharePercent(percent: Int, small: Boolean, modifier: Modifier) = Figure(
     stringResource(R.string.fuel_percent, percent),
+    TabularNumbers.copy(fontSize = if (small) 15.sp else 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
     modifier,
-    style = TabularNumbers.copy(fontSize = if (small) 15.sp else 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
-    color = Cab.colors.accent,
-    maxLines = 1,
-    softWrap = false,
+    Cab.colors.accent,
 )
 
 /** A time of day in large figures, its AM or PM, where the device's clock ends with them, smaller. */

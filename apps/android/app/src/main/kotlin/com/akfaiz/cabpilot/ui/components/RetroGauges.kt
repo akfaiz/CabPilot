@@ -381,7 +381,7 @@ private val GlassShape = RoundedCornerShape(8.dp)
 /** The display the trip's figures share. Without any it is not there: what is empty stays without height. */
 internal val RetroTripDisplay = Modifier.background(Aluminium, CabShapes.inner).paddingUnlessEmpty(2.dp, 2.dp).background(Glass, GlassShape).paddingUnlessEmpty(4.dp, 2.dp)
 
-private fun Modifier.paddingUnlessEmpty(horizontal: Dp, vertical: Dp) = layout { measurable, constraints ->
+internal fun Modifier.paddingUnlessEmpty(horizontal: Dp, vertical: Dp) = layout { measurable, constraints ->
     val x = horizontal.roundToPx()
     val y = vertical.roundToPx()
     val inside = measurable.measure(constraints.offset(-x * 2, -y * 2))

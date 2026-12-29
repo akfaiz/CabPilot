@@ -34,9 +34,11 @@ import com.akfaiz.cabpilot.core.presentation.MapNotice
 import com.akfaiz.cabpilot.core.presentation.RouteOnMap
 import com.akfaiz.cabpilot.ui.components.GaugeCluster
 import com.akfaiz.cabpilot.ui.components.HudScale
+import com.akfaiz.cabpilot.ui.components.LocalFigureStyle
 import com.akfaiz.cabpilot.ui.components.LocalSmallOverlay
 import com.akfaiz.cabpilot.ui.components.Readings
 import com.akfaiz.cabpilot.ui.components.TruckCard
+import com.akfaiz.cabpilot.ui.components.figureStyle
 
 /** What there is to show of the drive, of one moment. */
 internal class Drive(
@@ -131,7 +133,9 @@ internal class Hud(
 /** What floats over a map that has the whole screen: in its four corners, or on a narrow screen along the top and the bottom. */
 @Composable
 internal fun MapHud(hud: Hud, fit: HudFit, layout: MapLayout) {
-    if (fit.wide) WideHud(hud, fit, layout) else UprightHud(hud, fit, layout)
+    CompositionLocalProvider(LocalFigureStyle provides figureStyle(layout)) {
+        if (fit.wide) WideHud(hud, fit, layout) else UprightHud(hud, fit, layout)
+    }
 }
 
 /** Tells where the dials are. */

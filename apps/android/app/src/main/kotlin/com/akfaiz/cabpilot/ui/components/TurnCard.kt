@@ -67,15 +67,14 @@ fun TurnCard(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, f
         val lightBeside = light != null && side * 2 + glyph + gap * 2 + textWidth(distance, distanceStyle) + textWidth(light, lightStyle) <= maxWidth
         // The figures are old once the PC has gone quiet: dimmed as the dials' are, never as if they were current.
         val visibility = animateFloatAsState(if (fresh) 1f else 0.45f, tween(300), label = "turnCardFresh")
-        Panel(
+        CardFace(
+            if (small) CabShapes.button else CabShapes.card,
             Modifier.widthIn(min = if (small) 0.dp else minOf(260.dp, maxWidth)).semantics(mergeDescendants = true) {},
-            shape = if (small) CabShapes.button else CabShapes.card,
-            elevation = OverlayElevation,
-        ) {
+        ) { frame ->
             // As wide as its widest line, for the lanes to share all of it.
             Column(Modifier.width(IntrinsicSize.Max).graphicsLayer { alpha = visibility.value }) {
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = side, vertical = if (small) 8.dp else 10.dp).then(if (brief) Modifier.semantics { contentDescription = what } else Modifier),
+                    Modifier.fillMaxWidth().padding(horizontal = side - frame, vertical = (if (small) 8.dp else 10.dp) - frame).then(if (brief) Modifier.semantics { contentDescription = what } else Modifier),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(gap),
                 ) {
@@ -90,7 +89,7 @@ fun TurnCard(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, f
                         } else {
                             WithThen(turn.then, small = true) {
                                 // Never wrapped or cut: "13" for 130 m would be wrong, and the unit is part of the figure.
-                                Text(distance, style = distanceStyle, maxLines = 1, softWrap = false)
+                                Figure(distance, distanceStyle)
                             }
                             // Only what to do. Where the route ends is said with the arrival, not as if it were this exit's sign.
                             if (!brief) Text(
@@ -120,7 +119,7 @@ private fun NextLightColumn(distance: String, style: TextStyle, glyph: Dp) {
     val words = stringResource(R.string.nav_light_ahead, distance)
     Column(Modifier.clearAndSetSemantics { contentDescription = words }, horizontalAlignment = Alignment.CenterHorizontally) {
         TrafficLightGlyph(Cab.colors.ink, glyph)
-        Text(distance, style = style, maxLines = 1, softWrap = false)
+        Figure(distance, style)
     }
 }
 
@@ -134,7 +133,7 @@ private fun NextLightRow(distance: String, style: TextStyle) {
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         TrafficLightGlyph(Cab.colors.ink, 18.dp)
-        Text(distance, style = style, maxLines = 1, softWrap = false)
+        Figure(distance, style)
     }
 }
 

@@ -64,7 +64,7 @@ import com.akfaiz.cabpilot.ui.theme.CabType
  */
 
 /** The color of words that name none of their own: the ink of the surface they lie on. */
-private val LocalInk = compositionLocalOf { Color.Unspecified }
+internal val LocalInk = compositionLocalOf { Color.Unspecified }
 
 private val ShadowColor = Color(0xFF0B1B28)
 

@@ -38,7 +38,7 @@ fun TruckPills(
     }
     readings.damage?.takeIf { readings.showsDamage && TruckCard.DAMAGE in cards }?.let { damage ->
         val figure = stringResource(R.string.fuel_percent, damage.worst)
-        FigurePill(figure.takeUnless { tight }, null, stringResource(R.string.damage_description, figure), alert = damage.high, fresh = fresh, onClick = { onOpen(TruckCard.DAMAGE) }, narrow = tight) { ink, size -> RepairGlyph(ink, size) }
+        FigurePill(figure.takeUnless { tight }, null, stringResource(R.string.damage_description, figure), alert = damage.high, fresh = fresh, onClick = { onOpen(TruckCard.DAMAGE) }, narrow = tight, label = stringResource(R.string.damage_title), share = damage.worst / 100f) { ink, size -> RepairGlyph(ink, size) }
     }
     if (TruckCard.JOB in cards) JobPill(readings, fresh, { onOpen(TruckCard.JOB) }, brief = tight || !jobTime, narrow = tight)
 }

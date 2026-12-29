@@ -45,7 +45,7 @@ import com.akfaiz.cabpilot.ui.theme.CabType
 private val WideTile = 220.dp
 private val UprightTile = 150.dp
 
-/** The looks of the map are three, so a row has no more. */
+/** The looks of the map are five, so a row of four would leave one by itself. */
 private const val MOST_COLUMNS = 3
 
 /** Every look of the driving screen with a preview of it, those of the map and those of the dashboard. A press takes it at once, and stays here. */
@@ -116,6 +116,8 @@ private fun screenModeNote(mode: ScreenMode): Int = when (mode) {
 
 internal fun drivingViewName(view: DrivingView): Int = when (view) {
     DrivingView.DIGITAL -> R.string.layout_digital
+    DrivingView.PANEL -> R.string.layout_panel
+    DrivingView.LCD -> R.string.layout_lcd
     DrivingView.MINIMALIST -> R.string.layout_minimalist
     DrivingView.CLASSIC -> R.string.layout_classic
     DrivingView.MODERN -> R.string.dashboard_style_modern

@@ -108,6 +108,15 @@ class DisplayTest {
     }
 
     @Test
+    fun a_fuel_bar_is_lit_by_how_full_the_tank_is_and_never_without_a_part() {
+        assertEquals(8, Display.tankParts(100, 8))
+        assertEquals(5, Display.tankParts(62, 8))
+        assertEquals(1, Display.tankParts(6, 8))
+        assertEquals(1, Display.tankParts(0, 8))
+        assertEquals(8, Display.tankParts(130, 8), "more than the tank is said to hold")
+    }
+
+    @Test
     fun the_truck_is_over_the_limit_only_when_both_are_known_and_it_is_faster() {
         assertEquals(false, Display.isOverLimit(80, 80))
         assertTrue(Display.isOverLimit(81, 80))
