@@ -65,8 +65,8 @@ Measured once for each setup with the release `map-build build` on a Ryzen 5 750
 
 | Setup | Game version | Sectors | Time | Peak RAM | Committed | Package | Route graph |
 |---|---|---|---|---|---|---|---|
-| ETS2, base game and DLC maps (no mods) | 1.62.4.2 | 2,296 | 31 s | 1.9 | 2.0 | 82.4 MB | 53.3 MB |
-| ATS, base game and DLC maps (no mods) | 1.62.3.2 | 1,850 | 29 s | 2.0 | 2.0 | 69.5 MB | 47.1 MB |
+| ETS2, base game and DLC maps (no mods) | 1.62.4.2 | 2,296 | 36 s | 1.9 | 2.0 | 115.9 MB | 53.3 MB |
+| ATS, base game and DLC maps (no mods) | 1.62.3.2 | 1,850 | 34 s | 1.9 | 2.0 | 99.2 MB | 47.1 MB |
 | ETS2, Grand Utopia (8 mods) | 1.62.4.2 | 342 | 6 s | 0.4 | 0.4 | 4.0 MB | 4.8 MB |
 | ETS2, base game and DLC maps (11 mods, none a map) | 1.62.4.2 | 2,296 | 33 s | 1.9 | 2.0 | 36.7 MB | 49.0 MB |
 | ETS2, ProMods Europe (24 mods) | 1.62.4.2 | 3,068 | 51 s | 1.8 | 1.8 | 43.1 MB | 66.8 MB |
@@ -274,10 +274,11 @@ A renderer that has the heights themselves can light the slopes. They are in the
 
 - **Heights** are the points and the estimate of the [bands](#elevation-bands-contours), one height for each pixel, in steps of 0.1 m.
 - **Zooms** 6 to 10 over the whole map, tiles of 512 pixels. A pixel is 76 m at zoom 10. A map too large for a grid of 40 million cells starts at a coarser zoom.
-- **One more zoom where the ground is known**, with pixels of 38 m, from the ground of the game sampled every 20 m (every 50 m for the bands). Between those points the heights are those of the zoom before it. A tile without such a point is left out, and the renderer enlarges the one above it. Reason: away from the roads the ground is an estimate, and smaller pixels would add size and no shape.
+- **Two more zooms where the ground is known**, with pixels of 38 m and 19 m, from the ground of the game sampled every 12 m (every 50 m for the bands). Between those points the heights are those of the zoom before. A tile without such a point is left out, and the renderer enlarges the one above it. Reason: away from the roads the ground is an estimate, and smaller pixels would add size and no shape. Pixels of 10 m show the edges of roads and blocks of houses rather than the shape of the land.
+- **Small shapes brought out.** In these two zooms a height is `h + 0.5 x (h - m)`, where `m` is the mean round it, weighted by a bell of 80 m. An even slope stays as it is, and a bank or a ridge stands half as high again over its surroundings. So these heights are for shading, not for reading a height from.
 - **Edges of the tiles.** The two pixels at an edge get one height, and those behind them lie as far above it as below it, so the slope is the same on both sides. Reason: MapLibre Native works out and blends the slopes of each tile without the ones beside it, and where the slope changes at an edge it draws a straight line.
 - **The sea** has the heights of the coast nearest it, fading to 0 over 12 km, and points in it are left out. Reason: the renderer shades the sea too, and an estimate from the hills behind a coast would go on into it. Where the coast itself is steep, a faint shade is left on the water beside it.
-- **Size and time:** 16.7 MB for ETS2 and 13.2 MB for ATS, 2 to 4 s of the build.
+- **Size and time:** 50.2 MB for ETS2 and 42.9 MB for ATS, 4 to 6 s of the build.
 
 The desktop preview does not draw the shading.
 
