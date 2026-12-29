@@ -588,6 +588,10 @@ async fn a_plugin_is_removed_in_settings_only_after_the_question(cx: &mut TestAp
             Some(CommandError::Plugin(PluginProblem::GameRunning(Game::Ets2)));
         window.click("remove-plugin-ets2", cx);
         window.render_frame(cx);
+    })
+    .unwrap();
+    // OK does nothing until the dialog has settled, which it does once this update is over.
+    cx.update_window(handle, |_, window, cx| {
         window.click("ok", cx);
         window.render_frame(cx);
         assert_eq!(window.find("plugin-error-ets2").label(), Some(GAME_RUNNING));
@@ -595,6 +599,9 @@ async fn a_plugin_is_removed_in_settings_only_after_the_question(cx: &mut TestAp
         *api.refuse.lock().unwrap() = None;
         window.click("remove-plugin-ets2", cx);
         window.render_frame(cx);
+    })
+    .unwrap();
+    cx.update_window(handle, |_, window, cx| {
         window.click("ok", cx);
         settings.show(cx, status(PluginState::NotInstalled));
         window.render_frame(cx);
@@ -748,6 +755,10 @@ async fn a_map_is_deleted_only_after_the_question(cx: &mut TestAppContext) {
         );
         window.click("delete-map-blake3:old", cx);
         window.render_frame(cx);
+    })
+    .unwrap();
+    // OK does nothing until the dialog has settled, which it does once this update is over.
+    cx.update_window(handle, |_, window, cx| {
         window.click("ok", cx);
     })
     .unwrap();
