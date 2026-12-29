@@ -24,10 +24,11 @@ Everything is in the modules' own test folders, so there is one test task per mo
 | `core/src/test/.../core/` | unit | `PairingLink`, `PinnedTrust`, `Protocol` (decoder, enums, redaction), `LanClient` value types, `ConnectionManager` on virtual time, `PairedSession`, and the rest of the core rules |
 | `core/src/test/.../core/LanClientCharacterizationTest` | integration | `LanClient` against a local HTTPS/WebSocket server with a pinned throwaway certificate |
 | `core/src/test/.../core/LayeringTest` | architecture | `domain` / `data` / `presentation` depend inward only; no Android imports in `:core` |
-| `app/src/test/.../cabpilot/` | unit | `SettingsRepository`, `SettingsViewModel`, `UiText`, `PairedServer`, `VectorPackage`, `CredentialStore` (without the Keystore) |
+| `app/src/test/.../cabpilot/` | unit | `SettingsRepository`, `SettingsViewModel`, `UiText`, `PairedServer`, `VectorPackage`, `CredentialStore` (without the Keystore), `UpdateViewModelTest` (when the app looks for a newer version), `LicensesTest` (the license texts as shown) |
 | `app/src/test/.../cabpilot/*ViewModelCharacterizationTest` | integration | `ConnectionViewModel`, `MapsViewModel` against the same local server and a real `MapLibrary`; fakes in `FakeAndroid.kt` and `FakeCredentials.kt` |
-| `app/src/test/.../cabpilot/ui/` | unit | what the screens work out without drawing: `MapRoomTest` (how the map screen shares its room), `ReadingsTest`, `SpokenWordsTest`, `SpokenVoiceTest`, `LeatherGrainTest` |
+| `app/src/test/.../cabpilot/ui/` | unit | what the screens work out without drawing: `MapRoomTest` (how the map screen shares its room), `ReadingsTest`, `SpokenWordsTest`, `SpokenVoiceTest`, `LeatherGrainTest`, `CockpitTapesTest`, `LcdReadingsTest`, `ButtonGridTest` (where a dragged button lands) |
 | `app/src/test/.../cabpilot/UiLayerTest` | architecture | screens import no credential and no network type |
+| `app/src/test/.../cabpilot/StringsTest` | architecture | every word is in `strings.xml`, and each translation has the same names and arguments |
 | `core/src/testFixtures/` | support | `PinnedTestServer`, `RoutedDispatcher`, `PackageDispatcher`, `MapFixtures`; `:app` uses them through `testFixtures(project(":core"))` |
 
 No `e2e/` tests: nothing here needs a device or an emulator.

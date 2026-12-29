@@ -14,7 +14,7 @@ Related documents: the file format is [protocol/map-package.md](protocol/map-pac
 | Projection | `cabpilot-mercator-v1`, synthetic, 1 game meter = 1 Mercator meter, centered on longitude 0, latitude 0 |
 | Zoom range | 6 to 14, or 4 to 14 where the map goes on to [the rest of the world](#the-rest-of-the-world); whole map, no region split |
 | One package per | game profile (its mods and map module) |
-| [Layers](protocol/map-package.md#layers) | `contours`, `water`, `coast`, `borders`, `prefabs`, `buildings`, `routes`, `roads`, `pois`, `logos`, `places` |
+| [Layers](protocol/map-package.md#layers) | `contours`, `water`, `coast`, `borders`, `prefabs`, `buildings`, `routes`, `roads`, `fades`, `pois`, `logos`, `places` |
 | Drawn by | MapLibre Native 13.8.1 on Android, from styles bundled in the APK; no network |
 | Builder | `map-build` library, run by the desktop program as a child process of itself |
 
@@ -61,20 +61,18 @@ The same inputs give the same package and route graph to the byte, whatever the 
 
 ### Build time and memory
 
-Measured once for each setup with the release `map-build build` on a Ryzen 5 7500F with 32 GB of RAM, for the whole map at its default zooms. [The rest of the world](#the-rest-of-the-world) is about 8 s and 15 MB of the base game's build (a zoom 14 tile for every place on land). The desktop app runs the same library in a child process; the app's own memory is not counted. Peak RAM is the builder's peak working set and committed is its peak pagefile usage, both as Windows reports them, in GiB.
+Measured with the release `map-build build` on a Ryzen 5 7500F (12 threads) with 32 GB of RAM, one build at a time, for the whole map at its default zooms. The time is that of the fastest of two or three runs; the slowest took up to half longer. [The rest of the world](#the-rest-of-the-world) is about 8 s and 15 MB of the base game's build (a zoom 14 tile for every place on land). The desktop app runs the same library in a child process; the app's own memory is not counted. Peak RAM is the builder's peak working set and committed is its peak pagefile usage, both as Windows reports them, in GiB.
 
 | Setup | Game version | Sectors | Time | Peak RAM | Committed | Package | Route graph |
 |---|---|---|---|---|---|---|---|
-| ETS2, base game and DLC maps (no mods) | 1.62.4.2 | 2,296 | 36 s | 1.9 | 2.0 | 119.5 MB | 53.3 MB |
-| ATS, base game and DLC maps (no mods) | 1.62.3.2 | 1,850 | 34 s | 2.0 | 2.0 | 101.3 MB | 47.1 MB |
-| ETS2, Grand Utopia (8 mods) | 1.62.4.2 | 342 | 6 s | 0.4 | 0.4 | 4.0 MB | 4.8 MB |
-| ETS2, base game and DLC maps (11 mods, none a map) | 1.62.4.2 | 2,296 | 33 s | 1.9 | 2.0 | 36.7 MB | 49.0 MB |
-| ETS2, ProMods Europe (24 mods) | 1.62.4.2 | 3,068 | 51 s | 1.8 | 1.8 | 43.1 MB | 66.8 MB |
-| ATS, ProMods Canada and a background map (6 mods) | 1.62.3.2 | 1,946 | 56 s | 1.7 | 1.8 | 38.1 MB | 45.1 MB |
+| ETS2, base game and DLC maps (no mods) | 1.62.4.2 | 2,296 | 37 s | 2.0 | 2.0 | 125.4 MB | 53.3 MB |
+| ATS, base game and DLC maps (no mods) | 1.62.3.2 | 1,850 | 37 s | 1.9 | 2.0 | 106.2 MB | 47.1 MB |
+| ETS2, Grand Utopia (8 mods) | 1.62.4.2 | 342 | 7 s | 0.8 | 0.8 | 21.7 MB | 5.2 MB |
+| ETS2, base game and DLC maps (11 mods, none a map) | 1.62.4.2 | 2,296 | 36 s | 2.0 | 2.0 | 125.4 MB | 53.3 MB |
+| ETS2, ProMods Europe (24 mods) | 1.62.4.2 | 3,068 | 68 s | 2.0 | 1.9 | 154.0 MB | 72.8 MB |
+| ATS, ProMods Canada and a background map (6 mods) | 1.62.3.2 | 1,946 | 60 s | 1.9 | 2.0 | 120.4 MB | 49.7 MB |
 
-The rows with mods were measured without the [heights of the ground](#elevation-bands-contours) and with less of the water, so their packages are larger than the table says, and on one core. Their time and size now are not measured.
-
-Reading the sectors peaks at 1.7 to 1.8 GiB in the three large setups; the land and the tiles add little to that. The size of the game's world picture ([Where the land comes from](#where-the-land-comes-from)) shows in the time: 4096 x 4096 px in the base game, 10000 x 10000 px with ProMods Europe and 30000 x 30000 px in the ATS set, which takes the longest although it has the fewest roads of the three.
+The size of the game's world picture ([Where the land comes from](#where-the-land-comes-from)) shows in the time: 4096 x 4096 px in the base game, 10000 x 10000 px with ProMods Europe and 30000 x 30000 px in the ATS set, which takes nearly as long as ProMods Europe although it has a third fewer roads.
 
 ## Inputs: profile, game log, and map identity
 
@@ -305,14 +303,14 @@ The desktop preview draws with the same styles, so it shows the shading too.
 
 ### Parts that can be left out
 
-The desktop asks before each build what goes into the map, and passes what does not as `--without`. The package names it in its manifest ([`leftOut`](protocol/map-package.md#manifest)), and it is part of `mapId`. The size is that of the package of ETS2 without only that part; with all of them it is 119.5 MB, and with none 37.2 MB.
+The desktop asks before each build what goes into the map, and passes what does not as `--without`. The package names it in its manifest ([`leftOut`](protocol/map-package.md#manifest)), and it is part of `mapId`. The size is that of the package of ETS2 without only that part; with all of them it is 125.4 MB, and with none 43.1 MB.
 
 | Part | What is left out | Size without it |
 |---|---|---|
-| `shading` | the [heights for the shading](#heights-for-the-shading) | 64.9 MB |
-| `water` | the [water on the land](#water-on-the-land-water); the sea and the lakes of the world outside the game stay, and so does the sea in the `water` layer of a map with shading | 117.3 MB |
-| `elevation` | the [bands](#elevation-bands-contours): the land is flat pieces of `elevation` `0` | 100.1 MB |
-| `buildings` | the `buildings` layer; buildings still count as land for the coast | 113.0 MB |
+| `shading` | the [heights for the shading](#heights-for-the-shading) | 70.8 MB |
+| `water` | the [water on the land](#water-on-the-land-water); the sea and the lakes of the world outside the game stay, and so does the sea in the `water` layer of a map with shading | 123.1 MB |
+| `elevation` | the [bands](#elevation-bands-contours): the land is flat pieces of `elevation` `0` | 105.9 MB |
+| `buildings` | the `buildings` layer; buildings still count as land for the coast | 118.9 MB |
 
 Roads, places, icons, ferry lines and the route graph are always there. The map is as up to date as any other: what was left out is the player's choice and no reason to build again.
 

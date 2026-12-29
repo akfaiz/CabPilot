@@ -8,6 +8,8 @@ Parses the game's map sectors, prefab descriptors and text definitions. All of i
 | `prefab`, `prefab_def`, `roundabout` | Prefab descriptors, the definitions that name them, and whether one is a roundabout |
 | `road_look`, `speed_limits`, `semaphore_def` | Lanes and widths, speed limits, traffic light profiles |
 | `city_def`, `company_def`, `country_def`, `ferry_def`, `model_def`, `l10n` | The other definitions, and the localization |
+| `surface`, `terrain_def` | The ground and the water, and the materials and profiles they name |
+| `external_map` | The maps a module loads apart from its world |
 | `geometry`, `token`, `sii` | The curve of a road and sector addressing, 64-bit names, and the `.sii` text format |
 
 What was measured on, shared conventions, limits and known gaps are in [Game file formats](../../docs/game-formats.md).
@@ -48,7 +50,7 @@ Correctness check: every one of the 257,936 road items of base + DLC finds its r
 
 ## Map sectors
 
-The map is a grid of 4000 m squares (`SECTOR_SIZE`). A sector index is `floor(x / 4000)`, `floor(z / 4000)`. The files are named `sec<sign><4 digits><sign><4 digits>` for the x and z index, for example `sec-0015-0027` or `sec+0003+0006`, in `map/<module>/` (module `europe` for the base game; a map mod uses its own module). Each sector has five files: `.base`, `.aux`, `.data`, `.desc`, `.snd`. CabPilot reads `.base` and `.aux`; `.data`, `.desc` and `.snd` are not read.
+The map is a grid of 4000 m squares (`SECTOR_SIZE`). A sector index is `floor(x / 4000)`, `floor(z / 4000)`. The files are named `sec<sign><4 digits><sign><4 digits>` for the x and z index, for example `sec-0015-0027` or `sec+0003+0006`, in `map/<module>/` (module `europe` for the base game; a map mod uses its own module). Each sector has five files: `.base`, `.aux`, `.data`, `.desc`, `.snd`. CabPilot reads `.base` and `.aux`, and from `.data` the [ground beside the roads](#ground-and-water); `.desc` and `.snd` are not read.
 
 Both `.base` and `.aux` use the same container, parsed by `Sector::parse`:
 

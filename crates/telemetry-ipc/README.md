@@ -24,7 +24,7 @@ cargo run -p telemetry-ipc --example press    # press a button of the running ga
 | Word | Header field | Content |
 |---|---|---|
 | 0 | `magic` | ASCII `CABPILOT` (little endian); written last on init (release), zeroed first on re-init |
-| 1 | `layout` | major in bits 48 to 63, minor in bits 32 to 47, byte size in bits 0 to 31; currently 2.0 |
+| 1 | `layout` | major in bits 48 to 63, minor in bits 32 to 47, byte size in bits 0 to 31; currently 1.0 |
 | 2 | `generation` | Changes whenever a publisher (re)initializes the region |
 | 3 | `seqlock` | Counter, odd while a publish is in progress |
 | 4 | `frame_sequence` | Frames published since initialization |

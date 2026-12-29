@@ -25,7 +25,7 @@ CabPilot has one maintainer, so there is no promised response time. Please give 
 
 - reaching the PC's server or the truck's data without being a paired device;
 - pairing a device without approval on the PC;
-- a game file, mod, save or map package that makes CabPilot run code, write outside its data folder or read files it should not;
+- a game file, mod, profile or map package that makes CabPilot run code, write outside its data folder or read files it should not;
 - making the plugin do more in the game than press the buttons on its list.
 
 Out of scope are malware that already runs as the user of the PC, an attacker at the PC itself and a rooted Android device. That the Windows installer is not signed is known.

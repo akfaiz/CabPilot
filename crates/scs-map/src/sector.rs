@@ -17,13 +17,13 @@
 //! then, from version 891: i32 count and that many u64 uids.
 //! ```
 //!
-//! Only version 907 (the current game) is supported; other versions return
+//! Versions 880 to 907 (the current game) are read; others return
 //! [`MapError::UnsupportedVersion`] so callers can report and skip them.
 
 use crate::error::MapError;
 use crate::reader::Reader;
 
-/// The one sector version this parser knows.
+/// The newest sector version read, that of the current game.
 pub const SUPPORTED_VERSION: i32 = 907;
 
 /// The oldest sector version read. Versions from here to [`SUPPORTED_VERSION`]

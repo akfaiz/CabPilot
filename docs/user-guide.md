@@ -43,12 +43,14 @@ If the game asks about SDK features the next time it starts, accept, or the plug
 
 | Part | What you see |
 |---|---|
-| Shaded relief | Valleys and mountains stand out on the Android map. It is the largest part of the file: a map of ETS2 is about 125 MB with it and 75 MB without |
+| Shaded relief | Valleys and mountains stand out on the Android map. It is the largest part of the file: a map of ETS2 is about 125 MB with it and 71 MB without |
 | Rivers and lakes | Water on land. The sea is always there |
 | Colors for height | Low land is green and high land brown. Without them all land has one color |
 | Buildings | The outlines of buildings when you zoom in |
 
-CabPilot keeps your choice for the next map. Building usually takes under a minute. **Preview** shows the result in a window of its own: search for a city, company, truck dealer or landmark at the top (Ctrl+F), press F11 for full screen, and choose **Plain**, **Elevation** or **Terrain** to see the land in one color, colored by height, or with shaded slopes too.
+CabPilot keeps your choice for the next map. Building usually takes about a minute or less. **Preview** shows the result in a window of its own: search for a city, company, truck dealer or landmark at the top (Ctrl+F), press F11 for full screen, and choose **Plain**, **Elevation** or **Terrain** to see the land in one color, colored by height, or with shaded slopes too.
+
+![The map preview on the PC, with shaded mountains, country borders and a search for Innsbruck](images/desktop-map.webp)
 
 ### 3. Pair your device
 
@@ -93,6 +95,8 @@ If the text is too large or too small in Game Mode, set the launch options of Ca
 - **Compass:** switches between a map that turns with the truck and one with north up.
 - **Screen style:** **Settings → Screen style** shows a preview of every look, and a tap picks it. Digital, Panel, LCD, Minimalist and Classic fill the screen with the map. Modern, Retro, Road signs, VFD and Cockpit are dashboards: a full set of gauges, with a small map between them in the first two and a larger one in the others. In Cockpit the dashed arcs ahead of the truck show how far away the road there is. The dashboards always show with the screen on its side; on a tablet with Android 16 or newer the system may still turn them.
 - **Info shown:** choose which readings you see. The map and the dashboard each keep their own choice, and the map starts with only a few.
+
+![The Screen style page with previews of the five dashboards: Modern, Retro, Road signs, VFD and Cockpit](images/screen-style.webp)
 
 ## Navigation
 
@@ -144,7 +148,7 @@ A map is made for one profile, from the game version, DLC and mods it uses. Buil
 | On your device | What it does |
 |---|---|
 | Units | Kilometers or miles. **By game** uses miles in American Truck Simulator |
-| Screen style | How the driving screen looks: five styles with the map over the whole screen, two dashboards |
+| Screen style | How the driving screen looks: five styles with the map over the whole screen, five dashboards |
 | Map type | **Plain** draws the land in one color, **Elevation** colors it by height, and **Terrain** shades the slopes too. A map built without shaded relief looks the same with the last two, and one built without colors for height has one color with **Elevation** as well |
 | Map zoom | How close the map is while it follows the truck |
 | Keep the screen on | Keeps the screen from turning off while you are paired |

@@ -125,7 +125,7 @@ It needs the game installed, its user folder and the two release tools. The buil
    ```
 
 2. **Tools.** `cargo build --release -p map-build -p map-check`.
-3. **Build the package and the full graph** into a work folder (`local/fixtures/build`). `--bounds` cuts only the tiles; the route graph always covers the whole map, about 46 MB. The build took 22 s on one PC. The box below is game meters (x east, z south), from Calais through Lille, Brussels and Antwerp to Rotterdam:
+3. **Build the package and the full graph** into a work folder (`local/fixtures/build`). `--bounds` cuts only the tiles; the route graph always covers the whole map, about 53 MB. The build took 17 to 20 s on one PC. The box below is game meters (x east, z south), from Calais through Lille, Brussels and Antwerp to Rotterdam:
 
    ```sh
    target/release/map-build build "<game folder>" --out local/fixtures/build/region.pmtiles \
