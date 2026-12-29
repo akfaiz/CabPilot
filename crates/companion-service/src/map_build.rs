@@ -7,8 +7,8 @@
 //!
 //! Distribution defaults, fixed here and not user settings:
 //!
-//! * the whole map at the tool's own zooms (about 37 MB for the base
-//!   game, so a full download is cheap);
+//! * the whole map at the tool's own zooms, without the parts the player
+//!   leaves out ([`MapPart`]);
 //! * built from the installed game files and the selected profile;
 //! * written to a staging folder, checked, then moved into the folder the
 //!   server lists, package first and manifest second, so a half-published map
@@ -27,7 +27,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use cabpilot_protocol::builder::{BuildPlan, BuilderEvent, ProfileReport};
+use cabpilot_protocol::builder::{BuildPlan, BuilderEvent, MapPart, ProfileReport};
 use cabpilot_protocol::messages::ProfileRef;
 use companion_server::maps::{FolderMaps, MANIFEST_SUFFIX, MapCatalog, PACKAGE_SUFFIX};
 use scs_vfs::Game;
@@ -281,6 +281,8 @@ pub struct PublishedMap {
     pub source_map_id: String,
     /// Its layers and its route graph are there in the version this app makes. Otherwise it has to be built again.
     pub complete: bool,
+    /// What the player left out of it.
+    pub left_out: Vec<MapPart>,
 }
 
 /// How long the tool's reading of the profiles is reused. It opens the installation and every profile's mods.
@@ -310,6 +312,7 @@ impl MapListing {
             .into_iter()
             .map(|entry| PublishedMap {
                 complete: is_complete(&entry),
+                left_out: left_out(&entry),
                 id: entry.summary.map_id,
                 game: entry.summary.game,
                 module: entry.summary.module,
@@ -530,8 +533,13 @@ impl MapBuilder {
     }
 
     /// Start a build for `game`'s profile `profile` (its id, from [`MapBuilder::profiles`]).
-    /// Fails if one is already running.
-    pub fn start(&self, game: Game, profile: String) -> Result<(), CommandError> {
+    /// `without` is left out of the map. Fails if one is already running.
+    pub fn start(
+        &self,
+        game: Game,
+        profile: String,
+        without: Vec<MapPart>,
+    ) -> Result<(), CommandError> {
         let source = self
             .settings
             .games
@@ -566,7 +574,7 @@ impl MapBuilder {
                     let end = run_job(
                         &settings,
                         &source,
-                        &profile,
+                        &Wanted { profile, without },
                         process.as_ref(),
                         &state,
                         &percent,
@@ -672,6 +680,13 @@ fn read_profiles(
     };
 }
 
+/// What the player asked for.
+struct Wanted {
+    /// The id of the profile the map is for.
+    profile: String,
+    without: Vec<MapPart>,
+}
+
 /// The map to build.
 struct Plan {
     game: Game,
@@ -710,13 +725,13 @@ fn plan(
 fn run_job(
     settings: &MapBuildSettings,
     source: &GameSource,
-    profile: &str,
+    wanted: &Wanted,
     process: &dyn BuildProcess,
     state: &Mutex<MapBuildState>,
     percent: &AtomicU8,
     cancel: &AtomicBool,
 ) -> MapBuildState {
-    match job(settings, source, profile, process, state, percent, cancel) {
+    match job(settings, source, wanted, process, state, percent, cancel) {
         Ok(Some(summary)) => MapBuildState::Succeeded(summary),
         Ok(None) => MapBuildState::Canceled,
         Err(problem) => MapBuildState::Failed(problem),
@@ -727,13 +742,13 @@ fn run_job(
 fn job(
     settings: &MapBuildSettings,
     source: &GameSource,
-    profile: &str,
+    wanted: &Wanted,
     process: &dyn BuildProcess,
     state: &Mutex<MapBuildState>,
     percent: &AtomicU8,
     cancel: &AtomicBool,
 ) -> Result<Option<MapBuildSummary>, MapBuildProblem> {
-    let Some(plan) = plan(source, process, profile, cancel)? else {
+    let Some(plan) = plan(source, process, &wanted.profile, cancel)? else {
         return Ok(None);
     };
     if cancel.load(Ordering::Acquire) {
@@ -750,7 +765,7 @@ fn job(
         detail: e.to_string(),
     })?;
     let out = staging.join(format!("build{PACKAGE_SUFFIX}"));
-    let args: Vec<OsString> = vec![
+    let mut args: Vec<OsString> = vec![
         "build".into(),
         plan.build.game_dir.clone().into(),
         "--user-dir".into(),
@@ -766,6 +781,9 @@ fn job(
         "--profile-file".into(),
         plan.build.profile_file.clone().into(),
     ];
+    if !wanted.without.is_empty() {
+        args.extend(["--without".into(), MapPart::join(&wanted.without).into()]);
+    }
     set_phase(state, MapBuildPhase::Reading);
     let mut tracker = ProgressTracker::new();
     let end = process.run(
@@ -898,6 +916,18 @@ fn publish(settings: &MapBuildSettings, plan: &Plan) -> Result<MapBuildSummary, 
         profile: plan.name.clone(),
         game: plan.game,
     })
+}
+
+/// The parts the package's manifest says were left out. One this app does not know is not named.
+fn left_out(entry: &companion_server::maps::MapEntry) -> Vec<MapPart> {
+    let json = serde_json::from_slice::<serde_json::Value>(&entry.manifest).ok();
+    let named = json
+        .as_ref()
+        .and_then(|json| json.get("leftOut")?.as_array());
+    let is_named = |part: &MapPart| {
+        named.is_some_and(|named| named.iter().any(|code| code.as_str() == Some(part.code())))
+    };
+    MapPart::ALL.into_iter().filter(is_named).collect()
 }
 
 /// Whether the package's layers and its route graph are of the version this app makes.

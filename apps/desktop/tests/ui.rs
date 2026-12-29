@@ -10,9 +10,10 @@ use cabpilot_desktop::features::settings::SettingsPage;
 use cabpilot_desktop::model::ServiceModel;
 use companion_service::{
     AdminApi, AdminStatus, CommandError, FoundFolders, Game, GameConnection, MapBuildPhase,
-    MapBuildProblem, MapBuildState, MapIdentityProblem, MapIdentityState, PluginProblem,
+    MapBuildProblem, MapBuildState, MapIdentityProblem, MapIdentityState, MapPart, PluginProblem,
     PluginState, Plugins, PublishedMap, UpdateProblem, UpdateState, UpdateStatus,
 };
+use gpui_kit::component::WindowExt as _;
 use gpui_kit::test::{TestQueryExt as _, TestWindowExt};
 use gpui_kit::{
     App, AppContext, Bounds, Context, Entity, Render, TestAppContext, Window, WindowBounds,
@@ -46,8 +47,13 @@ impl AdminApi for Service {
         self.commands.revoke_device(id)
     }
 
-    fn start_map_build(&self, game: Game, profile: String) -> Result<(), CommandError> {
-        self.commands.start_map_build(game, profile)
+    fn start_map_build(
+        &self,
+        game: Game,
+        profile: String,
+        without: Vec<MapPart>,
+    ) -> Result<(), CommandError> {
+        self.commands.start_map_build(game, profile, without)
     }
 
     fn cancel_map_build(&self) {
@@ -223,6 +229,8 @@ struct MapApi {
     deleted: Mutex<Vec<String>>,
     /// The profile the last build was asked for.
     profile: Mutex<Option<String>>,
+    /// And what was left out of its map.
+    without: Mutex<Vec<MapPart>>,
 }
 
 impl AdminApi for MapApi {
@@ -244,8 +252,14 @@ impl AdminApi for MapApi {
         Ok(())
     }
 
-    fn start_map_build(&self, _: Game, profile: String) -> Result<(), CommandError> {
+    fn start_map_build(
+        &self,
+        _: Game,
+        profile: String,
+        without: Vec<MapPart>,
+    ) -> Result<(), CommandError> {
         self.calls.lock().unwrap().push("start");
+        *self.without.lock().unwrap() = without;
         *self.profile.lock().unwrap() = Some(profile);
         self.refuse_start
             .lock()
@@ -262,6 +276,12 @@ impl AdminApi for MapApi {
         self.deleted.lock().unwrap().push(id.to_owned());
         Ok(())
     }
+}
+
+/// Answers the dialog before a build with what is ticked in it.
+fn build_what_is_ticked(window: &mut Window, cx: &mut App) {
+    window.render_frame(cx);
+    window.click("start-build", cx);
 }
 
 /// A status with the one profile a map can be built for.
@@ -295,6 +315,7 @@ async fn map_card_starts_a_build_and_offers_cancel_while_it_runs(cx: &mut TestAp
         );
         assert!(window.find("build-map-ets2-416C6578").visible());
         window.click("build-map-ets2-416C6578", cx);
+        build_what_is_ticked(window, cx);
     })
     .unwrap();
     assert_eq!(*api.calls.lock().unwrap(), ["start"]);
@@ -359,6 +380,62 @@ async fn map_card_starts_a_build_and_offers_cancel_while_it_runs(cx: &mut TestAp
 }
 
 #[gpui_kit::test]
+async fn a_map_is_built_without_what_is_unticked_and_the_choice_is_kept(cx: &mut TestAppContext) {
+    let api = Arc::new(MapApi::default());
+    let (handle, _) = open_maps_with(cx, one_profile(), Some(api.clone())).await;
+    let button = "build-map-ets2-416C6578";
+    cx.update_window(handle, |_, window, cx| {
+        window.render_frame(cx);
+        window.click(button, cx);
+        window.render_frame(cx);
+        for part in MapPart::ALL {
+            let id = format!("build-with-{}", part.code());
+            assert_eq!(window.find(id).checked(), Some(true), "{part:?}");
+        }
+        window.click("build-with-buildings", cx);
+        window.render_frame(cx);
+        window.click("build-with-shading", cx);
+        window.render_frame(cx);
+        // Left without building, the choice is not kept.
+        window.click("cancel-build-choice", cx);
+        window.render_frame(cx);
+        assert!(!window.has_active_dialog(cx));
+    })
+    .unwrap();
+    assert!(api.calls.lock().unwrap().is_empty());
+
+    cx.update_window(handle, |_, window, cx| {
+        for _ in 0..2 {
+            window.click(button, cx);
+            window.render_frame(cx);
+            // The second time it is still unticked.
+            if api.calls.lock().unwrap().is_empty() {
+                window.click("build-with-shading", cx);
+            }
+            build_what_is_ticked(window, cx);
+            window.render_frame(cx);
+            assert_eq!(*api.without.lock().unwrap(), [MapPart::Shading]);
+        }
+    })
+    .unwrap();
+    assert_eq!(*api.calls.lock().unwrap(), ["start", "start"]);
+
+    // Enter builds as well, once, and Escape does not.
+    cx.update_window(handle, |_, window, cx| {
+        for (key, builds) in [("escape", 2), ("enter", 3)] {
+            window.click(button, cx);
+            window.render_frame(cx);
+            window.press(key, cx);
+            window.render_frame(cx);
+            assert!(!window.has_active_dialog(cx), "{key}");
+            assert_eq!(api.calls.lock().unwrap().len(), builds, "{key}");
+        }
+        assert_eq!(*api.without.lock().unwrap(), [MapPart::Shading]);
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
 async fn a_refused_build_says_why(cx: &mut TestAppContext) {
     let api = Arc::new(MapApi::default());
     *api.refuse_start.lock().unwrap() = Some(CommandError::BuildAlreadyRunning);
@@ -366,6 +443,7 @@ async fn a_refused_build_says_why(cx: &mut TestAppContext) {
     cx.update_window(handle, |_, window, cx| {
         window.render_frame(cx);
         window.click("build-map-ets2-416C6578", cx);
+        build_what_is_ticked(window, cx);
     })
     .unwrap();
     cx.update_window(handle, |_, window, cx| {
@@ -630,6 +708,7 @@ async fn the_plugin_card_installs_and_says_why_a_refusal_happened(cx: &mut TestA
 async fn a_map_is_deleted_only_after_the_question(cx: &mut TestAppContext) {
     let package = |id: &str, module: &str| PublishedMap {
         complete: true,
+        left_out: vec![],
         id: id.into(),
         game: Some("ets2".into()),
         module: Some(module.into()),
@@ -735,6 +814,7 @@ async fn each_profile_builds_its_own_map(cx: &mut TestAppContext) {
             Some("1 mod · Europe · No map built yet")
         );
         window.click("build-map-ets2-5A6F", cx);
+        build_what_is_ticked(window, cx);
     })
     .unwrap();
     assert_eq!(*api.calls.lock().unwrap(), ["start"]);
@@ -748,6 +828,8 @@ async fn each_profile_builds_its_own_map(cx: &mut TestAppContext) {
             Some("No map built yet")
         );
         window.click("build-map-ets2-46696E6E", cx);
+        window.render_frame(cx);
+        assert!(!window.has_active_dialog(cx));
     })
     .unwrap();
     assert_eq!(
@@ -766,6 +848,7 @@ async fn another_profiles_map_does_not_offer_to_build_again(cx: &mut TestAppCont
         ],
         map_packages: vec![PublishedMap {
             complete: true,
+            left_out: vec![],
             id: "blake3:x".into(),
             game: Some("ets2".into()),
             module: Some("europe".into()),
@@ -802,6 +885,7 @@ async fn another_profiles_map_does_not_offer_to_build_again(cx: &mut TestAppCont
 async fn each_game_has_its_own_section(cx: &mut TestAppContext) {
     let package = |id: &str, game: Option<&str>, profile: &str| PublishedMap {
         complete: true,
+        left_out: vec![],
         id: id.into(),
         game: game.map(Into::into),
         module: None,
@@ -980,6 +1064,7 @@ async fn the_setup_steps_show_what_is_done_and_their_buttons_go_where_they_say(
         map_profiles: vec![profile("416C6578", "Alex", true, &["a"], Some(false))],
         map_packages: vec![PublishedMap {
             complete: true,
+            left_out: vec![],
             id: "blake3:x".into(),
             game: Some("ets2".into()),
             module: Some("europe".into()),
@@ -1059,6 +1144,7 @@ async fn after_the_setup_the_other_games_plugin_can_still_be_installed(cx: &mut 
         map_profiles: vec![profile("416C6578", "Alex", true, &["a"], Some(true))],
         map_packages: vec![PublishedMap {
             complete: true,
+            left_out: vec![],
             id: "blake3:x".into(),
             game: Some("ets2".into()),
             module: Some("europe".into()),

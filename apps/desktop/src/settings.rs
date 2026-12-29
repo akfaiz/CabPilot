@@ -1,4 +1,4 @@
-//! What the administrator chose for this app on this PC: the theme and the language.
+//! What the administrator chose for this app on this PC: the theme, the language, the folders and what a map is built with.
 //!
 //! One `key=value` line per setting in `desktop-settings.txt` in the data folder. Lines this version does not
 //! understand are ignored and a missing or unreadable file means the defaults, so a settings file can never keep
@@ -7,7 +7,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-use companion_service::Game;
+use companion_service::{Game, MapPart};
 
 use crate::i18n::Language;
 
@@ -107,6 +107,8 @@ pub struct Settings {
     pub ats_dir: Option<PathBuf>,
     pub ats_user_dir: Option<PathBuf>,
     pub close: CloseAction,
+    /// What was left out of the map built last, offered for the next one.
+    pub map_left_out: Vec<MapPart>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -180,6 +182,12 @@ impl Settings {
                         settings.close = close;
                     }
                 }
+                "map_left_out" => {
+                    let named: Vec<&str> = value.split(',').map(str::trim).collect();
+                    settings.map_left_out = (MapPart::ALL.into_iter())
+                        .filter(|part| named.contains(&part.code()))
+                        .collect();
+                }
                 "language" => settings.language = Language::from_key(value.trim()),
                 "game_dir" => settings.game_dir = absolute_path(value),
                 "game_user_dir" => settings.game_user_dir = absolute_path(value),
@@ -199,6 +207,10 @@ impl Settings {
         );
         if self.close != CloseAction::Ask {
             text.push_str(&format!("close={}\n", self.close.key()));
+        }
+        if !self.map_left_out.is_empty() {
+            let parts = MapPart::join(&self.map_left_out);
+            text.push_str(&format!("map_left_out={parts}\n"));
         }
         for (key, path) in [
             ("game_dir", &self.game_dir),
@@ -307,6 +319,8 @@ mod tests {
             };
             assert_eq!(Settings::parse(&settings.render()), settings);
         }
+        let parsed = Settings::parse("map_left_out=buildings, roads,shading");
+        assert_eq!(parsed.map_left_out, [MapPart::Shading, MapPart::Buildings]);
         let parsed = Settings::parse("future=1\ntheme = dark\ntheme=purple\n");
         assert_eq!(parsed.theme, ThemePreference::Dark);
     }
@@ -322,6 +336,7 @@ mod tests {
             ats_dir: Some(dir.join("Custom ATS")),
             ats_user_dir: Some(dir.join("ATS data")),
             close: CloseAction::Tray,
+            map_left_out: vec![MapPart::Shading, MapPart::Buildings],
         };
         settings.save(&dir).unwrap();
         assert_eq!(Settings::load(&dir), settings);

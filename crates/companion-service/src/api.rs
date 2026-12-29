@@ -4,6 +4,7 @@
 
 use std::net::Ipv4Addr;
 
+use cabpilot_protocol::builder::MapPart;
 use scs_vfs::Game;
 
 use crate::problem::CommandError;
@@ -47,9 +48,14 @@ pub trait AdminApi: Send + Sync + 'static {
     /// Build the map package for a profile's mods, in the background. Watch
     /// [`AdminStatus::map_build`]. `game` and `profile` name a profile from
     /// [`AdminStatus::map_profiles`] (the two games may have profiles of the
-    /// same id). Fails at once if a build is already running or the service
+    /// same id). `without` is left out of the map. Fails at once if a build is already running or the service
     /// cannot build at all.
-    fn start_map_build(&self, _game: Game, _profile: String) -> Result<(), CommandError> {
+    fn start_map_build(
+        &self,
+        _game: Game,
+        _profile: String,
+        _without: Vec<MapPart>,
+    ) -> Result<(), CommandError> {
         Err(CommandError::BuildingUnavailable)
     }
 

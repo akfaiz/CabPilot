@@ -247,6 +247,9 @@ pub struct VectorManifest {
     pub home: Option<HomeBox>,
     pub tiles: VectorTileInfo,
     pub layers: Vec<String>,
+    /// What the player left out of the map: `shading`, `water`, `elevation`, `buildings`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub left_out: Vec<String>,
     pub tile_count: u64,
     /// Size of the package file in bytes.
     pub package_size: u64,
@@ -282,6 +285,7 @@ pub struct VectorInfo {
     pub min_zoom: u8,
     pub max_zoom: u8,
     pub layers: Vec<LayerInfo>,
+    pub left_out: Vec<String>,
     pub capabilities: Vec<String>,
     pub warnings: Vec<String>,
 }
@@ -500,6 +504,7 @@ impl PmtilesWriter {
                 max_zoom: info.max_zoom,
             },
             layers: info.layers.iter().map(|l| l.id.clone()).collect(),
+            left_out: info.left_out.clone(),
             tile_count: self.tiles.len() as u64,
             package_size: size,
             sha256,

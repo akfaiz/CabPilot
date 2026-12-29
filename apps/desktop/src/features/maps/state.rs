@@ -313,6 +313,7 @@ mod tests {
     fn a_map_belongs_to_the_game_its_manifest_names() {
         let map = |game: Option<&str>| PublishedMap {
             complete: true,
+            left_out: vec![],
             id: "blake3:x".into(),
             game: game.map(Into::into),
             module: None,

@@ -22,7 +22,7 @@ mod status;
 mod update;
 
 pub use api::AdminApi;
-pub use cabpilot_protocol::builder::ProfileMods;
+pub use cabpilot_protocol::builder::{MapPart, ProfileMods};
 pub use cabpilot_protocol::messages::ProfileRef;
 pub use map_build::{
     BuildProcess, MAP_BUILD_FLAG, MapBuildPhase, MapBuildSettings, MapBuildState, MapBuildSummary,

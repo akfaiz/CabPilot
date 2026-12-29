@@ -245,6 +245,7 @@ mod tests {
         assert!(!map_step_text(&status, t).2, "the package is not published");
         status.map_packages = vec![companion_service::PublishedMap {
             complete: true,
+            left_out: vec![],
             id: "m1".into(),
             game: None,
             module: None,

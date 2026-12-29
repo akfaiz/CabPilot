@@ -407,6 +407,10 @@
     <string name="settings_heading_up_note">Wenn aus, ist Norden immer oben.</string>
     <string name="settings_secret_roads">Geheime Straßen</string>
     <string name="settings_secret_roads_note">Straßen, die das Spiel auf seiner eigenen Karte verbirgt, gestrichelt gezeichnet.</string>
+    <string name="settings_map_type">Kartentyp</string>
+    <string name="settings_map_type_note">„Relief“ schattiert die Hänge, wenn die Karte mit Reliefschattierung erstellt wurde.</string>
+    <string name="map_type_normal">Normal</string>
+    <string name="map_type_relief">Relief</string>
     <string name="settings_traffic_lights">Ampeln</string>
     <string name="settings_traffic_lights_note">Mit der Entfernung zur nächsten auf Ihrer Route.</string>
     <string name="settings_pc_heading">Gekoppelter PC</string>

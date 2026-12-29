@@ -6,7 +6,7 @@
 //! the sections.
 
 use companion_service::{
-    AdminStatus, CommandError, Game, MapBuildState, ProfileListing, PublishedMap,
+    AdminStatus, CommandError, Game, MapBuildState, MapPart, ProfileListing, PublishedMap,
 };
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, ElementExt as _,
@@ -31,9 +31,11 @@ use crate::ui::server_problem::server_problem;
 use crate::ui::setting::note;
 use crate::ui::theme::{CONTENT_WIDTH, SECTION_TITLE_SIZE};
 
+mod build_dialog;
 mod preview;
 mod state;
 mod text;
+use build_dialog::ask_what_to_build;
 pub use preview::MapPreview;
 use state::{
     ProfileRow, ProfilesNote, building_name, game_of, games_in_order, is_map_of, is_other_map,
@@ -144,12 +146,35 @@ impl Maps {
         cx.notify();
     }
 
-    fn start_map_build(&mut self, game: Game, profile: String, cx: &mut Context<Self>) {
+    /// Asks what goes into the map of a profile, and then builds it.
+    fn ask_to_build(
+        &mut self,
+        game: Game,
+        profile: String,
+        name: SharedString,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let page = cx.entity().downgrade();
+        ask_what_to_build(name, window, cx, move |left_out, cx| {
+            let _ = page.update(cx, |page, cx| {
+                page.start_map_build(game, profile.clone(), left_out, cx);
+            });
+        });
+    }
+
+    fn start_map_build(
+        &mut self,
+        game: Game,
+        profile: String,
+        left_out: Vec<MapPart>,
+        cx: &mut Context<Self>,
+    ) {
         match self
             .model
             .read(cx)
             .api()
-            .start_map_build(game, profile.clone())
+            .start_map_build(game, profile.clone(), left_out)
         {
             Ok(()) => {
                 self.building = Some((game, profile));
@@ -321,16 +346,16 @@ impl Maps {
     ) -> gpui_kit::AnyElement {
         let game = row.game;
         let maps = self.map_rows(status, |map| is_map_of(map, game, &row.id), false, cx);
-        let id = row.id.clone();
+        let (id, name) = (row.id.clone(), row.name.clone());
         let key = format!("{}-{}", game.code(), row.id);
         let button = Button::new(SharedString::from(format!("build-map-{key}")))
             .label(row.build.shown)
             .accessibility_label(row.build.spoken)
             .loading(row.build.busy)
             .disabled(!row.build.enabled)
-            .on_click(
-                cx.listener(move |this, _, _, cx| this.start_map_build(game, id.clone(), cx)),
-            );
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.ask_to_build(game, id.clone(), name.clone(), window, cx);
+            }));
         let button = if row.build.primary {
             button.primary()
         } else {

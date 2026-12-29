@@ -34,6 +34,9 @@ object VectorStyle {
     /** The layer of the traffic lights and nothing else; the setting shows or hides it. */
     const val TRAFFIC_LIGHT_LAYER = "traffic-lights"
 
+    /** The layer that shades the slopes, in a style with heights; the type of the map shows or hides it. */
+    const val HILLSHADE_LAYER = "hillshade"
+
     /** The lowest style layer of icons and names, all of which are over the roads and buildings: the route goes under it. */
     const val FIRST_ICON_LAYER = "pois"
 

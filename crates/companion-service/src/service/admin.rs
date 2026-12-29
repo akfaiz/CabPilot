@@ -4,6 +4,7 @@ use std::net::{IpAddr, Ipv4Addr, UdpSocket};
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 
+use cabpilot_protocol::builder::MapPart;
 use companion_server::devices::{DeviceError, MAX_DEVICES};
 use scs_vfs::Game;
 
@@ -172,9 +173,14 @@ impl AdminApi for CompanionService {
         Ok(self.shared.plugin(game).remove(self.shared.may_run(game))?)
     }
 
-    fn start_map_build(&self, game: Game, profile: String) -> Result<(), CommandError> {
+    fn start_map_build(
+        &self,
+        game: Game,
+        profile: String,
+        without: Vec<MapPart>,
+    ) -> Result<(), CommandError> {
         match &self.shared.map_builder {
-            Some(builder) => builder.start(game, profile),
+            Some(builder) => builder.start(game, profile, without),
             None => Err(CommandError::NoUserFolder(game)),
         }
     }

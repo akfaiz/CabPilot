@@ -10,7 +10,7 @@ use super::shore::Shape;
 use super::water::{Ground, water_on_land};
 use super::{DEFAULT_VECTOR_ZOOMS, WORLD_MIN_ZOOM, confirm_source, is_apart};
 use crate::tell;
-use cabpilot_protocol::builder::BuilderEvent;
+use cabpilot_protocol::builder::{BuilderEvent, MapPart};
 use map_tiles::{
     Area, Box2, Building, Fingerprint, LAYER_SCHEMA_REVISION, Land, LandField, LayerInfo, Line,
     MercatorProjection, Place, PmtilesPackage, PmtilesWriter, Poi, Points, ProfileInfo, Route,
@@ -192,6 +192,12 @@ pub(super) fn run_vector(
         logos,
     } = *drawing;
     let polylines = chain(lines);
+    // They are the ground of the land and lie over water also where they are not drawn.
+    let drawn_buildings: &[Building] = if options.has(MapPart::Buildings) {
+        buildings
+    } else {
+        &[]
+    };
     let MapLand {
         ground,
         own_land,
@@ -279,7 +285,7 @@ pub(super) fn run_vector(
         water.at_sea,
         water.under_ground
     );
-    if let Some(land) = land {
+    if let Some(land) = land.filter(|_| options.has(MapPart::Shading)) {
         let at = Instant::now();
         let finer = |lo: [f64; 2], hi: [f64; 2], each: &mut dyn FnMut([f64; 3])| {
             shading.visit(lo, hi, each);
@@ -308,7 +314,8 @@ pub(super) fn run_vector(
         // The style draws the sea as the background, so all the land has to be there:
         // without heights it is flat pieces.
         if zoom <= FINEST_GROUND_ZOOM || bands.is_empty() {
-            bands = field.map_or_else(Vec::new, |field| {
+            let colored = field.filter(|_| options.has(MapPart::Elevation));
+            bands = colored.map_or_else(Vec::new, |field| {
                 contour_bands(elevation, field, contour_cell(zoom), CONTOUR_INTERVAL_M)
             });
             if let (Some(field), true) = (field, bands.is_empty()) {
@@ -344,7 +351,7 @@ pub(super) fn run_vector(
                 places: &places,
                 pois,
                 logos: &logos.points,
-                buildings,
+                buildings: drawn_buildings,
                 routes,
                 contours: &bands,
                 coast: &coast,
@@ -386,7 +393,7 @@ pub(super) fn run_vector(
     if !logos.points.is_empty() {
         layers.push(LayerInfo::logos());
     }
-    if !buildings.is_empty() {
+    if !drawn_buildings.is_empty() {
         layers.push(LayerInfo::buildings());
     }
     if !routes.is_empty() {
@@ -430,6 +437,9 @@ pub(super) fn run_vector(
         min_zoom,
         max_zoom,
         layers: layers.clone(),
+        left_out: (options.without.iter())
+            .map(|part| part.code().to_owned())
+            .collect(),
         capabilities: layers.iter().map(|l| l.id.clone()).collect(),
         warnings,
     };
@@ -527,6 +537,9 @@ fn vector_fingerprint(
         .part(COAST_VERSION.to_le_bytes());
     if with_world {
         f.part("world").part(WORLD_VERSION.to_le_bytes());
+    }
+    if !options.without.is_empty() {
+        f.part("without").part(MapPart::join(&options.without));
     }
     // The archives and mods are in the source identity above.
     if let Some(bounds) = options.bounds {

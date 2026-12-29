@@ -14,7 +14,7 @@ mod water;
 
 use crate::route;
 use crate::tell;
-use cabpilot_protocol::builder::BuilderEvent;
+use cabpilot_protocol::builder::{BuilderEvent, MapPart};
 use coast::game_backdrop;
 use collect::{
     city_places, collect_buildings, collect_lines, collect_pois, collect_routes, collect_traffic,
@@ -124,7 +124,11 @@ pub fn run(args: &[String]) -> Result<(), String> {
     );
     let mut elevation = elevation_points(&sectors);
     println!("{} height points for the elevation bands", elevation.len());
-    let mut water = water_grids(&library, &sectors);
+    let mut water = if options.has(MapPart::Water) {
+        water_grids(&library, &sectors)
+    } else {
+        Vec::new()
+    };
     let roads = road_heights(&sectors, ROAD_STEP_M);
     let mut pois = collect_pois(&library, &sectors);
     let mut icons = collect_facility_icons(&pois, &mut mounted.vfs);
@@ -208,15 +212,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     };
     let (graph, (land, ground)) = rayon::join(build_graph, || {
         rayon::join(build_land, || {
-            read_ground(
-                &water,
-                options.bounds,
-                vfs,
-                &options.dir,
-                &others,
-                &library,
-                &sectors,
-            )
+            read_ground(&water, &options, vfs, &others, &library, &sectors)
         })
     });
     graph?;
@@ -259,14 +255,13 @@ pub fn run(args: &[String]) -> Result<(), String> {
     )
 }
 
-/// The ground of the map in `dir` and of those `apart` from it, within `bounds` if there
-/// are any: that over the `water`, and the heights of all of it for the bands and for the
-/// shading.
+/// The ground of the map and of those `apart` from it, within the bounds if there are any:
+/// that over the `water`, and the heights of all of it for the bands and for the shading,
+/// as far as the map gets them.
 fn read_ground(
     water: &[SurfaceGrid],
-    bounds: Option<[f64; 4]>,
+    options: &Options,
     vfs: &mut scs_vfs::Vfs,
-    dir: &str,
     apart: &[String],
     library: &Library,
     sectors: &Sectors,
@@ -274,8 +269,14 @@ fn read_ground(
     let at = Instant::now();
     let mut relief = Relief::under(water);
     let (mut heights, mut shading) = (Heights::for_bands(), Heights::for_shading());
+    let shaded = options.has(MapPart::Shading);
+    // Between the ground the shading has the heights of the bands.
+    let high = shaded || options.has(MapPart::Elevation);
+    if water.is_empty() && !high {
+        return Ok((relief, heights, shading));
+    }
     let near = |low: [f64; 3], high: [f64; 3]| {
-        bounds.is_none_or(|[x0, z0, x1, z1]| {
+        options.bounds.is_none_or(|[x0, z0, x1, z1]| {
             high[0] >= x0 && low[0] <= x1 && high[2] >= z0 && low[2] <= z1
         })
     };
@@ -285,8 +286,12 @@ fn read_ground(
         let (mut heights, mut shading) = (Heights::for_bands(), Heights::for_shading());
         for ground in grounds {
             relief.cover(&ground);
-            heights.cover(&ground);
-            shading.cover(&ground);
+            if high {
+                heights.cover(&ground);
+            }
+            if shaded {
+                shading.cover(&ground);
+            }
         }
         (relief, heights, shading)
     };
@@ -298,7 +303,7 @@ fn read_ground(
         };
         ground_near(vfs, dir, library, sectors, &near, lay, join)
     };
-    read(dir)?;
+    read(&options.dir)?;
     for dir in apart {
         if let Err(e) = read(dir) {
             println!("the ground of {dir} is left out: {e}");

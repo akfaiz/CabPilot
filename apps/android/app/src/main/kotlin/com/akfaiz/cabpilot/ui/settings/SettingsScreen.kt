@@ -29,6 +29,7 @@ import com.akfaiz.cabpilot.core.domain.BoxButton
 import com.akfaiz.cabpilot.core.domain.DashboardStyle
 import com.akfaiz.cabpilot.core.domain.UnitsChoice
 import com.akfaiz.cabpilot.core.domain.MapLayout
+import com.akfaiz.cabpilot.core.domain.MapType
 import com.akfaiz.cabpilot.core.domain.MapZoom
 import com.akfaiz.cabpilot.core.domain.NavigationMode
 import com.akfaiz.cabpilot.core.domain.PairedInfo
@@ -85,6 +86,7 @@ fun SettingsScreen(
     onHeadingUp: (Boolean) -> Unit,
     onShowSecretRoads: (Boolean) -> Unit,
     onShowTrafficLights: (Boolean) -> Unit,
+    onMapType: (MapType) -> Unit,
     onMapZoom: (Int) -> Unit,
     onButtonBox: (List<BoxButton>) -> Unit,
     onVoice: (VoiceSettings) -> Unit,
@@ -147,6 +149,11 @@ fun SettingsScreen(
                     }
                     SectionTitle(stringResource(R.string.settings_map))
                     RowsCard {
+                        SegmentsRow(
+                            stringResource(R.string.settings_map_type), stringResource(R.string.settings_map_type_note),
+                            MapType.entries, settings.mapType, onMapType,
+                        ) { stringResource(mapTypeName(it)) }
+                        RowLine()
                         SliderRow(
                             stringResource(R.string.settings_map_zoom), stringResource(R.string.settings_map_zoom_note),
                             MapZoom.Steps, settings.mapZoom, MapZoom.DEFAULT, onMapZoom,
@@ -301,6 +308,11 @@ private fun unitsName(units: UnitsChoice): Int = when (units) {
     UnitsChoice.GAME -> R.string.units_game
     UnitsChoice.METRIC -> R.string.units_metric
     UnitsChoice.IMPERIAL -> R.string.units_imperial
+}
+
+private fun mapTypeName(type: MapType): Int = when (type) {
+    MapType.NORMAL -> R.string.map_type_normal
+    MapType.RELIEF -> R.string.map_type_relief
 }
 
 private fun dashboardStyleName(style: DashboardStyle): Int = when (style) {

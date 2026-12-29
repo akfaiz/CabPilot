@@ -39,6 +39,7 @@ import com.akfaiz.cabpilot.connection.StopsAnswer
 import com.akfaiz.cabpilot.core.data.VectorPackage
 import com.akfaiz.cabpilot.core.domain.BoxButton
 import com.akfaiz.cabpilot.core.domain.DashboardStyle
+import com.akfaiz.cabpilot.core.domain.MapType
 import com.akfaiz.cabpilot.core.domain.DestinationSource
 import com.akfaiz.cabpilot.core.domain.GameEvent
 import com.akfaiz.cabpilot.core.domain.GameKind
@@ -90,6 +91,7 @@ fun MapScreen(
     headingUpByDefault: Boolean,
     showSecretRoads: Boolean,
     showTrafficLights: Boolean,
+    mapType: MapType,
     /** How large the map is while it follows the truck, in percent. */
     mapZoom: Int,
     layout: MapLayout,
@@ -193,6 +195,7 @@ fun MapScreen(
                 onBearingChange = { state.bearing = it },
                 showSecretRoads = showSecretRoads,
                 showTrafficLights = showTrafficLights,
+                shadeSlopes = mapType == MapType.RELIEF,
                 // How close the camera follows goes by km/h whatever is shown.
                 followZoom = Display.followZoom(drive.vehicle?.speedMps?.let { Display.speedKmh(it) }, drive.turn?.distanceM?.toDouble(), mapZoom),
                 bottomInsetPx = room.truckBottomInset,

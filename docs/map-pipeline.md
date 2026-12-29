@@ -43,7 +43,7 @@ The desktop runs the build as a [job of the companion service](../crates/compani
 
 Stages in code order (`crates/map-build/src/build/`, `run` in `mod.rs`):
 
-1. **Resolve inputs.** A build always has a profile (the options are in [map-build](../crates/map-build/README.md#command-line)). `--bounds`, the zoom options and `--coast auto|background|roads` are for diagnostics; the desktop passes none of them.
+1. **Resolve inputs.** A build always has a profile (the options are in [map-build](../crates/map-build/README.md#command-line)). `--without` names the parts the player [leaves out](#parts-that-can-be-left-out). `--bounds`, the zoom options and `--coast auto|background|roads` are for diagnostics; the desktop passes none of them.
 2. **Mount.** Archives are mounted read-only: base archives first, then the profile's mods in the profile's order. Later mounts win, as in the game. The module the profile plays must equal `--module`.
 3. **Parse.** `Library::load` reads the definitions, `Sectors::load` every `.base` and `.aux` sector of `map/<module>` and of the [maps apart](#maps-apart-from-the-world). Sectors that cannot be read are counted and listed as a warning; the build does not guess.
 4. **Route graph.** Built from the same library and sectors, beside the ground and the coast, and written before tiling starts ([navigation.md](navigation.md)).
@@ -281,6 +281,19 @@ A renderer that has the heights themselves can light the slopes. They are in the
 - **Size and time:** 50.2 MB for ETS2 and 42.9 MB for ATS, 4 to 6 s of the build.
 
 The desktop preview does not draw the shading.
+
+### Parts that can be left out
+
+The desktop asks before each build what goes into the map, and passes what does not as `--without`. The package names it in its manifest ([`leftOut`](protocol/map-package.md#manifest)), and it is part of `mapId`. The size is that of the package of ETS2 without only that part; with all of them it is 115.9 MB, and with none 37.2 MB.
+
+| Part | What is left out | Size without it |
+|---|---|---|
+| `shading` | the [heights for the shading](#heights-for-the-shading) | 65.7 MB |
+| `water` | the [water on the land](#water-on-the-land-water); the sea and the lakes of the world outside the game stay | 113.6 MB |
+| `elevation` | the [bands](#elevation-bands-contours): the land is flat pieces of `elevation` `0` | 96.0 MB |
+| `buildings` | the `buildings` layer; buildings still count as land for the coast | 109.3 MB |
+
+Roads, places, icons, ferry lines and the route graph are always there. The map is as up to date as any other: what was left out is the player's choice and no reason to build again.
 
 ## Projection (`cabpilot-mercator-v1`)
 

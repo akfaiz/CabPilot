@@ -7,6 +7,7 @@ import com.akfaiz.cabpilot.core.domain.AppSettings
 import com.akfaiz.cabpilot.core.domain.BoxButton
 import com.akfaiz.cabpilot.core.domain.DashboardStyle
 import com.akfaiz.cabpilot.core.domain.MapLayout
+import com.akfaiz.cabpilot.core.domain.MapType
 import com.akfaiz.cabpilot.core.domain.MapZoom
 import com.akfaiz.cabpilot.core.domain.ScreenMode
 import com.akfaiz.cabpilot.core.domain.SpeechRate
@@ -33,6 +34,7 @@ class SettingsRepository(context: Context) {
             language = AppLanguage.fromKey(prefs.getString(LANGUAGE, null)),
             showSecretRoads = prefs.getBoolean(SHOW_SECRET_ROADS, defaults.showSecretRoads),
             showTrafficLights = prefs.getBoolean(SHOW_TRAFFIC_LIGHTS, defaults.showTrafficLights),
+            mapType = MapType.fromKey(prefs.getString(MAP_TYPE, null)),
             layout = MapLayout.fromKey(prefs.getString(LAYOUT, null)),
             // Nothing kept is the default; an empty list is a driver who hid them all.
             mapWidgets = prefs.getString(MAP_WIDGETS, null)?.let(TelemetryWidget::fromKeys) ?: defaults.mapWidgets,
@@ -62,6 +64,7 @@ class SettingsRepository(context: Context) {
             putString(LANGUAGE, next.language.key)
             putBoolean(SHOW_SECRET_ROADS, next.showSecretRoads)
             putBoolean(SHOW_TRAFFIC_LIGHTS, next.showTrafficLights)
+            putString(MAP_TYPE, next.mapType.key)
             putString(LAYOUT, next.layout.key)
             putString(MAP_WIDGETS, TelemetryWidget.toKeys(next.mapWidgets))
             putString(DASHBOARD_WIDGETS, TelemetryWidget.toKeys(next.dashboardWidgets))
@@ -86,6 +89,7 @@ class SettingsRepository(context: Context) {
         private const val LANGUAGE = "language"
         private const val SHOW_SECRET_ROADS = "show_secret_roads"
         private const val SHOW_TRAFFIC_LIGHTS = "show_traffic_lights"
+        private const val MAP_TYPE = "map_type"
         private const val LAYOUT = "layout"
         private const val MAP_WIDGETS = "map_widgets"
         private const val DASHBOARD_WIDGETS = "dashboard_widgets"

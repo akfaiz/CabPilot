@@ -7,12 +7,14 @@ What changed in CabPilot for the people who use it. The format follows [Keep a C
 ### Added
 
 - The map on Android shades the slopes, so valleys and mountains stand out. Far from any road the shape of the ground is an estimate, as the colors for height are.
+- **Map type** in the Android settings: **Relief** is the map with the slopes shaded, **Normal** the map without.
+- Before the PC builds a map, it asks what goes into it: shaded relief, rivers and lakes, colors for height, and buildings. The more you leave out, the smaller the file. The choice is kept for the next map.
 
 ### Changed
 
 - The PC now works out the turn-by-turn guidance and the warnings that the time to deliver, the time to the sleep or the fuel does not last to the destination. The Android app shows both and speaks the directions. **Update the desktop app and the Android app together:** with a desktop app of version 0.1.1 or older, the Android app shows the route but no turn card, lanes, spoken directions or such warnings, and says that the PC needs an update.
 - An Android device that connects on the way shows the next turn at once, and speaks from the next announcement on.
-- The colors for height on the map follow the ground of the game itself near its roads, so valleys and mountains beside the road show better. The colors are stronger and change in finer steps, most of all in the low country, where nearly all roads are. With the shading of the slopes, a map file is up to about half larger. Far from any road the height is still an estimate.
+- The colors for height on the map follow the ground of the game itself near its roads, so valleys and mountains beside the road show better. The colors are stronger and change in finer steps, most of all in the low country, where nearly all roads are. With everything in it, a map file is about twice as large as before (116 MB for Euro Truck Simulator 2); without shaded relief it is about a fifth larger. Far from any road the height is still an estimate.
 - Building a map uses all cores of the PC and is much faster: on a PC with 12 threads, the map of a game without mods takes about half a minute instead of over a minute. It still runs at low priority, so that a running game comes first.
 - **Build your maps again after this update.** The **Maps** page on the PC says that they are out of date. Then download them again on your Android device.
 
