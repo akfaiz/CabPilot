@@ -288,6 +288,7 @@ pub(super) fn run_vector(
         water.at_sea,
         water.under_ground
     );
+    tell(&BuilderEvent::WaterDrawn);
     let mut shaded = false;
     if let Some(land) = land.filter(|_| options.has(MapPart::Shading)) {
         let at = Instant::now();
@@ -306,6 +307,7 @@ pub(super) fn run_vector(
             shaded = true;
         }
     }
+    tell(&BuilderEvent::ShadingDrawn);
     let mut sea = Vec::new();
     let mut sea_drawn = false;
     let shapes: Vec<_> = water.shapes.iter().map(|s| s.rings.clone()).collect();
