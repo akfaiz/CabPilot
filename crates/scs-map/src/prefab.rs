@@ -367,6 +367,27 @@ impl PrefabDescriptor {
 }
 
 impl PrefabDescriptor {
+    /// Whether a lane leads into the prefab at node `from` and out of it at node `to`.
+    pub fn leads(&self, from: usize, to: usize) -> bool {
+        let (Some(from), Some(to)) = (self.node_lanes.get(from), self.node_lanes.get(to)) else {
+            return false;
+        };
+        let mut seen = vec![false; self.curves.len()];
+        let mut ahead = from.inputs.clone();
+        while let Some(curve) = ahead.pop() {
+            let index = curve as usize;
+            if let Some(seen) = seen.get_mut(index)
+                && !std::mem::replace(seen, true)
+            {
+                if to.outputs.contains(&curve) {
+                    return true;
+                }
+                ahead.extend(&self.curves[index].next);
+            }
+        }
+        false
+    }
+
     /// Is the link between map points `i` and `j` a control link rather than
     /// road? Points flagged hidden are control points, but only when the
     /// descriptor has a second, visible skeleton to show instead: a
