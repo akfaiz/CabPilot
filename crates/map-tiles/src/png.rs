@@ -1,6 +1,6 @@
-//! A minimal PNG writer for the small images stored in a map package (company
-//! logos): 8-bit RGBA, no filtering, no interlacing. Android decodes it with
-//! its own `BitmapFactory`; nothing here reads PNG.
+//! A minimal PNG writer for the images stored in a map package: company logos (8-bit
+//! RGBA, no filtering) and height tiles (8-bit RGB, filtered), no interlacing. Android
+//! decodes them with its own `BitmapFactory`; nothing here reads PNG.
 
 use std::io::Write;
 
@@ -23,15 +23,81 @@ pub fn encode_rgba(width: u32, height: u32, rgba: &[u8]) -> Option<Vec<u8>> {
         raw.push(0);
         raw.extend_from_slice(line);
     }
-    let mut zlib = ZlibEncoder::new(Vec::new(), Compression::best());
-    zlib.write_all(&raw).ok()?;
+    // Color type 6 is RGBA.
+    file(width, height, 6, &raw, Compression::best())
+}
+
+/// Encodes `rgb` (`width * height * 3` bytes) as a PNG. Each row has the filter that
+/// leaves the least of it, which halves the size of a surface. `None` as for
+/// [`encode_rgba`].
+pub(crate) fn encode_rgb(width: u32, height: u32, rgb: &[u8]) -> Option<Vec<u8>> {
+    const PIXEL: usize = 3;
+    let row = (width as usize).checked_mul(PIXEL)?;
+    if width == 0 || height == 0 || row.checked_mul(height as usize)? != rgb.len() {
+        return None;
+    }
+    let mut raw = Vec::with_capacity(rgb.len() + height as usize);
+    let mut above = vec![0_u8; row];
+    let mut best = Vec::with_capacity(row);
+    let mut tried = Vec::with_capacity(row);
+    for line in rgb.chunks_exact(row) {
+        let (mut least, mut kind) = (u64::MAX, 0);
+        // Sub, up and Paeth.
+        for filter in [1_u8, 2, 4] {
+            tried.clear();
+            tried.extend(line.iter().enumerate().map(|(k, v)| {
+                let (left, corner) = match k.checked_sub(PIXEL) {
+                    Some(k) => (line[k], above[k]),
+                    None => (0, 0),
+                };
+                v.wrapping_sub(match filter {
+                    1 => left,
+                    2 => above[k],
+                    _ => paeth(left, above[k], corner),
+                })
+            }));
+            let left: u64 = tried
+                .iter()
+                .map(|v| u64::from((*v).min(v.wrapping_neg())))
+                .sum();
+            if left < least {
+                (least, kind) = (left, filter);
+                std::mem::swap(&mut best, &mut tried);
+            }
+        }
+        raw.push(kind);
+        raw.extend_from_slice(&best);
+        above.copy_from_slice(line);
+    }
+    // Color type 2 is RGB.
+    file(width, height, 2, &raw, Compression::default())
+}
+
+/// The Paeth predictor of the PNG specification.
+fn paeth(left: u8, up: u8, corner: u8) -> u8 {
+    let [a, b, c] = [left, up, corner].map(i16::from);
+    let guess = a + b - c;
+    let [da, db, dc] = [a, b, c].map(|v| (guess - v).abs());
+    if da <= db && da <= dc {
+        left
+    } else if db <= dc {
+        up
+    } else {
+        corner
+    }
+}
+
+/// A PNG file of the filtered rows `raw`.
+fn file(width: u32, height: u32, color: u8, raw: &[u8], level: Compression) -> Option<Vec<u8>> {
+    let mut zlib = ZlibEncoder::new(Vec::new(), level);
+    zlib.write_all(raw).ok()?;
     let idat = zlib.finish().ok()?;
 
     let mut header = Vec::with_capacity(13);
     header.extend(width.to_be_bytes());
     header.extend(height.to_be_bytes());
-    // 8 bits, color type 6 (RGBA), deflate, adaptive filtering, no interlace.
-    header.extend([8, 6, 0, 0, 0]);
+    // 8 bits, the color type, deflate, adaptive filtering, no interlace.
+    header.extend([8, color, 0, 0, 0]);
 
     let mut out = SIGNATURE.to_vec();
     chunk(&mut out, b"IHDR", &header);
@@ -51,12 +117,57 @@ fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::io::Read;
 
     use flate2::read::ZlibDecoder;
 
     use super::*;
+
+    /// The width and the pixels of what [`encode_rgb`] wrote.
+    pub(crate) fn decode_rgb(png: &[u8]) -> (usize, Vec<u8>) {
+        assert_eq!(&png[12..16], b"IHDR");
+        assert_eq!(&png[24..29], &[8, 2, 0, 0, 0]);
+        let width = u32::from_be_bytes(png[16..20].try_into().unwrap()) as usize;
+        let length = u32::from_be_bytes(png[33..37].try_into().unwrap()) as usize;
+        assert_eq!(&png[37..41], b"IDAT");
+        let mut raw = Vec::new();
+        ZlibDecoder::new(&png[41..41 + length])
+            .read_to_end(&mut raw)
+            .unwrap();
+        let row = width * 3;
+        let mut out: Vec<u8> = Vec::new();
+        for line in raw.chunks_exact(row + 1) {
+            let start = out.len();
+            for (k, v) in line[1..].iter().enumerate() {
+                let left = if k < 3 { 0 } else { out[start + k - 3] };
+                let up = if start == 0 { 0 } else { out[start - row + k] };
+                let corner = if k < 3 || start == 0 {
+                    0
+                } else {
+                    out[start - row + k - 3]
+                };
+                out.push(v.wrapping_add(match line[0] {
+                    1 => left,
+                    2 => up,
+                    4 => paeth(left, up, corner),
+                    other => panic!("filter {other}"),
+                }));
+            }
+        }
+        (width, out)
+    }
+
+    #[test]
+    fn a_filtered_picture_is_read_back() {
+        let rgb: Vec<u8> = (0..40 * 30 * 3_u32)
+            .map(|k| (k * k / 700 + k % 3 * 90) as u8)
+            .collect();
+        let png = encode_rgb(40, 30, &rgb).unwrap();
+        assert_eq!(decode_rgb(&png), (40, rgb.clone()));
+        assert!(encode_rgb(40, 31, &rgb).is_none());
+        assert!(encode_rgb(0, 30, &[]).is_none());
+    }
 
     /// Reads back what [`encode_rgba`] wrote, checking the signature, every
     /// chunk's CRC and the row filters.

@@ -292,9 +292,13 @@ const HEADER_LEN: usize = 127;
 /// that one ranged read of the start of the file opens the archive.
 const ROOT_BUDGET: usize = 16_384 - HEADER_LEN;
 const COMPRESSION_GZIP: u8 = 2;
+const COMPRESSION_NONE: u8 = 1;
 const TILE_TYPE_MVT: u8 = 1;
+const TILE_TYPE_PNG: u8 = 2;
 /// The key of the metadata that indexes the pictures after the tile data.
 const IMAGES_KEY: &str = "cabpilot_images";
+/// The key of the metadata that says where the archive of the heights is.
+const HEIGHTS_KEY: &str = "cabpilot_heights";
 /// The largest picture read, in bytes of PNG: the game's are a few KB.
 const MAX_IMAGE_BYTES: u64 = 256 * 1024;
 
@@ -313,6 +317,7 @@ pub struct PmtilesWriter {
     /// Where a tile's bytes already are, by digest: identical tiles are stored once.
     stored: HashMap<[u8; 32], (u64, u32)>,
     images: BTreeMap<String, Vec<u8>>,
+    heights: Option<Vec<u8>>,
 }
 
 impl PmtilesWriter {
@@ -333,6 +338,7 @@ impl PmtilesWriter {
             seen: HashSet::new(),
             stored: HashMap::new(),
             images: BTreeMap::new(),
+            heights: None,
         })
     }
 
@@ -366,6 +372,12 @@ impl PmtilesWriter {
     pub fn add_image(&mut self, name: &str, png: &[u8]) -> Result<(), PackageError> {
         self.images.insert(name.to_owned(), png.to_vec());
         Ok(())
+    }
+
+    /// Stores the heights of the ground, an archive made by
+    /// [`height_tiles`](crate::height_tiles), after the pictures.
+    pub fn set_heights(&mut self, archive: Vec<u8>) {
+        self.heights = Some(archive);
     }
 
     /// Puts the tiles in order, writes the archive, publishes it by renaming,
@@ -416,7 +428,13 @@ impl PmtilesWriter {
             image_bytes.extend_from_slice(png);
         }
 
-        let metadata = gzip(&serde_json::to_vec(&metadata_of(info, image_index)?)?)?;
+        // The heights, after the pictures.
+        let mut metadata = metadata_of(info, image_index)?;
+        if let Some(heights) = &self.heights {
+            metadata[HEIGHTS_KEY] = serde_json::json!([image_bytes.len(), heights.len()]);
+        }
+
+        let metadata = gzip(&serde_json::to_vec(&metadata)?)?;
         let root_offset = HEADER_LEN as u64;
         let metadata_offset = root_offset + root.len() as u64;
         let leaves_offset = metadata_offset + metadata.len() as u64;
@@ -439,6 +457,7 @@ impl PmtilesWriter {
             max_zoom: info.max_zoom,
             bounds: [e7(min_lon), e7(min_lat), e7(max_lon), e7(max_lat)],
             center_zoom: ((u16::from(info.min_zoom) + u16::from(info.max_zoom)) / 2) as u8,
+            tiles: [COMPRESSION_GZIP, TILE_TYPE_MVT],
         };
 
         let mut out = BufWriter::new(File::create(&self.partial)?);
@@ -454,6 +473,7 @@ impl PmtilesWriter {
             out.write_all(&tile)?;
         }
         out.write_all(&image_bytes)?;
+        out.write_all(self.heights.as_deref().unwrap_or_default())?;
         out.flush()?;
         drop(out);
 
@@ -584,6 +604,8 @@ struct Header {
     max_zoom: u8,
     bounds: [i32; 4],
     center_zoom: u8,
+    /// The compression and the type of the tiles.
+    tiles: [u8; 2],
 }
 
 impl Header {
@@ -607,7 +629,7 @@ impl Header {
             b.extend_from_slice(&v.to_le_bytes());
         }
         // Clustered, internal compression, tile compression, tile type.
-        b.extend_from_slice(&[1, COMPRESSION_GZIP, COMPRESSION_GZIP, TILE_TYPE_MVT]);
+        b.extend_from_slice(&[1, COMPRESSION_GZIP, self.tiles[0], self.tiles[1]]);
         b.extend_from_slice(&[self.min_zoom, self.max_zoom]);
         for v in self.bounds {
             b.extend_from_slice(&v.to_le_bytes());
@@ -618,7 +640,8 @@ impl Header {
         b.try_into().expect("a header is 127 bytes")
     }
 
-    fn parse(b: &[u8]) -> Result<Self, PackageError> {
+    /// Reads a header whose tiles must be of `kind` (see `tiles`).
+    fn parse(b: &[u8], kind: [u8; 2]) -> Result<Self, PackageError> {
         if b.len() < HEADER_LEN || &b[..7] != b"PMTiles" {
             return Err(PackageError::Format("not a PMTiles archive".into()));
         }
@@ -630,9 +653,10 @@ impl Header {
         }
         let u64_at = |at: usize| u64::from_le_bytes(b[at..at + 8].try_into().expect("8 bytes"));
         let i32_at = |at: usize| i32::from_le_bytes(b[at..at + 4].try_into().expect("4 bytes"));
-        if b[97] != COMPRESSION_GZIP || b[98] != COMPRESSION_GZIP || b[99] != TILE_TYPE_MVT {
+        let tiles = [b[98], b[99]];
+        if b[97] != COMPRESSION_GZIP || tiles != kind {
             return Err(PackageError::Format(
-                "not gzip-compressed vector tiles".into(),
+                "not tiles of the kind that belongs here".into(),
             ));
         }
         Ok(Self {
@@ -651,8 +675,66 @@ impl Header {
             max_zoom: b[101],
             bounds: [i32_at(102), i32_at(106), i32_at(110), i32_at(114)],
             center_zoom: b[118],
+            tiles,
         })
     }
+}
+
+/// An archive of PNG tiles, whole in memory. Every tile is there once.
+pub(crate) fn png_archive(
+    tiles: Vec<(TileId, Vec<u8>)>,
+    projection: &MercatorProjection,
+) -> Result<Vec<u8>, PackageError> {
+    let mut placed = Vec::with_capacity(tiles.len());
+    let (mut min_zoom, mut max_zoom) = (u8::MAX, 0);
+    for (id, png) in tiles {
+        min_zoom = min_zoom.min(id.zoom);
+        max_zoom = max_zoom.max(id.zoom);
+        placed.push((tile_id(id)?, png));
+    }
+    placed.sort_unstable_by_key(|t| t.0);
+    let mut data = Vec::new();
+    let mut entries = Vec::with_capacity(placed.len());
+    for (tile_id, png) in placed {
+        entries.push(Entry {
+            tile_id,
+            offset: data.len() as u64,
+            length: u32::try_from(png.len()).map_err(|_| too_big())?,
+            run_length: 1,
+        });
+        data.extend_from_slice(&png);
+    }
+    let (root, leaves) = directories(&entries)?;
+    let metadata = gzip(&serde_json::to_vec(&serde_json::json!({
+        "name": "CabPilot heights",
+        "format": "png",
+        "encoding": "mapbox",
+        "minzoom": min_zoom,
+        "maxzoom": max_zoom,
+    }))?)?;
+    let (min_lon, min_lat, max_lon, max_lat) = projection.lon_lat_bounds();
+    let count = entries.len() as u64;
+    let metadata_offset = (HEADER_LEN + root.len()) as u64;
+    let leaves_offset = metadata_offset + metadata.len() as u64;
+    let header = Header {
+        root_offset: HEADER_LEN as u64,
+        root_length: root.len() as u64,
+        metadata_offset,
+        metadata_length: metadata.len() as u64,
+        leaves_offset,
+        leaves_length: leaves.len() as u64,
+        data_offset: leaves_offset + leaves.len() as u64,
+        data_length: data.len() as u64,
+        addressed: count,
+        entries: count,
+        contents: count,
+        min_zoom,
+        max_zoom,
+        bounds: [min_lon, min_lat, max_lon, max_lat].map(|v| (v * 1e7).round() as i32),
+        center_zoom: min_zoom,
+        tiles: [COMPRESSION_NONE, TILE_TYPE_PNG],
+    };
+    Ok([&header.to_bytes()[..], &root, &metadata, &leaves, &data].concat())
 }
 
 fn gzip(bytes: &[u8]) -> Result<Vec<u8>, PackageError> {
@@ -886,7 +968,7 @@ impl PmtilesPackage {
         let mut head = [0_u8; HEADER_LEN];
         file.read_exact(&mut head)
             .map_err(|_| PackageError::Format("shorter than a header".into()))?;
-        let header = Header::parse(&head)?;
+        let header = Header::parse(&head, [COMPRESSION_GZIP, TILE_TYPE_MVT])?;
         let read = |file: &mut File, offset: u64, length: u64| -> Result<Vec<u8>, PackageError> {
             if offset.checked_add(length).is_none_or(|end| end > size) {
                 return Err(PackageError::Format("a part beyond the file".into()));
@@ -1009,6 +1091,25 @@ impl PmtilesPackage {
         Ok(Some(self.read_at(at, length)?))
     }
 
+    /// The archive of the heights of the ground, if the package has them.
+    pub fn heights(&self) -> Result<Option<Vec<u8>>, PackageError> {
+        let Some(at) = self.metadata.get(HEIGHTS_KEY) else {
+            return Ok(None);
+        };
+        let number = |k: usize| at.get(k).and_then(serde_json::Value::as_u64);
+        let (Some(offset), Some(length)) = (number(0), number(1)) else {
+            return Err(PackageError::Format("the heights are not indexed".into()));
+        };
+        let start = (self.header.data_offset + self.header.data_length)
+            .checked_add(offset)
+            .ok_or_else(too_big)?;
+        let size = self.file.lock().map_err(|_| too_big())?.metadata()?.len();
+        if start.checked_add(length).is_none_or(|end| end > size) {
+            return Err(PackageError::Format("heights beyond the file".into()));
+        }
+        Ok(Some(self.read_at(start, length)?))
+    }
+
     /// How many tiles the package addresses.
     pub fn tile_count(&self) -> Result<u64, PackageError> {
         Ok(self.header.addressed)
@@ -1017,6 +1118,42 @@ impl PmtilesPackage {
 
 fn too_big() -> PackageError {
     PackageError::Format("too big to read".into())
+}
+
+/// An archive of [`png_archive`] opened for tests.
+#[cfg(test)]
+pub(crate) struct PngArchive {
+    bytes: Vec<u8>,
+    header: Header,
+    entries: Vec<Entry>,
+}
+
+#[cfg(test)]
+impl PngArchive {
+    pub(crate) fn open(bytes: Vec<u8>) -> Result<Self, PackageError> {
+        let header = Header::parse(&bytes, [COMPRESSION_NONE, TILE_TYPE_PNG])?;
+        let root = header.root_offset as usize;
+        let entries = decode_directory(&bytes[root..root + header.root_length as usize])?;
+        assert_eq!(header.leaves_length, 0, "few tiles need no leaves");
+        assert_eq!(header.data_offset + header.data_length, bytes.len() as u64);
+        Ok(Self {
+            bytes,
+            header,
+            entries,
+        })
+    }
+
+    pub(crate) fn zooms(&self) -> (u8, u8) {
+        (self.header.min_zoom, self.header.max_zoom)
+    }
+
+    pub(crate) fn tile(&self, id: TileId) -> Result<Option<Vec<u8>>, PackageError> {
+        let want = tile_id(id)?;
+        Ok(self.entries.iter().find(|e| e.tile_id == want).map(|e| {
+            let at = (self.header.data_offset + e.offset) as usize;
+            self.bytes[at..at + e.length as usize].to_vec()
+        }))
+    }
 }
 
 #[cfg(test)]

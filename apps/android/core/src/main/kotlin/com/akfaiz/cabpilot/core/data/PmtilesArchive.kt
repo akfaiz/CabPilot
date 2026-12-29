@@ -2,6 +2,7 @@ package com.akfaiz.cabpilot.core.data
 
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.IOException
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -11,6 +12,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.long
+import kotlinx.serialization.json.longOrNull
 
 /**
  * The parts of a map package (a PMTiles v3 archive) that the app reads itself: the metadata JSON and the
@@ -46,7 +48,58 @@ class PmtilesArchive private constructor(
         }
     }
 
+    /** Where the archive of the ground's heights is in the file, or null if there is none or it cannot be one. */
+    private fun heightsAt(): LongRange? {
+        val at = metadata[HEIGHTS_KEY] as? JsonArray ?: return null
+        if (at.size != 2) return null
+        val offset = (at[0] as? JsonPrimitive)?.longOrNull ?: return null
+        val length = (at[1] as? JsonPrimitive)?.longOrNull ?: return null
+        if (offset < 0 || offset > file.length() || length !in HEADER.toLong()..MAX_HEIGHTS) return null
+        val start = picturesAt + offset
+        return if (start + length > file.length()) null else start until start + length
+    }
+
+    /**
+     * Copies the heights of the ground, a PMTiles archive inside this one, to a file of their own, because the
+     * renderer opens an archive only at the start of a file. A copy already at [target] is kept. False if the
+     * package has no heights.
+     */
+    fun copyHeights(target: File): Boolean {
+        val part = heightsAt() ?: return false
+        val length = part.last - part.first + 1
+        if (target.isFile && target.length() == length) return true
+        val temporary = File(target.path + TEMPORARY_SUFFIX)
+        try {
+            RandomAccessFile(file, "r").use { from ->
+                from.seek(part.first)
+                temporary.outputStream().use { to ->
+                    val buffer = ByteArray(64 * 1024)
+                    var left = length
+                    while (left > 0) {
+                        val n = minOf(left, buffer.size.toLong()).toInt()
+                        from.readFully(buffer, 0, n)
+                        to.write(buffer, 0, n)
+                        left -= n
+                    }
+                }
+            }
+            if (!temporary.renameTo(target)) throw IOException("Cannot save the heights of the map")
+        } finally {
+            temporary.delete()
+        }
+        return true
+    }
+
     companion object {
+        /** The key of the metadata that says where the heights are: [offset, length] from the end of the tile data. */
+        const val HEIGHTS_KEY = "cabpilot_heights"
+
+        /** What the name of an unfinished copy of the heights ends with. */
+        const val TEMPORARY_SUFFIX = ".tmp"
+
+        /** The most the heights may take: those of the largest maps are about 10 MB. */
+        private const val MAX_HEIGHTS = 128L * 1024 * 1024
+
         /** The key of the metadata that indexes the pictures: name to [offset, length] from the end of the tile data. */
         const val IMAGES_KEY = "cabpilot_images"
 

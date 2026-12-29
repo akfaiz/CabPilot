@@ -155,4 +155,20 @@ class MapLibraryTest {
         library.delete(a.sha256)
         assertFalse(partial.exists())
     }
+
+    @Test
+    fun theHeightsOfAMapStayAndGoWithIt() {
+        val a = download(1)
+        save(a)
+        fun heights(sha256: String, end: String = "") = File(dir, "$sha256.heights.pmtiles$end").apply { writeBytes(byteArrayOf(1)) }
+        val own = heights(a.sha256)
+        val orphan = heights("d".repeat(64))
+        val unfinished = heights(a.sha256, ".tmp")
+        library.cleanup()
+        assertTrue(own.exists())
+        assertFalse(orphan.exists())
+        assertFalse(unfinished.exists())
+        library.delete(a.sha256)
+        assertFalse(own.exists())
+    }
 }

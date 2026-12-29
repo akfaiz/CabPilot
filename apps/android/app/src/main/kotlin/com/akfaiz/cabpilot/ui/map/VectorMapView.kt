@@ -246,7 +246,7 @@ fun VectorMapView(
             // Read and built off the main thread, which has the dials to draw.
             val (json, logos) = withContext(Dispatchers.IO) {
                 val template = context.assets.open("styles/${if (dark) "dark" else "light"}.json").bufferedReader().use { it.readText() }
-                VectorStyle.build(template, pkg.file.absolutePath).let { recolor?.apply(it) ?: it } to CompanyLogos.load(pkg.file)
+                VectorStyle.build(template, pkg.file.absolutePath, pkg.heights?.absolutePath).let { recolor?.apply(it) ?: it } to CompanyLogos.load(pkg.file)
             }
             sources = null
             ready.setStyle(Style.Builder().fromJson(json)) { style ->

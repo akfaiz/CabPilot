@@ -187,6 +187,26 @@ class VectorStyleTest {
         }
     }
 
+    /** The slopes are shaded from the heights beside the package, and without them the map is the same but for that. */
+    @Test
+    fun the_shading_is_there_only_with_heights() {
+        val heights = path.removeSuffix(".pmtiles") + ".heights.pmtiles"
+        for (name in listOf("light", "dark")) {
+            val with = Json.parseToJsonElement(VectorStyle.build(template(name), path, heights)).jsonObject
+            val without = Json.parseToJsonElement(VectorStyle.build(template(name), path)).jsonObject
+            val source = with.getValue("sources").jsonObject.getValue(VectorStyle.HEIGHTS).jsonObject
+            assertEquals("pmtiles://file://$heights", source.getValue("url").jsonPrimitive.content)
+            assertEquals("raster-dem", source.getValue("type").jsonPrimitive.content)
+            assertEquals(setOf(VectorStyle.SOURCE), without.getValue("sources").jsonObject.keys)
+            val layers = with.getValue("layers").jsonArray
+            val ids = layers.map { it.jsonObject.getValue("id").jsonPrimitive.content }
+            // Over the bands it shades, under the water, which is level.
+            assertEquals(listOf("contours", "hillshade", "water"), ids.subList(2, 5), name)
+            assertEquals(layers.filterIndexed { i, _ -> i != 3 }, without.getValue("layers").jsonArray.toList(), name)
+            assertFalse("{{" in with.toString() || "{{" in without.toString(), name)
+        }
+    }
+
     private fun base(extra: String = "", source: String = """{"type":"vector","url":"{{TILES_URL}}"}""", layer: String = """{"id":"b","type":"background"}""") =
         """{"version":8,$extra"sources":{"map":$source},"layers":[$layer]}"""
 
@@ -205,6 +225,8 @@ class VectorStyleTest {
             "another layer source" to base(layer = """{"id":"x","type":"fill","source":"other","source-layer":"roads"}"""),
             "version 7" to base().replace("\"version\":8", "\"version\":7"),
             "two sources" to base().replace("\"sources\":{", "\"sources\":{\"extra\":{\"type\":\"geojson\",\"data\":\"https://example.com/a.json\"},"),
+            "remote heights" to base().replace("\"sources\":{", "\"sources\":{\"heights\":{\"type\":\"raster-dem\",\"url\":\"https://example.com/a.json\"},"),
+            "heights of another type" to base().replace("\"sources\":{", "\"sources\":{\"heights\":{\"type\":\"vector\",\"url\":\"{{HEIGHTS_URL}}\"},"),
             "no sources" to """{"version":8,"layers":[]}""",
             "no layers" to """{"version":8,"sources":{"map":{"type":"vector","url":"{{TILES_URL}}"}}}""",
         )

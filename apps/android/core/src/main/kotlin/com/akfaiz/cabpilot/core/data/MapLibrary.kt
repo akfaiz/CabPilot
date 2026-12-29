@@ -31,6 +31,7 @@ class MapLibrary(
     private fun manifestFile(sha256: String) = File(dir, "$sha256$MANIFEST_SUFFIX")
     private fun packageFile(sha256: String) = File(dir, "$sha256$PACKAGE_SUFFIX")
     private fun partialFile(sha256: String) = File(dir, "$sha256$PACKAGE_SUFFIX$PARTIAL_SUFFIX")
+    private fun heightsFile(sha256: String) = File(dir, "$sha256$HEIGHTS_SUFFIX")
 
     /**
      * Keep [manifest]'s package, now in [packageFile] (verified by the caller), and remove what it replaces.
@@ -74,7 +75,7 @@ class MapLibrary(
         if (isDigest(sha256)) manifestFile(sha256).setLastModified(clock())
     }
 
-    /** Remove a map, its manifest and any partial download of it. */
+    /** Remove a map, its manifest, the heights copied out of it and any partial download of it. */
     fun delete(sha256: String): Boolean {
         if (!isDigest(sha256)) return false
         val had = packageFile(sha256).exists() || manifestFile(sha256).exists()
@@ -82,6 +83,7 @@ class MapLibrary(
         manifestFile(sha256).delete()
         packageFile(sha256).delete()
         partialFile(sha256).delete()
+        heightsFile(sha256).delete()
         return had
     }
 
@@ -100,6 +102,9 @@ class MapLibrary(
                 name.endsWith("$MANIFEST_SUFFIX.tmp") -> isDigest(name.removeSuffix("$MANIFEST_SUFFIX.tmp"))
                 name.endsWith("$PACKAGE_SUFFIX$PARTIAL_SUFFIX") ->
                     isDigest(name.removeSuffix("$PACKAGE_SUFFIX$PARTIAL_SUFFIX")) && now - file.lastModified() > partialMaxAgeMs
+                name.endsWith("$HEIGHTS_SUFFIX${PmtilesArchive.TEMPORARY_SUFFIX}") ->
+                    isDigest(name.removeSuffix("$HEIGHTS_SUFFIX${PmtilesArchive.TEMPORARY_SUFFIX}"))
+                name.endsWith(HEIGHTS_SUFFIX) -> isDigest(name.removeSuffix(HEIGHTS_SUFFIX)) && name.removeSuffix(HEIGHTS_SUFFIX) !in valid
                 name.endsWith(PACKAGE_SUFFIX) -> isDigest(name.removeSuffix(PACKAGE_SUFFIX)) && name.removeSuffix(PACKAGE_SUFFIX) !in valid
                 else -> false
             }
@@ -120,6 +125,7 @@ class MapLibrary(
     private companion object {
         const val PACKAGE_SUFFIX = ".pmtiles"
         const val PARTIAL_SUFFIX = ".partial"
+        const val HEIGHTS_SUFFIX = VectorPackage.HEIGHTS_SUFFIX
         const val MANIFEST_SUFFIX = ".manifest.json"
         val DIGEST = Regex("[0-9a-f]{64}")
     }

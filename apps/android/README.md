@@ -74,6 +74,7 @@ The APK bundles Noto Sans Bold glyphs for ranges 0–1279, 7680–7935 and 8192�
 The styles define the layers and their order. What is not obvious from them:
 
 - `land` and `contours` draw the same package layer: flat land from zoom 10, and over it the height bands at every zoom, less opaque closer in. The sea is the background.
+- `hillshade` shades the slopes, over the bands and under the water. Its source `heights` is a second archive inside the package, copied to `<sha256>.heights.pmtiles` beside it when the map is opened (`PmtilesArchive.copyHeights`) and removed with the map. For a package without heights, or when there is no room for the copy, `VectorStyle` leaves the source and the layer out.
 - `water`, the rivers and lakes on the land, has the color of the sea and lies under the coast line, so that a river mouth has no edge.
 - Roads over other roads have layers of their own (`elevated-*`), above everything on the ground, with a soft shadow.
 - Secret roads are dashed and have layers of their own, so that a setting can hide them.

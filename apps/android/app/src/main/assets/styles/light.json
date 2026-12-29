@@ -9,6 +9,11 @@
     "map": {
       "type": "vector",
       "url": "{{TILES_URL}}"
+    },
+    "heights": {
+      "type": "raster-dem",
+      "url": "{{HEIGHTS_URL}}",
+      "tileSize": 512
     }
   },
   "layers": [
@@ -99,6 +104,40 @@
           0.7,
           14,
           0.55
+        ]
+      }
+    },
+    {
+      "id": "hillshade",
+      "type": "hillshade",
+      "source": "heights",
+      "minzoom": 6,
+      "paint": {
+        "hillshade-illumination-direction": 315,
+        "hillshade-illumination-anchor": "viewport",
+        "hillshade-shadow-color": "#4a3f36",
+        "hillshade-highlight-color": "#ffffff",
+        "hillshade-accent-color": "#4a3f36",
+        "hillshade-exaggeration": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          6,
+          0,
+          8,
+          0.35,
+          10,
+          0.5,
+          12,
+          0.45,
+          14,
+          0.35,
+          16,
+          0.2
         ]
       }
     },

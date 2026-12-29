@@ -1,6 +1,7 @@
 package com.akfaiz.cabpilot.core.presentation
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -13,14 +14,19 @@ import kotlinx.serialization.json.jsonPrimitive
  * must do" step 4: the map is drawn from APK assets only, nothing points at the network).
  *
  * The template is checked, not trusted: one vector source named [SOURCE] whose URL is still the
- * placeholder, no `sprite`, no `tiles` list, no layer that reads another source, and `glyphs` only if it
+ * placeholder, at most one more, [HEIGHTS] with the heights of the ground, no `sprite`, no `tiles` list, no
+ * layer that reads another source, and `glyphs` only if it
  * is exactly [GLYPHS], the font files inside the APK. The
- * placeholder is then replaced by the local package. A template edit that would add a network
+ * placeholders are then replaced by the local files; without heights their source and its layers are left out. A template edit that would add a network
  * resource fails here, in a unit test, instead of on a tablet.
  */
 object VectorStyle {
     const val SOURCE = "map"
     const val PLACEHOLDER = "{{TILES_URL}}"
+
+    /** The source with the heights of the ground, for the shading of slopes. */
+    const val HEIGHTS = "heights"
+    const val HEIGHTS_PLACEHOLDER = "{{HEIGHTS_URL}}"
 
     /** Every style layer that draws secret roads has an id with this start; the setting shows or hides them by it. */
     const val SECRET_ROAD_LAYER_PREFIX = "secret-roads-"
@@ -42,24 +48,36 @@ object VectorStyle {
         return "pmtiles://file://$packagePath"
     }
 
-    fun build(template: String, packagePath: String): String {
+    fun build(template: String, packagePath: String, heightsPath: String? = null): String {
         val url = sourceUrl(packagePath)
         val style = Json.parseToJsonElement(template).jsonObject
         require(style["version"]?.jsonPrimitive?.content == "8") { "style version is not 8" }
         require("sprite" !in style) { "the style must not name a sprite" }
         require(style["glyphs"]?.jsonPrimitive?.content.let { it == null || it == GLYPHS }) { "the glyphs must come from the APK" }
         val sources = style["sources"]?.jsonObject ?: error("the style has no sources")
-        require(sources.keys == setOf(SOURCE)) { "the style must have exactly one source, $SOURCE" }
-        val source = sources.getValue(SOURCE).jsonObject
-        require(source["type"]?.jsonPrimitive?.content == "vector") { "the source is not a vector source" }
-        require(source["url"]?.jsonPrimitive?.content == PLACEHOLDER) { "the source URL is not the placeholder" }
-        require("tiles" !in source) { "the source must not list tile URLs" }
-        for (layer in style["layers"]?.jsonArray ?: error("the style has no layers")) {
-            val used = layer.jsonObject["source"]?.jsonPrimitive?.content
-            require(used == null || used == SOURCE) { "a layer reads another source: $used" }
+        require(SOURCE in sources && (sources.keys - SOURCE - HEIGHTS).isEmpty()) { "the style must have the source $SOURCE and no other but $HEIGHTS" }
+        val local = buildMap {
+            put(SOURCE, localSource(sources.getValue(SOURCE).jsonObject, "vector", PLACEHOLDER, url))
+            sources[HEIGHTS]?.let { source ->
+                // Checked also when it is left out.
+                val heights = localSource(source.jsonObject, "raster-dem", HEIGHTS_PLACEHOLDER, heightsPath?.let(::sourceUrl) ?: "")
+                if (heightsPath != null) put(HEIGHTS, heights)
+            }
         }
-        val local = JsonObject(source + ("url" to JsonPrimitive(url)))
-        val result: JsonElement = JsonObject(style + ("sources" to JsonObject(mapOf(SOURCE to local))))
+        val layers = (style["layers"]?.jsonArray ?: error("the style has no layers")).filter { layer ->
+            val used = layer.jsonObject["source"]?.jsonPrimitive?.content
+            require(used == null || used in sources) { "a layer reads another source: $used" }
+            used == null || used in local
+        }
+        val result: JsonElement = JsonObject(style + ("sources" to JsonObject(local)) + ("layers" to JsonArray(layers)))
         return result.toString()
+    }
+
+    /** [source] with the local [url], if it is of the [type] and has nothing but the [placeholder] to load from. */
+    private fun localSource(source: JsonObject, type: String, placeholder: String, url: String): JsonObject {
+        require(source["type"]?.jsonPrimitive?.content == type) { "the source is not a $type source" }
+        require(source["url"]?.jsonPrimitive?.content == placeholder) { "the source URL is not the placeholder" }
+        require("tiles" !in source) { "the source must not list tile URLs" }
+        return JsonObject(source + ("url" to JsonPrimitive(url)))
     }
 }

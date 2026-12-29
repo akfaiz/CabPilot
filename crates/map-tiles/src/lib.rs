@@ -8,6 +8,7 @@
 
 mod backdrop;
 mod contour;
+mod heights;
 mod land;
 mod mercator;
 mod mvt;
@@ -22,6 +23,7 @@ mod world;
 
 pub use backdrop::{Agreement, Backdrop, Landmass, Placement, Window, road_networks};
 pub use contour::{ContourBand, SECTOR_M, contour_bands, land_pieces};
+pub use heights::{Finer, height_tiles};
 pub use land::{Box2, Built, LAND_CELL_M, Land, LandField, LandSettings};
 pub use mercator::{EARTH_RADIUS_M, MercatorInfo, MercatorProjection, WORLD_SPAN_M};
 pub use mvt::{LayerBuilder, TileBuilder, TilePoint};

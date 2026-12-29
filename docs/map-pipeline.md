@@ -65,8 +65,8 @@ Measured once for each setup with the release `map-build build` on a Ryzen 5 750
 
 | Setup | Game version | Sectors | Time | Peak RAM | Committed | Package | Route graph |
 |---|---|---|---|---|---|---|---|
-| ETS2, base game and DLC maps (no mods) | 1.62.4.2 | 2,296 | 23 s | 2.0 | 2.0 | 65.7 MB | 53.3 MB |
-| ATS, base game and DLC maps (no mods) | 1.62.3.2 | 1,850 | 27 s | 1.9 | 2.0 | 56.3 MB | 47.1 MB |
+| ETS2, base game and DLC maps (no mods) | 1.62.4.2 | 2,296 | 31 s | 1.9 | 2.0 | 82.4 MB | 53.3 MB |
+| ATS, base game and DLC maps (no mods) | 1.62.3.2 | 1,850 | 29 s | 2.0 | 2.0 | 69.5 MB | 47.1 MB |
 | ETS2, Grand Utopia (8 mods) | 1.62.4.2 | 342 | 6 s | 0.4 | 0.4 | 4.0 MB | 4.8 MB |
 | ETS2, base game and DLC maps (11 mods, none a map) | 1.62.4.2 | 2,296 | 33 s | 1.9 | 2.0 | 36.7 MB | 49.0 MB |
 | ETS2, ProMods Europe (24 mods) | 1.62.4.2 | 3,068 | 51 s | 1.8 | 1.8 | 43.1 MB | 66.8 MB |
@@ -267,6 +267,19 @@ Rivers, lakes and canals are the ground surfaces of the sectors with a water mat
 - **Joined pieces.** The pieces of a band are joined within blocks of 16 cells, and where a line between two bands crosses the diagonal of a cell its corner is left out. A polygon has no holes: a block with a hilltop or a hollow in a band is made in quarters.
 - **One pass.** The ground is read once, for the heights and for [what covers the water](#water-on-the-land-water), many sectors at a time: about 5 s for ETS2, beside the coast and the route graph.
 - **Limit:** hills away from the roads are broad and rough, and one that no road comes near is not there.
+
+### Heights for the shading
+
+A renderer that has the heights themselves can light the slopes. They are in the package as [raster tiles of their own](protocol/map-package.md#heights) (`map-tiles/src/heights.rs`), and the Android styles draw them as a `hillshade` layer over the bands.
+
+- **Heights** are the points and the estimate of the [bands](#elevation-bands-contours), one height for each pixel, in steps of 0.1 m.
+- **Zooms** 6 to 10 over the whole map, tiles of 512 pixels. A pixel is 76 m at zoom 10. A map too large for a grid of 40 million cells starts at a coarser zoom.
+- **One more zoom where the ground is known**, with pixels of 38 m, from the ground of the game sampled every 20 m (every 50 m for the bands). Between those points the heights are those of the zoom before it. A tile without such a point is left out, and the renderer enlarges the one above it. Reason: away from the roads the ground is an estimate, and smaller pixels would add size and no shape.
+- **Edges of the tiles.** The two pixels at an edge get one height, and those behind them lie as far above it as below it, so the slope is the same on both sides. Reason: MapLibre Native works out and blends the slopes of each tile without the ones beside it, and where the slope changes at an edge it draws a straight line.
+- **The sea** has the heights of the coast nearest it, fading to 0 over 12 km, and points in it are left out. Reason: the renderer shades the sea too, and an estimate from the hills behind a coast would go on into it. Where the coast itself is steep, a faint shade is left on the water beside it.
+- **Size and time:** 16.7 MB for ETS2 and 13.2 MB for ATS, 2 to 4 s of the build.
+
+The desktop preview does not draw the shading.
 
 ## Projection (`cabpilot-mercator-v1`)
 
