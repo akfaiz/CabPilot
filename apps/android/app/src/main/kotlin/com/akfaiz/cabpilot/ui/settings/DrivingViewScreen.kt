@@ -1,23 +1,28 @@
 package com.akfaiz.cabpilot.ui.settings
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,11 +54,26 @@ private val UprightTile = 150.dp
 /** The looks of the map are five, so a row of four would leave one by itself. */
 private const val MOST_COLUMNS = 3
 
-/** Every look of the driving screen with a preview of it, those of the map and those of the dashboard. A press takes it at once, and stays here. */
+/**
+ * Every look of the driving screen with a preview of it, those of the map and those of the dashboard. A press takes it at once, and stays here.
+ *
+ * The previews are few and each is a whole screen, so they come one at a time and then stay, also while they are scrolled out of sight.
+ */
 @Composable
 fun DrivingViewScreen(settings: AppSettings, onSelect: (DrivingView) -> Unit, onBack: () -> Unit) {
     val window = LocalWindowInfo.current.containerSize
     val tile = if (window.width > window.height) WideTile else UprightTile
+    // Which look is taken changes none of the previews, and so must not draw them all again.
+    val alike = settings.withDrivingView(DrivingView.entries.first())
+    val previewed = remember(alike) { alike }
+    var drawn by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        while (drawn < DrivingView.entries.size) {
+            // The frame between two of them is for the page itself, which may be moving.
+            repeat(2) { withFrameNanos {} }
+            drawn++
+        }
+    }
     Page(toEdge = true) {
         Column(Modifier.widthIn(max = 960.dp).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             ScreenHeader(stringResource(R.string.settings_driving_view), onBack)
@@ -61,22 +81,22 @@ fun DrivingViewScreen(settings: AppSettings, onSelect: (DrivingView) -> Unit, on
                 val columns = (maxWidth / tile).toInt().coerceIn(1, MOST_COLUMNS)
                 // A dashboard is seen on its side in an upright window too, and is as low there: on a phone it takes the whole row.
                 val across = ceil(WideTile * columns / maxWidth).toInt().coerceIn(1, columns)
-                LazyVerticalGrid(
-                    GridCells.Fixed(columns),
-                    Modifier.fillMaxSize().selectableGroup(),
-                    contentPadding = PaddingValues(bottom = pageEnd()),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).selectableGroup().padding(bottom = pageEnd()),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     for (mode in ScreenMode.entries) {
-                        item(key = mode, span = { GridItemSpan(maxLineSpan) }, contentType = "title") {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                SectionTitle(stringResource(screenModeName(mode)))
-                                Text(stringResource(screenModeNote(mode)), style = CabType.note, color = Cab.colors.inkQuiet)
-                            }
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            SectionTitle(stringResource(screenModeName(mode)))
+                            Text(stringResource(screenModeNote(mode)), style = CabType.note, color = Cab.colors.inkQuiet)
                         }
-                        items(DrivingView.entries.filter { it.mode == mode }, key = { it }, span = { GridItemSpan(if (mode == ScreenMode.DASHBOARD) across else 1) }, contentType = { "view" }) { view ->
-                            ViewTile(view, settings, selected = view == settings.drivingView, onSelect = { onSelect(view) })
+                        val inRow = if (mode == ScreenMode.DASHBOARD) columns / across else columns
+                        for (row in DrivingView.entries.filter { it.mode == mode }.chunked(inRow)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                for (view in row) ViewTile(view, previewed, drawn > view.ordinal, selected = view == settings.drivingView, Modifier.weight(1f)) { onSelect(view) }
+                                // A row that is not full keeps its tiles as wide as the others.
+                                repeat(inRow - row.size) { Spacer(Modifier.weight(1f)) }
+                            }
                         }
                     }
                 }
@@ -87,15 +107,16 @@ fun DrivingViewScreen(settings: AppSettings, onSelect: (DrivingView) -> Unit, on
 
 /** One look: its preview over its name, framed and ticked when it is the one. */
 @Composable
-private fun ViewTile(view: DrivingView, settings: AppSettings, selected: Boolean, onSelect: () -> Unit) {
+private fun ViewTile(view: DrivingView, settings: AppSettings, drawn: Boolean, selected: Boolean, modifier: Modifier = Modifier, onSelect: () -> Unit) {
     val colors = Cab.colors
     Column(
-        Modifier.clip(CabShapes.button).selectable(selected = selected, role = Role.RadioButton, onClick = onSelect),
+        modifier.clip(CabShapes.button).selectable(selected = selected, role = Role.RadioButton, onClick = onSelect),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         DrivingPreview(
             view, settings,
-            Modifier.border(if (selected) 3.dp else 1.dp, if (selected) colors.accent else colors.line, CabShapes.button).padding(3.dp).clip(CabShapes.inner),
+            Modifier.border(if (selected) 3.dp else 1.dp, if (selected) colors.accent else colors.line, CabShapes.button).padding(3.dp).clip(CabShapes.inner).background(colors.soft),
+            drawn,
         )
         Row(
             Modifier.fillMaxWidth().heightIn(min = 32.dp).padding(horizontal = 4.dp),
