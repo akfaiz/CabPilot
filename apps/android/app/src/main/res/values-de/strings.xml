@@ -332,6 +332,7 @@
     <string name="dashboard_style_modern">Modern</string>
     <string name="dashboard_style_retro">Retro</string>
     <string name="dashboard_style_signs">Verkehrsschilder</string>
+    <string name="dashboard_style_vfd">VFD</string>
     <string name="settings_navigation">Navigation und Sprache</string>
     <string name="settings_navigation_mode">Navigationsmodus</string>
     <string name="navigation_mode_best">Optimal</string>

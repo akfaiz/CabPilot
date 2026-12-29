@@ -35,6 +35,7 @@ internal fun MapPicture(look: MapLook, truckAt: Float, modifier: Modifier = Modi
     val land = color(style.land)
     val water = color(style.water)
     val casing = color(style.casing)
+    val largeCasing = color(style.casing, ofLine = true)
     val small = color(style.road)
     val large = color(style.road, ofLine = true)
     val route = look.route
@@ -52,7 +53,7 @@ internal fun MapPicture(look: MapLook, truckAt: Float, modifier: Modifier = Modi
             fun line(width: Dp) = Stroke(width.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
             val lines = listOf(
                 Triple(streets, casing, line(9.dp)), Triple(streets, small, line(7.dp)),
-                Triple(roads, casing, line(18.dp)), Triple(roads, large, line(15.dp)),
+                Triple(roads, largeCasing, line(18.dp)), Triple(roads, large, line(15.dp)),
                 Triple(way, routeEdge, line(13.dp)), Triple(way, route, line(9.dp)),
             )
             val rim = line(2.5.dp)

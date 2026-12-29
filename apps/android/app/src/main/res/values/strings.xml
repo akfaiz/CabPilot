@@ -363,6 +363,7 @@
     <string name="dashboard_style_modern">Modern</string>
     <string name="dashboard_style_retro">Retro</string>
     <string name="dashboard_style_signs">Road signs</string>
+    <string name="dashboard_style_vfd">VFD</string>
     <string name="settings_navigation">Navigation and voice</string>
     <string name="settings_navigation_mode">Navigation mode</string>
     <string name="navigation_mode_best">Best</string>

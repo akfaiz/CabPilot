@@ -100,6 +100,14 @@ private val SignsBeside = 420.dp
 private val SignsWidth = 300.dp
 private const val SIGNS_SHARE = 0.46f
 
+/**
+ * On the VFD dashboard: the map's share of the width, and those of the height of the engine, the speed and the small gauges, one over the other
+ * at the left. On a phone on its side the small ones need more of it to be read.
+ */
+private const val VFD_MAP_WIDTH = 0.372f
+private val VfdShares = listOf(0.495f, 0.305f, 0.2f)
+private val LowVfdShares = listOf(0.44f, 0.31f, 0.25f)
+
 /** The bar of lamps is no higher than this. */
 private val LampsHeight = 48.dp
 
@@ -115,6 +123,8 @@ private val LampsHeight = 48.dp
  *
  * With [signs] it is laid out for road signs instead ([signsPolicy]): the speed over the engine beside a large map, on which the turn and the arrival
  * stand at the left in every size, and the [trip] with the small gauges in a row along the bottom.
+ *
+ * With [vfd] ([vfdPolicy]) the map stands over the trip at the right, and all gauges at the left, the small ones together in [speedInstruments].
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -150,6 +160,8 @@ internal fun DashboardLayout(
     tripFace: Modifier? = null,
     /** What there is to show of the road signs; null for a truck's dashboard. */
     signs: SignParts? = null,
+    /** What there is to show at the left of the VFD dashboard; null for the others. */
+    vfd: VfdParts? = null,
 ) {
     val corner = mapFrame?.corner ?: MapCorner
     val map: @Composable (Modifier) -> Unit = { mapModifier ->
@@ -208,7 +220,13 @@ internal fun DashboardLayout(
     }
     Box(modifier.fillMaxSize()) {
         val keyboard = WindowInsets.ime.exclude(WindowInsets.systemBars)
-        val policy = remember(low, instruments, signs, searching, keyboard) { if (signs != null) signsPolicy(signs, low, searching, keyboard) else dashboardPolicy(low, instruments, searching, keyboard) }
+        val policy = remember(low, instruments, signs, vfd, searching, keyboard) {
+            when {
+                signs != null -> signsPolicy(signs, low, searching, keyboard)
+                vfd != null -> vfdPolicy(vfd, low, searching, keyboard)
+                else -> dashboardPolicy(low, instruments, searching, keyboard)
+            }
+        }
         Layout(
             // One box for each part, in the order of [Part]: a part that shows nothing takes no room, nor a gap.
             content = {
@@ -232,7 +250,7 @@ internal fun DashboardLayout(
                     if (low) arrival()
                     FlowRow(
                         (tripFace ?: Modifier).fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        horizontalArrangement = if (vfd != null) Arrangement.SpaceBetween else Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                         verticalArrangement = Arrangement.spacedBy(if (tripFace == null) 8.dp else 0.dp),
                         itemVerticalAlignment = Alignment.CenterVertically,
                     ) { trip() }
@@ -248,6 +266,9 @@ data class MapCover(val top: Int = 0, val bottom: Int = 0, val left: Int = 0)
 
 /** Which of the road signs have something to show: the plates of the [speed] and of the [engine], and the [row] along the bottom. */
 data class SignParts(val speed: Boolean, val engine: Boolean, val row: Boolean)
+
+/** Which parts at the left of the VFD dashboard have something to show, from the top down. */
+data class VfdParts(val engine: Boolean, val speed: Boolean, val instruments: Boolean)
 
 /** What lies over the map among road signs: the [turn] and the [arrival] on its left, one over the other, and the buttons in the corner across from them. */
 @Composable
@@ -411,6 +432,46 @@ private fun signsPolicy(signs: SignParts, low: Boolean, searching: Boolean, keyb
         engine.place(0, head + middle - engineHeight)
         map.place(mapFrom, head)
         row.place(0, height - row.height)
+        search.place(width - side, 0)
+    }
+}
+
+/**
+ * For the VFD dashboard: the lamps along the top, at the left the engine over the speed over the small gauges, and at the right the map over the trip.
+ * What shows nothing leaves its room to the others at the left or, where none does, to the map. The search takes the right side, and what was there moves beside it.
+ */
+private fun vfdPolicy(vfd: VfdParts, low: Boolean, searching: Boolean, keyboard: WindowInsets) = MeasurePolicy { parts, constraints ->
+    val gap = Gap.roundToPx()
+    val width = constraints.maxWidth
+    val height = constraints.maxHeight
+    val side = side(width, wider = false).coerceAtLeast(0)
+    val top = topRow(parts, constraints, side, searching)
+    val head = top.height
+    val room = (height - head).coerceAtLeast(0)
+
+    val free = (width - if (searching) side + gap else 0).coerceAtLeast(0)
+    val shares = (if (low) LowVfdShares else VfdShares).zip(listOf(vfd.engine, vfd.speed, vfd.instruments)) { share, shown -> if (shown) share else 0f }
+    val gauges = shares.sum()
+    val right = when {
+        gauges == 0f -> free
+        low || searching -> middle(width, wider = !searching)
+        else -> maxOf((width * VFD_MAP_WIDTH).roundToInt(), MapNarrowest.roundToPx()).coerceAtMost(width / 2)
+    }
+    val left = if (gauges == 0f) 0 else (free - right - gap).coerceAtLeast(0)
+    val heights = shares.map { if (gauges == 0f) 0 else (room * it / gauges).toInt() }
+    val columns = listOf(Part.ENGINE, Part.SPEED, Part.SPEED_INSTRUMENTS).zip(heights) { part, high -> parts.part(part).measure(Constraints.fixed(left, high)) }
+    val trip = parts.part(Part.TRIP).measure(Constraints(minWidth = right, maxWidth = right, maxHeight = (room * (if (low) LOW_TRIP_HEIGHT else TRIP_HEIGHT)).roundToInt()))
+    val map = parts.part(Part.MAP).measure(Constraints.fixed(right, (room - trip.withGap(gap)).coerceAtLeast(0)))
+    val search = parts.part(Part.SEARCH).measure(Constraints(maxWidth = side, maxHeight = (height - keyboard.getBottom(this)).coerceAtLeast(0)))
+    layout(width, height) {
+        with(top) { place(width, withButtons = !searching) }
+        var y = head
+        for (part in columns) {
+            part.place(0, y)
+            y += part.height
+        }
+        map.place(free - right, head)
+        trip.place(free - right, height - trip.height)
         search.place(width - side, 0)
     }
 }

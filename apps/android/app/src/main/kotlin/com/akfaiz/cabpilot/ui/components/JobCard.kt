@@ -70,6 +70,16 @@ fun JobCard(readings: Readings, fresh: Boolean, onOpen: () -> Unit, modifier: Mo
                 visibility = visibility,
             ) { ink, size -> JobGlyph(job, ink, size) }
         }
+        DashboardStyle.VFD -> VfdJob(
+            name = jobName(job),
+            pay = job.income?.let { money(it, readings.game) },
+            time = jobTime(job)?.let { listOfNotNull(it.label, it.left).joinToString(" ") },
+            late = readings.jobAlert,
+            load = loadWords(job),
+            toDo = if (job.toPickUp) pickUpWords(job) else null,
+            modifier = onPanel,
+            visibility = visibility,
+        ) { ink, size -> JobGlyph(job, ink, size) }
         null -> {
             val small = LocalSmallOverlay.current
             CardFace(if (small) CabShapes.button else CabShapes.card, modifier.describedButton(description, onOpen)) { frame ->

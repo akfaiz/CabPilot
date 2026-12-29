@@ -1,5 +1,6 @@
 package com.akfaiz.cabpilot.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -8,7 +9,9 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -43,6 +46,7 @@ import com.akfaiz.cabpilot.ui.theme.Cab
 import com.akfaiz.cabpilot.ui.theme.CabShapes
 import com.akfaiz.cabpilot.ui.theme.CabType
 import com.akfaiz.cabpilot.ui.theme.TabularNumbers
+import com.akfaiz.cabpilot.ui.theme.VfdWayColors
 import com.akfaiz.cabpilot.ui.theme.WithColors
 
 /**
@@ -269,6 +273,63 @@ fun TurnSign(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, f
                     if (lanesBeside) LaneArrows(lanes, turn.laneChoice, turn.turn, turn.arrow, lane, Modifier.width(lanesWidth).clip(CabShapes.inner), fill = false)
                 }
                 if (lanes.isNotEmpty() && !lanesBeside) LaneArrows(lanes, turn.laneChoice, turn.turn, turn.arrow, lane, Modifier.clip(CabShapes.inner))
+            }
+        }
+    }
+}
+
+/**
+ * The next maneuver in amber on black glass, as wide as its room: the arrow, the distance in segments and, past a line, the lanes or without
+ * any what to do. What has no room there goes under them.
+ */
+@Composable
+fun TurnDisplay(turn: Guidance, route: RouteOnMap, modifier: Modifier = Modifier, fresh: Boolean = true, lightM: Float? = null) {
+    val small = LocalSmallOverlay.current
+    val visibility = freshVisibility(fresh)
+    WithColors(VfdWayColors) {
+        BoxWithConstraints(modifier) {
+            val side = if (small) 10.dp else 14.dp
+            val gap = if (small) 8.dp else 12.dp
+            val glyph = if (small) 28.dp else 40.dp
+            val figure = segmentHeight(if (small) 20.sp else 33.sp)
+            val distance = distanceWords(turn.distanceM)
+            // Counted a little too wide: a digit takes less, and a unit no more.
+            val figureWidth = figure * 0.62f * distance.length
+            val light = lightM?.let { distanceWords(it) }
+            val lightStyle = TabularNumbers.copy(fontSize = if (small) 13.sp else 14.sp, lineHeight = if (small) 16.sp else 18.sp, fontWeight = FontWeight.SemiBold)
+            val besides = (if (light != null) gap + maxOf(textWidth(light, lightStyle), 20.dp) else 0.dp) + (if (turn.then != null) gap + thenWidth() else 0.dp)
+            val room = maxWidth - side * 2 - glyph - figureWidth - besides - gap * 3
+            val lanes = turn.lanes
+            val lane = if (small) 22.dp else 30.dp
+            val lanesWidth = (lane + 12.dp) * lanes.size + 2.dp * (lanes.size - 1).coerceAtLeast(0)
+            val what = maneuverWords(turn.turn, turn.exit)
+            val whatStyle = CabType.title.copy(fontWeight = FontWeight.Normal, fontSize = if (small) 14.sp else 15.sp, lineHeight = if (small) 17.sp else 19.sp)
+            val words: @Composable (String, Modifier) -> Unit = { text, wordsModifier -> Text(text, wordsModifier, style = whatStyle, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            // The same two cases without a distance as on [TurnCard].
+            val alone = if (route.arrived && turn.turn == Turn.ARRIVE) stringResource(R.string.nav_arrived) else what.takeIf { turn.turn.boards && turn.distanceM <= 0f }
+            val lanesBeside = lanes.isNotEmpty() && lanesWidth <= room
+            val whatBeside = lanes.isEmpty() && fitsTwoLines(what, whatStyle, room)
+            Panel(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+                Column(Modifier.graphicsLayer { alpha = visibility.value }) {
+                    Row(
+                        Modifier.height(IntrinsicSize.Min).padding(horizontal = side, vertical = if (small) 6.dp else 10.dp).then(if (alone == null && !whatBeside && lanes.isNotEmpty()) Modifier.semantics { contentDescription = what } else Modifier),
+                        Arrangement.spacedBy(gap), Alignment.CenterVertically,
+                    ) {
+                        ManeuverGlyph(turn.turn, turn.exit, Cab.colors.ink, glyph)
+                        if (alone != null) {
+                            words(alone, Modifier.weight(1f))
+                        } else {
+                            SegmentWords(distance, figure, VfdAmber, VfdAmberOff)
+                            turn.then?.let { ThenTurn(it, small = true) }
+                            if (light != null) NextLightColumn(light, lightStyle, if (small) 16.dp else 20.dp)
+                            if (lanesBeside || whatBeside) Spacer(Modifier.width(1.5.dp).fillMaxHeight().background(Cab.colors.edge))
+                            if (lanesBeside) Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { LaneArrows(lanes, turn.laneChoice, turn.turn, turn.arrow, lane, Modifier.width(lanesWidth), fill = false) }
+                            if (whatBeside) words(what, Modifier.weight(1f))
+                        }
+                    }
+                    if (alone == null && lanes.isEmpty() && !whatBeside) words(what, Modifier.padding(start = side, end = side, bottom = if (small) 6.dp else 10.dp))
+                    if (lanes.isNotEmpty() && !lanesBeside) LaneArrows(lanes, turn.laneChoice, turn.turn, turn.arrow, lane)
+                }
             }
         }
     }

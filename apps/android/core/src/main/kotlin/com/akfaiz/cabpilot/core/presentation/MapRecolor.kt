@@ -143,5 +143,43 @@ class MapRecolor(private val colors: Map<String, String>, private val lines: Reg
             lines = Regex("(elevated-)?(roads|fades|fades-ends)-motorway(-\\d+)?"),
             lineColors = mapOf("#ffffff" to "#ffd84d", "#c8d5db" to "#dcb93c"),
         )
+
+        /** The dark style as lines on black glass: the roads are dark between two teal edges, the larger ones brighter, for an amber route. */
+        val VFD = MapRecolor(
+            colors = mapOf(
+                "#0a1621" to "#07191c",
+                "#192d29" to "#030606",
+                "#10312e" to "#040a0a",
+                "#163e30" to "#050d0d",
+                "#22472d" to "#061010",
+                "#344e2c" to "#071313",
+                "#48522c" to "#081616",
+                "#574f2d" to "#091919",
+                "#5e4a2e" to "#0a1c1c",
+                "#634832" to "#0b1f1f",
+                "#6a5042" to "#0d2323",
+                "#77655c" to "#102828",
+                "#4d7088" to "#1c5054",
+                "#14293c" to "#071312",
+                "#0f2233" to "#050e0e",
+                "#10302c" to "#06110e",
+                "#122638" to "#071211",
+                "#1b3248" to "#0d2a28",
+                "#24425c" to "#174540",
+                "#4f86a8" to "#3b8f86",
+                "#7790a5" to "#2f8078",
+                "#5c768e" to "#256860",
+                "#3a5066" to "#051010",
+                "#243644" to "#030909",
+                "#4d6985" to "#0a1d1c",
+                "#e6edf3" to "#c3ccce",
+                "#0d1c2a" to "#030606",
+                "#8db6d0" to "#6fcfc0",
+                "#7e9db5" to "#5f8f8a",
+                "#9fb8c4" to "#4f8f88",
+            ),
+            lines = Regex("(elevated-)?casing-(main|motorway)(-\\d+)?"),
+            lineColors = mapOf("#5c768e" to "#3a9c92"),
+        )
     }
 }

@@ -21,13 +21,13 @@ import com.akfaiz.cabpilot.ui.theme.CabShapes
  * What the cards and buttons over the map are made of, to match the readings they stand beside: [PLAIN]; [ROUND], with round
  * buttons, each picture of a small card on a disc and its label over the figure, beside the rings of the digital layout; [PANEL],
  * with the label too, beside the panel; [LCD], in segments on glass, beside the display; [CLASSIC], black in chrome with round
- * buttons, beside the instruments; [RETRO], the black plates with a metal edge of that dashboard; or [SIGN], flat white plates with a black
- * edge, as road signs, with the way on blue ones ([BlueSign]).
+ * buttons, beside the instruments; [RETRO], the black plates with a metal edge of that dashboard; [SIGN], flat white plates with a black
+ * edge, as road signs, with the way on blue ones ([BlueSign]); or [VFD], black glass in a thin line with its numbers in segments.
  *
  * Small cards that are [joined] stand together on one, with a line between two figures. Those of [metal] have an edge of it.
  */
 enum class OverlayLook(val joined: Boolean = false, val metal: Boolean = false) {
-    PLAIN, ROUND, PANEL(joined = true), LCD(joined = true), CLASSIC(metal = true), RETRO(metal = true), SIGN
+    PLAIN, ROUND, PANEL(joined = true), LCD(joined = true), CLASSIC(metal = true), RETRO(metal = true), SIGN, VFD
 }
 
 /** [OverlayLook.PLAIN] on every screen that is not the map's. */
@@ -38,6 +38,7 @@ fun overlayLook(layout: MapLayout, style: DashboardStyle? = null): OverlayLook =
     DashboardStyle.MODERN -> OverlayLook.PLAIN
     DashboardStyle.RETRO -> OverlayLook.RETRO
     DashboardStyle.SIGNS -> OverlayLook.SIGN
+    DashboardStyle.VFD -> OverlayLook.VFD
     null -> when (layout) {
         MapLayout.DIGITAL -> OverlayLook.ROUND
         MapLayout.PANEL -> OverlayLook.PANEL
@@ -53,7 +54,10 @@ internal val MetalEdge = 2.dp
 /** The black edge of a white plate. */
 private val PlateEdge = 2.5.dp
 
-/** The [face] of a card in the look around it: with a thin line, in those of metal an edge of chrome, or that of a sign. */
+/** The line around what lies on black glass. */
+private val GlassEdge = 1.5.dp
+
+/** The [face] of a card in the look around it: with a thin line, in those of metal an edge of chrome, or that of a sign. On black glass its corners are those of a display. */
 @Composable
 internal fun Modifier.cardFace(shape: Shape, color: Color, elevation: Dp): Modifier {
     val look = LocalOverlayLook.current
@@ -61,6 +65,7 @@ internal fun Modifier.cardFace(shape: Shape, color: Color, elevation: Dp): Modif
         look.metal -> face(shape, color, elevation = elevation).border(MetalEdge, Chrome, shape)
         // A sign is flat: its edge tells it from the map.
         look == OverlayLook.SIGN -> face(shape, color).border(PlateEdge, Cab.colors.edge, shape)
+        look == OverlayLook.VFD -> face(VfdShape, color).border(GlassEdge, Cab.colors.edge, VfdShape)
         else -> face(shape, color, Cab.colors.edge, elevation)
     }
 }
@@ -68,11 +73,12 @@ internal fun Modifier.cardFace(shape: Shape, color: Color, elevation: Dp): Modif
 /** The colors of a button over the map: its [ground] and what stands on it. */
 internal class ButtonInks(val ground: Color, val ink: Color)
 
-/** Those of the look around it, [on] or not. On the glass it is the display turned over, on an instrument a lit picture. */
+/** Those of the look around it, [on] or not. On the glass it is the display turned over, on an instrument or black glass a lit picture. */
 @Composable
 internal fun buttonInks(on: Boolean): ButtonInks = when (LocalOverlayLook.current) {
     OverlayLook.LCD -> if (on) ButtonInks(Lcd.lit, Lcd.glass) else ButtonInks(Lcd.glass, Lcd.lit)
     OverlayLook.CLASSIC -> ButtonInks(DialBlack, if (on) CruiseGreen else DialInk)
+    OverlayLook.VFD -> ButtonInks(Cab.colors.soft, if (on) Cab.colors.accent else Cab.colors.ink)
     else -> if (on) ButtonInks(Cab.colors.accent, Cab.colors.onAccent) else ButtonInks(Cab.colors.card, Cab.colors.ink)
 }
 
@@ -109,5 +115,6 @@ internal val NorthRed: Color
         OverlayLook.LCD -> Lcd.red
         OverlayLook.CLASSIC, OverlayLook.RETRO -> NeedleRed
         OverlayLook.SIGN -> SignRed
+        OverlayLook.VFD -> VfdRed
         else -> Color(0xFFD64541)
     }
