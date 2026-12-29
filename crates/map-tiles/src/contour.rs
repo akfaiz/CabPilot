@@ -29,7 +29,7 @@ pub struct ContourBand {
 
 /// The largest grid, in cells; a bigger map gets no bands rather than a
 /// gigabyte of memory.
-const MAX_CELLS: usize = 40_000_000;
+pub(crate) const MAX_CELLS: usize = 40_000_000;
 
 /// Cells on the side of a block whose pieces are joined; a power of two.
 const BLOCK_CELLS: usize = 16;
@@ -533,15 +533,17 @@ fn coast_cell(
 /// the first half of it they fade to level ground (0), so that the land the picture
 /// draws far beyond the roads is a plain, with no hills the game could tell of,
 /// and there is no edge where the estimate stops.
-const REACH_M: f64 = 12_000.0;
+pub(crate) const REACH_M: f64 = 12_000.0;
 
 /// How often the filled cells of each grid are evened out.
 const EVEN_OUT: usize = 8;
 
-/// The heights at the corners of the grid: means of the four cells round them. A cell
-/// with no point takes its height from grids of twice the cell, then four times and so
-/// on, of which the finest that has one counts, and is evened out with its neighbors.
-fn corner_heights(sum: &[f32], count: &[u32], [nx, nz]: [usize; 2], cell: f64) -> Vec<f32> {
+/// The heights of the cells of a grid `nx` wide, from the sum and the number of the
+/// heights in each. A cell with no point takes its height from grids of twice the cell,
+/// then four times and so on, of which the finest that has one counts, and is evened out
+/// with its neighbors.
+pub(crate) fn cell_heights(sum: &[f32], count: &[u32], nx: usize, cell: f64) -> Vec<f32> {
+    let nz = count.len() / nx.max(1);
     let means = sum
         .iter()
         .zip(count)
@@ -576,13 +578,19 @@ fn corner_heights(sum: &[f32], count: &[u32], [nx, nz]: [usize; 2], cell: f64) -
         even_out(&mut whole, w, |k| heights[k].is_none());
         filled = Some((w, h, whole));
     }
-    let heights = filled.map(|(_, _, heights)| heights).unwrap_or_default();
+    let mut heights = filled.map(|(_, _, heights)| heights).unwrap_or_default();
     let far = distances(count, nx, cell);
     let half = (REACH_M / 2.0) as f32;
-    let height = |i: usize, j: usize| {
-        let k = j * nx + i;
-        heights[k] * (2.0 - far[k] / half).clamp(0.0, 1.0)
-    };
+    for (height, far) in heights.iter_mut().zip(&far) {
+        *height *= (2.0 - far / half).clamp(0.0, 1.0);
+    }
+    heights
+}
+
+/// The heights at the corners of the grid: means of the four cells round them.
+fn corner_heights(sum: &[f32], count: &[u32], [nx, nz]: [usize; 2], cell: f64) -> Vec<f32> {
+    let heights = cell_heights(sum, count, nx, cell);
+    let height = |i: usize, j: usize| heights[j * nx + i];
     let mut out = Vec::with_capacity((nx + 1) * (nz + 1));
     for j in 0..=nz {
         for i in 0..=nx {
@@ -600,7 +608,7 @@ fn corner_heights(sum: &[f32], count: &[u32], [nx, nz]: [usize; 2], cell: f64) -
 
 /// Brings the cells that `may_change` toward the mean of their neighbors, so that a
 /// height from a coarser grid joins on to the points beside it.
-fn even_out(heights: &mut [f32], width: usize, may_change: impl Fn(usize) -> bool) {
+pub(crate) fn even_out(heights: &mut [f32], width: usize, may_change: impl Fn(usize) -> bool) {
     let count = heights.len();
     for _ in 0..EVEN_OUT {
         for k in (0..count).filter(|k| may_change(*k)) {
@@ -623,7 +631,7 @@ fn even_out(heights: &mut [f32], width: usize, may_change: impl Fn(usize) -> boo
 }
 
 /// The height in the middle of the cell `at` of a grid from one of twice its cells.
-fn between(coarse: &[f32], [w, h]: [usize; 2], at: [usize; 2]) -> f32 {
+pub(crate) fn between(coarse: &[f32], [w, h]: [usize; 2], at: [usize; 2]) -> f32 {
     let place = |k: usize, most: usize| {
         let v = ((at[k] as f32 - 0.5) / 2.0).clamp(0.0, (most - 1) as f32);
         let low = v as usize;

@@ -122,8 +122,8 @@ Profiles, saves and archives are opened only in the map-build child process, nev
 | Map manifest | 64 KiB; text 64 characters, map id 200, no control characters |
 | Map package on the PC | A regular file (no symlink) of the size in its manifest, checked again when a download starts. An id from a request only picks a listed map; it is never part of a path. |
 | Map download on the device | Free space, `ETag`, range and length are checked, extra bytes refused, and the file gets its name only after size and SHA-256 match |
-| Map metadata on the device | 16 MiB; 2000 logos of 256 KiB each |
-| Map style | Only the bundled one: `VectorStyle.build` refuses a sprite, a glyph or tile URL, or a second source |
+| Map metadata on the device | 16 MiB; 2000 logos of 256 KiB each; heights of 128 MiB, inside the file |
+| Map style | Only the bundled one: `VectorStyle.build` refuses a sprite, a glyph or tile URL, or any source but the package and the heights copied out of it |
 | Workshop `versions.sii` | 64 KiB |
 | Unpacked mod folder | 4,000,000 entries, 32 levels, 512 MiB a file; a link anywhere inside refuses it |
 | Plugin file | 16 MiB, a regular file |

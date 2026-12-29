@@ -412,6 +412,25 @@ fn pictures_are_stored_by_name_and_read_back() {
 }
 
 #[test]
+fn the_heights_follow_the_pictures_and_are_read_back() {
+    let dir = Dir::new("heights");
+    let path = dir.path("m.pmtiles");
+    let mut writer = PmtilesWriter::create(&path).unwrap();
+    writer.add_tile(&tile(6, 32, 31, 1)).unwrap();
+    writer.add_image("itcc", &[1, 2, 3]).unwrap();
+    writer.set_heights(vec![7, 8, 9, 10]);
+    let manifest = writer.finish(&info()).unwrap();
+    let package = PmtilesPackage::open_verified(&path, &manifest).unwrap();
+    assert_eq!(package.heights().unwrap(), Some(vec![7, 8, 9, 10]));
+    assert_eq!(package.image("itcc").unwrap(), Some(vec![1, 2, 3]));
+
+    let without = dir.path("n.pmtiles");
+    let manifest = build(&without);
+    let package = PmtilesPackage::open_verified(&without, &manifest).unwrap();
+    assert_eq!(package.heights().unwrap(), None);
+}
+
+#[test]
 fn the_games_part_of_the_map_is_told_when_there_is_more_than_that() {
     let dir = Dir::new("home");
     let home = HomeBox {
@@ -499,4 +518,27 @@ fn the_shared_fixture_holds_what_the_writer_writes() {
         package.image("itcc").unwrap(),
         Some(vec![0x89, b'P', b'N', b'G', 1, 2, 3])
     );
+}
+
+/// The archive with heights the Kotlin tests open (`package-heights.pmtiles`), rewritten as
+/// the one above. The heights are bytes 0 to 199 and not a real archive: both sides hand
+/// them on without a look inside.
+#[test]
+fn the_shared_fixture_with_heights_holds_what_the_writer_writes() {
+    let dir = Dir::new("fixture-heights");
+    let path = dir.path("package-heights.pmtiles");
+    let heights: Vec<u8> = (0..200).collect();
+    let mut writer = PmtilesWriter::create(&path).unwrap();
+    writer.add_tile(&tile(6, 32, 31, 1)).unwrap();
+    writer.add_image("itcc", &[1, 2, 3]).unwrap();
+    writer.set_heights(heights.clone());
+    writer.finish(&info()).unwrap();
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../docs/protocol/fixtures/package-heights.pmtiles");
+    if std::env::var_os("CABPILOT_UPDATE_FIXTURES").is_some() {
+        std::fs::copy(&path, &fixture).unwrap();
+    }
+    let package = PmtilesPackage::open(&fixture).unwrap();
+    assert_eq!(package.heights().unwrap(), Some(heights));
+    assert_eq!(package.image("itcc").unwrap(), Some(vec![1, 2, 3]));
 }

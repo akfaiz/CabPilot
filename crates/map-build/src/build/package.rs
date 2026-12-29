@@ -1,6 +1,7 @@
 //! What is drawn, cut into tiles and written as a PMTiles package.
 
 use super::coast::{GameBackdrop, build_land, built_ground, home_box};
+use super::heights::Heights;
 use super::options::Options;
 use super::pictures::Logos;
 use super::relief::Relief;
@@ -13,7 +14,8 @@ use cabpilot_protocol::builder::BuilderEvent;
 use map_tiles::{
     Area, Box2, Building, Fingerprint, LAYER_SCHEMA_REVISION, Land, LandField, LayerInfo, Line,
     MercatorProjection, Place, PmtilesPackage, PmtilesWriter, Poi, Points, ProfileInfo, Route,
-    VectorInfo, VectorSettings, WORLD_VERSION, build_zoom_full, chain, contour_bands, land_pieces,
+    VectorInfo, VectorSettings, WORLD_VERSION, build_zoom_full, chain, contour_bands, height_tiles,
+    land_pieces,
 };
 use scs_map::SurfaceGrid;
 use scs_world::mounting;
@@ -106,6 +108,8 @@ pub(super) struct Drawing<'a> {
     pub(super) routes: &'a [Route],
     /// Heights `[x, z, height]` for the elevation bands.
     pub(super) elevation: &'a [[f64; 3]],
+    /// The ground more finely, for the shading.
+    pub(super) shading: &'a Heights,
     /// The ground surfaces with water.
     pub(super) water: &'a [SurfaceGrid],
     /// The ground over them.
@@ -179,6 +183,7 @@ pub(super) fn run_vector(
         buildings,
         routes,
         elevation,
+        shading,
         water,
         relief,
         roads,
@@ -274,6 +279,22 @@ pub(super) fn run_vector(
         water.at_sea,
         water.under_ground
     );
+    if let Some(land) = land {
+        let at = Instant::now();
+        let finer = |lo: [f64; 2], hi: [f64; 2], each: &mut dyn FnMut([f64; 3])| {
+            shading.visit(lo, hi, each);
+        };
+        let heights =
+            height_tiles(elevation, &finer, land, &projection).map_err(|e| e.to_string())?;
+        if let Some(heights) = heights {
+            println!(
+                "heights for the shading: {:.1} MB ({:.1} s)",
+                heights.len() as f64 / 1e6,
+                at.elapsed().as_secs_f64()
+            );
+            writer.set_heights(heights);
+        }
+    }
     let shapes: Vec<_> = water.shapes.iter().map(|s| s.rings.clone()).collect();
     let mut contour_pieces = 0;
     let mut bands = Vec::new();

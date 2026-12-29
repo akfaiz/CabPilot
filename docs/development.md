@@ -293,4 +293,4 @@ A new layer or a style change touches these places, in order:
 4. **Desktop preview.** If the layer should show on the Maps page, extend `apps/desktop/src/features/maps/preview/{scene,style}.rs`.
 5. **Tests and docs.** Add a golden or unit test beside the writer, run `cargo test -p map-tiles`, and update [map-pipeline.md](map-pipeline.md) and [protocol/map-package.md](protocol/map-package.md) in the same change.
 
-When a shared fixture changes (`docs/protocol/fixtures/`), the Rust and Kotlin tests read the same file, so run both suites. `CABPILOT_UPDATE_FIXTURES=1 cargo test -p map-tiles --test pmtiles` rewrites `package.pmtiles`; `cargo test -p companion-server print_certificate_fixture -- --ignored --nocapture` prints a new certificate fixture.
+When a shared fixture changes (`docs/protocol/fixtures/`), the Rust and Kotlin tests read the same file, so run both suites. `CABPILOT_UPDATE_FIXTURES=1 cargo test -p map-tiles --test pmtiles` rewrites `package.pmtiles` and `package-heights.pmtiles`; `cargo test -p companion-server print_certificate_fixture -- --ignored --nocapture` prints a new certificate fixture.

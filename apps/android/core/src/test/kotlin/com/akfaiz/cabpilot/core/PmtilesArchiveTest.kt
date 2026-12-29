@@ -5,7 +5,9 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import com.akfaiz.cabpilot.core.data.PmtilesArchive
 
 /** Reads the archive the Rust writer wrote (docs/protocol/fixtures/package.pmtiles, kept current by a Rust test). */
@@ -26,6 +28,34 @@ class PmtilesArchiveTest {
         assertContentEquals(byteArrayOf(-119, 80, 78, 71, 1, 2, 3), archive.image("itcc", 100))
         assertNull(archive.image("itcc", 3), "longer than the limit")
         assertNull(archive.image("missing", 100))
+    }
+
+    @Test
+    fun the_heights_are_copied_to_a_file_of_their_own_once() {
+        val dir = kotlin.io.path.createTempDirectory("pmtiles-test").toFile()
+        try {
+            val file = File(fixture.parentFile, "package-heights.pmtiles").copyTo(File(dir, "map.pmtiles"))
+            val target = File(dir, "map.heights.pmtiles")
+            val archive = PmtilesArchive.open(file)
+            assertTrue(archive.copyHeights(target))
+            assertContentEquals(ByteArray(200) { it.toByte() }, target.readBytes())
+            assertEquals(setOf("map.pmtiles", "map.heights.pmtiles"), dir.list().orEmpty().toSet(), "no unfinished copy is left")
+            // A whole copy is kept as it is, one of another length is made again.
+            target.writeBytes(ByteArray(200))
+            assertTrue(archive.copyHeights(target))
+            assertContentEquals(ByteArray(200), target.readBytes())
+            target.writeBytes(ByteArray(7))
+            assertTrue(archive.copyHeights(target))
+            assertEquals(200, target.length())
+            // A package cut short has none.
+            target.delete()
+            file.writeBytes(file.readBytes().dropLast(1).toByteArray())
+            assertFalse(PmtilesArchive.open(file).copyHeights(target))
+            assertFalse(target.exists())
+            assertFalse(PmtilesArchive.open(fixture).copyHeights(target), "a package without heights")
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 
     @Test

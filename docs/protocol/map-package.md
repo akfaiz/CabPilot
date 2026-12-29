@@ -38,7 +38,7 @@ Inverse: `mx = radians(lon) * R`, `my = R * ln(tan(pi/4 + radians(lat)/2))`, `x 
 A PMTiles v3 archive ([specification](https://github.com/protomaps/PMTiles/blob/main/spec/v3/spec.md)), in this order:
 
 ```
-header (127 bytes) | root directory | metadata (JSON) | leaf directories | tile data | pictures
+header (127 bytes) | root directory | metadata (JSON) | leaf directories | tile data | pictures | heights
 ```
 
 - The header says: version 3, clustered, directories and metadata gzip, tiles gzip, tile type MVT, the zoom range, the bounds in 1e-7 degrees (synthetic longitude and latitude) and the center zoom. Tile ids are the format's own (Hilbert curve; the tiles of lower zooms first). Tiles are addressed by XYZ, with no flipped row.
@@ -46,6 +46,7 @@ header (127 bytes) | root directory | metadata (JSON) | leaf directories | tile 
 - The metadata is a JSON object: the TileJSON keys `name`, `format` = `pbf`, `bounds` and `center` (synthetic longitude and latitude), `minzoom`, `maxzoom`, `type` = `baselayer`, `version`, `description`, and `vector_layers` (each layer's id and fields, as an array at the top level; every entry carries the package-wide minimum and maximum zoom, the per-layer first zoom is applied by the tiler).
 - CabPilot keys: `schema_version` (1), `map_id`, `source_map_id`, `profile_id`, `profile_name`, `game`, `module`, `parser_version`, `layer_schema_revision`, `projection` (the manifest block, as an object), `capabilities` (an array).
 - **Pictures.** Company logos, facility icons and road shields are PNG files stored by name after the tile data. The metadata key `cabpilot_images` maps each name to `[offset, length]`, the offset counted from the end of the tile data (`tile_data_offset + tile_data_length` in the header). A PMTiles reader that does not know them ignores the bytes. This is the one part of the file that is CabPilot's own convention. The pictures are the game's artwork and exist only in the map file the user builds on their own PC; the styles use them as symbols. A client that does not draw logos can ignore them, and a package without them simply has no logos.
+- <a id="heights"></a>**Heights.** The heights of the ground, for shading slopes: a PMTiles v3 archive of its own, whole, after the pictures. The metadata key `cabpilot_heights` is `[offset, length]`, counted as for the pictures; a package without heights has no key. Its tiles are PNG (8-bit RGB, 512 x 512 pixels, no tile compression), at most zoom 6 to 11, in the encoding map renderers call `mapbox`: meters = -10000 + 0.1 x (65536 R + 256 G + B). A tile that would be 0 m all over is absent. So are those of the last zoom where the ground is not known more finely than in the zoom before it; a client enlarges the tile above. In the two pixels at each edge the heights are shifted a little, for the slopes of neighbors to meet. A renderer opens an archive only at the start of a file, so a client copies the bytes to a file of their own; they are covered by the package's `sha256`. A client that does not shade can ignore them.
 - Generic PMTiles tools read the file. MapLibre Native (version pinned in `apps/android/gradle/libs.versions.toml`) reads it from the app's own storage as `pmtiles://file:///absolute/path.pmtiles`, offline, with gzip tiles (checked on an emulator).
 - No scripts, SQL or URLs are read from the package.
 

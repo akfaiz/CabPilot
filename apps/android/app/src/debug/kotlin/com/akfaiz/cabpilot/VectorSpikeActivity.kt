@@ -114,6 +114,7 @@ class VectorSpikeActivity : Activity() {
         mapView.addOnDidFailLoadingMapListener { say("MAP LOAD ERROR: $it") }
         mapView.getMapAsync { map ->
             val json = assets.open("styles/$styleName.json").bufferedReader().use { it.readText() }.replace("{{TILES_URL}}", url)
+                .replace("{{HEIGHTS_URL}}", url.replace(Regex("\\.pmtiles$"), ".heights.pmtiles"))
             map.setStyle(Style.Builder().fromJson(json)) { style -> onStyle(map, style) }
         }
     }
