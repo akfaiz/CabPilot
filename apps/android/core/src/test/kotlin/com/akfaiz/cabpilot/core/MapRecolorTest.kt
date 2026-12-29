@@ -32,7 +32,7 @@ class MapRecolorTest {
             .associate { layer -> layer.getValue("id").jsonPrimitive.content to color.findAll(layer.getValue("paint").toString()).map { it.value }.toList() }
         val dark = File("../app/src/main/assets/styles/dark.json").readText()
         val before = roads(dark).values.flatten().toSet()
-        for (recolor in listOf(MapRecolor.MODERN, MapRecolor.RETRO, MapRecolor.VFD)) {
+        for (recolor in listOf(MapRecolor.MODERN, MapRecolor.RETRO, MapRecolor.VFD, MapRecolor.COCKPIT)) {
             val after = roads(recolor.apply(dark))
             assertEquals(emptySet(), after.values.flatten().toSet() intersect before)
             for (kind in listOf("local", "motorway")) assertEquals(after.getValue("roads-$kind").single(), after.getValue("fades-$kind")[1], kind)
@@ -49,7 +49,7 @@ class MapRecolorTest {
         val dark = File("../app/src/main/assets/styles/dark.json").readText()
         val before = ground(dark)
         assertTrue(before.size > 10, "$before")
-        for (recolor in listOf(MapRecolor.MODERN, MapRecolor.RETRO, MapRecolor.VFD)) {
+        for (recolor in listOf(MapRecolor.MODERN, MapRecolor.RETRO, MapRecolor.VFD, MapRecolor.COCKPIT)) {
             assertEquals(emptySet(), ground(recolor.apply(dark)).toSet() intersect before.toSet())
         }
     }

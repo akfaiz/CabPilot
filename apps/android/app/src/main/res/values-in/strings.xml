@@ -305,6 +305,11 @@
     <string name="map_engine_description">Gigi %1$s, %2$s putaran per menit</string>
     <string name="map_rpm_description">%1$s putaran per menit</string>
     <string name="map_gear_description">Gigi %1$s</string>
+    <string name="map_heading_description">Arah %1$d°</string>
+    <string name="heading_north">U</string>
+    <string name="heading_east">T</string>
+    <string name="heading_south">S</string>
+    <string name="heading_west">B</string>
     <string name="map_fuel_description">BBM %1$s</string>
     <string name="map_fuel_range_description">BBM %1$s, cukup untuk %2$s</string>
     <string name="map_battery_description">Baterai %1$s</string>
@@ -331,6 +336,7 @@
     <string name="dashboard_style_retro">Retro</string>
     <string name="dashboard_style_signs">Rambu</string>
     <string name="dashboard_style_vfd">VFD</string>
+    <string name="dashboard_style_cockpit">Kokpit</string>
     <string name="settings_navigation">Navigasi dan suara</string>
     <string name="settings_navigation_mode">Mode navigasi</string>
     <string name="navigation_mode_best">Terbaik</string>

@@ -57,8 +57,8 @@ private const val SERVICE = 0.91f
 private const val TIMES = 1.8f
 private const val JOB = 3.2f
 
-/** Whether [SignRow] has anything to show. */
-internal fun Readings.hasSignRow(): Boolean = shownInstruments.isNotEmpty() || restFigures > 0 || showsDamage || showsJob
+/** Whether [SignRow] or [CockpitRow] has anything to show. */
+internal fun Readings.hasBottomRow(): Boolean = shownInstruments.isNotEmpty() || restFigures > 0 || showsDamage || showsJob
 
 @Composable
 internal fun SignRow(readings: Readings, fresh: Boolean, onFuel: () -> Unit, onRest: () -> Unit, onTruck: (TruckCard) -> Unit) {

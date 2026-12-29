@@ -126,11 +126,12 @@ fun StatusChip(words: String, color: Color, modifier: Modifier = Modifier, pulsi
             Text(words, style = if (small) CabType.caption else CabType.label, color = color, maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
     }
-    // Beside the signs it is written on the panel itself, as the clock is.
-    if (LocalOverlayLook.current == OverlayLook.SIGN) {
+    // Beside the signs and in the cockpit it is written on the panel itself, as the clock is.
+    val cockpit = LocalOverlayLook.current == OverlayLook.COCKPIT
+    if (cockpit || LocalOverlayLook.current == OverlayLook.SIGN) {
         return Row(modifier.widthIn(max = 320.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             StatusDot(dot, pulsing = pulsing)
-            Text(words, style = if (small) CabType.caption else CabType.label, color = Cab.colors.inkQuiet, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Text(words, style = if (small || cockpit) CabType.caption else CabType.label, color = if (cockpit) color else Cab.colors.inkQuiet, maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
     }
     CardFace(if (small) CabShapes.inner else CabShapes.button, modifier.widthIn(max = 320.dp), ChipFrame) { frame ->
@@ -155,9 +156,12 @@ fun GameClock(minuteOfDay: Int, fresh: Boolean, modifier: Modifier = Modifier) {
     if (LocalOverlayLook.current == OverlayLook.VFD) {
         return SegmentWords(time, segmentHeight(if (small) 20.sp else 27.sp), VfdLit, VfdOff, modifier.padding(end = 10.dp).clearAndSetSemantics { contentDescription = description }.graphicsLayer { alpha = visibility.value }, places = 2)
     }
-    if (LocalOverlayLook.current == OverlayLook.SIGN) {
-        val style = TabularNumbers.copy(fontSize = if (small) 22.sp else 32.sp, lineHeight = if (small) 26.sp else 38.sp, fontWeight = FontWeight.Bold)
-        return Text(time, modifier.padding(horizontal = 4.dp).clearAndSetSemantics { contentDescription = description }.graphicsLayer { alpha = visibility.value }, style = style, maxLines = 1, softWrap = false)
+    val cockpit = LocalOverlayLook.current == OverlayLook.COCKPIT
+    if (cockpit || LocalOverlayLook.current == OverlayLook.SIGN) {
+        // In the cockpit the state stands under it, and not beside it.
+        val large = if (cockpit) 25 else 32
+        val style = TabularNumbers.copy(fontSize = if (small) 22.sp else large.sp, lineHeight = if (small) 26.sp else (large * 1.19f).sp, fontWeight = FontWeight.Bold)
+        return Text(time, modifier.padding(horizontal = if (cockpit) 0.dp else 4.dp).clearAndSetSemantics { contentDescription = description }.graphicsLayer { alpha = visibility.value }, style = style, maxLines = 1, softWrap = false)
     }
     CardFace(if (small) CabShapes.inner else CabShapes.button, modifier.clearAndSetSemantics { contentDescription = description }, ChipFrame) { frame ->
         Row(

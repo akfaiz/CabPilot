@@ -34,8 +34,8 @@ fun instrumentRoom(readings: Readings, style: DashboardStyle): InstrumentRoom? {
         DashboardStyle.MODERN -> InstrumentRoom(1, 0.26f, ModernBarHeight * most)
         // As in an American truck they are nearly instruments of their own: with less than three they are larger.
         DashboardStyle.RETRO -> InstrumentRoom(most.coerceIn(2, 3), 0.34f)
-        // They are signs in the row along the bottom ([SignRow]), or stand under both together ([VfdInstruments]).
-        DashboardStyle.SIGNS, DashboardStyle.VFD -> null
+        // They are in the row along the bottom ([SignRow], [CockpitRow]), or stand under both together ([VfdInstruments]).
+        DashboardStyle.SIGNS, DashboardStyle.VFD, DashboardStyle.COCKPIT -> null
     }
 }
 

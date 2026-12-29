@@ -181,5 +181,42 @@ class MapRecolor(private val colors: Map<String, String>, private val lines: Reg
             lines = Regex("(elevated-)?casing-(main|motorway)(-\\d+)?"),
             lineColors = mapOf("#5c768e" to "#3a9c92"),
         )
+
+        /** The dark style as the navigation display of an airliner: near black, with gray roads and dark blue water, for a magenta route. */
+        val COCKPIT = MapRecolor(
+            colors = mapOf(
+                "#0a1621" to "#0c2534",
+                "#192d29" to "#0a0f12",
+                "#10312e" to "#0d1316",
+                "#163e30" to "#101719",
+                "#22472d" to "#12191b",
+                "#344e2c" to "#141c1d",
+                "#48522c" to "#171f1f",
+                "#574f2d" to "#1a2222",
+                "#5e4a2e" to "#1d2524",
+                "#634832" to "#212827",
+                "#6a5042" to "#262d2c",
+                "#77655c" to "#2e3535",
+                "#4d7088" to "#1f4a60",
+                "#14293c" to "#12181d",
+                "#0f2233" to "#0e1317",
+                "#10302c" to "#0d1a16",
+                "#122638" to "#10161a",
+                "#1b3248" to "#19222a",
+                "#24425c" to "#232e38",
+                "#4f86a8" to "#3f7f9a",
+                "#7790a5" to "#6b7a87",
+                "#5c768e" to "#05080a",
+                "#3a5066" to "#36424c",
+                "#243644" to "#1c2329",
+                "#4d6985" to "#46545f",
+                "#0d1c2a" to "#05080a",
+                "#8db6d0" to "#a3b2be",
+                "#7e9db5" to "#8d99a5",
+                "#9fb8c4" to "#5b6a75",
+            ),
+            lines = Regex("(elevated-)?(roads|fades|fades-ends)-(main|motorway)(-\\d+)?"),
+            lineColors = mapOf("#3a5066" to "#5d6c78", "#243644" to "#2e3740", "#4d6985" to "#75858f"),
+        )
     }
 }

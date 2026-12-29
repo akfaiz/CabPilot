@@ -242,6 +242,35 @@ internal val VfdWayColors = VfdColors.copy(
     onAccentSoft = Color(0xFFFFC98A),
 )
 
+/** Those of the cockpit dashboard: white on black, and the cyan of what the pilot sets for what is on. */
+private val CockpitColors = CabColors(
+    page = Color(0xFF06080A),
+    card = Color(0xFF07090B),
+    edge = Color(0xFF3A444E),
+    soft = Color(0xFF11161B),
+    ink = Color(0xFFF2F5F7),
+    inkQuiet = Color(0xFF8D99A5),
+    line = Color(0xFF3A444E),
+    accent = Color(0xFF4BD3FF),
+    onAccent = Color(0xFF03222E),
+    accentSoft = Color(0xFF0E2A35),
+    onAccentSoft = Color(0xFFA6E8FF),
+    danger = Color(0xFFFF5B4F),
+    dangerSoft = Color(0xFF3A1512),
+)
+
+/** The way on that dashboard, the arrival and the turn: magenta, as the route on its map. */
+internal val CockpitWayColors = CockpitColors.copy(
+    soft = Color(0xFF07090B),
+    accent = Color(0xFFFF62D8),
+    onAccent = Color(0xFF2B0422),
+    accentSoft = Color(0xFF1F0E1A),
+    onAccentSoft = Color(0xFFFFB3EB),
+)
+
+/** Its lanes, with the arrows in that color too. */
+internal val CockpitLaneColors = CockpitWayColors.copy(ink = Color(0xFFFF62D8))
+
 /** What is written on a blue sign: white, and the lanes on a darker blue. */
 internal val BlueSignColors = CabColors(
     page = Color(0xFF0A4DA2),
@@ -277,11 +306,12 @@ fun DashboardTheme(style: DashboardStyle?, units: UnitSystem, wholeWindow: Boole
         DashboardStyle.RETRO -> RetroColors
         DashboardStyle.SIGNS -> SignColors
         DashboardStyle.VFD -> VfdColors
+        DashboardStyle.COCKPIT -> CockpitColors
     }
     // What says a state, and the map's own style, are those of a dark surface or a light one, as the panel is.
     val dark = when (style) {
         null -> appDark
-        DashboardStyle.MODERN, DashboardStyle.RETRO, DashboardStyle.VFD -> true
+        DashboardStyle.MODERN, DashboardStyle.RETRO, DashboardStyle.VFD, DashboardStyle.COCKPIT -> true
         DashboardStyle.SIGNS -> false
     }
     val view = LocalView.current

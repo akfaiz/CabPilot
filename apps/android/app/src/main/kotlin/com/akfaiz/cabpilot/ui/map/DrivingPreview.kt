@@ -68,6 +68,9 @@ private const val DASHBOARD_TRUCK = 0.62f
 private const val SIGNS_TRUCK_ACROSS = 0.7f
 private const val SIGNS_TRUCK = 0.72f
 
+/** In the cockpit, under the tape of the heading. */
+private const val COCKPIT_TRUCK = 0.7f
+
 /**
  * The driving screen as [view] would show it in this very window, or in it on its side, made small: the real cards, gauges and buttons, in the
  * driver's own units and with what they chose to see, on a made-up drive over a [MapPicture]. It is only to be looked at:
@@ -134,7 +137,7 @@ private fun SmallScreen(view: DrivingView, settings: AppSettings, density: Densi
                     if (style != null) {
                         val picture: @Composable () -> Unit = {
                             if (style == DashboardStyle.SIGNS) MapPicture(look, SIGNS_TRUCK, Modifier.fillMaxSize(), SIGNS_TRUCK_ACROSS)
-                            else MapPicture(look, DASHBOARD_TRUCK, Modifier.fillMaxSize())
+                            else MapPicture(look, if (style == DashboardStyle.COCKPIT) COCKPIT_TRUCK else DASHBOARD_TRUCK, Modifier.fillMaxSize())
                         }
                         DashboardHud(hud, fit, style, leather = null, NoChoice, picture, search = {})
                     } else {

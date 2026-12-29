@@ -33,7 +33,9 @@ import com.akfaiz.cabpilot.core.presentation.RouteOnMap
 import com.akfaiz.cabpilot.ui.theme.Cab
 import com.akfaiz.cabpilot.ui.theme.CabShapes
 import com.akfaiz.cabpilot.ui.theme.CabType
+import com.akfaiz.cabpilot.ui.theme.CockpitWayColors
 import com.akfaiz.cabpilot.ui.theme.TabularNumbers
+import com.akfaiz.cabpilot.ui.theme.WithColors
 import java.util.Date
 
 /** Where the route leads: its own label, or what kind of destination it is. */
@@ -56,7 +58,7 @@ internal fun placeWords(route: RouteOnMap): String = route.label ?: stringResour
  * left of the way: a press ([onTrip]) tells of the times and the stops. As a [strip] it is low and as wide as its room, in
  * two lines: the place beside the time, and the way left beside the line of the trip. The next stop then stands in the place of
  * where the route ends. Beside the road signs the strip is a blue one itself: the place and how far, over the time of arrival and how long. On
- * black glass the time stands at the start in segments, and the trip is a line of blocks.
+ * black glass the time stands at the start in segments, and the trip is a line of blocks. In the cockpit the line has the way left and how long it takes under it.
  */
 @Composable
 fun ArrivalCard(route: RouteOnMap, fresh: Boolean, onClear: (() -> Unit)?, onTrip: () -> Unit, modifier: Modifier = Modifier, brief: Boolean = false, strip: Boolean = false) {
@@ -180,6 +182,42 @@ fun ArrivalCard(route: RouteOnMap, fresh: Boolean, onClear: (() -> Unit)?, onTri
                     }
                 }
                 clear(Modifier)
+            }
+        }
+        return
+    }
+    if (strip && LocalOverlayLook.current == OverlayLook.COCKPIT) {
+        WithColors(CockpitWayColors) {
+            Panel(modifier) {
+                Row(Modifier.pressable(openTrip), verticalAlignment = Alignment.CenterVertically) {
+                    val side = if (small) 10.dp else 14.dp
+                    Column(
+                        Modifier.weight(1f).padding(start = side, end = if (clearing == null) side else 0.dp).padding(vertical = if (small) 4.dp else 8.dp).graphicsLayer { alpha = visibility.value }.describedButton(description, openTrip),
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            if (route.arrived) Text(stringResource(R.string.nav_arrived), Modifier.alignByBaseline(), style = CabType.label, maxLines = 1)
+                            else Column(Modifier.alignBy(LastBaseline)) {
+                                if (planned) Text(stringResource(R.string.nav_planned), style = CabType.note, color = Cab.colors.inkQuiet, maxLines = 1)
+                                ClockFigure(arrives ?: "–", small)
+                            }
+                            Box(Modifier.weight(1f).alignByBaseline(), contentAlignment = Alignment.CenterEnd) {
+                                if (next != null) nextStop()
+                                else Text(place, style = if (small) CabType.caption else CabType.note, color = Cab.colors.inkQuiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        if (share != null) TripLine(share)
+                        if (offRoute != null) {
+                            Text(offRoute, style = CabType.caption, color = Cab.colors.inkQuiet, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        } else if (!route.arrived) {
+                            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                                Box(Modifier.weight(1f)) { route.wayLeft?.let { WayFigures(it, small, named = false) } }
+                                val left = (game?.timeS ?: time)?.takeUnless { planned }
+                                if (left != null) Text(durationWords(left), style = TabularNumbers.merge(if (small) CabType.caption else CabType.label), maxLines = 1, softWrap = false)
+                            }
+                        }
+                    }
+                    clear(Modifier)
+                }
             }
         }
         return

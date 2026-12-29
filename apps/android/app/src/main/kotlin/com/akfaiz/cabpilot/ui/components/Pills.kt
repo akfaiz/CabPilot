@@ -65,6 +65,7 @@ internal fun FigurePill(figures: List<PillFigure>, words: String?, description: 
         DashboardStyle.RETRO -> return RetroFigure(figures, words, description, fresh, onClick)
         DashboardStyle.SIGNS -> return SignFigure(figures, description, fresh, onClick)
         DashboardStyle.VFD -> return VfdFigure(figures, words, description, fresh, onClick)
+        DashboardStyle.COCKPIT -> return CockpitFigure(figures, description, fresh, onClick)
         null -> Unit
     }
     val small = LocalSmallOverlay.current
@@ -74,7 +75,7 @@ internal fun FigurePill(figures: List<PillFigure>, words: String?, description: 
         OverlayLook.PANEL, OverlayLook.LCD ->
             return if (LocalOnJoinedCard.current) JoinableFigures(figures, words, description, visibility, onClick, narrow)
             else JoinedCard(Modifier) { JoinableFigures(figures, words, description, visibility, onClick, narrow) }
-        OverlayLook.PLAIN, OverlayLook.CLASSIC, OverlayLook.RETRO, OverlayLook.SIGN, OverlayLook.VFD -> Unit
+        OverlayLook.PLAIN, OverlayLook.CLASSIC, OverlayLook.RETRO, OverlayLook.SIGN, OverlayLook.VFD, OverlayLook.COCKPIT -> Unit
     }
     Panel(Modifier.describedButton(description, onClick), shape = if (small) CabShapes.inner else CabShapes.button, elevation = OverlayElevation) {
         FigureRow(

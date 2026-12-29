@@ -91,7 +91,7 @@ If the text is too large or too small in Game Mode, set the launch options of Ca
 
 - **Tap a card** to see more. The fuel shows its range, and the arrival shows your stops.
 - **Compass:** switches between a map that turns with the truck and one with north up.
-- **Screen style:** **Settings → Screen style** shows a preview of every look, and a tap picks it. Digital, Panel, LCD, Minimalist and Classic fill the screen with the map. Modern, Retro, Road signs and VFD are dashboards: a full set of gauges, with a small map between them in the first two and a larger one beside them in the other two. The dashboards always show with the screen on its side; on a tablet with Android 16 or newer the system may still turn them.
+- **Screen style:** **Settings → Screen style** shows a preview of every look, and a tap picks it. Digital, Panel, LCD, Minimalist and Classic fill the screen with the map. Modern, Retro, Road signs, VFD and Cockpit are dashboards: a full set of gauges, with a small map between them in the first two and a larger one in the others. In Cockpit the dashed arcs ahead of the truck show how far away the road there is. The dashboards always show with the screen on its side; on a tablet with Android 16 or newer the system may still turn them.
 - **Info shown:** choose which readings you see. The map and the dashboard each keep their own choice, and the map starts with only a few.
 
 ## Navigation
