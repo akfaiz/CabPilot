@@ -1,5 +1,6 @@
 //! `map-build build`: from the game's files to a vector tile package.
 
+mod buildings;
 mod coast;
 mod collect;
 mod heights;
@@ -14,11 +15,12 @@ mod water;
 
 use crate::route;
 use crate::tell;
+use buildings::collect_buildings;
 use cabpilot_protocol::builder::{BuilderEvent, MapPart};
 use coast::game_backdrop;
 use collect::{
-    city_places, collect_buildings, collect_lines, collect_pois, collect_routes, collect_traffic,
-    country_places, road_countries,
+    city_places, collect_lines, collect_pois, collect_routes, collect_traffic, country_places,
+    road_countries,
 };
 use heights::Heights;
 use map_tiles::Box2;
@@ -91,7 +93,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     );
     tell(&BuilderEvent::SectorsRead);
 
-    let (mut lines, mut fades, mut areas, mut skipped) = collect_lines(&library, &sectors);
+    let (mut lines, mut fades, mut areas, pieces, mut skipped) = collect_lines(&library, &sectors);
     skipped.sectors = sectors.skipped;
     let (mut places, unnamed) = city_places(
         sectors.cities.iter().map(|c| (c.token, c.position)),
@@ -112,11 +114,12 @@ pub fn run(args: &[String]) -> Result<(), String> {
         library.countries.len() - countries.len()
     );
     places.extend(countries);
-    let mut buildings = collect_buildings(&library, &sectors);
+    let (mut buildings, over_roads) = collect_buildings(&library, &sectors, &pieces);
+    drop(pieces);
     let mut routes = collect_routes(&library, &sectors);
     println!("{} ferry and train lines", routes.len());
     println!(
-        "{} building footprints from {} models ({} building definitions, {} without readable geometry)",
+        "{} building footprints from {} models ({} building definitions, {} without readable geometry); left out {over_roads} over or under a road",
         buildings.len(),
         sectors.models.len(),
         library.buildings.len(),
