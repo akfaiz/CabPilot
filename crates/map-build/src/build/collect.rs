@@ -6,6 +6,7 @@ use super::report::Skipped;
 use crate::icons;
 use crate::route;
 use map_tiles::{Area, AreaColor, Fade, Line, Place, Poi, RoadClass, Route};
+use scs_map::{Node, PrefabDescriptor};
 use scs_world::{
     FacilityKind, Library, Sectors, TrafficKind, facilities, place, road_polyline, shape_of,
     traffic_points,
@@ -33,6 +34,7 @@ pub(super) fn collect_lines(
     let mut item_nodes: Vec<Vec<u64>> = Vec::new();
     // The class of the roads that hang on each node (the widest, where several do).
     let mut node_class: HashMap<u64, RoadClass> = HashMap::new();
+    let mut road_ends = RoadEnds::default();
     for (road, hidden, _) in &sectors.roads {
         let secret = road.secret;
         // A hidden road is one the game keeps off its map: it still counts for
@@ -69,6 +71,12 @@ pub(super) fn collect_lines(
                     .entry(node)
                     .and_modify(|known| *known = (*known).max(class))
                     .or_insert(class);
+            }
+            if let (Some(from), Some(to)) = (
+                sectors.nodes.get(&road.start_node),
+                sectors.nodes.get(&road.end_node),
+            ) {
+                road_ends.add(from.position, to.position, class);
             }
         }
         let item = item_nodes.len() as u32;
@@ -122,7 +130,7 @@ pub(super) fn collect_lines(
         let hidden = prefab.hidden && !prefab.secret;
         // The roads the prefab joins, with where: its own roads take their class
         // (and so their width), or the road would change width at every junction.
-        let attached: Vec<([f64; 2], RoadClass)> = world
+        let mut attached: Vec<([f64; 2], RoadClass)> = world
             .iter()
             .flatten()
             .zip(&prefab.nodes)
@@ -138,7 +146,20 @@ pub(super) fn collect_lines(
             .collect();
         let item = item_nodes.len() as u32;
         item_nodes.push(prefab.nodes.clone());
-        for (a, b) in shape.roads {
+        let mut roads = shape.roads;
+        if let Some(world) = world.as_ref().filter(|_| roads.is_empty() && !hidden) {
+            // A gate can also lie over the ends of roads without sharing their nodes.
+            let joined: Vec<Option<RoadClass>> = (prefab.nodes.iter().zip(world))
+                .map(|(uid, node)| {
+                    (node_class.get(uid).copied()).or_else(|| road_ends.class_at(node.position))
+                })
+                .collect();
+            attached = (world.iter().zip(&joined))
+                .filter_map(|(node, class)| Some(([node.position[0], node.position[2]], (*class)?)))
+                .collect();
+            roads = straight_through(descriptor, prefab.origin, world, &joined, &road_ends);
+        }
+        for (a, b) in roads {
             let class = if hidden {
                 RoadClass::Hidden
             } else {
@@ -208,6 +229,108 @@ pub(super) fn collect_lines(
         .collect();
     let fades = fades_of(&near);
     (lines, fades, areas, pieces, skipped)
+}
+
+/// Where the drawn roads end, by place: for a prefab that has no node in common with the roads it
+/// lies over. Kept in cells of [`ROAD_END_M`].
+#[derive(Default)]
+struct RoadEnds(HashMap<[i64; 2], Vec<RoadEnd>>);
+
+struct RoadEnd {
+    at: [f64; 3],
+    /// The road's other end.
+    other: [f64; 3],
+    class: RoadClass,
+}
+
+/// How near (meters) two ends are that are one place.
+const ROAD_END_M: f64 = 1.0;
+
+impl RoadEnds {
+    fn cell(at: [f64; 3]) -> [i64; 2] {
+        [at[0], at[2]].map(|v| (v / ROAD_END_M).floor() as i64)
+    }
+
+    fn same(a: [f64; 3], b: [f64; 3]) -> bool {
+        (0..3).all(|k| (a[k] - b[k]).abs() <= ROAD_END_M)
+    }
+
+    fn add(&mut self, from: [f64; 3], to: [f64; 3], class: RoadClass) {
+        for (at, other) in [(from, to), (to, from)] {
+            let end = RoadEnd { at, other, class };
+            self.0.entry(Self::cell(at)).or_default().push(end);
+        }
+    }
+
+    fn near(&self, at: [f64; 3]) -> impl Iterator<Item = &RoadEnd> {
+        let [x, z] = Self::cell(at);
+        (-1..=1)
+            .flat_map(move |dx| (-1..=1).map(move |dz| [x + dx, z + dz]))
+            .filter_map(|cell| self.0.get(&cell))
+            .flatten()
+            .filter(move |end| Self::same(end.at, at))
+    }
+
+    /// The class of the widest road that ends at `at`.
+    fn class_at(&self, at: [f64; 3]) -> Option<RoadClass> {
+        self.near(at).map(|end| end.class).max()
+    }
+
+    /// Whether one road goes from `a` to `b`.
+    fn linked(&self, a: [f64; 3], b: [f64; 3]) -> bool {
+        self.near(a).any(|end| Self::same(end.other, b))
+    }
+}
+
+/// The least cosine of the turn between a way through a prefab and the roads at its ends.
+const THROUGH_COS: f64 = 0.9;
+/// The most nodes a prefab may have to be looked through for such ways.
+const MAX_THROUGH_NODES: usize = 32;
+
+/// The ways straight through a prefab that shows no roads of its own, such as the gates of
+/// a border or a toll station: the game's map leaves a hole there, and the road would end on
+/// both sides of it. Each goes from one node with a drawn road (`joined`) to another that a
+/// lane leads to, and only where it goes on the way the roads do: not across a yard. Where a
+/// drawn road runs under the prefab already, there is nothing to add.
+fn straight_through(
+    descriptor: &PrefabDescriptor,
+    origin: u8,
+    world: &[Node],
+    joined: &[Option<RoadClass>],
+    road_ends: &RoadEnds,
+) -> Vec<([f64; 2], [f64; 2])> {
+    // Gates have two to five nodes; a file that claims thousands is not worth the pairs.
+    if world.len() > MAX_THROUGH_NODES {
+        return Vec::new();
+    }
+    // The descriptor's node that hangs on the item's node `i` (see `place`).
+    let own = |i: usize| (usize::from(origin) + i) % world.len();
+    let mut ways = Vec::new();
+    for (i, from) in world
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| joined[*i].is_some())
+    {
+        for (j, to) in (world.iter().enumerate().skip(i + 1)).filter(|(j, _)| joined[*j].is_some())
+        {
+            let [a, b] = [from, to].map(|node| [node.position[0], node.position[2]]);
+            let way = [b[0] - a[0], b[1] - a[1]];
+            let along = |node: &Node| {
+                let forward = node.forward();
+                (forward[0] * way[0] + forward[1] * way[1]).abs()
+            };
+            let least = THROUGH_COS * way[0].hypot(way[1]);
+            if least > 0.0
+                && along(from) >= least
+                && along(to) >= least
+                && !road_ends.linked(from.position, to.position)
+                && (descriptor.leads(own(i), own(j)) || descriptor.leads(own(j), own(i)))
+            {
+                ways.push((a, b));
+            }
+        }
+    }
+    ways
 }
 
 /// The longest piece of drawn road (meters): a level begins and a shade changes only from one
@@ -659,6 +782,127 @@ mod tests {
             failed: 0,
             versions: Default::default(),
             samples: Vec::new(),
+        }
+    }
+
+    /// Two roads that go north, `(0, 0)` to `(0, -100)` and `(x, -130)` to `(x, -230)`, and between
+    /// them a gate of two nodes that shows no road. `own_nodes`: the gate's nodes are not those of
+    /// the roads but lie on them; `lane`: a lane leads through it; `under`: a road does so too.
+    fn drawn_at_a_gate(x: f64, own_nodes: bool, lane: bool, under: bool) -> Vec<Line> {
+        let look = scs_map::RoadLook {
+            name: "look1".into(),
+            token: 7,
+            title: None,
+            lanes_left: Vec::new(),
+            lanes_right: vec!["traffic_lane.road.motorway".into()],
+            size_left: None,
+            size_right: None,
+            offset: 0.0,
+        };
+        let mut library = empty_library();
+        library.looks.insert(look.token, look);
+        let node = |z: f32| scs_map::PrefabNode {
+            position: [0.0, z],
+            direction: [0.0, -1.0],
+            lanes: 1,
+        };
+        let curve = scs_map::NavCurve {
+            start: [0.0, 0.0],
+            end: [0.0, -30.0],
+            start_rotation: [1.0, 0.0, 0.0, 0.0],
+            end_rotation: [1.0, 0.0, 0.0, 0.0],
+            length: 30.0,
+            next: Vec::new(),
+            flags: 0,
+            semaphore: None,
+        };
+        let lanes = |inputs: &[u32], outputs: &[u32]| scs_map::NodeLanes {
+            inputs: inputs.to_vec(),
+            outputs: outputs.to_vec(),
+        };
+        library.descriptors.insert(
+            9,
+            PrefabDescriptor {
+                version: 24,
+                nodes: vec![node(0.0), node(-30.0)],
+                map_points: Vec::new(),
+                nav_curves: 1,
+                curves: vec![curve],
+                node_lanes: if lane {
+                    vec![lanes(&[0], &[]), lanes(&[], &[0])]
+                } else {
+                    vec![lanes(&[], &[]), lanes(&[], &[])]
+                },
+                spawn_points: Vec::new(),
+                trigger_points: Vec::new(),
+                semaphores: Vec::new(),
+            },
+        );
+        let mut sectors = Sectors::default();
+        let at = [
+            (1, 0.0, 0.0),
+            (2, 0.0, -100.0),
+            (3, x, -130.0),
+            (4, x, -230.0),
+            (5, 0.0, -100.0),
+            (6, x, -130.0),
+        ];
+        for (uid, x, z) in at {
+            let node = Node {
+                uid,
+                position: [x, 50.0, z],
+                rotation: [1.0, 0.0, 0.0, 0.0],
+                flags: 0,
+            };
+            sectors.nodes.insert(uid, node);
+        }
+        let mut roads = vec![(1, 2), (3, 4)];
+        roads.extend(under.then_some((2, 3)));
+        for (start_node, end_node) in roads {
+            let road = scs_map::RoadItem {
+                look: 7,
+                start_node,
+                end_node,
+                secret: false,
+                variants: [0; 2],
+            };
+            sectors.roads.push((road, false, [0.0; 3]));
+        }
+        sectors.prefabs.push(scs_world::PlacedPrefab {
+            uid: 100,
+            token: 9,
+            nodes: if own_nodes { vec![5, 6] } else { vec![2, 3] },
+            origin: 0,
+            hidden: false,
+            secret: false,
+            semaphores: false,
+            semaphore_profile: 0,
+            position: [0.0; 3],
+        });
+        let (lines, ..) = collect_lines(&library, &sectors);
+        let inside = |p: [f64; 2]| (-130.1..=-99.9).contains(&p[1]);
+        (lines.into_iter())
+            .filter(|l| inside(l.a) && inside(l.b))
+            .collect()
+    }
+
+    #[test]
+    fn a_road_goes_on_through_a_gate_that_shows_no_road() {
+        let length = |lines: &[Line]| -> f64 {
+            (lines.iter())
+                .map(|l| (l.a[0] - l.b[0]).hypot(l.a[1] - l.b[1]))
+                .sum()
+        };
+        for own_nodes in [false, true] {
+            let way = drawn_at_a_gate(0.0, own_nodes, true, false);
+            assert!((length(&way) - 30.0).abs() < 0.1, "{own_nodes}");
+            assert!(way.iter().all(|l| l.class == RoadClass::Motorway));
+            // The road under the gate is the way through already.
+            let once = drawn_at_a_gate(0.0, own_nodes, true, true);
+            assert!((length(&once) - 30.0).abs() < 0.1, "{own_nodes}");
+            assert!(drawn_at_a_gate(0.0, own_nodes, false, false).is_empty());
+            // Across a yard, not on along the road.
+            assert!(drawn_at_a_gate(40.0, own_nodes, true, false).is_empty());
         }
     }
 
