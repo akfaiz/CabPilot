@@ -12,7 +12,7 @@ use super::{DEFAULT_VECTOR_ZOOMS, WORLD_MIN_ZOOM, confirm_source, is_apart};
 use crate::tell;
 use cabpilot_protocol::builder::{BuilderEvent, MapPart};
 use map_tiles::{
-    Area, Box2, Building, Fade, Fingerprint, HEIGHTS_MIN_ZOOM, LAYER_SCHEMA_REVISION, Land,
+    Area, Border, Box2, Building, Fade, Fingerprint, HEIGHTS_MIN_ZOOM, LAYER_SCHEMA_REVISION, Land,
     LandField, LayerInfo, Line, MercatorProjection, Place, PmtilesPackage, PmtilesWriter, Poi,
     Points, ProfileInfo, ROAD_LEVELS_MIN_ZOOM, Route, VectorInfo, VectorSettings, WORLD_VERSION,
     build_zoom_full, chain, chain_flat, contour_bands, height_tiles, land_pieces, sea_pieces,
@@ -119,6 +119,8 @@ pub(super) struct Drawing<'a> {
     pub(super) roads: &'a [[f64; 3]],
     /// The picture the game draws under its map, if the coast may come from it.
     pub(super) land: &'a MapLand,
+    /// The borders of the countries and states.
+    pub(super) borders: &'a [Border],
     /// Pictures of the facility kinds, by image name.
     pub(super) icons: &'a [(String, Vec<u8>)],
     pub(super) logos: &'a Logos,
@@ -166,6 +168,15 @@ impl MapLand {
             off,
         })
     }
+
+    /// The borders of the real world where the map is: none if it shows another.
+    pub(super) fn real_borders(&self) -> &[Border] {
+        let world = self
+            .ground
+            .as_ref()
+            .and_then(|ground| ground.world.as_ref());
+        world.map_or(&[], |world| &world.borders)
+    }
 }
 
 pub(super) fn run_vector(
@@ -190,6 +201,7 @@ pub(super) fn run_vector(
         relief,
         roads,
         land,
+        borders,
         icons,
         logos,
     } = *drawing;
@@ -374,6 +386,7 @@ pub(super) fn run_vector(
                 routes,
                 contours: &bands,
                 coast: &coast,
+                borders,
                 water: &shapes,
                 sea: &sea,
             },
@@ -430,6 +443,9 @@ pub(super) fn run_vector(
     }
     if coast_lines > 0 {
         layers.push(LayerInfo::coast());
+    }
+    if !borders.is_empty() {
+        layers.push(LayerInfo::borders());
     }
     let info = VectorInfo {
         map_id: vector_fingerprint(

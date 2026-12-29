@@ -181,6 +181,92 @@
       }
     },
     {
+      "id": "borders-states",
+      "type": "line",
+      "source": "map",
+      "source-layer": "borders",
+      "filter": [
+        "==",
+        [
+          "get",
+          "kind"
+        ],
+        "state"
+      ],
+      "layout": {
+        "line-cap": "butt",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#9a80ab",
+        "line-opacity": 0.9,
+        "line-dasharray": [
+          6,
+          2,
+          1.5,
+          2
+        ],
+        "line-width": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          5,
+          0.8,
+          10,
+          1.5,
+          14,
+          2.2
+        ]
+      }
+    },
+    {
+      "id": "borders-countries",
+      "type": "line",
+      "source": "map",
+      "source-layer": "borders",
+      "filter": [
+        "==",
+        [
+          "get",
+          "kind"
+        ],
+        "country"
+      ],
+      "layout": {
+        "line-cap": "butt",
+        "line-join": "round"
+      },
+      "paint": {
+        "line-color": "#c39ad6",
+        "line-opacity": 0.9,
+        "line-dasharray": [
+          6,
+          2,
+          1.5,
+          2
+        ],
+        "line-width": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          5,
+          1.1,
+          10,
+          2.2,
+          14,
+          3.2
+        ]
+      }
+    },
+    {
       "id": "prefabs-light",
       "type": "fill",
       "source": "map",

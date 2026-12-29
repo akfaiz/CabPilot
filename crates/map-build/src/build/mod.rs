@@ -1,5 +1,6 @@
 //! `map-build build`: from the game's files to a vector tile package.
 
+mod borders;
 mod buildings;
 mod coast;
 mod collect;
@@ -15,6 +16,7 @@ mod water;
 
 use crate::route;
 use crate::tell;
+use borders::{borders_by_roads, courses};
 use buildings::collect_buildings;
 use cabpilot_protocol::builder::{BuilderEvent, MapPart};
 use coast::game_backdrop;
@@ -233,6 +235,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     });
     graph?;
     let land = land?;
+    let borders = borders_by_roads(land.real_borders(), &courses(&library, &sectors, &apart));
     let (relief, heights) = ground?;
     let elevation = heights.points(&elevation);
     println!("{} height points with the ground", elevation.len());
@@ -263,6 +266,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
             relief: &relief,
             roads: &roads,
             land: &land,
+            borders: &borders,
             icons: &icons.images,
             logos: &logos,
         },

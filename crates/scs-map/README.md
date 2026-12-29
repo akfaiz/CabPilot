@@ -31,7 +31,7 @@ Definitions are plain text: `unit_type : unit.name { key: value ... }`, with `#`
 | Terrain profile | `def/world/terrain_profile.*sii` | `terrain_profile : terrain.<name>`: `step[]`, the width of each column in meters, and `height[]`, the height where it begins |
 | City | `def/city/*.sui`, `def/city/*.sii`, `def/city*.sii` | `city_data : city.<id>`: `city_name`, `population` |
 | Company | `def/company/*.sui`, `def/company/*.sii`, `def/company*.sii` | `company_permanent : company.permanent.<id>`: `name` |
-| Country | `def/country/*.sui`, `.sii` | `country_data : country.data.<key>`: `country_id`, `name`, `pos: (x, y, z)`, `imperial_units` |
+| Country | `def/country/*.sui`, `.sii` | `country_data : country.data.<key>`: `country_id`, `name`, `iso_country_code` (`deu`, `usnv`; Kosovo has `xxk`), `pos: (x, y, z)`, `imperial_units` |
 | Speed limits | `def/country/<key>/speed_limits*.sii` | `country_speed_limit` blocks: `vehicle_speed_class`, `lane_speed_class[]`, `limit[]`, `urban_limit[]`, `max_limit[]` |
 | Ferry port | `def/ferry/*.sui` (or `.sii`) | `ferry_data : ferry.<port>` with `ferry_name` |
 | Ferry line | `def/ferry/connection/*.sii` | `ferry_connection : conn.<from>.<to>`: `connection_positions[n]`, `connection_directions[n]`, `distance`, `time` |
