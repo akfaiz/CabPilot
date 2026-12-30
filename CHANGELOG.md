@@ -15,7 +15,7 @@ What changed in CabPilot for the people who use it. The format follows [Keep a C
 - Harbors, fjords and wide lakes are no longer cut off a little way from the shore. The harbor of Seyðisfjörður in Iceland, for example, is open to the sea.
 - The shores of harbors and bays are smooth, without stripes of land in the water or thin tongues of it along the coast, as at the port of Souda on Crete. Long coasts no longer have a strip of land in front of them, as from Beirut to Gaza with ProMods, and lakes such as that of Tiberias no longer spill over behind their shores.
 - Land by a river no longer turns into water at some zoom levels, as by Batumi with ProMods.
-- Ferry and train lines have the English names of their ports, like the cities: Piraeus instead of Πειραιάς.
+- Ferry and train lines have the English names of their ports, like the cities: Piraeus instead of Πειραιάς, and Hopa instead of `@@hopa@@` with ProMods.
 - Where the game has no water between a ferry harbor and the sea, the map opens a way out, as at Travemünde, Oslo and Gothenburg.
 
 ## [0.2.0] - 2026-12-30
