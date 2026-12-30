@@ -3,8 +3,9 @@
 //!
 //! The game has no height map. The caller gives points with heights, as many as it has;
 //! between them the surface is an estimate. The points are averaged per grid cell, cells
-//! without any are filled from ever coarser grids, and each cell is cut into two
-//! triangles whose height is linear. The pieces of one band are joined block by block.
+//! without any are filled from ever coarser grids and get [`Hills`], and each cell is cut
+//! into two triangles whose height is linear. The pieces of one band are joined block by
+//! block.
 //! The bands cover the land: a cell the coast crosses is cut into finer pieces, each
 //! clipped to the land, so the bands end on the coast, and ground with no point at all
 //! is covered with the heights of its surroundings.
@@ -13,6 +14,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use rayon::prelude::*;
 
+use crate::hills::Hills;
 use crate::land::{Cover, LandField};
 
 /// The side of a game sector in meters.
@@ -37,11 +39,13 @@ const BLOCK_CELLS: usize = 16;
 /// Bands for the points `[x, z, height]` over the land of `land`, on a grid of
 /// about `cell` meters (a whole number of the field's spacings, at least one)
 /// and bands `interval` meters high. Points that are not finite, or that lie off
-/// the field, are ignored. A cell the coast crosses is cut into pieces of the
-/// field's spacing and each is clipped to the land, so the bands end on the coast.
+/// the field, are ignored. Cells with no point get `hills`. A cell the coast crosses is cut
+/// into pieces of the field's spacing and each is clipped to the land, so the bands end on
+/// the coast.
 #[must_use]
 pub fn contour_bands(
     points: &[[f64; 3]],
+    hills: &Hills,
     land: &LandField,
     cell: f64,
     interval: f64,
@@ -83,7 +87,7 @@ pub fn contour_bands(
     }
 
     let heights = Heights {
-        corners: corner_heights(&sum, &count, [nx, nz], cell),
+        corners: corner_heights(&sum, &count, [nx, nz], cell, (hills, origin)),
         nx,
         origin,
         cell,
@@ -555,8 +559,13 @@ const EVEN_OUT: usize = 8;
 /// The heights of the cells of a grid `nx` wide, from the sum and the number of the
 /// heights in each. A cell with no point takes its height from grids of twice the cell,
 /// then four times and so on, of which the finest that has one counts, and is evened out
-/// with its neighbors.
-pub(crate) fn cell_heights(sum: &[f32], count: &[u32], nx: usize, cell: f64) -> Vec<f32> {
+/// with its neighbors. Also gives how far each cell is from one with a point, in meters.
+pub(crate) fn cell_heights(
+    sum: &[f32],
+    count: &[u32],
+    nx: usize,
+    cell: f64,
+) -> (Vec<f32>, Vec<f32>) {
     let nz = count.len() / nx.max(1);
     let means = sum
         .iter()
@@ -594,16 +603,27 @@ pub(crate) fn cell_heights(sum: &[f32], count: &[u32], nx: usize, cell: f64) -> 
     }
     let mut heights = filled.map(|(_, _, heights)| heights).unwrap_or_default();
     let far = distances(count, nx, cell);
-    let half = (REACH_M / 2.0) as f32;
     for (height, far) in heights.iter_mut().zip(&far) {
-        *height *= (2.0 - far / half).clamp(0.0, 1.0);
+        *height *= fade(*far);
     }
-    heights
+    (heights, far)
+}
+
+/// How much of a height is left `far` meters from the nearest point.
+pub(crate) fn fade(far: f32) -> f32 {
+    (2.0 - far / (REACH_M / 2.0) as f32).clamp(0.0, 1.0)
 }
 
 /// The heights at the corners of the grid: means of the four cells round them.
-fn corner_heights(sum: &[f32], count: &[u32], [nx, nz]: [usize; 2], cell: f64) -> Vec<f32> {
-    let heights = cell_heights(sum, count, nx, cell);
+fn corner_heights(
+    sum: &[f32],
+    count: &[u32],
+    [nx, nz]: [usize; 2],
+    cell: f64,
+    (hills, corner): (&Hills, [f64; 2]),
+) -> Vec<f32> {
+    let (mut heights, far) = cell_heights(sum, count, nx, cell);
+    hills.raise(&mut heights, &far, nx, corner, cell);
     let height = |i: usize, j: usize| heights[j * nx + i];
     let mut out = Vec::with_capacity((nx + 1) * (nz + 1));
     for j in 0..=nz {
@@ -825,7 +845,13 @@ mod tests {
     #[test]
     fn flat_ground_is_one_band_over_each_sector_that_has_a_point() {
         let points = [[100.0, 100.0, 12.0], [4100.0, 100.0, 14.0]];
-        let bands = contour_bands(&points, &sectors_of(&points, 1), 1000.0, 25.0);
+        let bands = contour_bands(
+            &points,
+            &Hills::default(),
+            &sectors_of(&points, 1),
+            1000.0,
+            25.0,
+        );
         assert!(bands.iter().all(|b| b.elevation == 0), "{bands:?}");
         // Two sectors side by side: 2 x 4000 x 4000 m, less the corners the coast cuts.
         let sum = total(&bands);
@@ -848,7 +874,7 @@ mod tests {
             })
             .collect();
         let land = sectors_of(&points, 1);
-        let bands = contour_bands(&points, &land, 500.0, 25.0);
+        let bands = contour_bands(&points, &Hills::default(), &land, 500.0, 25.0);
         let mut levels: Vec<i32> = bands.iter().map(|b| b.elevation).collect();
         levels.sort_unstable();
         levels.dedup();
@@ -858,7 +884,7 @@ mod tests {
         );
         // No gap and no overlap: cut at every 25 m or not cut at all, the pieces
         // cover the same ground.
-        let one_band = contour_bands(&points, &land, 500.0, 1e9);
+        let one_band = contour_bands(&points, &Hills::default(), &land, 500.0, 1e9);
         let (cut, whole) = (total(&bands), total(&one_band));
         assert!((cut - whole).abs() < 10.0, "{cut} {whole}");
         let want = SECTOR_M * SECTOR_M;
@@ -880,7 +906,7 @@ mod tests {
             .map(|[x, z]| [x, z, (110.0 - (x - 1100.0).hypot(z - 900.0) / 8.0).max(1.0)])
             .collect();
         let land = sectors_of(&points, 1);
-        let bands = contour_bands(&points, &land, 250.0, 25.0);
+        let bands = contour_bands(&points, &Hills::default(), &land, 250.0, 25.0);
         let holds = |ring: &[[f64; 2]], [x, z]: [f64; 2]| {
             let sides = ring.iter().zip(ring.iter().cycle().skip(1));
             let crossed = sides.filter(|(a, b)| {
@@ -923,7 +949,7 @@ mod tests {
         let sum: Vec<f32> = (0..14 * 4)
             .map(|k| [40.0, 0.0, 80.0][[k % 14 > 1, k % 14 > 11].iter().filter(|b| **b).count()])
             .collect();
-        let corners = corner_heights(&sum, &count, [14, 4], 500.0);
+        let corners = corner_heights(&sum, &count, [14, 4], 500.0, (&Hills::default(), [0.0; 2]));
         let row = &corners[15..30];
         assert_eq!((row[1], row[13]), (40.0, 80.0));
         for pair in row.windows(2) {
@@ -934,8 +960,17 @@ mod tests {
     #[test]
     fn nothing_is_made_without_points() {
         let land = sectors_of(&[[0.0, 0.0, 1.0]], 1);
-        assert!(contour_bands(&[], &land, 500.0, 25.0).is_empty());
-        assert!(contour_bands(&[[f64::NAN, 0.0, 1.0]], &land, 500.0, 25.0).is_empty());
+        assert!(contour_bands(&[], &Hills::default(), &land, 500.0, 25.0).is_empty());
+        assert!(
+            contour_bands(
+                &[[f64::NAN, 0.0, 1.0]],
+                &Hills::default(),
+                &land,
+                500.0,
+                25.0
+            )
+            .is_empty()
+        );
     }
 
     /// A round island of `radius` meters at the middle of a 5 x 5 sector grid.
@@ -973,7 +1008,7 @@ mod tests {
             .collect();
         for (factor, cell) in [(1, 500.0), (2, 2000.0), (4, 4000.0)] {
             let land = island(radius).field(factor);
-            let bands = contour_bands(&points, &land, cell, 25.0);
+            let bands = contour_bands(&points, &Hills::default(), &land, cell, 25.0);
             // Every piece lies on the island, give or take a field spacing.
             for b in &bands {
                 for p in &b.ring {
@@ -992,7 +1027,7 @@ mod tests {
                 "factor {factor}: {sum} against {want}"
             );
             // The same ground with no cutting at 25 m is the same area.
-            let one_band = total(&contour_bands(&points, &land, cell, 1e9));
+            let one_band = total(&contour_bands(&points, &Hills::default(), &land, cell, 1e9));
             assert!(
                 (sum - one_band).abs() < 10.0,
                 "factor {factor}: {sum} against {one_band}"
@@ -1012,7 +1047,7 @@ mod tests {
         }
         let mask = vec![true; 16 * 2 * 4];
         let land = Land::from_mask([0.0, 0.0], 1000.0, 16 * 4, 2, mask).field(1);
-        let bands = contour_bands(&points, &land, 1000.0, 25.0);
+        let bands = contour_bands(&points, &Hills::default(), &land, 1000.0, 25.0);
         let at = |x: f64| -> Vec<i32> {
             bands
                 .iter()
@@ -1049,7 +1084,7 @@ mod tests {
             }
         }
         let land = sectors_of(&points, 1);
-        let bands = contour_bands(&points, &land, 500.0, 25.0);
+        let bands = contour_bands(&points, &Hills::default(), &land, 500.0, 25.0);
         let sum = total(&bands);
         assert!(
             (sum - SECTOR_M * SECTOR_M).abs() < SECTOR_M * SECTOR_M * 0.01,

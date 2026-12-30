@@ -2,19 +2,20 @@
 //!
 //! The bands of [`contour_bands`](crate::contour_bands) say how high the ground is; a
 //! renderer that has the heights themselves can light its slopes too. They are the same
-//! estimate from the same points, one height for each pixel, in PNG tiles of the encoding
+//! estimate from the same points, one height for each pixel, in WebP tiles of the encoding
 //! map renderers read (`height = -10000 + 0.1 * (65536 r + 256 g + b)`), as a PMTiles
 //! archive of their own.
 
 use rayon::prelude::*;
 
 use crate::contour::{MAX_CELLS, REACH_M, between, cell_heights, even_out};
+use crate::hills::Hills;
 use crate::land::Land;
 use crate::mercator::MercatorProjection;
 use crate::package::PackageError;
-use crate::pmtiles::png_archive;
-use crate::png::encode_rgb;
+use crate::pmtiles::height_archive;
 use crate::tile::TileId;
+use crate::webp::encode_rgb;
 
 /// The side of a tile in pixels.
 const TILE_PX: usize = 512;
@@ -30,6 +31,9 @@ const FINER_ZOOMS: u8 = 2;
 const MARGIN_PX: usize = 32;
 /// The pixels on each side of an edge that are changed for the slopes to meet there.
 const EDGE_PX: usize = 2;
+/// Where the land is looked up for the hills of a finer tile: every so many pixels. None
+/// are in the sea further from the coast than this.
+const SEA_STEP_PX: usize = 8;
 /// How much of the difference between a height and the ground round it is added to it at the
 /// finer zooms, for the small shapes of a slope to show in the shade of the large ones.
 const RELIEF: f32 = 0.5;
@@ -51,14 +55,37 @@ struct Level {
     heights: Vec<f32>,
 }
 
+/// The heights at the finest zoom that covers the whole map, without hills.
+struct Ground {
+    level: Level,
+    /// How far each cell is from one with a point, in meters.
+    far: Vec<f32>,
+    is_land: Vec<bool>,
+    /// The corner of the first cell.
+    corner: [f64; 2],
+    /// The side of a cell in meters.
+    cell: f64,
+}
+
+/// What the tiles of the finer zooms are made from.
+#[derive(Clone, Copy)]
+struct Sources<'a> {
+    finer: Finer<'a>,
+    hills: &'a Hills,
+    land: &'a Land,
+    projection: &'a MercatorProjection,
+}
+
 /// The archive of height tiles for the points `[x, z, height]` on `land`, or `None` if no
 /// point is on it. Points in the sea are left out, so its bed is not shaded, and points
-/// that are not finite or lie off the map. A map too large for the finest zoom starts at a
-/// coarser one. The tiles of two more zooms are made from the points of `finer`, where it
-/// has any, with the small shapes of the ground brought out: heights to shade, not to read.
+/// that are not finite or lie off the map. Between the points the ground gets `hills`. A
+/// map too large for the finest zoom starts at a coarser one. The tiles of two more zooms
+/// are made from the points of `finer`, where it has any, with the small shapes of the
+/// ground brought out: heights to shade, not to read.
 pub fn height_tiles(
     points: &[[f64; 3]],
     finer: Finer<'_>,
+    hills: &Hills,
     land: &Land,
     projection: &MercatorProjection,
 ) -> Result<Option<Vec<u8>>, PackageError> {
@@ -75,10 +102,16 @@ pub fn height_tiles(
             hi[k] = hi[k].max(p[k] + REACH_M);
         }
     }
-    let Some(mut level) = finest(&points, land, lo, hi, projection)? else {
+    let Some(ground) = finest(&points, land, lo, hi, projection)? else {
         return Ok(None);
     };
-    let mut tiles = level.refined(finer, land, projection);
+    let mut tiles = ground.refined(Sources {
+        finer,
+        hills,
+        land,
+        projection,
+    });
+    let mut level = ground.with_hills(hills);
     loop {
         tiles.extend(level.encode());
         if level.zoom == HEIGHTS_MIN_ZOOM {
@@ -89,7 +122,7 @@ pub fn height_tiles(
     if tiles.is_empty() {
         return Ok(None);
     }
-    png_archive(tiles, projection).map(Some)
+    height_archive(tiles, projection).map(Some)
 }
 
 /// The heights at the finest zoom at which the box from `lo` to `hi` is not too large.
@@ -99,7 +132,7 @@ fn finest(
     lo: [f64; 2],
     hi: [f64; 2],
     projection: &MercatorProjection,
-) -> Result<Option<Level>, PackageError> {
+) -> Result<Option<Ground>, PackageError> {
     let place = |p: [f64; 2], zoom: u8| {
         projection
             .tile_position(p[0], p[1], zoom)
@@ -126,27 +159,33 @@ fn finest(
             }
         }
         let cell = crate::WORLD_SPAN_M / f64::from(1_u32 << zoom) / TILE_PX as f64;
-        let mut heights = cell_heights(&sum, &count, nx, cell);
-        // The middle of the first cell, from where a cell is a step of `cell`.
+        // The corner of the first cell, from where a cell is a step of `cell`.
         let half = f64::from(1_u32 << zoom) / 2.0;
         let (cx, cz) = projection.center();
-        let start = [(first[0], cx), (first[1], cz)]
-            .map(|(t, c)| c + ((f64::from(t) - half) * TILE_PX as f64 + 0.5) * cell);
+        let corner = [(first[0], cx), (first[1], cz)]
+            .map(|(t, c)| c + (f64::from(t) - half) * TILE_PX as f64 * cell);
+        let (mut heights, far) = cell_heights(&sum, &count, nx, cell);
         let is_land: Vec<bool> = (0..nx * nz)
             .into_par_iter()
             .map(|k| {
                 land.holds(
-                    start[0] + (k % nx) as f64 * cell,
-                    start[1] + (k / nx) as f64 * cell,
+                    corner[0] + ((k % nx) as f64 + 0.5) * cell,
+                    corner[1] + ((k / nx) as f64 + 0.5) * cell,
                 )
             })
             .collect();
         level_the_sea(&mut heights, &is_land, nx, cell);
-        return Ok(Some(Level {
-            zoom,
-            first,
-            tiles,
-            heights,
+        return Ok(Some(Ground {
+            far,
+            is_land,
+            corner,
+            cell,
+            level: Level {
+                zoom,
+                first,
+                tiles,
+                heights,
+            },
         }));
     }
     Ok(None)
@@ -154,7 +193,7 @@ fn finest(
 
 /// The tile whose pixels `at` gives, also those up to [`EDGE_PX`] past its edges, or `None`
 /// if it is level ground at 0 all over.
-fn png_tile(at: impl Fn([isize; 2]) -> f32) -> Option<Vec<u8>> {
+fn encoded_tile(at: impl Fn([isize; 2]) -> f32) -> Option<Vec<u8>> {
     let stored = |height: f32| {
         let v = ((f64::from(height) + 10_000.0) * 10.0).round();
         v.clamp(0.0, f64::from(0xff_ffff)) as u32
@@ -215,11 +254,55 @@ fn level_the_sea(heights: &mut [f32], is_land: &[bool], nx: usize, cell: f64) {
             count[k] = 1;
         }
     }
-    let coast = cell_heights(&sum, &count, nx, cell);
+    let (coast, _) = cell_heights(&sum, &count, nx, cell);
     for (k, height) in heights.iter_mut().enumerate() {
         if !is_land[k] {
             *height = coast[k];
         }
+    }
+}
+
+impl Ground {
+    /// The heights with the hills on the land.
+    fn with_hills(self, hills: &Hills) -> Level {
+        let mut level = self.level;
+        let width = level.tiles[0] * TILE_PX;
+        hills.raise(&mut level.heights, &self.far, width, self.corner, self.cell);
+        level_the_sea(&mut level.heights, &self.is_land, width, self.cell);
+        level
+    }
+
+    /// The tiles of the [`FINER_ZOOMS`] after this one that have a point of `finer` on `land`
+    /// in them. A renderer enlarges the tiles of the zoom above for the others. Each tile is
+    /// worked out for itself, so the size of the map does not matter.
+    fn refined(&self, from: Sources<'_>) -> Vec<(TileId, Vec<u8>)> {
+        let level = &self.level;
+        let coarse = level.tiles.map(|n| n * TILE_PX);
+        let across = level.tiles[0] * 2;
+        (0..across * level.tiles[1] * 2)
+            .into_par_iter()
+            .flat_map_iter(|k| {
+                let tile = [k % across, k / across];
+                let id = TileId {
+                    zoom: level.zoom + 1,
+                    x: level.first[0] * 2 + tile[0] as u32,
+                    y: level.first[1] * 2 + tile[1] as u32,
+                };
+                // The same place on the grid of this zoom, twice as fine.
+                let above = |at: [usize; 2]| {
+                    let at = [0, 1].map(|a| {
+                        let place = (tile[a] * TILE_PX + at[a]).saturating_sub(MARGIN_PX);
+                        place.min(coarse[a] * 2 - 1)
+                    });
+                    [&level.heights, &self.far].map(|grid| between(grid, coarse, at))
+                };
+                let mut tiles = Vec::new();
+                if let Some(patch) = Patch::new(id, from, above) {
+                    patch.encode(FINER_ZOOMS - 1, from, &mut tiles);
+                }
+                tiles
+            })
+            .collect()
     }
 }
 
@@ -244,44 +327,7 @@ impl Level {
                     x: self.first[0] + tx as u32,
                     y: self.first[1] + ty as u32,
                 };
-                png_tile(at).map(|png| (id, png))
-            })
-            .collect()
-    }
-
-    /// The tiles of the [`FINER_ZOOMS`] after this one that have a point of `finer` on `land`
-    /// in them. A renderer enlarges the tiles of the zoom above for the others. Each tile is
-    /// worked out for itself, so the size of the map does not matter.
-    fn refined(
-        &self,
-        finer: Finer<'_>,
-        land: &Land,
-        projection: &MercatorProjection,
-    ) -> Vec<(TileId, Vec<u8>)> {
-        let coarse = self.tiles.map(|n| n * TILE_PX);
-        let across = self.tiles[0] * 2;
-        (0..across * self.tiles[1] * 2)
-            .into_par_iter()
-            .flat_map_iter(|k| {
-                let tile = [k % across, k / across];
-                let id = TileId {
-                    zoom: self.zoom + 1,
-                    x: self.first[0] * 2 + tile[0] as u32,
-                    y: self.first[1] * 2 + tile[1] as u32,
-                };
-                // The same place on the grid of this zoom, twice as fine.
-                let above = |at: [usize; 2]| {
-                    let at = [0, 1].map(|a| {
-                        let place = (tile[a] * TILE_PX + at[a]).saturating_sub(MARGIN_PX);
-                        place.min(coarse[a] * 2 - 1)
-                    });
-                    between(&self.heights, coarse, at)
-                };
-                let mut tiles = Vec::new();
-                if let Some(patch) = Patch::new(id, finer, land, projection, above) {
-                    patch.encode(FINER_ZOOMS - 1, finer, land, projection, &mut tiles);
-                }
-                tiles
+                encoded_tile(at).map(|tile| (id, tile))
             })
             .collect()
     }
@@ -323,8 +369,12 @@ impl Level {
 /// The heights of one tile of a finer zoom, with [`MARGIN_PX`] round it.
 struct Patch {
     id: TileId,
+    corner: [f64; 2],
     cell: f64,
+    /// Without hills.
     heights: Vec<f32>,
+    /// How far each cell is from the known ground, in meters.
+    far: Vec<f32>,
 }
 
 impl Patch {
@@ -332,17 +382,12 @@ impl Patch {
     const SIZE: usize = TILE_PX + 2 * MARGIN_PX;
 
     /// The heights of `finer` where there are any on `land`, and between them those of the
-    /// zoom `above`, given for a pixel of the patch. `None` without any.
-    fn new(
-        id: TileId,
-        finer: Finer<'_>,
-        land: &Land,
-        projection: &MercatorProjection,
-        above: impl Fn([usize; 2]) -> f32,
-    ) -> Option<Self> {
+    /// zoom `above`, given for a pixel of the patch with how far that is from the known
+    /// ground. `None` without any.
+    fn new(id: TileId, from: Sources<'_>, above: impl Fn([usize; 2]) -> [f32; 2]) -> Option<Self> {
         let size = Self::SIZE;
         let cell = crate::WORLD_SPAN_M / f64::from(1_u32 << id.zoom) / TILE_PX as f64;
-        let (cx, cz) = projection.center();
+        let (cx, cz) = from.projection.center();
         let half = f64::from(1_u32 << id.zoom) / 2.0;
         // The corner of the first cell, the margin included.
         let corner = [(id.x, cx), (id.y, cz)]
@@ -350,7 +395,7 @@ impl Patch {
         let end = corner.map(|v| v + size as f64 * cell);
         let mut sum = vec![0.0_f32; size * size];
         let mut count = vec![0_u32; size * size];
-        finer(corner, end, &mut |p| {
+        (from.finer)(corner, end, &mut |p| {
             let [i, j] = [0, 1].map(|a| ((p[a] - corner[a]) / cell).floor());
             let inside = |v: f64| (0.0..size as f64).contains(&v);
             if inside(i) && inside(j) && p[2].is_finite() {
@@ -361,38 +406,58 @@ impl Patch {
         for (k, count) in (count.iter_mut().enumerate()).filter(|(_, count)| **count > 0) {
             let [x, z] =
                 [(k % size, 0), (k / size, 1)].map(|(v, a)| corner[a] + (v as f64 + 0.5) * cell);
-            if !land.holds(x, z) {
+            if !from.land.holds(x, z) {
                 *count = 0;
             }
         }
         if count.iter().all(|count| *count == 0) {
             return None;
         }
-        let mut heights: Vec<f32> = (0..size * size)
+        let (mut heights, mut far): (Vec<f32>, Vec<f32>) = (0..size * size)
             .map(|k| match count[k] {
-                0 => above([k % size, k / size]),
-                count => sum[k] / count as f32,
+                0 => above([k % size, k / size]).into(),
+                count => (sum[k] / count as f32, 0.0),
+            })
+            .unzip();
+        even_out(&mut heights, size, |k| count[k] == 0);
+        // The sea is drawn over its hills, which would only take room.
+        let steps = size / SEA_STEP_PX;
+        let is_land: Vec<bool> = (0..steps * steps)
+            .map(|k| {
+                let middle = [k % steps, k / steps].map(|v| (v as f64 + 0.5) * SEA_STEP_PX as f64);
+                from.land
+                    .holds(corner[0] + middle[0] * cell, corner[1] + middle[1] * cell)
             })
             .collect();
-        even_out(&mut heights, size, |k| count[k] == 0);
-        Some(Self { id, cell, heights })
+        for (k, far) in far.iter_mut().enumerate() {
+            let near = |v: usize| {
+                let at = v / SEA_STEP_PX;
+                at.saturating_sub(1)..(at + 2).min(steps)
+            };
+            if !near(k / size).any(|j| near(k % size).any(|i| is_land[j * steps + i])) {
+                *far = 0.0;
+            }
+        }
+        Some(Self {
+            id,
+            corner,
+            cell,
+            heights,
+            far,
+        })
     }
 
     /// Adds this tile to `tiles`, and those under it of `more` zooms.
-    fn encode(
-        &self,
-        more: u8,
-        finer: Finer<'_>,
-        land: &Land,
-        projection: &MercatorProjection,
-        tiles: &mut Vec<(TileId, Vec<u8>)>,
-    ) {
-        let heights = with_relief(&self.heights, Self::SIZE, self.cell);
+    fn encode(&self, more: u8, from: Sources<'_>, tiles: &mut Vec<(TileId, Vec<u8>)>) {
+        let mut heights = with_relief(&self.heights, Self::SIZE, self.cell);
+        // After that, so that the hills are the same as in the zooms without it.
+        from.hills
+            .raise(&mut heights, &self.far, Self::SIZE, self.corner, self.cell);
         let at = |place: [isize; 2]| {
             let [i, j] = place.map(|v| MARGIN_PX.saturating_add_signed(v));
             heights[j * Self::SIZE + i]
         };
-        tiles.extend(png_tile(at).map(|png| (self.id, png)));
+        tiles.extend(encoded_tile(at).map(|tile| (self.id, tile)));
         if more == 0 {
             return;
         }
@@ -406,10 +471,10 @@ impl Patch {
             let above = |at: [usize; 2]| {
                 let at =
                     [(x, at[0]), (y, at[1])].map(|(t, at)| t as usize * TILE_PX + MARGIN_PX + at);
-                between(&self.heights, [Self::SIZE; 2], at)
+                [&self.heights, &self.far].map(|grid| between(grid, [Self::SIZE; 2], at))
             };
-            if let Some(patch) = Self::new(id, finer, land, projection, above) {
-                patch.encode(more - 1, finer, land, projection, tiles);
+            if let Some(patch) = Self::new(id, from, above) {
+                patch.encode(more - 1, from, tiles);
             }
         }
     }
@@ -454,29 +519,49 @@ fn with_relief(heights: &[f32], width: usize, cell: f64) -> Vec<f32> {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+
     use super::*;
-    use crate::pmtiles::PngArchive;
-    use crate::png::tests::decode_rgb;
+    use crate::pmtiles::HeightArchive;
+    use crate::webp::tests::decode_rgb;
+
+    /// The width and the pixels of a tile, if there is one.
+    type Pixels = Option<(usize, Vec<u8>)>;
+
+    /// The archive, with the tiles read so far: there are many heights in each.
+    struct Tiles {
+        archive: HeightArchive,
+        read: RefCell<HashMap<TileId, Pixels>>,
+    }
+
+    impl Tiles {
+        fn open(bytes: Vec<u8>) -> Self {
+            Self {
+                archive: HeightArchive::open(bytes).unwrap(),
+                read: RefCell::default(),
+            }
+        }
+    }
 
     /// The height at a place, from the tile of `zoom` that has it.
-    fn height(
-        archive: &PngArchive,
-        projection: &MercatorProjection,
-        at: [f64; 2],
-        zoom: u8,
-    ) -> f64 {
+    fn height(tiles: &Tiles, projection: &MercatorProjection, at: [f64; 2], zoom: u8) -> f64 {
         let (x, y) = projection.tile_position(at[0], at[1], zoom).unwrap();
         let id = TileId {
             zoom,
             x: x as u32,
             y: y as u32,
         };
-        let Some(png) = archive.tile(id).unwrap() else {
+        let mut read = tiles.read.borrow_mut();
+        let tile = read.entry(id).or_insert_with(|| {
+            let tile = tiles.archive.tile(id).unwrap();
+            tile.map(|tile| decode_rgb(&tile))
+        });
+        let Some((width, rgb)) = tile else {
             return 0.0;
         };
-        let (width, rgb) = decode_rgb(&png);
-        let px = |v: f64| (v.fract() * width as f64) as usize;
-        let k = (px(y) * width + px(x)) * 3;
+        let px = |v: f64| (v.fract() * *width as f64) as usize;
+        let k = (px(y) * *width + px(x)) * 3;
         let v = u32::from_be_bytes([0, rgb[k], rgb[k + 1], rgb[k + 2]]);
         -10_000.0 + 0.1 * f64::from(v)
     }
@@ -519,9 +604,12 @@ mod tests {
             let within = |p: &&[f64; 3]| (0..2).all(|k| (lo[k]..hi[k]).contains(&p[k]));
             strip.iter().filter(within).for_each(|p| each(*p));
         };
-        let bytes = height_tiles(&points, &finer, &land, &projection);
-        let archive = PngArchive::open(bytes.unwrap().unwrap()).unwrap();
-        assert_eq!(archive.zooms(), (HEIGHTS_MIN_ZOOM, MAX_ZOOM + FINER_ZOOMS));
+        let bytes = height_tiles(&points, &finer, &Hills::default(), &land, &projection);
+        let archive = Tiles::open(bytes.unwrap().unwrap());
+        assert_eq!(
+            archive.archive.zooms(),
+            (HEIGHTS_MIN_ZOOM, MAX_ZOOM + FINER_ZOOMS)
+        );
         for zoom in MAX_ZOOM + 1..=MAX_ZOOM + FINER_ZOOMS {
             check_strip(&|x, z| height(&archive, &projection, [x, z], zoom));
         }
@@ -550,13 +638,51 @@ mod tests {
     }
 
     #[test]
+    fn the_hills_beside_the_known_ground_are_the_same_at_every_zoom() {
+        let (_, land, projection) = slope();
+        // Only a strip along z = 20 km is known. Its waves are 100 m high.
+        let strip: Vec<[f64; 3]> = (0..1000 * 12)
+            .map(|k| [f64::from(k % 1000) * 25.0 + 5000.0, f64::from(k / 1000)])
+            .map(|[x, row]| [x, 20_000.0 + row * 25.0, 50.0 * (x / 300.0).sin()])
+            .collect();
+        let finer = |lo: [f64; 2], hi: [f64; 2], each: &mut dyn FnMut([f64; 3])| {
+            let within = |p: &&[f64; 3]| (0..2).all(|k| (lo[k]..hi[k]).contains(&p[k]));
+            strip.iter().filter(within).for_each(|p| each(*p));
+        };
+        let archive = |hills: &Hills| {
+            let bytes = height_tiles(&strip, &finer, hills, &land, &projection);
+            Tiles::open(bytes.unwrap().unwrap())
+        };
+        let (with, without) = (archive(&Hills::new(&strip)), archive(&Hills::default()));
+        let at = |archive, x, z, zoom| height(archive, &projection, [x, z], zoom);
+        let (mut highest, mut apart) = (0.0_f64, 0.0_f64);
+        // Over more than one tile of each zoom, 2 km from the strip.
+        for x in (8000..28_000).step_by(100).map(f64::from) {
+            let coarse = at(&with, x, 22_000.0, MAX_ZOOM);
+            highest = highest.max(coarse - at(&without, x, 22_000.0, MAX_ZOOM));
+            for zoom in MAX_ZOOM + 1..=MAX_ZOOM + FINER_ZOOMS {
+                apart = apart.max((at(&with, x, 22_000.0, zoom) - coarse).abs());
+                // The known ground has none.
+                let known = [&with, &without].map(|a| at(a, x, 20_150.0, zoom));
+                assert!(
+                    (known[0] - known[1]).abs() < 0.15,
+                    "zoom {zoom}, {x}: {known:?}"
+                );
+            }
+        }
+        assert!(highest > 30.0, "{highest}");
+        // What a pixel of 76 m of a steep side makes.
+        assert!(apart < 25.0, "{apart}");
+    }
+
+    #[test]
     fn every_zoom_has_the_height_of_the_ground() {
         let (points, land, projection) = slope();
-        let bytes = height_tiles(&points, &none, &land, &projection)
+        let bytes = height_tiles(&points, &none, &Hills::default(), &land, &projection)
             .unwrap()
             .unwrap();
-        let archive = PngArchive::open(bytes).unwrap();
-        assert_eq!(archive.zooms(), (HEIGHTS_MIN_ZOOM, MAX_ZOOM));
+        let archive = Tiles::open(bytes);
+        assert_eq!(archive.archive.zooms(), (HEIGHTS_MIN_ZOOM, MAX_ZOOM));
         for zoom in HEIGHTS_MIN_ZOOM..=MAX_ZOOM {
             for x in [12_000.0, 20_500.0, 31_000.0] {
                 let got = height(&archive, &projection, [x, 20_000.0], zoom);
@@ -574,8 +700,8 @@ mod tests {
         let ground = |x: isize, y: isize| ((x * x * 7 + y * 13 + x * y) % 997) as f32 / 3.0;
         let tile = |tx: isize, ty: isize| {
             let first = [tx, ty].map(|t| t * TILE_PX as isize);
-            let png = png_tile(|[i, j]| ground(first[0] + i, first[1] + j)).unwrap();
-            let (width, rgb) = decode_rgb(&png);
+            let tile = encoded_tile(|[i, j]| ground(first[0] + i, first[1] + j)).unwrap();
+            let (width, rgb) = decode_rgb(&tile);
             assert_eq!(width, TILE_PX);
             move |i: usize, j: usize| {
                 let k = (j * TILE_PX + i) * 3;
@@ -642,13 +768,21 @@ mod tests {
     #[test]
     fn the_bed_of_the_sea_and_points_that_make_no_sense_are_left_out() {
         let (mut points, land, projection) = slope();
-        let clean = height_tiles(&points, &none, &land, &projection).unwrap();
+        let clean = height_tiles(&points, &none, &Hills::default(), &land, &projection).unwrap();
         points.push([-9_000.0, 20_000.0, -300.0]); // off the land
         points.push([20_000.0, 20_000.0, f64::NAN]);
         points.push([f64::INFINITY, 0.0, 5.0]);
         points.push([1e12, 1e12, 5.0]);
-        assert!(height_tiles(&points, &none, &land, &projection).unwrap() == clean);
-        let empty = height_tiles(&[[-9_000.0, 0.0, 1.0]], &none, &land, &projection);
+        assert!(
+            height_tiles(&points, &none, &Hills::default(), &land, &projection).unwrap() == clean
+        );
+        let empty = height_tiles(
+            &[[-9_000.0, 0.0, 1.0]],
+            &none,
+            &Hills::default(),
+            &land,
+            &projection,
+        );
         assert!(empty.unwrap().is_none());
     }
 }

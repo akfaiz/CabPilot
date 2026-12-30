@@ -10,6 +10,8 @@ The projection, the vector tile generator and the PMTiles package with its manif
 | `pmtiles`, `package`, `png` | The package, its manifest and fingerprint, and the small pictures in it |
 | `backdrop`, `land`, `contour` | The picture under the game's map, the land and its coast, and the elevation bands |
 | `heights` | The heights of the ground as raster tiles, for shading slopes |
+| `hills` | Made-up hills where the game has no ground, for both |
+| `webp` | The lossless WebP encoder for the tiles of heights |
 | `world` | The land, lakes and borders of the real world (`data/world.bin`), and the game's projection of it |
 | `road` | Road classes |
 
