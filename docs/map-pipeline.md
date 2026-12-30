@@ -141,7 +141,7 @@ A building footprint is the bounding box of its model (from the `.pmg` header), 
 
 ### Ferry and train lines (`routes`)
 
-One line per pair of terminals (the connection with intermediate points is preferred, else the one starting at the smaller token). Ports come from the ferry definitions; positions from the ferry items (the node position when the node exists). A connection with intermediate points is a smooth curve through them using the direction given at each. Attributes: `kind` (`ferry` or `train`), `name` (the two terminal names sorted and joined with ` – `; may be empty).
+One line per pair of terminals (the connection with intermediate points is preferred, else the one starting at the smaller token). Ports come from the ferry definitions; positions from the ferry items (the node position when the node exists). A connection with intermediate points is a smooth curve through them using the direction given at each. Attributes: `kind` (`ferry` or `train`), `name` (the two terminal names sorted and joined with ` – `; may be empty). A terminal is named like a city: the English text of `ferry_name_localized`, else `ferry_name`.
 
 ### Facilities and icons (`pois`)
 
