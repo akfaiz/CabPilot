@@ -13,7 +13,7 @@ use super::shore::{CELL_M, Mask, Shape, cells_in, center, signed_area};
 use map_tiles::{Building, Land};
 use rayon::prelude::*;
 use scs_map::SurfaceGrid;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet, VecDeque};
 
 /// How much of the water of a surface has to lie on the land for it to be drawn.
 const ON_LAND_SHARE: f64 = 0.5;
@@ -27,6 +27,9 @@ const BUILT_MOST: usize = 2;
 /// A road from so far below the water to so far above it, in meters, is on ground
 /// beside it: lower is a tunnel, higher a bridge.
 const ROAD_ON_GROUND_M: std::ops::Range<f64> = -2.0..3.0;
+/// In a doubtful surface, a place without known ground is like the nearest place that is
+/// known, if that is at most so many cells away: 500 m. Half of the widest fjords.
+const KNOWN_NEAR_CELLS: u32 = 167;
 /// The side of a cell of [`Ground`] in meters.
 const GROUND_CELL_M: f64 = 100.0;
 /// The most cells a quad is searched in along each side.
@@ -54,9 +57,9 @@ impl Ground {
         Self(cells)
     }
 
-    /// How many buildings stand inside a quad of water at `level`, and with `roads` how
-    /// many points of a road on the ground.
-    fn built_in(&self, ring: &[[f64; 2]; 4], level: f64, roads: bool) -> usize {
+    /// Where buildings stand inside a quad of water at `level`, and with `roads` where the
+    /// points of a road on the ground are.
+    fn built_in(&self, ring: &[[f64; 2]; 4], level: f64, roads: bool) -> Vec<[f64; 2]> {
         let corner = |pick: fn(f64, f64) -> f64| {
             ground_cell([0, 1].map(|k| ring.iter().map(|p| p[k]).reduce(pick).unwrap_or(0.0)))
         };
@@ -68,14 +71,15 @@ impl Ground {
         if high.0.saturating_sub(low.0) > QUAD_CELLS_MOST
             || high.1.saturating_sub(low.1) > QUAD_CELLS_MOST
         {
-            return 0;
+            return Vec::new();
         }
         (low.0..=high.0)
             .flat_map(|i| (low.1..=high.1).map(move |j| (i, j)))
             .filter_map(|cell| self.0.get(&cell))
             .flatten()
             .filter(|(at, height)| on_ground(height) && inside(*at, ring))
-            .count()
+            .map(|(at, _)| *at)
+            .collect()
     }
 }
 
@@ -179,17 +183,18 @@ fn lay(grid: &SurfaceGrid, land: &Land, ground: &Ground, relief: &Relief) -> Opt
         return Some(Laid::AtSea);
     }
     let sheet = is_sheet(grid);
-    let built: usize = (0..quads.len())
+    let built: Vec<[f64; 2]> = (0..quads.len())
         .filter(|at| grid.wanted[*at])
-        .map(|at| {
+        .flat_map(|at| {
             let ring = quad(grid, at / grid.cols, at % grid.cols);
             // A low bridge over a river is as near to it as a road on its bank.
             ground.built_in(&ring, grid.height(at / grid.cols, at % grid.cols), sheet)
         })
-        .sum();
+        .collect();
     let crosses_coast = quads.iter().flatten().any(|(share, _)| *share < 1.0);
-    let is_doubtful = built > BUILT_MOST || (sheet && crosses_coast);
+    let is_doubtful = built.len() > BUILT_MOST || (sheet && crosses_coast);
     let (mut wet, mut dry) = (Mask::default(), Mask::default());
+    let mut doubtful = Doubtful::default();
     for (at, quad_at) in quads.iter().enumerate() {
         if quad_at.is_none_or(|(share, _)| share <= 0.0) {
             continue;
@@ -198,15 +203,74 @@ fn lay(grid: &SurfaceGrid, land: &Land, ground: &Ground, relief: &Relief) -> Opt
             cells_in(&ring, CELL_M, |j, cells| {
                 for i in cells {
                     match relief.top(i, j) {
-                        Some(top) if top >= level.at(center(i, j, CELL_M)) => dry.add(i, j),
-                        None if is_doubtful => {}
+                        Some(top) if top >= level.at(center(i, j, CELL_M)) => {
+                            dry.add(i, j);
+                            if is_doubtful {
+                                doubtful.dry.push((i, j));
+                            }
+                        }
+                        Some(_) if is_doubtful => {
+                            wet.add(i, j);
+                            doubtful.wet.push((i, j));
+                        }
+                        None if is_doubtful => {
+                            doubtful.unknown.insert((i, j));
+                        }
                         _ => wet.add(i, j),
                     }
                 }
             });
         }
     }
+    let built = built
+        .iter()
+        .map(|at| at.map(|v| (v / CELL_M).floor() as i32));
+    doubtful.dry.extend(built.map(|[i, j]| (i, j)));
+    for (i, j) in doubtful.like_the_nearest() {
+        wet.add(i, j);
+    }
     Some(Laid::Quads { wet, dry })
+}
+
+/// The cells of a surface that may partly be under ground which is not known.
+#[derive(Default)]
+struct Doubtful {
+    unknown: HashSet<(i32, i32)>,
+    /// Those with ground below the water, and those with ground above it or something
+    /// that stands there.
+    wet: Vec<(i32, i32)>,
+    dry: Vec<(i32, i32)>,
+}
+
+impl Doubtful {
+    /// The unknown cells that are water: those with a wet cell nearer than any dry one,
+    /// going over unknown cells. The shore of a harbor is known, as the player drives
+    /// there, and its water goes on from the shore; behind a quay the ground does.
+    fn like_the_nearest(mut self) -> Vec<(i32, i32)> {
+        let mut water = Vec::new();
+        for dry in &self.dry {
+            self.unknown.remove(dry);
+        }
+        // As far from both is dry.
+        let dry = self.dry.into_iter().map(|at| (at, false, 0));
+        let mut open: VecDeque<_> = dry
+            .chain(self.wet.into_iter().map(|at| (at, true, 0)))
+            .collect();
+        while let Some(((i, j), is_wet, far)) = open.pop_front() {
+            if far == KNOWN_NEAR_CELLS {
+                break;
+            }
+            for next in [(i + 1, j), (i, j + 1), (i - 1, j), (i, j - 1)] {
+                if self.unknown.remove(&next) {
+                    if is_wet {
+                        water.push(next);
+                    }
+                    open.push_back((next, is_wet, far + 1));
+                }
+            }
+        }
+        water
+    }
 }
 
 /// Whether a surface is broad, unlike a river or a canal. In a bend it is long on one
@@ -360,6 +424,34 @@ mod tests {
             (water.surfaces, water.at_sea, water.under_ground),
             (0, 0, 1)
         );
+    }
+
+    #[test]
+    fn a_harbor_goes_on_from_its_shore_to_the_sea() {
+        // It crosses the coast at x 1000. Its bed is known along the shore at its north
+        // side, and at its south side the ground above it.
+        let harbor = [grid(550.0, 150.0, 5, 4)];
+        let mut relief = Relief::under(&harbor);
+        for (z, height) in [(150.0, -1.0), (450.0, 1.0)] {
+            let mut strip = grid(550.0, z, 5, 1);
+            strip.heights.fill(height);
+            relief.cover(&strip);
+        }
+        let water = |ground| water_on_land(&harbor, &land(), &ground, &relief);
+        let ends = |water: &Water, k: usize| {
+            let points = water.shapes.iter().flat_map(|s| &s.rings[0]);
+            points.fold((f64::MAX, f64::MIN), |(l, h), p| (l.min(p[k]), h.max(p[k])))
+        };
+        let open = water(empty());
+        assert_eq!((open.surfaces, open.shapes.len()), (1, 1));
+        // Up to the middle between the two, and out over the coast.
+        let south = ends(&open, 1).1;
+        assert!((south - 350.0).abs() <= 6.0, "{south}");
+        assert!(ends(&open, 0).1 >= 1000.0);
+        // Where something stands there is ground round it.
+        let house = [600.0, 700.0, 800.0].map(|x| [x, 300.0, 1.0]);
+        let built = water(Ground::new(&[], &house));
+        assert!(area(&built) < 0.95 * area(&open), "{}", area(&built));
     }
 
     #[test]
