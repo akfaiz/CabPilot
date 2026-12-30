@@ -20,6 +20,7 @@ mod items;
 mod junction;
 mod network;
 mod roads;
+mod spatial;
 
 use map_route::RouteGraph;
 use map_tiles::simplify;
@@ -104,11 +105,13 @@ pub fn build(
     let mut network = Network::new(sectors, &items.at_node, &items.hidden);
     network.add_items(items.pending);
     network.add_yards(items.yards, &mut stats);
-    let terminals = ferry::terminals(&network, sectors, &items.piers, &mut stats);
+    let nodes = spatial::RoadNodes::new(sectors, network.nodes());
+    let terminals = ferry::terminals(&network, sectors, &nodes, &items.piers, &mut stats);
     // Before the lines, so that it sees the roads and junctions alone.
     stats.rings = network.graph.mark_rings();
     ferry::add_lines(&mut network, library, &terminals, &mut stats);
-    network.add_places(sectors, &items.company_yards, &mut stats);
+    network.add_places(sectors, &nodes, &items.company_yards, &mut stats);
+    drop(nodes);
     network.add_names(library, sectors);
     network.add_stops(library, sectors, &mut stats);
 
@@ -156,6 +159,59 @@ mod tests {
             flags: 0,
         };
         (uid, node)
+    }
+
+    #[test]
+    fn nearby_nodes_keep_uid_order_and_both_edges_of_the_search() {
+        let mut sectors = Sectors::default();
+        sectors.nodes.extend([
+            node(1, 0.0, -100.0),
+            node(2, -200.0, -100.0),
+            node(3, -100.0, -200.0),
+            node(4, -100.0, 0.0),
+            node(5, -200.01, -100.0),
+            node(6, -100.0, 0.01),
+            node(7, 0.0, -100.0),
+        ]);
+        let nodes = super::spatial::RoadNodes::new(&sectors, 1..=8);
+        let nearby = nodes.near([-100.0, -100.0], 100.0);
+        assert_eq!(
+            nearby.iter().map(|n| n.0).collect::<Vec<_>>(),
+            [1, 2, 3, 4, 7]
+        );
+    }
+
+    #[test]
+    fn loading_points_find_each_area_once_in_map_order() {
+        let mut sectors = Sectors::default();
+        for (i, (lo, hi)) in [
+            (-300.0, 20.0),
+            (-1e6, 1e6),
+            (-500.0, -300.0),
+            (800.0, 900.0),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let uid = 4 * i as u64;
+            sectors.nodes.extend([
+                node(uid, 0.0, lo),
+                node(uid + 1, 0.0, hi),
+                node(uid + 2, 20.0, hi),
+            ]);
+            sectors.map_areas.push(scs_world::PlacedMapArea {
+                nodes: (uid..uid + 4).collect(),
+                color: 0,
+                flags: 0,
+                hidden: false,
+            });
+        }
+        let index = super::spatial::DrawnAreas::new(&sectors);
+        assert_eq!(
+            index.candidates(&[[1.0, 0.0], [1.0, -300.0], [2.0, -300.0]]),
+            [0, 1, 2]
+        );
+        assert!(index.candidates(&[]).is_empty());
     }
 
     fn hidden_road(start_node: u64, end_node: u64) -> (scs_map::RoadItem, bool, [f32; 3]) {

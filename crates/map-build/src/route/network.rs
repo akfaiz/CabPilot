@@ -7,6 +7,7 @@ use map_route::{GraphBuilder, PoiKind, StopKind, Yard};
 use scs_world::{FacilityKind, Library, PlacedCompany, Sectors, coach_stops, facilities};
 
 use super::items::{CompanyYard, Pending};
+use super::spatial::{DrawnAreas, RoadNodes};
 use super::{RouteStats, point};
 
 /// The speed through a junction, as those of [`super::roads`].
@@ -197,13 +198,8 @@ impl<'a> Network<'a> {
     }
 
     /// The nodes where a road leads to `yard`, its gates. Where nothing meets a yard without lanes, it is the
-    /// nearest of `road_ends`, the nodes that something leads to.
-    fn gates_of(
-        &self,
-        sectors: &Sectors,
-        yard: &CompanyYard,
-        road_ends: &[(u64, [f64; 3])],
-    ) -> Vec<u64> {
+    /// nearest road node that something leads to.
+    fn gates_of(&self, sectors: &Sectors, yard: &CompanyYard, nodes: &RoadNodes) -> Vec<u64> {
         let own: Vec<u64> = (yard.nodes.iter().copied())
             .filter(|&uid| self.is_led_to(uid, yard.item))
             .collect();
@@ -214,7 +210,11 @@ impl<'a> Network<'a> {
         of_yard
             .flat_map(|node| {
                 let [x, _, z] = node.position;
-                (road_ends.iter()).map(move |(uid, p)| (*uid, (p[0] - x).hypot(p[2] - z)))
+                nodes
+                    .near([x, z], GATE_REACH_M)
+                    .into_iter()
+                    .filter(|(uid, _)| self.is_led_to(*uid, None))
+                    .map(move |(uid, p)| (uid, (p[0] - x).hypot(p[1] - z)))
             })
             .filter(|(_, far)| *far <= GATE_REACH_M)
             .min_by(|a, b| a.1.total_cmp(&b.1))
@@ -227,19 +227,17 @@ impl<'a> Network<'a> {
     pub(super) fn add_places(
         &mut self,
         sectors: &Sectors,
+        nodes: &RoadNodes,
         yards: &HashMap<u64, CompanyYard>,
         stats: &mut RouteStats,
     ) {
-        let road_ends: Vec<(u64, [f64; 3])> = (self.nodes())
-            .filter(|&uid| self.is_led_to(uid, None))
-            .filter_map(|uid| Some((uid, sectors.nodes.get(&uid)?.position)))
-            .collect();
+        let areas = DrawnAreas::new(sectors);
         for company in &sectors.companies {
             let site = [company.position[0], company.position[2]];
             // A road beyond the fence can be nearer to the site than the one that leads in, so the place is the gate of
             // its yard: of several, the nearest one to the site that a road leads to.
             let yard = yards.get(&company.prefab);
-            let gates = yard.map_or_else(Vec::new, |yard| self.gates_of(sectors, yard, &road_ends));
+            let gates = yard.map_or_else(Vec::new, |yard| self.gates_of(sectors, yard, nodes));
             let gate = (gates.iter())
                 .filter_map(|uid| sectors.nodes.get(uid))
                 .map(|node| point([node.position[0], node.position[2]]))
@@ -251,7 +249,7 @@ impl<'a> Network<'a> {
                 .add_place(company.city, company.token, gate.unwrap_or(site));
             stats.companies_by_gate += usize::from(gate.is_some());
             if let Some(yard) = yard {
-                self.add_company_yard(sectors, company, yard, &gates, stats);
+                self.add_company_yard(sectors, company, yard, &gates, &areas, stats);
             }
             stats.companies += 1;
             stats.places += 1;
@@ -271,6 +269,7 @@ impl<'a> Network<'a> {
         company: &PlacedCompany,
         yard: &CompanyYard,
         gates: &[u64],
+        areas: &DrawnAreas,
         stats: &mut RouteStats,
     ) {
         let at = |uid: &u64| {
@@ -293,8 +292,10 @@ impl<'a> Network<'a> {
         let beside: Vec<[f32; 2]> = (loading.iter().copied())
             .filter(|p| !own.iter().any(|area| area.contains(*p)))
             .collect();
-        let drawn = (sectors.map_areas.iter())
-            .filter(|_| !beside.is_empty())
+        let drawn = areas
+            .candidates(&beside)
+            .into_iter()
+            .map(|id| &sectors.map_areas[id])
             .map(|drawn| area(drawn.nodes.iter().filter_map(at).collect()))
             .filter(|area| beside.iter().any(|p| area.contains(*p)));
         let is_known = yard.item.is_none() && gates.iter().any(|uid| yard.nodes.contains(uid));
