@@ -4,6 +4,8 @@ What changed in CabPilot for the people who use it. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-30
+
 ### Changed
 
 - The map has hills and valleys where the game has no ground, such as behind the mountains beside a road, instead of a blur. They are made up to match the ground near by: mountains go on as mountains, and plains stay nearly plain. Map files grow only a little, since the slopes are packed better: that of Euro Truck Simulator 2 from about 125 MB to 133 MB.
@@ -20,6 +22,10 @@ What changed in CabPilot for the people who use it. The format follows [Keep a C
 - Land beside a river can no longer turn into water at some zoom levels.
 - Ferry and train lines have the English names of their ports, like the cities: Piraeus instead of Πειραιάς, and Hopa instead of `@@hopa@@` with ProMods.
 - Where the game has no water between a ferry harbor and the sea, the map opens a way out, as at Travemünde, Oslo and Gothenburg.
+
+### Security
+
+- On Linux, the library that the desktop app uses to talk to your desktop is updated. Before, one message from another program could cut the app off, use up its memory or crash it.
 
 ## [0.2.0] - 2026-12-30
 
@@ -149,7 +155,8 @@ The first release.
 - An encrypted connection pinned to your PC, on private networks only. No cloud, no account and no analytics.
 - The device finds the PC again by itself after its address changes.
 
-[Unreleased]: https://github.com/akfaiz/CabPilot/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/akfaiz/CabPilot/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/akfaiz/CabPilot/releases/tag/v0.2.1
 [0.2.0]: https://github.com/akfaiz/CabPilot/releases/tag/v0.2.0
 [0.1.1]: https://github.com/akfaiz/CabPilot/releases/tag/v0.1.1
 [0.1.0]: https://github.com/akfaiz/CabPilot/releases/tag/v0.1.0
