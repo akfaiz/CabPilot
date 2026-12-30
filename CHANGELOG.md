@@ -9,6 +9,10 @@ What changed in CabPilot for the people who use it. The format follows [Keep a C
 - The map has hills and valleys where the game has no ground, such as behind the mountains beside a road, instead of a blur. They are made up to match the ground near by: mountains go on as mountains, and plains stay nearly plain. Map files grow only a little, since the slopes are packed better: that of Euro Truck Simulator 2 from about 125 MB to 133 MB.
 - **Build your maps again after this update.** The **Maps** page on the PC says that they are out of date. Then download them again on your Android device.
 
+### Fixed
+
+- Dark pits in level country, such as north-west of Tampere and round Rovaniemi in Finland, are gone from the map. They were ground that the game hides.
+
 ## [0.2.0] - 2026-12-30
 
 ### Added
