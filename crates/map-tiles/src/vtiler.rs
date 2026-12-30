@@ -4,11 +4,14 @@
 //! MVT. The MVT format
 //! itself does none of the clipping or simplification, so it is done here.
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap};
+use std::hash::{BuildHasher, RandomState};
 use std::io::Write;
+use std::sync::Mutex;
 
-use flate2::Compression;
-use flate2::write::GzEncoder;
+use flate2::write::DeflateEncoder;
+use flate2::{Compression, Crc};
 use i_overlay::core::fill_rule::FillRule;
 use i_overlay::core::overlay::IntOverlayOptions;
 use i_overlay::core::simplify::Simplify;
@@ -569,6 +572,73 @@ pub fn build_zoom_with_areas<E>(
 /// How many tiles are made before they are handed on.
 const TILES_AT_ONCE: usize = 1024;
 
+/// Most repeated tiles are small patches of level land or sea. Cache by the
+/// exact MVT bytes for one zoom, across batches. The writer still deduplicates
+/// all tiles, including large ones and those evicted from this cache.
+struct TileCache {
+    hash: RandomState,
+    slots: Vec<Mutex<Option<CachedTile>>>,
+}
+
+struct CachedTile {
+    raw: Vec<u8>,
+    gzip: Vec<u8>,
+}
+
+impl TileCache {
+    const MAX_BYTES: usize = 256;
+    fn new() -> Self {
+        Self {
+            hash: RandomState::new(),
+            slots: (0..4096).map(|_| Mutex::new(None)).collect(),
+        }
+    }
+
+    fn compress(&self, raw: Vec<u8>) -> std::io::Result<Vec<u8>> {
+        if raw.len() > Self::MAX_BYTES {
+            return gzip_tile(&raw);
+        }
+        // Lock only this slot so unrelated tiles can compress in parallel.
+        // A collision replaces one entry and never changes the output.
+        let at = self.hash.hash_one(&raw) as usize % self.slots.len();
+        let mut slot = self.slots[at].lock().expect("tile cache poisoned");
+        if let Some(tile) = &*slot
+            && tile.raw == raw
+        {
+            return Ok(tile.gzip.clone());
+        }
+        let data = gzip_tile(&raw)?;
+        *slot = Some(CachedTile {
+            raw,
+            gzip: data.clone(),
+        });
+        Ok(data)
+    }
+}
+
+/// Reuse the deflate workspace on each Rayon worker. GzEncoder has no reset,
+/// so wrap the raw deflate stream with its default gzip header and trailer.
+fn gzip_tile(raw: &[u8]) -> std::io::Result<Vec<u8>> {
+    thread_local! {
+        static ENCODER: Cell<Option<DeflateEncoder<Vec<u8>>>> = const { Cell::new(None) };
+    }
+    // RFC 1952: deflate, no optional fields, zero timestamp, default level, unknown OS.
+    const HEADER: [u8; 10] = [0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 255];
+    let mut encoder = ENCODER
+        .take()
+        .unwrap_or_else(|| DeflateEncoder::new(Vec::new(), Compression::default()));
+    encoder.get_mut().extend_from_slice(&HEADER);
+    encoder.write_all(raw)?;
+    // Finish this tile and reset the dictionary before handing the encoder back.
+    let mut data = encoder.reset(Vec::new())?;
+    ENCODER.set(Some(encoder));
+    let mut crc = Crc::new();
+    crc.update(raw);
+    data.extend_from_slice(&crc.sum().to_le_bytes());
+    data.extend_from_slice(&crc.amount().to_le_bytes());
+    Ok(data)
+}
+
 /// [`build_zoom_with_areas`] with a `places` layer of named points and a `pois`
 /// layer of icons on top. A
 /// point is written once, in the tile that holds it (labels are placed across
@@ -952,6 +1022,7 @@ pub fn build_zoom_full<E>(
 
     let low = -f64::from(settings.buffer);
     let high = extent + f64::from(settings.buffer);
+    let cache = TileCache::new();
     let make = |((y, x), bucket): ((u32, u32), Bucket)| -> std::io::Result<Option<VectorTile>> {
         let (left, top) = (f64::from(x), f64::from(y));
         let to_tile = |shape: &[[f64; 2]]| -> Vec<[f64; 2]> {
@@ -1161,11 +1232,9 @@ pub fn build_zoom_full<E>(
         if tile.is_empty() {
             return Ok(None);
         }
-        let mut gzip = GzEncoder::new(Vec::new(), Compression::default());
-        gzip.write_all(&tile.encode())?;
         Ok(Some(VectorTile {
             id: TileId { zoom, x, y },
-            data: gzip.finish()?,
+            data: cache.compress(tile.encode())?,
         }))
     };
 
@@ -1395,4 +1464,43 @@ pub fn clip_polygon(ring: &[[f64; 2]], low: f64, high: f64) -> Vec<[f64; 2]> {
         current = next;
     }
     current
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use flate2::write::GzEncoder;
+
+    fn fresh_gzip(raw: &[u8]) -> Vec<u8> {
+        let mut gzip = GzEncoder::new(Vec::new(), Compression::default());
+        gzip.write_all(raw).unwrap();
+        gzip.finish().unwrap()
+    }
+
+    #[test]
+    fn reused_deflate_streams_match_fresh_gzip_members_byte_for_byte() {
+        // A large input spanning several deflate windows, then short tiles on
+        // the same worker. No previous tile may affect the next dictionary.
+        let data: Vec<_> = (0..150_000_u32)
+            .map(|i| i.wrapping_mul(2_654_435_761).rotate_left(i % 32) as u8)
+            .collect();
+        for size in [256, data.len(), 0, 1, 257, 65_536, 256] {
+            let raw = &data[..size];
+            assert_eq!(gzip_tile(raw).unwrap(), fresh_gzip(raw));
+        }
+    }
+
+    #[test]
+    fn small_tiles_share_compression_only_for_identical_bytes() {
+        let mut cache = TileCache::new();
+        cache.slots.truncate(1); // Force a collision.
+        let a = vec![1; TileCache::MAX_BYTES];
+        let mut b = a.clone();
+        b[0] = 2;
+        let large = vec![3; TileCache::MAX_BYTES + 1];
+        for raw in [&a, &a, &b, &a, &large] {
+            assert_eq!(cache.compress(raw.clone()).unwrap(), fresh_gzip(raw));
+        }
+        assert_eq!(cache.slots[0].get_mut().unwrap().as_ref().unwrap().raw, a);
+    }
 }
