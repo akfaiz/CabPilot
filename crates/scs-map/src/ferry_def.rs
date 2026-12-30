@@ -15,6 +15,8 @@
 //! }
 //! ```
 //!
+//! A mod may have the key in `ferry_name` itself: `"@@calais@@"`.
+//!
 //! A ferry item on the map names its port by the token of `calais`. A
 //! connection joins two ports and may route around land through points that
 //! each have a position and a direction.
@@ -85,10 +87,17 @@ pub fn parse_ferry_name(text: &str) -> Option<FerryName> {
             }
         }
     }
+    let mut name: String = name.filter(|n| !n.trim().is_empty())?;
+    let mut name_key: Option<String> = name_key.filter(|k| !k.is_empty());
+    if let Some(key) = name.strip_prefix("@@").and_then(|n| n.strip_suffix("@@")) {
+        let key = key.to_owned();
+        name_key.get_or_insert_with(|| key.clone());
+        name = key;
+    }
     Some(FerryName {
         token: token?,
-        name: name.filter(|n| !n.trim().is_empty())?,
-        name_key: name_key.filter(|k| !k.is_empty()),
+        name,
+        name_key,
     })
 }
 
@@ -194,6 +203,10 @@ mod tests {
             assert_eq!(port(&lines).display_name(&Default::default()), "Πειραιάς");
         }
         assert_eq!(port(own).display_name(&l10n), "Πειραιάς");
+        // A mod has the key in the place of the name.
+        let mixed = port("ferry_name: \"@@piraeus@@\"\n");
+        assert_eq!(mixed.display_name(&l10n), "Piraeus");
+        assert_eq!(mixed.display_name(&Default::default()), "piraeus");
     }
 
     #[test]
