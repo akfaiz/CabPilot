@@ -63,14 +63,14 @@ The world picture is kept as one bit a pixel, land or sea, and its pieces of lan
 
 ### Build time and memory
 
-Baseline at `f5270b17`, measured with [`scripts\bench-map-build.ps1`](development.md#measuring-map-builds) on a Ryzen 5 7500F (12 threads) with 32 GB of RAM, one build at a time, for the whole map at its default zooms. The time is that of the fastest run, and the memory the most that any run took, of two or more. [The rest of the world](#the-rest-of-the-world) is about 8 s and 15 MB of the base game's build (a zoom 14 tile for every place on land). The desktop app runs the same library in a child process; the app's own memory is not counted. Peak RAM is the builder's peak working set and committed is its peak pagefile usage, both as Windows reports them, in GiB.
+Measured at `a0622fa6` with [`scripts\bench-map-build.ps1`](development.md#measuring-map-builds) on a Ryzen 5 7500F (12 threads) with 32 GB of RAM, one build at a time, for the whole map at its default zooms. The time is that of the fastest run, and the memory the most that any run took, of two or more. [The rest of the world](#the-rest-of-the-world) is about 2 s and 20 MB of the base game's build (a zoom 14 tile for every place on land). The desktop app runs the same library in a child process; the app's own memory is not counted. Peak RAM is the builder's peak working set and committed is its peak pagefile usage, both as Windows reports them, in GiB.
 
 | Setup | Game version | Sectors | Time | Peak RAM | Committed | Package | Route graph |
 |---|---|---|---|---|---|---|---|
-| ETS2, base game and DLC maps (no mods) | 1.62.4.2 | 2,296 | 45 s | 3.8 | 3.9 | 133.2 MB | 53.3 MB |
-| ATS, base game and DLC maps (no mods) | 1.62.3.2 | 1,850 | 39 s | 3.4 | 3.6 | 110.8 MB | 47.1 MB |
-| ETS2, ProMods Europe (24 mods) | 1.62.4.2 | 3,068 | 78 s | 4.8 | 5.3 | 168.2 MB | 72.8 MB |
-| ATS, ProMods Canada and a background map (6 mods) | 1.62.3.2 | 1,946 | 63 s | 5.8 | 6.5 | 128.3 MB | 49.7 MB |
+| ETS2, base game and DLC maps (no mods) | 1.62.4.2 | 2,296 | 36 s | 2.4 | 2.5 | 133.2 MB | 53.3 MB |
+| ATS, base game and DLC maps (no mods) | 1.62.3.2 | 1,850 | 29 s | 2.3 | 2.4 | 110.8 MB | 47.1 MB |
+| ETS2, ProMods Europe (24 mods) | 1.62.4.2 | 3,068 | 55 s | 3.0 | 3.2 | 168.2 MB | 72.8 MB |
+| ATS, ProMods Canada and a background map (6 mods) | 1.62.3.2 | 1,946 | 34 s | 3.3 | 3.5 | 128.3 MB | 49.7 MB |
 
 The size of the game's world picture ([Where the land comes from](#where-the-land-comes-from)) shows in the time and the memory: 4096 x 4096 px in the base game, 10000 x 10000 px with ProMods Europe and 30000 x 30000 px in the ATS set, which needs the most memory although it has a third fewer roads than ProMods Europe.
 
@@ -311,7 +311,7 @@ A renderer that has the heights themselves can light the slopes. They are in the
 - **The sea stays plain.** The renderer shades the sea as it does the land, so a package with heights has the sea as polygons too, in the [`water` layer](protocol/map-package.md#layers), which the styles draw over the shading. They are what the land leaves of the coast field (`sea_pieces` in `map-tiles/src/contour.rs`), so they meet the land at the coast with no gap. They make the package about 3 percent larger. The sea outside the game's part has no heights and is only the background.
 - **No hills out at sea.** In the two finer zooms the made-up hills end some 8 to 16 pixels off the coast. Reason: the sea is drawn over them, and uneven ground takes much room (12 MB for ETS2).
 - **Packed without loss.** The tiles are lossless WebP from an encoder of our own (`map-tiles/src/webp.rs`), 30 percent smaller than as PNG. The upper bytes of a height hardly change from pixel to pixel; blocks where they do not change at all share a set of codes that spends no bits on them. The encoder of the `image-webp` crate has one set of codes for a tile and saves 3 percent.
-- **Size and time:** 48.5 MB for ETS2 and 40.4 MB for ATS, 5 to 8 s of the build.
+- **Size and time:** 48.5 MB for ETS2 and 40.4 MB for ATS, 3 to 5 s of the build.
 
 The desktop preview draws with the same styles, so it shows the shading too.
 
