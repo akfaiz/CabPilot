@@ -33,7 +33,7 @@
     <string name="camera_denied">CabPilot memerlukan kamera untuk memindai kode. Izinkan di pengaturan Android, atau masukkan tautan pairing.</string>
     <string name="error_wrong_pc">Kode ini dibuat untuk PC yang berbeda.</string>
     <string name="error_pin_mismatch">PC ini tidak cocok dengan yang ada di kode. Buat kode baru di PC.</string>
-    <string name="error_unreachable">PC tidak dapat dihubungi. Pastikan keduanya berada di jaringan yang sama dan CabPilot sedang berjalan di PC.</string>
+    <string name="error_unreachable">PC tidak dapat dihubungi. Pastikan keduanya berada di jaringan yang sama, CabPilot sedang berjalan di PC, dan firewall PC mengizinkannya.</string>
     <string name="error_pairing_unavailable">Kode ini sudah kedaluwarsa atau sudah digunakan. Buat kode baru di PC.</string>
     <string name="error_pairing_rejected">Kode tidak diterima. Buat kode baru di PC.</string>
     <string name="error_pairing_denied">PC tidak menyetujui perangkat ini. Coba lagi dan pilih Izinkan di PC.</string>

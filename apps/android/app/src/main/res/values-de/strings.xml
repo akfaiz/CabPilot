@@ -33,7 +33,7 @@
     <string name="camera_denied">CabPilot braucht die Kamera, um den Code zu scannen. Erlauben Sie sie in den Android-Einstellungen oder geben Sie stattdessen den Kopplungslink ein.</string>
     <string name="error_wrong_pc">Dieser Code wurde für einen anderen PC erstellt.</string>
     <string name="error_pin_mismatch">Dieser PC passt nicht zu dem im Code. Erzeugen Sie am PC einen neuen Code.</string>
-    <string name="error_unreachable">PC nicht erreichbar. Prüfen Sie, ob beide im selben Netzwerk sind und CabPilot auf dem PC läuft.</string>
+    <string name="error_unreachable">PC nicht erreichbar. Prüfen Sie, ob beide im selben Netzwerk sind, CabPilot auf dem PC läuft und die Firewall des PCs es zulässt.</string>
     <string name="error_pairing_unavailable">Dieser Code ist abgelaufen oder wurde schon verwendet. Erzeugen Sie am PC einen neuen Code.</string>
     <string name="error_pairing_rejected">Der Code wurde nicht angenommen. Erzeugen Sie am PC einen neuen Code.</string>
     <string name="error_pairing_denied">Der PC hat dieses Gerät nicht zugelassen. Versuchen Sie es erneut und wählen Sie am PC „Zulassen“.</string>
