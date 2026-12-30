@@ -7,6 +7,7 @@ What changed in CabPilot for the people who use it. The format follows [Keep a C
 ### Changed
 
 - The map has hills and valleys where the game has no ground, such as behind the mountains beside a road, instead of a blur. They are made up to match the ground near by: mountains go on as mountains, and plains stay nearly plain. Map files grow only a little, since the slopes are packed better: that of Euro Truck Simulator 2 from about 125 MB to 133 MB.
+- Building a map takes about a third less memory. Maps of large mods are also done sooner, most of all those with a large background map: American Truck Simulator with ProMods Canada and its background map takes 34 seconds instead of 55 on a PC with 12 threads, and 3.3 GB of memory instead of 5.9.
 - **Build your maps again after this update.** The **Maps** page on the PC says that they are out of date. Then download them again on your Android device.
 
 ### Fixed
