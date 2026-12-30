@@ -36,3 +36,9 @@ cargo test -p map-tiles
 - **MVT encoder:** the project's own (no crate), pinned by the byte sequences of the MVT specification's own examples for line strings, polygons and points; the project's reader decodes them back (used by tests). Polygon rings are written closed with a consistent winding.
 - An attribute with no data is omitted, never invented. Stable game identifiers are kept apart from display labels.
 - A new layer, attribute or changed meaning bumps `LAYER_SCHEMA_REVISION`, which is part of `mapId`, so installed packages are replaced by a rebuild.
+
+## Height tiles
+
+The builder interpolates missing heights while a separate pass measures the distance to sampled ground. Each occupied cell contributes its mean once at the next coarser level. Smoothing runs in row order because each cell uses the updated heights immediately above it and to its left.
+
+The lossless WebP encoder evaluates all prediction modes together for each pixel. It sums their costs in scan order and keeps the first mode in a tie, so the compressed bytes stay reproducible.
