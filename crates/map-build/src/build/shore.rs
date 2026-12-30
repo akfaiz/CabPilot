@@ -34,7 +34,7 @@ const COAST_LEAST_M: f64 = 100.0;
 const COAST_STEP_M: f64 = 10.0;
 
 /// Where there is water, in square cells.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(super) struct Mask(BTreeMap<(i32, i32), [u64; BLOCK as usize]>);
 
 /// Gives `each` the cells whose middle is inside a triangle, for cells of `side`
@@ -118,7 +118,29 @@ impl Mask {
         self
     }
 
-    fn has(&self, i: i32, j: i32) -> bool {
+    /// Only the cells that `other` has too.
+    pub(super) fn within(mut self, other: &Self) -> Self {
+        self.0.retain(|at, rows| {
+            let Some(both) = other.0.get(at) else {
+                return false;
+            };
+            rows.iter_mut().zip(both).for_each(|(row, all)| *row &= all);
+            rows.iter().any(|row| *row != 0)
+        });
+        self
+    }
+
+    /// The cells in the blocks in which `other` has some, and in those next to them.
+    pub(super) fn in_blocks_of(&self, other: &Self) -> Self {
+        let blocks = other.blocks_round().into_iter();
+        Self(
+            blocks
+                .filter_map(|at| Some((at, *self.0.get(&at)?)))
+                .collect(),
+        )
+    }
+
+    pub(super) fn has(&self, i: i32, j: i32) -> bool {
         let (block, row, bit) = place(i, j);
         self.0
             .get(&block)
@@ -131,25 +153,63 @@ impl Mask {
         self.has(i, j)
     }
 
+    /// The cells, in a fixed order.
+    pub(super) fn cells(&self) -> impl Iterator<Item = (i32, i32)> {
+        self.0.iter().flat_map(|((x, y), rows)| {
+            (0..).zip(rows).flat_map(move |(j, row)| {
+                let bits = (0..BLOCK).filter(move |i| row >> i & 1 == 1);
+                bits.map(move |i| (x * BLOCK + i, y * BLOCK + j))
+            })
+        })
+    }
+
+    /// The cells for which `is_so`, in the blocks of this mask and those next to them.
+    pub(super) fn round(&self, is_so: impl Fn(i32, i32) -> bool + Sync) -> Self {
+        let blocks = self.blocks_round().into_par_iter().filter_map(|(x, y)| {
+            let rows: [u64; BLOCK as usize] = std::array::from_fn(|j| {
+                let is_so = |i: &i32| is_so(x * BLOCK + i, y * BLOCK + j as i32);
+                (0..BLOCK).filter(is_so).fold(0, |row, i| row | 1 << i)
+            });
+            rows.iter().any(|row| *row != 0).then_some(((x, y), rows))
+        });
+        Self(blocks.collect())
+    }
+
+    /// The blocks with cells and those next to them.
+    fn blocks_round(&self) -> Vec<(i32, i32)> {
+        let round = |(x, y): &(i32, i32)| {
+            let (x, y) = (*x, *y);
+            (-1..=1).flat_map(move |dy| (-1..=1).map(move |dx| (x + dx, y + dy)))
+        };
+        let mut blocks: Vec<_> = self.0.keys().flat_map(round).collect();
+        blocks.sort_unstable();
+        blocks.dedup();
+        blocks
+    }
+
     /// Closes the gaps between the pieces.
     pub(super) fn close(self) -> Self {
-        let grown = (0..CLOSE_CELLS).fold(self, |mask, _| mask.step(true));
-        (0..CLOSE_CELLS).fold(grown, |mask, _| mask.step(false))
+        self.close_by(CLOSE_CELLS)
+    }
+
+    /// Closes gaps up to twice so many cells wide.
+    pub(super) fn close_by(self, cells: usize) -> Self {
+        let grown = self.grow(cells);
+        (0..cells).fold(grown, |mask, _| mask.step(false))
+    }
+
+    /// So many cells more all round.
+    pub(super) fn grow(self, cells: usize) -> Self {
+        (0..cells).fold(self, |mask, _| mask.step(true))
     }
 
     /// One cell more all round, or one less.
     fn step(&self, grow: bool) -> Self {
-        let mut keys: Vec<(i32, i32)> = self.0.keys().copied().collect();
-        if grow {
-            keys = keys
-                .iter()
-                .flat_map(|(x, y)| {
-                    (-1..=1).flat_map(move |dy| (-1..=1).map(move |dx| (x + dx, y + dy)))
-                })
-                .collect();
-            keys.sort_unstable();
-            keys.dedup();
-        }
+        let keys = if grow {
+            self.blocks_round()
+        } else {
+            self.0.keys().copied().collect()
+        };
         const EMPTY: [u64; BLOCK as usize] = [0; BLOCK as usize];
         let last = BLOCK as usize - 1;
         let step = |(x, y): (i32, i32)| {
