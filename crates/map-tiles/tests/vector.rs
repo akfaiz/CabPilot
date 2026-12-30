@@ -1556,10 +1556,13 @@ fn water_is_a_layer_of_its_own_and_a_pond_too_small_to_see_is_left_out() {
             [x, 5.0 + side],
         ]
     };
+    let island: Vec<[f64; 2]> = (square(20.0, 20.0).iter())
+        .map(|[x, z]| [*x, z + 20.0])
+        .collect();
     // At zoom 14 a tile unit is about 0.6 m: the lake is seen with its island, but not
     // the rock of 2 m in it, nor the pond of 2 m with an island as big as itself.
     let water = [
-        vec![square(5.0, 60.0), square(20.0, 20.0), square(50.0, 2.0)],
+        vec![square(5.0, 60.0), island, square(50.0, 2.0)],
         vec![square(100.0, 2.0), square(100.0, 20.0)],
     ];
     let mut layers = Vec::new();
@@ -1594,6 +1597,54 @@ fn water_is_a_layer_of_its_own_and_a_pond_too_small_to_see_is_left_out() {
     };
     let winding: Vec<i32> = features[0].parts.iter().map(turns).collect();
     assert_eq!(winding, [1, -1], "the lake and its island");
+}
+
+#[test]
+fn an_island_that_crosses_the_bank_of_a_river_is_cut_off_at_it() {
+    let rect = |x: f64, z: f64, width: f64, height: f64| {
+        vec![
+            [x, z],
+            [x + width, z],
+            [x + width, z + height],
+            [x, z + height],
+        ]
+    };
+    // A river 60 m long and 20 m wide, an island in it, one half on its bank, and one
+    // that is all on the land.
+    let water = [vec![
+        rect(5.0, 20.0, 60.0, 20.0),
+        rect(15.0, 25.0, 10.0, 10.0),
+        rect(40.0, 30.0, 10.0, 20.0),
+        rect(40.0, 60.0, 10.0, 10.0),
+    ]];
+    let mut layers = Vec::new();
+    build_zoom_full::<()>(
+        &projection(),
+        &[],
+        &[],
+        &Points {
+            water: &water,
+            ..Points::default()
+        },
+        14,
+        &VectorSettings {
+            buffer: 0,
+            ..VectorSettings::default()
+        },
+        |t: VectorTile| {
+            layers.extend(decode(&gunzip(&t.data)));
+            Ok(())
+        },
+    )
+    .unwrap();
+    let features: Vec<&Feature> = layers.iter().flat_map(|l| &l.features).collect();
+    assert_eq!(features.len(), 1, "{features:?}");
+    let parts = &features[0].parts;
+    // The bank with a bay in it, and the island that is in the river.
+    assert_eq!(parts.iter().map(Vec::len).collect::<Vec<_>>(), [8, 4]);
+    let deepest = |ring: &Vec<[i32; 2]>| ring.iter().map(|p| p[1]).max();
+    let (bank, island) = (deepest(&parts[0]), deepest(&parts[1]));
+    assert!(bank > island, "nothing past the bank: {parts:?}");
 }
 
 #[test]

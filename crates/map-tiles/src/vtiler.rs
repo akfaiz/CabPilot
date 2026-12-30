@@ -9,6 +9,10 @@ use std::io::Write;
 
 use flate2::Compression;
 use flate2::write::GzEncoder;
+use i_overlay::core::fill_rule::FillRule;
+use i_overlay::core::overlay::IntOverlayOptions;
+use i_overlay::core::simplify::Simplify;
+use i_overlay::i_float::int::point::IntPoint;
 
 use rayon::prelude::*;
 
@@ -1054,7 +1058,9 @@ pub fn build_zoom_full<E>(
                 .iter()
                 .map(|ring| quantize(&clip_polygon(&to_tile(ring), low, high)))
                 .collect();
-            inland.add_polygon_with_holes(&rings, &[]);
+            for shape in untangled(&rings) {
+                inland.add_polygon_with_holes(&shape, &[]);
+            }
         }
         let mut by_stroke: BTreeMap<Stroke, Vec<Vec<TilePoint>>> = BTreeMap::new();
         for index in bucket.strokes {
@@ -1165,6 +1171,37 @@ pub fn build_zoom_full<E>(
         }
     }
     Ok(written)
+}
+
+/// A shape (its outline, then its holes) as shapes whose rings do not cross. Smoothing and
+/// simplifying move an island over the bank beside it, and a client that fills such a shape
+/// may color half a tile.
+fn untangled(rings: &[Vec<TilePoint>]) -> Vec<Vec<Vec<TilePoint>>> {
+    let turned: Vec<Vec<IntPoint<i32>>> = (rings.iter().enumerate())
+        .filter(|(_, ring)| ring.len() >= 3)
+        .map(|(at, ring)| {
+            let next = ring.iter().cycle().skip(1);
+            let area: i64 = ring.iter().zip(next).fold(0, |sum, (a, b)| {
+                sum + i64::from(a[0]) * i64::from(b[1]) - i64::from(b[0]) * i64::from(a[1])
+            });
+            let mut points: Vec<_> = ring.iter().map(|p| IntPoint::new(p[0], p[1])).collect();
+            // The outline counts for one, and a hole takes it away again.
+            if (area > 0) != (at == 0) {
+                points.reverse();
+            }
+            points
+        })
+        .collect();
+    let options = IntOverlayOptions {
+        ogc: true, // two rings that touch along more than a point become one
+        ..IntOverlayOptions::default()
+    };
+    let shapes = turned.simplify(FillRule::Positive, options);
+    let ring = |points: Vec<IntPoint<i32>>| points.into_iter().map(|p| [p.x, p.y]).collect();
+    shapes
+        .into_iter()
+        .map(|shape| shape.into_iter().map(ring).collect())
+        .collect()
 }
 
 /// Rounds to tile units and drops points that repeat their predecessor.
