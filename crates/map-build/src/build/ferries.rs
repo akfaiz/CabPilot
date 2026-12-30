@@ -6,9 +6,10 @@
 //! near the line of the ferry, over low ground, not through hills or buildings, and
 //! over a road only if there is no better way. A channel is opened along it.
 
+use super::flood::Doubtful;
 use super::relief::Relief;
 use super::shore::{CELL_M, Mask, center};
-use super::water::{Doubtful, Ground, cell_of};
+use super::water::{Ground, cell_of};
 use map_tiles::{LandField, Route};
 use rayon::prelude::*;
 use scs_map::SurfaceGrid;
@@ -29,6 +30,8 @@ const SURFACE_MOST_M: f64 = 5000.0;
 const HALF_WIDTH_M: f64 = 120.0;
 /// This near to the way there is water also where the ground is known to be higher.
 const CORE_M: f64 = 45.0;
+/// Its banks keep so far from what stands there, in meters.
+const BANK_M: f64 = 20.0;
 /// Ground so far above the water is a hill, in meters: no way goes through it.
 const HILL_M: f64 = 20.0;
 /// The way keeps so far from buildings, in meters, but near the terminal.
@@ -117,8 +120,8 @@ impl Channel {
             let at = center(i, j, CELL_M);
             let top = relief.top(i, j);
             let is_core = away <= CORE_M;
-            if ground.has_building(at, CELL_M)
-                || !is_core && ground.has_low_road(at, self.level, CELL_M)
+            if ground.has_building(at, BANK_M)
+                || !is_core && ground.has_low_road(at, self.level, BANK_M)
             {
                 doubtful.dry.push((i, j));
             } else if is_core || top.is_some_and(|top| top < self.level) {
@@ -127,10 +130,10 @@ impl Channel {
             } else if top.is_some() {
                 doubtful.dry.push((i, j));
             } else {
-                doubtful.unknown.insert((i, j));
+                doubtful.unknown.push((i, j));
             }
         }
-        for (i, j) in doubtful.like_the_nearest() {
+        for (i, j) in doubtful.water() {
             wet.add(i, j);
         }
         Some(wet)
