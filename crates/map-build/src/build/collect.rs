@@ -636,15 +636,15 @@ pub(super) fn road_countries(sectors: &Sectors) -> HashMap<u32, usize> {
 /// named in English, as the cities are (`l10n`: Finland), else by its own name (Suomi).
 /// The country with the most roads comes first: a client finds room for the names in this
 /// order, and Germany is worth more than Luxembourg.
-pub(super) fn country_places(
+pub(super) fn country_places<'a>(
     countries: &[scs_map::CountryDef],
     with_roads: &HashMap<u32, usize>,
-    lines: &[Line],
+    lines: impl Iterator<Item = &'a Line> + Clone,
     l10n: &HashMap<String, String>,
 ) -> Vec<Place> {
     let road_at = |[x, z]: [f64; 2]| {
         lines
-            .iter()
+            .clone()
             .any(|l| (l.a[0] - x).hypot(l.a[1] - z) <= COUNTRY_ROAD_WITHIN_M)
     };
     let roads_of = |c: &scs_map::CountryDef| with_roads.get(&c.id).copied().unwrap_or(0);
@@ -699,7 +699,7 @@ mod tests {
         let places = country_places(
             &countries,
             &HashMap::from([(0, 9), (1, 2), (4, 30)]),
-            &[road],
+            std::iter::once(&road),
             &l10n,
         );
         let names: Vec<(&str, u8)> = places.iter().map(|p| (p.name.as_str(), p.rank)).collect();

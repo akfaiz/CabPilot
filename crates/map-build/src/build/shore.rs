@@ -220,11 +220,12 @@ impl Mask {
         const EMPTY: [u64; BLOCK as usize] = [0; BLOCK as usize];
         let last = BLOCK as usize - 1;
         let step = |(x, y): (i32, i32)| {
-            let block = |dx: i32, dy: i32| self.0.get(&(x + dx, y + dy)).unwrap_or(&EMPTY);
+            // All rows use the same nine blocks. Look them up once.
+            let blocks = [-1, 0, 1]
+                .map(|dy| [-1, 0, 1].map(|dx| self.0.get(&(x + dx, y + dy)).unwrap_or(&EMPTY)));
             // A row of this column of blocks with its two neighbors, spread or drawn in.
-            let row = |dy: i32, row: usize| {
-                let (middle, left, right) =
-                    (block(0, dy)[row], block(-1, dy)[row], block(1, dy)[row]);
+            let row = |band: usize, row: usize| {
+                let [left, middle, right] = blocks[band].map(|block| block[row]);
                 let from_left = middle << 1 | left >> last;
                 let from_right = middle >> 1 | right << last;
                 if grow {
@@ -234,12 +235,12 @@ impl Mask {
                 }
             };
             let rows: [u64; BLOCK as usize] = std::array::from_fn(|k| {
-                let above = if k == 0 { row(-1, last) } else { row(0, k - 1) };
-                let below = if k == last { row(1, 0) } else { row(0, k + 1) };
+                let above = if k == 0 { row(0, last) } else { row(1, k - 1) };
+                let below = if k == last { row(2, 0) } else { row(1, k + 1) };
                 if grow {
-                    above | row(0, k) | below
+                    above | row(1, k) | below
                 } else {
-                    above & row(0, k) & below
+                    above & row(1, k) & below
                 }
             });
             (rows != EMPTY).then_some(((x, y), rows))
@@ -255,7 +256,12 @@ impl Mask {
         let edges_of = |((x, y), rows): (&(i32, i32), &[u64; BLOCK as usize])| {
             let mut edges = Vec::new();
             for (row, bits) in rows.iter().enumerate() {
-                let mut left = *bits;
+                // Skip cells surrounded by water inside this block. Cells on
+                // its rim still need the full check across block boundaries.
+                let above = if row > 0 { rows[row - 1] } else { 0 };
+                let below = rows.get(row + 1).copied().unwrap_or(0);
+                let interior = above & below & (*bits << 1) & (*bits >> 1);
+                let mut left = *bits & !interior;
                 while left != 0 {
                     let bit = left.trailing_zeros() as i32;
                     left &= left - 1;
@@ -541,6 +547,33 @@ mod tests {
         ring.iter()
             .map(|p| (p[0] - corner[0]).hypot(p[1] - corner[1]))
             .fold(f64::MAX, f64::min)
+    }
+
+    #[test]
+    fn water_grows_and_shrinks_across_block_corners() {
+        // Span negative and positive blocks, with a dry cell at a block corner.
+        let mut water = Mask::default();
+        for j in -3..=BLOCK + 2 {
+            for i in -3..=BLOCK + 2 {
+                if (i, j) != (0, 0) {
+                    water.add(i, j);
+                }
+            }
+        }
+        let grown = water.step(true);
+        let shrunk = water.step(false);
+        for j in -5..=BLOCK + 4 {
+            for i in -5..=BLOCK + 4 {
+                let nearby = (-1..=1).flat_map(|dy| (-1..=1).map(move |dx| (i + dx, j + dy)));
+                let wet = nearby.filter(|&(x, y)| water.has(x, y)).count();
+                assert_eq!(grown.has(i, j), wet > 0, "grow at {i},{j}");
+                assert_eq!(shrunk.has(i, j), wet == 9, "shrink at {i},{j}");
+            }
+        }
+        // Only the outer rim and the single dry cell have edges.
+        let mut lengths: Vec<_> = water.loops().iter().map(Vec::len).collect();
+        lengths.sort_unstable();
+        assert_eq!(lengths, [4, 4 * (BLOCK as usize + 6)]);
     }
 
     #[test]

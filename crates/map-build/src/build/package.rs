@@ -13,14 +13,14 @@ use super::{DEFAULT_VECTOR_ZOOMS, WORLD_MIN_ZOOM, confirm_source, is_apart};
 use crate::tell;
 use cabpilot_protocol::builder::{BuilderEvent, MapPart};
 use map_tiles::{
-    Area, Border, Box2, Building, Fade, Fingerprint, HEIGHTS_MIN_ZOOM, Hills,
+    Area, Border, Box2, Building, Fade, Fingerprint, HEIGHTS_MIN_ZOOM, Hills, HomeBox,
     LAYER_SCHEMA_REVISION, Land, LandField, LayerInfo, Line, MercatorProjection, Place,
     PmtilesPackage, PmtilesWriter, Poi, Points, ProfileInfo, ROAD_LEVELS_MIN_ZOOM, Route,
     VectorInfo, VectorSettings, WORLD_VERSION, build_zoom_full, chain, chain_flat, contour_bands,
     height_tiles, land_pieces, sea_pieces,
 };
 use scs_map::SurfaceGrid;
-use scs_world::mounting;
+use scs_vfs::active_map::ActiveMap;
 use std::time::Instant;
 
 /// The version of how the land and the coast are made, in the identity of a
@@ -130,16 +130,12 @@ pub(super) struct Drawing<'a> {
     pub(super) logos: &'a Logos,
 }
 
-/// Builds the vector tiles and writes them as a standard PMTiles package.
 /// The land the roads imply: the bands lie on it and end at its coast. The picture's
 /// land goes on past the roads, and the map's extent has to hold it.
 pub(super) struct MapLand {
     ground: Option<super::coast::Ground>,
-    /// The box round the land of the game's part.
-    own_land: Option<Box2>,
-    /// The roads of the game's part, and those of the maps apart from it.
-    own: Vec<Line>,
-    off: Vec<Line>,
+    /// The initial view, before adding islands for maps apart.
+    home: Option<HomeBox>,
 }
 
 impl MapLand {
@@ -154,23 +150,36 @@ impl MapLand {
     ) -> Result<Self, String> {
         // A map apart is not on the game's picture and says nothing of how that lies: it
         // gets an island of its own.
-        let (off, own): (Vec<Line>, Vec<Line>) = lines.iter().partition(|l| is_apart(apart, l.a));
+        let (main, islands): (Vec<Line>, Vec<Line>);
+        let (own, off): (&[Line], &[Line]) = if apart.is_empty() {
+            (lines, &[])
+        } else {
+            (main, islands) = lines.iter().partition(|l| !is_apart(apart, l.a));
+            (&main, &islands)
+        };
         let ground = build_land(
             options.coast,
-            &own,
+            own,
             routes,
             backdrop,
             &built_ground(buildings, areas),
             options.bounds.is_none(),
         )?;
-        let own_land = ground.as_ref().and_then(|ground| ground.land.land_bounds());
-        let ground = ground.map(|ground| ground.with_island(&off));
-        Ok(Self {
-            ground,
-            own_land,
-            own,
-            off,
-        })
+        // Save the initial view before the islands extend the land. The two
+        // sets of roads can then be released before tiling.
+        let world = ground.as_ref().and_then(|g| g.world.as_ref());
+        let home = if let Some(world) = world {
+            Some(home_around(own, Some(world.home)))
+        } else if !off.is_empty() && !own.is_empty() {
+            Some(home_around(
+                own,
+                ground.as_ref().and_then(|g| g.land.land_bounds()),
+            ))
+        } else {
+            None
+        };
+        let ground = ground.map(|ground| ground.with_island(off));
+        Ok(Self { ground, home })
     }
 
     /// The borders of the real world where the map is: none if it shows another.
@@ -183,9 +192,18 @@ impl MapLand {
     }
 }
 
+/// Include the game's roads even where they extend beyond the picture.
+fn home_around(roads: &[Line], picture: Option<Box2>) -> HomeBox {
+    let points = roads.iter().flat_map(|l| [l.a, l.b]);
+    home_box(bounding_box(
+        points.chain(picture.into_iter().flat_map(|(lo, hi)| [lo, hi])),
+    ))
+}
+
+/// Builds the vector tiles and writes them as a standard PMTiles package.
 pub(super) fn run_vector(
     options: &Options,
-    mounted: &mounting::Mounted,
+    active: &ActiveMap,
     drawing: &Drawing<'_>,
     skipped: Skipped,
     source_map_id: String,
@@ -218,13 +236,8 @@ pub(super) fn run_vector(
     } else {
         &[]
     };
-    let MapLand {
-        ground,
-        own_land,
-        own,
-        off,
-    } = land;
-    let (land, world) = match ground {
+    let home = land.home;
+    let (land, world) = match &land.ground {
         Some(ground) => (Some(&ground.land), ground.world.as_ref()),
         None => (None, None),
     };
@@ -252,20 +265,6 @@ pub(super) fn run_vector(
     }
     let whole = world.map_or(land, |world| Some(&world.land));
     let projection = fit_mercator(lines, areas, whole.and_then(Land::land_bounds))?;
-    // The game's part always holds its roads, wherever its picture ends.
-    // With a map apart it is what is not that map.
-    let shown = match (world, own_land) {
-        (Some(world), _) => Some(world.home),
-        (None, own_land) if !off.is_empty() && !own.is_empty() => {
-            Some(own_land.unwrap_or_else(|| bounding_box(own.iter().flat_map(|l| [l.a, l.b]))))
-        }
-        _ => None,
-    };
-    let home = shown.map(|(lo, hi)| {
-        home_box(bounding_box(
-            own.iter().flat_map(|l| [l.a, l.b]).chain([lo, hi]),
-        ))
-    });
     let settings = VectorSettings::default();
     let (min_lon, min_lat, max_lon, max_lat) = projection.lon_lat_bounds();
     println!(
@@ -424,10 +423,9 @@ pub(super) fn run_vector(
     }
 
     let source_map_id = confirm_source(options, source_map_id)?;
-    let profile = mounted
-        .active
+    let profile = active
+        .profile
         .as_ref()
-        .and_then(|active| active.profile.as_ref())
         .map(|p| ProfileInfo {
             id: p.id.clone(),
             name: p.name.clone(),
@@ -480,16 +478,10 @@ pub(super) fn run_vector(
         )?,
         source_map_id,
         profile,
-        game: mounted
-            .active
-            .as_ref()
-            .ok_or("the profile has no map plan")?
-            .game()
-            .code()
-            .to_owned(),
+        game: active.game().code().to_owned(),
         module: options.module.clone(),
         build_mode: "profile".to_owned(),
-        game_version: mounted.active.as_ref().map(|a| a.version.clone()),
+        game_version: Some(active.version.clone()),
         parser_version: env!("CARGO_PKG_VERSION").to_owned(),
         projection,
         home,
@@ -623,6 +615,21 @@ mod tests {
             secret: false,
             level: 0,
         }
+    }
+
+    #[test]
+    fn the_initial_view_holds_the_picture_and_any_roads_beyond_it() {
+        let roads = [line([-20.0, 10.0], [30.0, -40.0])];
+        let picture = ([-10.0, -5.0], [5.0, 15.0]);
+        assert_eq!(home_around(&[], Some(picture)), home_box(picture));
+        assert_eq!(
+            home_around(&roads, Some(picture)),
+            home_box(([-20.0, -40.0], [30.0, 15.0]))
+        );
+        assert_eq!(
+            home_around(&roads, None),
+            home_box(([-20.0, -40.0], [30.0, 10.0]))
+        );
     }
 
     #[test]
