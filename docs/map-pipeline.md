@@ -61,16 +61,16 @@ The same inputs give the same package and route graph to the byte, whatever the 
 
 ### Build time and memory
 
-Measured with the release `map-build build` on a Ryzen 5 7500F (12 threads) with 32 GB of RAM, one build at a time, for the whole map at its default zooms. The time is that of the fastest of one to three runs. [The rest of the world](#the-rest-of-the-world) is about 8 s and 15 MB of the base game's build (a zoom 14 tile for every place on land). The desktop app runs the same library in a child process; the app's own memory is not counted. Peak RAM is the builder's peak working set and committed is its peak pagefile usage, both as Windows reports them, in GiB.
+Measured with [`scripts\bench-map-build.ps1`](development.md#measuring-map-builds) on a Ryzen 5 7500F (12 threads) with 32 GB of RAM, one build at a time, for the whole map at its default zooms. The time is that of the fastest run, and the memory the most that any run took, of two or more. [The rest of the world](#the-rest-of-the-world) is about 8 s and 15 MB of the base game's build (a zoom 14 tile for every place on land). The desktop app runs the same library in a child process; the app's own memory is not counted. Peak RAM is the builder's peak working set and committed is its peak pagefile usage, both as Windows reports them, in GiB.
 
 | Setup | Game version | Sectors | Time | Peak RAM | Committed | Package | Route graph |
 |---|---|---|---|---|---|---|---|
-| ETS2, base game and DLC maps (no mods) | 1.62.4.2 | 2,296 | 42 s | 2.0 | 2.0 | 133.3 MB | 53.3 MB |
-| ATS, base game and DLC maps (no mods) | 1.62.3.2 | 1,850 | 39 s | 1.9 | 2.0 | 111.3 MB | 47.1 MB |
-| ETS2, ProMods Europe (24 mods) | 1.62.4.2 | 3,068 | 69 s | 2.0 | 1.9 | 168.2 MB | 72.8 MB |
-| ATS, ProMods Canada and a background map (6 mods) | 1.62.3.2 | 1,946 | 62 s | 1.9 | 2.0 | 129.0 MB | 49.7 MB |
+| ETS2, base game and DLC maps (no mods) | 1.62.4.2 | 2,296 | 45 s | 3.8 | 3.9 | 133.2 MB | 53.3 MB |
+| ATS, base game and DLC maps (no mods) | 1.62.3.2 | 1,850 | 39 s | 3.4 | 3.6 | 110.8 MB | 47.1 MB |
+| ETS2, ProMods Europe (24 mods) | 1.62.4.2 | 3,068 | 78 s | 4.8 | 5.3 | 168.2 MB | 72.8 MB |
+| ATS, ProMods Canada and a background map (6 mods) | 1.62.3.2 | 1,946 | 63 s | 5.8 | 6.5 | 128.3 MB | 49.7 MB |
 
-The size of the game's world picture ([Where the land comes from](#where-the-land-comes-from)) shows in the time: 4096 x 4096 px in the base game, 10000 x 10000 px with ProMods Europe and 30000 x 30000 px in the ATS set, which takes nearly as long as ProMods Europe although it has a third fewer roads.
+The size of the game's world picture ([Where the land comes from](#where-the-land-comes-from)) shows in the time and the memory: 4096 x 4096 px in the base game, 10000 x 10000 px with ProMods Europe and 30000 x 30000 px in the ATS set, which needs the most memory although it has a third fewer roads than ProMods Europe.
 
 ## Inputs: profile, game log, and map identity
 
