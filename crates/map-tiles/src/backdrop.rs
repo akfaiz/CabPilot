@@ -10,8 +10,17 @@
 //! textures or DDS files. Its placement comes from the game definitions and
 //! can be refined against the roads.
 
+mod bitmap;
 mod drawn_lines;
 mod landmasses;
+mod pieces;
+mod specks;
+
+use std::ops::Range;
+
+use rayon::prelude::*;
+
+use bitmap::Bitmap;
 
 pub use landmasses::{Landmass, road_networks};
 
@@ -22,9 +31,6 @@ const SEARCH_STEP_M: f64 = 250.0;
 /// A share of the road points smaller than this is not worth a farther move: a few
 /// roads along a coast say little of where a continent lies.
 const SHARE_WORTH_A_MOVE: f64 = 1e-3;
-/// A pond of the picture smaller than this many pixels is not a lake: it is
-/// a speck in the painting.
-const SPECK_PIXELS: usize = 64;
 /// Maximum difference in any RGB channel for pixels of the same sea color.
 const SEA_COLOR_TOLERANCE: u8 = 6;
 /// Meters of the world to a degree on the sphere the game uses.
@@ -82,7 +88,7 @@ pub struct Window {
     /// The pixel of the picture at the corner of the window.
     first: [i64; 2],
     size: [usize; 2],
-    land: Vec<bool>,
+    land: Bitmap,
     /// Game meters of a pixel.
     per_pixel: [f64; 2],
     /// The game position that is the center of the picture.
@@ -295,14 +301,14 @@ impl Backdrop {
         }
         let (w, h) = ((x1 - x0) as usize, (z1 - z0) as usize);
         let sea = self.sea.unwrap_or_else(|| self.pixel(0, 0));
-        let mut land = vec![false; w * h];
-        for pz in z0..z1 {
-            for px in x0..x1 {
-                let colour = self.pixel(px as usize, pz as usize);
-                land[(pz - z0) as usize * w + (px - x0) as usize] = !same_sea_color(colour, sea);
-            }
-        }
-        let mut window = Window {
+        let mut land = Bitmap::new(w, h);
+        let columns = x0 as usize..x1 as usize;
+        land.rows_mut().enumerate().for_each(|(j, row)| {
+            self.land_in_row(z0 as usize + j, columns.clone(), sea, row, 0);
+        });
+        drawn_lines::fill(&mut land, self.width.max(self.height));
+        specks::fill(&mut land);
+        Some(Window {
             first: [x0, z0],
             size: [w, h],
             land,
@@ -310,10 +316,62 @@ impl Backdrop {
             center: self.placement.center,
             pixels,
             shift: [0.0, 0.0],
+        })
+    }
+
+    /// Sets the bits of `row`, from bit `at` on, whose pixels in the `columns` of row `y` are
+    /// land. The same as asking for each [`pixel`](Self::pixel), without finding the colors
+    /// of its block again.
+    fn land_in_row(
+        &self,
+        y: usize,
+        columns: Range<usize>,
+        sea: [u8; 3],
+        row: &mut [u64],
+        at: usize,
+    ) {
+        let mut put = |x: usize, is_land: bool| {
+            let bit = at + x - columns.start;
+            row[bit / 64] |= u64::from(is_land) << (bit % 64);
         };
-        drawn_lines::fill(&mut window.land, w, self.width.max(self.height));
-        window.fill_specks();
-        Some(window)
+        match &self.source {
+            Source::Tiles(tiles) => {
+                let (w, h) = tiles[0].size();
+                for side in 0..2 {
+                    let from = columns.start.max(side * w);
+                    let to = columns.end.min((side + 1) * w);
+                    if from < to {
+                        let inside = from - side * w..to - side * w;
+                        let at = at + from - columns.start;
+                        tiles[side * 2 + y / h].land_in_row(y % h, inside, sea, row, at);
+                    }
+                }
+            }
+            Source::Rgba(_) => {
+                for x in columns.clone() {
+                    put(x, !same_sea_color(self.pixel(x, y), sea));
+                }
+            }
+            Source::Blocks { .. } => {
+                let mut x = columns.start;
+                // Whole stretches of land and of sea have blocks of the same two colors.
+                let mut last = ([0; 4], [false; 4]);
+                let mut known = false;
+                while x < columns.end {
+                    let block = self.block(x, y);
+                    if !known || block[..4] != last.0 {
+                        last.0.copy_from_slice(&block[..4]);
+                        last.1 = self.colors(block).map(|color| !same_sea_color(color, sea));
+                        known = true;
+                    }
+                    let end = (x / 4 * 4 + 4).min(columns.end);
+                    for x in x..end {
+                        put(x, last.1[color_code(block, x, y)]);
+                    }
+                    x = end;
+                }
+            }
+        }
     }
 
     /// The color of the pixel `(x, y)`.
@@ -327,44 +385,57 @@ impl Backdrop {
                 let at = (y * self.width + x) * 4;
                 [rgba[at], rgba[at + 1], rgba[at + 2]]
             }
-            Source::Blocks {
-                file,
-                data,
-                bytes,
-                colour,
-            } => {
-                let block = data + ((y / 4) * (self.width / 4) + x / 4) * bytes + colour;
-                let b = &file[block..block + 8];
-                let rgb = |c: u16| {
-                    let (r, g, bl) = (
-                        u32::from(c >> 11) & 31,
-                        u32::from(c >> 5) & 63,
-                        u32::from(c) & 31,
-                    );
-                    [r * 255 / 31, g * 255 / 63, bl * 255 / 31]
-                };
-                let (c0, c1) = (
-                    u16::from_le_bytes([b[0], b[1]]),
-                    u16::from_le_bytes([b[2], b[3]]),
-                );
-                let (a, z) = (rgb(c0), rgb(c1));
-                let four_colors = *colour != 0 || c0 > c1;
-                let k = (y % 4) * 4 + x % 4;
-                let code = (u32::from_le_bytes([b[4], b[5], b[6], b[7]]) >> (2 * k)) & 3;
-                let mix = |wa: u32, wz: u32, d: u32| {
-                    [0, 1, 2].map(|i| ((a[i] * wa + z[i] * wz) / d) as u8)
-                };
-                match code {
-                    0 => a.map(|v| v as u8),
-                    1 => z.map(|v| v as u8),
-                    2 if four_colors => mix(2, 1, 3),
-                    2 => mix(1, 1, 2),
-                    _ if four_colors => mix(1, 2, 3),
-                    _ => [0, 0, 0],
-                }
+            Source::Blocks { .. } => {
+                let block = self.block(x, y);
+                self.colors(block)[color_code(block, x, y)]
             }
         }
     }
+
+    /// The color part of the block the pixel `(x, y)` of a block-compressed picture is in.
+    fn block(&self, x: usize, y: usize) -> &[u8] {
+        let Source::Blocks {
+            file,
+            data,
+            bytes,
+            colour,
+        } = &self.source
+        else {
+            return &[0; 8];
+        };
+        let block = data + ((y / 4) * (self.width / 4) + x / 4) * bytes + colour;
+        &file[block..block + 8]
+    }
+
+    /// The four colors the pixels of a block choose from.
+    fn colors(&self, block: &[u8]) -> [[u8; 3]; 4] {
+        let rgb = |c: u16| {
+            let (r, g, bl) = (
+                u32::from(c >> 11) & 31,
+                u32::from(c >> 5) & 63,
+                u32::from(c) & 31,
+            );
+            [r * 255 / 31, g * 255 / 63, bl * 255 / 31]
+        };
+        let (c0, c1) = (
+            u16::from_le_bytes([block[0], block[1]]),
+            u16::from_le_bytes([block[2], block[3]]),
+        );
+        let (a, z) = (rgb(c0), rgb(c1));
+        let after_alpha = matches!(self.source, Source::Blocks { colour, .. } if colour != 0);
+        let mix = |wa: u32, wz: u32, d: u32| [0, 1, 2].map(|i| ((a[i] * wa + z[i] * wz) / d) as u8);
+        let (third, fourth) = if after_alpha || c0 > c1 {
+            (mix(2, 1, 3), mix(1, 2, 3))
+        } else {
+            (mix(1, 1, 2), [0, 0, 0])
+        };
+        [a.map(|v| v as u8), z.map(|v| v as u8), third, fourth]
+    }
+}
+
+/// Which of the colors of its block the pixel `(x, y)` has.
+fn color_code(block: &[u8], x: usize, y: usize) -> usize {
+    usize::from(block[4 + y % 4] >> (2 * (x % 4)) & 3)
 }
 
 fn same_sea_color(a: [u8; 3], b: [u8; 3]) -> bool {
@@ -399,7 +470,7 @@ impl Window {
 
     fn is_land(&self, px: i64, pz: i64) -> Option<bool> {
         (px >= 0 && pz >= 0 && px < self.size[0] as i64 && pz < self.size[1] as i64)
-            .then(|| self.land[pz as usize * self.size[0] + px as usize])
+            .then(|| self.land.get(px as usize, pz as usize))
     }
 
     /// Whether the game position is on land (the picture has no land off itself).
@@ -473,58 +544,7 @@ impl Window {
     /// The share of the window that is land, between 0 and 1.
     #[must_use]
     pub fn land_share(&self) -> f64 {
-        self.land.iter().filter(|l| **l).count() as f64 / self.land.len().max(1) as f64
-    }
-
-    /// Removes the specks of the painting: ponds not joined to the sea, of fewer
-    /// than `SPECK_PIXELS` pixels, become land, and land of that size in the sea
-    /// becomes sea.
-    fn fill_specks(&mut self) {
-        let (w, h) = (self.size[0], self.size[1]);
-        let mut seen = vec![false; w * h];
-        let mut stack = Vec::new();
-        for start in 0..w * h {
-            if seen[start] {
-                continue;
-            }
-            let kind = self.land[start];
-            let mut members = vec![start];
-            seen[start] = true;
-            stack.push(start);
-            let mut touches_edge = false;
-            while let Some(k) = stack.pop() {
-                let (i, j) = (k % w, k / w);
-                touches_edge |= i == 0 || j == 0 || i + 1 == w || j + 1 == h;
-                let mut visit = |n: usize| {
-                    if !seen[n] && self.land[n] == kind {
-                        seen[n] = true;
-                        // Only a speck is flipped, so the pixels of anything
-                        // larger are not kept: the sea has hundreds of millions.
-                        if members.len() < SPECK_PIXELS {
-                            members.push(n);
-                        }
-                        stack.push(n);
-                    }
-                };
-                if i > 0 {
-                    visit(k - 1);
-                }
-                if i + 1 < w {
-                    visit(k + 1);
-                }
-                if j > 0 {
-                    visit(k - w);
-                }
-                if j + 1 < h {
-                    visit(k + w);
-                }
-            }
-            if !touches_edge && members.len() < SPECK_PIXELS {
-                for k in members {
-                    self.land[k] = !kind;
-                }
-            }
-        }
+        self.land.count() as f64 / (self.size[0] * self.size[1]).max(1) as f64
     }
 }
 
@@ -566,6 +586,84 @@ mod tests {
             [40.0 * 19.0, 40.0 * 19.0],
             [-19.0 / METERS_PER_DEGREE, 19.0 / METERS_PER_DEGREE],
         )
+    }
+
+    #[test]
+    fn the_colors_of_a_block_depend_on_their_order_unless_alpha_comes_first() {
+        // Red 31 and blue 31, a pixel of each code in the first row.
+        let block = |first: u16, second: u16| {
+            let mut block = [first.to_le_bytes(), second.to_le_bytes()].concat();
+            block.extend([0b11_10_01_00, 0, 0, 0]);
+            block
+        };
+        let colors = |format: &[u8], first: u16, second: u16| {
+            let mut file = picture(16, 16, |_, _| true)[..128].to_vec();
+            file[84..88].copy_from_slice(format);
+            for _ in 0..16 {
+                file.extend(vec![0; if format == b"DXT5" { 8 } else { 0 }]);
+                file.extend(block(first, second));
+            }
+            let picture = Backdrop::from_dds(file, placement()).unwrap();
+            [4, 5, 6, 7].map(|x| picture.pixel(x, 8))
+        };
+        let (red, blue) = ([255, 0, 0], [0, 0, 255]);
+        let four = [red, blue, [170, 0, 85], [85, 0, 170]];
+        assert_eq!(colors(b"DXT1", 31 << 11, 31), four);
+        assert_eq!(
+            colors(b"DXT1", 31, 31 << 11),
+            [blue, red, [127, 0, 127], [0; 3]]
+        );
+        assert_eq!(
+            colors(b"DXT5", 31, 31 << 11),
+            [blue, red, [85, 0, 170], [170, 0, 85]]
+        );
+    }
+
+    #[test]
+    fn a_row_at_once_has_the_land_that_its_pixels_have() {
+        let mut seed = 5_u32;
+        let mut random = || {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 16) as u8
+        };
+        let mut blocks = |format: &[u8]| {
+            let mut file = picture(80, 16, |_, _| true)[..128].to_vec();
+            file[84..88].copy_from_slice(format);
+            // Dark colors, near that of the sea, some of them the same in a few blocks.
+            for _ in 0..80 {
+                file.extend(vec![0; if format == b"DXT5" { 8 } else { 0 }]);
+                file.extend([random() & 33, 0, random() & 32, 0]);
+                file.extend([random(), random(), random(), random()]);
+            }
+            Backdrop::from_dds(file, placement()).unwrap()
+        };
+        let quarters = [
+            blocks(b"DXT1"),
+            blocks(b"DXT5"),
+            Backdrop::from_rgba(
+                80,
+                16,
+                (0..5120).map(|k| (k % 13) as u8).collect(),
+                placement(),
+            )
+            .unwrap(),
+            blocks(b"DXT1"),
+        ];
+        let picture = Backdrop::from_tiles(quarters, placement()).unwrap();
+        let sea = [2, 2, 2];
+        for (y, columns) in (0..32).flat_map(|y| [0..160, 3..82, 77..81, 81..146].map(|c| (y, c))) {
+            let mut row = [0; 3];
+            picture.land_in_row(y, columns.clone(), sea, &mut row, 0);
+            for (bit, x) in columns.clone().enumerate() {
+                let is_land = row[bit / 64] >> (bit % 64) & 1 == 1;
+                assert_eq!(
+                    is_land,
+                    !same_sea_color(picture.pixel(x, y), sea),
+                    "{x}, {y}"
+                );
+            }
+            assert_eq!(row[2] >> 1 >> (columns.len().max(129) - 129), 0);
+        }
     }
 
     #[test]
