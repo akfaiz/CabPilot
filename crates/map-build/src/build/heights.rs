@@ -21,6 +21,13 @@ const CLIFF_M: f32 = 30.0;
 const SUNK_RISE_M: f32 = 1.0;
 /// A pit lower than this is of sunk ground, in meters: hardly a road is as low.
 const PIT_M: f32 = -60.0;
+/// Ground that falls off to an edge lower than this is the end of sunk ground, in meters,
+/// unless a road near by is [`ROAD_OVER_M`] over it or lower, as in an open mine.
+const END_M: f32 = -20.0;
+const ROAD_OVER_M: f32 = 20.0;
+/// The side of the squares in which the lowest road is kept, in cells: 300 m. Near by is
+/// in the same square or one next to it.
+const ROADS_CELLS: i32 = 25;
 /// Stands for ground below all heights, which is sunk wherever it is.
 const ABYSS: f32 = f32::NEG_INFINITY;
 /// It ends this far below the top of the cliff.
@@ -47,25 +54,55 @@ impl Heights {
     /// at a cliff up to it. So from the foot of each cliff the ground is followed as long
     /// as it rises, nearly up to the top of that cliff. The floor of a valley does not rise
     /// from the foot of its walls, and stays. Where no other ground is on top there is no
-    /// cliff: then it is followed from the bottom of a deep pit, or from where it is below
-    /// all heights, nearly up to the level of the sea. Gives the number of cells.
-    pub(super) fn drop_sunk(&mut self) -> usize {
+    /// cliff: then it is followed from the bottom of a deep pit, from where it ends deep down
+    /// on a slope and far below the `roads` near by (points `[x, z, height]`), or from where
+    /// it is below all heights, nearly up to the level of the sea. Gives the number of cells.
+    pub(super) fn drop_sunk(&mut self, roads: &[[f64; 3]]) -> usize {
+        let mut lowest = HashMap::new();
+        for [x, z, height] in roads {
+            let square = [x, z].map(|v| ((v / CELL_M).floor() as i32).div_euclid(ROADS_CELLS));
+            let low = lowest.entry(square).or_insert(f32::MAX);
+            *low = low.min(*height as f32);
+        }
         // What the first time leaves in the middle of such ground is a pit the second.
-        (0..2).map(|_| self.drop_sunk_once()).sum()
+        (0..2).map(|_| self.drop_sunk_once(&lowest)).sum()
     }
 
-    fn drop_sunk_once(&mut self) -> usize {
+    /// With the height of the `lowest` road in each square that has one.
+    fn drop_sunk_once(&mut self, lowest: &HashMap<[i32; 2], f32>) -> usize {
+        let has_low_road = |i: i32, j: i32, top: f32| {
+            let [x, y] = [i, j].map(|v| v.div_euclid(ROADS_CELLS));
+            let mut near = (x - 1..=x + 1).flat_map(|x| (y - 1..=y + 1).map(move |y| [x, y]));
+            near.any(|square| {
+                lowest
+                    .get(&square)
+                    .is_some_and(|road| *road <= top + ROAD_OVER_M)
+            })
+        };
         let mut feet: Vec<([i32; 2], f32)> = (self.blocks.par_iter())
             .flat_map_iter(|(at, tops)| {
                 let cells = (0..).zip(tops).filter(|(_, top)| !top.is_nan());
                 cells.filter_map(|(k, top)| {
                     let [i, j] = [at.0 * BLOCK + k % BLOCK, at.1 * BLOCK + k / BLOCK];
                     let beside = BESIDE.map(|(di, dj)| self.at(i + di, j + dj));
+                    // Down to an edge: no ground on one side, and higher ground on the other.
+                    let falls_off = (0..4).any(|side| {
+                        beside[side].is_none()
+                            && beside[(side + 2) % 4]
+                                .is_some_and(|height| height >= top + SUNK_RISE_M)
+                    });
                     let beside = || beside.into_iter().flatten();
                     let highest = beside().fold(f32::MIN, f32::max);
                     let is_pit =
                         || *top < PIT_M && beside().all(|height| height >= top + SUNK_RISE_M);
-                    if *top == ABYSS || is_pit() {
+                    // The lower end of a sheet, which can be a long line of one height.
+                    let is_end = || {
+                        *top < END_M
+                            && falls_off
+                            && !beside().any(|height| height <= top - SUNK_RISE_M)
+                            && !has_low_road(i, j, *top)
+                    };
+                    if *top == ABYSS || is_pit() || is_end() {
                         return Some(([i, j], highest.max(0.0)));
                     }
                     (highest - top > CLIFF_M).then_some(([i, j], highest))
@@ -310,7 +347,7 @@ mod tests {
     /// The heights that are left of such a row.
     fn left_of(tops: &[f64]) -> Vec<Option<f64>> {
         let mut heights = row_of(tops);
-        let dropped = heights.drop_sunk();
+        let dropped = heights.drop_sunk(&[]);
         let left: Vec<_> = (0..tops.len() as i32)
             .map(|i| heights.at(i, 0).map(f64::from))
             .collect();
@@ -340,6 +377,46 @@ mod tests {
         assert_eq!(left, want);
         // Nor does it count before it is taken away.
         assert!(row_of(&[-600.0; 9]).points(&[]).is_empty());
+    }
+
+    /// A slope down to the east, from 5 m by `fall` a cell, that ends after 13 cells at a
+    /// line which hardly falls: the cells left in its first row.
+    fn left_of_a_slope(fall: f64, roads: &[[f64; 3]]) -> Vec<i32> {
+        let mut heights = Heights::default();
+        for (i, j) in (0..13).flat_map(|i| (0..20).map(move |j| (i, j))) {
+            let [x, z] = [i, j].map(|v| f64::from(v) * CELL_M);
+            let (east, south) = (x + CELL_M, z + CELL_M);
+            heights.cover(&SurfaceGrid {
+                cols: 1,
+                rows: 1,
+                corners: vec![[x, z], [east, z], [x, south], [east, south]],
+                heights: vec![5.0 - f64::from(i) * fall - f64::from(j) * 0.2; 4],
+                wanted: vec![true],
+            });
+        }
+        heights.drop_sunk(roads);
+        let left = |j| (0..13).filter(|i| heights.at(*i, j).is_some()).collect();
+        let first: Vec<i32> = left(0);
+        assert_eq!(first, left(4));
+        first
+    }
+
+    #[test]
+    fn ground_that_ends_deep_down_along_a_line_goes() {
+        assert_eq!(left_of_a_slope(25.0, &[]), [0]);
+        assert_eq!(left_of_a_slope(4.0, &[]), [0, 1, 2, 3]);
+        // The road the sheet goes down from does not hold it.
+        assert_eq!(left_of_a_slope(4.0, &[[6.0, 6.0, 5.0]]), [0, 1, 2, 3]);
+        // Not deep enough to tell.
+        assert_eq!(left_of_a_slope(1.5, &[]).len(), 13);
+    }
+
+    #[test]
+    fn low_ground_with_a_road_stays() {
+        // Down in an open mine, at 43 m below the sea.
+        assert_eq!(left_of_a_slope(4.0, &[[200.0, 6.0, -43.0]]).len(), 13);
+        // One far away says nothing.
+        assert_eq!(left_of_a_slope(4.0, &[[2000.0, 6.0, -43.0]]).len(), 4);
     }
 
     #[test]

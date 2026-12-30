@@ -233,7 +233,9 @@ pub fn run(args: &[String]) -> Result<(), String> {
     };
     let (graph, (land, ground)) = rayon::join(build_graph, || {
         rayon::join(build_land, || {
-            let ground = read_ground(&water, &options, vfs, &others, &library, &sectors);
+            let ground = read_ground(
+                &water, &elevation, &options, vfs, &others, &library, &sectors,
+            );
             tell(&BuilderEvent::GroundRead);
             ground
         })
@@ -285,6 +287,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
 /// that over the `water`, and the heights of all of it, if the map gets any.
 fn read_ground(
     water: &[SurfaceGrid],
+    roads: &[[f64; 3]],
     options: &Options,
     vfs: &mut scs_vfs::Vfs,
     apart: &[String],
@@ -328,7 +331,7 @@ fn read_ground(
             println!("the ground of {dir} is left out: {e}");
         }
     }
-    let sunk = heights.drop_sunk();
+    let sunk = heights.drop_sunk(roads);
     println!(
         "the ground read in {:.1} s; {sunk} cells of it left out, hidden under other ground",
         at.elapsed().as_secs_f64()
