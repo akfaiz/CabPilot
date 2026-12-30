@@ -12,6 +12,7 @@ What changed in CabPilot for the people who use it. The format follows [Keep a C
 ### Fixed
 
 - Dark pits in level country, such as north-west of Tampere and round Rovaniemi in Finland, are gone from the map. They were ground that the game hides.
+- With ProMods, a straight ridge no longer runs across the map from Oradea in Romania to Baiji in Iraq, and the high mountains it made on its way, as in the east of Turkey, are gone.
 - Harbors, bays, fjords and wide lakes have their water up to the shore. Before, it ended a little way from the road, and land was drawn in its place. The harbors of Seyðisfjörður in Iceland and Souda on Crete, for example, are open to the sea, and with ProMods the sea comes up to the cities from Beirut to Gaza.
 - The water of a lake no longer shows on the land behind its shore, as it did east of Tiberias with ProMods.
 - Land beside a river can no longer turn into water at some zoom levels.
