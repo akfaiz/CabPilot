@@ -9,7 +9,7 @@
 //! is as narrow as it looks, and only buildings on it speak against it.
 
 use super::ferries::Channel;
-use super::flood::{Doubtful, tidy_coast};
+use super::flood::{Doubtful, FAR_CELLS, tidy_coast};
 use super::relief::{Relief, triangles};
 use super::shore::{CELL_M, Mask, Shape, cells_in, center, signed_area};
 use map_tiles::{Building, Land, LandField};
@@ -31,6 +31,12 @@ const BUILT_MOST: usize = 2;
 const ROAD_ON_GROUND_M: std::ops::Range<f64> = -2.0..3.0;
 /// Land so near to a building or a road is not taken for a leftover, in meters.
 const CLEAR_M: f64 = 30.0;
+/// How often the water of a sheet goes on in those beside it.
+const ROUNDS: usize = 3;
+/// A sheet that ends so near to the sea goes to it, in meters, and every how many cells
+/// that is looked at.
+const SEA_NEAR_M: f64 = 300.0;
+const SEA_STEP_CELLS: i32 = 8;
 /// How many cells round a building and round a road on the ground are ground, where that
 /// is not known: 45 and 21 m.
 const ROUND_BUILDING_CELLS: i32 = 15;
@@ -164,22 +170,53 @@ pub(super) fn water_on_land(
     let coast = land.field(1).smooth();
     let mut mask = Mask::default();
     let mut dry = Mask::default();
-    let laid: Vec<_> = grids
-        .par_iter()
-        .filter_map(|grid| lay(grid, land, &coast, ground, relief))
-        .collect();
-    for laid in laid {
-        match laid {
-            Laid::AtSea => out.at_sea += 1,
-            Laid::Quads { wet, dry: under } => {
-                if wet.is_empty() {
-                    out.under_ground += 1;
-                } else {
-                    out.surfaces += 1;
+    let count = |out: &mut Water, wet: &Mask| {
+        if wet.is_empty() {
+            out.under_ground += 1;
+        } else {
+            out.surfaces += 1;
+        }
+    };
+    // The broad ones, which go on in the one beside them.
+    let mut sheets = Mask::default();
+    let mut left: Vec<(&SurfaceGrid, Mask)> =
+        (grids.iter()).map(|grid| (grid, Mask::default())).collect();
+    for round in 0..=ROUNDS {
+        // The boxes round the water that is new in this round.
+        let mut new: Vec<[f64; 4]> = Vec::new();
+        let laid: Vec<_> = left
+            .par_iter()
+            .map(|(grid, own)| lay(grid, land, &coast, ground, relief, (&sheets, own)))
+            .collect();
+        let mut again = Vec::new();
+        for ((grid, own), laid) in left.into_iter().zip(laid) {
+            match laid {
+                None => {}
+                Some(Laid::AtSea) => out.at_sea += 1,
+                Some(Laid::Quads(laid)) => {
+                    if laid.is_left && round < ROUNDS {
+                        again.push((grid, laid.wet.clone()));
+                    } else {
+                        count(&mut out, &laid.wet);
+                    }
+                    if laid.is_sheet && laid.wet != own {
+                        new.push(bounds(grid));
+                        sheets.join(laid.wet.clone());
+                    }
+                    mask.join(laid.wet);
+                    dry.join(laid.dry);
                 }
-                mask.join(wet);
-                dry.join(under);
             }
+        }
+        // The others have no more water beside them than before.
+        let has_new = |grid: &SurfaceGrid| {
+            let of = bounds(grid);
+            new.iter().any(|other| *other != of && touch(&of, other))
+        };
+        let (more, done) = again.into_iter().partition(|(grid, _)| has_new(grid));
+        left = more;
+        for (_, wet) in done {
+            count(&mut out, &wet);
         }
     }
     // A dike between two waters is no gap between the pieces of one.
@@ -201,23 +238,45 @@ pub(super) fn water_on_land(
     out
 }
 
+/// The box round a surface: its least x and z, and its greatest.
+fn bounds(grid: &SurfaceGrid) -> [f64; 4] {
+    let start = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
+    grid.corners.iter().fold(start, |b, [x, z]| {
+        [b[0].min(*x), b[1].min(*z), b[2].max(*x), b[3].max(*z)]
+    })
+}
+
+/// Whether two boxes have a cell in common or side by side.
+fn touch(a: &[f64; 4], b: &[f64; 4]) -> bool {
+    let near = 2.0 * CELL_M;
+    (0..2).all(|k| a[k] <= b[k + 2] + near && b[k] <= a[k + 2] + near)
+}
+
 /// What a surface of water turns out to be.
 enum Laid {
     AtSea,
-    /// The cells of it that are drawn, and those that are under the ground.
-    Quads {
-        wet: Mask,
-        dry: Mask,
-    },
+    Quads(Quads),
 }
 
-/// What of a surface is drawn, or `None` if it is nothing.
+/// The cells of a surface.
+struct Quads {
+    /// Those that are drawn, and those that are under the ground.
+    wet: Mask,
+    dry: Mask,
+    is_sheet: bool,
+    /// Whether it has more cells that would be water if there were some beside them.
+    is_left: bool,
+}
+
+/// What of a surface is drawn, or `None` if it is nothing. The water of the sheets that
+/// are drawn goes on in it; the second of `sheets` is its own part of that.
 fn lay(
     grid: &SurfaceGrid,
     land: &Land,
     coast: &LandField,
     ground: &Ground,
     relief: &Relief,
+    (sheets, own): (&Mask, &Mask),
 ) -> Option<Laid> {
     // The part of each quad that is on land, and its area.
     let quads: Vec<Option<(f64, f64)>> = (0..grid.rows * grid.cols)
@@ -250,6 +309,8 @@ fn lay(
         .collect();
     let crosses_coast = quads.iter().flatten().any(|(share, _)| *share < 1.0);
     let is_doubtful = built.len() > BUILT_MOST || (sheet && crosses_coast);
+    // Of a sheet it is looked at where the water is, too.
+    let is_searched = is_doubtful || sheet;
     let (mut wet, mut dry) = (Mask::default(), Mask::default());
     let mut doubtful = Doubtful::default();
     let mut doubtful_sea = Vec::new();
@@ -257,6 +318,27 @@ fn lay(
         let [x, z] = center(i, j, CELL_M);
         coast.holds(x, z)
     };
+    // The coast of the picture is rough, so a sheet may end a little way before it.
+    let is_by_sea = |i: i32, j: i32| {
+        let far = (SEA_NEAR_M / CELL_M) as i32;
+        let round = [
+            (1, 0),
+            (1, 1),
+            (0, 1),
+            (-1, 1),
+            (-1, 0),
+            (-1, -1),
+            (0, -1),
+            (1, -1),
+        ];
+        (1..=3).any(|part| {
+            let far = far * part / 3;
+            round
+                .iter()
+                .any(|(di, dj)| !is_land(i + di * far, j + dj * far))
+        })
+    };
+    let beside = |i: i32, j: i32| [(i + 1, j), (i, j + 1), (i - 1, j), (i, j - 1)].into_iter();
     for (at, quad_at) in quads.iter().enumerate() {
         if quad_at.is_none_or(|(share, _)| share <= 0.0) {
             continue;
@@ -267,17 +349,27 @@ fn lay(
                     match relief.top(i, j) {
                         Some(top) if top >= level.at(center(i, j, CELL_M)) => {
                             dry.add(i, j);
-                            if is_doubtful {
+                            if is_searched {
                                 doubtful.dry.push((i, j));
                             }
                         }
-                        Some(_) if is_doubtful => {
+                        Some(_) if is_searched => {
                             wet.add(i, j);
                             doubtful.wet.push((i, j));
                         }
-                        None if is_doubtful => {
+                        None if is_searched => {
                             if !is_land(i, j) {
                                 doubtful_sea.push((i, j));
+                            } else if i % SEA_STEP_CELLS == 0
+                                && j % SEA_STEP_CELLS == 0
+                                && is_by_sea(i, j)
+                            {
+                                doubtful.by_sea.push((i, j));
+                            }
+                            if sheet
+                                && beside(i, j).any(|(i, j)| sheets.has(i, j) && !own.has(i, j))
+                            {
+                                doubtful.beside.push((i, j));
                             }
                             doubtful.unknown.push((i, j));
                         }
@@ -287,20 +379,37 @@ fn lay(
             });
         }
     }
+    // Water that nothing speaks against goes on to its edge, but not behind the ground on
+    // its shore. If none of it is certain, all of it counts.
+    if !is_doubtful && doubtful.wet.is_empty() {
+        for (i, j) in doubtful.unknown.drain(..) {
+            wet.add(i, j);
+        }
+    }
+    doubtful.by_sea.extend(&doubtful_sea);
     // The sea alone does not tell how far inland a sheet is water.
-    if !doubtful.wet.is_empty() {
+    if !doubtful.wet.is_empty() || !doubtful.beside.is_empty() {
         doubtful.wet.extend(doubtful_sea);
     }
-    doubtful.built = (built.into_iter())
-        .map(|(at, height)| match height {
-            None => (cell_of(at), ROUND_BUILDING_CELLS),
-            Some(_) => (cell_of(at), ROUND_ROAD_CELLS),
-        })
-        .collect();
-    for (i, j) in doubtful.water() {
+    if is_doubtful {
+        doubtful.built = (built.into_iter())
+            .map(|(at, height)| match height {
+                None => (cell_of(at), ROUND_BUILDING_CELLS),
+                Some(_) => (cell_of(at), ROUND_ROAD_CELLS),
+            })
+            .collect();
+    }
+    let most = if is_doubtful { FAR_CELLS } else { u32::MAX };
+    for (i, j) in doubtful.water(most) {
         wet.add(i, j);
     }
-    Some(Laid::Quads { wet, dry })
+    let is_left = sheet && is_doubtful && doubtful.unknown.iter().any(|(i, j)| !wet.has(*i, *j));
+    Some(Laid::Quads(Quads {
+        wet,
+        dry,
+        is_sheet: sheet,
+        is_left,
+    }))
 }
 
 /// The cell of the mask a place is in.
@@ -496,7 +605,40 @@ mod tests {
     }
 
     #[test]
+    fn water_goes_on_in_the_sheet_beside_it_and_not_behind_its_shore() {
+        let strip = |x: f64, z: f64, height: f64, cols: usize, rows: usize| {
+            let mut strip = grid(x, z, cols, rows);
+            strip.heights.fill(height);
+            strip
+        };
+        let holds = |sheets: &[SurfaceGrid], known: &[SurfaceGrid], at: [f64; 2]| {
+            let mut relief = Relief::under(sheets);
+            known.iter().for_each(|strip| relief.cover(strip));
+            water_on_land(sheets, &[], &land(), &empty(), &relief)
+                .mask
+                .holds(at)
+        };
+        // Two sheets that cross the coast at x 1000. Only the bed of the first is known.
+        let sheets = [grid(550.0, 150.0, 5, 3), grid(550.0, 450.0, 5, 3)];
+        let bed = strip(550.0, 150.0, -1.0, 5, 1);
+        assert!(holds(&sheets, &[bed], [800.0, 600.0]));
+        assert!(!holds(&sheets[1..], &[], [800.0, 600.0]));
+        // A lake whose shore at x 450 to 550 is known; its sheet goes on behind that.
+        let lake = [grid(150.0, 150.0, 6, 4)];
+        let known = [
+            strip(150.0, 150.0, -1.0, 1, 4),
+            strip(450.0, 150.0, 1.0, 1, 4),
+        ];
+        assert!(holds(&lake, &known, [350.0, 350.0]));
+        assert!(!holds(&lake, &known, [650.0, 350.0]));
+        // With nothing known all of it is water.
+        assert!(holds(&lake, &[], [650.0, 350.0]));
+    }
+
+    #[test]
     fn a_ferry_goes_to_the_sea_over_water() {
+        // More land to the west, or all of it would be small enough for a leftover.
+        let wide = Land::from_mask([-1000.0, 0.0], 100.0, 20, 10, vec![true; 200]);
         // From a terminal inland to the east, over the coast at x 1000.
         let ferry = |to: f64| Route {
             points: vec![[600.0, 500.0], [to, 500.0]],
@@ -506,7 +648,7 @@ mod tests {
         let drawn = |to: f64, ground: &Ground, relief: &Relief| {
             // Only the end inland: the other is at sea.
             let channels = channels(&[ferry(to)], &[]);
-            water_on_land(&[], &channels[..1], &land(), ground, relief)
+            water_on_land(&[], &channels[..1], &wide, ground, relief)
         };
         let known = Relief::default();
         let open = drawn(9000.0, &empty(), &known);

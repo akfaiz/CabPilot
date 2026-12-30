@@ -13,7 +13,7 @@ What changed in CabPilot for the people who use it. The format follows [Keep a C
 
 - Dark pits in level country, such as north-west of Tampere and round Rovaniemi in Finland, are gone from the map. They were ground that the game hides.
 - Harbors, fjords and wide lakes are no longer cut off a little way from the shore. The harbor of Seyðisfjörður in Iceland, for example, is open to the sea.
-- The shores of harbors and bays are smooth, without stripes of land in the water or thin tongues of it along the coast, as at the port of Souda on Crete.
+- The shores of harbors and bays are smooth, without stripes of land in the water or thin tongues of it along the coast, as at the port of Souda on Crete. Long coasts no longer have a strip of land in front of them, as from Beirut to Gaza with ProMods, and lakes such as that of Tiberias no longer spill over behind their shores.
 - Ferry and train lines have the English names of their ports, like the cities: Piraeus instead of Πειραιάς.
 - Where the game has no water between a ferry harbor and the sea, the map opens a way out, as at Travemünde, Oslo and Gothenburg.
 

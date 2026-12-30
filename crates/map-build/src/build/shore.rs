@@ -34,7 +34,7 @@ const COAST_LEAST_M: f64 = 100.0;
 const COAST_STEP_M: f64 = 10.0;
 
 /// Where there is water, in square cells.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct Mask(BTreeMap<(i32, i32), [u64; BLOCK as usize]>);
 
 /// Gives `each` the cells whose middle is inside a triangle, for cells of `side`
@@ -163,9 +163,16 @@ impl Mask {
         })
     }
 
-    /// The cells for which `is_so`, in the blocks of this mask and those next to them.
+    /// The cells for which `is_so`, in the blocks of this mask and those next to them. A
+    /// block in which none of every eighth cell each way is so is passed over.
     pub(super) fn round(&self, is_so: impl Fn(i32, i32) -> bool + Sync) -> Self {
         let blocks = self.blocks_round().into_par_iter().filter_map(|(x, y)| {
+            let at = |k: i32| k * 8 + 4;
+            let some = (0..BLOCK / 8)
+                .any(|j| (0..BLOCK / 8).any(|i| is_so(x * BLOCK + at(i), y * BLOCK + at(j))));
+            if !some {
+                return None;
+            }
             let rows: [u64; BLOCK as usize] = std::array::from_fn(|j| {
                 let is_so = |i: &i32| is_so(x * BLOCK + i, y * BLOCK + j as i32);
                 (0..BLOCK).filter(is_so).fold(0, |row, i| row | 1 << i)
