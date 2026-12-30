@@ -148,6 +148,24 @@ It needs the game installed, its user folder and the two release tools. The buil
 
 Useful points: Calais `-31140,-5505`, Lille `-26839,-2930`, Brussels `-23504,-3583`, Antwerp `-22265,-6197`, Rotterdam `-20545,-9305`. To use another region, change the box in steps 3 and 4 and the points; the tests expect this one. Rebuild after a change of `LAYER_SCHEMA_REVISION` or of the route graph format, or when the Android app no longer accepts the package.
 
+## Measuring map builds
+
+`scripts\bench-map-build.ps1` builds `map-build` from one or more versions of the code, has each make the same map several times in turn, and shows time, processor time, memory and file sizes side by side, with the difference to the first one. Use it before and after a change that may cost time or memory, or change the size of a map.
+
+```powershell
+scripts\bench-map-build.ps1                                    # the files as they are, ETS2 without mods, 3 runs
+scripts\bench-map-build.ps1 -Ref main, .                       # compared with main; "." is the files as they are
+scripts\bench-map-build.ps1 -Ref v0.2.0, HEAD -Game ets2, ats -Runs 5
+scripts\bench-map-build.ps1 -Ref main, . -Profile "My profile"  # with the mods of a profile
+scripts\bench-map-build.ps1 -Ref main, . -Without shading       # without a part of the map
+```
+
+- It needs an installed game, which it finds through Steam (else `-GameDir`). It only reads the game, its mods and the profiles; without `-Profile` it makes up a profile without mods.
+- Compare the fastest times. The first run reads the game's files from the disk, so use at least two, and close the game.
+- "Same files" tells whether the package and the route graph are those of the first version to the byte, as they should be after a change that is only about speed.
+- The memory is the most that any run took, as Windows counts it for the process.
+- Everything goes to `target\bench`: the programs, so that a commit is built once, the logs, and `results.csv` with every run so far. `-KeepMaps` keeps the maps there too. They are made from the game's files: do not commit or pass them on.
+
 ## Conventions
 
 - **License.** `GPL-3.0-or-later`; see [LICENSE](../LICENSE).
