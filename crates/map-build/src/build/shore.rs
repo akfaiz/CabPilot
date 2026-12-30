@@ -126,7 +126,7 @@ impl Mask {
     }
 
     /// Whether there is water at a place in world meters.
-    fn holds(&self, at: [f64; 2]) -> bool {
+    pub(super) fn holds(&self, at: [f64; 2]) -> bool {
         let [i, j] = at.map(|v| (v / CELL_M).floor() as i32);
         self.has(i, j)
     }

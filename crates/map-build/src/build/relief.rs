@@ -27,7 +27,7 @@ pub(super) struct Relief {
 
 impl Relief {
     /// With no ground yet, where `water` is.
-    pub(super) fn under(water: &[SurfaceGrid]) -> Self {
+    pub(super) fn under<'a>(water: impl IntoIterator<Item = &'a SurfaceGrid>) -> Self {
         let mut levels = HashMap::new();
         for grid in water {
             for (ring, level) in ground_triangles(grid) {
