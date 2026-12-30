@@ -6,7 +6,7 @@
 //! near the line of the ferry, over low ground, not through hills or buildings, and
 //! over a road only if there is no better way. A channel is opened along it.
 
-use super::flood::Doubtful;
+use super::flood::{Doubtful, FAR_CELLS};
 use super::relief::Relief;
 use super::shore::{CELL_M, Mask, center};
 use super::water::{Ground, cell_of};
@@ -133,7 +133,7 @@ impl Channel {
                 doubtful.unknown.push((i, j));
             }
         }
-        for (i, j) in doubtful.water() {
+        for (i, j) in doubtful.water(FAR_CELLS) {
             wet.add(i, j);
         }
         Some(wet)
