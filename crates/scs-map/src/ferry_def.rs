@@ -4,6 +4,7 @@
 //! ferry_data: ferry.calais              # def/ferry/calais.sui
 //! {
 //!     ferry_name: "Calais"
+//!     ferry_name_localized: "@@calais@@"
 //! }
 //!
 //! ferry_connection : conn.ancona.trieste {   # def/ferry/connection/*.sii
@@ -18,7 +19,7 @@
 //! connection joins two ports and may route around land through points that
 //! each have a position and a direction.
 
-use crate::sii::{quoted, strip_comment};
+use crate::sii::{key_value, quoted, strip_comment};
 use crate::token::string_to_token;
 
 /// The name of a port.
@@ -26,7 +27,28 @@ use crate::token::string_to_token;
 pub struct FerryName {
     /// Token of the port, as ferry items name it.
     pub token: u64,
+    /// Its own name (`ferry_name`), often in the language of the country.
     pub name: String,
+    /// The key of the name in the locale files (`ferry_name_localized`, without
+    /// the `@@` marks), if the definition has one.
+    pub name_key: Option<String>,
+}
+
+impl FerryName {
+    /// The name to show: the English text of the localization key (`l10n`: the
+    /// game's `locale/en_us` texts, by key), else the port's own name.
+    #[must_use]
+    pub fn display_name<'a>(
+        &'a self,
+        l10n: &'a std::collections::HashMap<String, String>,
+    ) -> &'a str {
+        self.name_key
+            .as_ref()
+            .and_then(|key| l10n.get(key))
+            .map(String::as_str)
+            .filter(|name| !name.trim().is_empty())
+            .unwrap_or(&self.name)
+    }
 }
 
 /// A line between two ports.
@@ -43,26 +65,31 @@ pub struct FerryConnection {
     pub distance_km: Option<f32>,
 }
 
-/// Reads the `ferry_data` block of a definition file: the port's token and name.
+/// Reads the `ferry_data` block of a definition file: the port's token and names.
 pub fn parse_ferry_name(text: &str) -> Option<FerryName> {
-    let mut token = None;
+    let (mut token, mut name, mut name_key) = (None, None, None);
     for raw in text.lines() {
         let line = strip_comment(raw).trim();
         if let Some(rest) = line.strip_prefix("ferry_data") {
             let unit = rest.trim_start().strip_prefix(':')?.trim();
             let unit = unit.trim_end_matches('{').trim();
             token = unit.strip_prefix("ferry.").and_then(string_to_token);
-        } else if let Some(rest) = line.strip_prefix("ferry_name")
-            && let Some(name) = quoted(rest)
-            && !name.is_empty()
-        {
-            return Some(FerryName {
-                token: token?,
-                name: name.to_owned(),
-            });
+        } else if let Some((key, value)) = key_value(line) {
+            let text = || quoted(&format!(":{value}")).map(str::to_owned);
+            match key {
+                "ferry_name" => name = text(),
+                "ferry_name_localized" => {
+                    name_key = text().map(|k| k.trim_matches('@').to_owned());
+                }
+                _ => {}
+            }
         }
     }
-    None
+    Some(FerryName {
+        token: token?,
+        name: name.filter(|n| !n.trim().is_empty())?,
+        name_key: name_key.filter(|k| !k.is_empty()),
+    })
 }
 
 /// `(a, b, c)` as three numbers.
@@ -149,7 +176,24 @@ mod tests {
         let name = parse_ferry_name(text).unwrap();
         assert_eq!(name.token, string_to_token("calais").unwrap());
         assert_eq!(name.name, "Calais");
+        assert_eq!(name.name_key.as_deref(), Some("calais"));
         assert!(parse_ferry_name("nothing here").is_none());
+    }
+
+    #[test]
+    fn a_port_is_named_in_english_else_by_its_own_name() {
+        let port = |lines: &str| {
+            parse_ferry_name(&format!("ferry_data: ferry.piraeus\n{{\n{lines}}}\n")).unwrap()
+        };
+        let l10n = [("piraeus".to_owned(), "Piraeus".to_owned())].into();
+        // The key counts wherever it stands.
+        let own = "ferry_name: \"Πειραιάς\"\n";
+        let key = "ferry_name_localized: \"@@piraeus@@\"\n";
+        for lines in [format!("{own}{key}"), format!("{key}{own}")] {
+            assert_eq!(port(&lines).display_name(&l10n), "Piraeus");
+            assert_eq!(port(&lines).display_name(&Default::default()), "Πειραιάς");
+        }
+        assert_eq!(port(own).display_name(&l10n), "Πειραιάς");
     }
 
     #[test]

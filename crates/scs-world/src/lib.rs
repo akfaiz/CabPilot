@@ -61,7 +61,7 @@ pub struct Library {
     pub lane_classes: HashMap<String, String>,
     /// What a truck may do in each country (by its key) on each speed class.
     pub truck_limits: HashMap<String, HashMap<String, ClassLimit>>,
-    /// Names of ferry ports and train terminals by token.
+    /// Names of ferry ports and train terminals by token, in English where the game has one.
     pub ferry_names: HashMap<u64, String>,
     /// The lines between them (each one way: a line back is its own entry).
     pub ferry_connections: Vec<FerryConnection>,
@@ -284,7 +284,8 @@ impl Library {
                 if let Ok(bytes) = vfs.read(&format!("def/ferry/{file}"))
                     && let Some(port) = parse_ferry_name(&String::from_utf8_lossy(&bytes))
                 {
-                    lib.ferry_names.entry(port.token).or_insert(port.name);
+                    let name = port.display_name(&lib.l10n).to_owned();
+                    lib.ferry_names.entry(port.token).or_insert(name);
                 }
             }
         }
