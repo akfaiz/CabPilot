@@ -149,8 +149,7 @@ pub struct Polyline {
 /// [`chain`] with every road on the ground, for the zooms below [`ROAD_LEVELS_MIN_ZOOM`].
 #[must_use]
 pub fn chain_flat(lines: &[Line]) -> Vec<Polyline> {
-    let flat: Vec<Line> = lines.iter().map(|l| Line { level: 0, ..*l }).collect();
-    chain(&flat)
+    chain_lines(lines.iter().map(|l| Line { level: 0, ..*l }))
 }
 
 /// Joins straight pieces of one class that meet end to start (exactly) into
@@ -165,8 +164,12 @@ pub fn chain_flat(lines: &[Line]) -> Vec<Polyline> {
 /// map, so no tile carries them.
 #[must_use]
 pub fn chain(lines: &[Line]) -> Vec<Polyline> {
+    chain_lines(lines.iter().copied())
+}
+
+fn chain_lines(lines: impl Iterator<Item = Line>) -> Vec<Polyline> {
     let mut out: Vec<Polyline> = Vec::new();
-    for line in lines.iter().filter(|l| l.class != RoadClass::Hidden) {
+    for line in lines.filter(|l| l.class != RoadClass::Hidden) {
         if let Some(last) = out.last_mut()
             && last.class == line.class
             && last.secret == line.secret
@@ -196,6 +199,13 @@ const MAX_JOIN_ROUNDS: usize = 40;
 /// input gives the same output.
 fn join_at_ends(mut lines: Vec<Polyline>) -> Vec<Polyline> {
     type End = (RoadClass, bool, u8, [u64; 2]);
+    // Only a pair can be joined. Keep it in the map without allocating a
+    // separate list at every road end.
+    enum Runs {
+        One(usize),
+        Pair(usize, usize),
+        Junction,
+    }
     // `+ 0.0` makes -0.0 and 0.0 one point, as `==` has them.
     let end_of = |line: &Polyline, p: [f64; 2]| -> End {
         (
@@ -207,13 +217,21 @@ fn join_at_ends(mut lines: Vec<Polyline>) -> Vec<Polyline> {
     };
     for _ in 0..MAX_JOIN_ROUNDS {
         // Which polylines end at each point (a closed one is there twice).
-        let mut ends: HashMap<End, Vec<usize>> = HashMap::with_capacity(lines.len() * 2);
+        let mut ends: HashMap<End, Runs> = HashMap::with_capacity(lines.len() * 2);
         for (i, line) in lines.iter().enumerate() {
             let (Some(first), Some(last)) = (line.points.first(), line.points.last()) else {
                 continue;
             };
-            ends.entry(end_of(line, *first)).or_default().push(i);
-            ends.entry(end_of(line, *last)).or_default().push(i);
+            for point in [first, last] {
+                ends.entry(end_of(line, *point))
+                    .and_modify(|runs| {
+                        *runs = match *runs {
+                            Runs::One(j) => Runs::Pair(j, i),
+                            _ => Runs::Junction,
+                        };
+                    })
+                    .or_insert(Runs::One(i));
+            }
         }
         let mut joined = false;
         let mut used = vec![false; lines.len()];
@@ -227,10 +245,7 @@ fn join_at_ends(mut lines: Vec<Polyline>) -> Vec<Polyline> {
                 } else {
                     lines[i].points[0]
                 };
-                let Some(group) = ends.get(&end_of(&lines[i], point)) else {
-                    continue;
-                };
-                let [first, second] = group[..] else {
+                let Some(&Runs::Pair(first, second)) = ends.get(&end_of(&lines[i], point)) else {
                     continue;
                 };
                 let j = if first == i { second } else { first };

@@ -108,14 +108,10 @@ pub fn run(args: &[String]) -> Result<(), String> {
     skipped.cities_without_name = unnamed;
     let backdrop = matches!(options.coast, CoastMode::Auto | CoastMode::Background)
         .then(|| game_backdrop(&mut mounted.vfs));
-    let own_lines: Vec<_> = (lines.iter())
-        .filter(|line| !is_apart(&apart, line.a))
-        .copied()
-        .collect();
     let countries = country_places(
         &library.countries,
         &countries_with_roads,
-        &own_lines,
+        lines.iter().filter(|line| !is_apart(&apart, line.a)),
         &library.l10n,
     );
     println!(
@@ -251,9 +247,15 @@ pub fn run(args: &[String]) -> Result<(), String> {
     });
     graph?;
     let land = land?;
+    drop(backdrop);
+    drop(mounted.vfs);
     let borders = borders_by_roads(land.real_borders(), &courses(&library, &sectors, &apart));
+    // The drawing now owns everything it needs from the game. Free the parsed
+    // world before allocating the grids and road chains for tiling.
+    drop(sectors);
+    drop(library);
     let (relief, heights) = ground?;
-    let elevation = heights.points(&elevation);
+    elevation = heights.points(&elevation);
     println!("{} height points with the ground", elevation.len());
     println!(
         "{} road lines ({total_lines} before --bounds), {} city labels, {} icons, {} company logos ({} pictures)",
@@ -267,7 +269,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
 
     run_vector(
         &options,
-        &mounted,
+        active,
         &Drawing {
             lines: &lines,
             fades: &fades,
