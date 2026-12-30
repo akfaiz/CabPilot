@@ -1,6 +1,7 @@
 //! What is drawn, cut into tiles and written as a PMTiles package.
 
 use super::coast::{GameBackdrop, build_land, built_ground, home_box};
+use super::ferries::Channel;
 use super::heights::Heights;
 use super::options::Options;
 use super::pictures::Logos;
@@ -114,6 +115,8 @@ pub(super) struct Drawing<'a> {
     pub(super) heights: &'a Heights,
     /// The ground surfaces with water.
     pub(super) water: &'a [SurfaceGrid],
+    /// The water that ferries go over.
+    pub(super) channels: &'a [Channel],
     /// The ground over them.
     pub(super) relief: &'a Relief,
     /// Points along the roads, `[x, z, height]`.
@@ -199,6 +202,7 @@ pub(super) fn run_vector(
         elevation,
         heights,
         water,
+        channels,
         relief,
         roads,
         land,
@@ -292,14 +296,23 @@ pub(super) fn run_vector(
         None => println!("land: none (no coast and no elevation bands)"),
     }
     let water = land
-        .map(|land| water_on_land(water, land, &Ground::new(buildings, roads), relief))
+        .map(|land| {
+            water_on_land(
+                water,
+                channels,
+                land,
+                &Ground::new(buildings, roads),
+                relief,
+            )
+        })
         .unwrap_or_default();
     println!(
-        "water: {} surfaces on the land in {} shapes; left out {} at sea and {} under the ground",
+        "water: {} surfaces on the land in {} shapes; left out {} at sea and {} under the ground; {} ferry channels",
         water.surfaces,
         water.shapes.len(),
         water.at_sea,
-        water.under_ground
+        water.under_ground,
+        water.channels
     );
     tell(&BuilderEvent::WaterDrawn);
     let hills = Hills::new(elevation);

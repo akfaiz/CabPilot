@@ -8,6 +8,7 @@
 //! ground: it crosses the coast, or a road or buildings stand on it. A river or a canal
 //! is as narrow as it looks, and only buildings on it speak against it.
 
+use super::ferries::Channel;
 use super::relief::{Relief, triangles};
 use super::shore::{CELL_M, Mask, Shape, cells_in, center, signed_area};
 use map_tiles::{Building, Land};
@@ -30,6 +31,8 @@ const ROAD_ON_GROUND_M: std::ops::Range<f64> = -2.0..3.0;
 /// In a doubtful surface, a place without known ground is like the nearest place that is
 /// known, if that is at most so many cells away: 500 m. Half of the widest fjords.
 const KNOWN_NEAR_CELLS: u32 = 167;
+/// A ferry goes under a road so far above the water, in meters.
+const ROAD_OVER_FERRY_M: f64 = 8.0;
 /// The side of a cell of [`Ground`] in meters.
 const GROUND_CELL_M: f64 = 100.0;
 /// The most cells a quad is searched in along each side.
@@ -81,6 +84,32 @@ impl Ground {
             .map(|(at, _)| *at)
             .collect()
     }
+
+    /// Whether a building is within `far` meters of a place.
+    pub(super) fn has_building(&self, at: [f64; 2], far: f64) -> bool {
+        self.has_near(at, far, |height| height.is_none())
+    }
+
+    /// Whether a road that no ferry goes under is within `far` meters of a place on water
+    /// at `level`.
+    pub(super) fn has_low_road(&self, at: [f64; 2], level: f64, far: f64) -> bool {
+        let low = ROAD_ON_GROUND_M.start..ROAD_OVER_FERRY_M;
+        self.has_near(at, far, |height| {
+            height.is_some_and(|height| low.contains(&(height - level)))
+        })
+    }
+
+    fn has_near(&self, at: [f64; 2], far: f64, is_it: impl Fn(Option<f64>) -> bool) -> bool {
+        let (low, high) = (
+            ground_cell(at.map(|v| v - far)),
+            ground_cell(at.map(|v| v + far)),
+        );
+        (low.0..=high.0)
+            .flat_map(|i| (low.1..=high.1).map(move |j| (i, j)))
+            .filter_map(|cell| self.0.get(&cell))
+            .flatten()
+            .any(|(p, height)| is_it(*height) && (p[0] - at[0]).hypot(p[1] - at[1]) <= far)
+    }
 }
 
 fn ground_cell(at: [f64; 2]) -> (i64, i64) {
@@ -112,12 +141,16 @@ pub(super) struct Water {
     pub(super) surfaces: usize,
     pub(super) at_sea: usize,
     pub(super) under_ground: usize,
+    /// The ends of ferry lines with water that the game does not have.
+    pub(super) channels: usize,
 }
 
 /// The water of `grids` that lies on `land` and above the ground of `relief`. A quad on
-/// the coast is kept whole: past the coast it has the color of the sea.
+/// the coast is kept whole: past the coast it has the color of the sea. The `channels` go
+/// from a ferry terminal to the sea.
 pub(super) fn water_on_land(
     grids: &[SurfaceGrid],
+    channels: &[Channel],
     land: &Land,
     ground: &Ground,
     relief: &Relief,
@@ -145,8 +178,15 @@ pub(super) fn water_on_land(
     }
     // A dike between two waters is no gap between the pieces of one.
     out.mask = mask.close().without(&dry);
-    // The coast as it is drawn.
-    out.shapes = out.mask.shapes(&land.field(1).smooth());
+    // The coast as it is drawn: without the narrowest inlets.
+    let coast = land.field(1).smooth();
+    let laid: Vec<Mask> = channels
+        .par_iter()
+        .filter_map(|channel| channel.lay(&out.mask, &coast, ground, relief))
+        .collect();
+    out.channels = laid.len();
+    laid.into_iter().for_each(|wet| out.mask.join(wet));
+    out.shapes = out.mask.shapes(&coast);
     out
 }
 
@@ -222,31 +262,34 @@ fn lay(grid: &SurfaceGrid, land: &Land, ground: &Ground, relief: &Relief) -> Opt
             });
         }
     }
-    let built = built
-        .iter()
-        .map(|at| at.map(|v| (v / CELL_M).floor() as i32));
-    doubtful.dry.extend(built.map(|[i, j]| (i, j)));
+    doubtful.dry.extend(built.into_iter().map(cell_of));
     for (i, j) in doubtful.like_the_nearest() {
         wet.add(i, j);
     }
     Some(Laid::Quads { wet, dry })
 }
 
+/// The cell of the mask a place is in.
+pub(super) fn cell_of(at: [f64; 2]) -> (i32, i32) {
+    let [i, j] = at.map(|v| (v / CELL_M).floor() as i32);
+    (i, j)
+}
+
 /// The cells of a surface that may partly be under ground which is not known.
 #[derive(Default)]
-struct Doubtful {
-    unknown: HashSet<(i32, i32)>,
+pub(super) struct Doubtful {
+    pub(super) unknown: HashSet<(i32, i32)>,
     /// Those with ground below the water, and those with ground above it or something
     /// that stands there.
-    wet: Vec<(i32, i32)>,
-    dry: Vec<(i32, i32)>,
+    pub(super) wet: Vec<(i32, i32)>,
+    pub(super) dry: Vec<(i32, i32)>,
 }
 
 impl Doubtful {
     /// The unknown cells that are water: those with a wet cell nearer than any dry one,
     /// going over unknown cells. The shore of a harbor is known, as the player drives
     /// there, and its water goes on from the shore; behind a quay the ground does.
-    fn like_the_nearest(mut self) -> Vec<(i32, i32)> {
+    pub(super) fn like_the_nearest(mut self) -> Vec<(i32, i32)> {
         let mut water = Vec::new();
         for dry in &self.dry {
             self.unknown.remove(dry);
@@ -313,7 +356,9 @@ fn share_on_land(ring: &[[f64; 2]; 4], land: &Land) -> f64 {
 
 #[cfg(test)]
 mod tests {
+    use super::super::ferries::channels;
     use super::*;
+    use map_tiles::Route;
 
     /// Land from x 0 to 1000 and z 0 to 1000, in cells of 100 m; sea elsewhere.
     fn land() -> Land {
@@ -336,7 +381,7 @@ mod tests {
 
     /// The water of `grids` where no ground is known.
     fn alone(grids: &[SurfaceGrid], ground: &Ground) -> Water {
-        water_on_land(grids, &land(), ground, &Relief::default())
+        water_on_land(grids, &[], &land(), ground, &Relief::default())
     }
 
     fn empty() -> Ground {
@@ -437,7 +482,7 @@ mod tests {
             strip.heights.fill(height);
             relief.cover(&strip);
         }
-        let water = |ground| water_on_land(&harbor, &land(), &ground, &relief);
+        let water = |ground| water_on_land(&harbor, &[], &land(), &ground, &relief);
         let ends = |water: &Water, k: usize| {
             let points = water.shapes.iter().flat_map(|s| &s.rings[0]);
             points.fold((f64::MAX, f64::MIN), |(l, h), p| (l.min(p[k]), h.max(p[k])))
@@ -455,6 +500,84 @@ mod tests {
     }
 
     #[test]
+    fn a_ferry_goes_to_the_sea_over_water() {
+        // From a terminal inland to the east, over the coast at x 1000.
+        let ferry = |to: f64| Route {
+            points: vec![[600.0, 500.0], [to, 500.0]],
+            kind: "ferry".into(),
+            name: String::new(),
+        };
+        let drawn = |to: f64, ground: &Ground, relief: &Relief| {
+            // Only the end inland: the other is at sea.
+            let channels = channels(&[ferry(to)], &[]);
+            water_on_land(&[], &channels[..1], &land(), ground, relief)
+        };
+        let known = Relief::default();
+        let open = drawn(9000.0, &empty(), &known);
+        assert_eq!((open.channels, open.shapes.len()), (1, 1));
+        assert!(open.mask.holds([1000.0, 500.0]) && !open.mask.holds([400.0, 500.0]));
+        // Between two terminals on the same land it need not reach the sea.
+        assert_eq!(drawn(900.0, &empty(), &known).channels, 1);
+        // It keeps clear of a building beside it.
+        let house = Building {
+            ring: vec![
+                [860.0, 580.0],
+                [870.0, 580.0],
+                [870.0, 590.0],
+                [860.0, 590.0],
+            ],
+            height: 5,
+        };
+        let beside = drawn(9000.0, &Ground::new(&[house], &[]), &known);
+        assert_eq!(beside.channels, 1);
+        assert!(!beside.mask.holds([865.0, 585.0]));
+        // A low bank across its way is opened, and a hill there is gone round.
+        let with_bank = |height: f64| {
+            let mut bank = grid(825.0, 300.0, 1, 4);
+            bank.heights.fill(height);
+            let mut relief = Relief::under(&[grid(825.0, 300.0, 1, 4)]);
+            relief.cover(&bank);
+            drawn(9000.0, &empty(), &relief)
+        };
+        let (low, high) = (with_bank(2.0), with_bank(60.0));
+        assert_eq!((low.shapes.len(), high.shapes.len()), (1, 1));
+        assert!(low.mask.holds([875.0, 500.0]) && !high.mask.holds([875.0, 500.0]));
+    }
+
+    #[test]
+    fn a_ferry_along_the_coast_takes_the_short_way_to_the_sea() {
+        // The coast is 200 m to the north, and the line crosses it only 2 km farther.
+        let wide = Land::from_mask([0.0, 0.0], 100.0, 60, 10, vec![true; 600]);
+        let line = Route {
+            points: vec![
+                [500.0, 200.0],
+                [2500.0, 190.0],
+                [2900.0, -3000.0],
+                [9000.0, -9000.0],
+            ],
+            kind: "ferry".into(),
+            name: String::new(),
+        };
+        let channels = channels(&[line], &[]);
+        let water = water_on_land(&[], &channels[..1], &wide, &empty(), &Relief::default());
+        assert_eq!(water.channels, 1);
+        assert!(water.mask.holds([500.0, 50.0]) && !water.mask.holds([1500.0, 195.0]));
+    }
+
+    #[test]
+    fn a_ferry_far_from_all_sea_makes_no_water() {
+        let wide = Land::from_mask([0.0, 0.0], 100.0, 200, 60, vec![true; 12_000]);
+        let line = Route {
+            points: vec![[7000.0, 3000.0], [13_000.0, 3000.0]],
+            kind: "ferry".into(),
+            name: String::new(),
+        };
+        let channels = channels(&[line], &[]);
+        let water = water_on_land(&[], &channels, &wide, &empty(), &Relief::default());
+        assert_eq!((water.channels, water.shapes.len()), (0, 0));
+    }
+
+    #[test]
     fn water_is_what_lies_above_the_ground() {
         // A lake of 400 m, too low a road on it to be sure, and ground on its west half
         // that is higher than it, and on its east half lower.
@@ -468,7 +591,7 @@ mod tests {
             relief.cover(&half);
         }
         assert_eq!(alone(&lake, &ground).surfaces, 0);
-        let water = water_on_land(&lake, &land(), &ground, &relief);
+        let water = water_on_land(&lake, &[], &land(), &ground, &relief);
         assert_eq!((water.surfaces, water.under_ground), (1, 0));
         let west = (water.shapes[0].rings[0].iter()).fold(f64::MAX, |least, p| least.min(p[0]));
         assert!((west - 350.0).abs() <= 6.0, "{west}");
@@ -488,7 +611,7 @@ mod tests {
         let mut relief = Relief::under(&river);
         relief.cover(&dike);
         let parts = |relief| {
-            water_on_land(&river, &land(), &empty(), relief)
+            water_on_land(&river, &[], &land(), &empty(), relief)
                 .shapes
                 .len()
         };

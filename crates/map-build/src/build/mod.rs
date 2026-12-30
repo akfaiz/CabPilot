@@ -4,6 +4,7 @@ mod borders;
 mod buildings;
 mod coast;
 mod collect;
+mod ferries;
 mod heights;
 mod levels;
 mod options;
@@ -217,6 +218,15 @@ pub fn run(args: &[String]) -> Result<(), String> {
     }
     let others = external_maps(&mut mounted.vfs, &options.module);
     let vfs = &mut mounted.vfs;
+    let channels = if options.has(MapPart::Water) {
+        ferries::channels(&routes, &water)
+    } else {
+        Vec::new()
+    };
+    let wet: Vec<&SurfaceGrid> = water
+        .iter()
+        .chain(channels.iter().map(|c| &c.around))
+        .collect();
     // None of these needs another.
     let build_graph = || {
         let graph = write_route_graph(&options, &library, &sectors, &source_map_id);
@@ -233,9 +243,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     };
     let (graph, (land, ground)) = rayon::join(build_graph, || {
         rayon::join(build_land, || {
-            let ground = read_ground(
-                &water, &elevation, &options, vfs, &others, &library, &sectors,
-            );
+            let ground = read_ground(&wet, &elevation, &options, vfs, &others, &library, &sectors);
             tell(&BuilderEvent::GroundRead);
             ground
         })
@@ -270,6 +278,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
             elevation: &elevation,
             heights: &heights,
             water: &water,
+            channels: &channels,
             relief: &relief,
             roads: &roads,
             land: &land,
@@ -286,7 +295,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
 /// The ground of the map and of those `apart` from it, within the bounds if there are any:
 /// that over the `water`, and the heights of all of it, if the map gets any.
 fn read_ground(
-    water: &[SurfaceGrid],
+    water: &[&SurfaceGrid],
     roads: &[[f64; 3]],
     options: &Options,
     vfs: &mut scs_vfs::Vfs,
@@ -295,7 +304,7 @@ fn read_ground(
     sectors: &Sectors,
 ) -> Result<(Relief, Heights), String> {
     let at = Instant::now();
-    let mut relief = Relief::under(water);
+    let mut relief = Relief::under(water.iter().copied());
     let mut heights = Heights::default();
     let high = options.has(MapPart::Shading) || options.has(MapPart::Elevation);
     if water.is_empty() && !high {
