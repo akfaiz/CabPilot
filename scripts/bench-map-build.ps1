@@ -133,7 +133,8 @@ function Get-Builder([string]$Name) {
     $exe = Join-Path $bin "map-build-$commit.exe"
     if (-not (Test-Path $exe)) {
         Write-Host "==> building map-build from $Name ($commit)"
-        # A folder for each commit: in one that is used again cargo takes older files for built ones.
+        # A folder for each commit, what is built included: the files are as old as the commit, so in a folder
+        # that is used again cargo would take the program of another commit for this one.
         $source = Join-Path $bench "src\$commit"
         if (Test-Path $source) { Remove-Item -Recurse -Force $source }
         New-Item -ItemType Directory -Force $source | Out-Null
@@ -141,7 +142,7 @@ function Get-Builder([string]$Name) {
         Invoke-Native 'git archive' { git -C $root archive --format=tar -o $archive $commit }
         Invoke-Native 'tar' { & "$env:SystemRoot\System32\tar.exe" -xf $archive -C $source }
         Remove-Item $archive
-        $target = Join-Path $bench 'build'
+        $target = Join-Path $source 'target'
         Push-Location $source
         try { Invoke-Native 'cargo' { cargo build --quiet --release --locked --target-dir $target -p map-build } } finally { Pop-Location }
         Copy-Item (Join-Path $target 'release\map-build.exe') $exe
