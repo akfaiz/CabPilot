@@ -170,7 +170,11 @@ To take away a device's access, choose **Remove** beside it on the **Devices** p
 
 - Check that CabPilot is running on the PC and that **Overview** says **Ready for devices**.
 - Both must be on the same network. A guest Wi-Fi often keeps devices apart, and so can a VPN.
-- In Windows Firewall, allow CabPilot on private networks, and check that Windows treats your home network as private.
+- In Windows Firewall, allow CabPilot on private networks, even if Windows never asked you about it:
+  1. Open **Windows Security → Firewall & network protection → Allow an app through firewall**, and choose **Change settings**.
+  2. If CabPilot is not in the list, choose **Allow another app**, then **Browse**, pick `%LOCALAPPDATA%\Programs\CabPilot\cabpilot.exe` (or `cabpilot.exe` in the folder you installed it to) and choose **Add**.
+  3. Tick **Private** beside CabPilot and choose **OK**.
+- Check that Windows treats your home network as private.
 - If **Add device** offers several networks, pick the one your device uses.
 - If Android asks for access to devices on your network, allow it.
 - If the PC says that port 47890 is in use, close the other program that uses it.

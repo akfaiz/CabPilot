@@ -43,7 +43,7 @@
     <!-- Problems while connecting -->
     <string name="error_wrong_pc">This code was made for a different PC.</string>
     <string name="error_pin_mismatch">This PC doesn’t match the one in the code. Make a new code on the PC.</string>
-    <string name="error_unreachable">Can’t reach the PC. Check that both are on the same network and that CabPilot is running on the PC.</string>
+    <string name="error_unreachable">Can’t reach the PC. Check that both are on the same network, that CabPilot is running on the PC and that the PC’s firewall allows it.</string>
     <string name="error_pairing_unavailable">This code has expired or was already used. Make a new code on the PC.</string>
     <string name="error_pairing_rejected">The code wasn’t accepted. Make a new code on the PC.</string>
     <string name="error_pairing_denied">The PC didn’t approve this device. Try again and choose Allow on the PC.</string>
