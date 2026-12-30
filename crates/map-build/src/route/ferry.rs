@@ -7,6 +7,7 @@ use scs_map::FerryConnection;
 use scs_world::{Library, Sectors};
 
 use super::network::Network;
+use super::spatial::RoadNodes;
 use super::{RouteStats, point};
 
 /// A ferry or train line is driven at this speed in the route's time: a crossing
@@ -139,6 +140,7 @@ pub fn ferry_curve(from: [f64; 2], to: [f64; 2], via: &[([f64; 2], [f64; 2])]) -
 pub(super) fn terminals(
     network: &Network,
     sectors: &Sectors,
+    nodes: &RoadNodes,
     piers: &[[u64; 2]],
     stats: &mut RouteStats,
 ) -> HashMap<u64, Terminal> {
@@ -164,12 +166,7 @@ pub(super) fn terminals(
         };
         let nodes = match own.or(on_pier) {
             Some(uid) => vec![uid],
-            None => nearest_nodes(
-                at,
-                network
-                    .nodes()
-                    .filter_map(|uid| Some((uid, place_of(&uid)?))),
-            ),
+            None => nearest_nodes(at, nodes.near(at, TERMINAL_SNAP_M).into_iter()),
         };
         let Some(position) = nodes.first().and_then(place_of).map(point) else {
             continue;
