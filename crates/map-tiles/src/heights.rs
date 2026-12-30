@@ -165,6 +165,7 @@ fn finest(
         let corner = [(first[0], cx), (first[1], cz)]
             .map(|(t, c)| c + (f64::from(t) - half) * TILE_PX as f64 * cell);
         let (mut heights, far) = cell_heights(&sum, &count, nx, cell);
+        drop((sum, count));
         let is_land: Vec<bool> = (0..nx * nz)
             .into_par_iter()
             .map(|k| {
@@ -243,18 +244,20 @@ fn meet_the_next_tiles(heights: &mut [f32], size: usize) {
 /// behind the coast, and be shaded there.
 fn level_the_sea(heights: &mut [f32], is_land: &[bool], nx: usize, cell: f64) {
     let nz = heights.len() / nx;
-    let mut sum = vec![0.0_f32; heights.len()];
     let mut count = vec![0_u32; heights.len()];
-    for k in (0..heights.len()).filter(|k| is_land[*k]) {
-        let (i, j) = (k % nx, k / nx);
-        let beside_the_sea = (j.saturating_sub(1)..=(j + 1).min(nz - 1))
-            .any(|j| (i.saturating_sub(1)..=(i + 1).min(nx - 1)).any(|i| !is_land[j * nx + i]));
-        if beside_the_sea {
-            sum[k] = heights[k];
-            count[k] = 1;
+    count.par_chunks_mut(nx).enumerate().for_each(|(j, row)| {
+        for (i, sample) in row.iter_mut().enumerate() {
+            if is_land[j * nx + i] {
+                let beside_the_sea = (j.saturating_sub(1)..=(j + 1).min(nz - 1)).any(|z| {
+                    (i.saturating_sub(1)..=(i + 1).min(nx - 1)).any(|x| !is_land[z * nx + x])
+                });
+                *sample = u32::from(beside_the_sea);
+            }
         }
-    }
-    let (coast, _) = cell_heights(&sum, &count, nx, cell);
+    });
+    // A coastal cell has just one sample. The heights already hold its sum,
+    // and cell_heights ignores every other cell.
+    let (coast, _) = cell_heights(heights, &count, nx, cell);
     for (k, height) in heights.iter_mut().enumerate() {
         if !is_land[k] {
             *height = coast[k];
@@ -429,13 +432,15 @@ impl Patch {
                     .holds(corner[0] + middle[0] * cell, corner[1] + middle[1] * cell)
             })
             .collect();
-        for (k, far) in far.iter_mut().enumerate() {
-            let near = |v: usize| {
-                let at = v / SEA_STEP_PX;
-                at.saturating_sub(1)..(at + 2).min(steps)
-            };
-            if !near(k / size).any(|j| near(k % size).any(|i| is_land[j * steps + i])) {
-                *far = 0.0;
+        // Every pixel in a block looks at the same nine samples.
+        let near = |at: usize| at.saturating_sub(1)..(at + 2).min(steps);
+        for (j, rows) in far.chunks_mut(size * SEA_STEP_PX).enumerate() {
+            for i in 0..steps {
+                if !near(j).any(|z| near(i).any(|x| is_land[z * steps + x])) {
+                    for row in rows.chunks_mut(size) {
+                        row[i * SEA_STEP_PX..][..SEA_STEP_PX].fill(0.0);
+                    }
+                }
             }
         }
         Some(Self {
@@ -492,11 +497,22 @@ fn with_relief(heights: &[f32], width: usize, cell: f64) -> Vec<f32> {
     let rows = heights.len() / width;
     // Along the rows, then the columns of that.
     let mut along = vec![0.0_f32; heights.len()];
+    // Extend the two edge samples once per row. Accumulate one offset at a time
+    // across contiguous slices, keeping each pixel's additions in the same order.
+    let mut padded = vec![0.0_f32; width + 2 * reach];
     for (out, row) in along.chunks_mut(width).zip(heights.chunks(width)) {
-        for (i, out) in out.iter_mut().enumerate() {
-            let side = |k: usize| row[i.saturating_sub(k)] + row[(i + k).min(width - 1)];
-            let sides = (1..=reach).map(|k| weights[k] * side(k)).sum::<f32>();
-            *out = (weights[0] * row[i] + sides) / all;
+        padded[..reach].fill(row[0]);
+        padded[reach..reach + width].copy_from_slice(row);
+        padded[reach + width..].fill(row[width - 1]);
+        for (k, weight) in weights.iter().enumerate().skip(1) {
+            let left = &padded[reach - k..];
+            let right = &padded[reach + k..];
+            for ((out, a), b) in out.iter_mut().zip(left).zip(right) {
+                *out += weight * (a + b);
+            }
+        }
+        for (out, v) in out.iter_mut().zip(row) {
+            *out = (weights[0] * v + *out) / all;
         }
     }
     let mut mean = vec![0.0_f32; heights.len()];
@@ -512,9 +528,10 @@ fn with_relief(heights: &[f32], width: usize, cell: f64) -> Vec<f32> {
             add((j + k).min(rows - 1), *weight);
         }
     }
-    let both = heights.iter().zip(&mean);
-    both.map(|(height, mean)| height + RELIEF * (height - mean))
-        .collect()
+    for (height, value) in heights.iter().zip(&mut mean) {
+        *value = height + RELIEF * (height - *value);
+    }
+    mean
 }
 
 #[cfg(test)]

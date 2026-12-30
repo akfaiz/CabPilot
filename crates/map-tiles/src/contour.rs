@@ -566,47 +566,56 @@ pub(crate) fn cell_heights(
     nx: usize,
     cell: f64,
 ) -> (Vec<f32>, Vec<f32>) {
-    let nz = count.len() / nx.max(1);
-    let means = sum
-        .iter()
-        .zip(count)
-        .map(|(sum, count)| (*count > 0).then(|| sum / *count as f32));
-    let mut grids = vec![(nx, nz, means.collect::<Vec<Option<f32>>>())];
-    while let Some((w, h, fine)) = grids.last()
-        && (*w > 1 || *h > 1)
-    {
-        let (cw, ch) = (w.div_ceil(2), h.div_ceil(2));
-        let mut coarse = vec![(0.0_f32, 0_u8); cw * ch];
-        for (k, height) in fine.iter().enumerate() {
-            if let Some(height) = height {
-                let (sum, count) = &mut coarse[k / w / 2 * cw + k % w / 2];
-                *sum += height;
-                *count += 1;
-            }
-        }
-        let means = coarse
-            .iter()
-            .map(|(sum, count)| (*count > 0).then(|| sum / f32::from(*count)));
-        grids.push((cw, ch, means.collect()));
+    if count.is_empty() {
+        return (Vec::new(), Vec::new());
     }
-    let mut filled: Option<(usize, usize, Vec<f32>)> = None;
-    for (w, h, heights) in grids.into_iter().rev() {
-        let whole = heights.iter().enumerate().map(|(k, height)| {
-            height.unwrap_or_else(|| {
-                let coarse = filled.as_ref();
-                coarse.map_or(0.0, |(cw, ch, c)| between(c, [*cw, *ch], [k % w, k / w]))
-            })
-        });
-        let mut whole: Vec<f32> = whole.collect();
-        even_out(&mut whole, w, |k| heights[k].is_none());
-        filled = Some((w, h, whole));
-    }
-    let mut heights = filled.map(|(_, _, heights)| heights).unwrap_or_default();
-    let far = distances(count, nx, cell);
+    // Distances depend only on which cells have samples. Work them out while
+    // interpolating, then fade the finished heights as before.
+    let (mut heights, far) = rayon::join(
+        || interpolate(sum, count, nx),
+        || distances(count, nx, cell),
+    );
     for (height, far) in heights.iter_mut().zip(&far) {
         *height *= fade(*far);
     }
     (heights, far)
+}
+
+/// Keep the samples as sums and counts. This saves a full grid of optional means
+/// while the distances are being calculated. Each step halves both dimensions.
+fn interpolate(sum: &[f32], count: &[u32], nx: usize) -> Vec<f32> {
+    let mean = |k: usize| sum[k] / count[k] as f32;
+    if count.len() == 1 {
+        return vec![if count[0] == 0 { 0.0 } else { mean(0) }];
+    }
+    let (cw, ch) = (nx.div_ceil(2), (count.len() / nx).div_ceil(2));
+    let coarse = {
+        let mut sums = vec![0.0; cw * ch];
+        let mut counts = vec![0; cw * ch];
+        // Each occupied cell contributes its mean once, in row order.
+        for (k, &n) in count.iter().enumerate() {
+            if n > 0 {
+                let parent = k / nx / 2 * cw + k % nx / 2;
+                sums[parent] += mean(k);
+                counts[parent] += 1;
+            }
+        }
+        interpolate(&sums, &counts, cw)
+    };
+    let mut filled: Vec<_> = count
+        .par_iter()
+        .with_min_len(4096)
+        .enumerate()
+        .map(|(k, &n)| {
+            if n > 0 {
+                mean(k)
+            } else {
+                between(&coarse, [cw, ch], [k % nx, k / nx])
+            }
+        })
+        .collect();
+    even_out(&mut filled, nx, |k| count[k] == 0);
+    filled
 }
 
 /// How much of a height is left `far` meters from the nearest point.
@@ -643,22 +652,41 @@ fn corner_heights(
 /// Brings the cells that `may_change` toward the mean of their neighbors, so that a
 /// height from a coarser grid joins on to the points beside it.
 pub(crate) fn even_out(heights: &mut [f32], width: usize, may_change: impl Fn(usize) -> bool) {
-    let count = heights.len();
+    if heights.len() <= 1 {
+        return;
+    }
+    let rows = heights.len() / width;
     for _ in 0..EVEN_OUT {
-        for k in (0..count).filter(|k| may_change(*k)) {
-            let sides = [
-                (k % width > 0).then(|| k - 1),
-                (k % width + 1 < width).then(|| k + 1),
-                k.checked_sub(width),
-                Some(k + width).filter(|k| *k < count),
-            ];
-            let (mut sum, mut beside) = (0.0, 0_u8);
-            for side in sides.into_iter().flatten() {
-                sum += heights[side];
-                beside += 1;
-            }
-            if beside > 0 {
-                heights[k] = sum / f32::from(beside);
+        // The west and north neighbors already have their new heights. Keep the
+        // sweep and the sum in order, but handle the four-neighbor interior directly.
+        for j in 0..rows {
+            let middle = j > 0 && j + 1 < rows;
+            for i in 0..width {
+                let k = j * width + i;
+                if !may_change(k) {
+                    continue;
+                }
+                if middle && i > 0 && i + 1 < width {
+                    heights[k] =
+                        (heights[k - 1] + heights[k + 1] + heights[k - width] + heights[k + width])
+                            / 4.0;
+                } else {
+                    let mut sum = 0.0;
+                    let mut beside = 0_u8;
+                    for side in [
+                        (i > 0).then(|| k - 1),
+                        (i + 1 < width).then_some(k + 1),
+                        (j > 0).then(|| k - width),
+                        (j + 1 < rows).then_some(k + width),
+                    ]
+                    .into_iter()
+                    .flatten()
+                    {
+                        sum += heights[side];
+                        beside += 1;
+                    }
+                    heights[k] = sum / f32::from(beside);
+                }
             }
         }
     }
@@ -683,19 +711,25 @@ fn distances(count: &[u32], nx: usize, cell: f64) -> Vec<f32> {
     let start = |count: &u32| if *count > 0 { 0.0 } else { f32::MAX };
     let mut far: Vec<f32> = count.iter().map(start).collect();
     for _ in 0..2 {
-        for k in 0..far.len() {
-            let (first, last) = (k % nx == 0, k % nx == nx - 1);
-            let mut near = far[k];
-            let mut from = |back: usize, exists: bool, step: f32| {
-                if exists && back <= k {
-                    near = near.min(far[k - back] + step);
+        let mut above: Option<&[f32]> = None;
+        for row in far.chunks_mut(nx) {
+            for i in 0..row.len() {
+                let mut near = row[i];
+                if i > 0 {
+                    near = near.min(row[i - 1] + side);
                 }
-            };
-            from(1, !first, side);
-            from(nx, true, side);
-            from(nx + 1, !first, corner);
-            from(nx.max(2) - 1, !last && nx > 1, corner);
-            far[k] = near;
+                if let Some(prev) = above {
+                    near = near.min(prev[i] + side);
+                    if i > 0 {
+                        near = near.min(prev[i - 1] + corner);
+                    }
+                    if i + 1 < nx {
+                        near = near.min(prev[i + 1] + corner);
+                    }
+                }
+                row[i] = near;
+            }
+            above = Some(row);
         }
         // The way back, and then as it was.
         far.reverse();
@@ -801,6 +835,61 @@ fn clip(ring: &[[f64; 3]], side: impl Fn(f64) -> f64) -> Vec<[f64; 3]> {
 mod tests {
     use super::*;
     use crate::land::Land;
+
+    #[test]
+    fn each_occupied_cell_contributes_one_mean_on_an_odd_grid() {
+        let mut sums = [0.0; 35];
+        let mut counts = [0; 35];
+        for (k, height) in [(0, 20.0), (1, 60.0), (13, -5.0), (34, 100.0)] {
+            sums[k] = height;
+            counts[k] = 1;
+        }
+        let expected = cell_heights(&sums, &counts, 7, 76.0);
+        sums[0] *= 10.0;
+        counts[0] = 10;
+        // Unsampled cells may still hold ground heights when leveling the sea.
+        sums[14] = 900.0;
+        assert_eq!(cell_heights(&sums, &counts, 7, 76.0), expected);
+        assert_eq!(expected.0[34], 100.0);
+    }
+
+    #[test]
+    fn smoothing_keeps_the_same_sweep_on_edges_and_inside() {
+        for (width, rows) in [(1, 1), (1, 9), (7, 1), (2, 4), (13, 8)] {
+            let mut grid: Vec<f32> = (0..width * rows).map(|k| (k % 7) as f32 - 3.5).collect();
+            let mut expected = grid.clone();
+            let fill = |k: usize| !k.is_multiple_of(5);
+            for _ in 0..EVEN_OUT {
+                for k in (0..grid.len()).filter(|&k| fill(k)) {
+                    let (x, y) = (k % width, k / width);
+                    let mut sum = 0.0;
+                    let mut count = 0;
+                    for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+                        let (i, j) = (x.wrapping_add_signed(dx), y.wrapping_add_signed(dy));
+                        if i < width && j < rows {
+                            sum += expected[j * width + i];
+                            count += 1;
+                        }
+                    }
+                    expected[k] = sum / count as f32;
+                }
+            }
+            even_out(&mut grid, width, fill);
+            assert_eq!(grid, expected);
+        }
+    }
+
+    #[test]
+    fn distances_keep_the_two_sides_of_each_row_separate() {
+        let side = 3.0;
+        let diagonal = (side * std::f64::consts::SQRT_2) as f32;
+        let grid = [0, 0, 1, 0, 0, 0];
+        assert_eq!(
+            distances(&grid, 3, side),
+            [6.0, 3.0, 0.0, 3.0 + diagonal, diagonal, 3.0]
+        );
+        assert_eq!(distances(&grid, 1, side), [6.0, 3.0, 0.0, 3.0, 6.0, 9.0]);
+    }
 
     fn area(ring: &[[f64; 2]]) -> f64 {
         let n = ring.len();

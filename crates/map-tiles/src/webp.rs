@@ -55,15 +55,14 @@ pub(crate) fn encode_rgb(width: u32, height: u32, rgb: &[u8]) -> Option<Vec<u8>>
     let block_of = |k: usize| k / width / BLOCK * across + k % width / BLOCK;
     let (left, modes) = predicted(&pixels, width, blocks, across);
     let sets = share_out(&left, width, blocks, across);
-    let codes: Vec<[Code; 3]> = (0..=sets.iter().copied().max().unwrap_or(0))
-        .map(|set| {
-            let mut counts = [[0_u32; 256]; 3];
-            let of_set = left.iter().enumerate();
-            of_set
-                .filter(|(k, _)| sets[block_of(*k)] == set)
-                .for_each(|(_, pixel)| count(&mut counts, pixel));
-            [0, 1, 2].map(|c| Code::new(&counts[c]))
-        })
+    let set_count = usize::from(sets.iter().copied().max().unwrap_or(0)) + 1;
+    let mut counts = vec![[[0_u32; 256]; 3]; set_count];
+    for (k, pixel) in left.iter().enumerate() {
+        count(&mut counts[usize::from(sets[block_of(k)])], pixel);
+    }
+    let codes: Vec<[Code; 3]> = counts
+        .iter()
+        .map(|counts| [0, 1, 2].map(|c| Code::new(&counts[c])))
         .collect();
 
     let mut bits = Bits::default();
@@ -120,53 +119,56 @@ fn predicted(
     let mut modes = vec![0; blocks];
     for (block, best) in modes.iter_mut().enumerate() {
         let (x0, y0) = (block % across * BLOCK, block / across * BLOCK);
-        let mut least = f32::MAX;
-        let mut kept = [[0_u8; 3]; BLOCK * BLOCK];
-        for mode in MODES {
-            let mut tried = [[0_u8; 3]; BLOCK * BLOCK];
-            let mut sum = 0.0;
-            for y in y0..(y0 + BLOCK).min(height) {
-                for x in x0..(x0 + BLOCK).min(width) {
-                    let k = y * width + x;
-                    let guess = guess(pixels, width, k, mode);
-                    let left = [0, 1, 2].map(|c| pixels[k][c].wrapping_sub(guess[c]));
-                    sum += left.iter().map(|v| cost[usize::from(*v)]).sum::<f32>();
-                    tried[(y - y0) * BLOCK + x - x0] = left;
-                }
-            }
-            if sum < least {
-                (least, *best, kept) = (sum, mode, tried);
-            }
-        }
+        // All modes look at the same neighbors. Visit the pixel once, keeping a
+        // separate sum in scan order for each mode so ties still go to the first.
+        let mut sums = [0.0_f32; MODES.len()];
+        let mut tried = [[[0_u8; 3]; MODES.len()]; BLOCK * BLOCK];
         for y in y0..(y0 + BLOCK).min(height) {
             for x in x0..(x0 + BLOCK).min(width) {
-                out[y * width + x] = kept[(y - y0) * BLOCK + x - x0];
+                let k = y * width + x;
+                let guesses = guesses(pixels, width, x, y);
+                let here = &mut tried[(y - y0) * BLOCK + x - x0];
+                for m in 0..MODES.len() {
+                    let left = [0, 1, 2].map(|c| pixels[k][c].wrapping_sub(guesses[m][c]));
+                    sums[m] += left.iter().map(|v| cost[usize::from(*v)]).sum::<f32>();
+                    here[m] = left;
+                }
+            }
+        }
+        let mode = (0..MODES.len())
+            .min_by(|&a, &b| sums[a].total_cmp(&sums[b]))
+            .unwrap_or(0);
+        *best = MODES[mode];
+        for y in y0..(y0 + BLOCK).min(height) {
+            for x in x0..(x0 + BLOCK).min(width) {
+                out[y * width + x] = tried[(y - y0) * BLOCK + x - x0][mode];
             }
         }
     }
     (out, modes)
 }
 
-/// The prediction of a pixel from those before it.
+/// The predictions of a pixel from those before it, in the order of MODES.
 #[inline]
-fn guess(pixels: &[[u8; 3]], width: usize, k: usize, mode: u8) -> [u8; 3] {
+fn guesses(pixels: &[[u8; 3]], width: usize, x: usize, y: usize) -> [[u8; 3]; MODES.len()] {
+    let k = y * width + x;
     // The format fixes the first row and the first column.
     if k == 0 {
-        return [0; 3];
+        return [[0; 3]; MODES.len()];
     }
-    if k < width {
-        return pixels[k - 1];
+    if y == 0 {
+        return [pixels[k - 1]; MODES.len()];
     }
     let up = pixels[k - width];
-    if k.is_multiple_of(width) {
-        return up;
+    if x == 0 {
+        return [up; MODES.len()];
     }
     // After the last pixel of the row above comes the first of this one.
     let (left, corner, next) = (pixels[k - 1], pixels[k - width - 1], pixels[k - width + 1]);
     let mean = |a: u8, b: u8| a.midpoint(b);
     let full =
         |a: u8, b: u8, c: u8| (i16::from(a) + i16::from(b) - i16::from(c)).clamp(0, 255) as u8;
-    match mode {
+    MODES.map(|mode| match mode {
         1 => left,
         2 => up,
         5 => [0, 1, 2].map(|c| mean(mean(left[c], next[c]), up[c])),
@@ -185,7 +187,7 @@ fn guess(pixels: &[[u8; 3]], width: usize, k: usize, mode: u8) -> [u8; 3] {
             let mean = i16::from(mean(left[c], up[c]));
             (mean + (mean - i16::from(corner[c])) / 2).clamp(0, 255) as u8
         }),
-    }
+    })
 }
 
 /// The set of codes of each block: at first by how much is left in it, then each block
@@ -222,32 +224,32 @@ fn share_out(left: &[[u8; 3]], width: usize, blocks: usize, across: usize) -> Ve
         }
         // The bits of each value in each set. The only value of a color takes none, and one
         // that is not in the set yet takes many.
-        let costs: Vec<[[f32; 256]; 3]> = counts
-            .iter()
-            .map(|counts| {
-                counts.map(|counts| {
-                    if counts.iter().filter(|n| **n > 0).count() < 2 {
-                        let all = counts.iter().sum::<u32>() as f32;
-                        return counts.map(|n| if n > 0 { 0.0 } else { all.max(NEW) });
+        // Store the costs of one value together across sets, in the order read below.
+        let mut costs = vec![[[NEW; SETS]; 256]; 3];
+        for (set, channels) in counts.iter().enumerate() {
+            for (costs, counts) in costs.iter_mut().zip(channels) {
+                if counts.iter().filter(|n| **n > 0).count() < 2 {
+                    let all = counts.iter().sum::<u32>() as f32;
+                    for (cost, &n) in costs.iter_mut().zip(counts) {
+                        cost[set] = if n > 0 { 0.0 } else { all.max(NEW) };
                     }
-                    let lengths = lengths(&counts, 15);
-                    std::array::from_fn(|v| {
-                        if lengths[v] > 0 {
-                            f32::from(lengths[v])
-                        } else {
-                            NEW
+                } else {
+                    for (cost, length) in costs.iter_mut().zip(lengths(counts, 15)) {
+                        if length > 0 {
+                            cost[set] = f32::from(length);
                         }
-                    })
-                })
-            })
-            .collect();
+                    }
+                }
+            }
+        }
         for (block, set) in sets.iter_mut().enumerate() {
             let mut sums = [0.0_f32; SETS];
             for [g, r, b] in pixels(block) {
-                for (sum, cost) in sums.iter_mut().zip(&costs) {
-                    *sum += cost[0][usize::from(*g)]
-                        + cost[1][usize::from(*r)]
-                        + cost[2][usize::from(*b)];
+                let green = &costs[0][usize::from(*g)];
+                let red = &costs[1][usize::from(*r)];
+                let blue = &costs[2][usize::from(*b)];
+                for i in 0..SETS {
+                    sums[i] += green[i] + red[i] + blue[i];
                 }
             }
             let least = (0..SETS).min_by(|a, b| sums[*a].total_cmp(&sums[*b]));
@@ -496,6 +498,13 @@ pub(crate) mod tests {
             (state >> 24) as u8
         };
         (0..count).map(next).collect()
+    }
+
+    #[test]
+    fn equal_predictions_use_the_first_mode_even_in_partial_blocks() {
+        let (left, modes) = predicted(&[[0; 3]; 11 * 9], 11, 4, 2);
+        assert_eq!(modes, [MODES[0]; 4]);
+        assert_eq!(left, [[0; 3]; 11 * 9]);
     }
 
     #[test]
