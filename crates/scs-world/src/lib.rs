@@ -715,16 +715,74 @@ impl Sectors {
         found
     }
 
-    /// Adds what another map holds. Where both have a node of one uid this one's stays.
+    /// Gives each node whose uid a node far away has among the `others` another uid, here
+    /// and in all that hangs on it. What hangs on a node is in a part that lists the node.
+    fn rename_nodes_used_by(&mut self, others: &HashMap<u64, Node>) {
+        let is_used =
+            |uid: u64, node: &Node| others.get(&uid).is_some_and(|other| are_apart(other, node));
+        let mut renamed = HashMap::new();
+        for (uid, node) in &self.nodes {
+            let mut new = *uid;
+            // Every part that has this node finds the same uid for it.
+            while is_used(new, node) {
+                new = new.wrapping_add(UID_STEP);
+            }
+            if new != *uid {
+                renamed.insert(*uid, new);
+            }
+        }
+        if renamed.is_empty() {
+            return;
+        }
+        for (old, new) in &renamed {
+            if let Some(node) = self.nodes.remove(old) {
+                self.nodes.insert(*new, Node { uid: *new, ..node });
+            }
+        }
+        let rename = |uid: &mut u64| {
+            if let Some(new) = renamed.get(uid) {
+                *uid = *new;
+            }
+        };
+        for (road, ..) in &mut self.roads {
+            rename(&mut road.start_node);
+            rename(&mut road.end_node);
+        }
+        let prefabs = self.prefabs.iter_mut().flat_map(|p| &mut p.nodes);
+        let areas = self.map_areas.iter_mut().flat_map(|a| &mut a.nodes);
+        let companies = self.companies.iter_mut().flat_map(|c| &mut c.nodes);
+        prefabs.chain(areas).for_each(rename);
+        companies.for_each(|(uid, _)| rename(uid));
+        self.models.iter_mut().for_each(|m| rename(&mut m.node));
+        self.services.iter_mut().for_each(|v| rename(&mut v.node));
+        self.overlays.iter_mut().for_each(|o| rename(&mut o.node));
+        self.ferries.iter_mut().for_each(|f| rename(&mut f.node));
+        self.bus_stops.iter_mut().for_each(|b| rename(&mut b.node));
+        for surface in &mut self.water {
+            match surface {
+                Surface::Strip { start, end, .. } => {
+                    rename(start);
+                    rename(end);
+                }
+                Surface::Patch { node, .. } => rename(node),
+            }
+        }
+    }
+
+    /// Adds what another map holds. Where both have a node of one uid this one's stays,
+    /// or both if they are far apart.
     pub fn join(&mut self, mut other: Self) {
+        other.rename_nodes_used_by(&self.nodes);
         for (uid, node) in std::mem::take(&mut other.nodes) {
             self.nodes.entry(uid).or_insert(node);
         }
         self.extend(other);
     }
 
-    /// Adds what a later part holds: where both have a node of one uid its stays.
-    fn extend(&mut self, other: Self) {
+    /// Adds what a later part holds: where both have a node of one uid its stays, or both
+    /// if they are far apart.
+    fn extend(&mut self, mut other: Self) {
+        other.rename_nodes_used_by(&self.nodes);
         self.nodes.extend(other.nodes);
         self.cities.extend(other.cities);
         self.companies.extend(other.companies);
@@ -797,6 +855,18 @@ pub fn water_grids(library: &Library, sectors: &Sectors) -> Vec<SurfaceGrid> {
         .iter()
         .flat_map(|surface| surface.grids(&sectors.nodes, defs))
         .collect()
+}
+
+/// Two nodes with one uid that are further apart than this, in meters, are not the same
+/// one. A node that both of its sectors list is at one place, or some meters off. Mods
+/// have such uids, and a road to the wrong one would go across the whole map.
+const APART_M: f64 = 1000.0;
+/// From a uid that is used to the next one that is tried: odd, so that it comes to all.
+const UID_STEP: u64 = 0x9E37_79B9_7F4A_7C15;
+
+fn are_apart(a: &Node, b: &Node) -> bool {
+    let ([ax, _, az], [bx, _, bz]) = (a.position, b.position);
+    (ax - bx).hypot(az - bz) > APART_M
 }
 
 /// How far the ground of a sector may reach past its sides, in meters.
@@ -904,9 +974,19 @@ pub fn ground_near<T: Send>(
         let ground = sector
             .ground(&bytes, sides.as_deref(), &library.water_materials, near)
             .map_err(|e| format!("{path}: {e}"))?;
-        let mut grids = ground
-            .iter()
-            .flat_map(|surface| surface.grids(&sectors.nodes, defs));
+        // Where a node here has another uid in `sectors`, those of this file count.
+        let is_other = |node: &Node| {
+            let same = sectors.nodes.get(&node.uid);
+            same.is_some_and(|same| are_apart(same, node))
+        };
+        let own: HashMap<u64, Node>;
+        let nodes = if sector.nodes.iter().any(is_other) {
+            own = sector.nodes.iter().map(|node| (node.uid, *node)).collect();
+            &own
+        } else {
+            &sectors.nodes
+        };
+        let mut grids = ground.iter().flat_map(|surface| surface.grids(nodes, defs));
         Ok(Some(lay(&mut grids)))
     };
     let each = |laid: Option<T>| laid.into_iter().for_each(&mut each);
@@ -1196,6 +1276,81 @@ pub fn road_polyline(nodes: &HashMap<u64, Node>, road: &RoadItem) -> Option<Vec<
         nodes.get(&road.end_node)?,
         12,
     ))
+}
+
+#[cfg(test)]
+mod node_tests {
+    use super::*;
+
+    /// A sector with a road between two nodes, `(uid, x)` each, and a building on the first.
+    fn sector(from: (u64, f64), to: (u64, f64)) -> Sectors {
+        let node = |(uid, x): (u64, f64)| Node {
+            uid,
+            position: [x, 0.0, 0.0],
+            rotation: [1.0, 0.0, 0.0, 0.0],
+            flags: 0,
+        };
+        let road = RoadItem {
+            look: 1,
+            start_node: from.0,
+            end_node: to.0,
+            secret: false,
+            variants: [0; 2],
+        };
+        Sectors {
+            nodes: [from, to].map(|at| (at.0, node(at))).into(),
+            roads: vec![(road, false, [0.0; 3])],
+            models: vec![PlacedModel {
+                model: 1,
+                node: from.0,
+                scale: [1.0; 3],
+            }],
+            ..Sectors::default()
+        }
+    }
+
+    /// Where each road begins and ends, and where each building is.
+    fn placed(all: &Sectors) -> (Vec<[f64; 2]>, Vec<f64>) {
+        let x = |uid: &u64| all.nodes[uid].position[0];
+        let roads = all.roads.iter();
+        (
+            roads
+                .map(|(r, ..)| [x(&r.start_node), x(&r.end_node)])
+                .collect(),
+            all.models.iter().map(|m| x(&m.node)).collect(),
+        )
+    }
+
+    #[test]
+    fn two_nodes_far_apart_with_one_uid_stay_two() {
+        // Uid 7 is at 100 m, and again 90 km away, in two sectors side by side there.
+        let parts = || {
+            [
+                sector((7, 100.0), (8, 150.0)),
+                sector((7, 90_000.0), (9, 90_050.0)),
+                sector((7, 90_000.0), (10, 89_950.0)),
+            ]
+        };
+        let roads = vec![[100.0, 150.0], [90_000.0, 90_050.0], [90_000.0, 89_950.0]];
+        let want = (roads, vec![100.0, 90_000.0, 90_000.0]);
+        let mut all = Sectors::default();
+        parts().into_iter().for_each(|part| all.extend(part));
+        assert_eq!(placed(&all), want);
+        assert_eq!(all.nodes.len(), 5, "the two sectors there share theirs");
+        assert!(all.nodes.iter().all(|(uid, node)| *uid == node.uid));
+
+        let mut joined = Sectors::default();
+        parts().into_iter().for_each(|part| joined.join(part));
+        assert_eq!(placed(&joined), want);
+    }
+
+    #[test]
+    fn a_node_that_two_sectors_list_some_meters_apart_is_one() {
+        let mut all = sector((7, 100.0), (8, 150.0));
+        all.extend(sector((7, 140.0), (9, 190.0)));
+        assert_eq!(all.nodes.len(), 3);
+        assert_eq!(all.nodes[&7].position[0], 140.0);
+    }
 }
 
 #[cfg(test)]

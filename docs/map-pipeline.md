@@ -67,7 +67,7 @@ Measured with the release `map-build build` on a Ryzen 5 7500F (12 threads) with
 |---|---|---|---|---|---|---|---|
 | ETS2, base game and DLC maps (no mods) | 1.62.4.2 | 2,296 | 42 s | 2.0 | 2.0 | 133.3 MB | 53.3 MB |
 | ATS, base game and DLC maps (no mods) | 1.62.3.2 | 1,850 | 39 s | 1.9 | 2.0 | 111.3 MB | 47.1 MB |
-| ETS2, ProMods Europe (24 mods) | 1.62.4.2 | 3,068 | 69 s | 2.0 | 1.9 | 172.0 MB | 72.8 MB |
+| ETS2, ProMods Europe (24 mods) | 1.62.4.2 | 3,068 | 69 s | 2.0 | 1.9 | 168.2 MB | 72.8 MB |
 | ATS, ProMods Canada and a background map (6 mods) | 1.62.3.2 | 1,946 | 62 s | 1.9 | 2.0 | 129.0 MB | 49.7 MB |
 
 The size of the game's world picture ([Where the land comes from](#where-the-land-comes-from)) shows in the time: 4096 x 4096 px in the base game, 10000 x 10000 px with ProMods Europe and 30000 x 30000 px in the ATS set, which takes nearly as long as ProMods Europe although it has a third fewer roads.

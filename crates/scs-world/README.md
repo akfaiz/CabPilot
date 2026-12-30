@@ -30,6 +30,10 @@ Measurement over base + DLC: largest distance of any node of a placed prefab fro
 
 74,580 prefab items in base + DLC: every one has a definition and a descriptor; 27 list fewer than 2 nodes; 74,553 are testable. With the installed map mod set: 107,046 items, 1 without a definition, 96 under 2 nodes, 106,949 tested; same winner (median 0.002 m, 90th percentile 0.005 m, worst 3.05 m). The worst prefab (3.05 m) was not investigated. The simple "node `i` = node `i`" rule is right only when `origin` is 0, which is why it scores 63.6 %.
 
+## Nodes with one uid
+
+A sector file lists every node its items hang on, so a node at the side of a sector is in two files, at the same place or some meters off; the one read last counts. Two nodes of one uid that are more than 1 km apart are two nodes: the later one, and what hangs on it in its file, gets another uid. The base games have none. ProMods has one, 116 km apart: without this, two roads by Oradea, and the ground beside them, go on to Baiji in Iraq.
+
 ## Drawn shape: road links and control links
 
 Prefab road lines are the straight links between map points. Links touching an area point (lane type 13) are not road. A link is listed from both ends and kept once.
