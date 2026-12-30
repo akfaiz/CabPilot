@@ -783,6 +783,47 @@ fn collect_places(places: &[Place], zoom: u8) -> Vec<(TileId, Vec<Layer>)> {
 }
 
 #[test]
+fn repeated_tiles_keep_their_ids_and_order_across_batches() {
+    let side = WORLD_SPAN_M / 16384.0;
+    let places: Vec<_> = (0..1100)
+        .map(|i| place((f64::from(i) + 0.5) * side, side / 2.0, "Town", 1, 6))
+        .collect();
+    let mut first = None;
+    let mut next = 8192;
+    let count = build_zoom_full::<()>(
+        &projection(),
+        &[],
+        &[],
+        &Points {
+            places: &places,
+            ..Points::default()
+        },
+        14,
+        &VectorSettings::default(),
+        |tile| {
+            assert_eq!(
+                tile.id,
+                TileId {
+                    zoom: 14,
+                    x: next,
+                    y: 8192
+                }
+            );
+            next += 1;
+            if let Some(data) = &first {
+                assert_eq!(&tile.data, data);
+            } else {
+                first = Some(tile.data);
+            }
+            Ok(())
+        },
+    )
+    .unwrap();
+    assert_eq!(count, places.len());
+    assert_eq!(next, 8192 + places.len() as u32);
+}
+
+#[test]
 fn a_place_is_written_once_with_its_name_and_rank_where_it_is() {
     // 1 m east and 1 m south of the projection's center, which is a tile corner at zoom 14.
     let tiles = collect_places(&[place(1.0, 1.0, "Düsseldorf", 1, 6)], 14);
