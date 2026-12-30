@@ -12,10 +12,11 @@ use super::{DEFAULT_VECTOR_ZOOMS, WORLD_MIN_ZOOM, confirm_source, is_apart};
 use crate::tell;
 use cabpilot_protocol::builder::{BuilderEvent, MapPart};
 use map_tiles::{
-    Area, Border, Box2, Building, Fade, Fingerprint, HEIGHTS_MIN_ZOOM, LAYER_SCHEMA_REVISION, Land,
-    LandField, LayerInfo, Line, MercatorProjection, Place, PmtilesPackage, PmtilesWriter, Poi,
-    Points, ProfileInfo, ROAD_LEVELS_MIN_ZOOM, Route, VectorInfo, VectorSettings, WORLD_VERSION,
-    build_zoom_full, chain, chain_flat, contour_bands, height_tiles, land_pieces, sea_pieces,
+    Area, Border, Box2, Building, Fade, Fingerprint, HEIGHTS_MIN_ZOOM, Hills,
+    LAYER_SCHEMA_REVISION, Land, LandField, LayerInfo, Line, MercatorProjection, Place,
+    PmtilesPackage, PmtilesWriter, Poi, Points, ProfileInfo, ROAD_LEVELS_MIN_ZOOM, Route,
+    VectorInfo, VectorSettings, WORLD_VERSION, build_zoom_full, chain, chain_flat, contour_bands,
+    height_tiles, land_pieces, sea_pieces,
 };
 use scs_map::SurfaceGrid;
 use scs_world::mounting;
@@ -301,14 +302,15 @@ pub(super) fn run_vector(
         water.under_ground
     );
     tell(&BuilderEvent::WaterDrawn);
+    let hills = Hills::new(elevation);
     let mut shaded = false;
     if let Some(land) = land.filter(|_| options.has(MapPart::Shading)) {
         let at = Instant::now();
         let finer = |lo: [f64; 2], hi: [f64; 2], each: &mut dyn FnMut([f64; 3])| {
             heights.visit(lo, hi, each);
         };
-        let tiles =
-            height_tiles(elevation, &finer, land, &projection).map_err(|e| e.to_string())?;
+        let tiles = height_tiles(elevation, &finer, &hills, land, &projection)
+            .map_err(|e| e.to_string())?;
         if let Some(tiles) = tiles {
             println!(
                 "heights for the shading: {:.1} MB ({:.1} s)",
@@ -337,7 +339,13 @@ pub(super) fn run_vector(
         if zoom <= FINEST_GROUND_ZOOM || bands.is_empty() {
             let colored = field.filter(|_| options.has(MapPart::Elevation));
             bands = colored.map_or_else(Vec::new, |field| {
-                contour_bands(elevation, field, contour_cell(zoom), CONTOUR_INTERVAL_M)
+                contour_bands(
+                    elevation,
+                    &hills,
+                    field,
+                    contour_cell(zoom),
+                    CONTOUR_INTERVAL_M,
+                )
             });
             if let (Some(field), true) = (field, bands.is_empty()) {
                 bands = land_pieces(field);

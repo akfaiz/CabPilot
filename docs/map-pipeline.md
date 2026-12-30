@@ -61,14 +61,14 @@ The same inputs give the same package and route graph to the byte, whatever the 
 
 ### Build time and memory
 
-Measured with the release `map-build build` on a Ryzen 5 7500F (12 threads) with 32 GB of RAM, one build at a time, for the whole map at its default zooms. The time is that of the fastest of two or three runs. [The rest of the world](#the-rest-of-the-world) is about 8 s and 15 MB of the base game's build (a zoom 14 tile for every place on land). The desktop app runs the same library in a child process; the app's own memory is not counted. Peak RAM is the builder's peak working set and committed is its peak pagefile usage, both as Windows reports them, in GiB.
+Measured with the release `map-build build` on a Ryzen 5 7500F (12 threads) with 32 GB of RAM, one build at a time, for the whole map at its default zooms. The time is that of the fastest of one to three runs. [The rest of the world](#the-rest-of-the-world) is about 8 s and 15 MB of the base game's build (a zoom 14 tile for every place on land). The desktop app runs the same library in a child process; the app's own memory is not counted. Peak RAM is the builder's peak working set and committed is its peak pagefile usage, both as Windows reports them, in GiB.
 
 | Setup | Game version | Sectors | Time | Peak RAM | Committed | Package | Route graph |
 |---|---|---|---|---|---|---|---|
-| ETS2, base game and DLC maps (no mods) | 1.62.4.2 | 2,296 | 37 s | 2.0 | 2.0 | 125.4 MB | 53.3 MB |
-| ATS, base game and DLC maps (no mods) | 1.62.3.2 | 1,850 | 37 s | 1.9 | 2.0 | 106.2 MB | 47.1 MB |
-| ETS2, ProMods Europe (24 mods) | 1.62.4.2 | 3,068 | 68 s | 2.0 | 1.9 | 154.0 MB | 72.8 MB |
-| ATS, ProMods Canada and a background map (6 mods) | 1.62.3.2 | 1,946 | 60 s | 1.9 | 2.0 | 120.4 MB | 49.7 MB |
+| ETS2, base game and DLC maps (no mods) | 1.62.4.2 | 2,296 | 42 s | 2.0 | 2.0 | 133.3 MB | 53.3 MB |
+| ATS, base game and DLC maps (no mods) | 1.62.3.2 | 1,850 | 39 s | 1.9 | 2.0 | 111.3 MB | 47.1 MB |
+| ETS2, ProMods Europe (24 mods) | 1.62.4.2 | 3,068 | 69 s | 2.0 | 1.9 | 172.0 MB | 72.8 MB |
+| ATS, ProMods Canada and a background map (6 mods) | 1.62.3.2 | 1,946 | 62 s | 1.9 | 2.0 | 129.0 MB | 49.7 MB |
 
 The size of the game's world picture ([Where the land comes from](#where-the-land-comes-from)) shows in the time: 4096 x 4096 px in the base game, 10000 x 10000 px with ProMods Europe and 30000 x 30000 px in the ATS set, which takes nearly as long as ProMods Europe although it has a third fewer roads.
 
@@ -277,38 +277,45 @@ Rivers, lakes and canals are the ground surfaces of the sectors with a water mat
   - *Measured:* 1.6 percent of the ground goes in ETS2 and 0.9 in ATS. Of the deepest gorges and basins the floors stay, and some pieces of their walls go, where the estimate between the floor and the rim takes their place.
 - **How far the ground goes.** The game models it along its roads: in ETS2 86 percent of the cells within 200 m of a road have ground, 54 percent from 200 to 500 m, 23 percent from there to 1 km and 9 percent from there to 2 km.
 - **Between them** the height is an estimate. The heights are averaged per grid cell. A cell without any takes the mean of the grid of twice the cell, or four times and so on, whichever is the finest that has one, evened out with its neighbors. The surface between the corners of the grid is cut at the band limits. Pieces are clipped to the land, so bands end exactly on the coast.
-- **Far from everything** (land the picture draws far beyond the roads) heights count up to 12 km away and fade to level ground (0) over the half of that nearest the limit; past it the ground is level. Reason: no hills the game cannot tell of; Africa or Russia are one plain, and so is the rest of the world, whose land is flat pieces of `elevation` `0` at every zoom.
-- **Band height** 10 m. `elevation` is the lower limit in meters, written as a string. In both games half of the ground of the zoom 11 tiles with roads lies below 20 to 30 m and 90 percent below 80 to 90 m, so the styles have most of their colors there. Bands of 25 m show as steps from zoom 11 on; those of 10 m make the package of ETS2 20 percent larger and that of ATS 17 percent.
+- **Made-up hills** (`map-tiles/src/hills.rs`) are added to the estimate, which alone is a blur beside the last known slope of a mountain range. They are noise, shaped as ridges with valleys between them, and stand for no real place.
+  - *How high:* by how uneven the known ground is there, the standard deviation of its heights within some 2.5 km, spread to where none is known. So mountains go on as mountains, and plains stay nearly plain. They lie a little above the estimate, because the roads it comes from keep to the valleys.
+  - *Where:* only on cells without a point. They begin at the edge of the known ground and have their full height 700 m from it, so there is no step, and they fade with the estimate far from everything.
+  - *Size:* ridges 3 km apart, and five sizes more, each about half of the one before. A grid leaves out those smaller than two of its cells.
+  - The same place always gets the same hills, so the bands and the shading agree at every zoom.
+- **Far from everything** (land the picture draws far beyond the roads) heights count up to 12 km away and fade to level ground (0) over the half of that nearest the limit; past it the ground is level. Reason: past the roads there is nothing to tell plains from mountains; Africa or Russia are one plain, and so is the rest of the world, whose land is flat pieces of `elevation` `0` at every zoom.
+- **Band height** 10 m. `elevation` is the lower limit in meters, written as a string. In both games half of the ground of the zoom 11 tiles with roads lies below 20 to 30 m and 90 percent below 80 to 90 m, so the styles have most of their colors there. Bands of 25 m show as steps from zoom 11 on; those of 10 m make the package larger, by 20 percent for ETS2 and 17 for ATS (measured without the made-up hills).
 - **Zooms.** Every zoom has bands. The cells are about three pixels up to zoom 11 ([sizes](protocol/map-package.md#layers)), and zoom 12 to 14 have the bands of zoom 11: finer ones would show little more and make the package larger. A map without any height has its land as flat pieces of `elevation` `0`, so that the style can draw the land apart from the sea, which is the background.
 - **Joined pieces.** The pieces of a band are joined within blocks of 16 cells, and where a line between two bands crosses the diagonal of a cell its corner is left out. A polygon has no holes: a block with a hilltop or a hollow in a band is made in quarters.
 - **One pass.** The ground is read once, for the heights and for [what covers the water](#water-on-the-land-water), many sectors at a time: about 5 s for ETS2, beside the coast and the route graph.
-- **Limit:** hills away from the roads are broad and rough, and one that no road comes near is not there.
+- **Limit:** hills away from the roads are made up. A mountain that no road comes near is not where it is in the real world, and may be missing.
 
 ### Heights for the shading
 
 A renderer that has the heights themselves can light the slopes. They are in the package as [raster tiles of their own](protocol/map-package.md#heights) (`map-tiles/src/heights.rs`), and the Android styles draw them as a `hillshade` layer over the bands.
 
-- **Heights** are the points and the estimate of the [bands](#elevation-bands-contours), one height for each pixel, in steps of 0.1 m.
+- **Heights** are the points, the estimate and the made-up hills of the [bands](#elevation-bands-contours), one height for each pixel, in steps of 0.1 m.
 - **Zooms** 6 to 10 over the whole map, tiles of 512 pixels. A pixel is 76 m at zoom 10. A map too large for a grid of 40 million cells starts at a coarser zoom.
-- **Two more zooms where the ground is known**, with pixels of 38 m and 19 m, from all the 12 m cells of the ground. Between those points the heights are those of the zoom before. A tile without such a point is left out, and the renderer enlarges the one above it. Reason: away from the roads the ground is an estimate, and smaller pixels would add size and no shape. Pixels of 10 m show the edges of roads and blocks of houses rather than the shape of the land.
-- **Small shapes brought out.** In these two zooms a height is `h + 0.5 x (h - m)`, where `m` is the mean round it, weighted by a bell of 80 m. An even slope stays as it is, and a bank or a ridge stands half as high again over its surroundings. So these heights are for shading, not for reading a height from.
+- **Two more zooms where the ground is known**, with pixels of 38 m and 19 m, from all the 12 m cells of the ground. Between those points the heights are those of the zoom before, with the smaller ridges of the made-up hills that fit the pixels. A tile without such a point is left out, and the renderer enlarges the one above it. Reason: away from the roads the ground is an estimate, and smaller pixels would add size and no shape. Pixels of 10 m show the edges of roads and blocks of houses rather than the shape of the land.
+- **Small shapes brought out.** In these two zooms a height is `h + 0.5 x (h - m)`, where `m` is the mean round it, weighted by a bell of 80 m. An even slope stays as it is, and a bank or a ridge stands half as high again over its surroundings. The made-up hills are added after that and stay as they are, or they would change where a tile of these zooms ends. So these heights are for shading, not for reading a height from.
 - **Edges of the tiles.** The two pixels at an edge get one height, and those behind them lie as far above it as below it, so the slope is the same on both sides. Reason: MapLibre Native works out and blends the slopes of each tile without the ones beside it, and where the slope changes at an edge it draws a straight line.
 - **The sea** has the heights of the coast nearest it, fading to 0 over 12 km, and points in it are left out. Reason: an estimate from the hills behind a coast would go on into the sea, and make the coast itself look like a slope.
 - **The sea stays plain.** The renderer shades the sea as it does the land, so a package with heights has the sea as polygons too, in the [`water` layer](protocol/map-package.md#layers), which the styles draw over the shading. They are what the land leaves of the coast field (`sea_pieces` in `map-tiles/src/contour.rs`), so they meet the land at the coast with no gap. They make the package about 3 percent larger. The sea outside the game's part has no heights and is only the background.
-- **Size and time:** 49.8 MB for ETS2 and 42.6 MB for ATS, 4 to 6 s of the build.
+- **No hills out at sea.** In the two finer zooms the made-up hills end some 8 to 16 pixels off the coast. Reason: the sea is drawn over them, and uneven ground takes much room (12 MB for ETS2).
+- **Packed without loss.** The tiles are lossless WebP from an encoder of our own (`map-tiles/src/webp.rs`), 30 percent smaller than as PNG. The upper bytes of a height hardly change from pixel to pixel; blocks where they do not change at all share a set of codes that spends no bits on them. The encoder of the `image-webp` crate has one set of codes for a tile and saves 3 percent.
+- **Size and time:** 48.5 MB for ETS2 and 40.4 MB for ATS, 5 to 8 s of the build.
 
 The desktop preview draws with the same styles, so it shows the shading too.
 
 ### Parts that can be left out
 
-The desktop asks before each build what goes into the map, and passes what does not as `--without`. The package names it in its manifest ([`leftOut`](protocol/map-package.md#manifest)), and it is part of `mapId`. The size is that of the package of ETS2 without only that part; with all of them it is 125.4 MB, and with none 43.1 MB.
+The desktop asks before each build what goes into the map, and passes what does not as `--without`. The package names it in its manifest ([`leftOut`](protocol/map-package.md#manifest)), and it is part of `mapId`. The size is that of the package of ETS2 without only that part; with all of them it is 133.3 MB, and with none 43.1 MB.
 
 | Part | What is left out | Size without it |
 |---|---|---|
-| `shading` | the [heights for the shading](#heights-for-the-shading) | 70.8 MB |
-| `water` | the [water on the land](#water-on-the-land-water); the sea and the lakes of the world outside the game stay, and so does the sea in the `water` layer of a map with shading | 123.1 MB |
-| `elevation` | the [bands](#elevation-bands-contours): the land is flat pieces of `elevation` `0` | 105.9 MB |
-| `buildings` | the `buildings` layer; buildings still count as land for the coast | 118.9 MB |
+| `shading` | the [heights for the shading](#heights-for-the-shading) | 80.1 MB |
+| `water` | the [water on the land](#water-on-the-land-water); the sea and the lakes of the world outside the game stay, and so does the sea in the `water` layer of a map with shading | 131.0 MB |
+| `elevation` | the [bands](#elevation-bands-contours): the land is flat pieces of `elevation` `0` | 104.6 MB |
+| `buildings` | the `buildings` layer; buildings still count as land for the coast | 126.8 MB |
 
 Roads, places, icons, ferry lines and the route graph are always there. The map is as up to date as any other: what was left out is the player's choice and no reason to build again.
 
@@ -338,6 +345,6 @@ The builder fits the road lines, prefab areas and land into a square with a 64 m
 | Water | In pieces, near roads only. Far from the roads, where no ground is known, harbors and wide lakes with buildings or a shore road on their sheet are cut off, and a sheet with nothing built on it may reach too far inland. |
 | Rest of the world | Far continents are bent, because the game's map has to stay where its roads are. Its coast is rough to about 250 m of game (5 km of the real world). |
 | Borders | About 1 in 100 roads is on the wrong side of a border. A line ends where the real coast is, which can be a little off the coast of the game. |
-| Elevation | The ground of the game near the roads; an estimate from it elsewhere, broad where roads are few. |
+| Elevation | The ground of the game near the roads; elsewhere an estimate from it with made-up hills. |
 | Packages | Only `.pmtiles` with `schemaVersion` 1 are listed or read. There is no migration: a map of another layer revision or route graph version shows as out of date and is built again. |
 | Unpacked mods | Checked against synthetic folders only: no real unpacked map mod has been built or compared with a live load. ASSUMPTION: the game logs its mount as it does a sound pack's, and reads its names without regard to case. |

@@ -328,7 +328,7 @@ const ROOT_BUDGET: usize = 16_384 - HEADER_LEN;
 const COMPRESSION_GZIP: u8 = 2;
 const COMPRESSION_NONE: u8 = 1;
 const TILE_TYPE_MVT: u8 = 1;
-const TILE_TYPE_PNG: u8 = 2;
+const TILE_TYPE_WEBP: u8 = 4;
 /// The key of the metadata that indexes the pictures after the tile data.
 const IMAGES_KEY: &str = "cabpilot_images";
 /// The key of the metadata that says where the archive of the heights is.
@@ -718,7 +718,7 @@ impl Header {
 }
 
 /// An archive of PNG tiles, whole in memory. Every tile is there once.
-pub(crate) fn png_archive(
+pub(crate) fn height_archive(
     tiles: Vec<(TileId, Vec<u8>)>,
     projection: &MercatorProjection,
 ) -> Result<Vec<u8>, PackageError> {
@@ -744,7 +744,7 @@ pub(crate) fn png_archive(
     let (root, leaves) = directories(&entries)?;
     let metadata = gzip(&serde_json::to_vec(&serde_json::json!({
         "name": "CabPilot heights",
-        "format": "png",
+        "format": "webp",
         "encoding": "mapbox",
         "minzoom": min_zoom,
         "maxzoom": max_zoom,
@@ -769,7 +769,7 @@ pub(crate) fn png_archive(
         max_zoom,
         bounds: [min_lon, min_lat, max_lon, max_lat].map(|v| (v * 1e7).round() as i32),
         center_zoom: min_zoom,
-        tiles: [COMPRESSION_NONE, TILE_TYPE_PNG],
+        tiles: [COMPRESSION_NONE, TILE_TYPE_WEBP],
     };
     Ok([&header.to_bytes()[..], &root, &metadata, &leaves, &data].concat())
 }
@@ -1207,18 +1207,18 @@ fn too_big() -> PackageError {
     PackageError::Format("too big to read".into())
 }
 
-/// An archive of [`png_archive`] opened for tests.
+/// An archive of [`height_archive`] opened for tests.
 #[cfg(test)]
-pub(crate) struct PngArchive {
+pub(crate) struct HeightArchive {
     bytes: Vec<u8>,
     header: Header,
     entries: Vec<Entry>,
 }
 
 #[cfg(test)]
-impl PngArchive {
+impl HeightArchive {
     pub(crate) fn open(bytes: Vec<u8>) -> Result<Self, PackageError> {
-        let header = Header::parse(&bytes, [COMPRESSION_NONE, TILE_TYPE_PNG])?;
+        let header = Header::parse(&bytes, [COMPRESSION_NONE, TILE_TYPE_WEBP])?;
         let root = header.root_offset as usize;
         let entries = decode_directory(&bytes[root..root + header.root_length as usize])?;
         assert_eq!(header.leaves_length, 0, "few tiles need no leaves");

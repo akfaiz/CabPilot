@@ -97,7 +97,7 @@ class PmtilesArchive private constructor(
         /** What the name of an unfinished copy of the heights ends with. */
         const val TEMPORARY_SUFFIX = ".tmp"
 
-        /** The most the heights may take: those of the largest maps are about 10 MB. */
+        /** The most the heights may take: those of the largest maps are about 70 MB. */
         private const val MAX_HEIGHTS = 128L * 1024 * 1024
 
         /** The key of the metadata that indexes the pictures: name to [offset, length] from the end of the tile data. */
