@@ -55,11 +55,11 @@ Stages in code order (`crates/map-build/src/build/`, `run` in `mod.rs`):
 
 ### All cores
 
-A build uses every core (`rayon`); the desktop starts it below normal priority, so that a game keeps what it needs. Definitions, sectors and the ground are read by many threads at once, each with a fork of the mounted archives (`Vfs::fork`). The route graph, the coast and the ground are made side by side. The water, the bands, the coast field and the tiles of a zoom are cut into parts.
+A build uses every core (`rayon`); the desktop starts it below normal priority, so that a game keeps what it needs. Definitions, sectors and the ground are read by many threads at once, each with a fork of the mounted archives (`Vfs::fork`). The route graph, the coast and the ground are made side by side. The game's world picture, the water, the bands, the coast field and the tiles of a zoom are cut into parts.
 
 The same inputs give the same package and route graph to the byte, whatever the number of cores: parts are put together in a fixed order, or in a way that has none (the highest of two heights, the union of two masks). Keep it so, since `sha256` and the check of a change rest on it.
 
-Each thread parses a few sectors at a time. Once the graph, ground, coast and borders are ready, the builder releases the parsed sectors, definitions, backdrop and mounted archives. It keeps the bounds of the initial view and uses the same road segments to build both sets of polylines. The tiler indexes the geometry for one zoom and encodes up to 1,024 tiles at a time.
+The world picture is kept as one bit a pixel, land or sea, and its pieces of land as runs of pixels in a row: a picture can have 900 million pixels. Each thread parses a few sectors at a time. Once the graph, ground, coast and borders are ready, the builder releases the parsed sectors, definitions, backdrop and mounted archives. It keeps the bounds of the initial view and uses the same road segments to build both sets of polylines. The tiler indexes the geometry for one zoom and encodes up to 1,024 tiles at a time.
 
 ### Build time and memory
 

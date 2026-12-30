@@ -9,7 +9,10 @@
 
 use std::collections::HashMap;
 
+use rayon::prelude::*;
+
 use super::Window;
+use super::pieces::{Labels, Piece};
 use crate::land::distance_squared;
 use crate::vtiler::Line;
 
@@ -31,7 +34,7 @@ const FINE_SHARE: f64 = 0.97;
 /// A placement must put this much more of the roads on land, and this much in all.
 const MIN_GAIN: f64 = 0.05;
 const MIN_SHARE: f64 = 0.9;
-/// Pictures of more pixels than this are left alone (the work is held in memory).
+/// Pictures of more pixels than this are left alone.
 const MAX_PIXELS: usize = 120_000_000;
 /// The farthest a road point counts as off the land, in meters; what a placement pays
 /// for each unit of the logarithm of its scale, in meters; and what it pays for each
@@ -157,14 +160,6 @@ impl Pose {
     }
 }
 
-/// One component of land of the window: its pixels, and where they are.
-struct Piece {
-    pixels: usize,
-    sum: [f64; 2],
-    low: [usize; 2],
-    high: [usize; 2],
-}
-
 /// A landmass that has a placement of its own.
 struct Moved {
     network: usize,
@@ -196,63 +191,13 @@ impl Window {
         on as f64 / points.len() as f64
     }
 
-    /// Labels the land of the window by the piece it is part of (0 is sea).
-    fn pieces(&self) -> (Vec<u32>, Vec<Piece>) {
-        let (w, h) = (self.size[0], self.size[1]);
-        let mut label = vec![0_u32; w * h];
-        let mut pieces: Vec<Piece> = Vec::new();
-        let mut stack = Vec::new();
-        for start in 0..w * h {
-            if !self.land[start] || label[start] != 0 {
-                continue;
-            }
-            let id = pieces.len() as u32 + 1;
-            let mut piece = Piece {
-                pixels: 0,
-                sum: [0.0; 2],
-                low: [usize::MAX; 2],
-                high: [0; 2],
-            };
-            label[start] = id;
-            stack.push(start);
-            while let Some(k) = stack.pop() {
-                let (i, j) = (k % w, k / w);
-                piece.pixels += 1;
-                piece.sum[0] += i as f64;
-                piece.sum[1] += j as f64;
-                piece.low = [piece.low[0].min(i), piece.low[1].min(j)];
-                piece.high = [piece.high[0].max(i), piece.high[1].max(j)];
-                let mut visit = |n: usize| {
-                    if self.land[n] && label[n] == 0 {
-                        label[n] = id;
-                        stack.push(n);
-                    }
-                };
-                if i > 0 {
-                    visit(k - 1);
-                }
-                if i + 1 < w {
-                    visit(k + 1);
-                }
-                if j > 0 {
-                    visit(k - w);
-                }
-                if j + 1 < h {
-                    visit(k + w);
-                }
-            }
-            pieces.push(piece);
-        }
-        (label, pieces)
-    }
-
-    fn label_at(&self, label: &[u32], q: [f64; 2]) -> u32 {
+    fn label_at(&self, labels: &Labels, q: [f64; 2]) -> u32 {
         let (px, pz) = self.pixel_of(q[0], q[1]);
         let (i, j) = (px.floor() as i64, pz.floor() as i64);
         if i < 0 || j < 0 || i >= self.size[0] as i64 || j >= self.size[1] as i64 {
             return 0;
         }
-        label[j as usize * self.size[0] + i as usize]
+        labels.at(i as usize, j as usize)
     }
 
     /// Gives each road network that is cut off from the biggest one, and sits badly
@@ -273,7 +218,7 @@ impl Window {
         if !wanted.contains(&true) {
             return Vec::new();
         }
-        let (label, pieces) = self.pieces();
+        let (labels, pieces) = Labels::new(&self.land);
 
         // Land that the picture's edge cuts off goes on past it, and stays with that.
         let cut_off =
@@ -289,7 +234,7 @@ impl Window {
         for (k, points) in networks.iter().enumerate() {
             let mut votes: HashMap<u32, usize> = HashMap::new();
             for p in points {
-                let id = self.label_at(&label, *p);
+                let id = self.label_at(&labels, *p);
                 if id != 0 {
                     *votes.entry(id).or_default() += 1;
                 }
@@ -357,26 +302,26 @@ impl Window {
             })
             .collect();
 
-        let mut moved: Vec<Moved> = Vec::new();
-        for (k, network) in networks.iter().enumerate().skip(1) {
-            if !wanted[k] {
-                continue;
-            }
-            let members: Vec<usize> = (0..pieces.len()).filter(|i| owner[*i] == k).collect();
-            if members.is_empty() {
-                continue;
-            }
-            if let Some((centre, pose, report)) =
-                self.fit_one(network, &label, &pieces, &members, before[k])
-            {
-                moved.push(Moved {
+        // Each on its own, and in the order of the networks.
+        let moved: Vec<Moved> = networks
+            .par_iter()
+            .enumerate()
+            .filter(|(k, _)| wanted[*k])
+            .filter_map(|(k, network)| {
+                let members: Vec<usize> = (0..pieces.len()).filter(|i| owner[*i] == k).collect();
+                if members.is_empty() {
+                    return None;
+                }
+                let (centre, pose, report) =
+                    self.fit_one(network, &labels, &pieces, &members, before[k])?;
+                Some(Moved {
                     network: k,
                     centre,
                     pose,
                     report,
-                });
-            }
-        }
+                })
+            })
+            .collect();
         if moved.is_empty() {
             return Vec::new();
         }
@@ -384,16 +329,13 @@ impl Window {
         // Draw the moved landmasses again, each where its placement puts it.
         let (w, h) = (self.size[0], self.size[1]);
         let group_of = |id: u32| -> Option<usize> {
-            if id == 0 {
-                return None;
-            }
-            let network = owner[id as usize - 1];
+            let network = owner[(id as usize).checked_sub(1)?];
             moved.iter().position(|m| m.network == network)
         };
         let mut land = self.land.clone();
-        for (k, id) in label.iter().enumerate() {
-            if group_of(*id).is_some() {
-                land[k] = false;
+        for (j, (run, id)) in (0..h).flat_map(|j| labels.in_row(j).map(move |run| (j, run))) {
+            if group_of(id).is_some() {
+                run.for_each(|i| land.set(i, j, false));
             }
         }
         for (n, m) in moved.iter().enumerate() {
@@ -437,12 +379,12 @@ impl Window {
                     for (ox, oz) in [(0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)] {
                         let g = self.position_of(i as f64 + ox, j as f64 + oz);
                         let q = m.pose.inverse(m.centre, g);
-                        if group_of(self.label_at(&label, q)) == Some(n) {
+                        if group_of(self.label_at(&labels, q)) == Some(n) {
                             hits += 1;
                         }
                     }
                     if hits >= 2 {
-                        land[j * w + i] = true;
+                        land.set(i, j, true);
                     }
                 }
             }
@@ -457,7 +399,7 @@ impl Window {
     fn fit_one(
         &self,
         network: &[[f64; 2]],
-        label: &[u32],
+        labels: &Labels,
         pieces: &[Piece],
         members: &[usize],
         share_before: f64,
@@ -481,9 +423,12 @@ impl Window {
         let (bw, bh) = (high[0] - low[0] + 1, high[1] - low[1] + 1);
         let mut mask = vec![false; bw * bh];
         for j in 0..bh {
-            for i in 0..bw {
-                let id = label[(low[1] + j) * self.size[0] + low[0] + i];
-                mask[j * bw + i] = id != 0 && members.contains(&(id as usize - 1));
+            for (run, id) in labels.in_row(low[1] + j) {
+                let from = run.start.max(low[0]);
+                let to = run.end.min(high[0] + 1);
+                if from < to && members.contains(&(id as usize - 1)) {
+                    mask[j * bw..][from - low[0]..to - low[0]].fill(true);
+                }
             }
         }
         let distance = distance_squared(&mask, bw, bh);

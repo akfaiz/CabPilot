@@ -6,6 +6,8 @@
 
 use rayon::prelude::*;
 
+use super::bitmap::Bitmap;
+
 /// Sea that no square of this side fits in is narrow, in pixels.
 const NARROW: usize = 7;
 /// Narrow sea that reaches over this part of the picture is a drawn line.
@@ -27,14 +29,11 @@ struct Piece {
 
 /// Makes land of the lines that a picture, whose longer side is `longest` pixels,
 /// draws in the color of the sea.
-pub(super) fn fill(land: &mut [bool], width: usize, longest: usize) {
-    if width == 0 || land.len() < width {
-        return;
-    }
-    let bands: Vec<usize> = (0..land.len() / width).step_by(BAND_ROWS).collect();
+pub(super) fn fill(land: &mut Bitmap, longest: usize) {
+    let bands: Vec<usize> = (0..land.height()).step_by(BAND_ROWS).collect();
     let pieces: Vec<Vec<Piece>> = bands
         .into_par_iter()
-        .map(|first| narrow_sea(land, width, first))
+        .map(|first| narrow_sea(land, first))
         .collect();
     if pieces.iter().map(Vec::len).sum::<usize>() > PIECES_MOST {
         return;
@@ -43,14 +42,14 @@ pub(super) fn fill(land: &mut [bool], width: usize, longest: usize) {
     let least = (longest / LINE_SHARE).max(LINE_LEAST);
     for (piece, reach) in pieces.iter().zip(reaches(&pieces)) {
         if reach >= least {
-            land[piece.row * width..][piece.from..piece.to].fill(true);
+            (piece.from..piece.to).for_each(|x| land.set(x, piece.row, true));
         }
     }
 }
 
 /// The narrow sea in the rows of a band, row by row.
-fn narrow_sea(land: &[bool], width: usize, first: usize) -> Vec<Piece> {
-    let height = land.len() / width;
+fn narrow_sea(land: &Bitmap, first: usize) -> Vec<Piece> {
+    let (width, height) = (land.width(), land.height());
     let end = (first + BAND_ROWS).min(height);
     // A square that covers a pixel of the band starts and ends at most so far outside it.
     let (low, high) = (
@@ -62,8 +61,13 @@ fn narrow_sea(land: &[bool], width: usize, first: usize) -> Vec<Piece> {
     let mut squares = vec![false; (high - low) * width];
     for (row, squares) in (low..high).zip(squares.chunks_exact_mut(width)) {
         let mut wide = 0;
-        for (x, land) in land[row * width..][..width].iter().enumerate() {
-            wide = if *land { 0 } else { (wide + 1).min(NARROW) };
+        let land = land.row(row);
+        for x in 0..width {
+            wide = if land[x / 64] >> (x % 64) & 1 == 1 {
+                0
+            } else {
+                (wide + 1).min(NARROW)
+            };
             deep[x] = if wide == NARROW {
                 (deep[x] + 1).min(NARROW as u8)
             } else {
@@ -92,7 +96,7 @@ fn narrow_sea(land: &[bool], width: usize, first: usize) -> Vec<Piece> {
         if !(first..end).contains(&row) {
             continue;
         }
-        let narrow = |x: usize| !land[row * width + x] && left[x] == 0;
+        let narrow = |x: usize| !land.get(x, row) && left[x] == 0;
         let mut x = 0;
         while x < width {
             let from = x;
@@ -157,12 +161,12 @@ mod tests {
     const H: usize = 600;
 
     /// A picture that is land but where `sea` says.
-    fn picture(sea: impl Fn(usize, usize) -> bool) -> Vec<bool> {
-        (0..W * H).map(|k| !sea(k % W, k / W)).collect()
+    fn picture(sea: impl Fn(usize, usize) -> bool) -> Bitmap {
+        Bitmap::from_fn(W, H, |x, y| !sea(x, y))
     }
 
-    fn filled(mut land: Vec<bool>) -> Vec<bool> {
-        fill(&mut land, W, H);
+    fn filled(mut land: Bitmap) -> Bitmap {
+        fill(&mut land, H);
         land
     }
 
@@ -177,10 +181,10 @@ mod tests {
                 || (0..5).contains(&(x as i64 - y as i64 / 2 - 60))
         };
         let land = filled(picture(|x, y| sea(x, y) || lines(x, y)));
-        let left = (0..W * H).filter(|k| !land[*k] && !sea(k % W, k / W));
+        let left = (0..W * H).filter(|k| !land.get(k % W, k / W) && !sea(k % W, k / W));
         // Where lines meet they may leave a speck.
         assert!(left.count() < 64);
-        assert!((0..H).all(|y| (0..38).all(|x| !land[y * W + x])));
+        assert!((0..H).all(|y| (0..38).all(|x| !land.get(x, y))));
     }
 
     #[test]
@@ -199,10 +203,10 @@ mod tests {
     #[test]
     fn a_picture_smaller_than_a_square_is_not_a_problem() {
         for (w, h) in [(1, 1), (3, 5), (300, 2)] {
-            let mut land = vec![false; w * h];
-            fill(&mut land, w, w.max(h));
-            assert_eq!(land[0], w == 300);
+            let mut land = Bitmap::new(w, h);
+            fill(&mut land, w.max(h));
+            assert_eq!(land.get(0, 0), w == 300);
         }
-        fill(&mut [], 0, 0);
+        fill(&mut Bitmap::new(0, 0), 0);
     }
 }
