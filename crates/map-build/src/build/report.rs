@@ -1,6 +1,6 @@
 //! What was left out of a package, and how its manifest says so.
 
-/// Mods named in the warning about those that cannot be read.
+/// Mods named in the warning about those that cannot be used.
 const MAX_MODS_NAMED: usize = 5;
 
 /// What was left out, for the manifest's warnings.
@@ -13,7 +13,7 @@ pub(super) struct Skipped {
     pub(super) prefabs_without_nodes: usize,
     pub(super) map_areas_without_nodes: usize,
     pub(super) sectors: usize,
-    /// Mods whose archive cannot be read, by name.
+    /// Mods whose archive cannot be read or that have no package for this version of the game, by name.
     pub(super) mods: Vec<String>,
     pub(super) cities_without_name: usize,
     pub(super) companies_without_logo: usize,
@@ -30,7 +30,7 @@ pub(super) fn warnings(skipped: &Skipped, bounded: bool) -> Vec<String> {
     if !skipped.mods.is_empty() {
         let names = skipped.mods.iter().take(MAX_MODS_NAMED).cloned();
         out.push(format!(
-            "{} mods could not be read and are left out, so roads can be missing if one is a map mod (for example {})",
+            "{} mods cannot be read or have no package for this version of the game and are left out, so roads can be missing if one is a map mod (for example {})",
             skipped.mods.len(),
             names.collect::<Vec<_>>().join(", ")
         ));
@@ -105,7 +105,7 @@ mod tests {
         };
         let w = warnings(&skipped, true);
         assert_eq!(w.len(), 4);
-        assert!(w[0].starts_with("1 mods could not be read") && w[0].contains("Locked map"));
+        assert!(w[0].starts_with("1 mods cannot be read") && w[0].contains("Locked map"));
         assert!(w[1].starts_with("3 roads have no known look"));
         assert!(w[3].contains("--bounds"));
     }

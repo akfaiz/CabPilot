@@ -608,6 +608,64 @@ fn a_mod_that_is_not_installed_is_left_out_of_the_plan_and_named() {
 }
 
 #[test]
+fn a_workshop_mod_without_a_package_for_this_game_is_left_out_and_named() {
+    use scs_vfs::active_map::{IdentityIssue, diagnose};
+    let f = Fixture::new();
+    fs::remove_file(f.game.join("dlc_unmounted.scs")).unwrap();
+    let item = f.root.join("steamapps/workshop/content/227300/648591060");
+    fs::create_dir_all(&item).unwrap();
+    let versions = |fits: &str| {
+        let text = format!(
+            "package_version_info : .p\n{{\n package_name: \"skin\"\n compatible_versions[]: \"{fits}\"\n}}\n"
+        );
+        fs::write(item.join("versions.sii"), text).unwrap();
+    };
+    versions("1.61.*");
+    fs::write(item.join("skin.scs"), b"SCS#\x02\0\0\0CITY").unwrap();
+    let alex = Profile::from_name("Alex").unwrap();
+    let game = InstalledGame::open(&f.game).unwrap();
+    let plan = |mods: &[&str]| game.plan(&f.root, &alex, &profile_file(mods)).unwrap();
+    let skin = "mod_workshop_package.0000000026A8B6D4";
+    let without = plan(&["a", "b"]);
+    let with = plan(&["a", skin, "b"]);
+    assert_eq!(with.outdated_mods.len(), 1);
+    assert!(with.missing_mods.is_empty() && with.unreadable_mods.is_empty());
+    assert_eq!(with.archives, without.archives);
+
+    // The log lists it and has no mount for it: the same map.
+    let session = recent_session();
+    let listed = f
+        .text(&["a", "b"], Some(&session))
+        .replace("Active 2 mods", "Active 3 mods")
+        .replace(
+            "00:00:03.000 : [mods] Active local mod b",
+            "00:00:03.000 : [mods] Active workshop mod ID 648591060 (name: Skin, version: 1, author: Test)\n00:00:03.000 : [mods] Active local mod b",
+        );
+    let live = active_map(&listed, &f.log, None).unwrap();
+    assert_eq!(live.outdated_mods, ["Skin"]);
+    assert_eq!(live.source_id().unwrap(), with.source_id().unwrap());
+    assert_eq!(diagnose(&listed, &f.log, &session), None);
+
+    // The game mounted it all the same: the map without it is not the one it plays.
+    let path = item.join("skin.scs").to_string_lossy().replace('\\', "/");
+    let mounted = listed.replace(
+        "00:00:05.000 : Map '",
+        &format!("00:00:04.000 : [fs] device {path} mounted to mod pool.\n00:00:05.000 : Map '"),
+    );
+    assert!(active_map(&mounted, &f.log, None).is_err());
+    assert!(matches!(
+        diagnose(&mounted, &f.log, &session),
+        Some(IdentityIssue::UnsupportedMod { name, .. }) if name == "Skin"
+    ));
+
+    // Updated for this version, it is part of the map.
+    versions("1.62.*");
+    let updated = plan(&["a", skin, "b"]);
+    assert!(updated.outdated_mods.is_empty());
+    assert_eq!(updated.archives.len(), without.archives.len() + 1);
+}
+
+#[test]
 fn a_mod_whose_archive_cannot_be_read_is_planned_named_and_part_of_the_identity() {
     let f = Fixture::new();
     fs::remove_file(f.game.join("dlc_unmounted.scs")).unwrap();

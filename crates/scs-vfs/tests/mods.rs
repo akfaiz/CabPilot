@@ -135,7 +135,7 @@ fn a_workshop_item_is_missing_only_if_the_workshop_folder_is_there() {
     let r = resolve_mods(&mods, None, work.path(), work.path());
     assert!(matches!(r[0].resolution, Resolution::Missing(_)));
     assert!(
-        matches!(r[1].resolution, Resolution::Unresolved(_)),
+        matches!(r[1].resolution, Resolution::Outdated(_)),
         "an item that is there without a usable package is not missing"
     );
     let r = resolve_mods(&mods, None, work.path(), &work.path().join("none"));
@@ -296,7 +296,7 @@ fn a_workshop_item_without_version_list_or_with_a_folder_package() {
         r[1].resolution,
         Resolution::File(work.path().join("300/universal.zip"))
     );
-    assert!(matches!(r[2].resolution, Resolution::Unresolved(_)));
+    assert!(matches!(r[2].resolution, Resolution::Outdated(_)));
 }
 
 #[test]

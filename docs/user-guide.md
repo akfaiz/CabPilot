@@ -206,7 +206,7 @@ Choose the folders in the desktop app under **Settings**, in the card of the gam
 
 ### The map cannot be built
 
-The **Maps** page says what went wrong and what to do. If it names a mod, turn that mod off in the profile or reinstall it. To turn a mod off, open the profile's Mod Manager in the game: deleting its file is not enough. A mod that is turned on but not installed, or whose file cannot be opened, does not stop the build; the map is made without it. If such a mod changes the map, roads can be missing or wrong.
+The **Maps** page says what went wrong and what to do. If it names a mod, turn that mod off in the profile or reinstall it. To turn a mod off, open the profile's Mod Manager in the game: deleting its file is not enough. A mod that is turned on but not installed, that has no files for your version of the game or whose file cannot be opened does not stop the build; the map is made without it. If such a mod changes the map, roads can be missing or wrong.
 
 Some mods are encrypted by their author, and CabPilot does not open them. This is no problem for a truck or a sound, but a map cannot be built with an encrypted map mod. If it names the game's files, verify them in Steam.
 

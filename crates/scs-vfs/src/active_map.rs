@@ -37,6 +37,10 @@ pub struct ActiveMap {
     /// Active mods that are not installed, by the name to show. The game loads
     /// nothing for them, so they are not part of the source identity.
     pub missing_mods: Vec<String>,
+    /// Active Workshop mods that have no package for this version of the game,
+    /// by the name to show. They are left out like the missing ones; whether the
+    /// game loads one of their other packages is not known.
+    pub outdated_mods: Vec<String>,
     /// Planned mods whose archive this reader cannot open, by the name to show.
     /// The game may well load them, so they are among `archives` and in the
     /// source identity. Always empty for a live load, which opens no archive.
@@ -354,16 +358,22 @@ pub fn active_map(
         .join("mod");
     let workshop =
         workshop_folder(game_dir.as_path()).unwrap_or_else(|| game_dir.join("no-workshop"));
-    // A mod that is not installed has no mount. Every other one has exactly one,
-    // so a mod that was deleted after the game mounted it is still refused.
-    let (missing, resolved): (Vec<_>, Vec<_>) =
+    // A mod with no file for this game has no mount. Every other one has exactly
+    // one, so a mod that was deleted after the game mounted it is still refused,
+    // and so is an outdated one that the game mounted all the same.
+    let (absent, resolved): (Vec<_>, Vec<_>) =
         resolve_mods(&log.mods, Some(&version), &local, &workshop)
             .into_iter()
-            .partition(|m| matches!(m.resolution, Resolution::Missing(_)));
+            .partition(|m| m.resolution.has_no_file());
     if e.mods.len() != resolved.len() {
         return Err(MOUNTS.into());
     }
-    let missing_mods = missing.iter().map(|m| shown_name(&m.active)).collect();
+    let (missing, outdated): (Vec<_>, Vec<_>) = absent
+        .iter()
+        .partition(|m| matches!(m.resolution, Resolution::Missing(_)));
+    let names = |mods: Vec<&crate::ResolvedMod>| -> Vec<String> {
+        mods.iter().map(|m| shown_name(&m.active)).collect()
+    };
     let mut folder_mods = Vec::new();
     for (m, logged) in resolved.iter().zip(e.mods) {
         let mounted = logged_path(logged.path, log_path);
@@ -392,7 +402,7 @@ pub fn active_map(
                 }
                 continue;
             }
-            Resolution::Missing(_) | Resolution::Unresolved(_) => {
+            Resolution::Missing(_) | Resolution::Outdated(_) | Resolution::Unresolved(_) => {
                 return Err("an active mod is not a supported archive".into());
             }
         };
@@ -422,7 +432,8 @@ pub fn active_map(
         module: e.module.unwrap().to_owned(),
         archives,
         folder_mods,
-        missing_mods,
+        missing_mods: names(missing),
+        outdated_mods: names(outdated),
         unreadable_mods: Vec::new(),
         profile: e.profile,
         base_count,
@@ -526,16 +537,17 @@ fn mod_issue(e: &Evidence<'_>, log: &crate::GameLog, log_path: &Path) -> Option<
     let local = log_path.parent()?.join("mod");
     let workshop = workshop_folder(game_dir).unwrap_or_else(|| game_dir.join("no-workshop"));
     let resolved = resolve_mods(&log.mods, log.game_version.as_deref(), &local, &workshop);
-    let missing = |m: &crate::ResolvedMod| matches!(m.resolution, Resolution::Missing(_));
-    // Mods that are not installed are no problem, unless the game mounted one of them.
-    let missing_mounted =
-        e.mods.len() + resolved.iter().filter(|m| missing(m)).count() != resolved.len();
+    let absent = resolved.iter().filter(|m| m.resolution.has_no_file());
+    // Mods with no file for this game are no problem, unless the game mounted one of them.
+    let absent_mounted = e.mods.len() + absent.count() != resolved.len();
     for m in resolved {
         let name = shown_name(&m.active);
         match &m.resolution {
             Resolution::File(_) => {}
-            Resolution::Missing(_) if !missing_mounted => {}
-            Resolution::Missing(reason) | Resolution::Unresolved(reason) => {
+            Resolution::Missing(_) | Resolution::Outdated(_) if !absent_mounted => {}
+            Resolution::Missing(reason)
+            | Resolution::Outdated(reason)
+            | Resolution::Unresolved(reason) => {
                 return Some(IdentityIssue::UnsupportedMod {
                     name,
                     reason: reason.clone(),

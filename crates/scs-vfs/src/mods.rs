@@ -105,8 +105,17 @@ pub enum Resolution {
     /// The mod is not installed: the folder it belongs in is there and holds nothing of its name, so the game cannot
     /// load it either. The text says what was looked for.
     Missing(String),
+    /// The Workshop item is there and offers no package for this version of the game. The text says so.
+    Outdated(String),
     /// Nothing usable was found; the text says why.
     Unresolved(String),
+}
+
+impl Resolution {
+    /// Whether there is nothing on disk the game is known to mount for the mod.
+    pub(crate) fn has_no_file(&self) -> bool {
+        matches!(self, Self::Missing(_) | Self::Outdated(_))
+    }
 }
 
 /// An active mod and what was found for it.
@@ -214,7 +223,7 @@ fn resolve_workshop(id: &str, game_version: Option<&str>, workshop_dir: &Path) -
         .iter()
         .find(|p| !p.informational && p.fits(game_version))
     else {
-        return Resolution::Unresolved(format!(
+        return Resolution::Outdated(format!(
             "workshop item {id} has no package for game version {}",
             game_version.unwrap_or("(unknown)")
         ));

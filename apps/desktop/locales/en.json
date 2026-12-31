@@ -266,6 +266,8 @@
   "profile_mods_count.other": "%{n} mods",
   "profile_missing_mods.one": "%{names} is turned on in this profile but not installed, so the map is built without it. Install it again, or turn it off in the game’s Mod Manager.",
   "profile_missing_mods.other": "%{n} mods are turned on in this profile but not installed, so the map is built without them: %{names}. Install them again, or turn them off in the game’s Mod Manager.",
+  "profile_outdated_mods.one": "%{names} has no files for this version of the game, so the map is built without it. If it is a map mod, roads can be missing or wrong.",
+  "profile_outdated_mods.other": "%{n} mods have no files for this version of the game, so the map is built without them: %{names}. If one of them is a map mod, roads can be missing or wrong.",
   "profile_unreadable_mods.one": "%{names} can’t be read, so the map is built without it. If it is a map mod, roads can be missing or wrong.",
   "profile_unreadable_mods.other": "%{n} mods can’t be read, so the map is built without them: %{names}. If one of them is a map mod, roads can be missing or wrong.",
   "setup_devices_paired.one": "%{n} device paired",

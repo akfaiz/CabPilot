@@ -266,6 +266,8 @@
   "profile_mods_count.other": "%{n} Mods",
   "profile_missing_mods.one": "%{names} ist in diesem Profil aktiviert, aber nicht installiert. Die Karte wird deshalb ohne diesen Mod erstellt. Installieren Sie ihn neu oder deaktivieren Sie ihn im Mod-Manager des Spiels.",
   "profile_missing_mods.other": "%{n} Mods sind in diesem Profil aktiviert, aber nicht installiert. Die Karte wird deshalb ohne sie erstellt: %{names}. Installieren Sie sie neu oder deaktivieren Sie sie im Mod-Manager des Spiels.",
+  "profile_outdated_mods.one": "%{names} hat keine Dateien für diese Version des Spiels. Die Karte wird deshalb ohne diesen Mod erstellt. Ist es ein Karten-Mod, können Straßen fehlen oder falsch sein.",
+  "profile_outdated_mods.other": "%{n} Mods haben keine Dateien für diese Version des Spiels. Die Karte wird deshalb ohne sie erstellt: %{names}. Ist ein Karten-Mod darunter, können Straßen fehlen oder falsch sein.",
   "profile_unreadable_mods.one": "%{names} kann nicht gelesen werden. Die Karte wird deshalb ohne diesen Mod erstellt. Ist es ein Karten-Mod, können Straßen fehlen oder falsch sein.",
   "profile_unreadable_mods.other": "%{n} Mods können nicht gelesen werden. Die Karte wird deshalb ohne sie erstellt: %{names}. Ist ein Karten-Mod darunter, können Straßen fehlen oder falsch sein.",
   "setup_devices_paired.one": "%{n} Gerät gekoppelt",
