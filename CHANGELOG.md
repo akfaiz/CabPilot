@@ -4,6 +4,10 @@ What changed in CabPilot for the people who use it. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Fixed
+
+- A mod that is turned on in a profile but no longer installed does not stop the map from being built. The map is made without it, and the **Maps** page names it.
+
 ## [0.2.1] - 2026-12-30
 
 ### Changed

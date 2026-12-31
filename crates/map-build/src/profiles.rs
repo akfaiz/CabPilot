@@ -10,7 +10,9 @@ use std::path::{Path, PathBuf};
 use cabpilot_protocol::builder::{
     BuildPlan, BuilderEvent, PlanProblem, ProfileMods, ProfileReport,
 };
-use scs_vfs::{FoundProfile, InstalledGame, ProfileFile, find_profiles, read_profile_file};
+use scs_vfs::{
+    FoundProfile, InstalledGame, ProfileFile, ProfileMod, find_profiles, read_profile_file,
+};
 
 /// Mods named per profile.
 const MAX_MODS_SHOWN: usize = 64;
@@ -130,6 +132,7 @@ fn plan(
         .map_err(|detail| PlanProblem::FilesChanged { detail })?;
     Ok(BuildPlan {
         mods: active.mod_count(),
+        missing_mods: active.missing_mods,
         game_dir: active.game_dir,
         module: active.module,
         source_map_id,
@@ -153,14 +156,7 @@ fn profile_mods(file: &ProfileFile) -> ProfileMods {
             .active_mods
             .iter()
             .take(MAX_MODS_SHOWN)
-            .map(|m| {
-                let shown = if m.display.is_empty() {
-                    &m.name
-                } else {
-                    &m.display
-                };
-                shown.chars().take(80).collect()
-            })
+            .map(ProfileMod::shown)
             .collect(),
     }
 }

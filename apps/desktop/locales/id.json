@@ -264,6 +264,8 @@
   "map_done_replaced.other": " %{n} peta lama diganti.",
   "profile_mods_count.one": "%{n} mod",
   "profile_mods_count.other": "%{n} mod",
+  "profile_missing_mods.one": "%{names} aktif di profil ini tetapi tidak terpasang, sehingga peta dibuat tanpa mod tersebut. Pasang kembali, atau nonaktifkan di Mod Manager dalam game.",
+  "profile_missing_mods.other": "%{n} mod aktif di profil ini tetapi tidak terpasang, sehingga peta dibuat tanpa mod tersebut: %{names}. Pasang kembali, atau nonaktifkan di Mod Manager dalam game.",
   "setup_devices_paired.one": "%{n} perangkat dipasangkan",
   "setup_devices_paired.other": "%{n} perangkat dipasangkan",
   "minutes_ago.one": "%{n} menit yang lalu",

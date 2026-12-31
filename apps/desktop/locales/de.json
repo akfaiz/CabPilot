@@ -264,6 +264,8 @@
   "map_done_replaced.other": " %{n} ältere Karten ersetzt.",
   "profile_mods_count.one": "%{n} Mod",
   "profile_mods_count.other": "%{n} Mods",
+  "profile_missing_mods.one": "%{names} ist in diesem Profil aktiviert, aber nicht installiert. Die Karte wird deshalb ohne diesen Mod erstellt. Installieren Sie ihn neu oder deaktivieren Sie ihn im Mod-Manager des Spiels.",
+  "profile_missing_mods.other": "%{n} Mods sind in diesem Profil aktiviert, aber nicht installiert. Die Karte wird deshalb ohne sie erstellt: %{names}. Installieren Sie sie neu oder deaktivieren Sie sie im Mod-Manager des Spiels.",
   "setup_devices_paired.one": "%{n} Gerät gekoppelt",
   "setup_devices_paired.other": "%{n} Geräte gekoppelt",
   "minutes_ago.one": "vor %{n} Minute",

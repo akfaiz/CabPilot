@@ -117,7 +117,29 @@ fn local_mods_resolve_to_scs_zip_folder_or_nothing() {
         resolved[2].resolution,
         Resolution::Folder(dir.path().join("c"))
     );
-    assert!(matches!(resolved[3].resolution, Resolution::Unresolved(_)));
+    assert!(matches!(resolved[3].resolution, Resolution::Missing(_)));
+    // Without the folder there is no telling whether the mod is installed.
+    let nowhere = resolve_mods(&mods, None, &dir.path().join("none"), dir.path());
+    assert!(matches!(nowhere[3].resolution, Resolution::Unresolved(_)));
+}
+
+#[test]
+fn a_workshop_item_is_missing_only_if_the_workshop_folder_is_there() {
+    let work = Dir::new("workshop-missing");
+    work.file("100/versions.sii", b"");
+    let mods = parse_game_log(
+        "[mods] Active workshop mod ID 200 (name: A, version: 1, author: x)\n\
+         [mods] Active workshop mod ID 100 (name: B, version: 1, author: x)\n",
+    )
+    .mods;
+    let r = resolve_mods(&mods, None, work.path(), work.path());
+    assert!(matches!(r[0].resolution, Resolution::Missing(_)));
+    assert!(
+        matches!(r[1].resolution, Resolution::Unresolved(_)),
+        "an item that is there without a usable package is not missing"
+    );
+    let r = resolve_mods(&mods, None, work.path(), &work.path().join("none"));
+    assert!(matches!(r[0].resolution, Resolution::Unresolved(_)));
 }
 
 #[test]

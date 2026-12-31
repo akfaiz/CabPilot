@@ -90,6 +90,8 @@ The profile file is parsed under caps (4 MB file, 16 MB text after decompression
 
 A mod that is an unpacked folder is mounted like an archive if it has a `map`, `prefab*` or `def/world` folder, and every file in it (path, size, modification time) is part of the source identity. A folder without them (sounds, trucks, weather) is never mounted or hashed, but it is named in the identity, so adding or removing one changes it. A folder that carries map data is refused if it holds a link, names that differ only in case, or `base` or `dlc_*` parts; the live identity is checked every two seconds, which lists such a folder each time.
 
+An active mod that is [not installed](../crates/scs-vfs/README.md#game-log-and-active-mods) is left out of the map and of the source identity, because the game cannot load it either. The **Maps** page names it. A mod that is there but cannot be read stops the build.
+
 ### Two identities
 
 | Identity | Meaning | Hashed | Not hashed |

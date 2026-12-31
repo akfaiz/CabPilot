@@ -264,6 +264,8 @@
   "map_done_replaced.other": " Replaced %{n} older maps.",
   "profile_mods_count.one": "%{n} mod",
   "profile_mods_count.other": "%{n} mods",
+  "profile_missing_mods.one": "%{names} is turned on in this profile but not installed, so the map is built without it. Install it again, or turn it off in the game’s Mod Manager.",
+  "profile_missing_mods.other": "%{n} mods are turned on in this profile but not installed, so the map is built without them: %{names}. Install them again, or turn them off in the game’s Mod Manager.",
   "setup_devices_paired.one": "%{n} device paired",
   "setup_devices_paired.other": "%{n} devices paired",
   "minutes_ago.one": "%{n} minute ago",

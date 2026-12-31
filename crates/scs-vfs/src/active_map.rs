@@ -34,6 +34,9 @@ pub struct ActiveMap {
     /// [`folder_carries_map_data`]). None is mounted; they only count toward
     /// the identity, so that adding or removing one is a different map.
     pub folder_mods: Vec<PathBuf>,
+    /// Active mods that are not installed, by the name to show. The game loads
+    /// nothing for them, so they are not part of the source identity.
+    pub missing_mods: Vec<String>,
     /// The profile that was selected when the game listed these mods, if the
     /// log says. Not part of the source identity: two profiles with the same
     /// mods load the same map.
@@ -327,8 +330,9 @@ pub fn active_map(
     if !e.loaded || e.count != Some(log.mods.len()) || e.module.is_none() {
         return Err("no complete map load and active mod list in game log".into());
     }
-    if e.ambiguous || !e.pending.is_empty() || e.mods.len() != log.mods.len() {
-        return Err("mod mounts include repeated, missing or extra archives".into());
+    const MOUNTS: &str = "mod mounts include repeated, missing or extra archives";
+    if e.ambiguous || !e.pending.is_empty() {
+        return Err(MOUNTS.into());
     }
     let version = log.game_version.ok_or("missing game version")?;
     let (game_dir, mut archives) = base_archives(&e.base, log_path, game_dir)?;
@@ -339,7 +343,16 @@ pub fn active_map(
         .join("mod");
     let workshop =
         workshop_folder(game_dir.as_path()).unwrap_or_else(|| game_dir.join("no-workshop"));
-    let resolved = resolve_mods(&log.mods, Some(&version), &local, &workshop);
+    // A mod that is not installed has no mount. Every other one has exactly one,
+    // so a mod that was deleted after the game mounted it is still refused.
+    let (missing, resolved): (Vec<_>, Vec<_>) =
+        resolve_mods(&log.mods, Some(&version), &local, &workshop)
+            .into_iter()
+            .partition(|m| matches!(m.resolution, Resolution::Missing(_)));
+    if e.mods.len() != resolved.len() {
+        return Err(MOUNTS.into());
+    }
+    let missing_mods = missing.iter().map(|m| shown_name(&m.active)).collect();
     let mut folder_mods = Vec::new();
     for (m, logged) in resolved.iter().zip(e.mods) {
         let mounted = logged_path(logged.path, log_path);
@@ -363,7 +376,7 @@ pub fn active_map(
                 }
                 continue;
             }
-            Resolution::Unresolved(_) => {
+            Resolution::Missing(_) | Resolution::Unresolved(_) => {
                 return Err("an active mod is not a supported archive".into());
             }
         };
@@ -388,6 +401,7 @@ pub fn active_map(
         module: e.module.unwrap().to_owned(),
         archives,
         folder_mods,
+        missing_mods,
         profile: e.profile,
         base_count,
         session: e.session.map(str::to_owned),
@@ -469,6 +483,16 @@ pub fn diagnose(text: &str, log_path: &Path, session: &str) -> Option<IdentityIs
     }
 }
 
+/// What to call an active mod to a person, cut to 80 characters.
+fn shown_name(active: &ActiveMod) -> String {
+    let name = if active.name.is_empty() {
+        &active.id
+    } else {
+        &active.name
+    };
+    name.chars().take(80).collect()
+}
+
 /// The first active mod that cannot be identified, if that is the problem.
 fn mod_issue(e: &Evidence<'_>, log: &crate::GameLog, log_path: &Path) -> Option<IdentityIssue> {
     let game_dir = e
@@ -479,18 +503,17 @@ fn mod_issue(e: &Evidence<'_>, log: &crate::GameLog, log_path: &Path) -> Option<
     let game_dir = game_dir.parent()?;
     let local = log_path.parent()?.join("mod");
     let workshop = workshop_folder(game_dir).unwrap_or_else(|| game_dir.join("no-workshop"));
-    for m in resolve_mods(&log.mods, log.game_version.as_deref(), &local, &workshop) {
-        let name: String = if m.active.name.is_empty() {
-            m.active.id.clone()
-        } else {
-            m.active.name.clone()
-        }
-        .chars()
-        .take(80)
-        .collect();
+    let resolved = resolve_mods(&log.mods, log.game_version.as_deref(), &local, &workshop);
+    let missing = |m: &crate::ResolvedMod| matches!(m.resolution, Resolution::Missing(_));
+    // Mods that are not installed are no problem, unless the game mounted one of them.
+    let missing_mounted =
+        e.mods.len() + resolved.iter().filter(|m| missing(m)).count() != resolved.len();
+    for m in resolved {
+        let name = shown_name(&m.active);
         match &m.resolution {
             Resolution::File(_) => {}
-            Resolution::Unresolved(reason) => {
+            Resolution::Missing(_) if !missing_mounted => {}
+            Resolution::Missing(reason) | Resolution::Unresolved(reason) => {
                 return Some(IdentityIssue::UnsupportedMod {
                     name,
                     reason: reason.clone(),

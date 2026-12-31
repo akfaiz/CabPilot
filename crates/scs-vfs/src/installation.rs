@@ -78,6 +78,8 @@ impl InstalledGame {
 
     /// The profile supplies its own module and mod order, independent of any
     /// game session. DLC-aware ZIP mods use the parts for the installed DLCs.
+    /// A mod that is not installed is left out and named in `missing_mods`: the
+    /// game cannot load it either. Any other fault of a mod is an error.
     pub fn plan(
         &self,
         user_dir: &Path,
@@ -100,7 +102,9 @@ impl InstalledGame {
         let mut archives = self.archives.clone();
         let mut seen = HashSet::new();
         let mut folder_mods = Vec::new();
-        for m in resolve_mods(&mods, Some(&self.version), &local, &workshop) {
+        let mut missing_mods = Vec::new();
+        let resolved = resolve_mods(&mods, Some(&self.version), &local, &workshop);
+        for (listed, m) in file.active_mods.iter().zip(resolved) {
             let name: String = m.active.name.chars().take(80).collect();
             let failed = |why: &str| format!("the mod {name} cannot be used: {why}");
             match m.resolution {
@@ -130,6 +134,7 @@ impl InstalledGame {
                         folder_mods.push(dir);
                     }
                 }
+                Resolution::Missing(_) => missing_mods.push(listed.shown()),
                 Resolution::Unresolved(why) => return Err(failed(&why)),
             }
         }
@@ -139,6 +144,7 @@ impl InstalledGame {
             module,
             archives,
             folder_mods,
+            missing_mods,
             profile: Some(profile.clone()),
             base_count: self.archives.len(),
             session: None,

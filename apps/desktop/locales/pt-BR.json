@@ -264,6 +264,8 @@
   "map_done_replaced.other": " %{n} mapas antigos substituídos.",
   "profile_mods_count.one": "%{n} mod",
   "profile_mods_count.other": "%{n} mods",
+  "profile_missing_mods.one": "%{names} está ativado neste perfil, mas não está instalado, então o mapa é criado sem ele. Instale-o de novo ou desative-o no gerenciador de mods do jogo.",
+  "profile_missing_mods.other": "%{n} mods estão ativados neste perfil, mas não estão instalados, então o mapa é criado sem eles: %{names}. Instale-os de novo ou desative-os no gerenciador de mods do jogo.",
   "setup_devices_paired.one": "%{n} dispositivo pareado",
   "setup_devices_paired.other": "%{n} dispositivos pareados",
   "minutes_ago.one": "há %{n} minuto",
