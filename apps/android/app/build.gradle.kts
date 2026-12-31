@@ -197,7 +197,8 @@ dependencies {
     implementation(libs.androidx.camera.view)
     implementation(libs.zxing.core)
     implementation(libs.kotlinx.coroutines.android)
-    // Vector map renderer (BSD-2-Clause). Spike S6: only the debug spike activity uses it so far.
+    // Vector map renderer (BSD-2-Clause), with both of its engines: OpenGL ES is for devices without Vulkan, where the
+    // plain `android-sdk` crashes.
     implementation(libs.maplibre.android)
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)
