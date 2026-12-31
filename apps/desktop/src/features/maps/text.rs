@@ -103,6 +103,31 @@ pub fn profile_blocked(profile: &ProfileStatus, t: Language) -> Option<SharedStr
         .map(|problem| t.map_build_problem(problem).to_string().into())
 }
 
+/// Missing mods named on a profile's block; more are only counted.
+const MAX_MISSING_NAMED: usize = 3;
+
+/// Which active mods of the profile are not installed, so that its map is built without them, and what to do.
+pub fn profile_missing_mods(profile: &ProfileStatus, t: Language) -> Option<SharedString> {
+    let missing = &profile.missing_mods;
+    if missing.is_empty() {
+        return None;
+    }
+    let mut names = missing[..missing.len().min(MAX_MISSING_NAMED)].join(", ");
+    if missing.len() > MAX_MISSING_NAMED {
+        names.push_str(", …");
+    }
+    Some(if missing.len() == 1 {
+        tr!(t, "profile_missing_mods.one", names = &names)
+    } else {
+        tr!(
+            t,
+            "profile_missing_mods.other",
+            n = missing.len(),
+            names = &names
+        )
+    })
+}
+
 /// The headline and the line under it for each state of the map build.
 pub fn map_build_text(state: &MapBuildState, t: Language) -> (SharedString, SharedString) {
     match state {
@@ -228,6 +253,7 @@ mod tests {
                 mods: mods.iter().map(|m| (*m).to_owned()).collect(),
             }),
             blocked: None,
+            missing_mods: Vec::new(),
             source_map_id: None,
             map: map.map(|up_to_date| companion_service::ProfileMap {
                 id: "blake3:x".into(),
@@ -275,6 +301,24 @@ mod tests {
         assert_eq!(
             profile_blocked(&p, t).unwrap(),
             "The profile Alex can’t be mapped: the mod x cannot be used. Turn that mod off in the profile, or reinstall it, then try again."
+        );
+    }
+
+    #[test]
+    fn a_profile_with_mods_that_are_not_installed_can_be_built_and_names_them() {
+        let t = english();
+        let mut p = profile(false, &["a"], None);
+        assert_eq!(profile_missing_mods(&p, t), None);
+        p.missing_mods = vec!["Air Freshener".into()];
+        assert!(can_build(&p));
+        assert_eq!(
+            profile_missing_mods(&p, t).unwrap(),
+            "Air Freshener is turned on in this profile but not installed, so the map is built without it. Install it again, or turn it off in the game’s Mod Manager."
+        );
+        p.missing_mods = ["a", "b", "c", "d"].map(String::from).to_vec();
+        assert_eq!(
+            profile_missing_mods(&p, t).unwrap(),
+            "4 mods are turned on in this profile but not installed, so the map is built without them: a, b, c, …. Install them again, or turn them off in the game’s Mod Manager."
         );
     }
 

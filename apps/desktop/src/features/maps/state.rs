@@ -7,7 +7,7 @@ use companion_service::{
 };
 use gpui_kit::SharedString;
 
-use super::text::{can_build, profile_blocked, profile_detail};
+use super::text::{can_build, profile_blocked, profile_detail, profile_missing_mods};
 use crate::i18n::{Language, tr};
 
 /// One game profile's block.
@@ -17,7 +17,7 @@ pub(super) struct ProfileRow {
     pub name: SharedString,
     /// What is known of the profile, in one line.
     pub detail: SharedString,
-    /// Why a map cannot be built for it.
+    /// Why a map cannot be built for it, or which mods it is built without.
     pub hint: Option<SharedString>,
     pub build: BuildButton,
 }
@@ -61,7 +61,7 @@ pub(super) fn profile_rows(
                 id: profile.id.clone(),
                 name: profile.name.clone().into(),
                 detail: profile_detail(profile, t),
-                hint: profile_blocked(profile, t),
+                hint: profile_blocked(profile, t).or_else(|| profile_missing_mods(profile, t)),
                 build: BuildButton {
                     shown,
                     spoken,
@@ -216,6 +216,7 @@ mod tests {
             active,
             mods: None,
             blocked: None,
+            missing_mods: Vec::new(),
             source_map_id: None,
             map: up_to_date.map(|up_to_date| ProfileMap {
                 id: "blake3:x".into(),

@@ -461,6 +461,12 @@ fn write_mod(f: &Fixture, name: &str) {
     .unwrap();
 }
 
+/// A file in the mod folder that is no archive.
+fn write_damaged_mod(f: &Fixture, name: &str) {
+    let path = f.root.join("mod").join(format!("{name}.scs"));
+    fs::write(path, b"not an archive").unwrap();
+}
+
 /// What the tool must report as the source of a build for this profile's file.
 fn profile_source(f: &Fixture, id: &str) -> String {
     let profile = scs_vfs::Profile::from_id(id).unwrap();
@@ -585,13 +591,14 @@ fn a_profile_that_cannot_be_planned_says_why_and_never_starts_the_tool() {
             name: "Finn".into()
         }
     );
-    // A mod that is not installed is named.
-    write_profile_file(&f, ALEX, "Alex", &["gone"]);
+    // A mod that cannot be read is named.
+    write_damaged_mod(&f, "damaged");
+    write_profile_file(&f, ALEX, "Alex", &["damaged"]);
     let problem = why(&builder, ALEX);
     assert!(
         matches!(
             &problem,
-            MapBuildProblem::ProfileUnmappable { detail, mod_fault: true, .. } if detail.contains("gone")
+            MapBuildProblem::ProfileUnmappable { detail, mod_fault: true, .. } if detail.contains("damaged")
         ),
         "{problem:?}"
     );
@@ -705,10 +712,31 @@ fn the_profile_list_shows_each_profiles_mods_and_whether_its_map_is_current() {
 }
 
 #[test]
+fn a_profile_with_a_mod_that_is_not_installed_is_built_without_it() {
+    let f = Fixture::new("profile-missing-mod");
+    write_mod(&f, "a");
+    write_profile_file(&f, ALEX, "Alex", &["gone", "a"]);
+    let fake = Arc::new(Fake::new(f.source_id(), write_ok()));
+    let builder = MapBuilder::new(f.settings(), fake);
+    builder.refresh_profiles();
+    let alex = builder.profiles().remove(0);
+    assert!(alex.blocked.is_none());
+    assert_eq!(alex.missing_mods, ["Shown gone"]);
+    builder
+        .start(Game::Ets2, ALEX.to_owned(), Vec::new())
+        .unwrap();
+    let MapBuildState::Succeeded(summary) = finished(&builder) else {
+        panic!("{:?}", builder.state());
+    };
+    assert_eq!(summary.mods, 1);
+}
+
+#[test]
 fn a_profile_that_cannot_be_planned_is_listed_with_its_mods_and_the_reason() {
     let f = Fixture::new("profile-blocked");
     let source = f.source_id();
-    write_profile_file(&f, ALEX, "Alex", &["gone"]);
+    write_damaged_mod(&f, "damaged");
+    write_profile_file(&f, ALEX, "Alex", &["damaged"]);
     fs::create_dir_all(f.root.join("profiles").join(FINN)).unwrap();
     let builder = MapBuilder::new(f.settings(), Arc::new(Fake::new(source, write_ok())));
     builder.refresh_profiles();
@@ -717,7 +745,7 @@ fn a_profile_that_cannot_be_planned_is_listed_with_its_mods_and_the_reason() {
     assert_eq!(alex.mods.as_ref().unwrap().mod_count, 1, "still shown");
     assert!(matches!(
         &alex.blocked,
-        Some(MapBuildProblem::ProfileUnmappable { detail, .. }) if detail.contains("gone")
+        Some(MapBuildProblem::ProfileUnmappable { detail, .. }) if detail.contains("damaged")
     ));
     assert!(alex.source_map_id.is_none());
     let finn = &profiles[1];

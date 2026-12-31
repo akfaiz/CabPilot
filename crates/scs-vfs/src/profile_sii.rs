@@ -45,6 +45,19 @@ pub struct ProfileMod {
     pub display: String,
 }
 
+impl ProfileMod {
+    /// What to call the mod to a person: its display name, or the token if it has none, cut to 80 characters.
+    #[must_use]
+    pub fn shown(&self) -> String {
+        let name = if self.display.is_empty() {
+            &self.name
+        } else {
+            &self.display
+        };
+        name.chars().take(80).collect()
+    }
+}
+
 /// What is read from a profile file.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ProfileFile {

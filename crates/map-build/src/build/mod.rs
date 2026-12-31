@@ -74,6 +74,10 @@ pub fn run(args: &[String]) -> Result<(), String> {
         "mounted {} game archives and {} mods",
         mounted.game_archives, mounted.mods
     );
+    let missing = mounted.active.iter().flat_map(|a| &a.missing_mods);
+    for name in missing {
+        println!("  left out, not installed: {name}");
+    }
     tell(&BuilderEvent::Mounted);
     let library = Library::load(&mut mounted.vfs)?;
     println!("library loaded");

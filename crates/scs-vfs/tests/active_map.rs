@@ -582,14 +582,75 @@ fn a_profile_is_planned_from_disk_and_matches_the_same_live_inputs() {
 }
 
 #[test]
+fn a_mod_that_is_not_installed_is_left_out_of_the_plan_and_named() {
+    let f = Fixture::new();
+    let alex = Profile::from_name("Alex").unwrap();
+    let game = InstalledGame::open(&f.game).unwrap();
+    let plan = |mods: &[&str]| game.plan(&f.root, &alex, &profile_file(mods));
+    let without = plan(&["a", "b"]).unwrap();
+    let with = plan(&["a", "gone", "b"]).unwrap();
+    assert!(without.missing_mods.is_empty());
+    assert_eq!(with.missing_mods.len(), 1);
+    assert_eq!(with.archives, without.archives);
+    assert_eq!(
+        with.source_id().unwrap(),
+        without.source_id().unwrap(),
+        "the game loads the same map"
+    );
+    // Installed again, it is part of the map.
+    fs::write(f.root.join("mod/gone.scs"), b"SCS#fixture").unwrap();
+    let back = plan(&["a", "gone", "b"]).unwrap();
+    assert!(back.missing_mods.is_empty());
+    assert_ne!(back.source_id().unwrap(), without.source_id().unwrap());
+    // Without the mod folder, nothing says what is installed.
+    fs::rename(f.root.join("mod"), f.root.join("moved")).unwrap();
+    assert!(plan(&["a"]).unwrap_err().contains("cannot be used"));
+}
+
+#[test]
+fn a_live_load_that_lists_a_mod_that_is_not_installed_is_the_same_map() {
+    use scs_vfs::active_map::{IdentityIssue, diagnose};
+    let f = Fixture::new();
+    let session = recent_session();
+    let text = f.text(&["a", "b"], Some(&session));
+    let expected = active_map(&text, &f.log, None).unwrap();
+    // The log names it between the others and has no mount for it.
+    let listed = text.replace("Active 2 mods", "Active 3 mods").replace(
+        "00:00:03.000 : [mods] Active local mod b",
+        "00:00:03.000 : [mods] Active local mod gone (name: Gone, version: 1, author: Test)\n00:00:03.000 : [mods] Active local mod b",
+    );
+    let live = active_map(&listed, &f.log, None).unwrap();
+    assert_eq!(live.missing_mods, ["Gone"]);
+    assert_eq!(
+        live.live_source_id(&session).unwrap(),
+        expected.source_id().unwrap()
+    );
+    assert_eq!(diagnose(&listed, &f.log, &session), None);
+
+    // A mod that is installed but was not mounted is still refused.
+    fs::write(f.root.join("mod/gone.scs"), b"SCS#fixture").unwrap();
+    assert!(active_map(&listed, &f.log, None).is_err());
+    fs::remove_file(f.root.join("mod/gone.scs")).unwrap();
+
+    // So is one the game mounted that is gone since, and it is the one named.
+    fs::remove_file(f.root.join("mod/b.zip")).unwrap();
+    assert!(active_map(&text, &f.log, None).is_err());
+    assert!(matches!(
+        diagnose(&text, &f.log, &session),
+        Some(IdentityIssue::UnsupportedMod { .. })
+    ));
+}
+
+#[test]
 fn a_profile_plan_says_which_mod_cannot_be_used() {
     let f = Fixture::new();
     let alex = Profile::from_name("Alex").unwrap();
     let game = InstalledGame::open(&f.game).unwrap();
-    let missing = game.plan(&f.root, &alex, &profile_file(&["a", "gone"]));
-    let reason = missing.unwrap_err();
+    fs::write(f.root.join("mod/damaged.scs"), b"not an archive").unwrap();
+    let damaged = game.plan(&f.root, &alex, &profile_file(&["a", "damaged"]));
+    let reason = damaged.unwrap_err();
     assert!(
-        reason.contains("gone") && reason.contains("cannot be used"),
+        reason.contains("damaged") && reason.contains("cannot be used"),
         "{reason}"
     );
     let twice = game.plan(&f.root, &alex, &profile_file(&["a", "a"]));

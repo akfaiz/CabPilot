@@ -126,6 +126,8 @@ pub struct BuildPlan {
     pub source_map_id: String,
     /// How many mods are mounted.
     pub mods: usize,
+    /// The active mods that are not installed, by display name. The map is made without them.
+    pub missing_mods: Vec<String>,
     /// The profile's `profile.sii`.
     pub profile_file: PathBuf,
 }

@@ -206,7 +206,7 @@ Choose the folders in the desktop app under **Settings**, in the card of the gam
 
 ### The map cannot be built
 
-The **Maps** page says what went wrong and what to do. If it names a mod, turn that mod off in the profile or reinstall it. If it names the game's files, verify them in Steam.
+The **Maps** page says what went wrong and what to do. If it names a mod, turn that mod off in the profile or reinstall it. To turn a mod off, open the profile's Mod Manager in the game: deleting its file is not enough. A mod that is turned on but not installed does not stop the build; the map is made without it. If it names the game's files, verify them in Steam.
 
 ### There is no route
 

@@ -749,6 +749,7 @@ fn profile(
         blocked: mods
             .is_empty()
             .then(|| MapBuildProblem::ProfileFileMissing { name: name.into() }),
+        missing_mods: Vec::new(),
         source_map_id: None,
         map: map.map(|up_to_date| companion_service::ProfileMap {
             id: "blake3:x".into(),

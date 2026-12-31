@@ -483,6 +483,7 @@ impl MapBuilder {
                     blocked: Some(MapBuildProblem::ProfileFileMissing {
                         name: active.name.clone(),
                     }),
+                    missing_mods: Vec::new(),
                     source_map_id: None,
                     map: crate::profiles::latest_map(&self.published(), game, &active.id, None),
                 }

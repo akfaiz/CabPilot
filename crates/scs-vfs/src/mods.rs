@@ -102,6 +102,9 @@ pub enum Resolution {
     File(PathBuf),
     /// The mod is an unpacked folder, which is not mounted: only archives are.
     Folder(PathBuf),
+    /// The mod is not installed: the folder it belongs in is there and holds nothing of its name, so the game cannot
+    /// load it either. The text says what was looked for.
+    Missing(String),
     /// Nothing usable was found; the text says why.
     Unresolved(String),
 }
@@ -133,6 +136,16 @@ fn safe_name(name: &str) -> bool {
         && !name
             .chars()
             .any(|c| matches!(c, '/' | '\\' | ':' | '\0') || c.is_control())
+}
+
+/// Whether `dir` can be looked into and has nothing called any of `names`. A folder that is not there, or an entry that
+/// cannot be inspected, proves nothing.
+fn holds_none(dir: &Path, names: &[&str]) -> bool {
+    dir.is_dir()
+        && names.iter().all(|name| {
+            std::fs::symlink_metadata(dir.join(name))
+                .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+        })
 }
 
 /// Finds each active mod on disk. `local_dir` is the user's `mod` folder and
@@ -173,9 +186,13 @@ fn resolve_local(package: &str, dir: &Path) -> Resolution {
     if folder.is_dir() {
         return Resolution::Folder(folder);
     }
-    Resolution::Unresolved(format!(
-        "no {package}.scs or {package}.zip in the mod folder"
-    ))
+    let (scs, zip) = (format!("{package}.scs"), format!("{package}.zip"));
+    let why = format!("no {scs} or {zip} in the mod folder");
+    if holds_none(dir, &[&scs, &zip, package]) {
+        Resolution::Missing(why)
+    } else {
+        Resolution::Unresolved(why)
+    }
 }
 
 fn resolve_workshop(id: &str, game_version: Option<&str>, workshop_dir: &Path) -> Resolution {
@@ -184,7 +201,12 @@ fn resolve_workshop(id: &str, game_version: Option<&str>, workshop_dir: &Path) -
     }
     let item = workshop_dir.join(id);
     if !item.is_dir() {
-        return Resolution::Unresolved(format!("workshop item {id} is not downloaded"));
+        let why = format!("workshop item {id} is not downloaded");
+        return if holds_none(workshop_dir, &[id]) {
+            Resolution::Missing(why)
+        } else {
+            Resolution::Unresolved(why)
+        };
     }
     let versions = read_bounded(&item.join("versions.sii")).unwrap_or_default();
     let packages = parse_versions(&versions);
