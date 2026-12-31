@@ -10,7 +10,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
-use cabpilot_protocol::builder::{BuilderEvent, PlanProblem, ProfileMods, ProfileReport};
+use cabpilot_protocol::builder::{
+    BuildPlan, BuilderEvent, PlanProblem, ProfileMods, ProfileReport,
+};
 use scs_vfs::Game;
 
 use crate::map_build::{BuildProcess, ProcessEnd, PublishedMap};
@@ -40,6 +42,9 @@ pub struct ProfileStatus {
     pub blocked: Option<MapBuildProblem>,
     /// The active mods that are not installed, by display name. A map is built without them.
     pub missing_mods: Vec<String>,
+    /// The active Workshop mods with no package for this version of the game, by display name. A map is built without
+    /// them too, and may lack something the game shows.
+    pub outdated_mods: Vec<String>,
     /// The active mods whose archive cannot be read, by display name. A map is built without them too, and may lack
     /// something the game shows.
     pub unreadable_mods: Vec<String>,
@@ -163,6 +168,13 @@ pub(crate) fn problem_of(game: Game, name: &str, problem: PlanProblem) -> MapBui
     }
 }
 
+/// Mods the plan names; none if there is no plan.
+fn named(report: &ProfileReport, of: fn(&BuildPlan) -> &Vec<String>) -> Vec<String> {
+    (report.plan.as_ref())
+        .map(|plan| of(plan).clone())
+        .unwrap_or_default()
+}
+
 /// The reports beside the maps already built: those that can be built first, then by name.
 pub(crate) fn statuses(
     reports: &[(Game, ProfileReport)],
@@ -188,12 +200,9 @@ pub(crate) fn statuses(
                     .clone()
                     .err()
                     .map(|problem| problem_of(game, &report.name, problem)),
-                missing_mods: (report.plan.as_ref())
-                    .map(|plan| plan.missing_mods.clone())
-                    .unwrap_or_default(),
-                unreadable_mods: (report.plan.as_ref())
-                    .map(|plan| plan.unreadable_mods.clone())
-                    .unwrap_or_default(),
+                missing_mods: named(report, |plan| &plan.missing_mods),
+                outdated_mods: named(report, |plan| &plan.outdated_mods),
+                unreadable_mods: named(report, |plan| &plan.unreadable_mods),
                 map: latest_map(published, game, &report.id, source_map_id.as_deref()),
                 source_map_id,
             }

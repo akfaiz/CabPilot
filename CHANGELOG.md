@@ -8,6 +8,7 @@ What changed in CabPilot for the people who use it. The format follows [Keep a C
 
 - A mod that is turned on in a profile but no longer installed does not stop the map from being built. The map is made without it, and the **Maps** page names it.
 - A mod whose file CabPilot cannot open does not stop the map from being built either. The **Maps** page names it, and says that roads can be missing if it is a map mod.
+- The same goes for a Workshop mod that has no files for your version of the game, as can happen after the game gets an update.
 - When a map cannot be built because of a file in a mod, such as an encrypted one, the message names the mod.
 
 ## [0.2.1] - 2026-12-30

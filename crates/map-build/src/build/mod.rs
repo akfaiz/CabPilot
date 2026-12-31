@@ -87,6 +87,12 @@ pub fn run(args: &[String]) -> Result<(), String> {
     for name in missing {
         println!("  left out, not installed: {name}");
     }
+    let outdated = mounted.active.iter().flat_map(|a| &a.outdated_mods);
+    for name in outdated.clone() {
+        println!("  left out, no package for this version of the game: {name}");
+    }
+    let unusable = outdated.chain(mounted.unreadable.iter().map(|m| &m.0));
+    let unusable: Vec<String> = unusable.cloned().collect();
     for (name, why) in &mounted.unreadable {
         println!("  left out, cannot be read: {name}: {why}");
     }
@@ -116,7 +122,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
 
     let (mut lines, mut fades, mut areas, pieces, mut skipped) = collect_lines(&library, &sectors);
     skipped.sectors = sectors.skipped;
-    skipped.mods = mounted.unreadable.iter().map(|m| m.0.clone()).collect();
+    skipped.mods = unusable;
     tell(&BuilderEvent::RoadsCollected);
     let (mut places, unnamed) = city_places(
         sectors.cities.iter().map(|c| (c.token, c.position)),

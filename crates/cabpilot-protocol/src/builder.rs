@@ -133,6 +133,9 @@ pub struct BuildPlan {
     pub mods: usize,
     /// The active mods that are not installed, by display name. The map is made without them.
     pub missing_mods: Vec<String>,
+    /// The active Workshop mods with no package for this version of the game, by display name. The map is made without
+    /// them, and may lack something the game shows.
+    pub outdated_mods: Vec<String>,
     /// The active mods whose archive cannot be read, by display name. The map is made without them, and may lack
     /// something the game shows.
     pub unreadable_mods: Vec<String>,

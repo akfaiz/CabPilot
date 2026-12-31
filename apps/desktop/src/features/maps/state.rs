@@ -217,6 +217,7 @@ mod tests {
             mods: None,
             blocked: None,
             missing_mods: Vec::new(),
+            outdated_mods: Vec::new(),
             unreadable_mods: Vec::new(),
             source_map_id: None,
             map: up_to_date.map(|up_to_date| ProfileMap {

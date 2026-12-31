@@ -266,6 +266,8 @@
   "profile_mods_count.other": "%{n} mods",
   "profile_missing_mods.one": "%{names} está ativado neste perfil, mas não está instalado, então o mapa é criado sem ele. Instale-o de novo ou desative-o no gerenciador de mods do jogo.",
   "profile_missing_mods.other": "%{n} mods estão ativados neste perfil, mas não estão instalados, então o mapa é criado sem eles: %{names}. Instale-os de novo ou desative-os no gerenciador de mods do jogo.",
+  "profile_outdated_mods.one": "%{names} não tem arquivos para esta versão do jogo, então o mapa é criado sem esse mod. Se for um mod de mapa, pode haver estradas faltando ou erradas.",
+  "profile_outdated_mods.other": "%{n} mods não têm arquivos para esta versão do jogo, então o mapa é criado sem eles: %{names}. Se um deles for um mod de mapa, pode haver estradas faltando ou erradas.",
   "profile_unreadable_mods.one": "Não foi possível ler %{names}, então o mapa é criado sem esse mod. Se for um mod de mapa, pode haver estradas faltando ou erradas.",
   "profile_unreadable_mods.other": "Não foi possível ler %{n} mods, então o mapa é criado sem eles: %{names}. Se um deles for um mod de mapa, pode haver estradas faltando ou erradas.",
   "setup_devices_paired.one": "%{n} dispositivo pareado",

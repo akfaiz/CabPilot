@@ -133,6 +133,7 @@ fn plan(
     Ok(BuildPlan {
         mods: active.mod_count() - active.unreadable_mods.len(),
         missing_mods: active.missing_mods,
+        outdated_mods: active.outdated_mods,
         unreadable_mods: active.unreadable_mods,
         game_dir: active.game_dir,
         module: active.module,

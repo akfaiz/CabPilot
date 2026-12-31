@@ -91,7 +91,8 @@ impl InstalledGame {
     /// The profile supplies its own module and mod order, independent of any
     /// game session. DLC-aware ZIP mods use the parts for the installed DLCs.
     /// A mod that is not installed is left out and named in `missing_mods`: the
-    /// game cannot load it either. One whose archive cannot be read stays in the
+    /// game cannot load it either. A Workshop item without a package for this
+    /// version of the game is left out too and named in `outdated_mods`. One whose archive cannot be read stays in the
     /// plan and is named in `unreadable_mods`. Any other fault is an error.
     pub fn plan(
         &self,
@@ -116,6 +117,7 @@ impl InstalledGame {
         let mut seen = HashSet::new();
         let mut folder_mods = Vec::new();
         let mut missing_mods = Vec::new();
+        let mut outdated_mods = Vec::new();
         let mut unreadable_mods = Vec::new();
         let resolved = resolve_mods(&mods, Some(&self.version), &local, &workshop);
         for (listed, m) in file.active_mods.iter().zip(resolved) {
@@ -167,6 +169,7 @@ impl InstalledGame {
                     }
                 }
                 Resolution::Missing(_) => missing_mods.push(listed.shown()),
+                Resolution::Outdated(_) => outdated_mods.push(listed.shown()),
                 Resolution::Unresolved(why) => return Err(failed(&why)),
             }
         }
@@ -177,6 +180,7 @@ impl InstalledGame {
             archives,
             folder_mods,
             missing_mods,
+            outdated_mods,
             unreadable_mods,
             profile: Some(profile.clone()),
             base_count: self.archives.len(),

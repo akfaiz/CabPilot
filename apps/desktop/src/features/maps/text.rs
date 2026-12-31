@@ -106,8 +106,8 @@ pub fn profile_blocked(profile: &ProfileStatus, t: Language) -> Option<SharedStr
 /// Mods named in one sentence of a profile's block; more are only counted.
 const MAX_MODS_NAMED: usize = 3;
 
-/// Which active mods of the profile its map is built without, because they are not installed or cannot be read, and
-/// what that means.
+/// Which active mods of the profile its map is built without, because they are not installed, have nothing for
+/// this version of the game or cannot be read, and what that means.
 pub fn profile_left_out_mods(profile: &ProfileStatus, t: Language) -> Option<SharedString> {
     let sentence = |key: &str, mods: &[String]| {
         let mut names = mods[..mods.len().min(MAX_MODS_NAMED)].join(", ");
@@ -119,6 +119,7 @@ pub fn profile_left_out_mods(profile: &ProfileStatus, t: Language) -> Option<Sha
     };
     let said: Vec<SharedString> = [
         sentence("profile_missing_mods", &profile.missing_mods),
+        sentence("profile_outdated_mods", &profile.outdated_mods),
         sentence("profile_unreadable_mods", &profile.unreadable_mods),
     ]
     .into_iter()
@@ -253,6 +254,7 @@ mod tests {
             }),
             blocked: None,
             missing_mods: Vec::new(),
+            outdated_mods: Vec::new(),
             unreadable_mods: Vec::new(),
             source_map_id: None,
             map: map.map(|up_to_date| companion_service::ProfileMap {
@@ -326,6 +328,17 @@ mod tests {
         assert_eq!(
             profile_left_out_mods(&p, t).unwrap(),
             "a is turned on in this profile but not installed, so the map is built without it. Install it again, or turn it off in the game’s Mod Manager. Locked can’t be read, so the map is built without it. If it is a map mod, roads can be missing or wrong."
+        );
+    }
+
+    #[test]
+    fn a_profile_names_the_workshop_mods_that_do_not_fit_the_game() {
+        let mut p = profile(false, &["a"], None);
+        p.outdated_mods = vec!["Old skin".into()];
+        assert!(can_build(&p));
+        assert_eq!(
+            profile_left_out_mods(&p, english()).unwrap(),
+            "Old skin has no files for this version of the game, so the map is built without it. If it is a map mod, roads can be missing or wrong."
         );
     }
 

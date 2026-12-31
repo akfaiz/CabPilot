@@ -266,6 +266,8 @@
   "profile_mods_count.other": "%{n} mod",
   "profile_missing_mods.one": "%{names} aktif di profil ini tetapi tidak terpasang, sehingga peta dibuat tanpa mod tersebut. Pasang kembali, atau nonaktifkan di Mod Manager dalam game.",
   "profile_missing_mods.other": "%{n} mod aktif di profil ini tetapi tidak terpasang, sehingga peta dibuat tanpa mod tersebut: %{names}. Pasang kembali, atau nonaktifkan di Mod Manager dalam game.",
+  "profile_outdated_mods.one": "%{names} tidak memiliki file untuk versi game ini, sehingga peta dibuat tanpa mod tersebut. Jika itu mod peta, jalan bisa hilang atau salah.",
+  "profile_outdated_mods.other": "%{n} mod tidak memiliki file untuk versi game ini, sehingga peta dibuat tanpa mod tersebut: %{names}. Jika salah satunya mod peta, jalan bisa hilang atau salah.",
   "profile_unreadable_mods.one": "%{names} tidak dapat dibaca, sehingga peta dibuat tanpa mod tersebut. Jika itu mod peta, jalan bisa hilang atau salah.",
   "profile_unreadable_mods.other": "%{n} mod tidak dapat dibaca, sehingga peta dibuat tanpa mod tersebut: %{names}. Jika salah satunya mod peta, jalan bisa hilang atau salah.",
   "setup_devices_paired.one": "%{n} perangkat dipasangkan",
