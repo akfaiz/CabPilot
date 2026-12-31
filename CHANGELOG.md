@@ -10,6 +10,11 @@ What changed in CabPilot for the people who use it. The format follows [Keep a C
 - A mod whose file CabPilot cannot open does not stop the map from being built either. The **Maps** page names it, and says that roads can be missing if it is a map mod.
 - The same goes for a Workshop mod that has no files for your version of the game, as can happen after the game gets an update.
 - When a map cannot be built because of a file in a mod, such as an encrypted one, the message names the mod.
+- Company logos and road signs of mods are on the map, such as those of Real Companies, Gas Stations & Billboards in American Truck Simulator and the road numbers of ProMods. Before, the places had no picture at all. Where the picture of a mod cannot be read, the map has the game's own.
+
+### Changed
+
+- **Build your maps again after this update.** The **Maps** page on the PC says that they are out of date. Then download them again on your Android device.
 
 ## [0.2.1] - 2026-12-30
 

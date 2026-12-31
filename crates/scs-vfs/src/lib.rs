@@ -206,10 +206,39 @@ impl Vfs {
     /// Index of the mount that serves the file at `path`: the last one holding a
     /// **file** there. Mounts count from 0 in the order they were mounted.
     pub fn mount_of(&self, path: &str) -> Option<usize> {
+        self.mount_below(path, self.mounts.len())
+    }
+
+    /// As [`mount_of`](Self::mount_of) with only the first `mounts` mounted: what
+    /// a file was before the archives after them replaced it.
+    pub fn mount_below(&self, path: &str, mounts: usize) -> Option<usize> {
         let path = path.trim_matches('/');
         self.mounts
             .iter()
+            .take(mounts)
             .rposition(|m| m.archive.exists(path) && !m.archive.is_directory(path))
+    }
+
+    /// The bytes of the file at `path` in the mount with this index.
+    pub fn read_in(&mut self, mount: usize, path: &str) -> Result<Vec<u8>, ArchiveError> {
+        let path = path.trim_matches('/');
+        match self.mounts.get_mut(mount) {
+            Some(mount) => mount.archive.read(path),
+            None => Err(ArchiveError::NotFound(path.to_owned())),
+        }
+    }
+
+    /// The image of the texture at `path` in the mount with this index.
+    pub fn read_texture_in(
+        &mut self,
+        mount: usize,
+        path: &str,
+    ) -> Result<scs_archive::Texture, ArchiveError> {
+        let path = path.trim_matches('/');
+        match self.mounts.get_mut(mount) {
+            Some(mount) => mount.archive.read_texture(path),
+            None => Err(ArchiveError::NotFound(path.to_owned())),
+        }
     }
 
     /// Is there a file at `path` in any mount?

@@ -19,16 +19,22 @@ pub struct IconMaterial {
     pub colors: Vec<[f32; 4]>,
 }
 
-/// Reads an icon material: `source : "name.tobj"` and the `aux[n] : { a, b, c, d }`
-/// rows. `None` if no texture is named or the name could leave the folder.
+/// Reads an icon material: `source : "name.tobj"`, or `texture : "name.tobj"` in
+/// the older form that mods still have, and the `aux[n] : { a, b, c, d }` rows. `None` if no texture is named or the name could leave the folder.
 pub fn parse_material(text: &str) -> Option<IconMaterial> {
     let mut source = None;
     let mut rows: Vec<(usize, [f32; 4])> = Vec::new();
     for line in text.lines().map(str::trim) {
-        if let Some(rest) = line.strip_prefix("source")
+        if let Some(rest) = line
+            .strip_prefix("source")
+            .or_else(|| line.strip_prefix("texture"))
             && rest.trim_start().starts_with(':')
         {
-            source = source.or_else(|| line.split('"').nth(1).map(|s| s.trim().to_owned()));
+            // `texture : "texture" {` opens the block that has the source.
+            source = source.or_else(|| {
+                let name = line.split('"').nth(1)?.trim().trim_start_matches('/');
+                (line.starts_with("source") || name.ends_with(".tobj")).then(|| name.to_owned())
+            });
         } else if let Some(rest) = line.strip_prefix("aux[") {
             let Some((index, values)) = rest.split_once(']') else {
                 continue;

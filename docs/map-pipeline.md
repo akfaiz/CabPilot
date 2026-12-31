@@ -10,7 +10,7 @@ Related documents: the file format is [protocol/map-package.md](protocol/map-pac
 |---|---|
 | Output | `<name>.pmtiles` (PMTiles v3, gzip MVT, extent 4096) + `<name>.pmtiles.manifest.json` + `<name>.pmtiles.cabroute` (route graph) |
 | Manifest `schemaVersion` / PMTiles metadata `schema_version` | 1 |
-| Layer schema revision (`LAYER_SCHEMA_REVISION`) | 4 |
+| Layer schema revision (`LAYER_SCHEMA_REVISION`) | 6 |
 | Projection | `cabpilot-mercator-v1`, synthetic, 1 game meter = 1 Mercator meter, centered on longitude 0, latitude 0 |
 | Zoom range | 6 to 14, or 4 to 14 where the map goes on to [the rest of the world](#the-rest-of-the-world); whole map, no region split |
 | One package per | game profile (its mods and map module) |
@@ -170,7 +170,9 @@ One point per company site, road overlay item or terminal, from zoom 12 (traffic
 
 **One size.** The game's pictures are of 32 to 128 pixels and fill them more or less, and those drawn by `map-build` are different again. Each is cut to what is seen of it and scaled to cover the area of a square of 64 pixels (`standard_png`), at most 2.2 sides wide and 1.25 high. The styles draw every picture at the same scale, so a road number, a logo, a gas station and a traffic light look equally large.
 
-All pictures are PNG, stored in the package after the tile data (index in the metadata key `cabpilot_images`, offsets counted from the end of the tile data). The Android app and the desktop preview load at most 2,000 pictures of at most 256 KiB each. A logo path that leaves the logo folder or holds characters outside `a-z A-Z 0-9 _ - . /` is rejected. Texture formats the reader does not support (multiple mip levels, block-compressed logos) give no logo and are counted.
+All pictures are PNG, stored in the package after the tile data (index in the metadata key `cabpilot_images`, offsets counted from the end of the tile data). The Android app and the desktop preview load at most 4,000 pictures of at most 256 KiB each. A logo path that leaves the logo folder or holds characters outside `a-z A-Z 0-9 _ - . /` is rejected.
+
+**Pictures of mods.** Every picture read from the game (facility icons, logos, shields) is a texture inside a game archive or, as mods have them, a plain `.tobj` file that names a DDS file in the mounted archives. Read from DDS files are BC1, BC2, BC3 and BC7 blocks and plain pixels of four bytes, the largest mip level only, up to a million pixels (`map_tiles::decode_dds`). A material names its texture as `source : "x.tobj"` or, in the older form, as `texture : "x.tobj"`. A picture that cannot be read is looked for again without the last mod that had a part in it, so the logo under it, in the end the game's own, is drawn. This also covers textures packed into an archive in a form that is not read (multiple mip levels, block-compressed). Only a picture that no archive has in a readable form is counted as missing.
 
 ### Places (`places`)
 

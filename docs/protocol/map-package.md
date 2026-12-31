@@ -52,7 +52,7 @@ header (127 bytes) | root directory | metadata (JSON) | leaf directories | tile 
 
 ## Layers
 
-Each layer is filled only where the game data provides it; an attribute with no data is omitted, never invented. The layer schema revision is **5** (`LAYER_SCHEMA_REVISION`); it goes up whenever the content of a layer changes, and it is part of `mapId`, so a map of another revision is built again.
+Each layer is filled only where the game data provides it; an attribute with no data is omitted, never invented. The layer schema revision is **6** (`LAYER_SCHEMA_REVISION`); it goes up whenever the content of a layer changes, and it is part of `mapId`, so a map of another revision is built again.
 
 | Layer | Geometry | Attributes and content |
 |---|---|---|

@@ -17,5 +17,8 @@ scs-map.workspace = true
 scs-vfs.workspace = true
 scs-world.workspace = true
 
+[dev-dependencies]
+scs-archive.workspace = true
+
 [lints]
 workspace = true

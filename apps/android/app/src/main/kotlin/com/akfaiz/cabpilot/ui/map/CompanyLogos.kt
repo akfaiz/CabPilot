@@ -14,8 +14,8 @@ internal object CompanyLogos {
     /** What the styles put before the company name in `icon-image`. */
     const val PREFIX = "logo-"
 
-    /** Most logos read; a map holds a few hundred. */
-    private const val MAX_LOGOS = 2_000
+    /** Most logos read; a map holds about a thousand, one of a large mod two. */
+    private const val MAX_LOGOS = 4_000
 
     /** The largest picture decoded, in bytes of PNG: the game's logos are a few KB. */
     private const val MAX_PNG_BYTES = 256 * 1024

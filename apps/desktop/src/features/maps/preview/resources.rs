@@ -65,8 +65,8 @@ pub fn ground_layers(map_type: MapType) -> [(&'static str, bool); 4] {
 
 /// What the styles put before the name of a picture.
 const PICTURE_PREFIX: &str = "logo-";
-/// Most pictures kept, as the tablet keeps: a map holds about a thousand.
-const MAX_PICTURES: usize = 2_000;
+/// Most pictures kept, as the tablet keeps: a map holds about a thousand, one of a large mod two.
+const MAX_PICTURES: usize = 4_000;
 /// The longest side of a picture that is decoded: the game's are 128 pixels.
 const MAX_SIDE: u32 = 512;
 /// A picture's pixels for each logical pixel at an icon size of 1.

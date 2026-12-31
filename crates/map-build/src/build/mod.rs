@@ -30,7 +30,9 @@ use heights::Heights;
 use map_tiles::Box2;
 use options::{CoastMode, Options, parse};
 use package::{Drawing, MapLand, bounding_box, run_vector};
-use pictures::{collect_facility_icons, collect_logos, collect_shields, road_overlay_icons};
+use pictures::{
+    GamePictures, collect_facility_icons, collect_logos, collect_shields, road_overlay_icons,
+};
 use relief::Relief;
 use scs_map::SurfaceGrid;
 use scs_world::{
@@ -164,13 +166,14 @@ pub fn run(args: &[String]) -> Result<(), String> {
     };
     let roads = road_heights(&sectors, ROAD_STEP_M);
     let mut pois = collect_pois(&library, &sectors);
-    let mut icons = collect_facility_icons(&pois, &mut mounted.vfs);
+    let mut pictures = GamePictures::new(&mut mounted.vfs);
+    let mut icons = collect_facility_icons(&pois, &mut pictures);
     skipped.icons_without_picture = icons.missing.len();
     let mut logos = collect_logos(
         sectors.companies.iter().map(|c| (c.token, c.position)),
-        &mut mounted.vfs,
+        &mut pictures,
     );
-    let shields = collect_shields(road_overlay_icons(&sectors).into_iter(), &mut mounted.vfs);
+    let shields = collect_shields(road_overlay_icons(&sectors).into_iter(), &mut pictures);
     skipped.shields_without_picture = shields.without_logo;
     println!(
         "{} road shields ({} pictures), {} kinds without a picture",
