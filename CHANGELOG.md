@@ -4,6 +4,12 @@ What changed in CabPilot for the people who use it. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-31
+
+### Changed
+
+- **Build your maps again after this update.** The **Maps** page on the PC says that they are out of date. Then download them again on your Android device.
+
 ### Fixed
 
 - A mod that is turned on in a profile but no longer installed does not stop the map from being built. The map is made without it, and the **Maps** page names it.
@@ -11,10 +17,6 @@ What changed in CabPilot for the people who use it. The format follows [Keep a C
 - The same goes for a Workshop mod that has no files for your version of the game, as can happen after the game gets an update.
 - When a map cannot be built because of a file in a mod, such as an encrypted one, the message names the mod.
 - Company logos and road signs of mods are on the map, such as those of Real Companies, Gas Stations & Billboards in American Truck Simulator and the road numbers of ProMods. Before, the places had no picture at all. Where the picture of a mod cannot be read, the map has the game's own.
-
-### Changed
-
-- **Build your maps again after this update.** The **Maps** page on the PC says that they are out of date. Then download them again on your Android device.
 
 ## [0.2.1] - 2026-12-30
 
@@ -167,7 +169,8 @@ The first release.
 - An encrypted connection pinned to your PC, on private networks only. No cloud, no account and no analytics.
 - The device finds the PC again by itself after its address changes.
 
-[Unreleased]: https://github.com/akfaiz/CabPilot/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/akfaiz/CabPilot/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/akfaiz/CabPilot/releases/tag/v0.2.2
 [0.2.1]: https://github.com/akfaiz/CabPilot/releases/tag/v0.2.1
 [0.2.0]: https://github.com/akfaiz/CabPilot/releases/tag/v0.2.0
 [0.1.1]: https://github.com/akfaiz/CabPilot/releases/tag/v0.1.1
