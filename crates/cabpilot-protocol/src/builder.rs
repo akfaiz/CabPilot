@@ -42,6 +42,11 @@ pub enum BuilderEvent {
         zoom: u8,
     },
     PackageWritten,
+    /// The build is about to fail on a file of this mod, given by display name: the map needs it, and it cannot be
+    /// read. The reason follows as the tool's error.
+    ModAtFault {
+        name: String,
+    },
     /// One game profile, from the `profiles` command.
     Profile(Box<ProfileReport>),
 }
@@ -128,6 +133,9 @@ pub struct BuildPlan {
     pub mods: usize,
     /// The active mods that are not installed, by display name. The map is made without them.
     pub missing_mods: Vec<String>,
+    /// The active mods whose archive cannot be read, by display name. The map is made without them, and may lack
+    /// something the game shows.
+    pub unreadable_mods: Vec<String>,
     /// The profile's `profile.sii`.
     pub profile_file: PathBuf,
 }

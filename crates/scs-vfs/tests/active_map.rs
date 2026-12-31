@@ -33,7 +33,7 @@ impl Fixture {
             fs::write(game.join(name), b"archive fixture").unwrap();
         }
         fs::create_dir_all(root.join("mod")).unwrap();
-        fs::write(root.join("mod/a.scs"), b"SCS#fixture").unwrap();
+        fs::write(root.join("mod/a.scs"), b"SCS#\x02\0\0\0CITY").unwrap();
         write_zip(&root.join("mod/b.zip"), &[("def/b.sii", "mod fixture")]);
         write_zip(
             &game.join("version.scs"),
@@ -598,13 +598,40 @@ fn a_mod_that_is_not_installed_is_left_out_of_the_plan_and_named() {
         "the game loads the same map"
     );
     // Installed again, it is part of the map.
-    fs::write(f.root.join("mod/gone.scs"), b"SCS#fixture").unwrap();
+    fs::write(f.root.join("mod/gone.scs"), b"SCS#\x02\0\0\0CITY").unwrap();
     let back = plan(&["a", "gone", "b"]).unwrap();
     assert!(back.missing_mods.is_empty());
     assert_ne!(back.source_id().unwrap(), without.source_id().unwrap());
     // Without the mod folder, nothing says what is installed.
     fs::rename(f.root.join("mod"), f.root.join("moved")).unwrap();
     assert!(plan(&["a"]).unwrap_err().contains("cannot be used"));
+}
+
+#[test]
+fn a_mod_whose_archive_cannot_be_read_is_planned_named_and_part_of_the_identity() {
+    let f = Fixture::new();
+    fs::remove_file(f.game.join("dlc_unmounted.scs")).unwrap();
+    let alex = Profile::from_name("Alex").unwrap();
+    let game = InstalledGame::open(&f.game).unwrap();
+    let plan = |mods: &[&str]| game.plan(&f.root, &alex, &profile_file(mods)).unwrap();
+    let without = plan(&["b"]);
+    for damaged in [
+        &b"not an archive"[..],
+        b"PK",
+        b"",
+        b"PK\x03\x04 and no directory",
+        b"SCS#\x02\0\0\0NONE",
+        b"SCS#\x09\0\0\0CITY",
+    ] {
+        fs::write(f.root.join("mod/a.scs"), damaged).unwrap();
+        let with = plan(&["a", "b"]);
+        assert_eq!(with.unreadable_mods.len(), 1, "{damaged:?}");
+        assert_eq!(with.archives.len(), without.archives.len() + 1);
+        assert_ne!(with.source_id().unwrap(), without.source_id().unwrap());
+        // The game may be able to load it: then it is the same map.
+        let live = active_map(&f.text(&["a", "b"], None), &f.log, None).unwrap();
+        assert_eq!(with.source_id().unwrap(), live.source_id().unwrap());
+    }
 }
 
 #[test]
@@ -628,7 +655,7 @@ fn a_live_load_that_lists_a_mod_that_is_not_installed_is_the_same_map() {
     assert_eq!(diagnose(&listed, &f.log, &session), None);
 
     // A mod that is installed but was not mounted is still refused.
-    fs::write(f.root.join("mod/gone.scs"), b"SCS#fixture").unwrap();
+    fs::write(f.root.join("mod/gone.scs"), b"SCS#\x02\0\0\0CITY").unwrap();
     assert!(active_map(&listed, &f.log, None).is_err());
     fs::remove_file(f.root.join("mod/gone.scs")).unwrap();
 
@@ -646,11 +673,12 @@ fn a_profile_plan_says_which_mod_cannot_be_used() {
     let f = Fixture::new();
     let alex = Profile::from_name("Alex").unwrap();
     let game = InstalledGame::open(&f.game).unwrap();
-    fs::write(f.root.join("mod/damaged.scs"), b"not an archive").unwrap();
-    let damaged = game.plan(&f.root, &alex, &profile_file(&["a", "damaged"]));
-    let reason = damaged.unwrap_err();
+    // A part of the mod for an installed DLC, in a form that is not supported.
+    write_zip(&f.root.join("mod/nested.zip"), &[("dlc_mounted.zip", "")]);
+    let nested = game.plan(&f.root, &alex, &profile_file(&["a", "nested"]));
+    let reason = nested.unwrap_err();
     assert!(
-        reason.contains("damaged") && reason.contains("cannot be used"),
+        reason.contains("nested") && reason.contains("cannot be used"),
         "{reason}"
     );
     let twice = game.plan(&f.root, &alex, &profile_file(&["a", "a"]));

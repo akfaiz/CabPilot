@@ -484,6 +484,7 @@ impl MapBuilder {
                         name: active.name.clone(),
                     }),
                     missing_mods: Vec::new(),
+                    unreadable_mods: Vec::new(),
                     source_map_id: None,
                     map: crate::profiles::latest_map(&self.published(), game, &active.id, None),
                 }
@@ -638,7 +639,7 @@ fn phase_of(event: &BuilderEvent) -> Option<MapBuildPhase> {
         | BuilderEvent::ShadingDrawn
         | BuilderEvent::ZoomBuilt { .. } => Some(MapBuildPhase::Tiling),
         BuilderEvent::PackageWritten => Some(MapBuildPhase::Publishing),
-        BuilderEvent::Profile(_) => None,
+        BuilderEvent::ModAtFault { .. } | BuilderEvent::Profile(_) => None,
     }
 }
 
@@ -793,6 +794,7 @@ fn job(
     }
     set_phase(state, MapBuildPhase::Reading);
     let mut tracker = ProgressTracker::new(&wanted.without);
+    let mut mod_at_fault = None;
     let end = process.run(
         &args,
         &mut |line| {
@@ -805,13 +807,19 @@ fn job(
             if let Some(now) = tracker.event(&event) {
                 percent.store(now, Ordering::Release);
             }
+            if let BuilderEvent::ModAtFault { name } = event {
+                mod_at_fault = Some(name);
+            }
         },
         cancel,
     );
     let result = match end {
         ProcessEnd::Canceled => Ok(None),
         ProcessEnd::NotStarted(detail) => Err(MapBuildProblem::BuilderNotStarted { detail }),
-        ProcessEnd::Failed(detail) => Err(MapBuildProblem::BuildFailed { detail }),
+        ProcessEnd::Failed(detail) => Err(match mod_at_fault {
+            Some(name) => MapBuildProblem::ModUnreadable { name, detail },
+            None => MapBuildProblem::BuildFailed { detail },
+        }),
         ProcessEnd::Finished if cancel.load(Ordering::Acquire) => Ok(None),
         ProcessEnd::Finished => {
             set_phase(state, MapBuildPhase::Publishing);

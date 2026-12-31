@@ -163,6 +163,23 @@ impl HashFs<SharedFile> {
     }
 }
 
+/// The version in the first 12 bytes of a HashFS file, if this reader knows it
+/// and the way the paths are hashed.
+pub(crate) fn version_in(head: &[u8]) -> Result<Version, ArchiveError> {
+    if head.len() < 12 || le32(head, 0) != MAGIC {
+        return Err(ArchiveError::NotHashFs);
+    }
+    let method = le32(head, 8);
+    if method != HASH_METHOD_CITY {
+        return Err(ArchiveError::UnsupportedHashMethod(method));
+    }
+    match le16(head, 4) {
+        1 => Ok(Version::V1),
+        2 => Ok(Version::V2),
+        other => Err(ArchiveError::UnsupportedVersion(other)),
+    }
+}
+
 impl<R: Read + Seek> HashFs<R> {
     /// Reads the header and entry table of `reader`.
     pub fn new(mut reader: R, limits: Limits) -> Result<Self, ArchiveError> {
@@ -171,16 +188,12 @@ impl<R: Read + Seek> HashFs<R> {
         let have = len.min(V2_HEADER_LEN as u64) as usize;
         reader.seek(SeekFrom::Start(0))?;
         reader.read_exact(&mut head[..have])?;
-        if have < 0x14 || le32(&head, 0) != MAGIC {
+        if have < 0x14 {
             return Err(ArchiveError::NotHashFs);
         }
-        let version = le16(&head, 4);
+        let version = version_in(&head)?;
         let salt = le16(&head, 6);
-        let method = le32(&head, 8);
         let count = le32(&head, 0x0c);
-        if method != HASH_METHOD_CITY {
-            return Err(ArchiveError::UnsupportedHashMethod(method));
-        }
         if count > limits.max_entries {
             return Err(ArchiveError::TooLarge {
                 what: "entry count",
@@ -188,21 +201,14 @@ impl<R: Read + Seek> HashFs<R> {
                 limit: limits.max_entries.into(),
             });
         }
-        let (version, entries) = match version {
-            1 => (
-                Version::V1,
-                read_v1_table(&mut reader, len, &head, count, &limits)?,
-            ),
-            2 => {
+        let entries = match version {
+            Version::V1 => read_v1_table(&mut reader, len, &head, count, &limits)?,
+            Version::V2 => {
                 if have < V2_HEADER_LEN {
                     return Err(ArchiveError::Corrupt("header is cut short".into()));
                 }
-                (
-                    Version::V2,
-                    read_v2_table(&mut reader, len, &head, count, &limits)?,
-                )
+                read_v2_table(&mut reader, len, &head, count, &limits)?
             }
-            other => return Err(ArchiveError::UnsupportedVersion(other)),
         };
         Ok(Self {
             reader,

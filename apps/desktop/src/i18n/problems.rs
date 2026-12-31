@@ -137,6 +137,15 @@ impl Language {
                 tr!(self, "map_build.build_failed", detail = detail),
                 tr!(self, "map_build.check_folders_and_mods"),
             ),
+            MapBuildProblem::ModUnreadable { name, detail } => explain(
+                tr!(
+                    self,
+                    "map_build.mod_unreadable",
+                    name = name,
+                    detail = detail
+                ),
+                tr!(self, "map_build.replace_mod"),
+            ),
             MapBuildProblem::StagingNotCleared { detail } => explain(
                 tr!(self, "map_build.staging_not_cleared", detail = detail),
                 tr!(self, "map_build.check_data_folder"),

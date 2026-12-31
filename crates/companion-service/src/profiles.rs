@@ -40,6 +40,9 @@ pub struct ProfileStatus {
     pub blocked: Option<MapBuildProblem>,
     /// The active mods that are not installed, by display name. A map is built without them.
     pub missing_mods: Vec<String>,
+    /// The active mods whose archive cannot be read, by display name. A map is built without them too, and may lack
+    /// something the game shows.
+    pub unreadable_mods: Vec<String>,
     /// The identity of the map its mods make now, if it can be built.
     pub source_map_id: Option<String>,
     pub map: Option<ProfileMap>,
@@ -187,6 +190,9 @@ pub(crate) fn statuses(
                     .map(|problem| problem_of(game, &report.name, problem)),
                 missing_mods: (report.plan.as_ref())
                     .map(|plan| plan.missing_mods.clone())
+                    .unwrap_or_default(),
+                unreadable_mods: (report.plan.as_ref())
+                    .map(|plan| plan.unreadable_mods.clone())
                     .unwrap_or_default(),
                 map: latest_map(published, game, &report.id, source_map_id.as_deref()),
                 source_map_id,

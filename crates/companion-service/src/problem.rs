@@ -91,6 +91,11 @@ pub enum MapBuildProblem {
     BuildFailed {
         detail: String,
     },
+    /// The build failed on a file of this mod, which the map needs and which cannot be read.
+    ModUnreadable {
+        name: String,
+        detail: String,
+    },
     StagingNotCleared {
         detail: String,
     },

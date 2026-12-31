@@ -66,6 +66,23 @@ impl fmt::Display for ArchiveError {
     }
 }
 
+impl ArchiveError {
+    /// Whether the file itself is the reason, so that trying again gives the same answer. The system refusing to read
+    /// it, as while another program holds it, is not.
+    #[must_use]
+    pub fn is_of_the_file(&self) -> bool {
+        match self {
+            Self::Io(e) => matches!(
+                e.kind(),
+                io::ErrorKind::UnexpectedEof
+                    | io::ErrorKind::InvalidData
+                    | io::ErrorKind::InvalidInput
+            ),
+            _ => true,
+        }
+    }
+}
+
 impl std::error::Error for ArchiveError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
