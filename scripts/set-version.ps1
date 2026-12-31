@@ -3,8 +3,8 @@
   Sets the version of CabPilot in Cargo.toml and Cargo.lock.
 
 .DESCRIPTION
-  The version in Cargo.toml is that of the desktop app, the plugin and the Android app alike. The release
-  workflow runs this with the version of the tag, in its own checkout only.
+  The version in Cargo.toml is that of the desktop app and the Android app alike; the crates of the
+  plugin keep their own. The release workflow runs this with the version of the tag, in its own checkout only.
 
 .PARAMETER Version
   MAJOR.MINOR.PATCH, or a version before it: 0.2.0-alpha.1, 0.2.0-beta.1 or 0.2.0-rc.1. The Android build

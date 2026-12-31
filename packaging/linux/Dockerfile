@@ -58,6 +58,9 @@ COPY --from=check-wine /passed /wine
 FROM source AS build
 # RPATH, not RUNPATH: the bundled libraries must also find each other through it.
 ENV CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS="-C link-arg=-Wl,--disable-new-dtags,-rpath,\$ORIGIN/../lib"
+# No build time in the plugin. The app offers a plugin update whenever the bytes differ.
+# The linker strips it, as the strip command would write the time into it again.
+ENV CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUSTFLAGS="-C strip=symbols -C link-arg=-Wl,--no-insert-timestamp"
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,id=cabpilot-build,target=/src/target \
     cargo build --locked --release --target x86_64-unknown-linux-gnu -p cabpilot-desktop \
@@ -65,8 +68,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     && mkdir /built \
     && cp target/x86_64-unknown-linux-gnu/release/cabpilot \
           target/x86_64-pc-windows-gnu/release/cabpilot_telemetry.dll /built/ \
-    && strip /built/cabpilot \
-    && x86_64-w64-mingw32-strip /built/cabpilot_telemetry.dll
+    && strip /built/cabpilot
 
 FROM build AS appimage
 ARG VERSION

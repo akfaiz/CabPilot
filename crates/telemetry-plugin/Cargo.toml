@@ -1,7 +1,9 @@
 [package]
 name = "telemetry-plugin"
 description = "CabPilot telemetry plugin loaded by ETS2/ATS: copies SDK channels into shared memory"
-version.workspace = true
+# Never raised: Cargo hashes it into the plugin, and an unchanged plugin must stay the same file in every
+# release. See "Release artifacts" in docs/development.md.
+version = "0.0.0"
 edition.workspace = true
 license.workspace = true
 authors.workspace = true

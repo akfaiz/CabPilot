@@ -31,15 +31,20 @@ Push-Location $root
 $flagsName = 'CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS'
 $flagsBefore = [Environment]::GetEnvironmentVariable($flagsName)
 try {
-    [Environment]::SetEnvironmentVariable($flagsName, "$flagsBefore -C target-feature=+crt-static".Trim())
-    $cargoArguments = @('build', '--locked', '--target', $target, '-p', 'cabpilot-desktop', '-p', 'telemetry-plugin')
-    if (-not $DebugBuild) { $cargoArguments += '--release' }
-    Write-Host "==> cargo $($cargoArguments -join ' ')"
-    # cargo reports progress on stderr; only its exit code says whether it failed.
-    $ErrorActionPreference = 'Continue'
-    & cargo @cargoArguments
-    $ErrorActionPreference = 'Stop'
-    if ($LASTEXITCODE -ne 0) { throw "cargo failed (exit code $LASTEXITCODE)" }
+    # /Brepro: no build time in the files. The app offers a plugin update whenever the bytes differ.
+    [Environment]::SetEnvironmentVariable($flagsName, "$flagsBefore -C target-feature=+crt-static -C link-arg=/Brepro".Trim())
+    # One at a time: built together, the plugin gets the features the app asks of shared crates, and
+    # changes with them.
+    foreach ($package in 'telemetry-plugin', 'cabpilot-desktop') {
+        $cargoArguments = @('build', '--locked', '--target', $target, '-p', $package)
+        if (-not $DebugBuild) { $cargoArguments += '--release' }
+        Write-Host "==> cargo $($cargoArguments -join ' ')"
+        # cargo reports progress on stderr; only its exit code says whether it failed.
+        $ErrorActionPreference = 'Continue'
+        & cargo @cargoArguments
+        $ErrorActionPreference = 'Stop'
+        if ($LASTEXITCODE -ne 0) { throw "cargo failed (exit code $LASTEXITCODE)" }
+    }
 } finally {
     [Environment]::SetEnvironmentVariable($flagsName, $flagsBefore)
     Pop-Location

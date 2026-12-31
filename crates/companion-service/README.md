@@ -38,7 +38,7 @@ The installer is per game (`PluginInstaller` for ETS2 and one for ATS), with the
 | Game not found | No folder of that game found, and none chosen in Settings |
 | Chosen folder invalid | The folder chosen in Settings does not hold the game; Steam is not searched instead |
 | Not installed | The game's `plugins` folder has no CabPilot plugin |
-| Outdated | A file with the plugin's name exists but its SHA-256 differs from the shipped one (an older build or a damaged file) |
+| Outdated | A file with the plugin's name exists but its SHA-256 differs from the shipped one (another build or a damaged file). An unchanged plugin is [the same file in every release](../../docs/development.md#release-artifacts) |
 | Current | Same SHA-256 as the shipped plugin |
 
 **Finding the game** (no registry access): the folder chosen in Settings, or the Steam folders under `%ProgramFiles(x86)%` and `%ProgramFiles%` (on Linux `~/.local/share/Steam`, `~/.steam/steam`, `~/.steam/root` and the folder of Steam's Flatpak) and every library listed in `libraryfolders.vdf`, such as one on an SD card. A folder counts only if it contains the game's program (`bin/win_x64/eurotrucks2.exe` or `amtrucks.exe`) and `base.scs`. Target: `<game>/bin/win_x64/plugins/cabpilot_telemetry.dll`.
