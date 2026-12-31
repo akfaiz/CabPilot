@@ -5229,6 +5229,7 @@ dependencies = [
  "map-route",
  "map-tiles",
  "rayon",
+ "scs-archive",
  "scs-map",
  "scs-vfs",
  "scs-world",

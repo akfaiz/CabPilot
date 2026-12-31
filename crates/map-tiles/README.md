@@ -9,6 +9,7 @@ The projection, the vector tile generator and the PMTiles package with its manif
 | `mvt`, `mvt_read` | The Mapbox Vector Tile encoder and its reader |
 | `pmtiles`, `package`, `png` | The package, its manifest and fingerprint, and the small pictures in it |
 | `backdrop`, `land`, `contour` | The picture under the game's map, the land and its coast, and the elevation bands |
+| `dds` | Reads the small DDS pictures of mods: logos and road shields |
 | `heights` | The heights of the ground as raster tiles, for shading slopes |
 | `hills` | Made-up hills where the game has no ground, for both |
 | `webp` | The lossless WebP encoder for the tiles of heights |

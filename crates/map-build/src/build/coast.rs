@@ -531,7 +531,7 @@ fn definition_values<'a>(text: &'a str, key: &'a str) -> impl Iterator<Item = &'
 }
 
 /// The path of the `.dds` a `.tobj` names (the game keeps it as plain text).
-fn texture_path(tobj: &[u8]) -> Option<String> {
+pub(super) fn texture_path(tobj: &[u8]) -> Option<String> {
     let end = tobj
         .windows(4)
         .position(|w| w.eq_ignore_ascii_case(b".dds"))?

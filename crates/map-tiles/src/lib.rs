@@ -8,6 +8,7 @@
 
 mod backdrop;
 mod contour;
+mod dds;
 mod heights;
 mod hills;
 mod land;
@@ -25,6 +26,7 @@ mod world;
 
 pub use backdrop::{Agreement, Backdrop, Landmass, Placement, Window, road_networks};
 pub use contour::{ContourBand, SECTOR_M, contour_bands, land_pieces, sea_pieces};
+pub use dds::decode_dds;
 pub use heights::{Finer, HEIGHTS_MIN_ZOOM, height_tiles};
 pub use hills::Hills;
 pub use land::{Box2, Built, LAND_CELL_M, Land, LandField, LandSettings};

@@ -1,5 +1,6 @@
 //! The points drawn as pictures: facility icons, company logos and road shields.
 
+use super::coast::texture_path;
 use crate::icons;
 use map_tiles::Poi;
 use scs_world::{FacilityKind, Sectors};
@@ -29,19 +30,43 @@ impl FacilityIcons {
     }
 }
 
-/// The picture of the material `<dir>/<name>.mat`, as PNG in the standard size.
-/// A distance field picture is drawn out in the material's colors (see `icons`);
-/// a plain one is used as it is.
-fn material_png(source: &mut impl LogoSource, dir: &str, name: &str) -> Option<Vec<u8>> {
+/// The width, height and RGBA pixels of a picture.
+type Pixels = (u32, u32, Vec<u8>);
+
+/// The picture of the material `<dir>/<name>.mat`. A distance field picture is
+/// drawn out in the material's colors (see `icons`); a plain one is used as it is.
+fn material_pixels(source: &mut impl LogoSource, dir: &str, name: &str) -> Option<Pixels> {
     let material = source.file(&format!("{dir}/{name}.mat"))?;
     let material = icons::parse_material(&String::from_utf8_lossy(&material))?;
     let (width, height, rgba) = source.texture(&format!("{dir}/{}", material.source))?;
-    let (width, height, rgba) = if material.colors.len() == 4 {
+    Some(if material.colors.len() == 4 {
         icons::render_distance_field(&rgba, width, height, &material.colors)
     } else {
         (width, height, rgba)
+    })
+}
+
+/// What `read` finds, as PNG in the standard size. A picture of a mod that cannot
+/// be read is looked for without that mod, so the game's own is drawn instead.
+fn standard_picture<S: LogoSource>(
+    source: &mut S,
+    read: impl Fn(&mut S) -> Option<Pixels>,
+) -> Option<Vec<u8>> {
+    source.with_all();
+    let (width, height, rgba) = loop {
+        if let Some(pixels) = read(source) {
+            break pixels;
+        }
+        if !source.without_last() {
+            return None;
+        }
     };
     icons::standard_png(width, height, &rgba)
+}
+
+/// The picture of the material `<dir>/<name>.mat`, as PNG in the standard size.
+fn material_png(source: &mut impl LogoSource, dir: &str, name: &str) -> Option<Vec<u8>> {
+    standard_picture(source, |source| material_pixels(source, dir, name))
 }
 
 /// Reads the game's icon picture of every facility kind that has a point. A kind
@@ -85,51 +110,81 @@ impl Logos {
 /// The folder of the game's small company logos, by company name.
 const LOGO_DIR: &str = "material/ui/company/small";
 
-/// The texture a logo material names: `source : "batisse.tobj"` in
-/// `material/ui/company/small/batisse_base.mat`. Several companies of one group
-/// share a picture this way. `None` if the material names none or names a path
-/// that leaves the logo folder.
-fn material_texture(material: &[u8]) -> Option<String> {
-    let text = std::str::from_utf8(material).ok()?;
-    let line = text.lines().map(str::trim).find(|l| {
-        l.strip_prefix("source")
-            .is_some_and(|r| r.trim_start().starts_with(':'))
-    })?;
-    let source = line.split('"').nth(1)?.trim().trim_start_matches('/');
-    let safe = !source.is_empty()
-        && source.ends_with(".tobj")
-        && !source
-            .split('/')
-            .any(|part| part.is_empty() || part == "..")
-        && source
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.' | b'/'));
-    safe.then(|| format!("{LOGO_DIR}/{source}"))
-}
-
 /// Where logos are read from: the mounted game files, or a stand-in in tests.
 pub(super) trait LogoSource {
     /// The bytes of the file at `path`.
     fn file(&mut self, path: &str) -> Option<Vec<u8>>;
     /// The width, height and RGBA pixels of the texture at `path`.
-    fn texture(&mut self, path: &str) -> Option<(u32, u32, Vec<u8>)>;
+    fn texture(&mut self, path: &str) -> Option<Pixels>;
+    /// Reads from every archive again.
+    fn with_all(&mut self) {}
+    /// Reads on without the last mounted archive that gave something since the
+    /// archives were last chosen, and without those after it. `false` if none did.
+    fn without_last(&mut self) -> bool {
+        false
+    }
 }
 
-impl LogoSource for scs_vfs::Vfs {
-    fn file(&mut self, path: &str) -> Option<Vec<u8>> {
-        self.read(path).ok()
+/// The pictures of the mounted game files.
+pub(super) struct GamePictures<'a> {
+    vfs: &'a mut scs_vfs::Vfs,
+    /// Only the first so many mounts are read.
+    mounts: usize,
+    /// The last mount that had something asked for.
+    last: Option<usize>,
+}
+
+impl<'a> GamePictures<'a> {
+    pub(super) fn new(vfs: &'a mut scs_vfs::Vfs) -> Self {
+        Self {
+            vfs,
+            mounts: usize::MAX,
+            last: None,
+        }
     }
 
-    fn texture(&mut self, path: &str) -> Option<(u32, u32, Vec<u8>)> {
-        self.read_texture(path)
-            .ok()
-            .map(|t| (t.width, t.height, t.rgba))
+    /// The mount that `path` is read from.
+    fn mount(&mut self, path: &str) -> Option<usize> {
+        let mount = self.vfs.mount_below(path, self.mounts)?;
+        self.last = self.last.max(Some(mount));
+        Some(mount)
+    }
+}
+
+impl LogoSource for GamePictures<'_> {
+    fn file(&mut self, path: &str) -> Option<Vec<u8>> {
+        let mount = self.mount(path)?;
+        self.vfs.read_in(mount, path).ok()
+    }
+
+    /// A texture of a game archive or, for a plain `.tobj` file as mods have them,
+    /// the DDS file it names.
+    fn texture(&mut self, path: &str) -> Option<Pixels> {
+        let mount = self.mount(path)?;
+        if let Ok(tobj) = self.vfs.read_in(mount, path) {
+            let file = self.file(&texture_path(&tobj)?)?;
+            return map_tiles::decode_dds(&file).ok();
+        }
+        let texture = self.vfs.read_texture_in(mount, path).ok()?;
+        Some((texture.width, texture.height, texture.rgba))
+    }
+
+    fn with_all(&mut self) {
+        (self.mounts, self.last) = (usize::MAX, None);
+    }
+
+    fn without_last(&mut self) -> bool {
+        let Some(last) = self.last.take() else {
+            return false;
+        };
+        self.mounts = last;
+        true
     }
 }
 
 /// A logo at every company site, from zoom 12. The source gives the files and
 /// textures. The logo is the texture the company's material names, or
-/// `<name>.tobj` when there is no material. A company whose logo is missing or
+/// `<name>.tobj` when the material gives none. A company whose logo is missing or
 /// cannot be read is counted and left out. Sorted by name, so the same input
 /// gives the same package.
 pub(super) fn collect_logos(
@@ -149,13 +204,10 @@ pub(super) fn collect_logos(
     }
     let mut out = Logos::default();
     for (name, positions) in by_company {
-        let texture = source
-            .file(&format!("{LOGO_DIR}/{name}.mat"))
-            .and_then(|material| material_texture(&material))
-            .unwrap_or_else(|| format!("{LOGO_DIR}/{name}.tobj"));
-        let png = source
-            .texture(&texture)
-            .and_then(|(width, height, rgba)| icons::standard_png(width, height, &rgba));
+        let png = standard_picture(source, |source| {
+            material_pixels(source, LOGO_DIR, &name)
+                .or_else(|| source.texture(&format!("{LOGO_DIR}/{name}.tobj")))
+        });
         let Some(png) = png else {
             out.without_logo += 1;
             if out.missing_examples.len() < 12 {
@@ -256,6 +308,7 @@ pub(super) fn collect_shields(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use scs_archive::ArchiveError;
 
     /// A source holding the icon materials of two kinds: gas as a distance
     /// field (green shape, white shape), parking as a plain texture; no others.
@@ -276,7 +329,7 @@ mod tests {
             }
         }
 
-        fn texture(&mut self, path: &str) -> Option<(u32, u32, Vec<u8>)> {
+        fn texture(&mut self, path: &str) -> Option<Pixels> {
             match path {
                 // One pixel deep inside the green shape only.
                 "material/ui/map/gas_ico.tobj" => Some((1, 1, vec![255, 0, 0, 0])),
@@ -328,7 +381,7 @@ mod tests {
             }
         }
 
-        fn texture(&mut self, path: &str) -> Option<(u32, u32, Vec<u8>)> {
+        fn texture(&mut self, path: &str) -> Option<Pixels> {
             match path {
                 "material/ui/map/road/road_a_a1.tobj" => Some((1, 1, vec![1, 2, 3, 255])),
                 "material/ui/map/road/road_toll_ico.tobj"
@@ -448,7 +501,7 @@ mod tests {
     /// exist, and one material is given.
     struct Files {
         material: Option<Vec<u8>>,
-        texture: (u32, u32, Vec<u8>),
+        texture: Pixels,
         textures_asked: Vec<String>,
     }
 
@@ -468,7 +521,7 @@ mod tests {
             self.material.clone()
         }
 
-        fn texture(&mut self, path: &str) -> Option<(u32, u32, Vec<u8>)> {
+        fn texture(&mut self, path: &str) -> Option<Pixels> {
             self.textures_asked.push(path.to_owned());
             (path.ends_with("/itcc.tobj") || path.ends_with("/batisse.tobj"))
                 .then(|| self.texture.clone())
@@ -477,38 +530,163 @@ mod tests {
 
     #[test]
     fn a_logo_material_names_the_texture_a_group_of_companies_share() {
-        let token = scs_map::string_to_token;
-        let material = b"effect : \"ui.rfx\" {\n\ttexture : \"texture\" {\n\t\tsource : \"batisse.tobj\"\n\t\tu_address : clamp\n\t}\n}\n";
-        assert_eq!(
-            material_texture(material).as_deref(),
-            Some("material/ui/company/small/batisse.tobj")
-        );
-        let mut source = Files {
-            material: Some(material.to_vec()),
-            ..Files::default()
+        let logo = |material: &str| {
+            let mut source = Files {
+                material: Some(material.as_bytes().to_vec()),
+                ..Files::default()
+            };
+            let token = scs_map::string_to_token("batisse_base").unwrap();
+            let logos = collect_logos([(token, [1.0, 0.0, 2.0])].into_iter(), &mut source);
+            (logos.images, source.textures_asked)
         };
-        let logos = collect_logos(
-            [(token("batisse_base").unwrap(), [1.0, 0.0, 2.0])].into_iter(),
-            &mut source,
-        );
-        assert_eq!(
-            source.textures_asked,
-            ["material/ui/company/small/batisse.tobj"]
-        );
-        // The picture is stored under the company's own name.
-        assert_eq!(logos.images[0].0, "batisse_base");
-        // Names that leave the folder, or are not textures, are not followed.
+        for material in [
+            "effect : \"ui.rfx\" {\n\ttexture : \"texture\" {\n\t\tsource : \"batisse.tobj\"\n\t\tu_address : clamp\n\t}\n}\n",
+            // The older form, as mods still have it.
+            "material : \"ui\"\n{\n\ttexture : \"batisse.tobj\"\n\ttexture_name : \"texture\"\n}\n",
+        ] {
+            let (images, asked) = logo(material);
+            assert_eq!(asked, ["material/ui/company/small/batisse.tobj"]);
+            // The picture is stored under the company's own name.
+            assert_eq!(images[0].0, "batisse_base");
+        }
+        // Names that leave the folder, or are not textures, are not followed: only
+        // the texture with the company's own name is left to try.
         for bad in [
             "source : \"../../x.tobj\"",
             "source : \"a//b.tobj\"",
             "source : \"a b.tobj\"",
             "source : \"x.dds\"",
             "source : \"\"",
-            "texture : \"x.tobj\"",
+            "texture : \"../x.tobj\"",
+            "texture : \"texture\" {",
             "",
         ] {
-            assert_eq!(material_texture(bad.as_bytes()), None, "{bad}");
+            let (images, asked) = logo(bad);
+            assert!(images.is_empty(), "{bad}");
+            assert_eq!(
+                asked,
+                ["material/ui/company/small/batisse_base.tobj"],
+                "{bad}"
+            );
         }
-        assert_eq!(material_texture(&[0xff, 0xfe]), None);
+    }
+
+    /// An archive of plain files and, as in an archive of the game, of textures
+    /// with no bytes to read.
+    #[derive(Clone, Default)]
+    struct Stand {
+        files: Vec<(&'static str, Vec<u8>)>,
+        textures: Vec<(&'static str, [u8; 4])>,
+    }
+
+    impl scs_archive::Archive for Stand {
+        fn fork(&self) -> Box<dyn scs_archive::Archive> {
+            Box::new(self.clone())
+        }
+        fn format(&self) -> scs_archive::Format {
+            scs_archive::Format::Zip
+        }
+        fn exists(&self, path: &str) -> bool {
+            self.files.iter().any(|(p, _)| *p == path)
+                || self.textures.iter().any(|(p, _)| *p == path)
+        }
+        fn is_directory(&self, _: &str) -> bool {
+            false
+        }
+        fn read(&mut self, path: &str) -> Result<Vec<u8>, ArchiveError> {
+            let file = self.files.iter().find(|(p, _)| *p == path);
+            file.map(|(_, bytes)| bytes.clone())
+                .ok_or_else(|| ArchiveError::Unsupported(path.to_owned()))
+        }
+        fn list(&mut self, path: &str) -> Result<scs_archive::DirListing, ArchiveError> {
+            Err(ArchiveError::NotFound(path.to_owned()))
+        }
+        fn read_texture(&mut self, path: &str) -> Result<scs_archive::Texture, ArchiveError> {
+            let texture = self.textures.iter().find(|(p, _)| *p == path);
+            texture
+                .map(|(_, rgba)| scs_archive::Texture {
+                    width: 1,
+                    height: 1,
+                    rgba: rgba.to_vec(),
+                })
+                .ok_or_else(|| ArchiveError::NotFound(path.to_owned()))
+        }
+        fn walk_files(&mut self, _: &str) -> Result<Vec<String>, ArchiveError> {
+            Ok(Vec::new())
+        }
+        fn hidden_names(&self) -> usize {
+            0
+        }
+    }
+
+    /// The logo of `itcc` in the game (blue) with the archives of mods over it.
+    fn itcc_logo(mods: &[Stand]) -> Option<Vec<u8>> {
+        let game = Stand {
+            files: vec![(
+                "material/ui/company/small/itcc.mat",
+                b"texture : \"texture\" {\n\tsource : \"group.tobj\"\n}\n".to_vec(),
+            )],
+            textures: vec![("material/ui/company/small/group.tobj", [0, 0, 255, 255])],
+        };
+        let mut vfs = scs_vfs::Vfs::new();
+        for archive in [&[game], mods].concat() {
+            vfs.mount("archive", Box::new(archive));
+        }
+        let token = scs_map::string_to_token("itcc").unwrap();
+        let site = [(token, [1.0, 0.0, 2.0])];
+        let logos = collect_logos(site.into_iter(), &mut GamePictures::new(&mut vfs));
+        logos.images.into_iter().next().map(|(_, png)| png)
+    }
+
+    /// A mod that puts a DDS file in the place of the game's texture.
+    fn dds_mod(dds: Vec<u8>) -> Stand {
+        let mut tobj = vec![1, 10, 0xb1, 0x70, 0, 0, 39, 0, 0, 0, 0, 0, 0, 0];
+        tobj.extend(b"/material/ui/company/small/new.dds");
+        Stand {
+            files: vec![
+                ("material/ui/company/small/group.tobj", tobj),
+                ("material/ui/company/small/new.dds", dds),
+            ],
+            textures: Vec::new(),
+        }
+    }
+
+    /// A DDS file of 4 by 4 red pixels in one BC1 block.
+    fn red_dds() -> Vec<u8> {
+        let mut dds = vec![0; 128];
+        dds[..4].copy_from_slice(b"DDS ");
+        dds[12] = 4;
+        dds[16] = 4;
+        dds[84..88].copy_from_slice(b"DXT1");
+        dds.extend([0x00, 0xf8, 0x00, 0xf8, 0, 0, 0, 0]);
+        dds
+    }
+
+    #[test]
+    fn a_logo_that_a_mod_keeps_in_a_dds_file_replaces_the_games() {
+        let blue = icons::standard_png(1, 1, &[0, 0, 255, 255]);
+        let red = icons::standard_png(4, 4, &[255, 0, 0, 255].repeat(16));
+        assert!(blue.is_some() && red.is_some());
+        assert_eq!(itcc_logo(&[]), blue);
+        assert_eq!(itcc_logo(&[dds_mod(red_dds())]), red);
+    }
+
+    #[test]
+    fn a_logo_of_a_mod_that_cannot_be_read_leaves_the_one_under_it() {
+        let blue = icons::standard_png(1, 1, &[0, 0, 255, 255]);
+        let red = icons::standard_png(4, 4, &[255, 0, 0, 255].repeat(16));
+        let broken = dds_mod(b"not a picture".to_vec());
+        assert_eq!(itcc_logo(std::slice::from_ref(&broken)), blue);
+        // The next mod under it has one that can be read.
+        assert_eq!(itcc_logo(&[dds_mod(red_dds()), broken.clone()]), red);
+        // A material of a mod that names a texture nobody has.
+        let material = Stand {
+            files: vec![(
+                "material/ui/company/small/itcc.mat",
+                b"material : \"ui\"\n{\n\ttexture : \"gone.tobj\"\n}\n".to_vec(),
+            )],
+            textures: Vec::new(),
+        };
+        assert_eq!(itcc_logo(&[broken, material]), blue);
     }
 }
