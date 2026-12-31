@@ -232,6 +232,7 @@ mod tests {
             mods: None,
             blocked: None,
             missing_mods: Vec::new(),
+            unreadable_mods: Vec::new(),
             source_map_id: None,
             map: map.map(|map| companion_service::ProfileMap {
                 id: map.into(),

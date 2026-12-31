@@ -1,5 +1,8 @@
 //! What was left out of a package, and how its manifest says so.
 
+/// Mods named in the warning about those that cannot be read.
+const MAX_MODS_NAMED: usize = 5;
+
 /// What was left out, for the manifest's warnings.
 #[derive(Default)]
 pub(super) struct Skipped {
@@ -10,6 +13,8 @@ pub(super) struct Skipped {
     pub(super) prefabs_without_nodes: usize,
     pub(super) map_areas_without_nodes: usize,
     pub(super) sectors: usize,
+    /// Mods whose archive cannot be read, by name.
+    pub(super) mods: Vec<String>,
     pub(super) cities_without_name: usize,
     pub(super) companies_without_logo: usize,
     /// A few of their names, for the warning.
@@ -22,6 +27,14 @@ pub(super) struct Skipped {
 
 pub(super) fn warnings(skipped: &Skipped, bounded: bool) -> Vec<String> {
     let mut out = Vec::new();
+    if !skipped.mods.is_empty() {
+        let names = skipped.mods.iter().take(MAX_MODS_NAMED).cloned();
+        out.push(format!(
+            "{} mods could not be read and are left out, so roads can be missing if one is a map mod (for example {})",
+            skipped.mods.len(),
+            names.collect::<Vec<_>>().join(", ")
+        ));
+    }
     let mut note = |count: usize, what: &str| {
         if count > 0 {
             out.push(format!("{count} {what}"));
@@ -87,11 +100,13 @@ mod tests {
         let skipped = Skipped {
             roads_without_look: 3,
             prefabs_without_nodes: 1,
+            mods: vec!["Locked map".into()],
             ..Skipped::default()
         };
         let w = warnings(&skipped, true);
-        assert_eq!(w.len(), 3);
-        assert!(w[0].starts_with("3 roads have no known look"));
-        assert!(w[2].contains("--bounds"));
+        assert_eq!(w.len(), 4);
+        assert!(w[0].starts_with("1 mods could not be read") && w[0].contains("Locked map"));
+        assert!(w[1].starts_with("3 roads have no known look"));
+        assert!(w[3].contains("--bounds"));
     }
 }

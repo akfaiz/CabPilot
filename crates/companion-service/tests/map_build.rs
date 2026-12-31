@@ -456,10 +456,12 @@ fn write_profile_file(f: &Fixture, id: &str, name: &str, mods: &[&str]) {
 fn write_mod(f: &Fixture, name: &str) {
     fs::write(
         f.root.join("mod").join(format!("{name}.scs")),
-        b"SCS#fixture",
+        b"SCS#\x02\0\0\0CITY",
     )
     .unwrap();
 }
+
+const WORKSHOP_MOD: &str = "mod_workshop_package.0000000026A8B6D4";
 
 /// A file in the mod folder that is no archive.
 fn write_damaged_mod(f: &Fixture, name: &str) {
@@ -591,14 +593,13 @@ fn a_profile_that_cannot_be_planned_says_why_and_never_starts_the_tool() {
             name: "Finn".into()
         }
     );
-    // A mod that cannot be read is named.
-    write_damaged_mod(&f, "damaged");
-    write_profile_file(&f, ALEX, "Alex", &["damaged"]);
+    // A mod that cannot be looked for is named: there is no Workshop folder.
+    write_profile_file(&f, ALEX, "Alex", &[WORKSHOP_MOD]);
     let problem = why(&builder, ALEX);
     assert!(
         matches!(
             &problem,
-            MapBuildProblem::ProfileUnmappable { detail, mod_fault: true, .. } if detail.contains("damaged")
+            MapBuildProblem::ProfileUnmappable { detail, mod_fault: true, .. } if detail.contains(WORKSHOP_MOD)
         ),
         "{problem:?}"
     );
@@ -712,16 +713,18 @@ fn the_profile_list_shows_each_profiles_mods_and_whether_its_map_is_current() {
 }
 
 #[test]
-fn a_profile_with_a_mod_that_is_not_installed_is_built_without_it() {
+fn a_profile_is_built_without_the_mods_that_are_not_installed_or_cannot_be_read() {
     let f = Fixture::new("profile-missing-mod");
     write_mod(&f, "a");
-    write_profile_file(&f, ALEX, "Alex", &["gone", "a"]);
+    write_damaged_mod(&f, "damaged");
+    write_profile_file(&f, ALEX, "Alex", &["gone", "damaged", "a"]);
     let fake = Arc::new(Fake::new(f.source_id(), write_ok()));
     let builder = MapBuilder::new(f.settings(), fake);
     builder.refresh_profiles();
     let alex = builder.profiles().remove(0);
     assert!(alex.blocked.is_none());
     assert_eq!(alex.missing_mods, ["Shown gone"]);
+    assert_eq!(alex.unreadable_mods, ["Shown damaged"]);
     builder
         .start(Game::Ets2, ALEX.to_owned(), Vec::new())
         .unwrap();
@@ -735,8 +738,7 @@ fn a_profile_with_a_mod_that_is_not_installed_is_built_without_it() {
 fn a_profile_that_cannot_be_planned_is_listed_with_its_mods_and_the_reason() {
     let f = Fixture::new("profile-blocked");
     let source = f.source_id();
-    write_damaged_mod(&f, "damaged");
-    write_profile_file(&f, ALEX, "Alex", &["damaged"]);
+    write_profile_file(&f, ALEX, "Alex", &[WORKSHOP_MOD]);
     fs::create_dir_all(f.root.join("profiles").join(FINN)).unwrap();
     let builder = MapBuilder::new(f.settings(), Arc::new(Fake::new(source, write_ok())));
     builder.refresh_profiles();
@@ -745,7 +747,7 @@ fn a_profile_that_cannot_be_planned_is_listed_with_its_mods_and_the_reason() {
     assert_eq!(alex.mods.as_ref().unwrap().mod_count, 1, "still shown");
     assert!(matches!(
         &alex.blocked,
-        Some(MapBuildProblem::ProfileUnmappable { detail, .. }) if detail.contains("damaged")
+        Some(MapBuildProblem::ProfileUnmappable { detail, .. }) if detail.contains(WORKSHOP_MOD)
     ));
     assert!(alex.source_map_id.is_none());
     let finn = &profiles[1];
@@ -834,6 +836,29 @@ fn a_failing_tool_reports_why_and_publishes_nothing() {
         }
     );
     assert!(FolderMaps::new(&f.maps).list().is_empty());
+}
+
+#[test]
+fn a_build_that_fails_on_a_file_of_a_mod_names_the_mod() {
+    let f = Fixture::new("fail-mod");
+    let mut fake = Fake::new(f.source_id(), Outcome::Fail("map/x.base: encrypted"));
+    fake.events = vec![
+        BuilderEvent::Mounted,
+        BuilderEvent::ModAtFault {
+            name: "Locked".into(),
+        },
+    ];
+    let (builder, _) = start(&f, fake);
+    let MapBuildState::Failed(problem) = finished(&builder) else {
+        panic!("{:?}", builder.state());
+    };
+    assert_eq!(
+        problem,
+        MapBuildProblem::ModUnreadable {
+            name: "Locked".into(),
+            detail: "map/x.base: encrypted".into()
+        }
+    );
 }
 
 #[test]

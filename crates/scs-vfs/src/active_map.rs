@@ -37,6 +37,10 @@ pub struct ActiveMap {
     /// Active mods that are not installed, by the name to show. The game loads
     /// nothing for them, so they are not part of the source identity.
     pub missing_mods: Vec<String>,
+    /// Planned mods whose archive this reader cannot open, by the name to show.
+    /// The game may well load them, so they are among `archives` and in the
+    /// source identity. Always empty for a live load, which opens no archive.
+    pub unreadable_mods: Vec<String>,
     /// The profile that was selected when the game listed these mods, if the
     /// log says. Not part of the source identity: two profiles with the same
     /// mods load the same map.
@@ -56,6 +60,9 @@ pub struct ActiveMap {
 pub struct MapArchive {
     pub path: PathBuf,
     pub subdir: Option<String>,
+    /// What to call the mod to a person; `None` for an archive of the game. Not
+    /// part of the source identity.
+    pub mod_name: Option<String>,
 }
 
 /// A mod's mount in the log: the archive and, for a mount by subdirectory, the
@@ -292,7 +299,11 @@ fn base_archives(
     base.sort();
     let archives = base
         .into_iter()
-        .map(|path| MapArchive { path, subdir: None })
+        .map(|path| MapArchive {
+            path,
+            subdir: None,
+            mod_name: None,
+        })
         .collect();
     Ok((game_dir, archives))
 }
@@ -356,6 +367,7 @@ pub fn active_map(
     let mut folder_mods = Vec::new();
     for (m, logged) in resolved.iter().zip(e.mods) {
         let mounted = logged_path(logged.path, log_path);
+        let mod_name = Some(shown_name(&m.active));
         let path = match &m.resolution {
             Resolution::File(path) => path,
             // An unpacked mod is mounted only if it can change what the map
@@ -370,7 +382,11 @@ pub fn active_map(
                     if archives.iter().any(|a| a.path == path) {
                         return Err("mod order or resolved folder differs from the game log".into());
                     }
-                    archives.push(MapArchive { path, subdir: None });
+                    archives.push(MapArchive {
+                        path,
+                        subdir: None,
+                        mod_name,
+                    });
                 } else {
                     folder_mods.push(dir.clone());
                 }
@@ -385,12 +401,17 @@ pub fn active_map(
             return Err("mod order or resolved archive differs from the game log".into());
         }
         if logged.subdirs.is_empty() {
-            archives.push(MapArchive { path, subdir: None });
+            archives.push(MapArchive {
+                path,
+                subdir: None,
+                mod_name,
+            });
         } else {
             for subdir in logged.subdirs {
                 archives.push(MapArchive {
                     path: path.clone(),
                     subdir: Some(subdir.to_owned()),
+                    mod_name: mod_name.clone(),
                 });
             }
         }
@@ -402,6 +423,7 @@ pub fn active_map(
         archives,
         folder_mods,
         missing_mods,
+        unreadable_mods: Vec::new(),
         profile: e.profile,
         base_count,
         session: e.session.map(str::to_owned),

@@ -203,8 +203,9 @@ impl Vfs {
         self.mounts.iter().map(|m| m.name.as_str()).collect()
     }
 
-    /// Index of the last mount holding a **file** at `path`.
-    fn winner(&self, path: &str) -> Option<usize> {
+    /// Index of the mount that serves the file at `path`: the last one holding a
+    /// **file** there. Mounts count from 0 in the order they were mounted.
+    pub fn mount_of(&self, path: &str) -> Option<usize> {
         let path = path.trim_matches('/');
         self.mounts
             .iter()
@@ -213,7 +214,7 @@ impl Vfs {
 
     /// Is there a file at `path` in any mount?
     pub fn exists(&self, path: &str) -> bool {
-        self.winner(path).is_some()
+        self.mount_of(path).is_some()
     }
 
     /// Is there a directory at `path` in any mount?
@@ -224,12 +225,12 @@ impl Vfs {
 
     /// The name of the mount that serves the file at `path`.
     pub fn source_of(&self, path: &str) -> Option<&str> {
-        self.winner(path).map(|i| self.mounts[i].name.as_str())
+        self.mount_of(path).map(|i| self.mounts[i].name.as_str())
     }
 
     /// The bytes of the file at `path`, from the last mount that has it.
     pub fn read(&mut self, path: &str) -> Result<Vec<u8>, ArchiveError> {
-        match self.winner(path) {
+        match self.mount_of(path) {
             Some(i) => self.mounts[i].archive.read(path.trim_matches('/')),
             None if self.is_directory(path) => Err(ArchiveError::WrongKind(path.to_owned())),
             None => Err(ArchiveError::NotFound(path.to_owned())),

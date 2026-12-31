@@ -145,6 +145,18 @@ pub enum Format {
     Folder,
 }
 
+/// The container of the archive file at `path`, by its first bytes alone. A
+/// header that [`open`] would refuse is an error; an archive that passes can
+/// still fail to open.
+pub fn probe(path: &Path) -> Result<Format, ArchiveError> {
+    let mut head = Vec::new();
+    File::open(path)?.take(12).read_to_end(&mut head)?;
+    if head.starts_with(b"PK\x03\x04") || head.starts_with(b"PK\x05\x06") {
+        return Ok(Format::Zip);
+    }
+    hashfs::version_in(&head).map(Format::HashFs)
+}
+
 /// Opens the archive at `path`, choosing HashFS or ZIP by its first bytes; a
 /// folder is served as it is.
 pub fn open(path: &Path, limits: Limits) -> Result<Box<dyn Archive>, ArchiveError> {

@@ -2,10 +2,9 @@
 
 use std::collections::{BTreeSet, HashSet};
 use std::fs::{self, File};
-use std::io::{Read, Seek};
 use std::path::{Path, PathBuf};
 
-use scs_archive::Limits;
+use scs_archive::{ArchiveError, Format, Limits};
 
 use crate::active_map::{
     ActiveMap, MapArchive, REQUIRED_BASE, archive_path, folder_carries_map_data, folder_path,
@@ -21,6 +20,15 @@ const EXTRA_BASE: &[&str] = &[
     "effect.scs",
     "locale.scs",
 ];
+
+/// How the archive of a mod is mounted.
+enum ModArchive {
+    Whole,
+    /// These of its folders, each as a root.
+    Parts(BTreeSet<String>),
+    /// It is in no form this reader can open.
+    Unreadable,
+}
 
 /// The installed base and DLC packs. This describes files on disk; only the
 /// live resolver can tell whether the running game used that same set.
@@ -56,7 +64,11 @@ impl InstalledGame {
             if let Some(dlc) = dlc {
                 dlcs.insert(dlc.to_owned());
             }
-            archives.push(MapArchive { path, subdir: None });
+            archives.push(MapArchive {
+                path,
+                subdir: None,
+                mod_name: None,
+            });
         }
         for required in REQUIRED_BASE {
             if !archives
@@ -79,7 +91,8 @@ impl InstalledGame {
     /// The profile supplies its own module and mod order, independent of any
     /// game session. DLC-aware ZIP mods use the parts for the installed DLCs.
     /// A mod that is not installed is left out and named in `missing_mods`: the
-    /// game cannot load it either. Any other fault of a mod is an error.
+    /// game cannot load it either. One whose archive cannot be read stays in the
+    /// plan and is named in `unreadable_mods`. Any other fault is an error.
     pub fn plan(
         &self,
         user_dir: &Path,
@@ -103,9 +116,11 @@ impl InstalledGame {
         let mut seen = HashSet::new();
         let mut folder_mods = Vec::new();
         let mut missing_mods = Vec::new();
+        let mut unreadable_mods = Vec::new();
         let resolved = resolve_mods(&mods, Some(&self.version), &local, &workshop);
         for (listed, m) in file.active_mods.iter().zip(resolved) {
             let name: String = m.active.name.chars().take(80).collect();
+            let mod_name = Some(listed.shown());
             let failed = |why: &str| format!("the mod {name} cannot be used: {why}");
             match m.resolution {
                 Resolution::File(path) => {
@@ -114,12 +129,25 @@ impl InstalledGame {
                         return Err(format!("the mod {name} is listed twice"));
                     }
                     match self.zip_parts(&path).map_err(|why| failed(&why))? {
-                        None => archives.push(MapArchive { path, subdir: None }),
-                        Some(parts) => {
+                        ModArchive::Whole => archives.push(MapArchive {
+                            path,
+                            subdir: None,
+                            mod_name,
+                        }),
+                        ModArchive::Parts(parts) => {
                             archives.extend(parts.into_iter().map(|subdir| MapArchive {
                                 path: path.clone(),
                                 subdir: Some(subdir),
+                                mod_name: mod_name.clone(),
                             }))
+                        }
+                        ModArchive::Unreadable => {
+                            unreadable_mods.push(listed.shown());
+                            archives.push(MapArchive {
+                                path,
+                                subdir: None,
+                                mod_name,
+                            });
                         }
                     }
                 }
@@ -129,7 +157,11 @@ impl InstalledGame {
                         if !seen.insert(path.clone()) {
                             return Err(format!("the mod {name} is listed twice"));
                         }
-                        archives.push(MapArchive { path, subdir: None });
+                        archives.push(MapArchive {
+                            path,
+                            subdir: None,
+                            mod_name,
+                        });
                     } else {
                         folder_mods.push(dir);
                     }
@@ -145,6 +177,7 @@ impl InstalledGame {
             archives,
             folder_mods,
             missing_mods,
+            unreadable_mods,
             profile: Some(profile.clone()),
             base_count: self.archives.len(),
             session: None,
@@ -181,24 +214,30 @@ impl InstalledGame {
         Ok(carries)
     }
 
-    /// `None` means an ordinary archive. For a DLC-aware ZIP, only the
-    /// eligible root parts mount, even if no parts apply to this installation.
-    fn zip_parts(&self, path: &Path) -> Result<Option<BTreeSet<String>>, String> {
-        let mut file = File::open(path).map_err(|e| e.to_string())?;
-        let mut magic = [0; 4];
-        file.read_exact(&mut magic).map_err(|e| e.to_string())?;
-        match &magic {
-            b"SCS#" => return Ok(None),
-            b"PK\x03\x04" | b"PK\x05\x06" => (),
-            _ => return Err("not a supported SCS or ZIP archive".into()),
+    /// How a mod's archive is mounted. Only its header and, of a ZIP, the
+    /// central directory are examined, so one that passes can still turn out to
+    /// be unreadable when it is mounted. An error is one of the system, or a
+    /// form of mod that is understood and not supported.
+    fn zip_parts(&self, path: &Path) -> Result<ModArchive, String> {
+        match scs_archive::probe(path) {
+            Ok(Format::Zip) => {}
+            Ok(_) => return Ok(ModArchive::Whole),
+            Err(e) if e.is_of_the_file() => return Ok(ModArchive::Unreadable),
+            Err(e) => return Err(e.to_string()),
         }
-        file.rewind().map_err(|e| e.to_string())?;
-        // Only examine the central directory here. Archive contents are read
-        // by the map-build process.
-        let zip = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
-        if zip.len() > Limits::default().max_entries as usize {
-            return Err("ZIP entry count exceeds the archive limit".into());
-        }
+        let file = File::open(path).map_err(|e| e.to_string())?;
+        let zip = match zip::ZipArchive::new(file) {
+            Ok(zip) if zip.len() <= Limits::default().max_entries as usize => zip,
+            Err(zip::result::ZipError::Io(e)) => {
+                let e = ArchiveError::from(e);
+                return if e.is_of_the_file() {
+                    Ok(ModArchive::Unreadable)
+                } else {
+                    Err(e.to_string())
+                };
+            }
+            _ => return Ok(ModArchive::Unreadable),
+        };
         let mut conditional = false;
         let mut parts = BTreeSet::new();
         for name in zip.file_names().filter_map(|name| name.ok()) {
@@ -217,7 +256,11 @@ impl InstalledGame {
                 }
             }
         }
-        Ok(conditional.then_some(parts))
+        Ok(if conditional {
+            ModArchive::Parts(parts)
+        } else {
+            ModArchive::Whole
+        })
     }
 }
 

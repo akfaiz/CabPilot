@@ -52,6 +52,15 @@ const WORLD_MIN_ZOOM: u8 = 4;
 /// How far apart the points are, in meters, that tell where a road lies on ground.
 const ROAD_STEP_M: f64 = 20.0;
 
+/// Says which mod is the cause of `error`, if it is about a file of one, and gives the error back.
+fn blame_mod(mounted: &mounting::Mounted, error: String) -> String {
+    if let Some(name) = mounted.mod_at_fault(&error) {
+        println!("the mod {name} has a file that cannot be used");
+        tell(&BuilderEvent::ModAtFault { name: name.into() });
+    }
+    error
+}
+
 pub fn run(args: &[String]) -> Result<(), String> {
     let started = Instant::now();
     let options = parse(args)?;
@@ -78,12 +87,16 @@ pub fn run(args: &[String]) -> Result<(), String> {
     for name in missing {
         println!("  left out, not installed: {name}");
     }
+    for (name, why) in &mounted.unreadable {
+        println!("  left out, cannot be read: {name}: {why}");
+    }
     tell(&BuilderEvent::Mounted);
-    let library = Library::load(&mut mounted.vfs)?;
+    let library = Library::load(&mut mounted.vfs).map_err(|e| blame_mod(&mounted, e))?;
     println!("library loaded");
     tell(&BuilderEvent::LibraryLoaded);
     let water_materials = &library.water_materials;
-    let mut sectors = Sectors::load_with_water(&mut mounted.vfs, &options.dir, water_materials)?;
+    let mut sectors = Sectors::load_with_water(&mut mounted.vfs, &options.dir, water_materials)
+        .map_err(|e| blame_mod(&mounted, e))?;
     println!(
         "{} sectors read ({} skipped), {} roads, {} prefabs",
         sectors.parsed,
@@ -103,6 +116,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
 
     let (mut lines, mut fades, mut areas, pieces, mut skipped) = collect_lines(&library, &sectors);
     skipped.sectors = sectors.skipped;
+    skipped.mods = mounted.unreadable.iter().map(|m| m.0.clone()).collect();
     tell(&BuilderEvent::RoadsCollected);
     let (mut places, unnamed) = city_places(
         sectors.cities.iter().map(|c| (c.token, c.position)),
@@ -251,6 +265,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     });
     graph?;
     let land = land?;
+    let ground = ground.map_err(|e| blame_mod(&mounted, e))?;
     drop(backdrop);
     drop(mounted.vfs);
     let borders = borders_by_roads(land.real_borders(), &courses(&library, &sectors, &apart));
@@ -258,7 +273,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     // world before allocating the grids and road chains for tiling.
     drop(sectors);
     drop(library);
-    let (relief, heights) = ground?;
+    let (relief, heights) = ground;
     elevation = heights.points(&elevation);
     println!("{} height points with the ground", elevation.len());
     println!(

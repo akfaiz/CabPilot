@@ -131,8 +131,9 @@ fn plan(
         .source_id()
         .map_err(|detail| PlanProblem::FilesChanged { detail })?;
     Ok(BuildPlan {
-        mods: active.mod_count(),
+        mods: active.mod_count() - active.unreadable_mods.len(),
         missing_mods: active.missing_mods,
+        unreadable_mods: active.unreadable_mods,
         game_dir: active.game_dir,
         module: active.module,
         source_map_id,
