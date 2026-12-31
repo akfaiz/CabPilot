@@ -1,7 +1,9 @@
 [package]
 name = "telemetry-ipc"
 description = "Versioned shared-memory layout between the in-game plugin and the companion"
-version.workspace = true
+# Never raised: Cargo hashes it into the plugin, and an unchanged plugin must stay the same file in every
+# release. See "Release artifacts" in docs/development.md.
+version = "0.0.0"
 edition.workspace = true
 license.workspace = true
 authors.workspace = true

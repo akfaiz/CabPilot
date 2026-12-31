@@ -228,6 +228,14 @@ dist/cabpilot-desktop/
 
 The exe and the DLL must stay together: the app installs the plugin DLL from its own folder into the game, only when the player clicks install. The map builder is inside the exe. The script refuses to run while a copy is running from `dist`. `<version>` is `workspace.package.version` in `Cargo.toml`. The Visual C++ runtime is linked in (`+crt-static`), as a PC may not have it; this build uses `target/x86_64-pc-windows-msvc`.
 
+The app offers a plugin update whenever the SHA-256 of the installed DLL differs from that of its own, so an unchanged plugin must come out as the same file in every release. Three things see to that:
+
+- the linker writes no build time into it (`/Brepro` here, `--no-insert-timestamp` in the Dockerfile);
+- `telemetry-plugin`, `telemetry-ipc` and `scs-sdk-sys` stay at version `0.0.0`, as Cargo hashes the version of a crate into its code. A crate of this repository that the plugin comes to depend on needs the same;
+- the plugin is built by a cargo command of its own. In one command with the app, it would get the features the app asks of shared crates such as `windows-sys`, and change with them.
+
+Another Rust compiler, linker or version of `windows-sys` can still change the file, and the app then offers an update once.
+
 `scripts/write-notices.ps1`, which it calls, collects the license files of the linked crates. It stops at a crate that has none: copy upstream's text to `docs/licenses/texts` and name it in the script. The notices of the Rust standard library come from the `rust-docs` component of the toolchain.
 
 `scripts/build-installer.ps1` runs that build and packs it into `dist/cabpilot-<version>-windows-x86_64-setup.exe` with [NSIS](https://nsis.sourceforge.io) 3 (`winget install NSIS.NSIS`); `-SkipBuild` packs the build that is there. The definition is [`packaging/windows/cabpilot.nsi`](../packaging/windows/cabpilot.nsi). The installer:
@@ -278,7 +286,7 @@ Pushing a tag such as `v0.1.0` starts [`release.yml`](../.github/workflows/relea
 - `cabpilot-<version>-android-arm64-v8a.apk` for nearly every phone and tablet, and `cabpilot-<version>-android-universal.apk` for any device, both signed;
 - `cabpilot-<version>-linux-x86_64.AppImage` for Linux, and its `.zsync` file for [other update tools](#linux).
 
-The tag is the version. `scripts/set-version.ps1` writes it into `Cargo.toml` and `Cargo.lock` of each build, so About shows it in both apps; nothing is committed. The notes are the section of that version in the [changelog](../CHANGELOG.md), taken by `scripts/release-notes.ps1`, which adds a **Full Changelog** link to the commits since the version before it in that file.
+The tag is the version. `scripts/set-version.ps1` writes it into `Cargo.toml` and `Cargo.lock` of each build (the crates of the plugin [keep theirs](#release-artifacts)), so About shows it in both apps; nothing is committed. The notes are the section of that version in the [changelog](../CHANGELOG.md), taken by `scripts/release-notes.ps1`, which adds a **Full Changelog** link to the commits since the version before it in that file.
 
 A version is `MAJOR.MINOR.PATCH` with 0 to 99 in the last two numbers, or one before it: `0.2.0-alpha.1`, `0.2.0-beta.1` or `0.2.0-rc.1` (1 to 29), which is published as a pre-release. Android's `versionCode` is made from it and rises in that order, so an update installs over an older version.
 

@@ -4,6 +4,10 @@ What changed in CabPilot for the people who use it. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Fixed
+
+- The PC app no longer asks for a plugin update after every update of CabPilot, only when the plugin has changed. It asks once more after this update.
+
 ## [0.2.3] - 2026-12-31
 
 ### Changed

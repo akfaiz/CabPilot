@@ -8121,7 +8121,7 @@ version = "0.2.3"
 
 [[package]]
 name = "scs-sdk-sys"
-version = "0.2.3"
+version = "0.0.0"
 
 [[package]]
 name = "scs-vfs"
@@ -8845,7 +8845,7 @@ dependencies = [
 
 [[package]]
 name = "telemetry-ipc"
-version = "0.2.3"
+version = "0.0.0"
 dependencies = [
  "memmap2",
  "windows-sys 0.101.0",
@@ -8853,7 +8853,7 @@ dependencies = [
 
 [[package]]
 name = "telemetry-plugin"
-version = "0.2.3"
+version = "0.0.0"
 dependencies = [
  "scs-sdk-sys",
  "telemetry-ipc",
