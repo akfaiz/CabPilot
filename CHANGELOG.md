@@ -7,6 +7,7 @@ What changed in CabPilot for the people who use it. The format follows [Keep a C
 ### Fixed
 
 - The Android app no longer crashes on Android 12 and older when a map has been downloaded, and each time it was opened after that.
+- The map opens on Android devices without Vulkan, where the app crashed too. They need OpenGL ES 3.0. The app is about 11 MB larger for it.
 
 ## [0.2.2] - 2026-12-31
 

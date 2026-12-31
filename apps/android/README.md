@@ -65,6 +65,8 @@ The app starts on the map last opened (section 6). Back from Settings returns to
 
 Rendering uses MapLibre Native inside an `AndroidView`, with the MapLibre lifecycle driven from Compose. The style is bundled in the APK (`styles/light.json`, `styles/dark.json`) and follows the app theme. The package is read from local storage through a `pmtiles://file://<absolute path>` source. There is no network access for map drawing and no remote style, tile or glyph URL.
 
+The library is the build with both engines (`android-sdk-vulkan-opengl`). It picks one when it starts: Vulkan if the device says it has it, otherwise OpenGL ES. A device that says so without a working driver still crashes ([maplibre-native#4771](https://github.com/maplibre/maplibre-native/issues/4771)).
+
 The APK bundles Noto Sans Bold glyphs for ranges 0–1279, 7680–7935 and 8192–8447. The style has no sprite; map artwork comes from the package's image index as `logo-<name>` images.
 
 The styles define the layers and their order. What is not obvious from them:
