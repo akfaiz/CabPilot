@@ -4,6 +4,10 @@ What changed in CabPilot for the people who use it. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Fixed
+
+- The Android app no longer crashes on Android 12 and older when a map has been downloaded, and each time it was opened after that.
+
 ## [0.2.2] - 2026-12-31
 
 ### Changed
