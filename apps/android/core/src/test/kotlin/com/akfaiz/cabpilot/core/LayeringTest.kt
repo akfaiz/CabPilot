@@ -50,4 +50,17 @@ class LayeringTest {
         }.toList()
         assertEquals(emptyList(), android)
     }
+
+    /**
+     * Java's own methods that Android has only after version 8, the oldest the app runs on. They compile and pass
+     * every test here, as those run on a PC, and crash the app on a phone; lint does not look into `:core`.
+     */
+    @Test
+    fun core_does_not_call_java_methods_that_android_8_lacks() {
+        val tooNew = Regex("""\.(readNBytes|readAllBytes|skipNBytes|transferTo|nullInputStream)\(|\b(List|Set|Map)\.(of|copyOf)\(|\bHexFormat\b|\bFiles\.(readString|writeString)\(""")
+        val calls = sources.walkTopDown().filter { it.isFile && it.extension == "kt" }.flatMap { file ->
+            file.readLines().filter { tooNew.containsMatchIn(it) }.map { "${file.name}: ${it.trim()}" }
+        }.toList()
+        assertEquals(emptyList(), calls)
+    }
 }

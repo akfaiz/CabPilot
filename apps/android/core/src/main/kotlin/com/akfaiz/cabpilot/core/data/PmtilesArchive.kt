@@ -1,8 +1,10 @@
 package com.akfaiz.cabpilot.core.data
 
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -129,11 +131,23 @@ class PmtilesArchive private constructor(
                 check(dataAt >= 0 && dataLength >= 0 && dataAt + dataLength <= size) { "The tile data is not inside the file" }
                 f.seek(metadataAt)
                 val packed = ByteArray(metadataLength.toInt()).also { f.readFully(it) }
-                val json = GZIPInputStream(ByteArrayInputStream(packed)).use { it.readNBytes(MAX_METADATA) }
+                val json = GZIPInputStream(ByteArrayInputStream(packed)).use { it.readAtMost(MAX_METADATA) }
                 val metadata = Json.parseToJsonElement(String(json, Charsets.UTF_8)) as? JsonObject
                     ?: error("The metadata is not an object")
                 return PmtilesArchive(file, metadata, dataAt + dataLength)
             }
+        }
+
+        /** The first [limit] bytes, or all there are. `InputStream.readNBytes` does this only from Android 13 on. */
+        private fun InputStream.readAtMost(limit: Int): ByteArray {
+            val out = ByteArrayOutputStream()
+            val buffer = ByteArray(64 * 1024)
+            while (out.size() < limit) {
+                val n = read(buffer, 0, minOf(buffer.size, limit - out.size()))
+                if (n < 0) break
+                out.write(buffer, 0, n)
+            }
+            return out.toByteArray()
         }
     }
 }
