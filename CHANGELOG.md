@@ -4,13 +4,15 @@ What changed in CabPilot for the people who use it. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-31
+
 ### Changed
 
 - The Android app is a smaller download: 15 MB instead of 20 for nearly every phone and tablet. It takes more room once installed.
 
 ### Fixed
 
-- The Android app no longer crashes on Android 12 and older when a map has been downloaded, and each time it was opened after that.
+- The Android app no longer crashes on Android 12 and older when a map has been downloaded, and each time it was opened after that. If yours does, it cannot update itself: download the APK and install it over the old one.
 - The map opens on Android devices without Vulkan, where the app crashed too. They need OpenGL ES 3.0.
 
 ## [0.2.2] - 2026-12-31
@@ -178,7 +180,8 @@ The first release.
 - An encrypted connection pinned to your PC, on private networks only. No cloud, no account and no analytics.
 - The device finds the PC again by itself after its address changes.
 
-[Unreleased]: https://github.com/akfaiz/CabPilot/compare/v0.2.2...HEAD
+[Unreleased]: https://github.com/akfaiz/CabPilot/compare/v0.2.3...HEAD
+[0.2.3]: https://github.com/akfaiz/CabPilot/releases/tag/v0.2.3
 [0.2.2]: https://github.com/akfaiz/CabPilot/releases/tag/v0.2.2
 [0.2.1]: https://github.com/akfaiz/CabPilot/releases/tag/v0.2.1
 [0.2.0]: https://github.com/akfaiz/CabPilot/releases/tag/v0.2.0
