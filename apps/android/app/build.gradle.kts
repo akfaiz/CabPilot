@@ -168,6 +168,10 @@ android {
     buildFeatures {
         compose = true
     }
+    packaging {
+        // Compressed in the APK, which halves the download: the map renderer is in it twice. Android unpacks them on install.
+        jniLibs.useLegacyPackaging = true
+    }
     testOptions {
         // The characterization tests build the real view models, which ask Android for services (NsdManager) in their
         // constructors. On the JVM those calls return null instead of throwing "not mocked".
