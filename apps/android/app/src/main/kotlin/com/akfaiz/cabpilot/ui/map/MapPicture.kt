@@ -41,6 +41,7 @@ internal fun MapPicture(look: MapLook, truckAt: Float, modifier: Modifier = Modi
     val large = color(style.road, ofLine = true)
     val route = look.route
     val routeEdge = look.edge
+    val arrowWidth = truckArrowWidth()
     Spacer(
         modifier.drawWithCache {
             val truck = Offset(size.width * across, size.height * truckAt)
@@ -50,7 +51,7 @@ internal fun MapPicture(look: MapLook, truckAt: Float, modifier: Modifier = Modi
             val streets = streets(size, truck, turn)
             val roads = roads(size, turn)
             val way = way(size, truck, turn)
-            val arrow = truckArrow(truck, 44.dp.toPx())
+            val arrow = truckArrow(truck, arrowWidth.toPx())
             fun line(width: Dp) = Stroke(width.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
             val lines = listOf(
                 Triple(streets, casing, line(9.dp)), Triple(streets, small, line(7.dp)),

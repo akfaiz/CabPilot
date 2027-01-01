@@ -157,7 +157,7 @@ fun VectorMapView(
     val manifest = pkg.manifest
     // The map follows the app's own theme (its setting, not the device's), so it never clashes with the screen around it.
     val dark = LocalDarkTheme.current
-    val density = LocalDensity.current.density
+    val arrowWidthPx = with(LocalDensity.current) { truckArrowWidth().toPx() }
     val currentFollowingChange by rememberUpdatedState(onFollowingChange)
     val currentProblem by rememberUpdatedState(onProblem)
     val currentLongPress by rememberUpdatedState(onLongPress)
@@ -247,7 +247,7 @@ fun VectorMapView(
     }
 
     // The style, again whenever the light or dark theme changes. The truck layer lives in the style, so it is added each time.
-    LaunchedEffect(map, pkg, dark, recolor) {
+    LaunchedEffect(map, pkg, dark, recolor, arrowWidthPx) {
         val ready = map ?: return@LaunchedEffect
         try {
             // Read and built off the main thread, which has the dials to draw.
@@ -258,7 +258,7 @@ fun VectorMapView(
             sources = null
             ready.setStyle(Style.Builder().fromJson(json)) { style ->
                 for ((name, bitmap) in logos) style.addImage(name, bitmap)
-                sources = style.addOwnLayers(colors, density)
+                sources = style.addOwnLayers(colors, arrowWidthPx)
                 styleVersion++
             }
         } catch (e: CancellationException) { throw e }

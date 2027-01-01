@@ -4,8 +4,12 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import com.akfaiz.cabpilot.core.domain.LiveMarker
 import com.akfaiz.cabpilot.core.domain.LonLat
@@ -58,9 +62,15 @@ internal class OwnSources(
     val rings: GeoJsonSource?,
 )
 
+/** How wide the truck's arrow is: less on a phone, where the same arrow takes much more of the map than on a tablet. */
+@Composable
+internal fun truckArrowWidth(): Dp = if (LocalConfiguration.current.smallestScreenWidthDp < TABLET_WIDTH_DP) 32.dp else 38.dp
+
+private const val TABLET_WIDTH_DP = 600
+
 /** Adds the app's own layers to a style that has just loaded, with nothing on them yet. */
-internal fun Style.addOwnLayers(colors: OwnColors, density: Float): OwnSources {
-    addImage(TRUCK_IMAGE, truckArrow(colors.truck, colors.truckEdge, density))
+internal fun Style.addOwnLayers(colors: OwnColors, arrowWidthPx: Float): OwnSources {
+    addImage(TRUCK_IMAGE, truckArrow(colors.truck, colors.truckEdge, arrowWidthPx))
     // The route goes over the roads and under the map's icons and names, so a traffic light on it is seen; its
     // destination goes over those, under the truck.
     val line = GeoJsonSource(ROUTE_SOURCE, FeatureCollection.fromFeatures(emptyList()))
@@ -187,9 +197,9 @@ private fun byZoom(far: Float, near: Float): Expression =
     Expression.interpolate(Expression.linear(), Expression.zoom(), Expression.stop(8, far), Expression.stop(13, near))
 
 /** A truck arrow pointing north (up); the symbol layer rotates it by the bearing. */
-private fun truckArrow(color: Int, edge: Int, density: Float): Bitmap {
-    // In dp, so it is as large on a dense screen as on any other: the arrow shows about 44 by 56 dp.
-    val size = (66 * density).roundToInt()
+private fun truckArrow(color: Int, edge: Int, widthPx: Float): Bitmap {
+    // The arrow is two thirds as wide as its square, which leaves room for the edge.
+    val size = (widthPx * 1.5f).roundToInt()
     val unit = size / 96f
     val bitmap = createBitmap(size, size)
     val canvas = Canvas(bitmap)
