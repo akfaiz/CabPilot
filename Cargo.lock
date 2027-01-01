@@ -1120,7 +1120,7 @@ checksum = "cd17eb909a8c6a894926bfcc3400a4bb0e732f5a57d37b1f14e8b29e329bace8"
 
 [[package]]
 name = "cabpilot-desktop"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "async-channel",
  "companion-service",
@@ -1146,7 +1146,7 @@ dependencies = [
 
 [[package]]
 name = "cabpilot-protocol"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "serde",
  "serde_json",
@@ -1367,7 +1367,7 @@ checksum = "8f7f11958434c85b6efac08f8299dc08bd263184ce080232e2168940cda4368e"
 
 [[package]]
 name = "companion-server"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -1402,7 +1402,7 @@ dependencies = [
 
 [[package]]
 name = "companion-service"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "base64 0.23.1",
  "cabpilot-protocol",
@@ -5223,7 +5223,7 @@ checksum = "fc04a4c58212d57930a24bf47d3fa87485264a3a054e9c10e042eb373573ad3c"
 
 [[package]]
 name = "map-build"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "cabpilot-protocol",
  "map-route",
@@ -5237,7 +5237,7 @@ dependencies = [
 
 [[package]]
 name = "map-check"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "map-route",
  "scs-archive",
@@ -5250,11 +5250,11 @@ dependencies = [
 
 [[package]]
 name = "map-route"
-version = "0.2.3"
+version = "0.2.4"
 
 [[package]]
 name = "map-tiles"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "bcdec_rs",
  "blake3",
@@ -8100,7 +8100,7 @@ checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
 name = "scs-archive"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "flate2",
  "gdeflate",
@@ -8110,14 +8110,14 @@ dependencies = [
 
 [[package]]
 name = "scs-inspect"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "scs-archive",
 ]
 
 [[package]]
 name = "scs-map"
-version = "0.2.3"
+version = "0.2.4"
 
 [[package]]
 name = "scs-sdk-sys"
@@ -8125,7 +8125,7 @@ version = "0.0.0"
 
 [[package]]
 name = "scs-vfs"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "aes",
  "blake3",
@@ -8137,7 +8137,7 @@ dependencies = [
 
 [[package]]
 name = "scs-world"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "rayon",
  "scs-archive",
@@ -8861,7 +8861,7 @@ dependencies = [
 
 [[package]]
 name = "telemetry-replay"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "telemetry-ipc",
  "windows-sys 0.101.0",
@@ -10711,7 +10711,7 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 
 [[package]]
 name = "world-data"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "map-tiles",
  "serde_json",

@@ -4,6 +4,8 @@ What changed in CabPilot for the people who use it. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [0.2.4] - 2027-01-01
+
 ### Added
 
 - Speed cameras are on the map: those that fine you, not the signs that warn of them. Turn them off under **Settings** in the Android app, as you can the traffic lights. American Truck Simulator has only a handful.
@@ -11,8 +13,8 @@ What changed in CabPilot for the people who use it. The format follows [Keep a C
 
 ### Changed
 
-- Routes keep to the lanes for your vehicle, as at a border or a weigh station where trucks, buses and cars go different ways. A bus or car from a mod is known only while it is on a job, and is led as a truck at any other time.
 - **Build your maps again after this update** to get the speed cameras and the lanes for each vehicle, and to see your truck: the app hides it on a map from before. The **Maps** page on the PC says that they are out of date. Then update them on your Android device.
+- Routes keep to the lanes for your vehicle, as at a border or a weigh station where trucks, buses and cars go different ways. A bus or car from a mod is known only while it is on a job, and is led as a truck at any other time.
 - A map you moved by hand goes back to your truck by itself after 10 seconds without a touch, while you drive. It stays where it is while the truck stands, the game is paused or you look at a place.
 - The truck's arrow on the map of the Android app is smaller, most of all on a phone, so it covers less of the map.
 
@@ -199,7 +201,8 @@ The first release.
 - An encrypted connection pinned to your PC, on private networks only. No cloud, no account and no analytics.
 - The device finds the PC again by itself after its address changes.
 
-[Unreleased]: https://github.com/akfaiz/CabPilot/compare/v0.2.3...HEAD
+[Unreleased]: https://github.com/akfaiz/CabPilot/compare/v0.2.4...HEAD
+[0.2.4]: https://github.com/akfaiz/CabPilot/releases/tag/v0.2.4
 [0.2.3]: https://github.com/akfaiz/CabPilot/releases/tag/v0.2.3
 [0.2.2]: https://github.com/akfaiz/CabPilot/releases/tag/v0.2.2
 [0.2.1]: https://github.com/akfaiz/CabPilot/releases/tag/v0.2.1
