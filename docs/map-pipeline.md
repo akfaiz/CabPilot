@@ -88,7 +88,7 @@ The size of the game's world picture ([Where the land comes from](#where-the-lan
 
 The profile file is parsed under caps (4 MB file, 16 MB text after decompression, at most 1000 mods, names validated); a damaged or unexpected file is an error, never a guess. Nothing is written to a profile.
 
-A mod that is an unpacked folder is mounted like an archive if it has a `map`, `prefab*` or `def/world` folder, and every file in it (path, size, modification time) is part of the source identity. A folder without them (sounds, trucks, weather) is never mounted or hashed, but it is named in the identity, so adding or removing one changes it. A folder that carries map data is refused if it holds a link, names that differ only in case, or `base` or `dlc_*` parts; the live identity is checked every two seconds, which lists such a folder each time.
+A mod that is an unpacked folder is mounted like an archive if it has a `map`, `prefab*` or `def/world` folder, and every file in it (path, size, modification time) is part of the source identity. A folder without them (sounds, trucks, weather) is never mounted or hashed. A folder that carries map data is refused if it holds a link, names that differ only in case, or `base` or `dlc_*` parts; the live identity is checked every two seconds, which lists such a folder each time.
 
 An active mod that is [not installed](../crates/scs-vfs/README.md#game-log-and-active-mods) is left out of the map and of the source identity, because the game cannot load it either. The **Maps** page names it. So is a Workshop mod that has no package for the game's version, and the manifest warnings name that one too, because a map mod among them can leave roads out.
 
@@ -98,7 +98,7 @@ A mod whose archive [cannot be read](../crates/scs-vfs/README.md#game-log-and-ac
 
 | Identity | Meaning | Hashed | Not hashed |
 |---|---|---|---|
-| `sourceMapId` (`blake3:...`) | "these game files and these mods" | prefix `cabpilot-source-map-v1`, game, game version, module, number of base archives; then per archive in mount order: file name, size, modification time in nanoseconds, mount subfolder (empty for a whole archive); number of mod folders and, for each, its parent folder name and its own name | archive content, paths, bounds, zoom, projection, style, profile |
+| `sourceMapId` (`blake3:...`) | "these game files and these mods" | prefix `cabpilot-source-map-v2`, game, game version, module, number of base archives; then per archive of the game and per mod [with map data](#mods-that-are-not-part-of-the-map), in mount order: file name, size, modification time in nanoseconds, mount subfolder (empty for a whole archive) | the other mods, archive content, paths, bounds, zoom, projection, style, profile |
 | `mapId` (`blake3:...`) | "this exact package build" | `cabpilot-package-v1`, `sourceMapId`, profile id, parser version, layer schema revision, vector schema version, projection type and parameters, zoom range, extent, buffer, simplification tolerance, `--dir`, module, coast mode, `COAST_VERSION`, the version of the world data and its borders if they are drawn, `--bounds` if given | archive details directly (they are in `sourceMapId`), the Android style |
 
 Rules:
@@ -108,11 +108,32 @@ Rules:
 - Two profiles with the same mods draw the same map and have the same `sourceMapId`; the profile is part of `mapId`, so each has its own package.
 - The Android style is not part of `mapId`: styles ship in the APK and change without a new package. The layer schema revision is.
 
+### Mods that are not part of the map
+
+Sound, truck, trailer and weather mods change nothing on the map, and Steam updates them at any time. So only mods with a file that the builder reads are part of `sourceMapId`. An update of another mod, or turning it on or off, leaves a built map the right one. `scs-vfs` (`map_data.rs`) decides by the names of the files, per mounted part of a mod:
+
+| Counts | Where |
+|---|---|
+| Every file | `map`, `def/city`, `def/company`, `def/country`, `def/ferry`, `def/map_data`, `def/photo_album`, `locale/en_us`, `material/ui/map`, `material/ui/company` |
+| `def/city*`, `def/company*`, `def/map_data*`, `def/climate.sii` | directly in `def` |
+| `model.*`, `prefab*`, `road_look*`, `semaphore_profile*`, `sign.*`, `terrain_material.*`, `terrain_profile.*`, `traffic_lane*` | `def/world` |
+| `.ppd` | anywhere |
+| `.pmg` of a building, sign or speed camera, by its path | anywhere but the large folders below |
+| `.mat` | `umatlib`, and `ground`, `road`, `terrain` and `water` in `material` |
+
+- `automat`, `sound`, `unit` and `vehicle` are not looked into, and `locale/en_us/local_module.*` does not count: those are the texts of one mod, and the game's own come first.
+- In doubt a mod counts: one that cannot be opened or listed, and an unpacked folder that is mounted.
+- ASSUMPTION: no mod changes the map only through geometry or a material in an unusual place, a translation of another mod's module, or a file that its listing does not name. If one did, a map built before it was added would still count as the right one.
+- The table follows what a build reads. A build that reads a new kind of file has to add it there.
+
+`map-build identity <game.log.txt>` names the mods that are not part of the map.
+
 ### Session-bound identity and the freshness gate (live match)
 
 The marker may be drawn only if the Android device's package matches what the running game loaded. This is deliberately stricter than the build, because a profile file cannot prove what a running game mounted: it is saved during play, and it lists mods the game may have skipped. The live identity therefore comes from the game log ([lines used](../crates/scs-vfs/README.md#game-log-and-active-mods)).
 
 - The desktop resolver polls the log every 2 s on a worker. It requires the exact session line the plugin wrote (`[CabPilot] session <generation>`), a completed map load whose mod count equals the declared count, and archive mounts (under Proton their Windows paths are resolved in the game's prefix) it can pair with the resolved mods.
+- Which mods have map data is inside them, and the desktop process opens no archive. So it takes a fingerprint of the metadata of everything that is mounted, and asks the map-build child (`identity`) for the `sourceMapId` that goes with it. The answer stands while the fingerprint does, so the child runs once per load, for about 1.5 s with the 32 mods of a ProMods profile. A failure is asked about again after 15 s.
 - It refuses files modified after the estimated game start, and an ambiguous log is refused rather than certified. Mounting several views of one archive is refused when two of them serve the same file path, because the order is not in the log.
 - A new telemetry session, a stale pose or a new incomplete load invalidates the previous match. A read that collides with the game writing the log does not: the last match of the same session stands for up to three such polls.
 - When identity fails, the desktop names the reason once two polls agree. The Android device is not sent the reason.

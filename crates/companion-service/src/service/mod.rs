@@ -201,6 +201,8 @@ impl CompanionService {
             .map_build_process
             .clone()
             .unwrap_or_else(|| Arc::new(crate::map_build::ToolProcess::this_program()));
+        #[cfg(any(windows, target_os = "linux"))]
+        let map_process = Arc::clone(&process);
         let shared = Arc::new(Shared {
             approvals: ApprovalSlot::new(config.approval_timeout),
             pairing: Arc::new(PairingManager::new(config.pairing_lifetime)),
@@ -289,6 +291,7 @@ impl CompanionService {
                     Arc::clone(&input),
                     Arc::clone(&routed),
                     logs,
+                    crate::map_identity::MapIds::new(map_process),
                     Arc::clone(&shared.identity_problem),
                 );
                 input

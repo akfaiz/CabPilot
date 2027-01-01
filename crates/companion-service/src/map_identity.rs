@@ -3,15 +3,22 @@
 //! All filesystem work runs on a separate blocking worker, never on the
 //! telemetry polling thread or the UI. An unavailable log is not an error for
 //! the gauges; the identity simply stays unknown.
+//!
+//! The log and the files' metadata give what was loaded. Which of it belongs to
+//! the map is inside the mods, and those are opened only by the map-build
+//! process: it is asked once for every new load ([`MapIds`]).
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use cabpilot_protocol::builder::BuilderEvent;
 use cabpilot_protocol::messages::{GameKind, GameStatus, ProfileRef, TelemetrySnapshot};
 use scs_vfs::Game;
 use scs_vfs::active_map::IdentityIssue;
 
+use crate::map_build::{BuildProcess, ProcessEnd};
 use crate::problem::MapIdentityProblem;
 use companion_server::telemetry::TelemetryHub;
 use tokio::sync::watch;
@@ -19,6 +26,91 @@ use tokio::sync::watch;
 const POLL: Duration = Duration::from_secs(2);
 /// Busy polls in a row during which the session's last proven identity still stands.
 const MAX_BUSY_POLLS: u32 = 3;
+
+/// How long a failure of the map-build process stands before it is asked again.
+const ASK_AGAIN: Duration = Duration::from_secs(15);
+
+/// Which map a load of the game is, as the map-build process says. The last answer
+/// is kept, so the process runs once per load and not at every poll.
+#[derive(Debug)]
+pub(crate) struct MapIds {
+    process: Arc<dyn BuildProcess>,
+    last: Mutex<Option<Answer>>,
+}
+
+#[derive(Debug)]
+struct Answer {
+    loaded_id: String,
+    source_id: Result<String, String>,
+    at: Instant,
+}
+
+impl MapIds {
+    pub(crate) fn new(process: Arc<dyn BuildProcess>) -> Self {
+        Self {
+            process,
+            last: Mutex::new(None),
+        }
+    }
+
+    /// The source identity of what is loaded, `loaded_id`, as `log` tells it.
+    fn source_id(
+        &self,
+        loaded_id: &str,
+        log: &Path,
+        cancel: &AtomicBool,
+    ) -> Result<String, String> {
+        let mut last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(known) = last.as_ref().filter(|known| {
+            known.loaded_id == loaded_id
+                && (known.source_id.is_ok() || known.at.elapsed() < ASK_AGAIN)
+        }) {
+            return known.source_id.clone();
+        }
+        let source_id = self.ask(loaded_id, log, cancel);
+        *last = Some(Answer {
+            loaded_id: loaded_id.to_owned(),
+            source_id: source_id.clone(),
+            at: Instant::now(),
+        });
+        source_id
+    }
+
+    fn ask(&self, asked: &str, log: &Path, cancel: &AtomicBool) -> Result<String, String> {
+        let mut found = None;
+        let end = self.process.run(
+            &["identity".into(), log.into()],
+            &mut |line| {
+                // An answer about another load is no answer: the game or a file changed meanwhile.
+                if let Some(BuilderEvent::Identity {
+                    loaded_id,
+                    source_map_id,
+                }) = BuilderEvent::from_line(line)
+                    && loaded_id == asked
+                {
+                    found = Some(source_map_id);
+                }
+            },
+            cancel,
+        );
+        match end {
+            ProcessEnd::Finished => {
+                found.ok_or_else(|| "the game's files changed while they were looked at".to_owned())
+            }
+            ProcessEnd::Canceled => Err("stopped".to_owned()),
+            ProcessEnd::Failed(detail) | ProcessEnd::NotStarted(detail) => Err(detail),
+        }
+    }
+}
+
+/// Sets the flag when it is dropped, so that a map-build process does not outlive the service.
+struct StopOnDrop(Arc<AtomicBool>);
+
+impl Drop for StopOnDrop {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Release);
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Match {
@@ -60,18 +152,24 @@ fn tag(mut snapshot: TelemetrySnapshot, identity: Option<&Match>) -> TelemetrySn
 }
 
 /// The live identity of `session`, or what an administrator can do about its absence.
-fn resolve(game: Game, log: &Path, session: &str) -> Result<Match, MapIdentityProblem> {
+fn resolve(
+    game: Game,
+    log: &Path,
+    session: &str,
+    maps: &MapIds,
+    cancel: &AtomicBool,
+) -> Result<Match, MapIdentityProblem> {
     let checked_at = Instant::now();
     let text =
         scs_vfs::active_map::read_log(log).map_err(|error| unreadable_log(game, log, &error))?;
     let mut profile = None;
-    let source_id = scs_vfs::active_map::active_map(&text, log, None)
+    let loaded_id = scs_vfs::active_map::active_map(&text, log, None)
         .and_then(|active| {
             profile = active.profile.as_ref().map(|p| ProfileRef {
                 id: p.id.clone(),
                 name: p.name.clone(),
             });
-            active.live_source_id(session)
+            active.live_loaded_id(session)
         })
         .map_err(|reason| {
             describe(
@@ -79,6 +177,9 @@ fn resolve(game: Game, log: &Path, session: &str) -> Result<Match, MapIdentityPr
                     .unwrap_or(IdentityIssue::Other(reason)),
             )
         })?;
+    let source_id = maps
+        .source_id(&loaded_id, log, cancel)
+        .map_err(|detail| MapIdentityProblem::Unidentified { detail })?;
     Ok(Match {
         game,
         session: session.to_owned(),
@@ -149,12 +250,16 @@ pub(crate) fn spawn(
     input: Arc<TelemetryHub>,
     output: Arc<TelemetryHub>,
     logs: Vec<(Game, PathBuf)>,
+    maps: MapIds,
     problem: crate::status::IdentityProblemSlot,
 ) {
     let (tx, mut rx) = watch::channel::<Option<Match>>(None);
     let poll_input = Arc::clone(&input);
     let poll_identity = tx.subscribe();
+    let maps = Arc::new(maps);
     runtime.spawn(async move {
+        // The task is dropped when the service's runtime stops.
+        let stop = StopOnDrop(Arc::default());
         // A problem is shown only once two polls in a row agree on it, so the
         // moments while the game is still writing its log stay quiet.
         let mut previous: Option<MapIdentityProblem> = None;
@@ -169,7 +274,9 @@ pub(crate) fn spawn(
             let (result, found) = if let Some((game, log)) = running {
                 let session = snapshot.session_id.clone();
                 let asked = session.clone();
-                match tokio::task::spawn_blocking(move || resolve(game, &log, &asked)).await {
+                let (maps, cancel) = (Arc::clone(&maps), Arc::clone(&stop.0));
+                let resolving = move || resolve(game, &log, &asked, &maps, &cancel);
+                match tokio::task::spawn_blocking(resolving).await {
                     Ok(resolved) => {
                         let old = poll_identity.borrow().clone();
                         let kept = retain(old.as_ref(), &resolved, &session, &mut busy);
@@ -270,6 +377,63 @@ mod tests {
             tag(frame, Some(&ats)).source_map_id.as_deref(),
             Some("source")
         );
+    }
+
+    /// Answers `identity` with what it holds, and counts how often it is asked.
+    #[derive(Debug)]
+    struct Tool {
+        answer: Mutex<Option<(&'static str, &'static str)>>,
+        asked: std::sync::atomic::AtomicUsize,
+    }
+
+    impl BuildProcess for Tool {
+        fn run(
+            &self,
+            args: &[std::ffi::OsString],
+            line: &mut dyn FnMut(&str),
+            _: &AtomicBool,
+        ) -> ProcessEnd {
+            assert_eq!(args, ["identity", "game.log.txt"]);
+            self.asked.fetch_add(1, Ordering::Relaxed);
+            let Some((loaded_id, source_map_id)) = *self.answer.lock().unwrap() else {
+                return ProcessEnd::Failed("no".into());
+            };
+            let event = BuilderEvent::Identity {
+                loaded_id: loaded_id.into(),
+                source_map_id: source_map_id.into(),
+            };
+            line("a line for a person");
+            line(&event.to_line().unwrap());
+            ProcessEnd::Finished
+        }
+    }
+
+    #[test]
+    fn the_tool_is_asked_once_for_each_load() {
+        let tool = Arc::new(Tool {
+            answer: Mutex::new(Some(("first", "map"))),
+            asked: 0.into(),
+        });
+        let asked = || tool.asked.load(Ordering::Relaxed);
+        let maps = MapIds::new(Arc::clone(&tool) as Arc<dyn BuildProcess>);
+        let id = |loaded: &str| {
+            maps.source_id(loaded, Path::new("game.log.txt"), &AtomicBool::default())
+        };
+        assert_eq!(id("first").as_deref(), Ok("map"));
+        assert_eq!(id("first").as_deref(), Ok("map"));
+        assert_eq!(asked(), 1);
+
+        // An update of a sound mod is another load of the same map.
+        *tool.answer.lock().unwrap() = Some(("second", "map"));
+        assert_eq!(id("second").as_deref(), Ok("map"));
+        assert_eq!(asked(), 2);
+
+        // An answer about another load is not taken, and a failure is not asked about at every poll.
+        assert!(id("third").is_err());
+        assert!(id("third").is_err());
+        assert_eq!(asked(), 3);
+        *tool.answer.lock().unwrap() = None;
+        assert_eq!(id("fourth"), Err("no".to_owned()));
     }
 
     #[test]

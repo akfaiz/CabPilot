@@ -19,6 +19,7 @@ pub mod active_map;
 mod game;
 mod installation;
 mod logged_path;
+mod map_data;
 mod mods;
 mod profile;
 mod profile_sii;

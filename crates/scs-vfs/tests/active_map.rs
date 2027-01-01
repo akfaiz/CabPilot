@@ -34,7 +34,10 @@ impl Fixture {
         }
         fs::create_dir_all(root.join("mod")).unwrap();
         fs::write(root.join("mod/a.scs"), b"SCS#\x02\0\0\0CITY").unwrap();
-        write_zip(&root.join("mod/b.zip"), &[("def/b.sii", "mod fixture")]);
+        write_zip(
+            &root.join("mod/b.zip"),
+            &[("def/city.b.sii", "mod fixture")],
+        );
         write_zip(
             &game.join("version.scs"),
             &[(
@@ -115,11 +118,11 @@ fn source_identity_is_independent_of_session_and_excludes_unmounted_dlc() {
             .iter()
             .any(|a| a.path.ends_with("dlc_unmounted.scs"))
     );
-    assert_eq!(a.source_id().unwrap(), a.live_source_id(&session).unwrap());
-    assert!(a.live_source_id("other").is_err());
+    assert_eq!(a.loaded_id().unwrap(), a.live_loaded_id(&session).unwrap());
+    assert!(a.live_loaded_id("other").is_err());
     let b = active_map(&f.text(&["a", "b"], None), &f.log, Some(&f.game)).unwrap();
     assert_eq!(a.source_id().unwrap(), b.source_id().unwrap());
-    assert!(b.live_source_id(&session).is_err());
+    assert!(b.live_loaded_id(&session).is_err());
     let before = a.source_id().unwrap();
     fs::write(f.game.join("dlc_unmounted.scs"), b"not mounted").unwrap();
     assert_eq!(before, a.source_id().unwrap());
@@ -161,7 +164,7 @@ fn live_check_refuses_archive_modified_after_session_start() {
     let f = Fixture::new();
     let session = format!("{:016x}", 10_000_000_000u64);
     let a = active_map(&f.text(&[], Some(&session)), &f.log, None).unwrap();
-    assert!(a.live_source_id(&session).is_err());
+    assert!(a.live_loaded_id(&session).is_err());
     assert!(a.source_id().is_ok());
 }
 
@@ -235,6 +238,17 @@ fn a_mod_mounted_by_subdirectory_has_an_identity_that_includes_the_folders() {
     assert_eq!(id, views(&["dlc_x", "dlc_y"]).unwrap().source_id().unwrap());
     assert_ne!(id, views(&["dlc_y", "dlc_x"]).unwrap().source_id().unwrap());
     assert_ne!(id, views(&["dlc_x"]).unwrap().source_id().unwrap());
+    // Only the folders with map data are part of the map.
+    write_zip(
+        &f.root.join("mod/b.zip"),
+        &[
+            ("dlc_x/def/city.b.sii", "city"),
+            ("dlc_y/sound/b.bank", "sound"),
+        ],
+    );
+    let id = views(&["dlc_x", "dlc_y"]).unwrap().source_id().unwrap();
+    assert_eq!(id, views(&["dlc_x"]).unwrap().source_id().unwrap());
+    assert_ne!(id, views(&["dlc_y"]).unwrap().source_id().unwrap());
 }
 
 #[test]
@@ -248,7 +262,7 @@ fn the_identity_has_a_pinned_format() {
         expected.update(&(b.len() as u64).to_le_bytes());
         expected.update(b);
     };
-    part(b"cabpilot-source-map-v1");
+    part(b"cabpilot-source-map-v2");
     part(b"ets2");
     part(b"1.62.4.2");
     part(b"europe");
@@ -266,7 +280,6 @@ fn the_identity_has_a_pinned_format() {
         part(&ns.to_le_bytes());
         part(b"");
     }
-    part(&0_u64.to_le_bytes());
     assert_eq!(
         a.source_id().unwrap(),
         format!("blake3:{}", expected.finalize().to_hex())
@@ -338,7 +351,7 @@ fn with_folder_mod(f: &Fixture, text: &str, dir: &str) -> String {
 }
 
 #[test]
-fn an_unpacked_mod_without_map_data_is_named_but_not_mounted() {
+fn an_unpacked_mod_without_map_data_is_neither_mounted_nor_part_of_the_map() {
     let f = Fixture::new();
     let session = recent_session();
     let plain = active_map(&f.text(&["a", "b"], Some(&session)), &f.log, None).unwrap();
@@ -350,16 +363,39 @@ fn an_unpacked_mod_without_map_data_is_named_but_not_mounted() {
     assert_eq!(with.archives, plain.archives, "nothing new is mounted");
     assert_eq!(with.folder_mods.len(), 1);
     assert_eq!(with.mod_count(), 3);
-    assert_ne!(with.source_id().unwrap(), plain.source_id().unwrap());
+    assert_eq!(with.source_id().unwrap(), plain.source_id().unwrap());
     assert_eq!(
-        with.source_id().unwrap(),
-        with.live_source_id(&session).unwrap()
+        with.live_loaded_id(&session).unwrap(),
+        plain.live_loaded_id(&session).unwrap()
     );
-    // The folder is part of the identity by name.
-    fs::rename(f.root.join("mod/sounds"), f.root.join("mod/sounds2")).unwrap();
-    let renamed = with_folder_mod(&f, &f.text(&["a", "b"], None), "sounds2");
-    let other = active_map(&renamed, &f.log, None).unwrap();
-    assert_ne!(other.source_id().unwrap(), with.source_id().unwrap());
+}
+
+#[test]
+fn an_archive_without_map_data_is_loaded_but_not_part_of_the_map() {
+    let f = Fixture::new();
+    fs::remove_file(f.game.join("dlc_unmounted.scs")).unwrap();
+    let alex = Profile::from_name("Alex").unwrap();
+    let game = InstalledGame::open(&f.game).unwrap();
+    let plan = |mods: &[&str]| game.plan(&f.root, &alex, &profile_file(mods)).unwrap();
+    let sounds = f.root.join("mod/a.scs");
+    let sound = ("sound/world.bank", "sound");
+    write_zip(&sounds, &[sound, ("def/world/mover.sii", "movers")]);
+    let map = plan(&["b"]).source_id().unwrap();
+    let built = plan(&["a", "b"]);
+    assert_eq!(built.source_id().unwrap(), map);
+    assert_eq!(built.mods_without_map_data().unwrap(), ["x"]);
+    let loaded = built.loaded_id().unwrap();
+
+    // The mod is updated, and the game started after that.
+    write_zip(&sounds, &[sound, ("def/world/mover.sii", "more movers")]);
+    let session = recent_session();
+    let live = active_map(&f.text(&["a", "b"], Some(&session)), &f.log, None).unwrap();
+    assert_ne!(live.live_loaded_id(&session).unwrap(), loaded);
+    assert_eq!(live.source_id().unwrap(), map);
+
+    // An update that brings map data is another map.
+    write_zip(&sounds, &[sound, ("def/world/prefab.a.sii", "prefabs")]);
+    assert_ne!(live.source_id().unwrap(), map);
 }
 
 #[test]
@@ -386,7 +422,7 @@ fn an_unpacked_mod_that_carries_map_data_is_mounted_and_every_file_counts() {
         .unwrap();
     let id = plan.source_id().unwrap();
     assert_eq!(id, live.source_id().unwrap());
-    assert_eq!(id, live.live_source_id(&session).unwrap());
+    assert!(live.live_loaded_id(&session).is_ok());
 
     // The game's paths are lower case, whatever the mod wrote.
     let mut vfs = scs_vfs::Vfs::new();
@@ -408,7 +444,7 @@ fn an_unpacked_mod_that_carries_map_data_is_mounted_and_every_file_counts() {
     let old = with_folder_mod(&f, &f.text(&["a", "b"], Some(&early)), "mapmod");
     let error = active_map(&old, &f.log, None)
         .unwrap()
-        .live_source_id(&early)
+        .live_loaded_id(&early)
         .unwrap_err();
     assert!(error.contains("changed since"), "{error}");
 }
@@ -558,7 +594,7 @@ fn a_profile_is_planned_from_disk_and_matches_the_same_live_inputs() {
     assert_eq!((plan.base_count, plan.archives.len()), (5, 7));
     assert!(plan.session.is_none());
     assert!(
-        plan.live_source_id("any").is_err(),
+        plan.live_loaded_id("any").is_err(),
         "a profile plan never proves a live match"
     );
 
@@ -707,8 +743,8 @@ fn a_live_load_that_lists_a_mod_that_is_not_installed_is_the_same_map() {
     let live = active_map(&listed, &f.log, None).unwrap();
     assert_eq!(live.missing_mods, ["Gone"]);
     assert_eq!(
-        live.live_source_id(&session).unwrap(),
-        expected.source_id().unwrap()
+        live.live_loaded_id(&session).unwrap(),
+        expected.loaded_id().unwrap()
     );
     assert_eq!(diagnose(&listed, &f.log, &session), None);
 
@@ -828,7 +864,7 @@ fn a_log_written_under_proton_names_the_same_map() {
         active_map(&native, &log, None).unwrap().archives
     );
     assert_eq!(map.game_dir, fs::canonicalize(&f.game).unwrap());
-    assert!(map.live_source_id(&session).is_ok());
+    assert!(map.live_loaded_id(&session).is_ok());
 
     // A drive the prefix does not have names no file.
     assert!(active_map(&wine.replace("device Z:", "device Q:"), &log, None).is_err());
