@@ -264,11 +264,20 @@ pub struct ModelItem {
     pub scale: [f32; 3],
 }
 
+/// A road side item: a sign, or what else stands there, placed on a node.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SignItem {
+    /// Token naming the sign definition.
+    pub model: u64,
+    pub node: u64,
+}
+
 /// The parts of an item this crate reads beyond its size.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Detail {
     None,
     Model(ModelItem),
+    Sign(SignItem),
     MapArea(MapAreaItem),
     Road(RoadItem),
     Prefab(PrefabItem),
@@ -619,8 +628,17 @@ fn size_item(
             detail = Detail::Trigger(TriggerItem { actions });
             end
         }
-        ItemKind::RoadSide if version >= 906 => road_side(r, base)?,
-        ItemKind::RoadSide => road_side_875(r, base)?,
+        ItemKind::RoadSide => {
+            detail = Detail::Sign(SignItem {
+                model: r.u64(base + 5)?,
+                node: r.u64(base + 0x0D)?,
+            });
+            if version >= 906 {
+                road_side(r, base)?
+            } else {
+                road_side_875(r, base)?
+            }
+        }
         ItemKind::TrafficRule => {
             let tags = r.count(base + 5, 0, 8)?;
             let nodes_at = base + 5 + 4 + 8 * tags;

@@ -15,13 +15,13 @@ use rayon::prelude::*;
 use scs_archive::ArchiveError;
 use scs_map::{
     CityDef, ClassLimit, CountryDef, Detail, FerryConnection, ItemKind, LANE_TYPE_AREA,
-    ModelBounds, Node, Placement, PrefabDef, PrefabDescriptor, RoadItem, RoadLook, SECTOR_SIZE,
-    Sector, SemaphoreProfile, Surface, SurfaceDefs, SurfaceGrid, TerrainProfile, is_water_material,
-    parse_city_defs, parse_company_defs, parse_country_defs, parse_external_maps,
-    parse_ferry_connection, parse_ferry_name, parse_localization, parse_model_defs,
-    parse_photo_album, parse_prefab_defs, parse_road_looks, parse_semaphore_profiles,
-    parse_speed_limits, parse_terrain_materials, parse_terrain_profiles,
-    parse_traffic_lane_classes, road_curve,
+    ModelBounds, ModelDef, Node, Placement, PrefabDef, PrefabDescriptor, RoadItem, RoadLook,
+    SECTOR_SIZE, Sector, SemaphoreProfile, Surface, SurfaceDefs, SurfaceGrid, TerrainProfile,
+    has_speed_camera, is_water_material, parse_camera_model_defs, parse_city_defs,
+    parse_company_defs, parse_country_defs, parse_external_maps, parse_ferry_connection,
+    parse_ferry_name, parse_localization, parse_model_defs, parse_photo_album, parse_prefab_defs,
+    parse_road_looks, parse_semaphore_profiles, parse_sign_defs, parse_speed_limits,
+    parse_terrain_materials, parse_terrain_profiles, parse_traffic_lane_classes, road_curve,
 };
 use scs_vfs::Vfs;
 
@@ -45,6 +45,10 @@ pub struct Library {
     pub companies: HashMap<u64, String>,
     /// The size of every building model by token (the first definition wins).
     pub buildings: HashMap<u64, ModelBounds>,
+    /// The signs that are speed cameras, by token.
+    pub camera_signs: HashSet<u64>,
+    /// The models that are speed cameras, by token.
+    pub camera_models: HashSet<u64>,
     /// The terrain materials that are water, by token.
     pub water_materials: HashSet<u64>,
     /// The columns of each terrain profile, by token.
@@ -103,6 +107,8 @@ impl Library {
             cities: HashMap::new(),
             companies: HashMap::new(),
             buildings: HashMap::new(),
+            camera_signs: HashSet::new(),
+            camera_models: HashSet::new(),
             water_materials: HashSet::new(),
             terrain_profiles: HashMap::new(),
             l10n: HashMap::new(),
@@ -300,7 +306,7 @@ impl Library {
         }
         // Building models: `def/world/model.sii` and `model.<mod>.sii`. A model
         // whose geometry cannot be read gets no footprint.
-        let mut model_defs = Vec::new();
+        let (mut model_defs, mut camera_defs) = (Vec::new(), Vec::new());
         for file in world
             .files
             .iter()
@@ -310,7 +316,9 @@ impl Library {
             let Ok(bytes) = vfs.read(&path) else {
                 continue;
             };
-            model_defs.extend(parse_model_defs(&String::from_utf8_lossy(&bytes)));
+            let text = String::from_utf8_lossy(&bytes);
+            model_defs.extend(parse_model_defs(&text));
+            camera_defs.extend(parse_camera_model_defs(&text));
         }
         let bounds = on_all_cores(vfs, &model_defs, |vfs, def| {
             vfs.read(&def.geometry).map(|b| ModelBounds::parse(&b))
@@ -326,6 +334,16 @@ impl Library {
                 _ => lib.buildings_unreadable += 1,
             }
         }
+        lib.camera_models = speed_cameras(vfs, &camera_defs);
+        let mut sign_defs = Vec::new();
+        for file in &world.files {
+            if (file.starts_with("sign.") && file.ends_with(".sii"))
+                && let Ok(bytes) = vfs.read(&format!("def/world/{file}"))
+            {
+                sign_defs.extend(parse_sign_defs(&String::from_utf8_lossy(&bytes)));
+            }
+        }
+        lib.camera_signs = speed_cameras(vfs, &sign_defs);
         // What the ground is made of; the first definition of a token wins. A material
         // is water if its own file says so, whatever it is called.
         let mut materials: HashMap<u64, String> = HashMap::new();
@@ -544,6 +562,13 @@ pub struct PlacedBusStop {
     pub position: [f32; 3],
 }
 
+/// A road sign, or what else stands at the road.
+#[derive(Clone, Copy, Debug)]
+pub struct PlacedSign {
+    pub model: u64,
+    pub node: u64,
+}
+
 /// A trigger item and where it is.
 #[derive(Clone, Debug)]
 pub struct PlacedTrigger {
@@ -569,6 +594,7 @@ pub struct Sectors {
     pub prefabs: Vec<PlacedPrefab>,
     pub map_areas: Vec<PlacedMapArea>,
     pub models: Vec<PlacedModel>,
+    pub signs: Vec<PlacedSign>,
     /// The ground surfaces with water, if they were asked for.
     pub water: Vec<Surface>,
     pub parsed: usize,
@@ -643,6 +669,10 @@ impl Sectors {
                     model: m.model,
                     node: m.node,
                     scale: m.scale,
+                }),
+                (ItemKind::RoadSide, Detail::Sign(s)) => out.signs.push(PlacedSign {
+                    model: s.model,
+                    node: s.node,
                 }),
                 (ItemKind::MapArea, Detail::MapArea(a)) => out.map_areas.push(PlacedMapArea {
                     nodes: a.nodes.clone(),
@@ -754,6 +784,7 @@ impl Sectors {
         prefabs.chain(areas).for_each(rename);
         companies.for_each(|(uid, _)| rename(uid));
         self.models.iter_mut().for_each(|m| rename(&mut m.node));
+        self.signs.iter_mut().for_each(|s| rename(&mut s.node));
         self.services.iter_mut().for_each(|v| rename(&mut v.node));
         self.overlays.iter_mut().for_each(|o| rename(&mut o.node));
         self.ferries.iter_mut().for_each(|f| rename(&mut f.node));
@@ -796,6 +827,7 @@ impl Sectors {
         self.prefabs.extend(other.prefabs);
         self.map_areas.extend(other.map_areas);
         self.models.extend(other.models);
+        self.signs.extend(other.signs);
         self.water.extend(other.water);
         self.parsed += other.parsed;
         self.skipped += other.skipped;
@@ -882,6 +914,18 @@ fn on_all_cores<T: Sync, R: Send>(
 ) -> Vec<R> {
     let items = items.par_iter();
     items.map_init(|| vfs.fork(), read).collect()
+}
+
+/// The tokens of the `defs` that are speed cameras; the first definition of a token wins.
+/// One whose geometry cannot be read is none.
+fn speed_cameras(vfs: &Vfs, defs: &[ModelDef]) -> HashSet<u64> {
+    let mut seen = HashSet::new();
+    let defs: Vec<&ModelDef> = defs.iter().filter(|d| seen.insert(d.token)).collect();
+    let cameras = on_all_cores(vfs, &defs, |vfs, def| {
+        let bytes = vfs.read(&def.geometry).ok()?;
+        has_speed_camera(&bytes).ok()?.then_some(def.token)
+    });
+    cameras.into_iter().flatten().collect()
 }
 
 /// The sector files that each thread has to read before the next are begun: enough that
@@ -1037,6 +1081,7 @@ pub enum TrafficKind {
     Roadwork,
     RailCrossing,
     TrafficLight,
+    SpeedCamera,
 }
 
 /// The ids of the traffic lights in use at a placed prefab. Not the barriers of a
@@ -1059,14 +1104,60 @@ pub fn traffic_lights(
     })
 }
 
-/// Lights of prefabs this close are one crossing: a big one is built of several.
-const SAME_CROSSING_M: f64 = 40.0;
+/// Lights of prefabs this close are one crossing: a big one is built of several. Speed
+/// cameras this close are one place too: each direction can have its own.
+const SAME_PLACE_M: f64 = 40.0;
+
+/// Points that are each a place of its own: one near another is left out.
+#[derive(Default)]
+struct Places {
+    points: Vec<[f64; 2]>,
+    /// The points in each square of [`SAME_PLACE_M`], by their index.
+    cells: HashMap<(i64, i64), Vec<usize>>,
+}
+
+impl Places {
+    fn add(&mut self, at: [f64; 2]) {
+        if !at.iter().all(|v| v.is_finite()) {
+            return;
+        }
+        let cell = at.map(|v| (v / SAME_PLACE_M).floor() as i64);
+        let near = (-1..=1).any(|dx| {
+            (-1..=1).any(|dz| {
+                let cell = self.cells.get(&(cell[0] + dx, cell[1] + dz));
+                cell.into_iter().flatten().any(|&i| {
+                    let [x, z] = self.points[i];
+                    (x - at[0]).hypot(z - at[1]) < SAME_PLACE_M
+                })
+            })
+        });
+        if !near {
+            let index = self.points.len();
+            self.cells.entry(cell.into()).or_default().push(index);
+            self.points.push(at);
+        }
+    }
+}
+
+/// One point per place with speed cameras, where the first of them stands.
+fn camera_points(library: &Library, sectors: &Sectors) -> Vec<[f64; 2]> {
+    let signs = sectors.signs.iter();
+    let signs = signs.filter(|s| library.camera_signs.contains(&s.model));
+    let models = sectors.models.iter();
+    let models = models.filter(|m| library.camera_models.contains(&m.model));
+    let mut out = Places::default();
+    for uid in signs.map(|s| s.node).chain(models.map(|m| m.node)) {
+        if let Some(node) = sectors.nodes.get(&uid) {
+            out.add([node.position[0], node.position[2]]);
+        }
+    }
+    out.points
+}
 
 /// One point per crossing with traffic lights: the middle of the places where
 /// its traffic waits.
 fn light_points(library: &Library, sectors: &Sectors) -> Vec<[f64; 2]> {
-    let mut out: Vec<[f64; 2]> = Vec::new();
-    let mut cells: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
+    let mut out = Places::default();
     for prefab in sectors.prefabs.iter().filter(|p| !p.hidden) {
         let Some(descriptor) = library.descriptors.get(&prefab.token) else {
             continue;
@@ -1091,26 +1182,9 @@ fn light_points(library: &Library, sectors: &Sectors) -> Vec<[f64; 2]> {
         let sum = stops
             .iter()
             .fold([0.0, 0.0], |s, p| [s[0] + p[0], s[1] + p[1]]);
-        let at = placement.apply([sum[0] / count, sum[1] / count]);
-        if !at.iter().all(|v| v.is_finite()) {
-            continue;
-        }
-        let cell = at.map(|v| (v / SAME_CROSSING_M).floor() as i64);
-        let near = (-1..=1).any(|dx| {
-            (-1..=1).any(|dz| {
-                cells
-                    .get(&(cell[0] + dx, cell[1] + dz))
-                    .into_iter()
-                    .flatten()
-                    .any(|&i| (out[i][0] - at[0]).hypot(out[i][1] - at[1]) < SAME_CROSSING_M)
-            })
-        });
-        if !near {
-            cells.entry((cell[0], cell[1])).or_default().push(out.len());
-            out.push(at);
-        }
+        out.add(placement.apply([sum[0] / count, sum[1] / count]));
     }
-    out
+    out.points
 }
 
 /// Whether a prefab descriptor path is a level crossing of a road and a railway
@@ -1126,7 +1200,7 @@ fn is_rail_crossing(path: &str) -> bool {
     })
 }
 
-/// The places the map marks for the driver: crossings with traffic lights, road works (a prefab in a
+/// The places the map marks for the driver: crossings with traffic lights, speed cameras, road works (a prefab in a
 /// `roadwork` folder, at the middle of its two nodes) and level crossings (at
 /// the center of the box of the prefab's nodes). Hidden prefabs are not on the
 /// map.
@@ -1161,6 +1235,8 @@ pub fn traffic_points(library: &Library, sectors: &Sectors) -> Vec<(TrafficKind,
     }
     let lights = light_points(library, sectors).into_iter();
     out.extend(lights.map(|at| (TrafficKind::TrafficLight, at)));
+    let cameras = camera_points(library, sectors).into_iter();
+    out.extend(cameras.map(|at| (TrafficKind::SpeedCamera, at)));
     out
 }
 
@@ -1453,6 +1529,36 @@ mod traffic_tests {
         for (p, north) in points.iter().zip([10.0, 510.0]) {
             assert!(p[0].hypot(p[1] + north) < 0.01, "{p:?}");
         }
+    }
+
+    #[test]
+    fn cameras_at_one_place_are_one_point_and_other_signs_are_none() {
+        let mut library = Library::default();
+        library.camera_signs.insert(1);
+        library.camera_models.insert(2);
+        let mut sectors = Sectors::default();
+        for (uid, x) in [(0, 0.0), (1, 30.0), (2, 500.0), (3, 900.0), (4, f64::NAN)] {
+            let node = Node {
+                uid,
+                position: [x, 5.0, -70.0],
+                rotation: [1.0, 0.0, 0.0, 0.0],
+                flags: 0,
+            };
+            sectors.nodes.insert(uid, node);
+        }
+        // The token of a sign says nothing of a model; the last has no node.
+        for (model, node) in [(1, 0), (1, 1), (2, 2), (1, 4), (1, 99)] {
+            sectors.signs.push(PlacedSign { model, node });
+        }
+        for (model, node) in [(1, 2), (2, 3)] {
+            sectors.models.push(PlacedModel {
+                model,
+                node,
+                scale: [1.0; 3],
+            });
+        }
+        let want = [[0.0, -70.0], [900.0, -70.0]].map(|at| (TrafficKind::SpeedCamera, at));
+        assert_eq!(traffic_points(&library, &sectors), want);
     }
 
     #[test]

@@ -8,7 +8,7 @@ The formats are documented beside the code that reads them; this page says where
 |---|---|
 | HashFS and ZIP archives, textures | [scs-archive](../crates/scs-archive/README.md#archives) |
 | Mount order, game log, active mods, `profile.sii` | [scs-vfs](../crates/scs-vfs/README.md#virtual-file-system-and-mount-order) |
-| Definition files, tokens, sectors, nodes, roads, prefab descriptors, traffic lights, cities, ferries, models, ground and water, localization | [scs-map](../crates/scs-map/README.md#text-definition-files-sii--sui) |
+| Definition files, tokens, sectors, nodes, roads, prefab descriptors, traffic lights, speed cameras, cities, ferries, models, ground and water, localization | [scs-map](../crates/scs-map/README.md#text-definition-files-sii--sui) |
 | Prefab placement and shape, facilities and icons | [scs-world](../crates/scs-world/README.md#placement) |
 | The picture under the game map | [map-build](../crates/map-build/README.md#the-picture-under-the-game-map) |
 

@@ -450,7 +450,7 @@ fn class_near(attached: &[([f64; 2], RoadClass)], a: [f64; 2], b: [f64; 2]) -> R
         .map_or(RoadClass::Junction, |(_, class)| *class)
 }
 
-/// Road works, level crossings and traffic lights, as logo points with pictures
+/// Road works, level crossings, speed cameras and traffic lights, as logo points with pictures
 /// drawn here (the game has no map icon for them), from zoom 12; the lights, of
 /// which a city has many, from 13.
 pub(super) fn collect_traffic(library: &Library, sectors: &Sectors) -> Logos {
@@ -468,6 +468,12 @@ pub(super) fn collect_traffic(library: &Library, sectors: &Sectors) -> Logos {
             "traffic-railcrossing",
             12,
             icons::railcrossing_icon(),
+        ),
+        (
+            TrafficKind::SpeedCamera,
+            "speed-camera",
+            12,
+            icons::speed_camera_icon(),
         ),
         (
             TrafficKind::TrafficLight,
@@ -785,6 +791,8 @@ mod tests {
             water_materials: Default::default(),
             terrain_profiles: Default::default(),
             buildings: Default::default(),
+            camera_signs: Default::default(),
+            camera_models: Default::default(),
             l10n: Default::default(),
             album: Default::default(),
             album_items: Default::default(),

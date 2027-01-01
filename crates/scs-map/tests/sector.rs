@@ -214,8 +214,10 @@ fn a_trigger_with_actions_overrides_and_parameters_is_sized() {
 }
 
 #[test]
-fn a_road_side_item_with_overrides_is_sized() {
+fn a_road_side_item_with_overrides_is_sized_and_gives_its_sign() {
     let mut body = vec![0_u8; 5 + 0x20];
+    body[5..13].copy_from_slice(&0x1234_u64.to_le_bytes()); // the sign's token
+    body[13..21].copy_from_slice(&0x5678_u64.to_le_bytes()); // its node
     body.push(2); // two boards
     body.extend([0; 2 * 0x18]);
     body.extend(5_i32.to_le_bytes()); // override template length
@@ -241,6 +243,13 @@ fn a_road_side_item_with_overrides_is_sized() {
     let bytes = sector(&[item(36, 1, &body)], &[], &[]);
     let parsed = Sector::parse(&bytes).unwrap();
     assert_eq!(parsed.items[0].len, ITEM_HEADER + body.len());
+    assert_eq!(
+        parsed.items[0].detail,
+        Detail::Sign(scs_map::SignItem {
+            model: 0x1234,
+            node: 0x5678
+        })
+    );
 }
 
 #[test]

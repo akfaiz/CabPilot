@@ -96,6 +96,7 @@ fun MapScreen(
     headingUpByDefault: Boolean,
     showSecretRoads: Boolean,
     showTrafficLights: Boolean,
+    showSpeedCameras: Boolean,
     mapType: MapType,
     /** How large the map is while it follows the truck, in percent. */
     mapZoom: Int,
@@ -191,6 +192,7 @@ fun MapScreen(
                 onBearingChange = { state.bearing = it },
                 showSecretRoads = showSecretRoads,
                 showTrafficLights = showTrafficLights,
+                showSpeedCameras = showSpeedCameras,
                 mapType = mapType,
                 followZoom = followZoom,
                 rings = if (style == DashboardStyle.COCKPIT) RangeRings.radii(followZoom, unitSystem).map { RangeRing(it, distanceWords(it.toFloat())) } else emptyList(),

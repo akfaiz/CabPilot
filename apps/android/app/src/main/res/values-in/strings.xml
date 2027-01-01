@@ -411,6 +411,8 @@
     <string name="map_type_terrain">Terrain</string>
     <string name="settings_traffic_lights">Lampu lalu lintas</string>
     <string name="settings_traffic_lights_note">Dengan jarak ke lampu berikutnya di rute Anda.</string>
+    <string name="settings_speed_cameras">Kamera kecepatan</string>
+    <string name="settings_speed_cameras_note">Kamera yang benar-benar menilang, bukan rambu peringatannya.</string>
     <string name="settings_pc_heading">PC yang dipasangkan</string>
     <string name="settings_forget">Lupakan PC</string>
     <string name="settings_forget_note">Perangkat ini berhenti menampilkan truk Anda sampai dipasangkan lagi.</string>

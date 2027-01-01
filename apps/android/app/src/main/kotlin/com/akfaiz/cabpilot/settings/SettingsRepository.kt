@@ -34,6 +34,7 @@ class SettingsRepository(context: Context) {
             language = AppLanguage.fromKey(prefs.getString(LANGUAGE, null)),
             showSecretRoads = prefs.getBoolean(SHOW_SECRET_ROADS, defaults.showSecretRoads),
             showTrafficLights = prefs.getBoolean(SHOW_TRAFFIC_LIGHTS, defaults.showTrafficLights),
+            showSpeedCameras = prefs.getBoolean(SHOW_SPEED_CAMERAS, defaults.showSpeedCameras),
             mapType = MapType.fromKey(prefs.getString(MAP_TYPE, null)),
             layout = MapLayout.fromKey(prefs.getString(LAYOUT, null)),
             // Nothing kept is the default; an empty list is a driver who hid them all.
@@ -64,6 +65,7 @@ class SettingsRepository(context: Context) {
             putString(LANGUAGE, next.language.key)
             putBoolean(SHOW_SECRET_ROADS, next.showSecretRoads)
             putBoolean(SHOW_TRAFFIC_LIGHTS, next.showTrafficLights)
+            putBoolean(SHOW_SPEED_CAMERAS, next.showSpeedCameras)
             putString(MAP_TYPE, next.mapType.key)
             putString(LAYOUT, next.layout.key)
             putString(MAP_WIDGETS, TelemetryWidget.toKeys(next.mapWidgets))
@@ -89,6 +91,7 @@ class SettingsRepository(context: Context) {
         private const val LANGUAGE = "language"
         private const val SHOW_SECRET_ROADS = "show_secret_roads"
         private const val SHOW_TRAFFIC_LIGHTS = "show_traffic_lights"
+        private const val SHOW_SPEED_CAMERAS = "show_speed_cameras"
         private const val MAP_TYPE = "map_type"
         private const val LAYOUT = "layout"
         private const val MAP_WIDGETS = "map_widgets"

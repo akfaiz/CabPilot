@@ -35,6 +35,9 @@ object VectorStyle {
     /** The layer of the traffic lights and nothing else; the setting shows or hides it. */
     const val TRAFFIC_LIGHT_LAYER = "traffic-lights"
 
+    /** The layer of the speed cameras and nothing else; the setting shows or hides it. */
+    const val SPEED_CAMERA_LAYER = "speed-cameras"
+
     /** The layer that shades the slopes, in a style with heights. */
     const val HILLSHADE_LAYER = "hillshade"
 

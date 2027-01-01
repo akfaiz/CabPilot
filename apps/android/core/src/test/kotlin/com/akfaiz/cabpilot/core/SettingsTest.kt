@@ -151,6 +151,11 @@ class SettingsTest {
     }
 
     @Test
+    fun speed_cameras_are_shown_until_the_driver_hides_them() {
+        assertTrue(AppSettings().showSpeedCameras)
+    }
+
+    @Test
     fun the_slopes_are_shaded_until_the_driver_wants_a_simpler_map() {
         assertEquals(MapType.TERRAIN, AppSettings().mapType)
         assertEquals(MapType.entries, MapType.entries.map { MapType.fromKey(it.key) })

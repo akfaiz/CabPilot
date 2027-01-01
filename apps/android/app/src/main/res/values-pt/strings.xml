@@ -415,6 +415,8 @@
     <string name="map_type_terrain">Relevo</string>
     <string name="settings_traffic_lights">Semáforos</string>
     <string name="settings_traffic_lights_note">Com a distância até o próximo da sua rota.</string>
+    <string name="settings_speed_cameras">Radares de velocidade</string>
+    <string name="settings_speed_cameras_note">Os que realmente multam, não as placas que avisam deles.</string>
     <string name="settings_pc_heading">PC pareado</string>
     <string name="settings_forget">Esquecer PC</string>
     <string name="settings_forget_note">Este dispositivo deixa de mostrar seu caminhão até você pareá-lo de novo.</string>

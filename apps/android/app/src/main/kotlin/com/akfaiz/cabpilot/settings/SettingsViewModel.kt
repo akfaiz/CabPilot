@@ -21,6 +21,7 @@ class SettingsViewModel(private val repository: SettingsRepository) : ViewModel(
     fun setLanguage(language: AppLanguage) = repository.update { it.copy(language = language) }
     fun setShowSecretRoads(on: Boolean) = repository.update { it.copy(showSecretRoads = on) }
     fun setShowTrafficLights(on: Boolean) = repository.update { it.copy(showTrafficLights = on) }
+    fun setShowSpeedCameras(on: Boolean) = repository.update { it.copy(showSpeedCameras = on) }
     fun setMapType(type: MapType) = repository.update { it.copy(mapType = type) }
     fun setDrivingView(view: DrivingView) = repository.update { it.withDrivingView(view) }
     fun setMapZoom(percent: Int) = repository.update { it.copy(mapZoom = percent) }
