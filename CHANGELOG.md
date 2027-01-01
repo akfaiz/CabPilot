@@ -4,8 +4,13 @@ What changed in CabPilot for the people who use it. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Changed
+
+- The truck's arrow on the map of the Android app is smaller, most of all on a phone, so it covers less of the map.
+
 ### Fixed
 
+- The gauges of the Android app, the tapes of the cockpit among them, move smoothly as the speed and engine speed change. Before, they moved in jerks.
 - The PC app no longer asks for a plugin update after every update of CabPilot, only when the plugin has changed. It asks once more after this update.
 
 ## [0.2.3] - 2026-12-31
