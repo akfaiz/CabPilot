@@ -36,7 +36,10 @@ pub use external_map::parse_external_maps;
 pub use ferry_def::{FerryConnection, FerryName, parse_ferry_connection, parse_ferry_name};
 pub use geometry::{SECTOR_SIZE, road_curve, road_curve_heights, sector_name, sector_of};
 pub use l10n::{AlbumObject, parse_localization, parse_photo_album};
-pub use model_def::{ModelBounds, ModelDef, parse_model_defs};
+pub use model_def::{
+    ModelBounds, ModelDef, has_speed_camera, parse_camera_model_defs, parse_model_defs,
+    parse_sign_defs,
+};
 pub use prefab::{
     LANE_TYPE_AREA, MapPoint, NavCurve, NodeLanes, Placement, PrefabDescriptor, PrefabNode,
     SPAWN_BUS_STATION, SPAWN_BUY_GARAGE, SPAWN_COMPANY, SPAWN_GAS, SPAWN_RECRUITMENT,
@@ -48,7 +51,7 @@ pub use sector::{
     BusStopItem, CityItem, CompanyItem, CutsceneItem, Detail, FerryItem, Item, ItemKind,
     MapAreaItem, ModelItem, Node, OLDEST_SUPPORTED_VERSION, OVERLAY_LANDMARK, OVERLAY_PARKING,
     OVERLAY_ROAD, OverlayItem, PrefabItem, RoadItem, SUPPORTED_VERSION, Sector, ServiceItem,
-    TriggerItem,
+    SignItem, TriggerItem,
 };
 pub use semaphore_def::{SemaphoreProfile, parse_semaphore_profiles};
 pub use speed_limits::{ClassLimit, parse_speed_limits, parse_traffic_lane_classes};

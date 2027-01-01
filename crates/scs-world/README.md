@@ -4,7 +4,7 @@ The game's map as geometry: definitions, sectors, prefab placement, and road and
 
 | Module | What |
 |---|---|
-| crate root | `Library` (definitions), `Sectors` (what is placed), prefab placement and shape, road lines, building footprints, traffic lights |
+| crate root | `Library` (definitions), `Sectors` (what is placed), prefab placement and shape, road lines, building footprints, traffic lights, speed cameras |
 | `facilities` | The places the game's map marks with an icon |
 | `mounting` | Mounts the game's archives, then mods |
 

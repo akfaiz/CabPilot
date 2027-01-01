@@ -140,6 +140,8 @@ fun VectorMapView(
     showSecretRoads: Boolean = true,
     /** Whether traffic lights are marked; it takes effect as [showSecretRoads] does. */
     showTrafficLights: Boolean = true,
+    /** Whether speed cameras are marked; it takes effect as [showSecretRoads] does. */
+    showSpeedCameras: Boolean = true,
     /** How the ground is drawn, as far as the map was built with what that takes; it takes effect as [showSecretRoads] does. */
     mapType: MapType = MapType.TERRAIN,
     /** How much of the bottom of the view is covered under the truck; it is kept above that. */
@@ -268,9 +270,9 @@ fun VectorMapView(
         }
     }
 
-    // Secret roads, traffic lights and what the type of the map draws of the ground are shown or hidden by their layers' visibility: on each new style (it comes from the template) and
+    // Secret roads, traffic lights, speed cameras and what the type of the map draws of the ground are shown or hidden by their layers' visibility: on each new style (it comes from the template) and
     // whenever the setting changes.
-    LaunchedEffect(map, styleVersion, showSecretRoads, showTrafficLights, mapType) {
+    LaunchedEffect(map, styleVersion, showSecretRoads, showTrafficLights, showSpeedCameras, mapType) {
         val ready = map ?: return@LaunchedEffect
         if (styleVersion == 0) return@LaunchedEffect
         fun visibility(shown: Boolean) = PropertyFactory.visibility(if (shown) Property.VISIBLE else Property.NONE)
@@ -279,6 +281,7 @@ fun VectorMapView(
             for (layer in style.layers) {
                 if (layer.id.startsWith(VectorStyle.SECRET_ROAD_LAYER_PREFIX)) layer.setProperties(visibility(showSecretRoads))
                 if (layer.id == VectorStyle.TRAFFIC_LIGHT_LAYER) layer.setProperties(visibility(showTrafficLights))
+                if (layer.id == VectorStyle.SPEED_CAMERA_LAYER) layer.setProperties(visibility(showSpeedCameras))
                 ground[layer.id]?.let { layer.setProperties(visibility(it)) }
             }
         }

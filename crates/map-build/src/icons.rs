@@ -457,6 +457,29 @@ pub fn traffic_light_icon() -> Option<Vec<u8>> {
     standard_png(DRAWN_SIZE, DRAWN_SIZE, &rgba)
 }
 
+/// A speed camera: a white camera on a blue sign with a white rim, as a PNG.
+pub fn speed_camera_icon() -> Option<Vec<u8>> {
+    const BLUE: [f32; 3] = [0.09, 0.33, 0.66];
+    const WHITE: [f32; 3] = [1.0, 1.0, 1.0];
+    let rgba = draw(|x, y| {
+        // A box with round corners, by its middle and half its sides.
+        let plate = |at: [f32; 2], half: [f32; 2], round: f32| {
+            let [dx, dy] = [0, 1].map(|k| ([x, y][k] - at[k]).abs() - (half[k] - round));
+            dx.max(0.0).hypot(dy.max(0.0)) + dx.max(dy).min(0.0) - round
+        };
+        let lens = (x - 48.0).hypot(y - 52.0);
+        let body = plate([48.0, 52.0], [29.0, 19.0], 6.0);
+        let top = plate([48.0, 33.0], [11.0, 6.0], 4.0);
+        let mut c = [0.0; 4];
+        c = over(c, WHITE, cover(plate([48.0; 2], [44.0; 2], 16.0)));
+        c = over(c, BLUE, cover(plate([48.0; 2], [39.0; 2], 12.0)));
+        c = over(c, WHITE, cover(body.min(top)));
+        c = over(c, BLUE, cover(lens - 13.0));
+        over(c, WHITE, cover(lens - 6.5))
+    });
+    standard_png(DRAWN_SIZE, DRAWN_SIZE, &rgba)
+}
+
 #[cfg(test)]
 mod drawn_tests {
     use super::*;
@@ -467,6 +490,7 @@ mod drawn_tests {
             roadwork_icon().unwrap(),
             railcrossing_icon().unwrap(),
             traffic_light_icon().unwrap(),
+            speed_camera_icon().unwrap(),
         ] {
             assert_eq!(&png[1..4], b"PNG");
         }

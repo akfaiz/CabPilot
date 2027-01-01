@@ -83,7 +83,7 @@ class VectorStyleTest {
             assertTrue(ids.indexOf("pois-names") in (ids.indexOf("pois") + 1) until ids.indexOf("places"), "$ids")
             // The builder stores every picture in one standard size, so every layer draws them at one scale.
             val iconSizes = layers.mapNotNull { it["layout"]?.jsonObject?.get("icon-size") }
-            assertEquals(3, iconSizes.size)
+            assertEquals(4, iconSizes.size)
             assertEquals(1, iconSizes.toSet().size, "$name draws pictures at more than one scale")
             // Logos sit between the icons and the names: a name wins a collision with a logo.
             assertTrue(ids.indexOf("logos") in (ids.indexOf("pois") + 1) until ids.indexOf("places"), "$ids")
@@ -133,16 +133,22 @@ class VectorStyleTest {
         }
     }
 
-    /** The setting shows or hides the one layer of traffic lights, so no other layer may draw them, nor it anything else. */
+    /** A setting shows or hides the one layer of traffic lights and another that of speed cameras, so no other layer may draw them, nor these anything else. */
     @Test
-    fun only_the_layer_the_setting_switches_draws_traffic_lights() {
+    fun only_the_layers_the_settings_switch_draw_traffic_lights_and_speed_cameras() {
         for (name in listOf("light", "dark")) {
             val built = Json.parseToJsonElement(VectorStyle.build(template(name), path)).jsonObject
             val filters = built.getValue("layers").jsonArray.map { it.jsonObject }
                 .filter { it["source-layer"]?.jsonPrimitive?.content == "logos" }
                 .associate { it.getValue("id").jsonPrimitive.content to it["filter"].toString() }
             val light = """["get","logo"],"traffic-light"]"""
-            assertEquals(mapOf(VectorStyle.TRAFFIC_LIGHT_LAYER to """["==",$light""", "logos" to """["!=",$light"""), filters, name)
+            val camera = """["get","logo"],"speed-camera"]"""
+            val expected = mapOf(
+                VectorStyle.TRAFFIC_LIGHT_LAYER to """["==",$light""",
+                VectorStyle.SPEED_CAMERA_LAYER to """["==",$camera""",
+                "logos" to """["all",["!=",$light,["!=",$camera]""",
+            )
+            assertEquals(expected, filters, name)
         }
     }
 

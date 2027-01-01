@@ -223,6 +223,8 @@ data class AppSettings(
     val showSecretRoads: Boolean = true,
     /** Traffic lights are marked on the map, and the distance to the next one on the route is shown. */
     val showTrafficLights: Boolean = true,
+    /** Speed cameras are marked on the map. */
+    val showSpeedCameras: Boolean = true,
     /** A map that was built without the heights has no slopes to shade, whatever is chosen, and one without the colors for height has one color. */
     val mapType: MapType = MapType.TERRAIN,
     val layout: MapLayout = MapLayout.DIGITAL,

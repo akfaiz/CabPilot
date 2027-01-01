@@ -444,6 +444,8 @@
     <string name="map_type_terrain">Terrain</string>
     <string name="settings_traffic_lights">Traffic lights</string>
     <string name="settings_traffic_lights_note">With the distance to the next one on your route.</string>
+    <string name="settings_speed_cameras">Speed cameras</string>
+    <string name="settings_speed_cameras_note">The ones that fine you, not the signs that warn of them.</string>
     <string name="settings_pc_heading">Paired PC</string>
     <string name="settings_forget">Forget PC</string>
     <string name="settings_forget_note">This device stops showing your truck until you pair it again.</string>

@@ -83,6 +83,7 @@ fun SettingsScreen(
     onHeadingUp: (Boolean) -> Unit,
     onShowSecretRoads: (Boolean) -> Unit,
     onShowTrafficLights: (Boolean) -> Unit,
+    onShowSpeedCameras: (Boolean) -> Unit,
     onMapType: (MapType) -> Unit,
     onMapZoom: (Int) -> Unit,
     onButtonBox: (List<BoxButton>) -> Unit,
@@ -162,6 +163,8 @@ fun SettingsScreen(
                         SwitchRow(stringResource(R.string.settings_secret_roads), stringResource(R.string.settings_secret_roads_note), settings.showSecretRoads, onShowSecretRoads)
                         RowLine()
                         SwitchRow(stringResource(R.string.settings_traffic_lights), stringResource(R.string.settings_traffic_lights_note), settings.showTrafficLights, onShowTrafficLights)
+                        RowLine()
+                        SwitchRow(stringResource(R.string.settings_speed_cameras), stringResource(R.string.settings_speed_cameras_note), settings.showSpeedCameras, onShowSpeedCameras)
                     }
                     SectionTitle(stringResource(R.string.settings_navigation))
                     RowsCard {

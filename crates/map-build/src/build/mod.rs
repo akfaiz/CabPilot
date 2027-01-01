@@ -183,7 +183,10 @@ pub fn run(args: &[String]) -> Result<(), String> {
     );
     logos.points.extend(shields.points);
     let traffic = collect_traffic(&library, &sectors);
-    println!("{} road works and level crossings", traffic.points.len());
+    println!(
+        "{} road works, level crossings, traffic lights and speed cameras",
+        traffic.points.len()
+    );
     logos.points.extend(traffic.points);
     logos.images.extend(traffic.images);
     logos.images.extend(shields.images);

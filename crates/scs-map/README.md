@@ -29,6 +29,7 @@ Definitions are plain text: `unit_type : unit.name { key: value ... }`, with `#`
 | Road look | `def/world/road_look*.sii` | `road_look : road.<name>`: `name`, `road_size_left`, `road_size_right`, `road_offset`, `lanes_left[]`, `lanes_right[]` |
 | Lane speed class | `def/world/traffic_lane*.sii` | `traffic_lane_data : traffic_lane.<name>` with `speed_class` |
 | Model | `def/world/model.sii`, `def/world/model.<x>.sii` | `model_def : model.<name>` with `model_desc: "<path>.pmd"` |
+| Sign | `def/world/sign.sii`, `def/world/sign.<x>.sii` | `sign_model : sign.<name>` with `model_desc: "<path>.pmd"` |
 | Terrain material | `def/world/terrain_material.*sii` | `material_def : terrain_mat.<name>` with `path: "<path>.mat"`; the `.mat` file's `effect` |
 | Terrain profile | `def/world/terrain_profile.*sii` | `terrain_profile : terrain.<name>`: `step[]`, the width of each column in meters, and `height[]`, the height where it begins |
 | City | `def/city/*.sui`, `def/city/*.sii`, `def/city*.sii` | `city_data : city.<id>`: `city_name`, `population` |
@@ -132,7 +133,7 @@ Item kinds. "Body" offsets are relative to the body start (flags). `list(n, k)` 
 | 23 | CameraPoint | walked only | tags list(8), +8 |
 | 34 | Trigger | action tokens | tags list(8), node list(8), action list (see below); +4 if exactly one node |
 | 35 | FuelPump | walked only | list(8) at 0x15 |
-| 36 | RoadSide | walked only | board list (0x18 each), template text, overrides; layout differs below 906 |
+| 36 | RoadSide | sign token u64 at 5; node uid u64 at 0x0D | board list (0x18 each), template text, overrides; layout differs below 906 |
 | 37 | BusStop | flags (bit 0: a tourist stop), city token at 0x05, prefab item uid at 0x0D, node uid at 0x15 | fixed 0x1D |
 | 38 | TrafficRule | walked only | tags list(8), node list(8), +0x0C |
 | 39 | BezierPatch | the patch ([Ground and water](#ground-and-water)) | vegetation list at 0xF6, one quad block |
@@ -305,7 +306,7 @@ What a light shows, and for how long, is not in the telemetry SDK, so CabPilot k
 - **Companies.** Company items give the city token, the company token and node uids with a marker each. The company definitions ([Text definition files](#text-definition-files-sii--sui)) give each token its display name, which the route graph keeps; the logo comes from the logo material ([Facilities, overlays and icons](../scs-world/README.md#facilities-overlays-and-icons)).
 - **Countries.** `country_data : country.data.<key>` gives `country_id` (matches the node flag bits 8 to 15), `name` (in the country's own language) and `pos: (x, y, z)` (label position in world meters; x east, z south used). A block without name or position is skipped; the same country in two files is listed once (by name). Speed limits live in `def/country/<key>/`, where `<key>` is the part of the unit name after the last dot, lower-cased.
 - **Ferries and trains.** A port definition gives a token, `ferry_name` (often in the language of the country) and `ferry_name_localized`, a key into the English localization as for cities. ProMods has the key in `ferry_name` itself (`@@hopa@@`). A connection `conn.<from>.<to>` has `connection_positions[n]` (`(x, y, z)` in 1/256 m, divided by 256 on reading) and `connection_directions[n]` (a vector, not normalized), `distance` (km) and `time` (game minutes); positions and directions must pair up by index or the connection is dropped. Each connection is one way; a line back is its own entry. Port positions come from the ferry items. Base + DLC: 69 lines drawn.
-- **Traffic icons.** Level crossings and road works are recognised from prefab descriptor paths ([Descriptor path conventions](#descriptor-path-conventions)), traffic lights from semaphores ([Traffic lights](#traffic-lights)); the game has no map icon for them.
+- **Traffic icons.** Level crossings and road works are recognised from prefab descriptor paths ([Descriptor path conventions](#descriptor-path-conventions)), traffic lights from semaphores ([Traffic lights](#traffic-lights)), speed cameras from a locator in their model ([Speed cameras](#speed-cameras)); the game has no map icon for them.
 
 ## Model definitions and buildings
 
@@ -317,14 +318,22 @@ The `.pmg` header (version byte 21, then the ASCII bytes `gmP`, so the word is `
 |---|---|---|
 | 0x00 | u8 | version (21; other values are `Corrupt`) |
 | 0x01 | 3 bytes | `gmP` |
-| 0x04 | 5 x u32 | piece, part, bone, weight, locator counts (not read) |
+| 0x04 | 5 x u32 | piece, part, bone, weight, locator counts (only the last, at 0x14, is read, for [speed cameras](#speed-cameras)) |
 | 0x18 | u64 | skeleton hash (not read) |
 | 0x20 | f32 x3 | box centre (not read) |
 | 0x2c | f32 | box diagonal (not read) |
 | 0x30 | f32 x3 | box start corner x, y, z (model's own axes, meters) |
 | 0x3c | f32 x3 | box end corner x, y, z |
+| 0x50 | u32 | offset of the locators |
+| 0x58 | u32 | offset of the texts |
 
 The box gives a rectangle on the ground (x and z) and a height (`end y - start y`). Non-finite values are `Corrupt`. The rest of the model format (vertices, materials) is not read.
+
+### Speed cameras
+
+Nothing on the map says that a sign is a speed camera; its model does. A locator of the `.pmg` is 0x2c bytes, with the offset of its hookup in the texts as an `i32` at 0x28 (-1 = none). A camera has one or more locators on the road whose hookup is `speedcam.20`, `speedcam.r` or, in ATS, `speedcam.11` (what follows the dot is not used). Signs that warn of a camera have none, and neither have the dummies (`speedcamera_hw_uk_fake`). `speedcam.toll`, in six prefabs of Scandinavian tolls, is not a speed camera and is left out.
+
+Every sign model is looked into. Of the other models only those with `speedcam` or `speed_cam` in their path are, as all of them together are over 4 GB in each game; in the base games and their DLCs no other model has the locator. Base + DLC: 709 cameras in ETS2, all of them road side items, most in `.aux` files; 5 in ATS, all of them model items.
 
 Model items (kind 5) hold the model token, a node uid and a scale along the model's own axes (x, y up, z). The footprint is the box corners scaled by `(sx, sz)`, turned to the node's facing (angle `atan2(east, -south)` of the node's forward vector, so a node with no turn faces north), moved to the node position; height is the box height times `sy`. A model whose node has no usable facing, or a non-finite or non-positive result, has no footprint.
 

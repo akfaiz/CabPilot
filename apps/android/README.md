@@ -248,6 +248,7 @@ Stored in a private SharedPreferences file `settings`. Under the link to the map
 | Heading-up map | On | the map's starting orientation |
 | Secret roads | On | the dashed `secret-roads-*` layers; the switch changes their visibility at once, without loading the style again |
 | Traffic lights | On | the `traffic-lights` layer, switched the same way, and the distance to the next light on the route |
+| Speed cameras | On | the `speed-cameras` layer, switched the same way |
 | Navigation mode | the PC's | Best, Shortest, Small roads ([Navigation modes](../../docs/navigation.md#navigation-modes)). Not in `settings`: the PC keeps it for all its devices, and the row shows the `mode` of its last `RouteUpdate`. It is disabled, and says why, while the PC is not connected or is too old to have modes; a mode the PC refused is told in its note |
 | Speak the directions | Off | the same as the Voice button on the map; kept in `voice_on` |
 | Speech engine | the device's | the engines installed on the device, by package in `speech_engine`; one that is gone means the device's. Another engine starts with its own voice. Shown only where there are several; Samsung's is left out from Android 15 on, as it then refuses other apps and Android then starts another without a word |

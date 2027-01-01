@@ -4558,17 +4558,68 @@
       }
     },
     {
+      "id": "speed-cameras",
+      "type": "symbol",
+      "source": "map",
+      "source-layer": "logos",
+      "filter": [
+        "==",
+        [
+          "get",
+          "logo"
+        ],
+        "speed-camera"
+      ],
+      "layout": {
+        "icon-image": [
+          "concat",
+          "logo-",
+          [
+            "get",
+            "logo"
+          ]
+        ],
+        "icon-size": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          11,
+          0.4,
+          15,
+          0.58,
+          18,
+          0.78
+        ],
+        "icon-padding": 6
+      }
+    },
+    {
       "id": "logos",
       "type": "symbol",
       "source": "map",
       "source-layer": "logos",
       "filter": [
-        "!=",
+        "all",
         [
-          "get",
-          "logo"
+          "!=",
+          [
+            "get",
+            "logo"
+          ],
+          "traffic-light"
         ],
-        "traffic-light"
+        [
+          "!=",
+          [
+            "get",
+            "logo"
+          ],
+          "speed-camera"
+        ]
       ],
       "layout": {
         "icon-image": [
