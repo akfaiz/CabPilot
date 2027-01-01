@@ -1,5 +1,6 @@
 package com.akfaiz.cabpilot.core.presentation
 
+import com.akfaiz.cabpilot.core.domain.GameStatus
 import com.akfaiz.cabpilot.core.domain.MapZoom
 import com.akfaiz.cabpilot.core.domain.StopKind
 import kotlin.math.abs
@@ -38,6 +39,19 @@ object Display {
         // A zoom level more is twice the size.
         return STREET_ZOOM - (STREET_ZOOM - OPEN_ROAD_ZOOM) * fast * (1.0 - near) + log2(percent / 100.0)
     }
+
+    /** A map moved by hand goes back to the truck after this long without a touch, while [isUnderWay]. */
+    const val RECENTER_AFTER_MS = 10_000L
+
+    /**
+     * Whether the truck is being driven somewhere, and not standing, creeping up to a dock or in a paused game, which
+     * keeps the speed it was paused at. The speed is negative in reverse.
+     */
+    fun isUnderWay(status: GameStatus?, speedMps: Float?): Boolean =
+        status == GameStatus.DRIVING && speedMps != null && abs(speedMps) >= UNDER_WAY_MPS
+
+    /** 10 km/h. */
+    private const val UNDER_WAY_MPS = 10 / 3.6f
 
     /** Whether a camera turned [bearingDegrees] has north at the top, give or take a degree. */
     fun isNorth(bearingDegrees: Float): Boolean = abs((bearingDegrees % 360f + 540f) % 360f - 180f) < 1f

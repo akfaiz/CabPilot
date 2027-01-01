@@ -83,7 +83,7 @@ The styles define the layers and their order. What is not obvious from them:
 ### Camera
 
 - Minimum zoom is the package's minimum; maximum is a few levels past the package's, by over-zoom. Tilt gestures are disabled.
-- Follow mode zooms by speed and by the next maneuver: out as the truck goes faster, back to street level as a maneuver comes. **Map zoom** in Settings draws all of that larger or smaller (`MapZoom`). Touching the map ends following; the Recenter button resumes it, with the automatic zoom.
+- Follow mode zooms by speed and by the next maneuver: out as the truck goes faster, back to street level as a maneuver comes. **Map zoom** in Settings draws all of that larger or smaller (`MapZoom`). Touching the map ends following; the Recenter button resumes it, with the automatic zoom. So do 10 s without a touch on the screen while the truck drives at 10 km/h or more (`Display.isUnderWay`), unless a place is being looked at.
 - Heading-up is tilted, with the truck low on the screen to show the road ahead; north-up is flat. A setting picks the one to start with. The compass button switches between them while following; after the map was moved by hand it only tilts or flattens it, or turns it back to north.
 - With no marker the first camera is on the middle of the package's `home` (the game's part of the map; the whole package without one), one zoom level closer than all of it fits. Zoomed all the way out, the whole package fits the screen.
 - A long press drops a pin ([Finding a place](#finding-a-place)), only while connected and on the map the game runs.

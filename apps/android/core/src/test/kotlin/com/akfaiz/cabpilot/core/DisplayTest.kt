@@ -5,6 +5,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import com.akfaiz.cabpilot.core.domain.GameStatus
 import com.akfaiz.cabpilot.core.domain.StopKind
 import com.akfaiz.cabpilot.core.presentation.Display
 import com.akfaiz.cabpilot.core.presentation.GameFigures
@@ -194,6 +195,17 @@ class DisplayTest {
         assertEquals(Display.STREET_ZOOM, zoom(90, 250.0), 1e-9)
         assertEquals(Display.STREET_ZOOM, zoom(90, 0.0), 1e-9)
         assertEquals(Display.OPEN_ROAD_ZOOM, zoom(90, Double.NaN), 1e-9)
+    }
+
+    @Test
+    fun the_truck_is_under_way_only_while_the_game_runs_and_it_drives() {
+        assertEquals(true, Display.isUnderWay(GameStatus.DRIVING, 20f))
+        assertEquals(true, Display.isUnderWay(GameStatus.DRIVING, -5f), "reverse counts by how fast it is")
+        assertEquals(false, Display.isUnderWay(GameStatus.DRIVING, 0f))
+        assertEquals(false, Display.isUnderWay(GameStatus.DRIVING, 1f))
+        assertEquals(false, Display.isUnderWay(GameStatus.DRIVING, null))
+        assertEquals(false, Display.isUnderWay(GameStatus.PAUSED, 20f), "a paused game keeps its speed")
+        assertEquals(false, Display.isUnderWay(null, 20f))
     }
 
     @Test

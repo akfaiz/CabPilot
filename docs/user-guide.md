@@ -88,7 +88,7 @@ If the text is too large or too small in Game Mode, set the launch options of Ca
 |---|---|
 | Top left | The next turn, the lanes to use and the distance to the next traffic light |
 | Top right | The connection, then **Buttons**, **Navigate** (the magnifying glass) and **Settings** |
-| Right side | Voice, the compass, and a button that centers the map on your truck after you moved it |
+| Right side | Voice, the compass, and a button that centers the map on your truck after you moved it. While you drive, the map goes back by itself after 10 seconds without a touch |
 | Bottom left | Speed, speed limit, cruise control and fuel |
 | Bottom right | Arrival time, how much of the trip is done and the way left, with warnings above it |
 

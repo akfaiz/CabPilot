@@ -13,6 +13,7 @@ What changed in CabPilot for the people who use it. The format follows [Keep a C
 
 - Routes keep to the lanes for your vehicle, as at a border or a weigh station where trucks, buses and cars go different ways. A bus or car from a mod is known only while it is on a job, and is led as a truck at any other time.
 - **Build your maps again after this update** to get the speed cameras and the lanes for each vehicle, and to see your truck: the app hides it on a map from before. The **Maps** page on the PC says that they are out of date. Then update them on your Android device.
+- A map you moved by hand goes back to your truck by itself after 10 seconds without a touch, while you drive. It stays where it is while the truck stands, the game is paused or you look at a place.
 - The truck's arrow on the map of the Android app is smaller, most of all on a phone, so it covers less of the map.
 
 ### Fixed

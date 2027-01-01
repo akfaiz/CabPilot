@@ -38,6 +38,14 @@ internal class MapScreenState(
     var following by following
     var headingUp by headingUp
 
+    /** A finger is on the screen. */
+    var touching by mutableStateOf(false)
+        private set
+
+    /** Counts the times the screen was let go of: each starts the wait for the map to go back to the truck anew. */
+    var touches by mutableIntStateOf(0)
+        private set
+
     /** The reading or time left that was pressed, while its details are open. */
     var detail by detail
 
@@ -71,6 +79,12 @@ internal class MapScreenState(
     var pinOnScreen by mutableStateOf<Offset?>(null)
     var lookingUp by mutableStateOf(false)
         private set
+
+    /** Fingers are on the screen, or the last one has left it. */
+    fun touch(down: Boolean) {
+        if (touching && !down) touches++
+        touching = down
+    }
 
     /** Looks at a place, and flies the camera there; one that is not on this map is not shown. */
     fun show(next: PlacePreview?, manifest: VectorManifest) {

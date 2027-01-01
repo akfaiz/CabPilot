@@ -27,6 +27,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -151,6 +153,7 @@ fun MapScreen(
         update.takeIf { drive.connected },
     )
     MoreOfPlace(state, drive.connected, onWhereIs, onWayTo)
+    RecenterUnderWay(state, underWay = drive.fresh && drive.marker != null && Display.isUnderWay(drive.snapshot?.gameStatus, drive.vehicle?.speedMps))
     // Back puts the place down first, as the navigate panel (below, so it answers first) does for itself.
     BackHandler(enabled = state.preview != null) { state.putDown(dashboard) }
     BackHandler(enabled = state.detail != null) { state.detail = null }
@@ -179,7 +182,7 @@ fun MapScreen(
     val leather = if (style == DashboardStyle.RETRO) rememberLeatherPanel(room.screen.height) else null
     val wholePanel = remember(leather) { leather?.invoke(Offset.Zero) }
     DashboardTheme(style, unitSystem) {
-        Box(Modifier.fillMaxSize().background(Cab.colors.page).then(if (wholePanel != null) Modifier.background(wholePanel) else Modifier)) {
+        Box(Modifier.fillMaxSize().watchTouches(state).background(Cab.colors.page).then(if (wholePanel != null) Modifier.background(wholePanel) else Modifier)) {
             // How close the camera follows goes by km/h whatever is shown.
             val followZoom = Display.followZoom(drive.vehicle?.speedMps?.let { Display.speedKmh(it) }, drive.turn?.distanceM?.toDouble(), mapZoom)
             VectorMapView(
@@ -311,6 +314,25 @@ private fun MoreOfPlace(state: MapScreenState, connected: Boolean, onWhereIs: su
         if (place == null || place.way != null || !connected) return@LaunchedEffect
         val way = onWayTo(place.x, place.z) ?: return@LaunchedEffect
         state.tell { it.withWay(place.x, place.z, way) }
+    }
+}
+
+/** A map left where a finger moved it goes back to the truck that is [underWay]. Not while a place is looked at: that stays until it is put down. */
+@Composable
+private fun RecenterUnderWay(state: MapScreenState, underWay: Boolean) {
+    val due = underWay && !state.following && !state.touching && state.preview == null
+    LaunchedEffect(due, state.touches) {
+        if (due) {
+            delay(Display.RECENTER_AFTER_MS)
+            state.following = true
+        }
+    }
+}
+
+/** Tells the [state] of every touch, on the map and on what floats over it, and takes none of them. */
+private fun Modifier.watchTouches(state: MapScreenState): Modifier = pointerInput(state) {
+    awaitPointerEventScope {
+        while (true) state.touch(down = awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed })
     }
 }
 
