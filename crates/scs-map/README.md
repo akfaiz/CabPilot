@@ -179,7 +179,7 @@ A node is 0x38 bytes:
 | 0x08 | i32 x3 | x, y, z in 1/256 m (x east, y up, z south) |
 | 0x14 | f32 x4 | rotation quaternion w, x, y, z |
 | 0x24 | 16 bytes | not read |
-| 0x34 | u32 | flags; bits 8 to 15 are the id of the country the node lies in (`country_id` of the country definitions) |
+| 0x34 | u32 | flags; bits 8 to 15 are the id of the country the node lies in (`country_id` of the country definitions); bits 5 to 7 and 28 to 30 the [vehicles kept off](#vehicles-kept-off-a-road) the items at the node |
 
 Items refer to nodes by uid. Node positions are `i32 / 256` in meters. A node's facing is its quaternion applied to the game's forward axis (-Z): a node with no rotation faces north. As `[east, south]` the direction is `east = -2 (xz + wy)`, `south = -(1 - 2 (x^2 + y^2))`, normalized (zero if the quaternion points straight up or down). The same heading convention is used by the telemetry fixture (see [Heading and axis convention](../../docs/telemetry.md#heading-and-axis-convention)).
 
@@ -188,6 +188,12 @@ Heights: node `y` is the game's terrain height; values outside -500 to 5000 m ar
 ### Roads
 
 A road item joins two nodes. Its centre line is a cubic Hermite curve between the two nodes with end tangents equal to the nodes' facing directions scaled by the distance between the nodes; the world reader draws it as 12 straight segments. Roads are `hidden` (not shown on the game's map) or `secret` (flag bit 16). Roads whose node is missing from the loaded sectors are skipped.
+
+#### Vehicles kept off a road
+
+Where a border, a weigh station or a bus lane has lanes of its own for some vehicles, the nodes along them say which of the player's vehicles are kept off: bit 5 trucks, 6 buses and 7 cars for the item that begins at the node, bits 28, 29 and 30 the same for the item that ends at it (`Node::closed_ahead`, `Node::closed_behind`). Bit 4 marks nodes where that changes and is not read. The names of the bits are those of [TruckLib](https://github.com/sk-zk/TruckLib) (`Node.cs`), which does not say whether a set bit opens or closes; that it closes is seen on the map. At the Obrežje border of ETS2 the road through the gate for trucks has the bits of buses and cars, the one the game's GPS leads a truck around has that of trucks.
+
+Measured, base + DLC: 2,158 roads at 114 places of ETS2 and 281 at 18 of ATS keep some vehicle off, and the two nodes of a road agree on all but 41 and 4 of them. No road keeps off all three.
 
 Road item counts, base + DLC: 257,936 (139,931 hidden); with the map mod set: 368,744 (202,164 hidden).
 

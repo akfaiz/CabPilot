@@ -3,9 +3,8 @@
 use std::sync::Arc;
 
 use cabpilot_protocol::messages::{FoundPlace, FoundStop, PlaceKind, StopKind, Way, Whereabouts};
-use map_route::{FoundKind, Reach, RouteMode, Router};
+use map_route::{Drive, FoundKind, Reach, Router};
 
-use super::mode::route_mode;
 use super::truck::{Truck, start_at};
 use super::want::is_position;
 use super::{DESTINATION_REACH_M, DESTINATION_SLACK_M, Navigator};
@@ -24,11 +23,11 @@ const PLACES_FOUND: usize = 30;
 const STOPS_OFFERED: usize = 5;
 
 impl Navigator {
-    /// What a search needs: the map's route data, the truck if its place is known, and the mode.
-    fn search_basis(&self) -> Option<(Arc<Router>, Option<Truck>, RouteMode)> {
+    /// What a search needs: the map's route data, the truck if its place is known, and what the way is for.
+    fn search_basis(&self) -> Option<(Arc<Router>, Option<Truck>, Drive)> {
         let state = self.state();
         let router = Arc::clone(state.router.as_ref()?);
-        Some((router, state.truck, route_mode(state.mode)))
+        Some((router, state.truck, state.drive()))
     }
 
     /// The cities, company depots, dealers and landmarks called `query`, the best first and those
@@ -36,7 +35,7 @@ impl Navigator {
     /// route data with names. This walks every place and searches for the ways,
     /// so call it off the async threads.
     pub fn search_places(&self, query: &str) -> Option<Vec<FoundPlace>> {
-        let (router, truck, mode) = self.search_basis()?;
+        let (router, truck, drive) = self.search_basis()?;
         let graph = router.graph();
         if !graph.has_names() {
             return None;
@@ -44,7 +43,7 @@ impl Navigator {
         let found = graph.search(query, truck.map(|truck| truck.here), PLACES_FOUND);
         let points: Vec<[f32; 2]> = found.iter().map(|p| p.position).collect();
         let ways = truck
-            .and_then(|truck| ways_to(&router, truck, &points, DESTINATION_REACH_M, mode))
+            .and_then(|truck| ways_to(&router, truck, &points, DESTINATION_REACH_M, drive))
             .unwrap_or_else(|| vec![None; found.len()]);
         let mut found: Vec<_> = found.into_iter().zip(ways).collect();
         // Those with no way there last, in the order they came.
@@ -76,13 +75,13 @@ impl Navigator {
     /// no road leads there. This searches for the way, so call it off the async
     /// threads.
     pub fn way_to(&self, x: f64, z: f64) -> Option<Way> {
-        let (router, truck, mode) = self.search_basis()?;
+        let (router, truck, drive) = self.search_basis()?;
         let truck = truck?;
         if !is_position(x, z) {
             return None;
         }
         let point = [x as f32, z as f32];
-        ways_to(&router, truck, &[point], DESTINATION_REACH_M, mode)?
+        ways_to(&router, truck, &[point], DESTINATION_REACH_M, drive)?
             .pop()?
             .map(way_of)
     }
@@ -108,9 +107,9 @@ impl Navigator {
     /// known or the map has no route data; empty when none can be reached.
     /// This searches for routes, so call it off the async threads.
     pub fn nearby_stops(&self, kind: StopKind) -> Option<Vec<FoundStop>> {
-        let (router, truck, mode) = self.search_basis()?;
+        let (router, truck, drive) = self.search_basis()?;
         let truck = truck?;
-        let ranked = ranked_stops(&router, truck, kind, mode)?;
+        let ranked = ranked_stops(&router, truck, kind, drive)?;
         Some(
             ranked
                 .into_iter()
@@ -140,10 +139,10 @@ fn ways_to(
     truck: Truck,
     points: &[[f32; 2]],
     reach_m: f32,
-    mode: RouteMode,
+    drive: Drive,
 ) -> Option<Vec<Option<Reach>>> {
     let from = start_at(router, truck)?;
-    Some(router.reach_near(from, points, reach_m, DESTINATION_SLACK_M, mode))
+    Some(router.reach_near(from, points, reach_m, DESTINATION_SLACK_M, drive))
 }
 
 fn way_of(reach: Reach) -> Way {
@@ -162,7 +161,7 @@ fn ranked_stops(
     router: &Router,
     truck: Truck,
     kind: StopKind,
-    mode: RouteMode,
+    drive: Drive,
 ) -> Option<Vec<RankedStop>> {
     let wanted = match kind {
         StopKind::Fuel => map_route::StopKind::Fuel,
@@ -180,7 +179,7 @@ fn ranked_stops(
         .collect();
     stops.sort_by(|a, b| distance(*a).total_cmp(&distance(*b)));
     let places = distinct_places(&stops, STOPS_TRIED);
-    let ways = ways_to(router, truck, &places, STOP_REACH_M, mode)?;
+    let ways = ways_to(router, truck, &places, STOP_REACH_M, drive)?;
     let mut ranked: Vec<RankedStop> = places
         .into_iter()
         .zip(ways)

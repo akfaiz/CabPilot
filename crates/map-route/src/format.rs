@@ -29,9 +29,11 @@
 //!                       comes out in (see `Lane`)
 //! u32 points of interest, then each: u8 kind (0 dealer, 1 landmark), f32 x, f32 z,
 //!                       u16 length, name (UTF-8)
+//! u32 closed roads, then each: u32 edge (ascending), u8 the vehicles kept off it
+//!                       (1 trucks, 2 buses, 4 cars, added up)
 //! ```
 //!
-//! The points of interest may be absent: a file that ends before them has none.
+//! The last two sections may be absent: a file that ends before one has none of it.
 //!
 //! A file of any other version is refused: the map is built again.
 //!
@@ -43,8 +45,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use crate::graph::{
-    CoachStop, Crossing, Edge, EdgeKind, LineKind, MAX_NAME_BYTES, Place, Poi, PoiKind, RoadClass,
-    RouteGraph, Stop, StopKind, Yard, least_lanes,
+    ALL_VEHICLES, CoachStop, Crossing, Edge, EdgeKind, LineKind, MAX_NAME_BYTES, Place, Poi,
+    PoiKind, RoadClass, RouteGraph, Stop, StopKind, Yard, least_lanes,
 };
 use crate::lanes::{Lane, Lanes};
 
@@ -233,8 +235,8 @@ impl RouteGraph {
                 out.push(lane.leads_to);
             }
         }
-        // Left out when there are none, as a file may end without them.
-        if !self.pois.is_empty() {
+        // Left out when nothing follows, as a file may end without them.
+        if !self.pois.is_empty() || !self.closed.is_empty() {
             out.extend_from_slice(&(self.pois.len() as u32).to_le_bytes());
         }
         for poi in &self.pois {
@@ -243,6 +245,13 @@ impl RouteGraph {
             out.extend_from_slice(&poi.position[1].to_le_bytes());
             out.extend_from_slice(&(poi.name.len() as u16).to_le_bytes());
             out.extend_from_slice(poi.name.as_bytes());
+        }
+        if !self.closed.is_empty() {
+            out.extend_from_slice(&(self.closed.len() as u32).to_le_bytes());
+        }
+        for (edge, vehicles) in &self.closed {
+            out.extend_from_slice(&edge.to_le_bytes());
+            out.push(*vehicles);
         }
         out
     }
@@ -478,6 +487,7 @@ impl RouteGraph {
             lanes.insert(edge, of_edge);
         }
         let pois = read_pois(&mut c)?;
+        let closed = read_closed(&mut c, edges.len())?;
         Ok(RouteGraph::from_parts(
             source_map_id,
             vertices,
@@ -494,13 +504,14 @@ impl RouteGraph {
             line_kinds,
             lights,
             lanes,
+            closed,
             yards,
             coach_stops,
         ))
     }
 }
 
-/// The last section, which a file may end without.
+/// The points of interest, which a file may end without.
 fn read_pois(c: &mut Cursor<'_>) -> Result<Vec<Poi>, FormatError> {
     if c.left() == 0 {
         return Ok(Vec::new());
@@ -534,6 +545,26 @@ fn read_pois(c: &mut Cursor<'_>) -> Result<Vec<Poi>, FormatError> {
         });
     }
     Ok(pois)
+}
+
+/// The last section, the vehicles kept off each road, which a file may end without.
+fn read_closed(c: &mut Cursor<'_>, edges: usize) -> Result<BTreeMap<u32, u8>, FormatError> {
+    if c.left() == 0 {
+        return Ok(BTreeMap::new());
+    }
+    let count = c.u32()? as usize;
+    if count.checked_mul(5).is_none_or(|n| n > c.left()) {
+        return Err(FormatError::Truncated);
+    }
+    let mut closed = BTreeMap::new();
+    for _ in 0..count {
+        let (edge, vehicles) = (c.u32()?, c.take(1)?[0]);
+        if edge as usize >= edges || !(1..=ALL_VEHICLES).contains(&vehicles) {
+            return Err(FormatError::Corrupt("a road is closed to nothing"));
+        }
+        closed.insert(edge, vehicles);
+    }
+    Ok(closed)
 }
 
 fn validate(

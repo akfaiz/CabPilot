@@ -3,7 +3,10 @@
 //! the parser, so a mistake in either shows up as a disagreement. The real
 //! files are checked by `tools/map-check`.
 
-use scs_map::{Detail, ItemKind, MapError, OLDEST_SUPPORTED_VERSION, SUPPORTED_VERSION, Sector};
+use scs_map::{
+    CLOSED_TO_BUSES, CLOSED_TO_CARS, CLOSED_TO_TRUCKS, Detail, ItemKind, MapError,
+    OLDEST_SUPPORTED_VERSION, SUPPORTED_VERSION, Sector,
+};
 
 const ITEM_HEADER: usize = 0x34;
 
@@ -266,6 +269,22 @@ fn nodes_and_the_visibility_trailer_are_read() {
     assert_eq!(parsed.nodes[1].position, [-4000.25, 0.0, 3999.0]);
     assert_eq!(parsed.nodes[1].rotation, [0.5, 0.5, 0.5, 0.5]);
     assert_eq!(parsed.visibility_children, [0xAA, 0xBB, 0xCC]);
+}
+
+#[test]
+fn a_node_says_which_vehicles_are_kept_off_the_items_at_it() {
+    let closed = |flags: u32| {
+        let mut node = node(1, 0.0, 0.0, 0.0, [1.0, 0.0, 0.0, 0.0]);
+        node[0x34..0x38].copy_from_slice(&flags.to_le_bytes());
+        let node = Sector::parse(&sector(&[], &[node], &[])).unwrap().nodes[0];
+        assert_eq!(node.country(), 0x29);
+        (node.closed_ahead(), node.closed_behind())
+    };
+    let but_trucks = CLOSED_TO_BUSES | CLOSED_TO_CARS;
+    assert_eq!(closed(0x0029_2905), (0, 0));
+    assert_eq!(closed(0x6029_29C5), (but_trucks, but_trucks));
+    assert_eq!(closed(0x1029_2915), (0, CLOSED_TO_TRUCKS));
+    assert_eq!(closed(0x0029_2931), (CLOSED_TO_TRUCKS, 0));
 }
 
 #[test]

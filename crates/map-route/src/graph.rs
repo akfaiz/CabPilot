@@ -122,6 +122,29 @@ pub struct Edge {
     pub exit: u8,
 }
 
+/// What the player drives, for the roads the game keeps some vehicles off.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Vehicle {
+    #[default]
+    Truck,
+    Coach,
+    Car,
+}
+
+impl Vehicle {
+    /// Its bit in [`RouteGraph::closed_to`].
+    pub fn bit(self) -> u8 {
+        match self {
+            Self::Truck => 1,
+            Self::Coach => 2,
+            Self::Car => 4,
+        }
+    }
+}
+
+/// The bits [`RouteGraph::closed_to`] can have: one for each [`Vehicle`].
+pub(crate) const ALL_VEHICLES: u8 = 7;
+
 /// What carries the truck over a line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LineKind {
@@ -333,6 +356,8 @@ pub struct RouteGraph {
     pub(crate) lights: BTreeSet<(u32, u32)>,
     /// The lanes at the start of ways through a junction or roundabout, by edge (see [`least_lanes`]).
     pub(crate) lanes: BTreeMap<u32, Lanes>,
+    /// The vehicles kept off a road, by edge; empty for a graph written before they were kept.
+    pub(crate) closed: BTreeMap<u32, u8>,
     /// None for a graph written before they were kept.
     pub(crate) yards: Vec<Yard>,
     pub(crate) coach_stops: Vec<CoachStop>,
@@ -406,6 +431,7 @@ impl RouteGraph {
         let (mut edges, mut shape_start, mut shape_points) = (Vec::new(), vec![0_u32], Vec::new());
         let (mut crossings, mut lights) = (BTreeMap::new(), BTreeSet::new());
         let (mut line_kinds, mut lanes) = (BTreeMap::new(), BTreeMap::new());
+        let mut closed = BTreeMap::new();
         for (i, edge) in self.edges.iter().enumerate() {
             if !ends_in(edge) {
                 continue;
@@ -425,6 +451,9 @@ impl RouteGraph {
             );
             if let Some(of_edge) = self.lanes(i as u32) {
                 lanes.insert(edges.len() as u32, of_edge.clone());
+            }
+            if let Some(vehicles) = self.closed.get(&(i as u32)) {
+                closed.insert(edges.len() as u32, *vehicles);
             }
             edges.push(Edge {
                 from: renumber[edge.from as usize],
@@ -492,6 +521,7 @@ impl RouteGraph {
             line_kinds,
             lights,
             lanes,
+            closed,
             yards,
             coach_stops,
         )
@@ -552,6 +582,12 @@ impl RouteGraph {
         self.lanes.get(&e)
     }
 
+    /// The vehicles the game keeps off edge `e`, a [bit](Vehicle::bit) each; 0 for a road open to all. The player
+    /// can drive there all the same.
+    pub fn closed_to(&self, e: u32) -> u8 {
+        self.closed.get(&e).copied().unwrap_or(0)
+    }
+
     /// The points of edge `e`, from its `from` vertex to its `to` vertex.
     pub fn shape(&self, e: u32) -> &[[f32; 2]] {
         let (a, b) = (
@@ -583,6 +619,7 @@ impl RouteGraph {
         line_kinds: BTreeMap<u32, LineKind>,
         lights: BTreeSet<(u32, u32)>,
         lanes: BTreeMap<u32, Lanes>,
+        closed: BTreeMap<u32, u8>,
         yards: Vec<Yard>,
         coach_stops: Vec<CoachStop>,
     ) -> Self {
@@ -610,6 +647,7 @@ impl RouteGraph {
             line_kinds,
             lights,
             lanes,
+            closed,
             yards,
             coach_stops,
         }
@@ -641,6 +679,7 @@ pub struct GraphBuilder {
     /// By the vertices an edge joins, the points of its shape.
     lights: HashMap<(u32, u32), Vec<u32>>,
     lanes: HashMap<(u32, u32), Lanes>,
+    closed: HashMap<(u32, u32), u8>,
     yards: Vec<Yard>,
     coach_stops: Vec<CoachStop>,
 }
@@ -789,6 +828,14 @@ impl GraphBuilder {
         }
     }
 
+    /// The vehicles the game keeps off the edge `from -> to`, as in [`RouteGraph::closed_to`].
+    pub fn set_closed(&mut self, from: u32, to: u32, vehicles: u8) {
+        let vehicles = vehicles & ALL_VEHICLES;
+        if vehicles != 0 {
+            self.closed.insert((from, to), vehicles);
+        }
+    }
+
     /// Adds the directed edge `from -> to` along `shape` (which should start
     /// near `from` and end near `to`; the endpoints are set to the vertices'
     /// positions). Its cost is the length at `speed_mps`, times `penalty`
@@ -886,6 +933,7 @@ impl GraphBuilder {
         let mut shape_points = Vec::new();
         let (mut crossings, mut lights) = (BTreeMap::new(), BTreeSet::new());
         let (mut line_kinds, mut lanes) = (BTreeMap::new(), BTreeMap::new());
+        let mut closed = BTreeMap::new();
         for (edge, shape) in self.edges {
             if edge.kind == EdgeKind::Line {
                 let ends = (edge.from, edge.to);
@@ -900,6 +948,9 @@ impl GraphBuilder {
                 && of_edge.lanes.len() >= least_lanes(edge.kind)
             {
                 lanes.insert(edges.len() as u32, of_edge.clone());
+            }
+            if let Some(vehicles) = self.closed.get(&(edge.from, edge.to)) {
+                closed.insert(edges.len() as u32, *vehicles);
             }
             for &point in self.lights.get(&(edge.from, edge.to)).into_iter().flatten() {
                 if (point as usize) < shape.len() {
@@ -927,6 +978,7 @@ impl GraphBuilder {
             line_kinds,
             lights,
             lanes,
+            closed,
             self.yards,
             self.coach_stops,
         )

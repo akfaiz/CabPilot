@@ -305,6 +305,7 @@ impl CompanionService {
                     navigator.set_job_names(companion_server::telemetry::JobNames::from_details(
                         details,
                     ));
+                    navigator.set_vehicle(companion_server::telemetry::vehicle_of(details));
                 },
             )
         });

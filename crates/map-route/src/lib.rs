@@ -27,13 +27,13 @@ mod turns;
 pub use format::{FormatError, HEAD_BYTES, MAGIC, peek_source_map_id};
 pub use graph::{
     CoachStop, Crossing, Edge, EdgeKind, GraphBuilder, HIDDEN_PENALTY, LineKind, Place, Poi,
-    PoiKind, RoadClass, RouteGraph, SERVICE_PENALTY, Stop, StopKind, TURN_ROUND_S, Yard,
+    PoiKind, RoadClass, RouteGraph, SERVICE_PENALTY, Stop, StopKind, TURN_ROUND_S, Vehicle, Yard,
     polyline_length, simplify, simplify_keeping,
 };
 pub use guide::{Fix, Guide};
 pub use lanes::{Lane, LaneArrow, LaneHint, Lanes, Way};
 pub use round_lanes::AGAIN;
 pub use router::{
-    FASTEST_MPS, Fork, Reach, Route, RouteMode, Router, Side, Snap, SnapOptions, Stretch,
+    Drive, FASTEST_MPS, Fork, Reach, Route, RouteMode, Router, Side, Snap, SnapOptions, Stretch,
 };
 pub use search::{Found, FoundKind, Located, PlaceIndex};

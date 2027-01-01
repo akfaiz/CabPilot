@@ -307,6 +307,11 @@ pub struct Item {
     pub detail: Detail,
 }
 
+/// The bits of [`Node::closed_ahead`] and [`Node::closed_behind`].
+pub const CLOSED_TO_TRUCKS: u8 = 1;
+pub const CLOSED_TO_BUSES: u8 = 2;
+pub const CLOSED_TO_CARS: u8 = 4;
+
 /// A node: a point with an orientation that items hang on.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Node {
@@ -316,7 +321,8 @@ pub struct Node {
     /// Orientation as a quaternion `[w, x, y, z]`.
     pub rotation: [f32; 4],
     /// The node's flags (at 0x34). Bits 8 to 15 hold the id of the country the
-    /// node lies in, see [`Node::country`].
+    /// node lies in, see [`Node::country`]; bits 5 to 7 and 28 to 30 the vehicles
+    /// kept off the items at it, see [`Node::closed_ahead`].
     pub flags: u32,
 }
 
@@ -324,6 +330,17 @@ impl Node {
     /// The id of the country this node is in (`country_id` of `def/country`).
     pub fn country(&self) -> u32 {
         (self.flags >> 8) & 0xff
+    }
+
+    /// Which of the player's vehicles are kept off the item that begins at this
+    /// node (`CLOSED_TO_*`), as at a border with lanes of their own for trucks.
+    pub fn closed_ahead(&self) -> u8 {
+        (self.flags >> 5 & 7) as u8
+    }
+
+    /// [`closed_ahead`](Self::closed_ahead) for the item that ends at this node.
+    pub fn closed_behind(&self) -> u8 {
+        (self.flags >> 28 & 7) as u8
     }
 }
 

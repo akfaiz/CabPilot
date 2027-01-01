@@ -545,6 +545,46 @@ const ELECTRIC_TRUCKS: [&str; 4] = [
     "vehicle.volvo.vnr_e",
 ];
 
+/// The coaches and cars the player can drive, by id as above. The SDK gives the type of no vehicle.
+/// ASSUMPTION: the ids are those of the definitions; none was seen in the running game.
+const COACHES: [&str; 3] = [
+    "vehicle.man.lions_24",
+    "vehicle.scania.touring_23",
+    "vehicle.volvo.9700_23",
+];
+const CARS: [&str; 8] = [
+    "vehicle.dodge.challengr_23",
+    "vehicle.dodge.charger_70",
+    "vehicle.dodge.vipergts_02",
+    "vehicle.ford.bronco_24",
+    "vehicle.ford.f150_23",
+    "vehicle.ford.mustang_67",
+    "vehicle.ford.victoria_06",
+    "vehicle.ram.1500_25",
+];
+
+/// What the player drives. One of a mod is known only by the job it is on, and is a truck without one that
+/// tells otherwise.
+pub fn vehicle_of(details: &TelemetryDetails) -> map_route::Vehicle {
+    use map_route::Vehicle;
+
+    let id = details.truck.text(TruckText::Id as usize);
+    let cargo = places_of(&details.jobs[JobKind::Cargo as usize]).has_destination();
+    if id.is_some_and(|id| COACHES.contains(&id)) {
+        Vehicle::Coach
+    } else if id.is_some_and(|id| CARS.contains(&id)) {
+        Vehicle::Car
+    } else if cargo {
+        Vehicle::Truck
+    } else if coach_job(details).is_some() {
+        Vehicle::Coach
+    } else if car_job(details).is_some() {
+        Vehicle::Car
+    } else {
+        Vehicle::Truck
+    }
+}
+
 /// What the truck's configuration says of its tanks and of when it warns, which no frame carries.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct TankTerms {
@@ -1168,6 +1208,34 @@ mod tests {
         assert_eq!(electric(Some("vehicle.scania.s_2016")), Some(false));
         assert_eq!(electric(Some("vehicle.volvo.vnr")), Some(false));
         assert_eq!(electric(None), None, "the game does not name the truck");
+    }
+
+    #[test]
+    fn a_coach_and_a_car_are_known_by_their_id_and_one_of_a_mod_by_its_job() {
+        use map_route::Vehicle;
+        let driven = |id: &str, job: Option<JobKind>| {
+            // A line has stages only when it is a coach's.
+            let mut details = match job {
+                Some(JobKind::Bus) => coach_line(0.0),
+                _ => TelemetryDetails::default(),
+            };
+            details.truck.set_text(TruckText::Id as usize, id);
+            if let Some(kind @ (JobKind::Cargo | JobKind::Car)) = job {
+                details.jobs[kind as usize].set_text(JobText::DestinationCityId as usize, "lyon");
+            }
+            vehicle_of(&details)
+        };
+        assert_eq!(driven("vehicle.man.lions_24", None), Vehicle::Coach);
+        assert_eq!(driven("vehicle.ford.mustang_67", None), Vehicle::Car);
+        assert_eq!(driven("vehicle.man.tgx", None), Vehicle::Truck);
+        assert_eq!(vehicle_of(&TelemetryDetails::default()), Vehicle::Truck);
+        for (job, vehicle) in [
+            (JobKind::Bus, Vehicle::Coach),
+            (JobKind::Car, Vehicle::Car),
+            (JobKind::Cargo, Vehicle::Truck),
+        ] {
+            assert_eq!(driven("vehicle.mod.own", Some(job)), vehicle);
+        }
     }
 
     #[test]

@@ -456,6 +456,10 @@ fn write_route_graph(
         "  {} roads with only railway or tramway lanes are left out",
         stats.rails_skipped
     );
+    println!(
+        "  {} roads are closed to trucks and {} to buses",
+        stats.roads_closed_to_trucks, stats.roads_closed_to_buses
+    );
     for (why, roads) in &stats.limit_missing {
         println!("    {roads} roads: {why}");
     }

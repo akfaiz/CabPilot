@@ -34,13 +34,13 @@ use cabpilot_protocol::messages::{
     DestinationSource, GameStatus, Guidance, JobPlaces, MAX_VIAS, NavigationMode, RouteProgress,
     RouteStatus, RouteUpdate, StopKind, TelemetrySnapshot,
 };
-use map_route::{Route, RouteMode, Router};
+use map_route::{Drive, Route, Router, Vehicle};
 use tokio::sync::watch;
 
 use crate::telemetry::JobNames;
 use follow::Active;
 use guidance::GuidanceSession;
-use mode::{read_mode, route_mode, write_mode};
+use mode::{read_mode, write_mode};
 use trip::Trips;
 use truck::{Truck, start_for};
 use want::{Via, Want, clean_label, is_position};
@@ -80,6 +80,8 @@ struct Pending {
 
 struct State {
     mode: NavigationMode,
+    /// What the player drives.
+    vehicle: Vehicle,
     /// A point a device chose; wins over the job.
     user: Option<([f64; 2], Option<String>)>,
     /// The stops to make before the destination; with none, the last of them is it.
@@ -165,6 +167,7 @@ impl Navigator {
             source,
             state: Mutex::new(State {
                 mode,
+                vehicle: Vehicle::default(),
                 user: None,
                 vias: Vec::new(),
                 last_via: 0,
@@ -281,6 +284,12 @@ impl Navigator {
     /// label. Takes effect at the next snapshot.
     pub fn set_job_names(&self, names: JobNames) {
         self.state().names = names;
+    }
+
+    /// What the player drives, for the roads some vehicles are kept off. When it changed, the next snapshot
+    /// starts a new search.
+    pub fn set_vehicle(&self, vehicle: Vehicle) {
+        self.state().vehicle = vehicle;
     }
 
     /// Forget the chosen point and the stops on the way; the route goes back to
@@ -474,14 +483,14 @@ impl Navigator {
 
 /// Looks for a route on a thread of its own. `None` when there is no thread to be had.
 fn start_search(router: Arc<Router>, truck: Truck, want: Want) -> Option<Pending> {
-    let mode = route_mode(want.mode);
+    let drive = want.drive;
     let vias = want.vias.iter().map(|via| via.point);
     let targets: Vec<[f32; 2]> = vias.chain([want.point]).collect();
     let (tx, rx) = mpsc::channel();
     std::thread::Builder::new()
         .name("cabpilot-route".into())
         .spawn(move || {
-            let _ = tx.send(search(&router, truck, &targets, mode));
+            let _ = tx.send(search(&router, truck, &targets, drive));
         })
         .ok()?;
     Some(Pending {
@@ -493,19 +502,14 @@ fn start_search(router: Arc<Router>, truck: Truck, want: Want) -> Option<Pending
 
 /// Where the truck is on the map, and the cheapest way to each of the
 /// `targets` in turn: the stops and the destination.
-fn search(
-    router: &Router,
-    truck: Truck,
-    targets: &[[f32; 2]],
-    mode: RouteMode,
-) -> Option<Vec<Route>> {
+fn search(router: &Router, truck: Truck, targets: &[[f32; 2]], drive: Drive) -> Option<Vec<Route>> {
     let from = start_for(router, truck, *targets.first()?)?;
     router.route_through(
         from,
         targets,
         DESTINATION_REACH_M,
         DESTINATION_SLACK_M,
-        mode,
+        drive,
     )
 }
 

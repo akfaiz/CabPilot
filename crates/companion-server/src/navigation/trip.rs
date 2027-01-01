@@ -179,14 +179,14 @@ fn purpose_of(job: &JobPlaces) -> String {
 #[cfg(test)]
 mod tests {
     use DestinationSource::{Job, User};
-    use cabpilot_protocol::messages::NavigationMode;
+    use map_route::Drive;
 
     use super::*;
     use crate::telemetry::disconnected_snapshot;
 
     fn to(source: DestinationSource, x: f32) -> Want {
         Want {
-            mode: NavigationMode::Best,
+            drive: Drive::default(),
             vias: Vec::new(),
             source,
             point: [x, 0.0],

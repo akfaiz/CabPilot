@@ -38,6 +38,9 @@ pub struct RouteStats {
     pub roads: usize,
     pub one_way_roads: usize,
     pub roads_skipped: usize,
+    /// Roads the game keeps the player's trucks off, and its buses.
+    pub roads_closed_to_trucks: usize,
+    pub roads_closed_to_buses: usize,
     pub prefabs: usize,
     pub prefab_turns: usize,
     /// Ways through a prefab that have a traffic light.
@@ -285,6 +288,40 @@ mod tests {
             });
         }
         (library, sectors)
+    }
+
+    #[test]
+    fn a_road_is_closed_to_the_vehicles_its_nodes_keep_off_it() {
+        let (library, mut sectors) = depot_map(true);
+        // The roads 10 to 11 and 11 to 12, the first closed to trucks.
+        sectors.nodes.extend([node(12, 0.0, 200.0)]);
+        sectors.roads.push(hidden_road(11, 12));
+        let mut flag = |uid: u64, flags: u32| {
+            sectors.nodes.get_mut(&uid).expect("a node").flags = flags;
+        };
+        flag(10, 0x0000_0025);
+        flag(11, 0x1000_0005);
+        let (graph, stats) = build(&library, &sectors, "map");
+        assert_eq!(stats.roads_closed_to_trucks, 1);
+        assert_eq!(stats.roads_closed_to_buses, 0);
+        let truck = map_route::Vehicle::Truck.bit();
+        let (mut closed, mut open) = (0, 0);
+        for e in 0..graph.edge_count() as u32 {
+            let edge = graph.edge(e);
+            if edge.length_m < 1.0 {
+                assert_eq!(graph.closed_to(e), 0, "a joint or a turn round");
+                continue;
+            }
+            let ends = [edge.from, edge.to].map(|v| graph.vertex(v));
+            if ends.contains(&[-200.0, 0.0]) {
+                assert_eq!(graph.closed_to(e), truck);
+                closed += 1;
+            } else {
+                assert_eq!(graph.closed_to(e), 0);
+                open += 1;
+            }
+        }
+        assert_eq!((closed, open), (2, 2), "both ways");
     }
 
     #[test]

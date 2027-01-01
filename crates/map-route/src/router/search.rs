@@ -4,7 +4,7 @@ use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap, HashSet};
 
 use super::route::{MOUTH_M, on_train};
-use super::{Route, RouteMode, Router, Snap, dist};
+use super::{Drive, Route, Router, Snap, dist};
 use crate::graph::EdgeKind;
 
 /// A leg that cannot begin where the last one ended begins on a road this near.
@@ -65,9 +65,10 @@ impl Router {
         target: [f32; 2],
         reach_m: f32,
         slack_m: f32,
-        mode: RouteMode,
+        drive: impl Into<Drive>,
     ) -> Option<Route> {
-        self.way_near(from, target, reach_m, slack_m, mode)
+        let drive = drive.into();
+        self.way_near(from, target, reach_m, slack_m, drive)
             .map(|(route, _)| route)
     }
 
@@ -80,12 +81,13 @@ impl Router {
         targets: &[[f32; 2]],
         reach_m: f32,
         slack_m: f32,
-        mode: RouteMode,
+        drive: impl Into<Drive>,
     ) -> Option<Vec<Route>> {
+        let drive = drive.into();
         let mut legs = Vec::with_capacity(targets.len());
         let mut from = from;
         for (i, target) in targets.iter().enumerate() {
-            let near = |from| self.way_near(from, *target, reach_m, slack_m, mode);
+            let near = |from| self.way_near(from, *target, reach_m, slack_m, drive);
             let (leg, end) = near(from).or_else(|| {
                 (i > 0)
                     .then(|| self.snap_leading_out(from.point, LEAVE_REACH_M))
@@ -106,8 +108,9 @@ impl Router {
         targets: &[[f32; 2]],
         reach_m: f32,
         slack_m: f32,
-        mode: RouteMode,
+        drive: impl Into<Drive>,
     ) -> Vec<Option<Reach>> {
+        let drive = drive.into();
         let g = &self.graph;
         let reached = self.reached_from(from);
         let ends: Vec<Vec<Snap>> = targets
@@ -121,14 +124,14 @@ impl Router {
             .map(|end| g.edge(end.edge).from)
             .filter(|&v| reached[v as usize])
             .collect();
-        let ways = self.ways_to(wanted, from, mode);
+        let ways = self.ways_to(wanted, from, drive);
         ends.iter()
-            .map(|ends| self.reach(&ways, from, ends, mode))
+            .map(|ends| self.reach(&ways, from, ends, drive))
             .collect()
     }
 
     /// The cheapest way to each of `wanted`, all of which can be reached.
-    fn ways_to(&self, mut wanted: HashSet<u32>, from: Snap, mode: RouteMode) -> Ways {
+    fn ways_to(&self, mut wanted: HashSet<u32>, from: Snap, drive: Drive) -> Ways {
         let g = &self.graph;
         let mut cost = vec![f32::INFINITY; g.vertex_count()];
         let mut via = vec![NONE; g.vertex_count()];
@@ -136,7 +139,7 @@ impl Router {
         let mut begins: HashMap<u32, Snap> = HashMap::new();
         for start in self.starts(from) {
             let vertex = g.edge(start.edge).to;
-            let f = self.weight(start.edge, mode) * self.after(&start);
+            let f = self.weight(start.edge, drive) * self.after(&start);
             if f < cost[vertex as usize] {
                 cost[vertex as usize] = f;
                 begins.insert(vertex, start);
@@ -153,7 +156,7 @@ impl Router {
             }
             for e in g.edges_from(vertex) {
                 let edge = g.edge(e);
-                let next = f + self.weight(e, mode);
+                let next = f + self.weight(e, drive);
                 if next < cost[edge.to as usize] {
                     cost[edge.to as usize] = next;
                     via[edge.to as usize] = e;
@@ -168,7 +171,7 @@ impl Router {
     }
 
     /// How far the nearest of `ends` is, all of them ends of a way to the same place.
-    fn reach(&self, ways: &Ways, from: Snap, ends: &[Snap], mode: RouteMode) -> Option<Reach> {
+    fn reach(&self, ways: &Ways, from: Snap, ends: &[Snap], drive: Drive) -> Option<Reach> {
         let g = &self.graph;
         // On the vehicle's own edge, ahead of it.
         let direct = ends
@@ -183,12 +186,12 @@ impl Router {
                     train_m: Some(0.0),
                     time_s: g.edge(from.edge).cost_s * share,
                 };
-                (self.weight(from.edge, mode) * share, way)
+                (self.weight(from.edge, drive) * share, way)
             });
         let around = ends
             .iter()
             .map(|end| {
-                let last = self.weight(end.edge, mode) * self.before(end);
+                let last = self.weight(end.edge, drive) * self.before(end);
                 let total = ways.cost[g.edge(end.edge).from as usize] + last;
                 (total, end)
             })
@@ -242,13 +245,13 @@ impl Router {
         target: [f32; 2],
         reach_m: f32,
         slack_m: f32,
-        mode: RouteMode,
+        drive: Drive,
     ) -> Option<(Route, Snap)> {
         let reached = self.reached_from(from);
         self.way(
             from,
             &self.ends_near(&reached, from, target, reach_m, slack_m),
-            mode,
+            drive,
         )
     }
 
@@ -339,23 +342,24 @@ impl Router {
         std::iter::once(from).chain(others).collect()
     }
 
-    /// The best route in `mode` from `from` to any of `to`. `None` when there is no
+    /// The best route for `drive` from `from` to any of `to`. `None` when there is no
     /// way (the graph has no connection, or `to` is empty).
-    pub fn route(&self, from: Snap, to: &[Snap], mode: RouteMode) -> Option<Route> {
-        self.way(from, to, mode).map(|(route, _)| route)
+    pub fn route(&self, from: Snap, to: &[Snap], drive: impl Into<Drive>) -> Option<Route> {
+        let drive = drive.into();
+        self.way(from, to, drive).map(|(route, _)| route)
     }
 
     /// [`route`](Self::route), and which of `to` it ends at.
-    fn way(&self, from: Snap, to: &[Snap], mode: RouteMode) -> Option<(Route, Snap)> {
-        Some(match self.find(from, to, mode)? {
+    fn way(&self, from: Snap, to: &[Snap], drive: Drive) -> Option<(Route, Snap)> {
+        Some(match self.find(from, to, drive)? {
             Found::Ahead { last } => (self.route_ahead(from, last), last),
             Found::Around { from, chain, last } => (self.route_over(from, &chain, last), last),
         })
     }
 
-    /// The way from `from` to any of `to` that counts least in `mode`: A*, with the straight line to the first of
+    /// The way from `from` to any of `to` that counts least for `drive`: A*, with the straight line to the first of
     /// them for what is left.
-    fn find(&self, from: Snap, to: &[Snap], mode: RouteMode) -> Option<Found> {
+    fn find(&self, from: Snap, to: &[Snap], drive: Drive) -> Option<Found> {
         if to.is_empty() {
             return None;
         }
@@ -373,13 +377,13 @@ impl Router {
         let mut cost = vec![f32::INFINITY; n];
         let mut via = vec![NONE; n];
         let mut heap = BinaryHeap::new();
-        let per_meter = mode.least_per_meter();
+        let per_meter = drive.mode.least_per_meter();
         let heuristic = |v: u32| dist(g.vertex(v), goal) * per_meter;
         // Where the search begins at each vertex it begins at.
         let mut begins: HashMap<u32, Snap> = HashMap::new();
         for start in self.starts(from) {
             let vertex = g.edge(start.edge).to;
-            let start_cost = self.weight(start.edge, mode) * self.after(&start);
+            let start_cost = self.weight(start.edge, drive) * self.after(&start);
             if start_cost < cost[vertex as usize] {
                 cost[vertex as usize] = start_cost;
                 via[vertex as usize] = START;
@@ -414,7 +418,7 @@ impl Router {
             }
             if let Some(list) = targets.get(&vertex) {
                 for &i in list {
-                    let total = here + self.weight(to[i].edge, mode) * self.before(&to[i]);
+                    let total = here + self.weight(to[i].edge, drive) * self.before(&to[i]);
                     if best.is_none_or(|(b, _, _)| total < b) {
                         best = Some((total, vertex, i));
                     }
@@ -422,7 +426,7 @@ impl Router {
             }
             for e in g.edges_from(vertex) {
                 let edge = g.edge(e);
-                let next = here + self.weight(e, mode);
+                let next = here + self.weight(e, drive);
                 if next < cost[edge.to as usize] {
                     cost[edge.to as usize] = next;
                     via[edge.to as usize] = e;
@@ -435,7 +439,7 @@ impl Router {
         }
 
         if let Some((share, i)) = direct
-            && best.is_none_or(|(b, _, _)| self.weight(from.edge, mode) * share <= b)
+            && best.is_none_or(|(b, _, _)| self.weight(from.edge, drive) * share <= b)
         {
             return Some(Found::Ahead { last: to[i] });
         }
