@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use map_route::HIDDEN_PENALTY;
-use scs_map::{PrefabDescriptor, RoadItem};
+use scs_map::{CLOSED_TO_BUSES, CLOSED_TO_TRUCKS, PrefabDescriptor, RoadItem};
 use scs_world::{Library, PlacedPrefab, Sectors, place, road_polyline, shape_of, traffic_lights};
 
 use super::junction::{Turn, prefab_turns};
@@ -26,6 +26,8 @@ pub(super) enum Pending {
         speed: f32,
         penalty: f32,
         class: map_route::RoadClass,
+        /// The vehicles kept off it, as in `map_route::RouteGraph::closed_to`.
+        closed: u8,
     },
     Prefab {
         item: u32,
@@ -217,6 +219,9 @@ impl<'a> Items<'a> {
                 stats.one_way_roads += 1;
                 self.check_direction(road, forward, stats);
             }
+            let closed = closed_to(sectors, road);
+            stats.roads_closed_to_trucks += usize::from(closed & CLOSED_TO_TRUCKS != 0);
+            stats.roads_closed_to_buses += usize::from(closed & CLOSED_TO_BUSES != 0);
             self.pending.push(Pending::Road {
                 item,
                 start: road.start_node,
@@ -230,6 +235,7 @@ impl<'a> Items<'a> {
                     .map_or(map_route::RoadClass::Unknown, |look| {
                         road_class(library, road, look)
                     }),
+                closed,
             });
         }
     }
@@ -248,6 +254,13 @@ impl<'a> Items<'a> {
             }
         }
     }
+}
+
+/// Which of the player's vehicles are kept off a road. Both its nodes say so; where only one does, it counts.
+fn closed_to(sectors: &Sectors, road: &RoadItem) -> u8 {
+    let start = sectors.nodes.get(&road.start_node);
+    let end = sectors.nodes.get(&road.end_node);
+    start.map_or(0, |node| node.closed_ahead()) | end.map_or(0, |node| node.closed_behind())
 }
 
 /// Which ways trucks drive on a road (start to end, end to start) and how fast; `None` when

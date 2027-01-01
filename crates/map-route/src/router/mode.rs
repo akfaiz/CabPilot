@@ -1,7 +1,7 @@
 //! What the way to a place should be, and what the search counts an edge for.
 
 use super::Router;
-use crate::graph::{EdgeKind, RoadClass};
+use crate::graph::{EdgeKind, RoadClass, Vehicle};
 
 /// The fastest the cost model allows (meters per second): the A* heuristic
 /// divides straight-line distance by it, so no edge may be cheaper per meter.
@@ -19,6 +19,23 @@ pub enum RouteMode {
     SmallRoads,
 }
 
+/// What a way is looked for: what it should be, and what drives it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Drive {
+    pub mode: RouteMode,
+    pub vehicle: Vehicle,
+}
+
+impl From<RouteMode> for Drive {
+    /// In a truck.
+    fn from(mode: RouteMode) -> Self {
+        Self {
+            mode,
+            vehicle: Vehicle::Truck,
+        }
+    }
+}
+
 // ASSUMPTION: the game does not tell what its modes weigh, only what they are for. These
 // were chosen over a few hundred routes of a whole map with `map-check route-sim`.
 
@@ -32,6 +49,9 @@ const SHORTEST_TURN_ROUND_M: f32 = 1000.0;
 /// With much more a route leaves a highway only to come back to it.
 const SMALL_ROADS_HIGHWAY: f32 = 4.0;
 const SMALL_ROADS_DIVIDED: f32 = 2.0;
+/// How many times over a road counts that the game keeps the vehicle off. Most are short, so with 10 a route
+/// still took one to save a few meters. They are not left out: a place can be on one, or the way around very long.
+const CLOSED: f32 = 50.0;
 
 impl RouteMode {
     /// The least a meter can weigh, on any edge: the A* heuristic is the straight line times this.
@@ -45,12 +65,12 @@ impl RouteMode {
 }
 
 impl Router {
-    /// What driving edge `e` counts for in `mode`: the search finds the way where the sum is least. It is in
+    /// What driving edge `e` counts for in `drive`: the search finds the way where the sum is least. It is in
     /// seconds or in meters, so it only compares with others of its mode; the time a way takes is the sum of
     /// `cost_s`. What an edge is avoided for, such as leading through a depot, holds in every mode.
-    pub(super) fn weight(&self, e: u32, mode: RouteMode) -> f32 {
+    pub(super) fn weight(&self, e: u32, drive: Drive) -> f32 {
         let edge = self.graph.edge(e);
-        match mode {
+        let open = match drive.mode {
             RouteMode::Best => {
                 let lights = f32::from(self.lights[e as usize]);
                 edge.cost_s + edge.length_m * BEST_METER_S + lights * BEST_LIGHT_S
@@ -67,6 +87,11 @@ impl Router {
                 };
                 edge.cost_s * factor
             }
+        };
+        if self.closed[e as usize] & drive.vehicle.bit() == 0 {
+            open
+        } else {
+            open * CLOSED
         }
     }
 }

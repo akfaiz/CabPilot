@@ -48,10 +48,10 @@ pub use prefab::{
 pub use prefab_def::{PrefabDef, descriptor_is_roundabout, parse_prefab_defs};
 pub use road_look::{RoadLook, parse_road_looks};
 pub use sector::{
-    BusStopItem, CityItem, CompanyItem, CutsceneItem, Detail, FerryItem, Item, ItemKind,
-    MapAreaItem, ModelItem, Node, OLDEST_SUPPORTED_VERSION, OVERLAY_LANDMARK, OVERLAY_PARKING,
-    OVERLAY_ROAD, OverlayItem, PrefabItem, RoadItem, SUPPORTED_VERSION, Sector, ServiceItem,
-    SignItem, TriggerItem,
+    BusStopItem, CLOSED_TO_BUSES, CLOSED_TO_CARS, CLOSED_TO_TRUCKS, CityItem, CompanyItem,
+    CutsceneItem, Detail, FerryItem, Item, ItemKind, MapAreaItem, ModelItem, Node,
+    OLDEST_SUPPORTED_VERSION, OVERLAY_LANDMARK, OVERLAY_PARKING, OVERLAY_ROAD, OverlayItem,
+    PrefabItem, RoadItem, SUPPORTED_VERSION, Sector, ServiceItem, SignItem, TriggerItem,
 };
 pub use semaphore_def::{SemaphoreProfile, parse_semaphore_profiles};
 pub use speed_limits::{ClassLimit, parse_speed_limits, parse_traffic_lane_classes};

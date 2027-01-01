@@ -15,7 +15,7 @@ use companion_server::navigation::{Navigator, NoRoutes, RouteSource, spawn_stage
 use companion_server::pairing::AutoApprove;
 use companion_server::telemetry::{TelemetryHub, disconnected_snapshot};
 use hyper::StatusCode;
-use map_route::{EdgeKind, GraphBuilder, Lane, Lanes, LineKind, RoadClass, Router, Way};
+use map_route::{EdgeKind, GraphBuilder, Lane, Lanes, LineKind, RoadClass, Router, Vehicle, Way};
 use support::{Harness, Socket, next_message};
 use telemetry_ipc::frame::job::token;
 
@@ -603,6 +603,74 @@ async fn a_coach_is_led_to_the_next_stop_of_its_job() {
     })
     .await;
     assert_eq!(gone.status, RouteStatus::Idle);
+}
+
+/// A border between two roads along the x axis: trucks go round by z = 60, coaches straight on.
+#[derive(Debug)]
+struct Border(Arc<Router>);
+
+impl Border {
+    fn new() -> Arc<Self> {
+        let mut b = GraphBuilder::new();
+        let ends = [[0.0, 0.0], [500.0, 0.0], [900.0, 0.0], [3000.0, 0.0]];
+        let v = ends.map(|p| b.add_vertex(p));
+        assert!(b.add_edge(v[0], v[1], vec![ends[0], ends[1]], 20.0, 1.0));
+        assert!(b.add_edge(v[2], v[3], vec![ends[2], ends[3]], 20.0, 1.0));
+        let lanes = [
+            ([700.0, 0.0], Vehicle::Truck),
+            ([700.0, 60.0], Vehicle::Coach),
+        ];
+        for (over, kept_off) in lanes {
+            let middle = b.add_vertex(over);
+            for (from, to) in [(v[1], middle), (middle, v[2])] {
+                let shape = vec![b.vertex_position(from), b.vertex_position(to)];
+                assert!(b.add_edge(from, to, shape, 20.0, 1.0));
+                b.set_closed(from, to, kept_off.bit());
+            }
+        }
+        b.add_place(token("lyon"), token("tradeaux"), [1500.0, 0.0]);
+        Arc::new(Self(Arc::new(Router::new(b.finish(MAP)))))
+    }
+}
+
+impl RouteSource for Border {
+    fn router(&self, source_map_id: &str) -> Option<Arc<Router>> {
+        (source_map_id == MAP).then(|| Arc::clone(&self.0))
+    }
+}
+
+#[tokio::test]
+async fn a_change_of_vehicle_leads_over_a_border_by_the_lanes_for_it() {
+    let (server, input, token) = started_on(Border::new()).await;
+    let client = server.client();
+    let mut socket = client.websocket(Some(&token)).await.unwrap();
+    let cargo = Some(JobPlaces {
+        destination_city: Some("lyon".into()),
+        destination_company: Some("tradeaux".into()),
+        ..JobPlaces::default()
+    });
+    for (vehicle, by_gate) in [
+        (Vehicle::Truck, true),
+        (Vehicle::Coach, false),
+        (Vehicle::Truck, true),
+    ] {
+        server.navigator.set_vehicle(vehicle);
+        let mut led = None;
+        for _ in 0..20 {
+            let got = route_message(&mut socket, &input, || {
+                driving(100.0, Some(MAP), cargo.clone())
+            })
+            .await;
+            let round = got.line.chunks(2).any(|p| p[1] > 50.0);
+            if got.status == RouteStatus::Ready {
+                led = Some(round);
+                if round == by_gate {
+                    break;
+                }
+            }
+        }
+        assert_eq!(led, Some(by_gate));
+    }
 }
 
 /// The next route that is ready and has these stops, by their x.

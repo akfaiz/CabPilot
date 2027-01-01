@@ -50,6 +50,12 @@ The weights are in [map-route](../crates/map-route/README.md#routing). What they
 
 Shortest was longer than Best on 76 of the 839, by up to 2.6 km on the map. The longest detour of Small roads was 1.63 times the length of Best, and the slowest took twice its time.
 
+## Lanes for trucks, coaches and cars
+
+Borders, weigh stations and some streets have roads of their own for trucks, for coaches or for cars, and the game's map says which vehicles are kept off each ([how](../crates/scs-map/README.md#vehicles-kept-off-a-road)). A route keeps off those closed to the player's vehicle in every mode, unless there is no other way or the way around is many kilometers longer ([weights](../crates/map-route/README.md#routing)). So do the nearest stops and the distance to a place.
+
+The game's SDK gives the id of the vehicle and not its type, so the PC knows the coaches and cars of both games by their ids (`vehicle_of` in `companion-server`, a list to add to when the game gets a new one). One of a mod is taken for what its job is for (coach, car or cargo), and for a truck without a job. When the vehicle changes, the route is looked for anew. ASSUMPTION: the ids are those of the game's definitions, as they are for trucks; no coach or car was compared in the running game, and the definitions of the Dodge and RAM cars were not at hand.
+
 ## Snapping and map matching
 
 `Router::snap` finds the edges near a point, nearest first, and with a heading prefers a straighter road to a nearer crossing one. Where a route begins:
@@ -206,7 +212,7 @@ So a side road passed on an open road says nothing.
 - **Destination is a gate of the company's yard, not the place the load is left**, which the SDK does not give. ASSUMPTION: of several gates the one nearest to the company's site is the right one, but one on a hidden road only where no other is, as those roads are often closed; one yard with one gate was compared with the game's own route (2,496 m against the game's 2,528 m). A company without a known gate (none of 1,899 in one ETS2 build, 1 of 2,186 in one ATS build) is led to by the nearest road within 1.5 km that can be driven to, which can be another than the one that leads in. A truck at a loading point that is on no known ground of the yard is taken to be on the nearest road, and can be told to drive round to the gate: so it was at 9 of 1,899 companies in ETS2 and 39 of 2,186 in ATS. To judge a change, record a drive with `telemetry-replay record` while the game shows a route to a job and run `map-check route <graph> <recording>`.
 - **Places off the main network** (graph pieces a truck cannot enter or leave; cause not confirmed). A route to one ends on the nearest road that can be driven to, and there is none when no such road is within 1.5 km.
 - **Speed limits:** the limit the app shows is the one the game reports; the graph's own limits only set the route's times. Urban limits are not used.
-- **Restrictions** exist only as the lanes a prefab offers and the directions of a road look.
+- **Restrictions** exist only as the lanes a prefab offers, the directions of a road look and the [roads closed to a vehicle](#lanes-for-trucks-coaches-and-cars). A coach or car of a mod is led as a truck is while it has no job. A map built before closed roads were kept has none until it is built again.
 - **Turns:** a crossing without a light whose side roads are short is not announced; the junction the truck stands in when the route is found is not told, unless it is in the first 5 m of it; a split the PC does not name can read "bear right" where a ramp's prefab bends slightly; no street names (the game's roads have none). Where the game gives a job's destination no name, its id is made readable (`ger_cargo` is shown as "Ger Cargo").
 - **Lanes** come from the paths traffic takes through a prefab, not from the markings painted on the road (the two agreed in play; not measured). A junction whose lanes do not lie side by side in the game's files has none.
 - **The game's figures leave out the detour to a stop**, so with stops on the way the distance and game time beside it are too short; the arrival time, which is CabPilot's, counts them. A stop is made on the road beside it, not at its pump or bay.

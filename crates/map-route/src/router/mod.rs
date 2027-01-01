@@ -10,7 +10,7 @@ use std::collections::HashSet;
 use crate::graph::{EdgeKind, RouteGraph, TURN_ROUND_S};
 use crate::straight::plain_junctions;
 
-pub use mode::{FASTEST_MPS, RouteMode};
+pub use mode::{Drive, FASTEST_MPS, RouteMode};
 pub(crate) use route::{CORNER_DEG, CROSSING_GAP_M, CROSSING_REACH_M, on_train};
 pub use route::{Fork, Route, Side, Stretch};
 pub use search::Reach;
@@ -25,6 +25,8 @@ pub struct Router {
     plain: Vec<bool>,
     /// How many times traffic waits at a light along each edge.
     lights: Vec<u8>,
+    /// The vehicles kept off each edge, see [`RouteGraph::closed_to`].
+    closed: Vec<u8>,
     /// The vertices at the gates of the yards, for traffic that leaves and that comes.
     gates: HashSet<u32>,
 }
@@ -45,6 +47,9 @@ impl Router {
                 at.len().min(usize::from(u8::MAX)) as u8
             })
             .collect();
+        let closed = (0..graph.edge_count() as u32)
+            .map(|e| graph.closed_to(e))
+            .collect();
         let mut gates: HashSet<u32> = (graph.yards.iter())
             .flat_map(|yard| yard.gates.iter().copied())
             .collect();
@@ -59,6 +64,7 @@ impl Router {
             cells,
             plain,
             lights,
+            closed,
             gates,
         }
     }

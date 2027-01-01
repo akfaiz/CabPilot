@@ -110,6 +110,7 @@ impl<'a> Network<'a> {
                     speed,
                     penalty,
                     class,
+                    closed,
                 } => {
                     let (Some(&(start_in, start_out)), Some(&(end_in, end_out))) =
                         (self.ports.get(&(item, start)), self.ports.get(&(item, end)))
@@ -126,6 +127,7 @@ impl<'a> Network<'a> {
                             penalty,
                             class,
                         );
+                        self.graph.set_closed(start_in, end_out, closed);
                     }
                     if backward {
                         self.arrivals.insert(start_out);
@@ -133,6 +135,7 @@ impl<'a> Network<'a> {
                         back.reverse();
                         self.graph
                             .add_road(end_in, start_out, back, speed, penalty, class);
+                        self.graph.set_closed(end_in, start_out, closed);
                     }
                 }
                 Pending::Prefab { item, turns } => {

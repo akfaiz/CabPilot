@@ -1,12 +1,12 @@
 //! Where a route should lead: a point a device chose, or the place of the job, and the stops
 //! on the way.
 
-use cabpilot_protocol::messages::{
-    CoachStop, DestinationSource, JobPlaces, NavigationMode, StopKind,
-};
+use cabpilot_protocol::messages::{CoachStop, DestinationSource, JobPlaces, StopKind};
+use map_route::Drive;
 use telemetry_ipc::frame::job;
 
 use super::State;
+use super::mode::route_mode;
 use crate::telemetry::{CITY_STOP, JobNames};
 
 /// The longest name a device may give its destination, in characters.
@@ -21,10 +21,10 @@ pub(super) struct Via {
     pub(super) kind: Option<StopKind>,
 }
 
-/// The destination a route is for, the stops to make on the way, in order, and what the route should be.
+/// The destination a route is for, the stops to make on the way, in order, what the route should be and what drives it.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Want {
-    pub(super) mode: NavigationMode,
+    pub(super) drive: Drive,
     pub(super) vias: Vec<Via>,
     pub(super) source: DestinationSource,
     pub(super) point: [f32; 2],
@@ -39,14 +39,22 @@ impl Want {
 }
 
 impl State {
+    /// What a way is looked for now.
+    pub(super) fn drive(&self) -> Drive {
+        Drive {
+            mode: route_mode(self.mode),
+            vehicle: self.vehicle,
+        }
+    }
+
     /// The destination wanted now: a chosen point, else the job's, else the
     /// last of the stops; and the stops before it.
     pub(super) fn want(&self, job: Option<&JobPlaces>) -> Option<Want> {
-        let mode = self.mode;
+        let drive = self.drive();
         let mut vias = self.vias.clone();
         if let Some(([x, z], label)) = &self.user {
             return Some(Want {
-                mode,
+                drive,
                 vias,
                 source: DestinationSource::User,
                 point: [*x as f32, *z as f32],
@@ -55,7 +63,7 @@ impl State {
         }
         if let Some((point, label)) = self.job_destination(job) {
             return Some(Want {
-                mode,
+                drive,
                 vias,
                 source: DestinationSource::Job,
                 point,
@@ -64,7 +72,7 @@ impl State {
         }
         let last = vias.pop()?;
         Some(Want {
-            mode,
+            drive,
             vias,
             source: DestinationSource::User,
             point: last.point,

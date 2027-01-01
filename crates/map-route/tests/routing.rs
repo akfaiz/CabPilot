@@ -1,10 +1,10 @@
 //! Routing on small graphs built by hand, the file format and following a route.
 
 use map_route::{
-    Crossing, EdgeKind, FormatError, FoundKind, GraphBuilder, Guide, HEAD_BYTES, HIDDEN_PENALTY,
-    Lane, Lanes, LineKind, MAGIC, PlaceIndex, PoiKind, Reach, RoadClass, Route, RouteGraph,
-    RouteMode, Router, SERVICE_PENALTY, Side, SnapOptions, StopKind, Way, peek_source_map_id,
-    simplify, simplify_keeping,
+    Crossing, Drive, EdgeKind, FormatError, FoundKind, GraphBuilder, Guide, HEAD_BYTES,
+    HIDDEN_PENALTY, Lane, Lanes, LineKind, MAGIC, PlaceIndex, PoiKind, Reach, RoadClass, Route,
+    RouteGraph, RouteMode, Router, SERVICE_PENALTY, Side, SnapOptions, StopKind, Vehicle, Way,
+    peek_source_map_id, simplify, simplify_keeping,
 };
 
 const SPEED: f32 = 10.0;
@@ -2881,4 +2881,92 @@ fn dealers_and_landmarks_are_searched_by_name_kind_and_city_and_survive_the_file
             .pois()
             .is_empty()
     );
+}
+
+/// A border from W (0,0) to E (400,0): cars and coaches go straight on, trucks round by a gate 60 m to the south.
+/// A road leads there and one goes on.
+fn border(truck_lane: bool) -> RouteGraph {
+    let mut b = GraphBuilder::new();
+    let ends = [[-100.0, 0.0], [0.0, 0.0], [400.0, 0.0], [500.0, 0.0]];
+    let v = ends.map(|p| b.add_vertex(p));
+    assert!(b.add_edge(v[0], v[1], vec![ends[0], ends[1]], 20.0, 1.0));
+    assert!(b.add_edge(v[2], v[3], vec![ends[2], ends[3]], 20.0, 1.0));
+    let mut by = |over: [f32; 2], speed: f32, closed: u8| {
+        let middle = b.add_vertex(over);
+        for (from, to) in [(v[1], middle), (middle, v[2])] {
+            let shape = vec![b.vertex_position(from), b.vertex_position(to)];
+            assert!(b.add_edge(from, to, shape, speed, 1.0));
+            b.set_closed(from, to, closed);
+        }
+    };
+    by([200.0, 0.0], 20.0, Vehicle::Truck.bit());
+    if truck_lane {
+        by(
+            [200.0, 60.0],
+            10.0,
+            Vehicle::Coach.bit() | Vehicle::Car.bit(),
+        );
+    }
+    b.finish("border")
+}
+
+#[test]
+fn each_vehicle_keeps_to_the_lanes_that_are_its_own() {
+    let way = |router: &Router, mode, vehicle| {
+        let from = at(router, [-50.0, 0.0]);
+        let drive = Drive { mode, vehicle };
+        let target = [450.0, 0.0];
+        let route = router.route_near(from, target, 30.0, 2.0, drive);
+        let route = route.expect("a way");
+        let reach = router.reach_near(from, &[target], 30.0, 2.0, drive)[0].expect("a way");
+        assert!((reach.time_s - route.time_s).abs() < 0.1);
+        route
+    };
+    let router = Router::new(border(true));
+    for mode in MODES {
+        let truck = way(&router, mode, Vehicle::Truck);
+        assert!(truck.points.contains(&[200.0, 60.0]), "{mode:?}: {truck:?}");
+        for vehicle in [Vehicle::Coach, Vehicle::Car] {
+            let straight = way(&router, mode, vehicle);
+            assert!(!straight.points.contains(&[200.0, 60.0]), "{mode:?}");
+            assert!((straight.time_s - 25.0).abs() < 0.1, "{mode:?}");
+        }
+    }
+    // Where there is no other way it is the way, and takes no longer than it does.
+    let router = Router::new(border(false));
+    let truck = way(&router, RouteMode::Best, Vehicle::Truck);
+    assert!((truck.time_s - 25.0).abs() < 0.1, "{truck:?}");
+}
+
+#[test]
+fn what_a_road_is_closed_to_survives_the_file_and_a_damaged_one_is_refused() {
+    let graph = border(true);
+    let bytes = graph.to_bytes();
+    assert_eq!(RouteGraph::from_bytes(&bytes), Ok(graph.clone()));
+    let part = graph.clipped([-10.0, -10.0], [410.0, 70.0]);
+    let of = |graph: &RouteGraph| -> Vec<u8> {
+        (0..graph.edge_count() as u32)
+            .map(|e| graph.closed_to(e))
+            .filter(|&closed| closed != 0)
+            .collect()
+    };
+    let mut closed = of(&part);
+    closed.sort_unstable();
+    assert_eq!(closed, [1, 1, 6, 6]);
+
+    // The section: a count, then an edge and its vehicles four times over.
+    let section = bytes.len() - (4 + 4 * 5);
+    let before = RouteGraph::from_bytes(&bytes[..section]).expect("a file from before it");
+    assert!(of(&before).is_empty());
+    for cut in section + 1..bytes.len() {
+        assert!(RouteGraph::from_bytes(&bytes[..cut]).is_err(), "{cut}");
+    }
+    let damaged = |at: usize, value: u8| {
+        let mut bytes = bytes.clone();
+        bytes[section + at] = value;
+        RouteGraph::from_bytes(&bytes).is_err()
+    };
+    assert!(damaged(4 + 1, 1), "no such edge");
+    assert!(damaged(4 + 4, 0), "closed to nothing");
+    assert!(damaged(4 + 4, 8), "no such vehicle");
 }
