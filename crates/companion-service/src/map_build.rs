@@ -317,11 +317,7 @@ impl MapListing {
                 game: entry.summary.game,
                 module: entry.summary.module,
                 size_bytes: entry.summary.package_size,
-                built_ms: fs::metadata(&entry.package)
-                    .and_then(|meta| meta.modified())
-                    .ok()
-                    .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
-                    .map_or(0, |since| u64::try_from(since.as_millis()).unwrap_or(0)),
+                built_ms: entry.summary.built_ms.unwrap_or(0),
                 profile: entry.summary.profile,
                 source_map_id: entry.summary.source_map_id,
             })

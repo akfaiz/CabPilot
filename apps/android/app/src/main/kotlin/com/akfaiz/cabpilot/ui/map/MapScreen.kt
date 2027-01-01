@@ -93,6 +93,8 @@ import kotlinx.coroutines.delay
 fun MapScreen(
     pkg: VectorPackage,
     live: LiveState,
+    /** What is to be said against the map, if anything. */
+    update: MapUpdate?,
     headingUpByDefault: Boolean,
     showSecretRoads: Boolean,
     showTrafficLights: Boolean,
@@ -145,6 +147,8 @@ fun MapScreen(
     val hud = Hud(
         state, drive, drive.route?.let { lastLive(it, drive.fresh) }, room, places, voice.on,
         HudActions(onMaps, onSettings, onClearDestination, onRemoveStop, lookUp, open = { state.open(it, room) }, onVoiceOn = { onVoice(voice.copy(on = it)) }),
+        // Without the PC there is nothing to be done about it.
+        update.takeIf { drive.connected },
     )
     MoreOfPlace(state, drive.connected, onWhereIs, onWayTo)
     // Back puts the place down first, as the navigate panel (below, so it answers first) does for itself.

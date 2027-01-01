@@ -144,8 +144,11 @@ internal fun said(hud: Hud): List<Said> {
     val drive = hud.drive
     val readings = drive.readings
     val live = drive.live
+    // It brings the truck back, so it is said first and in place of why the truck is gone; otherwise the drive comes first.
+    val update = updateSaid(hud.update, mismatch = drive.notice == MapNotice.MISMATCH)
+    val updateFirst = saysMismatch(drive.notice, hud.update)
     return listOf(
-        Said(noticeWords(drive.notice), action = mapAction(hud)),
+        if (updateFirst) update else Said(noticeWords(drive.notice), action = mapAction(hud)),
         Said(routeWords(drive.routeStatus), action = routeAction(hud)),
         Said(hud.state.problem?.asString(), problem = true),
         Said(hud.state.stopProblem?.asString(), problem = true),
@@ -159,7 +162,8 @@ internal fun said(hud: Hud): List<Said> {
             TripWarning.FUEL -> StopKind.FUEL
         }
         Said(if (warning in readings.warnings) tripWarningWords(warning, readings.electric) else null, lasting = true, about = about, brief = about != null || readings.showsJob)
-    } + // Last, as it stands for the whole drive: where only one is said it must not hide the others.
+    } + // Last, as they stand for the whole drive: where only one is said they must not hide the others.
+        (if (updateFirst) Said(null) else update) +
         Said(if (drive.unguided) stringResource(R.string.nav_pc_too_old) else null, lasting = true)
 }
 

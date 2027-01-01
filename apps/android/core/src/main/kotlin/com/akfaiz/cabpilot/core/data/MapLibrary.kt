@@ -35,9 +35,10 @@ class MapLibrary(
 
     /**
      * Keep [manifest]'s package, now in [packageFile] (verified by the caller), and remove what it replaces.
+     * That is an older build of the same source, and the map [replaces] names by its digest: one it is the update of.
      * The manifest is written through a rename, so a half-written one is never read.
      */
-    fun save(manifest: VectorManifest, packageFile: File): LocalMap {
+    fun save(manifest: VectorManifest, packageFile: File, replaces: String? = null): LocalMap {
         require(packageFile == packageFile(manifest.sha256)) { "package is not in the library folder" }
         val target = manifestFile(manifest.sha256)
         val temporary = File(dir, "${manifest.sha256}$MANIFEST_SUFFIX.tmp")
@@ -47,7 +48,7 @@ class MapLibrary(
             throw IOException("Cannot save the map's manifest")
         }
         target.setLastModified(clock())
-        list().filter { it.manifest.sha256 != manifest.sha256 && sameSource(it.manifest, manifest) }
+        list().filter { it.manifest.sha256 != manifest.sha256 && (it.manifest.sha256 == replaces || sameSource(it.manifest, manifest)) }
             .forEach { delete(it.manifest.sha256) }
         cleanup()
         return LocalMap(manifest, packageFile, target.lastModified())

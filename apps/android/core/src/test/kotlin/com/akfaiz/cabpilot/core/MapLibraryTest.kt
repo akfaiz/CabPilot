@@ -89,6 +89,18 @@ class MapLibraryTest {
     }
 
     @Test
+    fun anUpdateTakesThePlaceOfTheMapItIsOfAndOfNoOtherEvenInAFullLibrary() {
+        val (old, second, third) = (1..3).map { download(it).also { m -> save(m) } }
+        now += 10
+        library.markOpened(old.sha256)
+        val update = download(4)
+        now += 10
+        library.save(update, MapFiles(dir, update).packageFile, replaces = old.sha256)
+        assertEquals(setOf(update.sha256, second.sha256, third.sha256), shas().toSet())
+        assertFalse(hasPackage(old))
+    }
+
+    @Test
     fun theLeastRecentlyOpenedMapsGoFirstWhenOverTheCap() {
         val maps = (1..3).map { download(it).also { m -> save(m) } }
         assertEquals(maps.map { it.sha256 }.reversed(), shas(), "most recently saved first")

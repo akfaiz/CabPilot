@@ -134,6 +134,10 @@
     <string name="maps_download">Unduh</string>
     <string name="maps_downloading">Mengunduh peta… %1$d%%</string>
     <string name="maps_cancel_download">Batal</string>
+    <string name="maps_update">Perbarui peta</string>
+    <string name="maps_update_later">Nanti</string>
+    <string name="maps_newer">Peta yang lebih baru sudah siap di PC Anda.</string>
+    <string name="maps_outdated">Peta ini sudah usang. Buat ulang di PC Anda.</string>
     <string name="map_title_line">%1$s · %2$s</string>
     <string name="map_default_name">Peta</string>
     <string name="map_unknown_region">Wilayah tidak dikenal</string>
@@ -156,6 +160,7 @@
     <string name="map_notice_unknown">Peta game belum diketahui, jadi truk Anda disembunyikan.</string>
     <string name="map_notice_unknown_game">Peta game belum diketahui, jadi truk Anda disembunyikan. CabPilot di PC menjelaskan sebabnya.</string>
     <string name="map_notice_mismatch">Peta ini tidak cocok dengan game Anda, jadi truk Anda disembunyikan.</string>
+    <string name="map_notice_mismatch_newer">Peta ini tidak cocok dengan game Anda, jadi truk Anda disembunyikan. Peta yang lebih baru sudah siap di PC Anda.</string>
     <string name="map_choose_other">Buka Peta</string>
     <string name="map_notice_waiting">Menunggu posisi truk Anda…</string>
     <string name="map_notice_outside">Truk Anda berada di luar peta ini.</string>

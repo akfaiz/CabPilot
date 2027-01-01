@@ -134,6 +134,10 @@
     <string name="maps_download">Baixar</string>
     <string name="maps_downloading">Baixando mapa… %1$d%%</string>
     <string name="maps_cancel_download">Cancelar</string>
+    <string name="maps_update">Atualizar mapa</string>
+    <string name="maps_update_later">Depois</string>
+    <string name="maps_newer">Há um mapa mais novo no seu PC.</string>
+    <string name="maps_outdated">Este mapa está desatualizado. Crie-o de novo no seu PC.</string>
     <string name="map_title_line">%1$s · %2$s</string>
     <string name="map_default_name">Mapa</string>
     <string name="map_unknown_region">Região desconhecida</string>
@@ -156,6 +160,7 @@
     <string name="map_notice_unknown">O mapa do jogo ainda não é conhecido, por isso seu caminhão está oculto.</string>
     <string name="map_notice_unknown_game">O mapa do jogo ainda não é conhecido, por isso seu caminhão está oculto. O CabPilot no PC diz o motivo.</string>
     <string name="map_notice_mismatch">Este mapa não combina com seu jogo, por isso seu caminhão está oculto.</string>
+    <string name="map_notice_mismatch_newer">Este mapa não combina com seu jogo, por isso seu caminhão está oculto. Há um mais novo no seu PC.</string>
     <string name="map_choose_other">Ir para Mapas</string>
     <string name="map_notice_waiting">Aguardando a posição do seu caminhão…</string>
     <string name="map_notice_outside">Seu caminhão está fora deste mapa.</string>

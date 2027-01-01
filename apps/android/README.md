@@ -222,14 +222,23 @@ Storage: `<app files>/maps`. Per package: `<sha256>.pmtiles`, `<sha256>.manifest
 
 | Rule | Value |
 |---|---|
-| Packages kept | 4 (`maxMaps`), one per game, module, source map and profile id; least recently opened is removed first |
+| Packages kept | 4 (`maxMaps`), one per game, module, source map and profile id; least recently opened is removed first. An update also removes the map it is of |
 | Stale partial files | removed after 7 days |
 | Cleanup | on start and after every save; removes unusable manifests, packages and stale partials; leaves file names it does not recognise alone |
 | Manifest | `schemaVersion` 1, tiles `mvt`/`gzip`/`xyz`, extent 256 to 16384, zoom at most 24, sha256 64 hex, map id at most 200 characters |
-| Downloads | one at a time (global lock), only on the user's tap, resumable; leaving the Maps screen cancels the transfer and keeps the partial |
+| Downloads | one at a time (global lock), only on the user's tap, resumable; leaving the Maps screen cancels the transfer and keeps the partial, while an update started over the map goes on there |
 | Open | re-check size and SHA-256 (failure deletes and says "This saved map is damaged and was removed. Download it again."), then read PMTiles metadata and match it to the manifest, then hand to MapLibre |
 
 Maps screen: header with a Refresh button (and a Settings button when it is Home); "On this device" (Open, or Back to map and Close map on the one that is open, and Delete with a confirm dialog) and "On your PC" (already saved ones are hidden). When there are maps of both games, each list has them under the game's name, ETS2 first. Each entry shows how it fits the game: unknown ("Start the game to check that this map fits it"), matches, or differs ("Built for different mods or game files"). When the game's profile is known, the profile in play is labelled. If the PC is unreachable the saved maps still open.
+
+**Updates.** While connected the app asks for the PC's list every 30 seconds (`MapsViewModel.look`) and compares it with the saved maps (`mapStandings` in `:core`). The PC's map for a saved one is the newest build of the same game, module and profile; while the game tells which mods it runs, only a build of those counts.
+
+| The PC's map is | What the app says |
+|---|---|
+| Another package than the saved one, and not saved here | "A newer map is ready on your PC.", with **Update map** |
+| The same package, which the PC calls `outdated` | "This map is out of date. Build it again on your PC." |
+
+It is said on the map's card in Maps, in the row that leads there from Settings and, of the open map, over the map, where **Later** puts it off until there is something else to say or the app starts anew. A newer map also puts a dot on the button to Settings. If the map does not match the game either, the two are one notice. **Update map** downloads the package while the old map stays on screen, then opens it and removes the old one; a failed download leaves everything as it was. The update of a map that is not open does not open it.
 
 Choosing what to open: at the start, while a PC is paired, the map last opened. Once the game's profile is known the app opens the saved map that fits it, only once per profile and inputs, in this order: same profile and source map, same source map from another profile name, same profile with changed inputs (opened with a mismatch notice). It never overrides a map the user closed or switched by hand, never acts during a download, and never downloads on its own.
 

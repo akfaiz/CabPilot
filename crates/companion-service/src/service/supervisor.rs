@@ -116,9 +116,10 @@ async fn start_on(shared: &Arc<Shared>, addresses: &[Ipv4Addr]) -> Result<Starte
         pairing: Arc::clone(&shared.pairing),
         hub: Arc::clone(&shared.hub),
         approver: Arc::new(ServiceApprover::new(Arc::clone(&shared.approvals))),
-        maps: Arc::new(companion_server::maps::FolderMaps::new(
-            config.data_dir.join("maps"),
-        )),
+        maps: Arc::new(
+            companion_server::maps::FolderMaps::new(config.data_dir.join("maps"))
+                .with_layer_revision(map_tiles::LAYER_SCHEMA_REVISION),
+        ),
         navigator: Arc::clone(&shared.navigator),
         controls: Arc::clone(&shared.controls),
     };

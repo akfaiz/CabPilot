@@ -35,6 +35,7 @@ import com.akfaiz.cabpilot.core.domain.AvailableMap
 import com.akfaiz.cabpilot.core.domain.GameKind
 import com.akfaiz.cabpilot.core.domain.LinkState
 import com.akfaiz.cabpilot.core.domain.LocalMap
+import com.akfaiz.cabpilot.core.domain.MapStanding
 import com.akfaiz.cabpilot.core.domain.PairedInfo
 import com.akfaiz.cabpilot.core.domain.ProfileRef
 import com.akfaiz.cabpilot.core.domain.mapsByGame
@@ -78,6 +79,8 @@ fun MapsScreen(
     onOpen: (LocalMap) -> Unit,
     onDelete: (LocalMap) -> Unit,
     onDownload: (AvailableMap) -> Unit,
+    /** Download the newer build the PC has of a map, in the place of it. */
+    onUpdate: (LocalMap) -> Unit,
     onCancelDownload: () -> Unit,
     onCloseMap: () -> Unit,
     /** Null while the library is Home: there is nowhere to go back to. */
@@ -119,7 +122,7 @@ fun MapsScreen(
                 StatusDot(statusColor, pulsing = live.isTrying)
                 Text(stringResource(R.string.maps_link_line, paired.displayName, status), style = CabType.note)
             }
-            Problem(state.problem)
+            Problem(state.problem ?: state.updateProblem)
             val downloading = state.downloading
             val progress by animateFloatAsState(state.progress, tween(250), label = "downloadProgress")
             // The list and the download panel trade places with a fade, not a cut.
@@ -143,7 +146,9 @@ fun MapsScreen(
                         if (state.saved.isEmpty() && !settingUp) Note(stringResource(R.string.maps_saved_empty))
                         val saved = mapsByGame(state.saved) { it.manifest.game }
                         // A map already saved here is not offered again: it is listed under "On this device", with Open.
-                        val toDownload = state.available?.filter { offered -> state.saved.none { it.manifest.sha256 == offered.sha256 } }
+                        // Nor is the newer build of one, which is the update of that map.
+                        val updates = state.standings.values.mapNotNull { (it as? MapStanding.Newer)?.map?.sha256 }
+                        val toDownload = state.available?.filter { offered -> offered.sha256 !in updates && state.saved.none { it.manifest.sha256 == offered.sha256 } }
                         val offered = if (canAskPc) mapsByGame(toDownload.orEmpty()) { it.game } else emptyList()
                         // The games are named only when there are maps of more than one: each card says its own anyway.
                         val nameGames = (saved + offered).distinctBy { it.game }.size > 1
@@ -157,15 +162,21 @@ fun MapsScreen(
                                     profile = manifest.profile,
                                     sourceMapId = manifest.sourceMapId,
                                     live = live,
+                                    standing = state.standings[manifest.sha256],
                                 ) {
+                                    val newer = canAskPc && state.standings[manifest.sha256] is MapStanding.Newer
+                                    if (newer) ActionButton(stringResource(R.string.maps_update), { onUpdate(item) }, enabled = state.opening == null)
+                                    // One button stands out.
+                                    val kind = if (newer) ActionKind.QUIET else ActionKind.PRIMARY
                                     // The map already shown is returned to, not opened again.
                                     if (state.opened?.manifest?.sha256 == manifest.sha256) {
-                                        ActionButton(stringResource(R.string.maps_back_to_map), onBackToMap)
+                                        ActionButton(stringResource(R.string.maps_back_to_map), onBackToMap, kind = kind)
                                         ActionButton(stringResource(R.string.maps_close_map), onCloseMap, kind = ActionKind.QUIET)
                                     } else {
                                         ActionButton(
                                             stringResource(if (state.opening == item) R.string.maps_opening else R.string.maps_open),
                                             onClick = { onOpen(item) },
+                                            kind = kind,
                                             enabled = state.opening == null,
                                         )
                                     }
@@ -173,7 +184,8 @@ fun MapsScreen(
                                 }
                             }
                         }
-                        if (onPairAgain == null) {
+                        // With nothing on the PC but updates of what is here, the cards above say it all.
+                        if (onPairAgain == null && !(canAskPc && updates.isNotEmpty() && toDownload.isNullOrEmpty())) {
                             SectionTitle(stringResource(R.string.maps_available_heading))
                             val available = state.available
                             when {
@@ -280,6 +292,8 @@ private fun MapCard(
     profile: ProfileRef,
     sourceMapId: String,
     live: LiveState,
+    /** What is to be said against it. */
+    standing: MapStanding? = null,
     actions: @Composable () -> Unit,
 ) {
     val fit = sourceFit(sourceMapId, live)
@@ -289,6 +303,10 @@ private fun MapCard(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             StatusDot(fit.color())
             Text(stringResource(fit.words), style = CabType.note, color = Cab.colors.inkQuiet)
+        }
+        if (standing != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            StatusDot(StatusColors.stale)
+            Text(stringResource(if (standing is MapStanding.Newer) R.string.maps_newer else R.string.maps_outdated), style = CabType.note)
         }
         Text(stringResource(R.string.map_size_line, "%.1f".format(sizeBytes / 1_000_000.0)), style = CabType.note, color = Cab.colors.inkQuiet)
         FlowRow(

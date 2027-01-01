@@ -775,9 +775,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             pairing: Arc::clone(&pairing),
             hub: Arc::clone(&hub),
             approver,
-            maps: Arc::new(companion_server::maps::FolderMaps::new(
-                real_map.clone().unwrap_or_else(|| data_dir.join("maps")),
-            )),
+            maps: Arc::new(
+                companion_server::maps::FolderMaps::new(
+                    real_map.clone().unwrap_or_else(|| data_dir.join("maps")),
+                )
+                .with_layer_revision(map_tiles::LAYER_SCHEMA_REVISION),
+            ),
             navigator: Arc::clone(&navigator),
             controls,
         },

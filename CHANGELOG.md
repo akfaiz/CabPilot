@@ -7,10 +7,11 @@ What changed in CabPilot for the people who use it. The format follows [Keep a C
 ### Added
 
 - Speed cameras are on the map: those that fine you, not the signs that warn of them. Turn them off under **Settings** in the Android app, as you can the traffic lights. American Truck Simulator has only a handful.
+- The Android app says when a newer map is ready on the PC, over the map and in **Maps**, and **Update map** downloads it in place of the old one. It also says when a map is out of date and has to be built again. This needs the new version on the PC too.
 
 ### Changed
 
-- **Build your maps again after this update** to get the speed cameras. The **Maps** page on the PC says that they are out of date. Then download them again on your Android device.
+- **Build your maps again after this update** to get the speed cameras. The **Maps** page on the PC says that they are out of date. Then update them on your Android device.
 - The truck's arrow on the map of the Android app is smaller, most of all on a phone, so it covers less of the map.
 
 ### Fixed

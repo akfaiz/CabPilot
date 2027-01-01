@@ -110,6 +110,8 @@ internal class Hud(
     /** The directions are spoken. */
     val voiceOn: Boolean,
     val actions: HudActions,
+    /** What is to be said against the map, if anything. */
+    val update: MapUpdate? = null,
 ) {
     /**
      * The stops worth offering now, where no reading on the map is red and opens to the same. Not while already led to a chosen point or looking at one, nor beside the panel, which has
@@ -156,7 +158,7 @@ private fun WideHud(hud: Hud, fit: HudFit, layout: MapLayout) {
         topLeft = {
             BoxWithConstraints {
                 if (fit.offersBeside) {
-                    val crowded = (room.besidePanel || hud.offers.isNotEmpty() || drive.notice != MapNotice.NONE) && maxWidth < TurnAndOffersWidth
+                    val crowded = (room.besidePanel || hud.offers.isNotEmpty() || drive.notice != MapNotice.NONE || hud.update != null) && maxWidth < TurnAndOffersWidth
                     Row(Modifier.topCards(hud), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CompositionLocalProvider(LocalSmallOverlay provides (room.minimal || crowded)) { NextTurn(hud, fit) }
                         Column(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(8.dp)) { Notices(hud) }

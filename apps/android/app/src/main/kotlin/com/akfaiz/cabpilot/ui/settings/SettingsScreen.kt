@@ -27,6 +27,7 @@ import com.akfaiz.cabpilot.core.domain.AppLanguage
 import com.akfaiz.cabpilot.core.domain.AppSettings
 import com.akfaiz.cabpilot.core.domain.BoxButton
 import com.akfaiz.cabpilot.core.domain.UnitsChoice
+import com.akfaiz.cabpilot.core.domain.MapStanding
 import com.akfaiz.cabpilot.core.domain.MapType
 import com.akfaiz.cabpilot.core.domain.MapZoom
 import com.akfaiz.cabpilot.core.domain.NavigationMode
@@ -93,6 +94,8 @@ fun SettingsScreen(
     onNavigationMode: (NavigationMode) -> Unit,
     /** Leads to the map library; null while there is no map open to come back to, when the library is Home itself. */
     onMaps: (() -> Unit)?,
+    /** What is to be said against the open map. */
+    mapStanding: MapStanding?,
     update: UpdateUiState,
     onUpdate: () -> Unit,
     onCancelUpdate: () -> Unit,
@@ -114,7 +117,12 @@ fun SettingsScreen(
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = pageEnd()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (update.offered != null) UpdateCard(update.offered, update, onUpdate, onCancelUpdate)
                 if (onMaps != null) {
-                    RowsCard { LinkRow(stringResource(R.string.settings_maps), stringResource(R.string.settings_maps_note), onMaps) }
+                    val note = when (mapStanding) {
+                        is MapStanding.Newer -> R.string.maps_newer
+                        MapStanding.Outdated -> R.string.maps_outdated
+                        null -> R.string.settings_maps_note
+                    }
+                    RowsCard { LinkRow(stringResource(R.string.settings_maps), stringResource(note), onMaps) }
                 }
                 SectionTitle(stringResource(R.string.settings_display))
                 RowsCard {

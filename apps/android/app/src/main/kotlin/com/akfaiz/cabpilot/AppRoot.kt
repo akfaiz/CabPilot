@@ -26,9 +26,11 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.akfaiz.cabpilot.core.domain.AppSettings
 import com.akfaiz.cabpilot.core.domain.LinkState
+import com.akfaiz.cabpilot.core.domain.MapStanding
 import com.akfaiz.cabpilot.ui.components.KeepScreenOn
 import com.akfaiz.cabpilot.ui.components.LocalUpdateOffered
 import com.akfaiz.cabpilot.ui.map.MapScreen
+import com.akfaiz.cabpilot.ui.map.MapUpdate
 import com.akfaiz.cabpilot.ui.maps.MapsScreen
 import com.akfaiz.cabpilot.ui.maps.OpeningScreen
 import com.akfaiz.cabpilot.ui.onboarding.ConfirmScreen
@@ -184,7 +186,7 @@ fun AppRoot(
         },
         label = "screen",
     ) { shown ->
-        CompositionLocalProvider(LocalUpdateOffered provides (update.offered != null)) { when (shown) {
+        CompositionLocalProvider(LocalUpdateOffered provides (update.offered != null || maps.standing is MapStanding.Newer)) { when (shown) {
             Screen.LOADING -> OpeningScreen()
             Screen.CONFIRM -> lastOffer?.let { shownOffer ->
                 ConfirmScreen(
@@ -246,6 +248,7 @@ fun AppRoot(
                 onNavigationMode = model::setNavigationMode,
                 // The library would be Home, or not be shown at all.
                 onMaps = if (maps.opened != null && (network.isGranted || withoutNetwork)) ({ destination = Destination.MAPS_FROM_SETTINGS }) else null,
+                mapStanding = maps.standing,
                 update = update,
                 onUpdate = updateModel::update,
                 onCancelUpdate = updateModel::cancel,
@@ -284,6 +287,7 @@ fun AppRoot(
                     onOpen = mapsModel::open,
                     onDelete = mapsModel::delete,
                     onDownload = mapsModel::download,
+                    onUpdate = { mapsModel.update(it.manifest.sha256) },
                     onCancelDownload = mapsModel::cancelDownload,
                     onCloseMap = {
                         mapsModel.close()
@@ -307,6 +311,12 @@ fun AppRoot(
                 MapScreen(
                     pkg = shownMap,
                     live = state.live,
+                    update = MapUpdate.of(
+                        maps,
+                        onUpdate = { mapsModel.update(shownMap.manifest.sha256) },
+                        onCancel = mapsModel::cancelDownload,
+                        onLater = mapsModel::putOffUpdate,
+                    ),
                     headingUpByDefault = settings.headingUp,
                     showSecretRoads = settings.showSecretRoads,
                     showTrafficLights = settings.showTrafficLights,
