@@ -59,13 +59,13 @@ Live path, in order:
 
 1. The game calls the plugin once per frame; the plugin publishes one `TelemetryFrame` (about 60 per second, the game's frame rate) into shared memory.
 2. The telemetry source thread of the desktop process polls the region every 50 ms (20 Hz), converts the newest frame to a wire `TelemetrySnapshot` and tracks staleness and restarts.
-3. The map identity stage attaches `sourceMapId` and `profile` when the game log proves which map the running session loaded.
+3. The map identity stage attaches `sourceMapId` and `profile` when the game log proves which map the running session loaded. It asks the map-build child once per load which mods are part of the map.
 4. The route stage attaches route progress and computes the CabPilot route.
 5. The result lands in `TelemetryHub`, a `tokio::sync::watch` holder of the latest snapshot. Each connected device gets the newest snapshot on its WebSocket at most 20 times per second ([LAN API](protocol/lan-api-v1.md)).
 
 The way back is the button box: a press on the device goes over the same WebSocket to `companion-server` (`controls`), into a second shared-memory region, and from there the plugin hands it to the game in its next frame. The two regions are apart so that the telemetry stays read-only to the desktop process.
 
-Map path, in order: the service starts the same executable with `--map-build`. With `profiles` the child reads the game's profiles and the mods they name, for the list on the Maps page; with `build` it builds one. The child reads archives through `scs-vfs`, assembles geometry with `scs-world`, and writes the package (`map-tiles`, [format](protocol/map-package.md)) and route graph (`map-route`); the [map pipeline](map-pipeline.md) has the steps. The service moves the files into `maps` with the manifest last. Android downloads and verifies the map package for offline use; the server uses the route graph locally.
+Map path, in order: the service starts the same executable with `--map-build`. With `profiles` the child reads the game's profiles and the mods they name, for the list on the Maps page; with `identity` it says which map the running game loaded; with `build` it builds one. The child reads archives through `scs-vfs`, assembles geometry with `scs-world`, and writes the package (`map-tiles`, [format](protocol/map-package.md)) and route graph (`map-route`); the [map pipeline](map-pipeline.md) has the steps. The service moves the files into `maps` with the manifest last. Android downloads and verifies the map package for offline use; the server uses the route graph locally.
 
 ## 4. Process boundaries
 
@@ -73,7 +73,7 @@ Map path, in order: the service starts the same executable with `--map-build`. W
 |---|---|---|
 | Game (ETS2 or ATS) | The plugin, on the game's thread | Short callbacks only. No database, no network, no archive work. No panic may cross the FFI boundary. |
 | Desktop (`cabpilot.exe`) | GPUI UI thread, the service's Tokio runtime, the telemetry source thread, tray and single-instance guard | A per-user process, not an elevated service. A second launch signals the first and exits. A close request lets the user keep the process in the tray or quit it; the tray option is available only when the tray icon was created. |
-| Map build (child) | The same `cabpilot.exe`, started with `--map-build` plus the tool's arguments (`profiles` or `build`) | `main` checks the flag first, before the single-instance guard, the service or any window. The child opens profiles and archives and parses them outside the desktop process; it runs with no console window at a lower priority. It tells the service what it finds and how far it is in messages on standard output (`cabpilot-protocol`, `builder.rs`). |
+| Map build (child) | The same `cabpilot.exe`, started with `--map-build` plus the tool's arguments (`profiles`, `identity` or `build`) | `main` checks the flag first, before the single-instance guard, the service or any window. The child opens profiles and archives and parses them outside the desktop process; it runs with no console window at a lower priority. It tells the service what it finds and how far it is in messages on standard output (`cabpilot-protocol`, `builder.rs`). |
 | Android app | Client of the LAN API | Stores verified map packages locally and draws the live overlay. Has no access to the PC's game folders. |
 
 Telemetry keeps working when a map build fails or is cancelled; a build is a separate process and cannot stall the server.

@@ -17,8 +17,8 @@
 //! Next to the package it writes `<package>.cabroute`, the road graph that
 //! routes are computed on.
 //!
-//! `profiles` reads each profile under the roots and says what its map would be made from. Besides the lines a person
-//! reads, `build` and `profiles` print the messages of [`cabpilot_protocol::builder`] for the desktop service.
+//! `profiles` reads each profile under the roots and says what its map would be made from; `identity` says which map the
+//! game loaded. Besides the lines a person reads, `build`, `profiles` and `identity` print the messages of [`cabpilot_protocol::builder`] for the desktop service.
 //!
 //! Writes the vector PMTiles package and its manifest: zoom 6
 //! (4 where the map goes on to the whole world) to 14 unless `--min-zoom` / `--max-zoom` say otherwise. `--bounds` keeps
@@ -72,13 +72,18 @@ fn run(args: &[String]) -> Result<(), String> {
             let path = std::path::Path::new(log);
             let text = scs_vfs::active_map::read_log(path).map_err(|e| e.to_string())?;
             let active = scs_vfs::active_map::active_map(&text, path, None)?;
+            let loaded_id = active.loaded_id()?;
+            let source_map_id = active.source_id()?;
             println!(
                 "{}: {} base archives, {} mods; sourceMapId {}",
                 active.module,
                 active.base_count,
                 active.mod_count(),
-                active.source_id()?
+                source_map_id
             );
+            for name in active.mods_without_map_data()? {
+                println!("  not part of the map: {name}");
+            }
             match &active.profile {
                 Some(profile) => println!("profile {} ({})", profile.name, profile.id),
                 None => println!("the log does not name the profile"),
@@ -86,6 +91,10 @@ fn run(args: &[String]) -> Result<(), String> {
             if active.session.is_none() {
                 println!("log has no CabPilot IPC session marker; offline build only");
             }
+            tell(&BuilderEvent::Identity {
+                loaded_id,
+                source_map_id,
+            });
             Ok(())
         }
         "profile" => {

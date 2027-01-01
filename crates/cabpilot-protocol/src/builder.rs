@@ -47,6 +47,13 @@ pub enum BuilderEvent {
     ModAtFault {
         name: String,
     },
+    /// Which map the game loaded, from the `identity` command.
+    Identity {
+        /// What the identity was worked out from, as the service reads it off the files itself.
+        loaded_id: String,
+        /// The [`BuildPlan::source_map_id`] of the map that goes with it.
+        source_map_id: String,
+    },
     /// One game profile, from the `profiles` command.
     Profile(Box<ProfileReport>),
 }
@@ -127,7 +134,7 @@ pub struct BuildPlan {
     /// The installation the archives are in.
     pub game_dir: PathBuf,
     pub module: String,
-    /// The identity of the mods and files the map is made from.
+    /// The identity of the game files and the mods with map data that the map is made from.
     pub source_map_id: String,
     /// How many mods are mounted.
     pub mods: usize,
@@ -192,6 +199,10 @@ mod tests {
         for event in [
             BuilderEvent::Mounted,
             BuilderEvent::TilingStarted { first: 6, last: 14 },
+            BuilderEvent::Identity {
+                loaded_id: "blake3:1".into(),
+                source_map_id: "blake3:2".into(),
+            },
             report,
         ] {
             let line = event.to_line().unwrap();

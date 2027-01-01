@@ -11,11 +11,12 @@ What changed in CabPilot for the people who use it. The format follows [Keep a C
 
 ### Changed
 
-- **Build your maps again after this update** to get the speed cameras. The **Maps** page on the PC says that they are out of date. Then update them on your Android device.
+- **Build your maps again after this update** to get the speed cameras, and to see your truck: the app hides it on a map from before. The **Maps** page on the PC says that they are out of date. Then update them on your Android device.
 - The truck's arrow on the map of the Android app is smaller, most of all on a phone, so it covers less of the map.
 
 ### Fixed
 
+- An update of a sound, truck, trailer or weather mod no longer makes your map count as the wrong one, which hid your truck until you built the map again. Only mods that change the map count now.
 - The gauges of the Android app, the tapes of the cockpit among them, move smoothly as the speed and engine speed change. Before, they moved in jerks.
 - The PC app no longer asks for a plugin update after every update of CabPilot, only when the plugin has changed. It asks once more after this update.
 

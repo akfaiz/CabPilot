@@ -1,16 +1,24 @@
 //! Conservative identity of a profile's planned inputs or a completed live load.
 //! Unlike a package ID, this does not include the renderer, bounds or zoom.
 //! The builder and live resolver use the same identity for matching inputs.
+//!
+//! [`ActiveMap::source_id`] opens the mods to leave out those that change nothing on the
+//! map, so only the map-build process calls it. Everyone else has the metadata alone, as
+//! [`ActiveMap::loaded_id`], and asks that process which map it stands for.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use scs_archive::{Limits, scan_folder};
 
 use crate::logged_path::logged_path;
+use crate::map_data::carries_map_data;
 use crate::profile::selected_in;
+use crate::subdir::SubdirView;
 use crate::{
     ActiveMod, Game, ModSource, Profile, Resolution, parse_game_log, resolve_mods, workshop_folder,
 };
@@ -31,8 +39,8 @@ pub struct ActiveMap {
     /// and an unpacked mod that carries map data is here as its folder.
     pub archives: Vec<MapArchive>,
     /// Active mods that are unpacked folders without map data (see
-    /// [`folder_carries_map_data`]). None is mounted; they only count toward
-    /// the identity, so that adding or removing one is a different map.
+    /// [`folder_carries_map_data`]). None is mounted and none is part of the
+    /// source identity.
     pub folder_mods: Vec<PathBuf>,
     /// Active mods that are not installed, by the name to show. The game loads
     /// nothing for them, so they are not part of the source identity.
@@ -508,7 +516,7 @@ pub fn diagnose(text: &str, log_path: &Path, session: &str) -> Option<IdentityIs
     }
     match active_map(text, log_path, None) {
         Err(reason) => Some(mod_issue(&e, &log, log_path).unwrap_or(IdentityIssue::Other(reason))),
-        Ok(active) => match active.live_source_id(session) {
+        Ok(active) => match active.live_loaded_id(session) {
             Ok(_) => None,
             Err(reason) if reason.contains("changed since") => Some(IdentityIssue::FilesChanged),
             Err(reason) => Some(IdentityIssue::Other(reason)),
@@ -600,6 +608,43 @@ pub(crate) fn archive_path(path: &Path) -> Result<PathBuf, String> {
     Ok(path)
 }
 
+/// An archive as it was when it was looked into: its path, the part of it that is mounted, size and time.
+type Looked = (PathBuf, Option<String>, u64, Option<SystemTime>);
+
+/// Whether a mod's archive, or the part of it that is mounted, carries map data. The answers are
+/// kept while the process runs, since profiles share most of their mods.
+fn archive_carries_map_data(archive: &MapArchive) -> Result<bool, String> {
+    static KNOWN: Mutex<BTreeMap<Looked, bool>> = Mutex::new(BTreeMap::new());
+    let meta = fs::metadata(&archive.path).map_err(|_| "archive unavailable")?;
+    let looked = (
+        archive.path.clone(),
+        archive.subdir.clone(),
+        meta.len(),
+        meta.modified().ok(),
+    );
+    let known = || KNOWN.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(carries) = known().get(&looked) {
+        return Ok(*carries);
+    }
+    let carries = look_for_map_data(archive)?;
+    known().insert(looked, carries);
+    Ok(carries)
+}
+
+fn look_for_map_data(archive: &MapArchive) -> Result<bool, String> {
+    let opened = scs_archive::open(&archive.path, Limits::default()).and_then(|opened| {
+        Ok(match &archive.subdir {
+            Some(subdir) => Box::new(SubdirView::new(opened, subdir)?),
+            None => opened,
+        })
+    });
+    match opened {
+        Ok(mut opened) => Ok(carries_map_data(opened.as_mut())),
+        Err(e) if e.is_of_the_file() => Ok(true),
+        Err(e) => Err(format!("a mod cannot be opened: {e}")),
+    }
+}
+
 impl ActiveMap {
     /// The game whose installation these inputs come from.
     #[must_use]
@@ -617,36 +662,83 @@ impl ActiveMap {
         paths.len() + self.folder_mods.len()
     }
 
-    /// Fingerprint with length-framed fields. Paths are never included; names,
+    /// The identity of the map: a fingerprint with length-framed fields of the
+    /// game and of the mods that carry map data. Paths are never included; names,
     /// sizes and full mtime resolution are included, and for a mounted folder
     /// those of every file in it. This is a metadata identity, not a content
     /// digest. Build and live use exactly this method.
+    ///
+    /// It opens every mod, which is untrusted input: for the map-build process only.
     pub fn source_id(&self) -> Result<String, String> {
-        self.fingerprint(None)
+        let archives = self.map_archives()?;
+        self.fingerprint(b"cabpilot-source-map-v2", &archives, None)
     }
 
-    /// A live match must be for this exact IPC generation, and every archive
-    /// must predate the game start. No marker for an old or partial log.
-    pub fn live_source_id(&self, session: &str) -> Result<String, String> {
+    /// The identity of all that is loaded, whether it is part of the map or not.
+    /// Two loads with the same one have the same [`source_id`](Self::source_id).
+    /// It opens no archive.
+    pub fn loaded_id(&self) -> Result<String, String> {
+        self.loaded(None)
+    }
+
+    /// The [`loaded_id`](Self::loaded_id) of the running game. A live match must be
+    /// for this exact IPC generation, and every archive must predate the game start.
+    /// No marker for an old or partial log.
+    pub fn live_loaded_id(&self, session: &str) -> Result<String, String> {
         if self.session.as_deref() != Some(session) {
             return Err("game log is from another session".into());
         }
         let start = self.start_ns.ok_or("game session timestamp unavailable")?;
-        self.fingerprint(Some(u128::from(start)))
+        self.loaded(Some(u128::from(start)))
     }
 
-    fn fingerprint(&self, cutoff: Option<u128>) -> Result<String, String> {
+    fn loaded(&self, cutoff: Option<u128>) -> Result<String, String> {
+        let archives: Vec<_> = self.archives.iter().collect();
+        self.fingerprint(b"cabpilot-loaded-v1", &archives, cutoff)
+    }
+
+    /// The archives the map depends on: all of the game's, and the mods that carry map
+    /// data. A mod that cannot be opened may carry some.
+    fn map_archives(&self) -> Result<Vec<&MapArchive>, String> {
+        let (base, mods) = self.archives.split_at(self.base_count);
+        let mut kept: Vec<&MapArchive> = base.iter().collect();
+        for archive in mods {
+            if archive.path.is_dir() || archive_carries_map_data(archive)? {
+                kept.push(archive);
+            }
+        }
+        Ok(kept)
+    }
+
+    /// The names to show of the mounted mods that are not part of the map, for a person
+    /// who asks why. It opens every mod, as [`source_id`](Self::source_id) does.
+    pub fn mods_without_map_data(&self) -> Result<Vec<&str>, String> {
+        let on_the_map = self.map_archives()?;
+        let mut names: Vec<&str> = (self.archives.iter())
+            .filter(|archive| !on_the_map.iter().any(|kept| kept.path == archive.path))
+            .filter_map(|archive| archive.mod_name.as_deref())
+            .collect();
+        names.dedup();
+        Ok(names)
+    }
+
+    fn fingerprint(
+        &self,
+        kind: &[u8],
+        archives: &[&MapArchive],
+        cutoff: Option<u128>,
+    ) -> Result<String, String> {
         let mut hash = blake3::Hasher::new();
         let mut part = |b: &[u8]| {
             hash.update(&(b.len() as u64).to_le_bytes());
             hash.update(b);
         };
-        part(b"cabpilot-source-map-v1");
+        part(kind);
         part(self.game().code().as_bytes());
         part(self.version.as_bytes());
         part(self.module.as_bytes());
         part(&(self.base_count as u64).to_le_bytes());
-        for archive in &self.archives {
+        for archive in archives {
             let path = &archive.path;
             let meta = fs::metadata(path).map_err(|_| "archive unavailable")?;
             let name = path
@@ -676,18 +768,6 @@ impl ActiveMap {
             part(&time.to_le_bytes());
             // The folder a mod was mounted by, empty for a whole archive.
             part(archive.subdir.as_deref().unwrap_or("").as_bytes());
-        }
-        // Folder mods are named, not mounted: the parent folder (a Workshop
-        // item number) and the folder itself.
-        part(&(self.folder_mods.len() as u64).to_le_bytes());
-        for dir in &self.folder_mods {
-            for name in [dir.parent().and_then(Path::file_name), dir.file_name()] {
-                part(
-                    name.and_then(|n| n.to_str())
-                        .ok_or("mod folder name is not UTF-8")?
-                        .as_bytes(),
-                );
-            }
         }
         Ok(format!("blake3:{}", hash.finalize().to_hex()))
     }
