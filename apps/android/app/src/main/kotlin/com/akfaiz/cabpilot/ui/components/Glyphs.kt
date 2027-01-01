@@ -218,10 +218,10 @@ fun PreviousGlyph(color: Color) = MapIcon(R.drawable.ic_chevron_left, color, 24.
 @Composable
 fun NextGlyph(color: Color) = MapIcon(R.drawable.ic_chevron_right, color, 24.dp)
 
-/** Whether there is a newer version of the app, which Settings leads to. */
+/** Whether there is a newer version of the app or of the open map, which Settings leads to. */
 val LocalUpdateOffered = staticCompositionLocalOf { false }
 
-/** Three sliders: "settings". A dot at their corner says that a newer version of the app waits there. */
+/** Three sliders: "settings". A dot at their corner says that a newer version of the app or of the open map waits there. */
 @Composable
 fun SettingsGlyph(color: Color, size: Dp = IconSize) {
     Box {

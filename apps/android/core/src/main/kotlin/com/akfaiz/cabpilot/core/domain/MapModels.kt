@@ -21,6 +21,10 @@ data class AvailableMap(
     val schemaVersion: Int,
     /** The game profile the package was built for. */
     val profile: ProfileRef,
+    /** When the PC built it, in Unix milliseconds; null from a PC that is too old to say. */
+    val builtMs: Long? = null,
+    /** The PC would build it with other layers now; null as for [builtMs]. */
+    val outdated: Boolean? = null,
 )
 
 @Serializable

@@ -33,6 +33,9 @@ use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest as _;
 use tokio_tungstenite::tungstenite::http::HeaderValue;
 
+/// The revision of the map layers this server takes for the current one.
+pub const LAYER_REVISION: u32 = 5;
+
 /// Accepts a server if and only if the SHA-256 of its public key is the pinned
 /// value, then checks the handshake signature with that key.
 #[derive(Debug)]
@@ -347,7 +350,10 @@ impl Harness {
                 pairing: Arc::clone(&pairing),
                 hub: Arc::clone(&hub),
                 approver: Arc::new(approver),
-                maps: Arc::new(companion_server::maps::FolderMaps::new(dir.join("maps"))),
+                maps: Arc::new(
+                    companion_server::maps::FolderMaps::new(dir.join("maps"))
+                        .with_layer_revision(LAYER_REVISION),
+                ),
                 navigator: Arc::clone(&navigator),
                 controls: Arc::clone(&controls),
             },

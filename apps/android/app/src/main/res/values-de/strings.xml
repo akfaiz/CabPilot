@@ -134,6 +134,10 @@
     <string name="maps_download">Herunterladen</string>
     <string name="maps_downloading">Karte wird geladen… %1$d %%</string>
     <string name="maps_cancel_download">Abbrechen</string>
+    <string name="maps_update">Karte aktualisieren</string>
+    <string name="maps_update_later">Später</string>
+    <string name="maps_newer">Auf Ihrem PC liegt eine neuere Karte bereit.</string>
+    <string name="maps_outdated">Diese Karte ist veraltet. Erstellen Sie sie auf Ihrem PC neu.</string>
     <string name="map_title_line">%1$s · %2$s</string>
     <string name="map_default_name">Karte</string>
     <string name="map_unknown_region">Unbekannte Region</string>
@@ -156,6 +160,7 @@
     <string name="map_notice_unknown">Die Karte des Spiels ist noch nicht bekannt, daher ist Ihr Truck ausgeblendet.</string>
     <string name="map_notice_unknown_game">Die Karte des Spiels ist noch nicht bekannt, daher ist Ihr Truck ausgeblendet. CabPilot auf dem PC nennt den Grund.</string>
     <string name="map_notice_mismatch">Diese Karte passt nicht zu Ihrem Spiel, daher ist Ihr Truck ausgeblendet.</string>
+    <string name="map_notice_mismatch_newer">Diese Karte passt nicht zu Ihrem Spiel, daher ist Ihr Truck ausgeblendet. Auf Ihrem PC liegt eine neuere bereit.</string>
     <string name="map_choose_other">Zu den Karten</string>
     <string name="map_notice_waiting">Warten auf die Position Ihres Trucks…</string>
     <string name="map_notice_outside">Ihr Truck ist außerhalb dieser Karte.</string>

@@ -35,6 +35,7 @@ fn manifest_json(map_id: &str, bytes: &[u8]) -> String {
         "game": "ets2",
         "module": "europe",
         "sourceMapId": format!("blake3:source-{map_id}"),
+        "layerSchemaRevision": support::LAYER_REVISION,
         "profile": { "id": "416C6578", "name": "Alex" },
         "packageSize": bytes.len(),
         "sha256": hex(&Sha256::digest(bytes)),
@@ -111,6 +112,37 @@ async fn the_list_is_empty_without_a_maps_folder_and_names_what_is_published() {
         "the list leaks a path: {}",
         reply.body
     );
+}
+
+#[tokio::test]
+async fn the_list_says_when_a_map_was_built_and_whether_it_has_to_be_built_again() {
+    let (server, token) = started().await;
+    let bytes = package_bytes(500);
+    publish(&server.dir, "eu", MAP_ID, &bytes);
+    let listed = async || {
+        let reply = server.client().get("/api/v1/maps", Some(&token)).await;
+        reply.json()["maps"][0].clone()
+    };
+    let map = listed().await;
+    assert_eq!(map["outdated"], false);
+    let maps = server.dir.join("maps");
+    let written = fs::metadata(maps.join("eu.pmtiles"))
+        .and_then(|meta| meta.modified())
+        .unwrap()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap();
+    assert_eq!(
+        u128::from(map["builtMs"].as_u64().unwrap()),
+        written.as_millis()
+    );
+
+    // Layers of another revision, or none named: this version would build them anew.
+    let other = manifest_json(MAP_ID, &bytes).replace(
+        &format!("\"layerSchemaRevision\":{}", support::LAYER_REVISION),
+        "\"layerSchemaRevision\":1",
+    );
+    fs::write(maps.join("eu.pmtiles.manifest.json"), other).unwrap();
+    assert_eq!(listed().await["outdated"], true);
 }
 
 #[tokio::test]

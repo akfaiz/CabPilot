@@ -151,6 +151,10 @@
     <string name="maps_download">Download</string>
     <string name="maps_downloading">Downloading map… %1$d%%</string>
     <string name="maps_cancel_download">Cancel</string>
+    <string name="maps_update">Update map</string>
+    <string name="maps_update_later">Later</string>
+    <string name="maps_newer">A newer map is ready on your PC.</string>
+    <string name="maps_outdated">This map is out of date. Build it again on your PC.</string>
     <string name="map_title_line">%1$s · %2$s</string>
     <string name="map_default_name">Map</string>
     <string name="map_unknown_region">Unknown region</string>
@@ -175,6 +179,7 @@
     <string name="map_notice_unknown">The game’s map isn’t known yet, so your truck is hidden.</string>
     <string name="map_notice_unknown_game">The game’s map isn’t known yet, so your truck is hidden. CabPilot on the PC says why.</string>
     <string name="map_notice_mismatch">This map doesn’t match your game, so your truck is hidden.</string>
+    <string name="map_notice_mismatch_newer">This map doesn’t match your game, so your truck is hidden. A newer one is ready on your PC.</string>
     <string name="map_choose_other">Go to Maps</string>
     <string name="map_notice_waiting">Waiting for your truck’s position…</string>
     <string name="map_notice_outside">Your truck is outside this map.</string>

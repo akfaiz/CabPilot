@@ -9,6 +9,7 @@
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
 
 use cabpilot_protocol::messages::ProfileRef;
 use serde::Serialize;
@@ -43,6 +44,14 @@ pub struct MapSummary {
     pub package_size: u64,
     /// SHA-256 of the package file, lowercase hex. Also the package's ETag.
     pub sha256: String,
+    /// When the package file was written, in Unix milliseconds. It tells which
+    /// of a profile's packages is the newest.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub built_ms: Option<u64>,
+    /// Its layers are not those this version builds, so it should be built
+    /// again. Absent when the catalog was not told which those are.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub outdated: Option<bool>,
 }
 
 /// One map the server can hand out.
@@ -83,11 +92,23 @@ impl MapCatalog for NoMaps {
 #[derive(Debug)]
 pub struct FolderMaps {
     dir: PathBuf,
+    layer_revision: Option<u32>,
 }
 
 impl FolderMaps {
     pub fn new(dir: impl Into<PathBuf>) -> Self {
-        Self { dir: dir.into() }
+        Self {
+            dir: dir.into(),
+            layer_revision: None,
+        }
+    }
+
+    /// Say of each map whether it has the layers of this `revision`, the one
+    /// the builder writes now.
+    #[must_use]
+    pub fn with_layer_revision(mut self, revision: u32) -> Self {
+        self.layer_revision = Some(revision);
+        self
     }
 }
 
@@ -102,7 +123,7 @@ impl MapCatalog for FolderMaps {
                 let name = e.file_name().into_string().ok()?;
                 let package = name.strip_suffix(MANIFEST_SUFFIX)?;
                 package.ends_with(PACKAGE_SUFFIX).then_some(())?;
-                entry_from(&self.dir, package)
+                entry_from(&self.dir, package, self.layer_revision)
             })
             .collect();
         entries.sort_by(|a, b| a.summary.map_id.cmp(&b.summary.map_id));
@@ -111,13 +132,19 @@ impl MapCatalog for FolderMaps {
     }
 }
 
+/// When a file was written, in Unix milliseconds.
+fn written_ms(path: &Path) -> Option<u64> {
+    let time = fs::metadata(path).and_then(|meta| meta.modified()).ok()?;
+    u64::try_from(time.duration_since(UNIX_EPOCH).ok()?.as_millis()).ok()
+}
+
 /// A regular file (not a link) of at most `limit` bytes.
 fn plain_file_len(path: &Path) -> Option<u64> {
     let meta = fs::symlink_metadata(path).ok()?;
     meta.is_file().then_some(meta.len())
 }
 
-fn entry_from(dir: &Path, package_name: &str) -> Option<MapEntry> {
+fn entry_from(dir: &Path, package_name: &str, layer_revision: Option<u32>) -> Option<MapEntry> {
     let manifest_path = dir.join(format!("{package_name}{MANIFEST_SUFFIX}"));
     if plain_file_len(&manifest_path)? > MAX_MANIFEST_BYTES {
         return None;
@@ -188,6 +215,12 @@ fn entry_from(dir: &Path, package_name: &str) -> Option<MapEntry> {
             module: text("module"),
             package_size,
             sha256,
+            built_ms: written_ms(&package),
+            outdated: layer_revision.map(|now| {
+                json.get("layerSchemaRevision")
+                    .and_then(serde_json::Value::as_u64)
+                    != Some(u64::from(now))
+            }),
         },
         manifest,
         package,

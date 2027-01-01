@@ -9,21 +9,29 @@ import com.akfaiz.cabpilot.core.domain.ConnectionManager
 import com.akfaiz.cabpilot.core.domain.LanApi
 import com.akfaiz.cabpilot.core.domain.LanApiFactory
 import com.akfaiz.cabpilot.core.domain.LanException
+import com.akfaiz.cabpilot.core.domain.LinkState
+import com.akfaiz.cabpilot.core.domain.LiveConnection
 import com.akfaiz.cabpilot.core.domain.LocalMap
 import com.akfaiz.cabpilot.core.domain.MAP_SCHEMA_VERSION
+import com.akfaiz.cabpilot.core.domain.MapStanding
 import com.akfaiz.cabpilot.core.data.MapFiles
 import com.akfaiz.cabpilot.core.data.MapLibrary
+import com.akfaiz.cabpilot.core.domain.PairedServer
 import com.akfaiz.cabpilot.core.domain.PairedSession
+import com.akfaiz.cabpilot.core.domain.RunningMap
 import com.akfaiz.cabpilot.core.domain.ServerEndpoint
 import com.akfaiz.cabpilot.core.domain.TelemetrySnapshot
 import com.akfaiz.cabpilot.core.data.VectorPackage
 import com.akfaiz.cabpilot.core.domain.chooseSavedMap
+import com.akfaiz.cabpilot.core.domain.mapStandings
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.asStateFlow
@@ -50,7 +58,16 @@ data class MapsUiState(
     val opened: VectorPackage? = null,
     /** The app has just started and the map last looked at is on its way: neither it nor the library is Home yet. */
     val resuming: Boolean = false,
-)
+    /** What the PC's list says against a saved map, by the map's digest. */
+    val standings: Map<String, MapStanding> = emptyMap(),
+    /** Why the last update of a saved map did not come through. */
+    val updateProblem: UiText? = null,
+    /** What was said against the open map and put off. */
+    val putOff: MapStanding? = null,
+) {
+    /** What is to be said against the open map. */
+    val standing: MapStanding? get() = opened?.let { standings[it.manifest.sha256] }
+}
 
 /** What decides whether a saved map should open by itself; a change in any of them is a reason to look again. */
 private data class FollowInputs(
@@ -62,11 +79,15 @@ private data class FollowInputs(
     val downloading: AvailableMap?,
 )
 
+/** What decides what is said against the saved maps. */
+private data class StandingInputs(val saved: List<LocalMap>, val available: List<AvailableMap>, val running: RunningMap?)
+
 /**
  * The map library and the map on screen. "Saved" maps are the ones already downloaded; "available" maps are
  * what the PC offers (vector, schema 1, only). Downloads are explicit and leaving cancels a transfer. The
  * library keeps one package per source, at most four maps, and removes damaged or abandoned files when it
- * is first used (`MapLibrary`).
+ * is first used (`MapLibrary`). While the PC is connected its list is looked at every [LOOK_EVERY_MS], so that a map
+ * built there again is offered as an [update] of the one saved here.
  */
 class MapsViewModel(
     /** Where the packages live; [library] manages this directory. */
@@ -98,6 +119,21 @@ class MapsViewModel(
             combine(connections.state, _state) { live, maps ->
                 FollowInputs(live.snapshot?.profile?.id, live.snapshot?.sourceMapId, live.isFresh, maps.saved, maps.opening, maps.downloading)
             }.distinctUntilChanged().collect { follow(connections.state.value.snapshot, it.fresh) }
+        }
+        viewModelScope.launch {
+            combine(connections.state, _state) { live, maps -> StandingInputs(maps.saved, maps.available.orEmpty(), runningMap(live)) }
+                .distinctUntilChanged()
+                .collect { inputs -> _state.update { it.copy(standings = mapStandings(inputs.saved, inputs.available, inputs.running)) } }
+        }
+        viewModelScope.launch {
+            combine(connections.state, session.server) { live, server -> server?.serverId?.takeIf { live.link == LinkState.CONNECTED } }
+                .distinctUntilChanged()
+                .collectLatest { connected ->
+                    while (connected != null) {
+                        look()
+                        delay(LOOK_EVERY_MS)
+                    }
+                }
         }
     }
 
@@ -146,11 +182,10 @@ class MapsViewModel(
     fun refresh() {
         val paired = session.server.value ?: return
         listing?.cancel()
-        _state.update { it.copy(problem = null, listFailed = false) }
+        _state.update { it.copy(problem = null, updateProblem = null, listFailed = false) }
         listing = viewModelScope.launch {
             try {
-                // Only the version this app can read.
-                val maps = client(paired).maps(paired.token).filter { it.schemaVersion == MAP_SCHEMA_VERSION }
+                val maps = offers(paired)
                 _state.update { it.copy(available = maps) }
             } catch (e: CancellationException) {
                 throw e
@@ -162,6 +197,23 @@ class MapsViewModel(
             }
         }
     }
+
+    /** Asks the PC for its maps without being told to, so without a word when it does not answer. */
+    private suspend fun look() {
+        val paired = session.server.value ?: return
+        try {
+            val maps = offers(paired)
+            if (session.server.value?.serverId == paired.serverId) _state.update { it.copy(available = maps, listFailed = false) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // The next look may do better.
+        }
+    }
+
+    /** The PC's maps, only those of the version this app can read. */
+    private suspend fun offers(paired: PairedServer): List<AvailableMap> =
+        client(paired).maps(paired.token).filter { it.schemaVersion == MAP_SCHEMA_VERSION }
 
     fun open(item: LocalMap) {
         if (_state.value.opening != null) return
@@ -203,31 +255,51 @@ class MapsViewModel(
         _state.update { it.copy(opened = null) }
     }
 
-    fun download(item: AvailableMap) {
+    fun download(item: AvailableMap) = fetch(item, replaces = null)
+
+    /** Download the newer build the PC has of a saved map, in the place of it. The map stays open until the other is here. */
+    fun update(sha256: String) {
+        val newer = _state.value.standings[sha256] as? MapStanding.Newer ?: return
+        fetch(newer.map, replaces = sha256)
+    }
+
+    /** Say no more against the open map, until something else is to be said. */
+    fun putOffUpdate() = _state.update { it.copy(putOff = it.standing, updateProblem = null) }
+
+    private fun fetch(item: AvailableMap, replaces: String?) {
         val paired = session.server.value ?: return
         if (downloading?.isActive == true) return
-        _state.update { it.copy(problem = null, downloading = item, progress = 0f) }
+        fun fail(words: UiText) {
+            _state.update { if (replaces == null) it.copy(problem = words) else it.copy(updateProblem = words) }
+            // The PC may have built it again since its list was read: the next try is then for that one.
+            if (replaces != null) viewModelScope.launch { look() }
+        }
+        _state.update { it.copy(problem = null, updateProblem = null, downloading = item, progress = 0f) }
         downloading = viewModelScope.launch {
             try {
                 val client = client(paired)
                 val manifest = client.mapManifest(paired.token, item.mapId)
                 if (manifest.sha256 != item.sha256 || manifest.packageSize != item.packageSize || manifest.sourceMapId != item.sourceMapId) {
-                    _state.update { it.copy(problem = uiText(R.string.maps_changed)) }
+                    fail(uiText(if (replaces == null) R.string.maps_changed else R.string.maps_download_failed))
                     return@launch
                 }
                 val file = client.downloadMap(paired.token, manifest, directory) { done, total ->
                     _state.update { it.copy(progress = (done.toDouble() / total).toFloat()) }
                 }
                 val pkg = withContext(Dispatchers.IO) {
-                    library.save(manifest, file)
-                    VectorPackage.verified(manifest, file)
+                    // Checked first: what it replaces is gone once it is saved.
+                    VectorPackage.verified(manifest, file).also { library.save(manifest, file, replaces) }
                 }
                 val saved = withContext(Dispatchers.IO) { library.list() }
-                _state.update { it.copy(saved = saved, opened = pkg) }
+                _state.update {
+                    // The update of a map that is not on screen leaves the one that is.
+                    val shown = it.opened?.takeIf { open -> replaces != null && open.manifest.sha256 != replaces }
+                    it.copy(saved = saved, opened = shown ?: pkg)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.update { it.copy(problem = describe(e, R.string.maps_download_failed)) }
+                fail(describe(e, R.string.maps_download_failed))
             } finally {
                 _state.update { it.copy(downloading = null) }
             }
@@ -247,7 +319,10 @@ class MapsViewModel(
         _state.update { MapsUiState(saved = it.saved) }
     }
 
-    private fun client(paired: com.akfaiz.cabpilot.core.domain.PairedServer): LanApi = lan.create(ServerEndpoint(paired.host, paired.port, paired.pin))
+    private fun runningMap(live: LiveConnection): RunningMap? =
+        live.snapshot?.let { RunningMap(it.game, it.profile?.id, it.sourceMapId) }
+
+    private fun client(paired: PairedServer): LanApi = lan.create(ServerEndpoint(paired.host, paired.port, paired.pin))
 
     /** What went wrong with the PC or a file, in the app's own words; [fallback] when it is none of the known kinds. */
     private fun describe(error: Throwable, fallback: Int): UiText = when (error) {
@@ -260,5 +335,10 @@ class MapsViewModel(
         }
         is NotEnoughSpaceException -> uiText(R.string.maps_no_space)
         else -> uiText(fallback)
+    }
+
+    private companion object {
+        /** The PC reads only the manifests in one folder for it. */
+        const val LOOK_EVERY_MS = 30_000L
     }
 }
