@@ -1,7 +1,5 @@
 package com.akfaiz.cabpilot.ui.components
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -141,15 +139,15 @@ internal fun SignSpeed(readings: Readings, fresh: Boolean) {
                     }
                 }
             }
-            RoadScale(readings.speed ?: 0, limit, units.speedDialMax, unit, visibility, Modifier.offset(y = unit * 242))
+            RoadScale(readings.scaleSpeed ?: 0f, limit, units.speedDialMax, unit, visibility, Modifier.offset(y = unit * 242))
         }
     }
 }
 
 /** The road from 0 to [max]: gray ahead, asphalt with its white line as far as the [speed], a red mark at the [limit], and the numbers under it. */
 @Composable
-private fun RoadScale(speed: Int, limit: Int?, max: Int, unit: Dp, visibility: State<Float>, modifier: Modifier) {
-    val driven = animateFloatAsState(Display.dialValue(speed.toFloat(), max) / max, tween(220), label = "road")
+private fun RoadScale(speed: Float, limit: Int?, max: Int, unit: Dp, visibility: State<Float>, modifier: Modifier) {
+    val driven = followReading(Display.dialValue(speed, max) / max, "road")
     val ahead = Cab.colors.line
     Column(modifier.fillMaxWidth().graphicsLayer { alpha = visibility.value }) {
         Spacer(
@@ -226,7 +224,7 @@ internal fun SignEngine(readings: Readings, fresh: Boolean) {
                         Text(rpmWords(readings), Modifier.alignByBaseline(), style = dialText(unit * 42, FontWeight.Bold), color = if (fast) Cab.colors.danger else Cab.colors.ink, maxLines = 1, softWrap = false)
                         Text(stringResource(R.string.unit_rpm), Modifier.alignByBaseline(), style = dialText((unit * 23).coerceAtLeast(SmallestWords)), color = Cab.colors.inkQuiet, maxLines = 1, softWrap = false)
                     }
-                    RpmScale(readings.rpm ?: 0, unit)
+                    RpmScale(readings.exactRpm ?: 0f, unit)
                     // In hundreds, as on a truck's own.
                     ScaleNumbers(0..RPM_MAX / 100 step 10, RPM_MAX / 100, unit * 19)
                 }
@@ -236,8 +234,8 @@ internal fun SignEngine(readings: Readings, fresh: Boolean) {
 }
 
 @Composable
-private fun RpmScale(rpm: Int, unit: Dp) {
-    val reach = animateFloatAsState(Display.dialValue(rpm.toFloat(), RPM_MAX) / RPM_MAX, tween(220), label = "rpmScale")
+private fun RpmScale(rpm: Float, unit: Dp) {
+    val reach = followReading(Display.dialValue(rpm, RPM_MAX) / RPM_MAX, "rpmScale")
     val track = Cab.colors.line
     Spacer(
         Modifier.fillMaxWidth().height(unit * 34).drawBehind {

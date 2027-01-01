@@ -13,6 +13,7 @@ import com.akfaiz.cabpilot.core.presentation.InstrumentKind
 import com.akfaiz.cabpilot.core.presentation.JobFigures
 import com.akfaiz.cabpilot.core.presentation.Lamp
 import com.akfaiz.cabpilot.core.presentation.Signals
+import com.akfaiz.cabpilot.core.presentation.exactSpeed
 import com.akfaiz.cabpilot.core.presentation.roadLength
 import com.akfaiz.cabpilot.core.presentation.speed
 import com.akfaiz.cabpilot.core.presentation.volume
@@ -60,6 +61,9 @@ data class Readings(
     /** Why the truck will not get to the job's destination as it is going. */
     val warnings: Set<TripWarning> = emptySet(),
     val game: GameKind = GameKind.UNKNOWN,
+    /** [speed] and [rpm] before they are rounded, for a scale that runs with them and would move in steps. */
+    val exactSpeed: Float? = null,
+    val exactRpm: Float? = null,
 ) {
     fun shows(widget: TelemetryWidget): Boolean = widget in shown
 
@@ -109,6 +113,9 @@ data class Readings(
     /** How many figures the card of the times left has. */
     val restFigures: Int get() = if (restsMerged) 1 else listOf(showsBreak, showsSleep).count { it }
 
+    /** [exactSpeed] for what runs along a scale: it does not pass the limit before the figure does. */
+    val scaleSpeed: Float? get() = exactSpeed?.let { if (limit != null && !overLimit) minOf(it, limit.toFloat()) else it }
+
     /** The truck is faster than the road allows. */
     val overLimit: Boolean get() = Display.isOverLimit(speed, limit)
 
@@ -142,6 +149,8 @@ data class Readings(
                 lampPlaces = Lamp.onDashboard(vehicle),
                 shown = shown,
                 game = snapshot?.game ?: GameKind.UNKNOWN,
+                exactSpeed = vehicle?.speedMps?.let { Display.exactSpeed(it, units) },
+                exactRpm = vehicle?.engineRpm?.takeIf { it.isFinite() && it >= 0f },
             )
         }
     }

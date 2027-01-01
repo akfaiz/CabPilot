@@ -1,7 +1,5 @@
 package com.akfaiz.cabpilot.ui.components
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -151,7 +149,7 @@ fun ModernSpeed(readings: Readings, size: Dp, fresh: Boolean) {
     Box(Modifier.size(size)) {
         if (readings.shows(TelemetryWidget.SPEED)) {
             val description = speedDescription(readings)
-            val share = animateFloatAsState(Display.dialValue((readings.speed ?: 0).toFloat(), ring.max) / ring.max, tween(220), label = "speedRing")
+            val share = followReading(Display.dialValue(readings.scaleSpeed ?: 0f, ring.max) / ring.max, "speedRing")
             val lit = if (readings.overLimit) DashboardRed else Cab.colors.accent
             val mark = limit?.let { ring.degrees(Display.dialValue(it.toFloat(), ring.max)) }
             val ink = Cab.colors.ink
@@ -192,7 +190,7 @@ fun ModernEngine(readings: Readings, size: Dp, fresh: Boolean) {
         if (engine) {
             val rpm = readings.rpm
             val description = engineDescription(readings)
-            val share = animateFloatAsState(Display.dialValue((rpm ?: 0).toFloat(), RpmRing.max) / RpmRing.max, tween(220), label = "rpmRing")
+            val share = followReading(Display.dialValue(readings.exactRpm ?: 0f, RpmRing.max) / RpmRing.max, "rpmRing")
             val lit = if (rpm != null && rpm >= RpmTooFast.start) DashboardRed else Cab.colors.accent
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = visibility.value }.clearAndSetSemantics { contentDescription = description }) {
                 PointerRing(RpmRing, share, lit, bands = listOf(RpmBest to BestGreen, RpmTooFast to DashboardRed))
@@ -254,7 +252,7 @@ internal fun ModernInstruments(instruments: List<ShownInstrument>, electric: Boo
 @Composable
 private fun BarRow(bar: ShownInstrument, height: Dp, electric: Boolean, modifier: Modifier) {
     val instrument = bar.instrument
-    val share = animateFloatAsState(instrument.share ?: 0f, tween(220), label = "modernBar")
+    val share = followReading(instrument.share ?: 0f, "modernBar")
     val lit = if (instrument.alert) DashboardRed else Cab.colors.accent
     val ink = if (instrument.alert) DashboardRed else Cab.colors.ink
     val track = Cab.colors.line

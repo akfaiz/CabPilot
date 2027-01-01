@@ -1,7 +1,5 @@
 package com.akfaiz.cabpilot.ui.components
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -101,7 +99,7 @@ internal fun PanelReadings(readings: Readings, fresh: Boolean, onFuel: () -> Uni
 @Composable
 private fun PanelEngine(readings: Readings, scale: Float, visibility: State<Float>) {
     val description = engineDescription(readings)
-    val reach = animateFloatAsState(Display.dialValue((readings.rpm ?: 0).toFloat(), RPM_MAX), tween(220), label = "engineBars")
+    val reach = followReading(Display.dialValue((readings.rpm ?: 0).toFloat(), RPM_MAX), "engineBars")
     val off = Cab.colors.line
     val lit = Cab.colors.accent
     val red = RingRed
@@ -140,7 +138,7 @@ private fun PanelSpeed(readings: Readings, limit: Int?, scale: Float, visibility
     val description = speedDescription(readings)
     val shown = speedWords(readings)
     val max = LocalUnits.current.speedDialMax
-    val reach = animateFloatAsState(Display.dialValue((readings.speed ?: 0).toFloat(), max), tween(220), label = "speedBar")
+    val reach = followReading(Display.dialValue(readings.scaleSpeed ?: 0f, max), "speedBar")
     val track = Cab.colors.line
     val fill = Cab.colors.accent
     val red = RingRed

@@ -1,7 +1,5 @@
 package com.akfaiz.cabpilot.ui.components
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -134,7 +132,7 @@ private fun PartLine(scale: Float) {
 @Composable
 private fun LcdBars(readings: Readings, scale: Float, visibility: State<Float>) {
     val description = engineDescription(readings)
-    val reach = animateFloatAsState(Display.dialValue((readings.rpm ?: 0).toFloat(), RPM_MAX), tween(220), label = "lcdBars")
+    val reach = followReading(Display.dialValue((readings.rpm ?: 0).toFloat(), RPM_MAX), "lcdBars")
     val lcd = Lcd
     Canvas(Modifier.fillMaxWidth().height(BarsHeight * scale).clearAndSetSemantics { contentDescription = description }.graphicsLayer { alpha = visibility.value }) {
         val count = RPM_MAX / RPM_BAR

@@ -2,7 +2,6 @@ package com.akfaiz.cabpilot.ui.components
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -105,8 +104,9 @@ private class OnTape(private val draw: DrawScope, val unit: Float, private val a
 
 /** A tape that runs behind its window as the [value] changes. [band] draws along it, [mark] over that, also past its ends. */
 @Composable
-private fun Tape(value: Int?, scale: TapeScale, unit: Dp, atLeft: Boolean, figure: String, figureSize: Dp, alert: Boolean, modifier: Modifier, band: OnTape.() -> Unit, mark: OnTape.() -> Unit = {}) {
-    val shown = animateFloatAsState((value ?: 0).toFloat(), tween(220), label = "tape")
+private fun Tape(value: Float?, scale: TapeScale, unit: Dp, atLeft: Boolean, figure: String, figureSize: Dp, alert: Boolean, modifier: Modifier, band: OnTape.() -> Unit, mark: OnTape.() -> Unit = {}) {
+    val shown = followReading(value ?: 0f, "tape")
+    val known = value != null
     val measurer = rememberTextMeasurer(cacheSize = 16)
     val style = dialText(unit * 23)
     val ink = Cab.colors.ink
@@ -124,7 +124,7 @@ private fun Tape(value: Int?, scale: TapeScale, unit: Dp, atLeft: Boolean, figur
                     clipRect {
                         tape.rect(TAPE_FROM, TAPE_TO, 0f, size.height, TapeGround)
                         // Without a value the tape is blank, as nothing is known to stand at the window.
-                        if (value != null) {
+                        if (known) {
                             tape.band()
                             for (at in 0..scale.last step scale.step) {
                                 val y = tape.y(at.toFloat())
@@ -137,7 +137,7 @@ private fun Tape(value: Int?, scale: TapeScale, unit: Dp, atLeft: Boolean, figur
                             }
                         }
                     }
-                    if (value != null) tape.mark()
+                    if (known) tape.mark()
                     val half = WINDOW_HALF * u
                     val point = 13 * u
                     val window = tape.path(
@@ -178,7 +178,7 @@ internal fun CockpitSpeed(readings: Readings, fresh: Boolean) {
             }
             val description = speedDescription(readings)
             Tape(
-                readings.speed, SpeedTape, unit, atLeft = true, speedWords(readings), unit * 54, readings.overLimit,
+                readings.scaleSpeed, SpeedTape, unit, atLeft = true, speedWords(readings), unit * 54, readings.overLimit,
                 Modifier.weight(1f).fillMaxWidth().clearAndSetSemantics { contentDescription = description }.graphicsLayer { alpha = visibility.value },
                 band = { if (limit != null) stripes(y(limit.toFloat())) },
                 mark = {
@@ -240,7 +240,7 @@ internal fun CockpitEngine(readings: Readings, fresh: Boolean) {
             }
             val description = stringResource(R.string.map_rpm_description, rpmWords(readings))
             Tape(
-                readings.rpm, EngineTape, unit, atLeft = false, readings.rpm?.toString() ?: "–", unit * 34, (readings.rpm ?: 0) >= RpmTooFast.start,
+                readings.exactRpm, EngineTape, unit, atLeft = false, readings.rpm?.toString() ?: "–", unit * 34, (readings.rpm ?: 0) >= RpmTooFast.start,
                 Modifier.weight(1f).fillMaxWidth().clearAndSetSemantics { contentDescription = description }.graphicsLayer { alpha = visibility.value },
                 band = {
                     rect(TAPE_TO, BAND_TO, y(RpmBest.endInclusive), y(RpmBest.start), CockpitGreen)

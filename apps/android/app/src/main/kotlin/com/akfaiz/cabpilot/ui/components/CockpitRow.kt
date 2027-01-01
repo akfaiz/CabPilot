@@ -1,7 +1,5 @@
 package com.akfaiz.cabpilot.ui.components
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -92,7 +90,7 @@ private fun CockpitGauge(
     modifier: Modifier,
     glyph: @Composable (Color, Dp) -> Unit,
 ) {
-    val shown = animateFloatAsState(share ?: 0f, tween(220), label = "cockpitGauge")
+    val shown = followReading(share ?: 0f, "cockpitGauge")
     val lit = if (alert) CockpitRed else CockpitGreen
     BoxWithConstraints(modifier.fillMaxHeight().clip(CockpitShape).pressable(onClick).describedButton(description, onClick).graphicsLayer { alpha = visibility.value }) {
         val unit = minOf(maxWidth / GAUGE_WIDTH, maxHeight / ROW_HEIGHT)

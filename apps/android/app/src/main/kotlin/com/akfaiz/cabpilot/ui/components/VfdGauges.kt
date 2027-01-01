@@ -1,7 +1,5 @@
 package com.akfaiz.cabpilot.ui.components
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -108,7 +106,7 @@ fun VfdEngine(readings: Readings, fresh: Boolean) {
 
 @Composable
 private fun VfdBars(rpm: Int, words: Dp) {
-    val reach = animateFloatAsState(Display.dialValue(rpm.toFloat(), RPM_MAX), tween(220), label = "vfdBars")
+    val reach = followReading(Display.dialValue(rpm.toFloat(), RPM_MAX), "vfdBars")
     val measurer = rememberTextMeasurer(cacheSize = 16)
     val style = dialText(words, FontWeight.SemiBold)
     val ink = Cab.colors.ink
@@ -257,7 +255,7 @@ internal fun VfdInstruments(instruments: List<ShownInstrument>, electric: Boolea
 @Composable
 private fun VfdGauge(gauge: ShownInstrument, electric: Boolean, unit: Dp, modifier: Modifier) {
     val instrument = gauge.instrument
-    val share = animateFloatAsState(instrument.share ?: 0f, tween(220), label = "vfdBlocks")
+    val share = followReading(instrument.share ?: 0f, "vfdBlocks")
     val lit = if (instrument.alert) VfdRed else VfdLit
     val quiet = if (instrument.alert) VfdRed else Cab.colors.ink
     Row(

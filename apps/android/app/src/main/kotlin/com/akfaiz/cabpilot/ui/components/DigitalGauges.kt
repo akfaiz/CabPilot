@@ -1,7 +1,5 @@
 package com.akfaiz.cabpilot.ui.components
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -73,7 +71,7 @@ internal fun DigitalSpeed(readings: Readings, limit: Int?, cruise: Int?, size: D
     val ink = if (readings.overLimit) StatusColors.problem else Cab.colors.ink
     val max = LocalUnits.current.speedDialMax
     val ring = DialScale(max, step = 20, minorStep = SPEED_SEGMENT, start = RING_START, sweep = RING_SWEEP)
-    val reach = animateFloatAsState(Display.dialValue((readings.speed ?: 0).toFloat(), max), tween(220), label = "speedRing")
+    val reach = followReading(Display.dialValue(readings.scaleSpeed ?: 0f, max), "speedRing")
     val track = Cab.colors.line
     val fill = Cab.colors.accent
     val face = Cab.colors.card
@@ -154,7 +152,7 @@ internal fun DigitalEngine(readings: Readings, size: Dp, visibility: State<Float
     val red = RingRed
     val fill = if (rpm != null && rpm >= RpmTooFast.start) red else Cab.colors.accent
     val track = Cab.colors.line
-    val reach = animateFloatAsState(Display.dialValue((rpm ?: 0).toFloat(), EngineRing.max), tween(220), label = "engineRing")
+    val reach = followReading(Display.dialValue(readings.exactRpm ?: 0f, EngineRing.max), "engineRing")
     val gear = readings.shows(TelemetryWidget.GEAR)
     Dial(size, engineDescription(readings), visibility) {
         Canvas(Modifier.fillMaxSize()) {

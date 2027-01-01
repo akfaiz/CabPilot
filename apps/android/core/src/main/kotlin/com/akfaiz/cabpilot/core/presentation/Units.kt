@@ -16,6 +16,9 @@ private const val KPA_PER_BAR = 100f
 fun Display.speed(mps: Float, units: UnitSystem): Int =
     if (units == UnitSystem.IMPERIAL) (mps * 3.6f * MILES_PER_KM).roundToInt() else speedKmh(mps)
 
+/** The same speed before it is rounded, for what moves with it. */
+fun Display.exactSpeed(mps: Float, units: UnitSystem): Float = mps * 3.6f * if (units == UnitSystem.IMPERIAL) MILES_PER_KM else 1f
+
 /** A length of whole kilometres as shown: km or miles. */
 fun Display.roadLength(km: Int, units: UnitSystem): Int =
     if (units == UnitSystem.IMPERIAL) (km * MILES_PER_KM).roundToInt() else km

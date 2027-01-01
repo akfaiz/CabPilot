@@ -29,6 +29,15 @@ class ReadingsTest {
         assertFalse(readings.overLimit)
     }
 
+    /** A scale must not be red past the limit while the figure still reads the limit. */
+    @Test
+    fun the_scale_waits_at_the_limit_until_the_figure_is_past_it() {
+        fun scale(speed: Int, exact: Float) = Readings.of(null, UnitSystem.METRIC, emptySet()).copy(speed = speed, limit = 80, exactSpeed = exact).scaleSpeed
+        assertEquals(79.6f, scale(80, 79.6f))
+        assertEquals(80f, scale(80, 80.4f))
+        assertEquals(80.6f, scale(81, 80.6f))
+    }
+
     @Test
     fun the_break_says_both_times_where_they_are_the_same() {
         fun rests(toBreak: Int?, toSleep: Int?, shown: Set<TelemetryWidget> = setOf(TelemetryWidget.REST)) =

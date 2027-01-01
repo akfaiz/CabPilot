@@ -1,7 +1,5 @@
 package com.akfaiz.cabpilot.ui.components
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -193,7 +191,7 @@ private fun SpeedFace(readings: Readings, size: Dp, fresh: Boolean) {
             // Only its digits, as on a counter: there is no room for more so near the rim.
             At(0.895f, size) { Text((driven % 1_000_000).toString(), style = dialText((size * 0.045f).coerceAtLeast(SmallestWords), FontWeight.SemiBold), color = DialInkQuiet, maxLines = 1, softWrap = false) }
         }
-        Needle(face, (readings.speed ?: 0).toFloat(), RetroNeedle)
+        Needle(face, readings.scaleSpeed ?: 0f, RetroNeedle)
     }
 }
 
@@ -218,7 +216,7 @@ fun RetroEngine(readings: Readings, size: Dp, fresh: Boolean) {
         if (engine) {
             DialFace(RpmFace, size, bands = listOf(RpmBest to BestGreen, RpmTooFast to SignRed)) { (it / 100).toString() }
             At(0.62f, size) { Text(stringResource(R.string.rpm_scale_hundreds), style = dialText(size * 0.052f), color = DialInkQuiet, maxLines = 1, softWrap = false) }
-            Needle(RpmFace, (readings.rpm ?: 0).toFloat(), RetroNeedle)
+            Needle(RpmFace, readings.exactRpm ?: 0f, RetroNeedle)
         } else {
             Canvas(Modifier.fillMaxSize()) { rim() }
         }
@@ -234,7 +232,7 @@ fun RetroEngine(readings: Readings, size: Dp, fresh: Boolean) {
 @Composable
 internal fun RetroInstrument(instrument: Instrument, words: InstrumentWords, size: Dp, electric: Boolean, fresh: Boolean, onClick: (() -> Unit)?) {
     val visibility = freshVisibility(fresh)
-    val shown = animateFloatAsState(instrument.share ?: 0f, tween(220), label = "smallNeedle")
+    val shown = followReading(instrument.share ?: 0f, "smallNeedle")
     Dial(size, words.description, visibility, onClick) {
         Canvas(Modifier.fillMaxSize()) {
             rim()

@@ -1,6 +1,8 @@
 package com.akfaiz.cabpilot.ui.components
 
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.runtime.Composable
@@ -63,6 +65,14 @@ internal fun Modifier.pressable(onClick: (() -> Unit)?): Modifier = if (onClick 
 
 /** The dashboard whose panel the small cards stand on; null over the map. On a panel nothing floats: they are a part of it, in its style. */
 val LocalDashboardStyle = staticCompositionLocalOf<DashboardStyle?> { null }
+
+/**
+ * How a needle, a ring or a scale goes after the truck's figures. A spring keeps its speed when the next value comes, some twenty times a second; a
+ * tween would start from rest each time and move in jerks.
+ */
+@Composable
+internal fun followReading(target: Float, label: String): State<Float> =
+    animateFloatAsState(target, spring(stiffness = Spring.StiffnessLow, visibilityThreshold = 0.001f), label = label)
 
 /** Old values are dimmed, so nothing that stopped ever looks current. */
 @Composable

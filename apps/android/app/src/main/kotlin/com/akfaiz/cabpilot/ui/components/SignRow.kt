@@ -1,7 +1,5 @@
 package com.akfaiz.cabpilot.ui.components
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -99,7 +97,7 @@ private fun ServiceSign(
     modifier: Modifier,
     glyph: @Composable (Color, Dp) -> Unit,
 ) {
-    val full = animateFloatAsState(share ?: 0f, tween(220), label = "serviceBar")
+    val full = followReading(share ?: 0f, "serviceBar")
     BoxWithConstraints(modifier.fillMaxHeight().clip(RoundedCornerShape(PlateCorner)).background(if (alert) SignAlert else SignBlue).pressable(onClick).describedButton(description, onClick)) {
         val high = maxHeight / ROW_HEIGHT
         val unit = minOf(high, maxWidth / (ROW_HEIGHT * SERVICE))

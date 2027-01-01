@@ -1,7 +1,5 @@
 package com.akfaiz.cabpilot.ui.components
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -154,7 +152,7 @@ internal class NeedleShape(val root: Float, val tip: Float, val end: Float, val 
 /** The needle: it glides to each new reading, and rests on the last mark when the reading is past it. */
 @Composable
 internal fun Needle(scale: DialScale, value: Float, shape: NeedleShape) {
-    val shown = animateFloatAsState(Display.dialValue(value, scale.max), tween(220), label = "dialNeedle")
+    val shown = followReading(Display.dialValue(value, scale.max), "dialNeedle")
     Spacer(
         Modifier.fillMaxSize().drawWithCache {
             val w = size.width
