@@ -7,6 +7,7 @@ use std::collections::HashSet;
 
 use crate::graph::{EdgeKind, RoadClass};
 use crate::jogs::Step;
+use crate::lanes::Lanes;
 use crate::router::{Fork, Router, Side};
 
 /// How far ahead the branches of a split are compared.
@@ -21,15 +22,18 @@ const SPLIT_MAX_DEG: f32 = 35.0;
 /// its junction, and would otherwise be said by nobody.
 const ROUTE_MAX_DEG: f32 = 50.0;
 /// The route is "the straight way on" when the other branch bends this much more
-/// than it does, and then there is nothing to say.
+/// than it does, and then there is nothing to say, but for a road that parts evenly.
 const STRAIGHTER_DEG: f32 = 3.0;
 /// A route bending this much is not straight on where the road parts both ways.
 const STRAIGHT_ON_DEG: f32 = 8.0;
 /// Splits closer than this to the last one named are part of it.
 const AGAIN_M: f32 = 100.0;
 /// After an exit only those closer than this are: the way off can part again soon, as
-/// before the loop of a cloverleaf.
-const AGAIN_AFTER_EXIT_M: f32 = 40.0;
+/// before the loop of a cloverleaf. So it is where the route went the straighter way of a
+/// road that parts evenly, which must not hide an exit right after it.
+const AGAIN_SOON_M: f32 = 40.0;
+/// Two even halves of a road that meet again within this are one road, as around an island.
+const MEETS_AGAIN_M: f32 = 600.0;
 /// This far after an exit the driver still keeps to its side.
 const AFTER_EXIT_M: f32 = 250.0;
 
@@ -225,6 +229,33 @@ impl Router {
             }
     }
 
+    /// Whether the road parts in two where a route takes `taken` and not `other`, each an
+    /// edge and how much it bends: as many lanes lead to either, none to both, and as many
+    /// come out. A single lane that bends clearly more is an exit beside the route.
+    fn parts_evenly(&self, (taken, bend): (u32, f32), (other, other_bend): (u32, f32)) -> bool {
+        let g = self.graph();
+        let Some((on, off)) = g.lanes(taken).zip(g.lanes(other)) else {
+            return false;
+        };
+        let leading = |to: &Lanes| to.lanes.iter().filter(|lane| lane.leads_to != 0).count();
+        let shared =
+            (on.lanes.iter().zip(&off.lanes)).any(|(a, b)| a.leads_to != 0 && b.leads_to != 0);
+        let each = leading(on);
+        on.lanes.len() == off.lanes.len()
+            && on.leaving == off.leaving
+            && each > 0
+            && each == leading(off)
+            && !shared
+            && (each > 1 || other_bend < bend + EXIT_BENDS_MORE_DEG)
+    }
+
+    /// Whether the road that starts with `edge` comes to one of the vertices `onward` of
+    /// the route within [`MEETS_AGAIN_M`]. One that comes to a roundabout first does not.
+    fn meets_again(&self, edge: u32, ahead: Point, onward: &HashSet<u32>) -> bool {
+        let follow = |until: &HashSet<u32>| self.branch(edge, ahead, until, MEETS_AGAIN_M);
+        follow(onward).is_none() && follow(&HashSet::new()).is_some()
+    }
+
     /// The first meters of the other ways on where edge `k` of a route ends, which is
     /// reached in direction `ahead`.
     pub(crate) fn other_ways(&self, edges: &[u32], k: usize, ahead: Point) -> Vec<Vec<Point>> {
@@ -248,6 +279,7 @@ impl Router {
     ) -> Vec<Fork> {
         let g = self.graph();
         let route = Line::new(points);
+        // Each with where the next one may be.
         let mut forks: Vec<(f32, Fork)> = Vec::new();
         for k in 0..edges.len().saturating_sub(1) {
             let vertex = g.edge(edges[k]).to;
@@ -259,15 +291,10 @@ impl Router {
                 continue;
             }
             let at = route.along[ends[k]];
-            let again = |&(last, fork): &(f32, Fork)| {
-                at - last
-                    < if fork.exit {
-                        AGAIN_AFTER_EXIT_M
-                    } else {
-                        AGAIN_M
-                    }
-            };
-            if at < BEHIND_M || at + AHEAD_M > route.end() || forks.last().is_some_and(again) {
+            if at < BEHIND_M
+                || at + AHEAD_M > route.end()
+                || forks.last().is_some_and(|&(clear, _)| at < clear)
+            {
                 continue;
             }
             // In a step and right after it the line is at an angle to the road.
@@ -297,10 +324,16 @@ impl Router {
             }
             // The route's own way on, for as far as a branch is followed.
             let (mut onward, mut roundabout) = (HashSet::new(), false);
+            // And for as far as two halves of a road can take to meet again.
+            let mut far_onward = HashSet::new();
             for (j, &edge) in edges.iter().enumerate().skip(k + 1) {
                 let from = route.along[ends[j - 1]];
-                if from > at + 3.0 * AHEAD_M {
+                if from > at + MEETS_AGAIN_M {
                     break;
+                }
+                far_onward.insert(g.edge(edge).to);
+                if from > at + 3.0 * AHEAD_M {
+                    continue;
                 }
                 onward.insert(g.edge(edge).to);
                 roundabout |= from < at + AHEAD_M && round(g.edge(edge).kind);
@@ -313,9 +346,9 @@ impl Router {
             let (mut to_right, mut to_left) = (false, false);
             // The exit just taken: the side the driver keeps to unless told otherwise.
             let exited = (forks.last())
-                .filter(|(last, fork)| fork.exit && at - last <= AFTER_EXIT_M)
+                .filter(|(_, fork)| fork.exit && at - fork.at_m <= AFTER_EXIT_M)
                 .map(|(_, fork)| fork.side);
-            let mut only_after_exit = true;
+            let (mut only_after_exit, mut only_evenly) = (true, true);
             // The straightest of the other branches, and how much it bends.
             let mut main: Option<(u32, f32)> = None;
             for &other in &others {
@@ -334,7 +367,11 @@ impl Router {
                     && dot(right, sub(on, here)) * dot(right, sub(there, here)) < 0.0;
                 let on_right = dot(right, sub(on, there)) > 0.0;
                 // The way straight on, where the other one leaves to the side of the exit.
-                let is_straighter = !parts && bend + STRAIGHTER_DEG < other_bend;
+                // Where the road parts evenly there is none: either way can bend further on.
+                let bends_less = !parts && bend + STRAIGHTER_DEG < other_bend;
+                let is_straighter = bends_less
+                    && !(self.parts_evenly((edges[k + 1], bend), (other, other_bend))
+                        && !self.meets_again(other, ahead, &far_onward));
                 let leaves_that_side = match exited {
                     Some(Side::Right) => !on_right,
                     Some(Side::Left) => on_right,
@@ -351,6 +388,7 @@ impl Router {
                     main = Some((other, other_bend));
                 }
                 only_after_exit &= is_straighter;
+                only_evenly &= bends_less && !is_straighter;
                 if on_right {
                     to_right = true;
                 } else {
@@ -376,8 +414,13 @@ impl Router {
             if bend > ROUTE_MAX_DEG && !exit {
                 continue;
             }
+            let again = if exit || only_evenly {
+                AGAIN_SOON_M
+            } else {
+                AGAIN_M
+            };
             let at_m = at;
-            forks.push((at, Fork { at_m, side, exit }));
+            forks.push((at + again, Fork { at_m, side, exit }));
         }
         forks.into_iter().map(|(_, fork)| fork).collect()
     }

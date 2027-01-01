@@ -18,6 +18,7 @@ What changed in CabPilot for the people who use it. The format follows [Keep a C
 
 ### Fixed
 
+- Where a road parts in two with as many lanes each way, the directions now say "Keep left" or "Keep right". Before, they could show "Go straight" and say nothing when your way was the straighter one at first.
 - An update of a sound, truck, trailer or weather mod no longer makes your map count as the wrong one, which hid your truck until you built the map again. Only mods that change the map count now.
 - The gauges of the Android app, the tapes of the cockpit among them, move smoothly as the speed and engine speed change. Before, they moved in jerks.
 - The PC app no longer asks for a plugin update after every update of CabPilot, only when the plugin has changed. It asks once more after this update.

@@ -1503,6 +1503,89 @@ fn where_a_road_parts_both_ways_the_side_is_named_even_when_it_bends_less() {
     }
 }
 
+/// What is told where a road north from (0,0) parts at (0,-200) and the route goes straight on, or takes `branch`.
+/// Of the lanes, from the left, those of `on` lead straight on and those of `off` to the branch.
+fn lanes_part(branch: &[[f32; 2]], on: &[u8], off: &[u8], take_branch: bool) -> Vec<(Side, bool)> {
+    let mut b = GraphBuilder::new();
+    let (start, at, end) = ([0.0, 0.0], [0.0, -200.0], [0.0, -900.0]);
+    let tip = branch[branch.len() - 1];
+    let v = [start, at, end].map(|p| b.add_vertex(p));
+    // A branch that ends where the road does meets it again.
+    let last = if tip == end { v[2] } else { b.add_vertex(tip) };
+    let class = RoadClass::Highway;
+    assert!(b.add_road(v[0], v[1], vec![start, at], SPEED, 1.0, class));
+    let mut shape = vec![at];
+    shape.extend_from_slice(branch);
+    let middle = b.add_vertex([0.0, -240.0]);
+    let straight = vec![at, [0.0, -240.0]];
+    assert!(b.add_edge_of(EdgeKind::Junction, 0, v[1], middle, straight, SPEED, 1.0));
+    // In two pieces, so that the end is farther on than the other way is always looked for.
+    let (half, half_at) = ([0.0, -600.0], b.add_vertex([0.0, -600.0]));
+    assert!(b.add_road(
+        middle,
+        half_at,
+        vec![[0.0, -240.0], half],
+        SPEED,
+        1.0,
+        class
+    ));
+    assert!(b.add_road(half_at, v[2], vec![half, end], SPEED, 1.0, class));
+    // The end of the branch is a road of its own, so that both can end at one vertex.
+    let fork = b.add_vertex(branch[0]);
+    assert!(b.add_edge_of(
+        EdgeKind::Junction,
+        0,
+        v[1],
+        fork,
+        shape[..2].to_vec(),
+        SPEED,
+        1.0
+    ));
+    assert!(b.add_road(fork, last, branch.to_vec(), SPEED, 1.0, class));
+    let of = |leads: &[u8]| {
+        let lanes_of: Vec<(u8, u8)> = leads.iter().map(|&to| (ON, to)).collect();
+        let out = leads.iter().fold(0, |bits, to| bits | to);
+        lanes(&lanes_of, out.count_ones() as u8)
+    };
+    b.set_lanes(v[1], middle, of(on));
+    b.set_lanes(v[1], fork, of(off));
+    // On beyond where the two meet, or where the road ends.
+    let beyond = b.add_vertex([0.0, -1300.0]);
+    assert!(b.add_road(v[2], beyond, vec![end, [0.0, -1300.0]], SPEED, 1.0, class));
+    let router = Router::new(b.finish("test-map"));
+    let route = way(&router, if take_branch { tip } else { [0.0, -1300.0] });
+    route.forks.iter().map(|f| (f.side, f.exit)).collect()
+}
+
+#[test]
+fn a_road_that_parts_evenly_names_the_side_of_the_straighter_way_too() {
+    // 15 degrees to the side after 120 m, and more after that.
+    let branch = [[4.0, -240.0], [30.0, -317.0], [300.0, -700.0]];
+    let to_left = branch.map(|[x, z]| [-x, z]);
+    let (left, right) = ([(Side::Left, false)], [(Side::Right, false)]);
+    let (one_two, three_four) = ([1, 2, 0, 0], [0, 0, 1, 2]);
+    assert_eq!(lanes_part(&branch, &one_two, &three_four, false), left);
+    assert_eq!(lanes_part(&branch, &one_two, &three_four, true), right);
+    assert_eq!(lanes_part(&to_left, &three_four, &one_two, false), right);
+    // One lane each, hardly apart.
+    let beside = [[3.0, -240.0], [22.0, -318.0], [200.0, -900.0]];
+    assert_eq!(lanes_part(&beside, &[1, 0], &[0, 1], false), left);
+}
+
+#[test]
+fn an_exit_passed_is_no_road_that_parts_evenly() {
+    let exit = [[6.0, -240.0], [45.0, -310.0], [300.0, -700.0]];
+    let passed = |on: &[u8], off: &[u8]| lanes_part(&exit, on, off, false);
+    assert_eq!(passed(&[1, 2, 0], &[0, 0, 1]), [], "more lanes go on");
+    assert_eq!(passed(&[1, 2, 0], &[0, 0, 3]), [], "the exit widens");
+    assert_eq!(passed(&[1, 2, 0], &[0, 1, 2]), [], "a lane leads both ways");
+    assert_eq!(passed(&[1, 0], &[0, 1]), [], "one lane each, and it bends");
+    // Around an island and back: either way will do.
+    let island = [[4.0, -240.0], [30.0, -317.0], [30.0, -700.0], [0.0, -900.0]];
+    let halves = lanes_part(&island, &[1, 2, 0, 0], &[0, 0, 1, 2], false);
+    assert_eq!(halves, [], "the halves meet again");
+}
+
 #[test]
 fn a_turning_a_rejoining_lane_and_a_roundabout_are_not_splits() {
     let turning = [[30.0, -205.0], [300.0, -210.0]];
