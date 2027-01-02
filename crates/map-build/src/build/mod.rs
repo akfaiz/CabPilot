@@ -4,8 +4,11 @@ mod borders;
 mod buildings;
 mod coast;
 mod collect;
+mod cut_off;
+mod far_water;
 mod ferries;
 mod flood;
+mod headlands;
 mod heights;
 mod levels;
 mod options;
@@ -386,6 +389,21 @@ fn read_ground(
     println!(
         "the ground read in {:.1} s; {sunk} cells of it left out, hidden under other ground",
         at.elapsed().as_secs_f64()
+    );
+    let (wet, over) = relief.blocks();
+    println!(
+        "ground over the water in {over} of its {wet} blocks{}; heights in {}{}",
+        if relief.is_cut() {
+            ", the rest left out as too many: water may be drawn over roads there"
+        } else {
+            ""
+        },
+        heights.blocks(),
+        if heights.blocks() >= heights::BLOCKS_MOST {
+            ", the most there may be"
+        } else {
+            ""
+        }
     );
     Ok((relief, heights))
 }

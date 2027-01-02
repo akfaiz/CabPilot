@@ -9,9 +9,12 @@ use std::sync::Arc;
 
 /// The steps in which a height is kept, in meters.
 const STEP_M: f64 = 0.02;
-/// Water in more blocks than this goes without ground. The maps of the games have a
-/// third of it, and a damaged file must not fill the memory.
-const BLOCKS_MOST: usize = 100_000;
+/// Water in more blocks than this goes without ground, and so does any past so many blocks
+/// with ground: without it water is drawn over the roads. ETS2 has 73 thousand and 42
+/// thousand, and with map mods that lay the sea in broad sheets 152 and 79 thousand. A damaged
+/// file must not fill the memory: a block with water takes 24 bytes, one with ground 8 KB.
+const WATER_BLOCKS_MOST: usize = 2_000_000;
+const GROUND_BLOCKS_MOST: usize = 200_000;
 /// The height of a cell without ground.
 const NONE: i16 = i16::MIN;
 
@@ -23,20 +26,25 @@ pub(super) struct Relief {
     levels: Arc<HashMap<(i32, i32), f64>>,
     /// Row by row, for the blocks that have ground.
     tops: HashMap<(i32, i32), Vec<i16>>,
+    /// Whether there was more than the limits allow.
+    is_cut: bool,
 }
 
 impl Relief {
     /// With no ground yet, where `water` is.
     pub(super) fn under<'a>(water: impl IntoIterator<Item = &'a SurfaceGrid>) -> Self {
         let mut levels = HashMap::new();
+        let mut is_cut = false;
         for grid in water {
             for (ring, level) in ground_triangles(grid) {
                 cells_in(&ring, CELL_M, |j, cells| {
                     let at = place(cells.start, j).0;
-                    if levels.len() < BLOCKS_MOST {
+                    if levels.len() < WATER_BLOCKS_MOST {
                         levels
                             .entry(at)
                             .or_insert_with(|| level.at(center(cells.start, j, CELL_M)));
+                    } else {
+                        is_cut |= !levels.contains_key(&at);
                     }
                 });
             }
@@ -44,6 +52,7 @@ impl Relief {
         Self {
             levels: Arc::new(levels),
             tops: HashMap::new(),
+            is_cut,
         }
     }
 
@@ -52,12 +61,33 @@ impl Relief {
         Self {
             levels: Arc::clone(&self.levels),
             tops: HashMap::new(),
+            is_cut: false,
         }
     }
 
     /// Adds the ground of a [`part`](Self::part).
     pub(super) fn join(&mut self, part: Self) {
+        self.join_up_to(GROUND_BLOCKS_MOST, part);
+    }
+
+    fn join_up_to(&mut self, most: usize, mut part: Self) {
+        if self.tops.len() + part.tops.len() > most {
+            let before = part.tops.len();
+            part.tops.retain(|at, _| self.tops.contains_key(at));
+            self.is_cut |= part.tops.len() < before;
+        }
+        self.is_cut |= part.is_cut;
         join_tops(&mut self.tops, part.tops, i16::max);
+    }
+
+    /// How many blocks have water, and how many of them ground.
+    pub(super) fn blocks(&self) -> (usize, usize) {
+        (self.levels.len(), self.tops.len())
+    }
+
+    /// Whether some water goes without the ground over it, since there is too much.
+    pub(super) fn is_cut(&self) -> bool {
+        self.is_cut
     }
 
     /// Lays a ground surface on what there is.
@@ -72,6 +102,10 @@ impl Relief {
                 let Some(level) = self.levels.get(&at) else {
                     return;
                 };
+                if self.tops.len() >= GROUND_BLOCKS_MOST && !self.tops.contains_key(&at) {
+                    self.is_cut = true;
+                    return;
+                }
                 let block = self
                     .tops
                     .entry(at)
@@ -208,6 +242,24 @@ mod tests {
             heights: vec![west, east, west, east],
             wanted: vec![true],
         }
+    }
+
+    #[test]
+    fn ground_past_the_limit_is_left_out_and_told() {
+        let far = |x: f64| {
+            let mut quad = slope(1.0, 1.0);
+            quad.corners.iter_mut().for_each(|corner| corner[0] += x);
+            quad
+        };
+        let mut relief = Relief::under(&[far(0.0), far(1000.0)]);
+        assert_eq!((relief.blocks(), relief.is_cut()), ((2, 0), false));
+        for (x, is_cut) in [(0.0, false), (0.0, false), (1000.0, true)] {
+            let mut part = relief.part();
+            part.cover(&far(x));
+            relief.join_up_to(1, part);
+            assert_eq!((relief.blocks(), relief.is_cut()), ((2, 1), is_cut), "{x}");
+        }
+        assert!(relief.top(10, 10).is_some() && relief.top(343, 10).is_none());
     }
 
     #[test]

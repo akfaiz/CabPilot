@@ -13,8 +13,9 @@ const BANDS_STEP_M: f64 = 50.0;
 /// Heights outside are placeholders, as with the nodes of roads, or ground that is hidden.
 const HEIGHTS_M: std::ops::Range<f64> = -500.0..5000.0;
 /// Ground in more blocks than this is left out. The maps of the games have under twenty-five
-/// thousand, and a damaged file must not fill the memory.
-const BLOCKS_MOST: usize = 50_000;
+/// thousand, and one with many map mods 38 thousand. A damaged file must not fill the memory:
+/// a block takes 16 KB.
+pub(super) const BLOCKS_MOST: usize = 100_000;
 /// Between two cells side by side more than this is a cliff, in meters: a slope of 68 degrees.
 const CLIFF_M: f32 = 30.0;
 /// Sunk ground rises at least this much from cell to cell, in meters: 5 degrees.
@@ -42,6 +43,11 @@ pub(super) struct Heights {
 }
 
 impl Heights {
+    /// How many blocks have ground.
+    pub(super) fn blocks(&self) -> usize {
+        self.blocks.len()
+    }
+
     /// The height of a cell, if there is ground in it.
     fn at(&self, i: i32, j: i32) -> Option<f32> {
         let (at, row, bit) = place(i, j);
@@ -137,6 +143,15 @@ impl Heights {
             }
         }
         sunk.len()
+    }
+
+    /// The highest ground at most `far` meters east or west and north or south of a place.
+    pub(super) fn highest(&self, at: [f64; 2], far: f64) -> Option<f64> {
+        let cell = |v: f64| (v / CELL_M).floor() as i32;
+        let of = |v: f64| cell(v - far)..=cell(v + far);
+        (of(at[0]).flat_map(|i| of(at[1]).filter_map(move |j| self.at(i, j))))
+            .reduce(f32::max)
+            .map(f64::from)
     }
 
     /// Calls `each` with the ground between two corners, and some round it, as points

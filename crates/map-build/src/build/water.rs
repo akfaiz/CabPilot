@@ -8,8 +8,12 @@
 //! ground: it crosses the coast, or a road or buildings stand on it. A river or a canal
 //! is as narrow as it looks, and only buildings on it speak against it.
 
+use super::cut_off::drop_cut_off;
+use super::far_water::leave_far_water;
 use super::ferries::Channel;
 use super::flood::{Doubtful, FAR_CELLS, tidy_coast};
+use super::headlands::open_headlands;
+use super::heights::Heights;
 use super::relief::{Relief, triangles};
 use super::shore::{CELL_M, Mask, Shape, cells_in, center, signed_area};
 use map_tiles::{Building, Land, LandField};
@@ -29,6 +33,15 @@ const BUILT_MOST: usize = 2;
 /// A road from so far below the water to so far above it, in meters, is on ground
 /// beside it: lower is a tunnel, higher a bridge.
 const ROAD_ON_GROUND_M: std::ops::Range<f64> = -2.0..3.0;
+/// A sheet at a slant so far above most of the open roads under it, in meters, is no water.
+/// It falls by at least so much: water is level. One over a town of a map mod falls 36 m and
+/// hangs 92 m above it, while real water is up to 48 m above roads that are out of sight.
+const HIGH_ABOVE_M: f64 = 50.0;
+const SLANT_M: f64 = 10.0;
+/// So few points of a road do not tell that, and the ground at a road in the open is at
+/// most so far from it, in meters.
+const HIGH_ABOVE_POINTS: usize = 5;
+const OPEN_ROAD_M: f64 = 2.0;
 /// Land so near to a building or a road is not taken for a leftover, in meters.
 const CLEAR_M: f64 = 30.0;
 /// How often the water of a sheet goes on in those beside it.
@@ -43,6 +56,8 @@ const ROUND_BUILDING_CELLS: i32 = 15;
 const ROUND_ROAD_CELLS: i32 = 7;
 /// A ferry goes under a road so far above the water, in meters.
 const ROAD_OVER_FERRY_M: f64 = 8.0;
+/// Ground so far above the sea is no sheet of water, in meters.
+const KNOWN_M: f64 = 1.0;
 /// The side of a cell of [`Ground`] in meters.
 const GROUND_CELL_M: f64 = 100.0;
 /// The most cells a quad is searched in along each side.
@@ -73,13 +88,20 @@ impl Ground {
     /// Where buildings stand inside a quad of water at `level`, and with `roads` where the
     /// points of a road on the ground are.
     fn built_in(&self, ring: &[[f64; 2]; 4], level: f64, roads: bool) -> Vec<Standing> {
+        let on_ground = |height: &Option<f64>| {
+            height.is_none_or(|height| roads && ROAD_ON_GROUND_M.contains(&(height - level)))
+        };
+        let mut all = self.standing_in(ring);
+        all.retain(|(_, height)| on_ground(height));
+        all
+    }
+
+    /// All that stands inside a quad.
+    fn standing_in(&self, ring: &[[f64; 2]; 4]) -> Vec<Standing> {
         let corner = |pick: fn(f64, f64) -> f64| {
             ground_cell([0, 1].map(|k| ring.iter().map(|p| p[k]).reduce(pick).unwrap_or(0.0)))
         };
         let (low, high) = (corner(f64::min), corner(f64::max));
-        let on_ground = |height: &Option<f64>| {
-            height.is_none_or(|height| roads && ROAD_ON_GROUND_M.contains(&(height - level)))
-        };
         // No quad of the game is this big; a damaged file must not cost a long search.
         if high.0.saturating_sub(low.0) > QUAD_CELLS_MOST
             || high.1.saturating_sub(low.1) > QUAD_CELLS_MOST
@@ -90,14 +112,26 @@ impl Ground {
             .flat_map(|i| (low.1..=high.1).map(move |j| (i, j)))
             .filter_map(|cell| self.0.get(&cell))
             .flatten()
-            .filter(|(at, height)| on_ground(height) && inside(*at, ring))
+            .filter(|(at, _)| inside(*at, ring))
             .copied()
             .collect()
+    }
+
+    /// The points of the roads.
+    fn roads(&self) -> impl Iterator<Item = [f64; 2]> + '_ {
+        let all = self.0.values().flatten();
+        all.filter(|(_, height)| height.is_some())
+            .map(|(at, _)| *at)
     }
 
     /// Whether a building is within `far` meters of a place.
     pub(super) fn has_building(&self, at: [f64; 2], far: f64) -> bool {
         self.has_near(at, far, |height| height.is_none())
+    }
+
+    /// Whether a road is within `far` meters of a place, at any height.
+    fn has_road(&self, at: [f64; 2], far: f64) -> bool {
+        self.has_near(at, far, |height| height.is_some())
     }
 
     /// Whether a road that no ferry goes under is within `far` meters of a place on water
@@ -151,8 +185,16 @@ pub(super) struct Water {
     pub(super) surfaces: usize,
     pub(super) at_sea: usize,
     pub(super) under_ground: usize,
+    /// Sheets left out because they hang high above the ground.
+    pub(super) high_above: usize,
     /// The ends of ferry lines with water that the game does not have.
     pub(super) channels: usize,
+    /// The land of the picture that went from between the sheets of the sea, or that they cut
+    /// off, in square meters.
+    pub(super) headlands: f64,
+    /// The water that went because it is far from the roads on the land of the picture, in
+    /// square meters.
+    pub(super) far: f64,
 }
 
 /// The water of `grids` that lies on `land` and above the ground of `relief`. A quad on
@@ -164,6 +206,7 @@ pub(super) fn water_on_land(
     land: &Land,
     ground: &Ground,
     relief: &Relief,
+    heights: &Heights,
 ) -> Water {
     let mut out = Water::default();
     // The coast as it is drawn: without the narrowest inlets.
@@ -179,8 +222,11 @@ pub(super) fn water_on_land(
     };
     // The broad ones, which go on in the one beside them.
     let mut sheets = Mask::default();
-    let mut left: Vec<(&SurfaceGrid, Mask)> =
-        (grids.iter()).map(|grid| (grid, Mask::default())).collect();
+    let mut left: Vec<(&SurfaceGrid, Mask)> = (grids.par_iter())
+        .filter(|grid| !is_high_above(grid, ground, relief))
+        .map(|grid| (grid, Mask::default()))
+        .collect();
+    out.high_above = grids.len() - left.len();
     for round in 0..=ROUNDS {
         // The boxes round the water that is new in this round.
         let mut new: Vec<[f64; 4]> = Vec::new();
@@ -221,6 +267,19 @@ pub(super) fn water_on_land(
     }
     // A dike between two waters is no gap between the pieces of one.
     out.mask = mask.close().without(&dry);
+    out.far = leave_far_water(&mut out.mask, &coast, ground.roads(), &|at| {
+        let (i, j) = cell_of(at);
+        relief.top(i, j).is_some()
+    });
+    let is_known = |at: [f64; 2], far: f64| {
+        let (i, j) = cell_of(at);
+        (heights.highest(at, far)).is_some_and(|top| top > KNOWN_M)
+            || relief.top(i, j).is_some_and(|top| top > KNOWN_M)
+            || ground.has_building(at, far)
+            || ground.has_road(at, far)
+    };
+    out.headlands = open_headlands(&mut out.mask, &coast, &is_known);
+    out.headlands += drop_cut_off(&mut out.mask, &coast, &is_known);
     let laid: Vec<Mask> = channels
         .par_iter()
         .filter_map(|channel| channel.lay(&out.mask, &coast, ground, relief))
@@ -439,6 +498,39 @@ fn is_sheet(grid: &SurfaceGrid) -> bool {
     across(0).max(across(grid.rows)) >= SHEET_M && along(0).max(along(grid.cols)) >= SHEET_LENGTH_M
 }
 
+/// Whether a sheet hangs high above the ground. Map mods leave such ones behind, at a slant
+/// over a town. Most of the roads under it tell, those with the ground at their height: over
+/// a tunnel it is higher.
+fn is_high_above(grid: &SurfaceGrid, ground: &Ground, relief: &Relief) -> bool {
+    let (low, high) = (grid.heights.iter()).fold((f64::MAX, f64::MIN), |(low, high), h| {
+        (low.min(*h), high.max(*h))
+    });
+    if high - low < SLANT_M || !is_sheet(grid) {
+        return false;
+    }
+    let (mut under, mut all) = (0, 0);
+    for at in (0..grid.rows * grid.cols).filter(|at| grid.wanted[*at]) {
+        let (row, col) = (at / grid.cols, at % grid.cols);
+        let corners = [
+            (row, col),
+            (row, col + 1),
+            (row + 1, col),
+            (row + 1, col + 1),
+        ];
+        let level = (corners.iter())
+            .map(|(row, col)| grid.height(*row, *col))
+            .fold(f64::MAX, f64::min);
+        for (place, height) in ground.standing_in(&quad(grid, row, col)) {
+            let Some(height) = height else { continue };
+            all += 1;
+            let (i, j) = cell_of(place);
+            let is_open = (relief.top(i, j)).is_some_and(|top| (top - height).abs() < OPEN_ROAD_M);
+            under += usize::from(is_open && level - height > HIGH_ABOVE_M);
+        }
+    }
+    under >= HIGH_ABOVE_POINTS && 2 * under > all
+}
+
 /// The corners of a quad, going round it.
 fn quad(grid: &SurfaceGrid, row: usize, col: usize) -> [[f64; 2]; 4] {
     [
@@ -487,7 +579,14 @@ mod tests {
 
     /// The water of `grids` where no ground is known.
     fn alone(grids: &[SurfaceGrid], ground: &Ground) -> Water {
-        water_on_land(grids, &[], &land(), ground, &Relief::default())
+        water_on_land(
+            grids,
+            &[],
+            &land(),
+            ground,
+            &Relief::default(),
+            &Heights::default(),
+        )
     }
 
     fn empty() -> Ground {
@@ -570,6 +669,45 @@ mod tests {
     }
 
     #[test]
+    fn a_sheet_high_above_a_town_is_no_water() {
+        // At a slant, from 60 to 90 m, over ground at 1 m.
+        let mut sheet = grid(150.0, 150.0, 5, 4);
+        for (at, height) in sheet.heights.iter_mut().enumerate() {
+            *height = 60.0 + 5.0 * (at % 6) as f64;
+        }
+        let mut bottom = grid(150.0, 150.0, 5, 4);
+        bottom.heights.fill(1.0);
+        let left_out = |sheet: &SurfaceGrid, road: f64, points: usize| {
+            let sheets = [sheet.clone()];
+            let mut relief = Relief::under(&sheets);
+            relief.cover(&bottom);
+            let road: Vec<_> = (0..points)
+                .map(|at| [200.0 + 20.0 * at as f64, 300.0, road])
+                .collect();
+            let ground = Ground::new(&[], &road);
+            let heights = Heights::default();
+            water_on_land(&sheets, &[], &land(), &ground, &relief, &heights).high_above
+        };
+        assert_eq!(left_out(&sheet, 1.0, 10), 1);
+        // A tunnel, and too little of a road to tell.
+        assert_eq!(
+            (left_out(&sheet, -9.0, 10), left_out(&sheet, 1.0, 4)),
+            (0, 0)
+        );
+        // Level water, water at a slant that is not so high, and a river.
+        let mut level = sheet.clone();
+        level.heights.fill(90.0);
+        let mut low = sheet.clone();
+        low.heights.iter_mut().for_each(|height| *height -= 50.0);
+        assert_eq!((left_out(&level, 1.0, 10), left_out(&low, 1.0, 10)), (0, 0));
+        let mut river = grid(150.0, 150.0, 2, 4);
+        for (at, height) in river.heights.iter_mut().enumerate() {
+            *height = 60.0 + 10.0 * (at % 3) as f64;
+        }
+        assert_eq!(left_out(&river, 1.0, 10), 0);
+    }
+
+    #[test]
     fn a_sheet_that_crosses_the_coast_is_left_out() {
         let water = alone(&[grid(550.0, 150.0, 5, 4)], &empty());
         assert_eq!(
@@ -589,7 +727,8 @@ mod tests {
             strip.heights.fill(height);
             relief.cover(&strip);
         }
-        let water = |ground| water_on_land(&harbor, &[], &land(), &ground, &relief);
+        let water =
+            |ground| water_on_land(&harbor, &[], &land(), &ground, &relief, &Heights::default());
         let ends = |water: &Water, k: usize| {
             let points = water.shapes.iter().flat_map(|s| &s.rings[0]);
             // Across the coast only as far as the coast goes.
@@ -618,7 +757,7 @@ mod tests {
         let holds = |sheets: &[SurfaceGrid], known: &[SurfaceGrid], at: [f64; 2]| {
             let mut relief = Relief::under(sheets);
             known.iter().for_each(|strip| relief.cover(strip));
-            water_on_land(sheets, &[], &land(), &empty(), &relief)
+            water_on_land(sheets, &[], &land(), &empty(), &relief, &Heights::default())
                 .mask
                 .holds(at)
         };
@@ -652,7 +791,14 @@ mod tests {
         let drawn = |to: f64, ground: &Ground, relief: &Relief| {
             // Only the end inland: the other is at sea.
             let channels = channels(&[ferry(to)], &[]);
-            water_on_land(&[], &channels[..1], &wide, ground, relief)
+            water_on_land(
+                &[],
+                &channels[..1],
+                &wide,
+                ground,
+                relief,
+                &Heights::default(),
+            )
         };
         let known = Relief::default();
         let open = drawn(9000.0, &empty(), &known);
@@ -701,7 +847,14 @@ mod tests {
             name: String::new(),
         };
         let channels = channels(&[line], &[]);
-        let water = water_on_land(&[], &channels[..1], &wide, &empty(), &Relief::default());
+        let water = water_on_land(
+            &[],
+            &channels[..1],
+            &wide,
+            &empty(),
+            &Relief::default(),
+            &Heights::default(),
+        );
         assert_eq!(water.channels, 1);
         assert!(water.mask.holds([500.0, 50.0]) && !water.mask.holds([1500.0, 195.0]));
     }
@@ -715,7 +868,14 @@ mod tests {
             name: String::new(),
         };
         let channels = channels(&[line], &[]);
-        let water = water_on_land(&[], &channels, &wide, &empty(), &Relief::default());
+        let water = water_on_land(
+            &[],
+            &channels,
+            &wide,
+            &empty(),
+            &Relief::default(),
+            &Heights::default(),
+        );
         assert_eq!((water.channels, water.shapes.len()), (0, 0));
     }
 
@@ -733,7 +893,7 @@ mod tests {
             relief.cover(&half);
         }
         assert_eq!(alone(&lake, &ground).surfaces, 0);
-        let water = water_on_land(&lake, &[], &land(), &ground, &relief);
+        let water = water_on_land(&lake, &[], &land(), &ground, &relief, &Heights::default());
         assert_eq!((water.surfaces, water.under_ground), (1, 0));
         let west = (water.shapes[0].rings[0].iter()).fold(f64::MAX, |least, p| least.min(p[0]));
         assert!((west - 350.0).abs() <= 6.0, "{west}");
@@ -753,7 +913,7 @@ mod tests {
         let mut relief = Relief::under(&river);
         relief.cover(&dike);
         let parts = |relief| {
-            water_on_land(&river, &[], &land(), &empty(), relief)
+            water_on_land(&river, &[], &land(), &empty(), relief, &Heights::default())
                 .shapes
                 .len()
         };
