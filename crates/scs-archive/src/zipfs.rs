@@ -4,7 +4,12 @@
 //! any name with a `..` or empty component, or a drive prefix, is **never
 //! exposed**: it cannot be listed, found or read. That keeps a hostile archive
 //! from naming a path outside the place a caller extracts to, even if the
-//! caller forgets to check. Encrypted entries are refused, not worked around.
+//! caller forgets to check.
+//!
+//! Encrypted entries are refused: there is no password handling here. Some mods
+//! only carry the *mark* of encryption, over plain data and with false
+//! checksums, and the game reads them. Such an entry is read when its bytes
+//! prove to be plain (see [`plain_contents`]).
 
 use std::collections::{BTreeSet, HashMap};
 use std::fs::File;
@@ -12,8 +17,9 @@ use std::io::{Read, Seek};
 use std::path::Path;
 use std::sync::Arc;
 
-use zip::ZipArchive;
+use flate2::bufread::DeflateDecoder;
 use zip::result::ZipError;
+use zip::{CompressionMethod, ZipArchive};
 
 use crate::error::ArchiveError;
 use crate::hashfs::{DirListing, Limits, join};
@@ -69,6 +75,24 @@ fn map_zip_error(error: ZipError) -> ArchiveError {
         ZipError::UnsupportedArchive(why) => ArchiveError::Unsupported(why.to_string()),
         ZipError::FileNotFound => ArchiveError::Corrupt("entry vanished".into()),
         other => ArchiveError::Unsupported(other.to_string()),
+    }
+}
+
+/// The contents of an entry marked as encrypted, if `raw`, its bytes as they lie in the archive, are plain after all:
+/// stored bytes of exactly the declared size, or a deflate stream that gives exactly that size and ends where the
+/// entry ends. Encrypted bytes do neither, as ZIP encryption adds a header and leaves no valid stream. The checksum is
+/// not compared, because archives marked like this carry false ones.
+fn plain_contents(method: CompressionMethod, raw: Vec<u8>, size: u64) -> Option<Vec<u8>> {
+    match method {
+        CompressionMethod::Stored => (raw.len() as u64 == size).then_some(raw),
+        CompressionMethod::Deflated => {
+            let mut decoder = DeflateDecoder::new(raw.as_slice());
+            let mut out = Vec::new();
+            // The size in the directory is a claim: stop one byte past it.
+            (&mut decoder).take(size + 1).read_to_end(&mut out).ok()?;
+            (out.len() as u64 == size && decoder.total_in() == raw.len() as u64).then_some(out)
+        }
+        _ => None,
     }
 }
 
@@ -135,6 +159,37 @@ impl<R: Read + Seek> ZipFs<R> {
     pub fn file_count(&self) -> usize {
         self.files.len()
     }
+
+    fn check_size(limits: &Limits, value: u64) -> Result<(), ArchiveError> {
+        let limit = u64::from(limits.max_entry_bytes);
+        if value > limit {
+            return Err(ArchiveError::TooLarge {
+                what: "entry size",
+                value,
+                limit,
+            });
+        }
+        Ok(())
+    }
+
+    /// Reads the entry at `index` if it is marked as encrypted, and gives `None` if it is not.
+    fn read_marked_encrypted(
+        &mut self,
+        index: usize,
+        path: &str,
+    ) -> Result<Option<Vec<u8>>, ArchiveError> {
+        let mut entry = self.archive.by_index_raw(index).map_err(map_zip_error)?;
+        if !entry.encrypted() {
+            return Ok(None);
+        }
+        Self::check_size(&self.limits, entry.size())?;
+        Self::check_size(&self.limits, entry.compressed_size())?;
+        let mut raw = Vec::new();
+        entry.read_to_end(&mut raw)?;
+        plain_contents(entry.compression(), raw, entry.size())
+            .map(Some)
+            .ok_or_else(|| ArchiveError::Encrypted(path.to_owned()))
+    }
 }
 
 impl<R: Read + Seek + Clone + Send + Sync + 'static> Archive for ZipFs<R> {
@@ -164,24 +219,12 @@ impl<R: Read + Seek + Clone + Send + Sync + 'static> Archive for ZipFs<R> {
                 ArchiveError::NotFound(path.to_owned())
             });
         };
-        let mut entry = match self.archive.by_index(index) {
-            Ok(entry) => entry,
-            Err(ZipError::UnsupportedArchive(why)) if why.to_string().contains("assword") => {
-                return Err(ArchiveError::Encrypted(path.to_owned()));
-            }
-            Err(e) => return Err(map_zip_error(e)),
-        };
-        if entry.encrypted() {
-            return Err(ArchiveError::Encrypted(path.to_owned()));
+        if let Some(contents) = self.read_marked_encrypted(index, path)? {
+            return Ok(contents);
         }
+        let mut entry = self.archive.by_index(index).map_err(map_zip_error)?;
         let size = entry.size();
-        if size > u64::from(self.limits.max_entry_bytes) {
-            return Err(ArchiveError::TooLarge {
-                what: "entry size",
-                value: size,
-                limit: self.limits.max_entry_bytes.into(),
-            });
-        }
+        Self::check_size(&self.limits, size)?;
         // The size in the directory is a claim: stop one byte past it.
         let mut out = Vec::with_capacity(size as usize);
         (&mut entry)

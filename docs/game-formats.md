@@ -68,7 +68,7 @@ Other limits:
 Behavior rules:
 
 - Inflation stops one byte past the claimed size; a mismatch in either direction is `Corrupt`.
-- ZIP entry names with `..`, `.`, empty or `:` components are not exposed; `\` becomes `/`. Encrypted ZIP entries are refused.
+- ZIP entry names with `..`, `.`, empty or `:` components are not exposed; `\` becomes `/`. Encrypted ZIP entries are refused; [plain ones that are only marked as encrypted](../crates/scs-archive/README.md#zip) are read, without comparing their checksum.
 - Names taken from a log, `versions.sii` or a profile that become path parts are validated first (no separators, `..`, drive or stream markers, control characters); Workshop ids must be digits; module names `[A-Za-z0-9_]+`; material texture sources stay inside their folder.
 - Unsupported things return a named error: other hash methods, other HashFS versions, GDeflate on non-textures, other ZIP methods, encrypted ZIP entries, sector versions outside 880 to 907, kinds without a confirmed layout, descriptor versions below 21.
 - Tests truncate valid archives, sectors and descriptors at every length and corrupt every byte (including all-ones counts) in both HashFS versions and ZIP; nothing panics or hangs. Memory use under attack was not measured, and no coverage-guided fuzzing has been run; the limits are what bounds allocation. See [testing.md](testing.md) and [security.md](security.md).

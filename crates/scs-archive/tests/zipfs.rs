@@ -8,6 +8,7 @@ use std::path::PathBuf;
 
 use scs_archive::{Archive, ArchiveError, Format, Limits, Version, ZipFs};
 use zip::CompressionMethod;
+use zip::unstable::write::FileOptionsExt as _;
 use zip::write::{SimpleFileOptions, ZipWriter};
 
 fn zip_with(entries: &[(&str, &[u8], CompressionMethod)]) -> Vec<u8> {
@@ -201,20 +202,82 @@ fn a_flipped_data_byte_fails_the_checksum() {
     assert!(zip.read("data.bin").is_err());
 }
 
-#[test]
-fn encrypted_entries_are_refused_not_read() {
-    let mut bytes = zip_with(&[("secret.bin", b"hello", CompressionMethod::Stored)]);
-    // General purpose bit 0 = encrypted: central directory +8, local header +6.
-    for (signature, at) in [(b"PK\x01\x02", 8), (b"PK\x03\x04", 6)] {
-        for i in 0..bytes.len() - 12 {
-            if &bytes[i..i + 4] == signature {
-                bytes[i + at] |= 1;
-            }
+/// Mark every entry as encrypted in the central directory and give it a false checksum and a false method in the local
+/// header, over data that stays plain, as some mods are made.
+fn lock(bytes: &mut [u8]) {
+    for i in 0..bytes.len() - 20 {
+        if &bytes[i..i + 4] == b"PK\x01\x02" {
+            bytes[i + 8] |= 1;
+            bytes[i + 16] ^= 0xff;
+        } else if &bytes[i..i + 4] == b"PK\x03\x04" {
+            bytes[i + 8] = 1;
+            bytes[i + 14] ^= 0x55;
         }
     }
+}
+
+#[test]
+fn encrypted_entries_are_refused_not_read() {
+    for method in [CompressionMethod::Stored, CompressionMethod::Deflated] {
+        let options = SimpleFileOptions::default()
+            .compression_method(method)
+            .with_deprecated_encryption(b"password")
+            .unwrap();
+        let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
+        writer.start_file("secret.bin", options).unwrap();
+        writer.write_all(&[7; 300]).unwrap();
+        let mut zip = open(writer.finish().unwrap().into_inner()).unwrap();
+        let err = zip.read("secret.bin").unwrap_err();
+        assert!(matches!(err, ArchiveError::Encrypted(_)), "{err}");
+    }
+}
+
+#[test]
+fn plain_entries_that_are_only_marked_as_encrypted_are_read() {
+    let mut bytes = sample();
+    lock(&mut bytes);
     let mut zip = open(bytes).unwrap();
-    let err = zip.read("secret.bin").unwrap_err();
-    assert!(matches!(err, ArchiveError::Encrypted(_)), "{err}");
+    assert_eq!(zip.read("version.sii").unwrap(), b"SiiNunit {}");
+    assert_eq!(zip.read("map/mod.mbd").unwrap(), vec![9; 300]);
+    assert_eq!(zip.read("map/mod/sec+0000+0000.base").unwrap(), b"base");
+}
+
+#[test]
+fn a_marked_entry_must_give_exactly_its_declared_size() {
+    for method in [CompressionMethod::Stored, CompressionMethod::Deflated] {
+        for claimed in [0_u32, 299, 301] {
+            let mut bytes = zip_with(&[("a.bin", &[9; 300], method)]);
+            lock(&mut bytes);
+            let central = bytes.windows(4).position(|w| w == b"PK\x01\x02").unwrap();
+            bytes[central + 24..central + 28].copy_from_slice(&claimed.to_le_bytes());
+            let err = open(bytes).unwrap().read("a.bin").unwrap_err();
+            assert!(matches!(err, ArchiveError::Encrypted(_)), "{err}");
+        }
+    }
+}
+
+#[test]
+fn a_marked_entry_keeps_to_the_size_limit() {
+    let mut bytes = zip_with(&[("a.bin", &[9; 300], CompressionMethod::Deflated)]);
+    lock(&mut bytes);
+    let limits = Limits {
+        max_entry_bytes: 299,
+        ..Limits::default()
+    };
+    let err = ZipFs::new(Cursor::new(bytes), limits)
+        .unwrap()
+        .read("a.bin")
+        .unwrap_err();
+    assert!(matches!(err, ArchiveError::TooLarge { .. }), "{err}");
+}
+
+#[test]
+fn a_false_checksum_without_the_mark_is_still_damage() {
+    let mut bytes = zip_with(&[("a.bin", b"hello", CompressionMethod::Stored)]);
+    let central = bytes.windows(4).position(|w| w == b"PK\x01\x02").unwrap();
+    bytes[central + 16] ^= 0xff;
+    let err = open(bytes).unwrap().read("a.bin").unwrap_err();
+    assert!(matches!(err, ArchiveError::Corrupt(_)), "{err}");
 }
 
 #[test]

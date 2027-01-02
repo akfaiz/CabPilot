@@ -83,6 +83,7 @@ fn every_kind_has_the_size_its_layout_gives_with_all_counts_zero() {
         (7, ItemKind::Service, 0x4D),
         (8, ItemKind::CutPlane, 0x3D),
         (9, ItemKind::Mover, 0x6D),
+        (28, ItemKind::Walker, 0x5D),
         (11, ItemKind::NoWeather, 0x5D),
         (13, ItemKind::Hinge, 0x59),
         (23, ItemKind::CameraPoint, 0x45),
@@ -365,8 +366,9 @@ fn kinds_whose_older_layout_is_unconfirmed_are_refused_not_sized_by_a_guess() {
         (41, ItemKind::Trajectory, 895, 0x51),
         (5, ItemKind::Model, 895, 0x79),
         (6, ItemKind::Company, 900, 0x5D),
-        (1, ItemKind::Terrain, 903, 0x173),
-        (44, ItemKind::Curve, 907, 0x61),
+        (1, ItemKind::Terrain, 900, 0x16F),
+        (44, ItemKind::Curve, 900, 0xA9),
+        (11, ItemKind::NoWeather, 900, 0x4D),
         (48, ItemKind::VisibilityArea, 891, 0x4D),
     ];
     for (code, kind, first, len) in table {
@@ -398,6 +400,43 @@ fn kinds_with_one_layout_across_the_range_parse_in_every_version() {
             assert_eq!(parsed.items[0].len, len, "{kind:?} at {version}");
         }
     }
+}
+
+#[test]
+fn items_of_older_maps_have_the_size_of_their_version() {
+    let len = |version: i32, item: &[u8]| {
+        let parsed = Sector::parse(&sector_at(version, &[item.to_vec()], &[], &[]));
+        parsed.map(|sector| sector.items[0].len)
+    };
+    // (type code, the last version of the older layout, its length, today's length)
+    for (code, last, old, new) in [
+        (1, 902, 0x16F, 0x173),
+        (11, 900, 0x4D, 0x5D),
+        (44, 906, 0xA9, 0x61),
+    ] {
+        assert_eq!(len(last, &zero_item(code, old)), Ok(old), "{code}");
+        assert_eq!(len(last + 1, &zero_item(code, new)), Ok(new), "{code}");
+        assert!(len(last + 1, &zero_item(code, old)).is_err(), "{code}");
+        assert!(len(last, &zero_item(code, new)).is_err(), "{code}");
+    }
+
+    // A curve of then has one list of heights.
+    let mut body = vec![0_u8; 5 + 0x6C];
+    body.extend(3_i32.to_le_bytes());
+    body.extend([0; 12]);
+    assert_eq!(len(906, &item(44, 1, &body)), Ok(ITEM_HEADER + body.len()));
+}
+
+#[test]
+fn a_walker_has_the_lengths_and_the_nodes_of_its_way() {
+    let mut body = vec![0_u8; 5 + 8 + 5 * 4];
+    body.extend(1_i32.to_le_bytes());
+    body.extend(238.3_f32.to_le_bytes());
+    body.extend(2_i32.to_le_bytes());
+    body.extend([0; 16]);
+    let parsed = Sector::parse(&sector(&[item(28, 1, &body)], &[], &[])).unwrap();
+    assert_eq!(parsed.items[0].kind, ItemKind::Walker);
+    assert_eq!(parsed.items[0].len, ITEM_HEADER + body.len());
 }
 
 /// The road side item before version 906 has no board overrides: after the

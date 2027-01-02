@@ -64,6 +64,7 @@ pub enum ItemKind {
     Cutscene,
     VisibilityArea,
     Mover,
+    Walker,
     NoWeather,
     Hinge,
     CameraPoint,
@@ -89,6 +90,7 @@ impl ItemKind {
             11 => Self::NoWeather,
             13 => Self::Hinge,
             23 => Self::CameraPoint,
+            28 => Self::Walker,
             40 => Self::Compound,
             43 => Self::FarModel,
             45 => Self::CameraPath,
@@ -544,7 +546,7 @@ fn size_item(
             profile_at + 8
         }
         ItemKind::Terrain => {
-            let veg_at = base + 5 + 0xEE;
+            let veg_at = base + 5 + terrain_field(version, 0xEE);
             let veg = r.count(veg_at, 0, 0x14)?;
             let p = quad_info(r, veg_at + 4 + 0x14 * veg)?;
             quad_info(r, p)? + 0x20
@@ -698,6 +700,15 @@ fn size_item(
             let nodes_at = lengths_at + 4 + 4 * lengths;
             nodes_at + 4 + 8 * r.count(nodes_at, 0, 8)?
         }
+        ItemKind::Walker => {
+            // The name of its models, its speed and four more numbers, then the lengths of
+            // its way and the nodes of it.
+            let lengths_at = base + 5 + 8 + 5 * 4;
+            let lengths = r.count(lengths_at, 0, 4)?;
+            let nodes_at = lengths_at + 4 + 4 * lengths;
+            nodes_at + 4 + 8 * r.count(nodes_at, 0, 8)?
+        }
+        ItemKind::NoWeather if version < 901 => base + 5 + 12 + 8,
         ItemKind::NoWeather => base + 5 + 12 + 16 + 8,
         ItemKind::Hinge => base + 5 + 0x20,
         ItemKind::CameraPoint => {
@@ -752,6 +763,10 @@ fn size_item(
             }
             at
         }
+        ItemKind::Curve if version < 907 => {
+            let heights_at = base + 5 + 0x6C;
+            heights_at + 4 + 4 * r.count(heights_at, 0, 4)?
+        }
         ItemKind::Curve => {
             let mask = r.u32(base + 5 + 4 * 8 + 4)?;
             let mut at = base + 5 + 4 * 8 + 4 + 4;
@@ -784,18 +799,25 @@ fn size_item(
 /// version (or its older layouts are confirmed by real files).
 ///
 /// The older layouts the TsMap reference describes (road items before 895,
-/// terrain before 903, companies before 900, trajectories before 895, curves
-/// before 907; the reference has no older layout at all for models before 895
-/// or visibility areas before 891) are deliberately not implemented: no real file has them.
+/// companies before 900, trajectories before 895; the reference has no older layout
+/// at all for models before 895 or visibility areas before 891) are deliberately not
+/// implemented: no real file has them.
 fn first_verified_version(kind: ItemKind) -> Option<i32> {
     match kind {
         ItemKind::Road | ItemKind::Trajectory | ItemKind::Model => Some(895),
         ItemKind::VisibilityArea => Some(891),
-        ItemKind::NoWeather => Some(901),
-        ItemKind::Company => Some(900),
-        ItemKind::Terrain => Some(903),
-        ItemKind::Curve => Some(907),
+        ItemKind::NoWeather | ItemKind::Company | ItemKind::Terrain | ItemKind::Curve => Some(900),
         _ => None,
+    }
+}
+
+/// Where a field of a terrain item is that lies at `at` in today's layout, both from the end
+/// of the flags: before 903 the four bytes at 0x2C were not there.
+pub(crate) fn terrain_field(version: i32, at: usize) -> usize {
+    if version < 903 && at >= 0x30 {
+        at - 4
+    } else {
+        at
     }
 }
 

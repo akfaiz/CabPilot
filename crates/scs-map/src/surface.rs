@@ -12,7 +12,7 @@ use std::collections::{HashMap, HashSet};
 use crate::error::MapError;
 use crate::geometry::{road_curve, road_curve_heights};
 use crate::reader::Reader;
-use crate::sector::{Detail, ITEM_HEADER, ItemKind, Node, Sector, quad_info};
+use crate::sector::{Detail, ITEM_HEADER, ItemKind, Node, Sector, quad_info, terrain_field};
 use crate::terrain_def::TerrainProfile;
 
 /// Where the body of an item begins, after its flags and view distance.
@@ -133,7 +133,7 @@ impl Sector {
         let r = Reader::new(data);
         let mut out = Vec::new();
         for item in &self.items {
-            out.extend(surface(&r, item.kind, item.offset, &|m| {
+            out.extend(surface(&r, self.version, item.kind, item.offset, &|m| {
                 materials.contains(&m)
             })?);
         }
@@ -173,7 +173,13 @@ impl Sector {
                 continue;
             }
             let Detail::Road(road) = &item.detail else {
-                out.extend(surface(&r, item.kind, item.offset, &is_ground)?);
+                out.extend(surface(
+                    &r,
+                    self.version,
+                    item.kind,
+                    item.offset,
+                    &is_ground,
+                )?);
                 continue;
             };
             let Some(sides) = sides else { continue };
@@ -233,6 +239,7 @@ fn find(data: &[u8], what: &[u8; 8], from: usize) -> Option<usize> {
 /// material that is asked for.
 fn surface(
     r: &Reader<'_>,
+    version: i32,
     kind: ItemKind,
     offset: usize,
     asked: &dyn Fn(u64) -> bool,
@@ -240,7 +247,8 @@ fn surface(
     let body = offset + BODY;
     match kind {
         ItemKind::Terrain => {
-            let quads_at = after_vegetation(r, body + 0xEE)?;
+            let field = |at: usize| body + terrain_field(version, at);
+            let quads_at = after_vegetation(r, field(0xEE))?;
             let (right, next) = quads(r, quads_at, asked)?;
             let (left, _) = quads(r, next, asked)?;
             let slope = |at: usize| -> Result<Slope, MapError> {
@@ -254,8 +262,8 @@ fn surface(
                 if let Some(quads) = found {
                     sides.push(StripSide {
                         right: on_right,
-                        size: f64::from(r.u16(body + at)?) / 10.0,
-                        slopes: [slope(body + at + 2)?, slope(body + at + 0x0E)?],
+                        size: f64::from(r.u16(field(at))?) / 10.0,
+                        slopes: [slope(field(at + 2))?, slope(field(at + 0x0E))?],
                         quads,
                     });
                 }

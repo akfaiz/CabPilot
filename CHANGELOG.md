@@ -4,6 +4,11 @@ What changed in CabPilot for the people who use it. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Fixed
+
+- A map can be built with a mod that is only marked as encrypted, while its files are not. Before, the build stopped and named the mod. Mods that are really encrypted are still not read.
+- Buildings, water and the height of the ground are no longer missing in parts of map mods that were saved with an older version of the game.
+
 ## [0.2.4] - 2027-01-01
 
 ### Added

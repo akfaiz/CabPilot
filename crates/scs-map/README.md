@@ -75,17 +75,20 @@ Versions 880 to 907 are read; anything outside is `UnsupportedVersion`. Only lay
 
 | Version | Seen in real files | Notes |
 |---|---|---|
-| 907 | base game, all 11 DLC maps, most of the map mod set | all 32 item kinds sized |
+| 907 | base game, all 11 DLC maps, most of the map mod set | all 33 item kinds sized |
 | 901 | 2 sectors (map mod set) | 4 map overlays, 7 prefabs, 65 roads, 58 road sides, 1 trigger; confirms those layouts |
 | 880, 888, 889, 895, 898, 903 | 21 sectors (map mod set) | no items at all: header, empty node list and (from 891) empty child list; confirms the trailer rule |
 | 900, 904, 906 | 12 sectors of the scene and academy maps in the game's own archives (outside `map/europe`) | 900 holds road sides and confirms their layout |
+| 900, 901, 903, 906 | 36 `.aux` sectors (map mods) | models, buildings, compounds, patches, road sides and more; confirm the older layouts of terrain, curves and no-weather areas |
 | others in 880..907 | none | read with the same layouts where the rules below allow; unconfirmed |
 
 Version-dependent rules:
 
+- Terrain below 903 is without the 4 bytes at 0x31, so every later field is 4 bytes nearer. Checked on strips that two map mods hold in one layout each: over 100 of them are the same but for these bytes. No-weather areas below 901 are 0x10 bytes shorter.
+- Curves below 907 are one block: list(4) at 0x71, and nothing after it.
 - Below 891 there is no visibility-children list after the nodes. Confirmed: removing the rule breaks exactly the 11 sectors below 891.
 - Road sides below 906 have no board overrides: after the optional template text (with 4 bytes of padding) the sign overrides follow directly. Confirmed on version 900 and 901 sectors; the same layout is applied for 880 to 905 (ASSUMPTION for 880 to 899 and 902 to 905).
-- Minimum versions with a confirmed layout (older sectors holding that kind give `UnverifiedLayout`): road, trajectory and model 895; visibility area 891; company 900; no-weather area 901; terrain 903; curve 907.
+- Minimum versions with a confirmed layout (older sectors holding that kind give `UnverifiedLayout`): road, trajectory and model 895; visibility area 891; company 900; no-weather area, terrain and curve 900.
 
 Measured (every walk ends exactly at the end of its file):
 
@@ -96,7 +99,7 @@ Measured (every walk ends exactly at the end of its file):
 | Map mod set `.base` | 1,423 | 1,423 | 0 |
 | Base + DLC, `.base` and `.aux` | 2,296 | 2,296 | 0 |
 
-The base map alone holds 175,387 items and 249,733 nodes in 55.6 MB (`.base`); every node orientation is a unit quaternion. Parsing the base map takes about 0.15 s. No item type outside the 32 kinds below was met.
+The base map alone holds 175,387 items and 249,733 nodes in 55.6 MB (`.base`); every node orientation is a unit quaternion. Parsing the base map takes about 0.15 s. No item type outside the 33 kinds below was met.
 
 ### Item header and kinds
 
@@ -115,7 +118,7 @@ Item kinds. "Body" offsets are relative to the body start (flags). `list(n, k)` 
 
 | Code | Kind | Read | Size rule (body) |
 |---|---|---|---|
-| 1 | Terrain | its sides ([Ground and water](#ground-and-water)) | vegetation list at 0xF3 (0x14-byte elements), then two quad blocks, +0x20 (min version 903) |
+| 1 | Terrain | its sides ([Ground and water](#ground-and-water)) | vegetation list at 0xF3 (0x14-byte elements), then two quad blocks, +0x20; the list is at 0xEF below 903 (min version 900) |
 | 2 | Building | walked only | list(4) at 0x31 |
 | 3 | Road | look token u64 at 9; lane variant tokens u64 of the right side at 0x11 and of the left at 0x19 (0 = none); start and end node uids at 0xC5 and 0xCD; terrain profile u64 and coefficient f32 of the right side at 0x51 and 0x59 and of the left at 0x5D and 0x65; hidden = flags byte 3 bit 1 (0x02); secret = flags byte 2 bit 0 (flag bit 16) | fixed: ends at 0xD9 (item 0x10D bytes) (min version 895) |
 | 4 | Prefab | prefab token u64 at 5; node uids; origin byte; hidden = flags byte 2 bit 1; secret = flags byte 0 bit 5 (0x20); semaphores in use = flags byte 2 bit 3 (flag bit 19); semaphore profile token u64 in the last 8 bytes (0 = the descriptor's own) | see below |
@@ -124,13 +127,14 @@ Item kinds. "Body" offsets are relative to the body start (flags). `list(n, k)` 
 | 7 | Service | type byte at 0; node uid u64 at 5 | list(8) at 0x15 |
 | 8 | CutPlane | walked only | list(8) at 5 |
 | 9 | Mover | walked only | tags list(8), 0x28 bytes, list(4), list(8) |
-| 11 | NoWeather | walked only | fixed 0x29 (min version 901) |
+| 11 | NoWeather | walked only | fixed 0x29, 0x19 in version 900 (min version 900) |
 | 12 | City | city token u64 at 5 | fixed 0x1D (token, then width f32, height f32 and node uid, which are not read) |
 | 13 | Hinge | walked only | fixed 0x25 |
 | 18 | MapOverlay | type = flags low nibble; icon token u64 at 5; node uid u64 at 0x0D | fixed 0x15 |
 | 19 | Ferry | port token u64 at 5; train flag = flags bit 0; node uid at 0x15 | fixed 0x29 |
 | 22 | Garage | walked only | list(8) at 0x21 |
 | 23 | CameraPoint | walked only | tags list(8), +8 |
+| 28 | Walker | walked only | +0x1C, list(4) (lengths), list(8) (nodes); seen once, in a map mod |
 | 34 | Trigger | action tokens | tags list(8), node list(8), action list (see below); +4 if exactly one node |
 | 35 | FuelPump | walked only | list(8) at 0x15 |
 | 36 | RoadSide | sign token u64 at 5; node uid u64 at 0x0D | board list (0x18 each), template text, overrides; layout differs below 906 |
@@ -141,7 +145,7 @@ Item kinds. "Body" offsets are relative to the body start (flags). `list(n, k)` 
 | 41 | Trajectory | walked only | nodes list(8), +8, list(0x1C), list(0x10), list(8) (min version 895) |
 | 42 | MapArea | node uids of the outline (ring closes implicitly); color u32; flags; hidden = flags bit 3 (0x08) | list(8) at 5, then color u32 |
 | 43 | FarModel | walked only | +8, list(0x14), list(8), list(8) |
-| 44 | Curve | walked only | mask-driven blocks (min version 907) |
+| 44 | Curve | walked only | mask-driven blocks; one block below 907 (min version 900) |
 | 45 | CameraPath | walked only | four list(8), list(0x28) |
 | 46 | Cutscene | flags u32 (viewpoint when low byte is 0) | tags list(8), +8, action list |
 | 47 | Hookup | walked only | string at 5 (u64 length and bytes), +8 |
@@ -154,7 +158,7 @@ Notes:
 - Trigger action list: per action a u64 token and an `i32` override count (negative means no further data); then override values (4 bytes each), a parameter list (each a string: `i32` length, 4 bytes of padding, bytes), a target list (8 bytes each) and 8 bytes.
 - Compound: contains whole items and nodes. At body 0x0D an `i32` child count, the child items (full items with their own headers), then a node list (0x38 each). A compound inside a compound is refused (`Corrupt`), which bounds recursion. Inner items and nodes are added to the sector's lists.
 - Strings in Hookup and Gate carry a 64-bit length in front.
-- The 32 kinds above are all those seen; 23 of them occur in `.base` files and the 9 kinds of codes 9, 11, 13, 23, 40, 43, 45, 47 and 49 (mover, no-weather area, hinge, camera point, compound, far model, camera path, hookup, gate) only in `.aux` files (all 2,073 `.base` sectors of the base games and their DLCs, ETS2 and ATS, version 907). Most model items are in `.aux`: the `.base` files of base + DLC hold 3,081 model items (230 buildings); with `.aux` files, 1,243,747 model items, of which 177,382 are buildings.
+- The 33 kinds above are all those seen; 23 of them occur in `.base` files and the 9 kinds of codes 9, 11, 13, 23, 40, 43, 45, 47 and 49 (mover, no-weather area, hinge, camera point, compound, far model, camera path, hookup, gate) and the walker only in `.aux` files (all 2,073 `.base` sectors of the base games and their DLCs, ETS2 and ATS, version 907). Most model items are in `.aux`: the `.base` files of base + DLC hold 3,081 model items (230 buildings); with `.aux` files, 1,243,747 model items, of which 177,382 are buildings.
 - The walk proves sizes, not meanings. Only node and road positions and orientations were verified against recorded truck drives ([Agreement with recorded drives](../scs-world/README.md#agreement-with-recorded-drives)); other fields hold what is described here on the evidence of their use (ASSUMPTION).
 
 ### Service, overlay and trigger meaning
@@ -353,7 +357,7 @@ Offsets are relative to the body start (flags), as in [Map sectors](#map-sectors
 
 | Item | Fields |
 |---|---|
-| Terrain | start and end node uids at 0x05 and 0x0D; right side: size u16 at 0x57 in 0.1 m, then profile token u64 and coefficient f32 at the start node (0x59) and at the end node (0x65); left side: the same from 0xA5; the quad block of the right side comes first |
+| Terrain | start and end node uids at 0x05 and 0x0D; right side: size u16 at 0x57 in 0.1 m, then profile token u64 and coefficient f32 at the start node (0x59) and at the end node (0x65); left side: the same from 0xA5; the quad block of the right side comes first. All but the nodes 4 bytes nearer below version 903 |
 | Road | profiles and coefficients in the body; sizes and quads in the `.data` file beside the `.base` file, in one entry per road, in the order of their uids. From the uid: right size u16 at 0x28, right quad block at 0x62. From the end of that block: left size at 0x18, left quad block at 0x52. What follows has no known length, so an entry is found by its uid |
 | Bezier patch | 16 control points f32 x3 at 0x05, from the node, not turned with it; node uid at 0xC9 |
 

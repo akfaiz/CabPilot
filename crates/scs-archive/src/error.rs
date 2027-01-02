@@ -22,7 +22,7 @@ pub enum ArchiveError {
         value: u64,
         limit: u64,
     },
-    /// A ZIP entry is encrypted. Encrypted entries are never read.
+    /// A ZIP entry is encrypted. Entries whose data is encrypted are never read.
     Encrypted(String),
     /// A ZIP feature this reader does not handle.
     Unsupported(String),
