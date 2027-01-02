@@ -14,6 +14,8 @@ What changed in CabPilot for the people who use it. The format follows [Keep a C
 - The sea is where the game's map has it. Before, coasts far from the middle of the map could be more than a kilometer off, such as the Gulf of Aqaba in ProMods, which lay west of Taba.
 - The borders in Euro Truck Simulator 2 are where the game's map has them. Before, they were those of the real world, which could be kilometers off on map mods.
 - A background map mod of the whole world no longer leaves the map without its coast and borders.
+- Strips of land and land with straight sides no longer stand in the sea off the coast where the game has nothing, as at Haifa.
+- Roads and towns no longer lie in the water on large sets of map mods, as in Iceland, the Faroe Islands and on Skye.
 - Buildings, water and the height of the ground are no longer missing in parts of map mods that were saved with an older version of the game.
 - Countries of map mods that bring no English name have one on the map: Ukraine instead of Україна.
 

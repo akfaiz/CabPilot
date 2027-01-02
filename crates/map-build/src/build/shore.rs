@@ -71,6 +71,11 @@ pub(super) fn cells_in(triangle: &[[f64; 2]; 3], side: f64, mut each: impl FnMut
     }
 }
 
+/// Whether a step of many goes only to the sides: three of five, which makes an octagon.
+fn is_straight(at: usize) -> bool {
+    (at % 5).is_multiple_of(2)
+}
+
 /// The middle of a cell of `side` meters, in world meters.
 pub(super) fn center(i: i32, j: i32, side: f64) -> [f64; 2] {
     [i, j].map(|k| (f64::from(k) + 0.5) * side)
@@ -210,8 +215,74 @@ impl Mask {
         (0..cells).fold(self, |mask, _| mask.step(true))
     }
 
+    /// So many cells more all round, as far over the corners as to the sides.
+    pub(super) fn grow_round(self, cells: usize) -> Self {
+        (0..cells).fold(self, |mask, at| mask.step_by(true, is_straight(at)))
+    }
+
+    /// So many cells less all round, and then as many more: without what is narrower than
+    /// twice that.
+    pub(super) fn open_round(self, cells: usize) -> Self {
+        let less = (0..cells).fold(self, |mask, at| mask.step_by(false, is_straight(at)));
+        less.grow_round(cells)
+    }
+
+    /// Closes gaps up to twice so many cells wide, and fills corners as round.
+    pub(super) fn close_round(self, cells: usize) -> Self {
+        let grown = self.grow_round(cells);
+        (0..cells).fold(grown, |mask, at| mask.step_by(false, is_straight(at)))
+    }
+
+    /// The pieces that `other` is in or beside.
+    pub(super) fn connected_to(&self, other: &Self) -> Self {
+        let mut found = other.clone().grow(1).within(self);
+        let mut open: Vec<(i32, i32)> = found.cells().collect();
+        while let Some((i, j)) = open.pop() {
+            for (i, j) in [(i + 1, j), (i, j + 1), (i - 1, j), (i, j - 1)] {
+                if self.has(i, j) && !found.has(i, j) {
+                    found.add(i, j);
+                    open.push((i, j));
+                }
+            }
+        }
+        found
+    }
+
+    /// In cells `side` times as wide, a power of two: those at least half covered.
+    pub(super) fn coarse(&self, side: i32) -> Self {
+        let mut all = Self::default();
+        for ((x, y), rows) in &self.0 {
+            for (j, rows) in (0..).zip(rows.chunks(side as usize)) {
+                for i in 0..BLOCK / side {
+                    let bits = ((1_u64 << side) - 1) << (i * side);
+                    let covered: u32 = rows.iter().map(|row| (row & bits).count_ones()).sum();
+                    if covered * 2 >= (side * side) as u32 {
+                        all.add(x * (BLOCK / side) + i, y * (BLOCK / side) + j);
+                    }
+                }
+            }
+        }
+        all
+    }
+
+    /// In cells a `side`th as wide.
+    pub(super) fn fine(&self, side: i32) -> Self {
+        let mut all = Self::default();
+        for (i, j) in self.cells() {
+            for at in 0..side * side {
+                all.add(i * side + at % side, j * side + at / side);
+            }
+        }
+        all
+    }
+
     /// One cell more all round, or one less.
     fn step(&self, grow: bool) -> Self {
+        self.step_by(grow, false)
+    }
+
+    /// One cell more all round, or one less; if `straight` not over the corners.
+    fn step_by(&self, grow: bool, straight: bool) -> Self {
         let keys = if grow {
             self.blocks_round()
         } else {
@@ -224,8 +295,11 @@ impl Mask {
             let blocks = [-1, 0, 1]
                 .map(|dy| [-1, 0, 1].map(|dx| self.0.get(&(x + dx, y + dy)).unwrap_or(&EMPTY)));
             // A row of this column of blocks with its two neighbors, spread or drawn in.
-            let row = |band: usize, row: usize| {
+            let row = |band: usize, row: usize, is_own: bool| {
                 let [left, middle, right] = blocks[band].map(|block| block[row]);
+                if straight && !is_own {
+                    return middle;
+                }
                 let from_left = middle << 1 | left >> last;
                 let from_right = middle >> 1 | right << last;
                 if grow {
@@ -235,12 +309,20 @@ impl Mask {
                 }
             };
             let rows: [u64; BLOCK as usize] = std::array::from_fn(|k| {
-                let above = if k == 0 { row(0, last) } else { row(1, k - 1) };
-                let below = if k == last { row(2, 0) } else { row(1, k + 1) };
-                if grow {
-                    above | row(1, k) | below
+                let above = if k == 0 {
+                    row(0, last, false)
                 } else {
-                    above & row(1, k) & below
+                    row(1, k - 1, false)
+                };
+                let below = if k == last {
+                    row(2, 0, false)
+                } else {
+                    row(1, k + 1, false)
+                };
+                if grow {
+                    above | row(1, k, true) | below
+                } else {
+                    above & row(1, k, true) & below
                 }
             });
             (rows != EMPTY).then_some(((x, y), rows))

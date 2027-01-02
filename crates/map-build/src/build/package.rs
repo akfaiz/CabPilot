@@ -298,16 +298,20 @@ pub(super) fn run_vector(
                 land,
                 &Ground::new(buildings, roads),
                 relief,
+                heights,
             )
         })
         .unwrap_or_default();
     println!(
-        "water: {} surfaces on the land in {} shapes; left out {} at sea and {} under the ground; {} ferry channels",
+        "water: {} surfaces on the land in {} shapes; left out {} at sea, {} under the ground and {} high above it; {} ferry channels; {:.1} km2 of land between sheets of the sea; {:.1} km2 of water far from the roads left out",
         water.surfaces,
         water.shapes.len(),
         water.at_sea,
         water.under_ground,
-        water.channels
+        water.high_above,
+        water.channels,
+        water.headlands / 1e6,
+        water.far / 1e6
     );
     tell(&BuilderEvent::WaterDrawn);
     let hills = Hills::new(elevation);
