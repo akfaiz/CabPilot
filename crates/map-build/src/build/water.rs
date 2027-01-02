@@ -233,7 +233,11 @@ pub(super) fn water_on_land(
             || ground.has_building(at, CLEAR_M)
             || ground.has_low_road(at, 0.0, CLEAR_M)
     };
-    tidy_coast(&mut out.mask, &coast, &is_ground);
+    let is_filled = |(i, j): (i32, i32)| {
+        let [x, z] = center(i, j, CELL_M);
+        land.is_filled(x, z)
+    };
+    tidy_coast(&mut out.mask, &coast, &is_ground, &is_filled);
     out.shapes = out.mask.shapes(&coast);
     out
 }

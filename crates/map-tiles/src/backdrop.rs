@@ -11,6 +11,7 @@
 //! can be refined against the roads.
 
 mod bitmap;
+mod drawn_borders;
 mod drawn_lines;
 mod landmasses;
 mod pieces;
@@ -22,6 +23,7 @@ use rayon::prelude::*;
 
 use bitmap::Bitmap;
 
+pub use drawn_borders::DrawnBorders;
 pub use landmasses::{Landmass, road_networks};
 
 /// How far from the exact place the picture is searched for the place where the
@@ -46,10 +48,19 @@ pub struct Placement {
 }
 
 impl Placement {
-    /// Converts a picture sized in real-world kilometers using the climate's
-    /// `map_factor`, which gives the south factor first.
+    /// A picture sized in kilometers of the real world, on a map where a game meter stands for
+    /// `scale` of its meters.
     #[must_use]
-    pub fn from_world(center: [f64; 2], size_km: [f64; 2], map_factor: [f64; 2]) -> Self {
+    pub fn from_world(center: [f64; 2], size_km: [f64; 2], scale: f64) -> Self {
+        let size_m = size_km.map(|km| km * 1000.0 / scale);
+        Self { center, size_m }
+    }
+
+    /// The same where the scale of the map is not known, from the climate's `map_factor`, which
+    /// gives the south factor first. It is only near: in Europe the picture comes out 1.2 percent
+    /// too narrow and 0.4 percent too low.
+    #[must_use]
+    pub fn from_map_factor(center: [f64; 2], size_km: [f64; 2], map_factor: [f64; 2]) -> Self {
         let size_m =
             [0, 1].map(|k| size_km[k] * 1000.0 / (map_factor[1 - k].abs() * METERS_PER_DEGREE));
         Self { center, size_m }
@@ -78,6 +89,9 @@ enum Source {
         bytes: usize,
         colour: usize,
     },
+    /// A DDS of BC7 blocks, and where they start. Each is decoded when it is asked for: the
+    /// pixels of a picture of the world would take gigabytes.
+    Bc7 { file: Vec<u8>, data: usize },
     /// Four quadrants, first column first.
     Tiles(Box<[Backdrop; 4]>),
 }
@@ -138,30 +152,15 @@ impl Backdrop {
         if width < 16 || height < 16 || width % 4 != 0 || height % 4 != 0 {
             return Err(format!("the picture is {width} x {height} pixels"));
         }
-        let blocks = (width / 4)
+        let is_whole = (width / 4)
             .checked_mul(height / 4)
-            .and_then(|n| n.checked_mul(bytes))
-            .and_then(|n| file.get(data..data.checked_add(n)?))
-            .ok_or("the picture is cut short")?;
+            .and_then(|n| n.checked_mul(bytes)?.checked_add(data))
+            .is_some_and(|end| end <= file.len());
+        if !is_whole {
+            return Err("the picture is cut short".to_owned());
+        }
         if bc7 {
-            // Evaluate each block once, with the same decoded size limit as a
-            // large game texture in the builder.
-            let size = blocks.len().saturating_mul(4);
-            if size > 64 << 20 {
-                return Err("the BC7 picture exceeds 64 MiB of pixels".to_owned());
-            }
-            let mut rgba = vec![0; size];
-            let mut pixels = [0; 64];
-            for (i, block) in blocks.as_chunks::<16>().0.iter().enumerate() {
-                bcdec_rs::bc7(block, &mut pixels, 16);
-                let x = (i % (width / 4)) * 4;
-                let y = (i / (width / 4)) * 4;
-                for (row, pixels) in pixels.as_chunks::<16>().0.iter().enumerate() {
-                    let at = ((y + row) * width + x) * 4;
-                    rgba[at..at + 16].copy_from_slice(pixels);
-                }
-            }
-            return Self::from_rgba(width, height, rgba, placement);
+            return Self::checked(Source::Bc7 { file, data }, width, height, placement);
         }
         Self::checked(
             Source::Blocks {
@@ -274,6 +273,17 @@ impl Backdrop {
         ]
     }
 
+    /// The box of the map the picture is under, in game meters.
+    #[must_use]
+    pub fn bounds(&self) -> crate::Box2 {
+        let half = self.placement.size_m.map(|size| size / 2.0);
+        let center = self.placement.center;
+        (
+            [center[0] - half[0], center[1] - half[1]],
+            [center[0] + half[0], center[1] + half[1]],
+        )
+    }
+
     /// The land under the box `lo..hi` of the map (game meters), `margin` more on
     /// every side, or `None` if that is not on the picture. Colors distinct from
     /// the sea color are land.
@@ -304,7 +314,8 @@ impl Backdrop {
         let mut land = Bitmap::new(w, h);
         let columns = x0 as usize..x1 as usize;
         land.rows_mut().enumerate().for_each(|(j, row)| {
-            self.land_in_row(z0 as usize + j, columns.clone(), sea, row, 0);
+            let is_land = |color| !same_sea_color(color, sea);
+            self.pixels_in_row(z0 as usize + j, columns.clone(), &is_land, row, 0);
         });
         drawn_lines::fill(&mut land, self.width.max(self.height));
         specks::fill(&mut land);
@@ -319,20 +330,20 @@ impl Backdrop {
         })
     }
 
-    /// Sets the bits of `row`, from bit `at` on, whose pixels in the `columns` of row `y` are
-    /// land. The same as asking for each [`pixel`](Self::pixel), without finding the colors
+    /// Sets the bits of `row`, from bit `at` on, whose pixels in the `columns` of row `y` have
+    /// a color that `is_so`. The same as asking for each [`pixel`](Self::pixel), without finding the colors
     /// of its block again.
-    fn land_in_row(
+    fn pixels_in_row(
         &self,
         y: usize,
         columns: Range<usize>,
-        sea: [u8; 3],
+        is_so: &impl Fn([u8; 3]) -> bool,
         row: &mut [u64],
         at: usize,
     ) {
-        let mut put = |x: usize, is_land: bool| {
+        let mut put = |x: usize, is_so: bool| {
             let bit = at + x - columns.start;
-            row[bit / 64] |= u64::from(is_land) << (bit % 64);
+            row[bit / 64] |= u64::from(is_so) << (bit % 64);
         };
         match &self.source {
             Source::Tiles(tiles) => {
@@ -343,13 +354,31 @@ impl Backdrop {
                     if from < to {
                         let inside = from - side * w..to - side * w;
                         let at = at + from - columns.start;
-                        tiles[side * 2 + y / h].land_in_row(y % h, inside, sea, row, at);
+                        tiles[side * 2 + y / h].pixels_in_row(y % h, inside, is_so, row, at);
                     }
                 }
             }
             Source::Rgba(_) => {
                 for x in columns.clone() {
-                    put(x, !same_sea_color(self.pixel(x, y), sea));
+                    put(x, is_so(self.pixel(x, y)));
+                }
+            }
+            Source::Bc7 { .. } => {
+                let mut x = columns.start;
+                // Whole stretches of land and of sea have the same blocks.
+                let mut last = ([0; 16], [false; 16]);
+                let mut known = false;
+                while x < columns.end {
+                    let block = self.bc7_block(x, y);
+                    if !known || *block != last.0 {
+                        last = (*block, bc7_colors(block).map(is_so));
+                        known = true;
+                    }
+                    let end = (x / 4 * 4 + 4).min(columns.end);
+                    for x in x..end {
+                        put(x, last.1[y % 4 * 4 + x % 4]);
+                    }
+                    x = end;
                 }
             }
             Source::Blocks { .. } => {
@@ -361,7 +390,7 @@ impl Backdrop {
                     let block = self.block(x, y);
                     if !known || block[..4] != last.0 {
                         last.0.copy_from_slice(&block[..4]);
-                        last.1 = self.colors(block).map(|color| !same_sea_color(color, sea));
+                        last.1 = self.colors(block).map(is_so);
                         known = true;
                     }
                     let end = (x / 4 * 4 + 4).min(columns.end);
@@ -385,10 +414,20 @@ impl Backdrop {
                 let at = (y * self.width + x) * 4;
                 [rgba[at], rgba[at + 1], rgba[at + 2]]
             }
+            Source::Bc7 { .. } => bc7_colors(self.bc7_block(x, y))[y % 4 * 4 + x % 4],
             Source::Blocks { .. } => {
                 let block = self.block(x, y);
                 self.colors(block)[color_code(block, x, y)]
             }
+        }
+    }
+
+    /// The block the pixel `(x, y)` of a BC7 picture is in.
+    fn bc7_block(&self, x: usize, y: usize) -> &[u8; 16] {
+        let at = (y / 4) * (self.width / 4) + x / 4;
+        match &self.source {
+            Source::Bc7 { file, data } => &file[*data..].as_chunks().0[at],
+            _ => &[0; 16],
         }
     }
 
@@ -431,6 +470,13 @@ impl Backdrop {
         };
         [a.map(|v| v as u8), z.map(|v| v as u8), third, fourth]
     }
+}
+
+/// The colors of the pixels of a BC7 block, row by row.
+fn bc7_colors(block: &[u8; 16]) -> [[u8; 3]; 16] {
+    let mut pixels = [0; 64];
+    bcdec_rs::bc7(block, &mut pixels, 16);
+    std::array::from_fn(|k| [0, 1, 2].map(|c| pixels[k * 4 + c]))
 }
 
 /// Which of the colors of its block the pixel `(x, y)` has.
@@ -581,11 +627,23 @@ mod tests {
 
     fn placement() -> Placement {
         // 400 pixels of 100 m on a side: 40 km, the center at the origin.
-        Placement::from_world(
-            [0.0, 0.0],
-            [40.0 * 19.0, 40.0 * 19.0],
-            [-19.0 / METERS_PER_DEGREE, 19.0 / METERS_PER_DEGREE],
-        )
+        Placement::from_world([0.0, 0.0], [40.0 * 19.0, 40.0 * 19.0], 19.0)
+    }
+
+    #[test]
+    fn a_picture_sized_in_the_real_world_is_laid_out_by_the_scale_of_the_map() {
+        let exact = Placement::from_world([260_450.0, 43_850.0], [17_495.28, 17_138.67], 19.0);
+        assert_eq!(exact.center, [260_450.0, 43_850.0]);
+        assert!((exact.size_m[0] - 920_804.2).abs() < 0.1);
+        assert!((exact.size_m[1] - 902_035.3).abs() < 0.1);
+        // What the climate of Europe gives instead.
+        let near = Placement::from_map_factor(
+            exact.center,
+            [17_495.28, 17_138.67],
+            [-1.715_708_75e-4, 1.729_241_463e-4],
+        );
+        assert!((exact.size_m[0] / near.size_m[0] - 1.0120).abs() < 1e-4);
+        assert!((exact.size_m[1] / near.size_m[1] - 1.0041).abs() < 1e-4);
     }
 
     #[test]
@@ -637,6 +695,18 @@ mod tests {
             }
             Backdrop::from_dds(file, placement()).unwrap()
         };
+        // BC7 blocks of any mode, a few of them the same.
+        let mut file = blocks(b"DXT5");
+        let bc7 = {
+            let Source::Blocks { file, .. } = &mut file.source else {
+                unreachable!()
+            };
+            let mut bytes = file[..128].to_vec();
+            bytes[84..88].copy_from_slice(b"DX10");
+            bytes.extend([98, 0, 0, 0].into_iter().chain([0; 16]));
+            bytes.extend((0..80 * 16_u32).map(|k| (k / 32 * 89 + k % 16 * 57) as u8));
+            Backdrop::from_dds(bytes, placement()).unwrap()
+        };
         let quarters = [
             blocks(b"DXT1"),
             blocks(b"DXT5"),
@@ -647,13 +717,19 @@ mod tests {
                 placement(),
             )
             .unwrap(),
-            blocks(b"DXT1"),
+            bc7,
         ];
         let picture = Backdrop::from_tiles(quarters, placement()).unwrap();
         let sea = [2, 2, 2];
         for (y, columns) in (0..32).flat_map(|y| [0..160, 3..82, 77..81, 81..146].map(|c| (y, c))) {
             let mut row = [0; 3];
-            picture.land_in_row(y, columns.clone(), sea, &mut row, 0);
+            picture.pixels_in_row(
+                y,
+                columns.clone(),
+                &|c| !same_sea_color(c, sea),
+                &mut row,
+                0,
+            );
             for (bit, x) in columns.clone().enumerate() {
                 let is_land = row[bit / 64] >> (bit % 64) & 1 == 1;
                 assert_eq!(

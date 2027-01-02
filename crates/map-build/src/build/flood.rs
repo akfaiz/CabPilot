@@ -16,6 +16,9 @@ const BAND_CELLS: u16 = 10;
 const CELLS_MOST: usize = 40_000_000;
 /// Land up to twice so many cells wide between water and the sea is a leftover: 60 m.
 const THIN_CELLS: usize = 10;
+/// Where the picture has sea, and the land was only made for a town near it, up to twice so
+/// many: 300 m.
+const FILLED_CELLS: usize = 50;
 /// So is a piece of land that nothing is known of, up to 1 square kilometer. It is looked
 /// for in squares of so many cells a side, 12 m.
 const PIECE_SIDE: i32 = 4;
@@ -212,11 +215,12 @@ fn disc(round: i32) -> impl Iterator<Item = Cell> {
 
 /// Adds to `water` the land that is left between it and the sea past the `coast`: thin
 /// strips, and small pieces cut off from the rest. `is_ground` tells land that is there
-/// for certain. The coast of the picture is rough, so such land is nowhere in the game.
+/// for certain, `is_filled` land that is sea on the picture. The coast of the picture is rough, so such land is nowhere in the game.
 pub(super) fn tidy_coast(
     water: &mut Mask,
     coast: &LandField,
     is_ground: &(dyn Fn(Cell) -> bool + Sync),
+    is_filled: &(dyn Fn(Cell) -> bool + Sync),
 ) {
     let is_sea = |(i, j): Cell| {
         let [x, z] = center(i, j, CELL_M);
@@ -225,6 +229,17 @@ pub(super) fn tidy_coast(
     let sea = water.round(|i, j| is_sea((i, j)));
     if sea.is_empty() {
         return;
+    }
+    // What was made land for a town, over the sea of the picture, parts no water from it.
+    let filled = water.round(|i, j| is_filled((i, j)) && !is_sea((i, j)));
+    if !filled.is_empty() {
+        let mut near = water.in_blocks_of(&filled);
+        near.join(sea.in_blocks_of(&filled));
+        for cell in near.close_by(FILLED_CELLS).within(&filled).cells() {
+            if !is_ground(cell) {
+                water.add(cell.0, cell.1);
+            }
+        }
     }
     // Only what is near the sea: most water is far inland.
     let by_the_sea = sea.clone().grow(2 * THIN_CELLS);
@@ -393,23 +408,38 @@ mod tests {
         };
         let holds = |water: &Mask, z: f64| water.holds([600.0, z]);
         let mut thin = water(15);
-        tidy_coast(&mut thin, &coast, &|_| false);
+        tidy_coast(&mut thin, &coast, &|_| false, &|_| false);
         assert!(holds(&thin, 20.0) && holds(&thin, -20.0) && !holds(&thin, -40.0));
         let mut known = water(15);
-        tidy_coast(&mut known, &coast, &|_| true);
+        tidy_coast(&mut known, &coast, &|_| true, &|_| false);
         assert!(!holds(&known, 20.0));
         let mut wide = water(60);
-        tidy_coast(&mut wide, &coast, &|_| false);
+        tidy_coast(&mut wide, &coast, &|_| false, &|_| false);
         assert!(!holds(&wide, 90.0));
+        // Land that was only made for a town, over the sea of the picture.
+        let mut filled = water(60);
+        tidy_coast(&mut filled, &coast, &|_| false, &|_| true);
+        assert!(holds(&filled, 90.0));
+        let mut town = water(60);
+        tidy_coast(&mut town, &coast, &|_| true, &|_| true);
+        assert!(!holds(&town, 90.0));
+        let mut far = water(120);
+        tidy_coast(&mut far, &coast, &|_| false, &|_| true);
+        assert!(!holds(&far, 180.0));
         // A piece of land with water on all sides but that of the sea.
         let mut cut = water(60);
         for c in cells(100..110, 0..60).iter().chain(&cells(170..300, 0..60)) {
             cut.add(c.0, c.1);
         }
         let mut island = cut.clone();
-        tidy_coast(&mut cut, &coast, &|_| false);
+        tidy_coast(&mut cut, &coast, &|_| false, &|_| false);
         assert!(cut.holds([420.0, 90.0]));
-        tidy_coast(&mut island, &coast, &|(i, j)| i / 4 == 35 && j / 4 == 7);
+        tidy_coast(
+            &mut island,
+            &coast,
+            &|(i, j)| i / 4 == 35 && j / 4 == 7,
+            &|_| false,
+        );
         assert!(!island.holds([420.0, 90.0]));
     }
 }

@@ -142,6 +142,15 @@ impl WorldProjection {
         ]
     }
 
+    /// Whether a place on the plane is so near the center that the projection is the game's own
+    /// there. Farther out it gives way to one that shows the whole world.
+    #[must_use]
+    pub fn is_own_at(&self, [x, z]: [f64; 2]) -> bool {
+        let WorldPlacement { offset, factor, .. } = self.placement;
+        let (east, north) = ((x - offset[0]) * factor[1], (z - offset[1]) * factor[0]);
+        north <= LEAVE_LATITUDE[0] && east.hypot(north) <= LEAVE_ARC[0]
+    }
+
     /// Meters of the real world to a game meter, about.
     #[must_use]
     pub fn scale(&self) -> f64 {
@@ -744,5 +753,14 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn the_projection_is_the_games_own_round_its_center_only() {
+        let p = WorldProjection::new(ETS2).unwrap();
+        let is_own = |lon: f64, lat: f64| p.is_own_at(p.project(lon, lat));
+        // Berlin, Kuwait and Khartoum; Greenland, Beijing and the Congo.
+        assert!(is_own(13.4, 52.5) && is_own(47.9, 29.4) && is_own(32.5, 15.6));
+        assert!(!is_own(-40.0, 82.0) && !is_own(116.4, 39.9) && !is_own(15.0, 0.0));
     }
 }

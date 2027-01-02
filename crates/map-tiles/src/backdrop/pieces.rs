@@ -97,6 +97,44 @@ impl Labels {
             .map_or(0, |run| run.id)
     }
 
+    /// How many pixels of each of the `pieces` go on for `reach` pixels to all four sides.
+    pub(super) fn broad_pixels(&self, pieces: usize, reach: usize) -> Vec<usize> {
+        let mut broad = vec![0; pieces];
+        let height = self.rows.len() - 1;
+        for y in reach..height.saturating_sub(reach) {
+            for (across, id) in self.in_row(y) {
+                // What is left of the run when those above and below are as broad there.
+                let inside = across.start + reach..across.end.saturating_sub(reach);
+                let mut left: Vec<_> = std::iter::once(inside).collect();
+                for near in (y - reach..=y + reach).filter(|near| *near != y) {
+                    left = left
+                        .iter()
+                        .flat_map(|part| self.covered(near, part.clone(), id))
+                        .collect();
+                }
+                broad[id as usize - 1] += left.iter().map(ExactSizeIterator::len).sum::<usize>();
+            }
+        }
+        broad
+    }
+
+    /// The parts of some columns that a piece has in a row.
+    fn covered(
+        &self,
+        y: usize,
+        columns: Range<usize>,
+        id: u32,
+    ) -> impl Iterator<Item = Range<usize>> + '_ {
+        let row = &self.runs[self.rows[y]..self.rows[y + 1]];
+        let first = row.partition_point(|run| run.to as usize <= columns.start);
+        let Range { start, end } = columns;
+        row[first..]
+            .iter()
+            .take_while(move |run| (run.from as usize) < end)
+            .filter(move |run| run.id == id)
+            .map(move |run| start.max(run.from as usize)..end.min(run.to as usize))
+    }
+
     /// The pixels of a row that are land, side by side, and their piece.
     pub(super) fn in_row(&self, y: usize) -> impl Iterator<Item = (Range<usize>, u32)> + '_ {
         self.runs[self.rows[y]..self.rows[y + 1]]
@@ -182,6 +220,38 @@ mod tests {
                     in_rows.map(|(run, _)| run.len()).sum::<usize>(),
                     land.count()
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn a_pixel_is_broad_if_its_piece_goes_on_to_all_sides() {
+        let mut seed = 7_u32;
+        let mut random = || {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            seed >> 16
+        };
+        for share in [50, 80, 95, 100] {
+            let (w, h) = (130, 40);
+            let pixels: Vec<bool> = (0..w * h).map(|_| random() % 100 < share).collect();
+            let land = Bitmap::from_fn(w, h, |x, y| pixels[y * w + x]);
+            let (labels, pieces) = Labels::new(&land);
+            for reach in [1, 2] {
+                // All in the same column, however the piece gets there, and the whole row.
+                let mut expected = vec![0; pieces.len()];
+                for y in reach..h - reach {
+                    for x in reach..w - reach {
+                        let id = labels.at(x, y);
+                        let is_same = |x: usize, y: usize| labels.at(x, y) == id;
+                        if id != 0
+                            && (x - reach..=x + reach).all(|x| is_same(x, y))
+                            && (y - reach..=y + reach).all(|y| is_same(x, y))
+                        {
+                            expected[id as usize - 1] += 1;
+                        }
+                    }
+                }
+                assert_eq!(labels.broad_pixels(pieces.len(), reach), expected);
             }
         }
     }
