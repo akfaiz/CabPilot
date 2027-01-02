@@ -9,6 +9,7 @@
 mod city_def;
 mod company_def;
 mod country_def;
+mod country_names;
 mod error;
 mod external_map;
 mod ferry_def;
@@ -32,6 +33,7 @@ mod token;
 pub use city_def::{CityDef, parse_city_defs};
 pub use company_def::{CompanyDef, parse_company_defs};
 pub use country_def::{CountryDef, parse_country_defs};
+pub use country_names::name_by_iso_code;
 pub use error::MapError;
 pub use external_map::parse_external_maps;
 pub use ferry_def::{FerryConnection, FerryName, parse_ferry_connection, parse_ferry_name};

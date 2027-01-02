@@ -30,6 +30,8 @@ pub struct CountryDef {
     /// `iso_country_code`: `deu` for a country, `usnv` for a state of the USA, in
     /// lower case, if it has one.
     pub iso_code: Option<String>,
+    /// Its name in English by that code, if it was looked up ([`crate::name_by_iso_code`]).
+    pub english_name: Option<&'static str>,
     /// Where the label goes, in world meters `[x east, z south]`.
     pub position: [f64; 2],
     /// `imperial_units`: the country's speed limits are in miles per hour (the
@@ -39,7 +41,7 @@ pub struct CountryDef {
 
 impl CountryDef {
     /// The name to show in English: the text of the localization key (`l10n`: the game's `locale/en_us` texts, by
-    /// key), else the country's own name.
+    /// key), else the English name by its code, else the country's own name.
     #[must_use]
     pub fn display_name<'a>(
         &'a self,
@@ -50,6 +52,7 @@ impl CountryDef {
             .and_then(|key| l10n.get(key))
             .map(String::as_str)
             .filter(|name| !name.trim().is_empty())
+            .or(self.english_name)
             .unwrap_or(&self.name)
     }
 }
@@ -130,6 +133,7 @@ pub fn parse_country_defs(text: &str) -> Vec<CountryDef> {
                 name,
                 name_key: name_key.take(),
                 iso_code: iso_code.take(),
+                english_name: None,
                 position,
                 imperial_units,
             });
@@ -154,6 +158,7 @@ mod tests {
                 name: "Deutschland".into(),
                 name_key: Some("germany".into()),
                 iso_code: Some("deu".into()),
+                english_name: None,
                 position: [-2770.0, -370.0],
                 imperial_units: false
             }]

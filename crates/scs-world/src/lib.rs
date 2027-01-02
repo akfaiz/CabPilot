@@ -246,6 +246,7 @@ impl Library {
                 }
             }
         }
+        scs_map::name_by_iso_code(&mut lib.countries);
         // What a truck may do in each country: every `speed_limits*.sii` of its
         // folder, the first value of a class wins (a mod's file comes after the game's).
         for country in lib.countries.clone() {
