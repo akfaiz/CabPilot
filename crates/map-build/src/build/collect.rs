@@ -683,6 +683,7 @@ mod tests {
             name_key: Some(format!("{key}_name")),
             position: [x, 0.0],
             iso_code: None,
+            english_name: None,
             imperial_units: false,
         };
         let countries = [

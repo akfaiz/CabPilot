@@ -15,6 +15,7 @@ What changed in CabPilot for the people who use it. The format follows [Keep a C
 - The borders in Euro Truck Simulator 2 are where the game's map has them. Before, they were those of the real world, which could be kilometers off on map mods.
 - A background map mod of the whole world no longer leaves the map without its coast and borders.
 - Buildings, water and the height of the ground are no longer missing in parts of map mods that were saved with an older version of the game.
+- Countries of map mods that bring no English name have one on the map: Ukraine instead of Україна.
 
 ## [0.2.4] - 2027-01-01
 

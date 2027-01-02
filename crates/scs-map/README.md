@@ -8,6 +8,7 @@ Parses the game's map sectors, prefab descriptors and text definitions. All of i
 | `prefab`, `prefab_def`, `roundabout` | Prefab descriptors, the definitions that name them, and whether one is a roundabout |
 | `road_look`, `speed_limits`, `semaphore_def` | Lanes and widths, speed limits, traffic light profiles |
 | `city_def`, `company_def`, `country_def`, `ferry_def`, `model_def`, `l10n` | The other definitions, and the localization |
+| `country_names` | The English names of countries by ISO code, from Natural Earth |
 | `surface`, `terrain_def` | The ground and the water, and the materials and profiles they name |
 | `external_map` | The maps a module loads apart from its world |
 | `geometry`, `token`, `sii` | The curve of a road and sector addressing, 64-bit names, and the `.sii` text format |
