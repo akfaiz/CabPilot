@@ -92,7 +92,7 @@ A mod that is an unpacked folder is mounted like an archive if it has a `map`, `
 
 An active mod that is [not installed](../crates/scs-vfs/README.md#game-log-and-active-mods) is left out of the map and of the source identity, because the game cannot load it either. The **Maps** page names it. So is a Workshop mod that has no package for the game's version, and the manifest warnings name that one too, because a map mod among them can leave roads out.
 
-A mod whose archive [cannot be read](../crates/scs-vfs/README.md#game-log-and-active-mods) is not mounted either, but it stays in the source identity, because the game may load it and show something the map lacks. The **Maps** page and the manifest warnings name it. Where the archive opens and a file the map needs in it cannot be read, such as an encrypted road look or sector, the build fails and names the mod. Encryption is never worked around.
+A mod whose archive [cannot be read](../crates/scs-vfs/README.md#game-log-and-active-mods) is not mounted either, but it stays in the source identity, because the game may load it and show something the map lacks. The **Maps** page and the manifest warnings name it. Where the archive opens and a file the map needs in it cannot be read, such as an encrypted road look or sector, the build fails and names the mod. Encrypted data is never decrypted. A file that is only marked as encrypted, over plain data, [is read](../crates/scs-archive/README.md#zip).
 
 ### Two identities
 

@@ -138,6 +138,18 @@ fn a_strip_with_water_on_one_side_gives_that_side() {
 }
 
 #[test]
+fn a_strip_of_an_older_map_is_read_where_its_fields_were() {
+    let water = block(&[WATER], 1, 2, &[0, 0], &[]);
+    let today = sector(&[terrain(&water, &water)]);
+    // Without the four bytes that came with version 903.
+    let mut older = today.clone();
+    put(&mut older, 0, &902_i32.to_le_bytes());
+    let added = 0x14 + 0x34 + 5 + 0x2C;
+    older.drain(added..added + 4);
+    assert_eq!(read(&older), read(&today));
+}
+
+#[test]
 fn a_patch_gives_its_node_and_control_points() {
     let surfaces = read(&sector(&[patch(&block(&[WATER], 1, 1, &[0], &[]))]));
     let [Surface::Patch { node, control, .. }] = &surfaces[..] else {

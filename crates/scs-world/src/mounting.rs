@@ -154,27 +154,21 @@ mod tests {
     use std::fs;
     use std::io::Write as _;
 
+    use zip::unstable::write::FileOptionsExt as _;
     use zip::write::SimpleFileOptions;
 
     use super::*;
 
     fn write_zip(path: &Path, name: &str, text: &str) {
-        let options =
-            SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+        write_zip_with(path, name, text, SimpleFileOptions::default());
+    }
+
+    fn write_zip_with(path: &Path, name: &str, text: &str, options: SimpleFileOptions) {
+        let options = options.compression_method(zip::CompressionMethod::Stored);
         let mut zip = zip::ZipWriter::new(fs::File::create(path).unwrap());
         zip.start_file(name, options).unwrap();
         zip.write_all(text.as_bytes()).unwrap();
         zip.finish().unwrap();
-    }
-
-    /// Set the flag that says an entry is encrypted, in the local header and in the central directory.
-    fn mark_encrypted(path: &Path) {
-        let mut bytes = fs::read(path).unwrap();
-        for (magic, flags) in [(b"PK\x03\x04", 6), (b"PK\x01\x02", 8)] {
-            let at = bytes.windows(4).position(|w| w == magic).unwrap();
-            bytes[at + flags] |= 1;
-        }
-        fs::write(path, bytes).unwrap();
     }
 
     #[test]
@@ -198,7 +192,8 @@ mod tests {
         torn.resize(64, 0xff);
         fs::write(root.join("mod/torn.scs"), torn).unwrap();
         let locked = root.join("mod/locked.scs");
-        write_zip(&locked, "def/world/road_look.locked.sii", "secret");
+        let inside = "def/world/road_look.locked.sii";
+        write_zip(&locked, inside, "secret");
         let profile = root.join("profile.sii");
         fs::write(
             &profile,
@@ -221,7 +216,10 @@ mod tests {
         assert!(crate::Library::load(&mut mounted.vfs).is_ok());
         assert!(mounted.source_map_id.is_some());
 
-        mark_encrypted(&locked);
+        let encrypted = SimpleFileOptions::default()
+            .with_deprecated_encryption(b"password")
+            .unwrap();
+        write_zip_with(&locked, inside, "secret", encrypted);
         let mut mounted = mount(game, &sources).unwrap();
         assert_eq!(mounted.unreadable.len(), 2, "its list of files can be read");
         let error = crate::Library::load(&mut mounted.vfs).err().unwrap();

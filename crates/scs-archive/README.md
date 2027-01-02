@@ -119,7 +119,7 @@ Reading correctness was established by exact hash lookup plus "inflates to the d
 
 ### ZIP
 
-Stored and deflate entries only. Other methods give `Unsupported`; encrypted entries give `Encrypted` and are never worked around. The ZIP central directory is read through a library; entry names are then normalized:
+Stored and deflate entries only. Other methods give `Unsupported`; encrypted entries give `Encrypted`: there is no decryption and no password. Some mods only mark their entries as encrypted, over plain data and with false checksums. An entry with that mark is read if its bytes prove to be plain: stored bytes of exactly the declared size, or a deflate stream that gives exactly that size and ends where the entry ends. Its checksum is not compared, so damage that keeps the size goes unnoticed in such an entry. An entry without the mark must match its checksum. The ZIP central directory is read through a library; entry names are then normalized:
 
 - `\` becomes `/`; leading and trailing `/` are removed.
 - An entry whose name is empty, has an empty, `.` or `..` component, or a component containing `:` is never exposed: it cannot be listed, found or read. These are counted as skipped (`hidden_names`).
