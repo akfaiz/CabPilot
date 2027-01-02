@@ -170,7 +170,7 @@ struct Moved {
 
 impl Window {
     /// Game position of the point `(px, pz)` (as fractions) of the window.
-    fn position_of(&self, px: f64, pz: f64) -> [f64; 2] {
+    pub(super) fn position_of(&self, px: f64, pz: f64) -> [f64; 2] {
         [
             self.center[0]
                 + self.shift[0]

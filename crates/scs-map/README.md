@@ -41,6 +41,7 @@ Definitions are plain text: `unit_type : unit.name { key: value ... }`, with `#`
 | Photo album | `def/photo_album/viewpoints.sui`, `landmarks.sui` | `photo_album_item`: `name`, `objects_uid[]` |
 | Localization | `locale/en_us/*.sui`, `*.sii` | `key[]` / `val[]` pairs |
 | Maps apart | `map/<module>.external.sii` | `external_map_data`: `map_root_path: "/map/<folder>"` |
+| Scale of the map | `map/<module>.mbd` | 32-bit float after the bytes `de c0 c0 b2`: meters of the real world to a game meter (19 in Europe, 1 in Grand Utopia), that of cities after it. Those bytes are at 56, or at 48 in a shorter file (61 bytes) of version 858. Checked in versions 858, 900 and 907 of the file; nothing else of it is read |
 | World picture | `def/map_data.sii`, `def/map_data/ui_map.sui`, `def/climate.sii` | see [The picture under the game map](../map-build/README.md#the-picture-under-the-game-map) |
 
 ## Tokens

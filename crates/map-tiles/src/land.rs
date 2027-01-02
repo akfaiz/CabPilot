@@ -101,6 +101,9 @@ pub struct Land {
     nx: usize,
     nz: usize,
     mask: Vec<bool>,
+    /// The cells that are sea on the picture and land here, for a road or a town at its
+    /// coast, by their place from the middle of the map.
+    filled: HashSet<[i32; 2]>,
 }
 
 /// How well a real coast fits the roads of the map.
@@ -149,6 +152,12 @@ fn grid_for(
 }
 
 impl Land {
+    /// Whether there is room for the land of a box in cells of `cell` meters.
+    #[must_use]
+    pub fn has_room_for((lo, hi): Box2, cell: f64) -> bool {
+        grid_for(lo, hi, cell, 1).is_some()
+    }
+
     /// The grid round the road lines, with the cells that roads cross marked.
     fn marked(
         lines: &[Line],
@@ -232,6 +241,7 @@ impl Land {
             nx,
             nz,
             mask,
+            filled: HashSet::new(),
         })
     }
 
@@ -337,7 +347,9 @@ impl Land {
         } else {
             real
         };
+        let mut filled = HashSet::new();
         if let Some((by_marks, towns)) = ground {
+            let first = origin.map(|v| (v / cell_fine).round() as i32);
             for (k, land) in mask.iter_mut().enumerate().filter(|(_, land)| !**land) {
                 let (i, j) = (k % nx_fine, k / nx_fine);
                 let at = |n: usize| (n as f64 + 0.5) / refine as f64 - 0.5;
@@ -345,6 +357,9 @@ impl Land {
                     || towns
                         .as_ref()
                         .is_some_and(|towns| between(towns, (nx, nz), at(i), at(j)) >= 0.5);
+                if *land {
+                    filled.insert([first[0] + i as i32, first[1] + j as i32]);
+                }
             }
         }
         Some((
@@ -354,6 +369,7 @@ impl Land {
                 nx: nx_fine,
                 nz: nz_fine,
                 mask,
+                filled,
             },
             fit,
         ))
@@ -371,6 +387,30 @@ impl Land {
             nx,
             nz,
             mask: world.cells(origin, cell, nx, nz),
+            filled: HashSet::new(),
+        })
+    }
+
+    /// All the land of a picture, in cells of `cell` meters or as much larger ones as there is
+    /// room for.
+    #[must_use]
+    pub fn from_picture(picture: &Window, cell: f64) -> Option<Self> {
+        let (lo, hi) = picture.bounds();
+        let cells = std::iter::successors(Some(cell), |cell| Some(cell * 2.0));
+        let mut fitting = (cells.take_while(|cell| *cell <= SECTOR_M))
+            .filter_map(|cell| grid_for(lo, hi, cell, 1));
+        let (origin, cell, nx, nz) = fitting.next()?;
+        let at = |k: usize, n: usize| origin[k] + (n as f64 + 0.5) * cell;
+        let mask = (0..nx * nz)
+            .map(|k| picture.cover_at(at(0, k % nx), at(1, k / nx)) >= 0.5)
+            .collect();
+        Some(Self {
+            origin,
+            cell,
+            nx,
+            nz,
+            mask,
+            filled: HashSet::new(),
         })
     }
 
@@ -417,6 +457,13 @@ impl Land {
             && self.mask[j as usize * self.nx + i as usize]
     }
 
+    /// Whether the place is land here and sea on the picture.
+    #[must_use]
+    pub fn is_filled(&self, x: f64, z: f64) -> bool {
+        let cell = [x, z].map(|v| (v / self.cell).floor() as i32);
+        self.filled.contains(&cell)
+    }
+
     /// The same land on a grid that holds the box with a sector of sea round it, or
     /// as it is if that is too big.
     fn grown(self, (lo, hi): Box2) -> Self {
@@ -437,6 +484,7 @@ impl Land {
             nx,
             nz,
             mask,
+            filled: self.filled,
         }
     }
 
@@ -487,6 +535,7 @@ impl Land {
             nx,
             nz,
             mask,
+            filled: HashSet::new(),
         }
     }
 
@@ -526,6 +575,7 @@ impl Land {
             nx,
             nz,
             mask,
+            filled: HashSet::new(),
         })
     }
 
@@ -1550,6 +1600,7 @@ impl LandField {
 mod tests {
     use super::*;
     use crate::road::RoadClass;
+    use crate::{Backdrop, Placement};
 
     fn road(a: [f64; 2], b: [f64; 2]) -> Line {
         Line {
@@ -2197,5 +2248,29 @@ mod tests {
             "past the picture there is none"
         );
         assert_eq!(fit.off_land_cells, 0);
+    }
+
+    #[test]
+    fn a_picture_too_large_for_a_cell_gets_larger_ones() {
+        let rgba = (0..400 * 400)
+            .flat_map(|k| {
+                if k % 400 < 200 {
+                    [0, 0, 0, 255]
+                } else {
+                    [60, 60, 60, 255]
+                }
+            })
+            .collect();
+        let placement = Placement {
+            center: [0.0; 2],
+            size_m: [4_000_000.0; 2],
+        };
+        let picture = Backdrop::from_rgba(400, 400, rgba, placement).unwrap();
+        assert!(!Land::has_room_for(picture.bounds(), 250.0));
+        assert!(Land::has_room_for(picture.bounds(), 1000.0));
+        let window = picture.window([0.0; 2], [1.0; 2], 1.0e7).unwrap();
+        let land = Land::from_picture(&window, 250.0).unwrap();
+        assert!(land.cell > 250.0 && land.cell <= 1000.0, "{}", land.cell);
+        assert!(land.holds(1.0e6, 0.0) && !land.holds(-1.0e6, 0.0));
     }
 }

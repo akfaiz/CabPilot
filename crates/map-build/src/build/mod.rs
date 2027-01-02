@@ -18,10 +18,10 @@ mod water;
 
 use crate::route;
 use crate::tell;
-use borders::{borders_by_roads, courses};
+use borders::{Course, borders_by_roads, courses};
 use buildings::collect_buildings;
 use cabpilot_protocol::builder::{BuilderEvent, MapPart};
-use coast::game_backdrop;
+use coast::{built_ground, game_backdrop};
 use collect::{
     city_places, collect_lines, collect_pois, collect_routes, collect_traffic, country_places,
     road_countries,
@@ -133,7 +133,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     );
     skipped.cities_without_name = unnamed;
     let backdrop = matches!(options.coast, CoastMode::Auto | CoastMode::Background)
-        .then(|| game_backdrop(&mut mounted.vfs));
+        .then(|| game_backdrop(&mut mounted.vfs, &options.module));
     let countries = country_places(
         &library.countries,
         &countries_with_roads,
@@ -254,6 +254,8 @@ pub fn run(args: &[String]) -> Result<(), String> {
         .iter()
         .chain(channels.iter().map(|c| &c.around))
         .collect();
+    let courses = courses(&library, &sectors, &apart);
+    let places_of_countries: Vec<_> = courses.iter().flat_map(Course::places).collect();
     // None of these needs another.
     let build_graph = || {
         let graph = write_route_graph(&options, &library, &sectors, &source_map_id);
@@ -263,7 +265,13 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let build_land = || {
         let backdrop = backdrop.as_ref();
         let land = MapLand::new(
-            &options, &lines, &areas, &buildings, &routes, backdrop, &apart,
+            &options,
+            &lines,
+            &built_ground(&buildings, &areas),
+            &routes,
+            backdrop,
+            &apart,
+            &places_of_countries,
         );
         tell(&BuilderEvent::LandDrawn);
         land
@@ -280,7 +288,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let ground = ground.map_err(|e| blame_mod(&mounted, e))?;
     drop(backdrop);
     drop(mounted.vfs);
-    let borders = borders_by_roads(land.real_borders(), &courses(&library, &sectors, &apart));
+    let borders = borders_by_roads(land.borders(), &courses);
     // The drawing now owns everything it needs from the game. Free the parsed
     // world before allocating the grids and road chains for tiling.
     drop(sectors);

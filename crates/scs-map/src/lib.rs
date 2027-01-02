@@ -14,6 +14,7 @@ mod external_map;
 mod ferry_def;
 mod geometry;
 mod l10n;
+mod map_file;
 mod model_def;
 mod prefab;
 mod prefab_def;
@@ -36,6 +37,7 @@ pub use external_map::parse_external_maps;
 pub use ferry_def::{FerryConnection, FerryName, parse_ferry_connection, parse_ferry_name};
 pub use geometry::{SECTOR_SIZE, road_curve, road_curve_heights, sector_name, sector_of};
 pub use l10n::{AlbumObject, parse_localization, parse_photo_album};
+pub use map_file::parse_map_scale;
 pub use model_def::{
     ModelBounds, ModelDef, has_speed_camera, parse_camera_model_defs, parse_model_defs,
     parse_sign_defs,

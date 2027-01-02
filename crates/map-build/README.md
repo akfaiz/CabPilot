@@ -42,8 +42,8 @@ The service runs the same code as `cabpilot --map-build build ...` and publishes
 The game draws a picture of the world under its map. It is read from `material/ui/map/`:
 
 - `map0.tobj` to `map3.tobj`: four textures of the same size, laid out two by two, first column first: tiles 0 and 1 are above each other, with tiles 2 and 3 beside them. Otherwise, the single `map.tobj`.
-- Each `.tobj` is a game archive texture or a file naming a DDS in the mounted archives. DDS formats: BC1, BC3 and BC7. Game archive and BC7 textures are limited to 64 MiB decoded per texture.
-- Placement uses `ui_map_center: (a, b)` and `ui_map_size: (a, b)` from `def/map_data.sii` or `def/map_data/ui_map.sui`. The size is handled as kilometers in editor coordinates when `ui_map_camera_min` and `ui_map_camera_max` agree with the implied image edges. Otherwise it is converted from world kilometers using `map_factor: (a, b)` (degrees per meter) in `def/climate.sii`.
+- Each `.tobj` is a game archive texture or a file naming a DDS in the mounted archives. DDS formats: BC1, BC3 and BC7. Game archive textures are limited to 64 MiB decoded per texture. The blocks of a DDS are decoded where they are looked at, so its size is bounded by that of its file.
+- Placement uses `ui_map_center: (a, b)` and `ui_map_size: (a, b)` from `def/map_data.sii` or `def/map_data/ui_map.sui`. The size is handled as kilometers in editor coordinates when `ui_map_camera_min` and `ui_map_camera_max` agree with the implied image edges. Otherwise it is in kilometers of the real world, divided by the [scale of the map](../scs-map/README.md#text-definition-files-sii--sui) (19 in Europe). Where the scale cannot be read, the size is estimated from `map_factor: (a, b)` (degrees per meter) in `def/climate.sii`, which comes out 1.2 percent too narrow in Europe.
 
 How the picture is used (land and coast, placement fitting) is in [map-pipeline.md](../../docs/map-pipeline.md).
 

@@ -1,6 +1,6 @@
 //! What is drawn, cut into tiles and written as a PMTiles package.
 
-use super::coast::{GameBackdrop, build_land, built_ground, home_box};
+use super::coast::{GameBackdrop, build_land, home_box};
 use super::ferries::Channel;
 use super::heights::Heights;
 use super::options::Options;
@@ -13,7 +13,7 @@ use super::{DEFAULT_VECTOR_ZOOMS, WORLD_MIN_ZOOM, confirm_source, is_apart};
 use crate::tell;
 use cabpilot_protocol::builder::{BuilderEvent, MapPart};
 use map_tiles::{
-    Area, Border, Box2, Building, Fade, Fingerprint, HEIGHTS_MIN_ZOOM, Hills, HomeBox,
+    Area, Border, Box2, Building, Built, Fade, Fingerprint, HEIGHTS_MIN_ZOOM, Hills, HomeBox,
     LAYER_SCHEMA_REVISION, Land, LandField, LayerInfo, Line, MercatorProjection, Place,
     PmtilesPackage, PmtilesWriter, Poi, Points, ProfileInfo, ROAD_LEVELS_MIN_ZOOM, Route,
     VectorInfo, VectorSettings, WORLD_VERSION, build_zoom_full, chain, chain_flat, contour_bands,
@@ -23,9 +23,9 @@ use scs_map::SurfaceGrid;
 use scs_vfs::active_map::ActiveMap;
 use std::time::Instant;
 
-/// The version of how the land and the coast are made, in the identity of a
-/// package: raised when the same game files give another coast.
-const COAST_VERSION: u32 = 1;
+/// The version of how the land, the coast and the borders are made, in the identity of a
+/// package: raised when the same game files give others.
+const COAST_VERSION: u32 = 2;
 /// The first zoom with the names of countries on a map that goes on to the whole world.
 const WORLD_COUNTRY_MIN_ZOOM: u8 = 5;
 
@@ -142,11 +142,11 @@ impl MapLand {
     pub(super) fn new(
         options: &Options,
         lines: &[Line],
-        areas: &[Area],
-        buildings: &[Building],
+        built: &[Built],
         routes: &[Route],
         backdrop: Option<&Result<GameBackdrop, String>>,
         apart: &[Box2],
+        places: &[([f64; 2], &str)],
     ) -> Result<Self, String> {
         // A map apart is not on the game's picture and says nothing of how that lies: it
         // gets an island of its own.
@@ -162,8 +162,8 @@ impl MapLand {
             own,
             routes,
             backdrop,
-            &built_ground(buildings, areas),
-            options.bounds.is_none(),
+            built,
+            options.bounds.is_none().then_some(places),
         )?;
         // Save the initial view before the islands extend the land. The two
         // sets of roads can then be released before tiling.
@@ -182,13 +182,9 @@ impl MapLand {
         Ok(Self { ground, home })
     }
 
-    /// The borders of the real world where the map is: none if it shows another.
-    pub(super) fn real_borders(&self) -> &[Border] {
-        let world = self
-            .ground
-            .as_ref()
-            .and_then(|ground| ground.world.as_ref());
-        world.map_or(&[], |world| &world.borders)
+    /// The borders before they agree with the roads: none if the map shows another world.
+    pub(super) fn borders(&self) -> &[Border] {
+        (self.ground.as_ref()).map_or(&[], |ground| &ground.borders)
     }
 }
 
@@ -474,7 +470,7 @@ pub(super) fn run_vector(
             &settings,
             &source_map_id,
             &profile,
-            world.is_some(),
+            world.is_some() || !borders.is_empty(),
         )?,
         source_map_id,
         profile,

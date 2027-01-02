@@ -1,10 +1,11 @@
 //! The borders of the countries, and of the states of the USA.
 //!
-//! No game has them, but every node of a map says which country it is in. So the lines are
-//! those of the real world, put on the plane of the game, and moved to agree with its roads:
+//! They are those drawn on the picture under the game's map, or of the real world where that
+//! has none, put on the plane of the game. Every node of a map says which country it is in, and
+//! the lines are moved to agree with that:
 //! a line goes through where a road passes from one country to the next, and to the other
 //! side of a road that lies wholly in one. What a road says fades with the distance from it,
-//! so away from the roads the lines are the real ones.
+//! so away from the roads the lines stay as they were.
 
 use super::is_apart;
 use map_tiles::{Border, Box2};
@@ -34,6 +35,13 @@ const CLEAR_M: f64 = 100.0;
 pub(super) struct Course<'a> {
     ends: [[f64; 2]; 2],
     countries: [&'a str; 2],
+}
+
+impl<'a> Course<'a> {
+    /// Its ends, each with the code of the country there.
+    pub(super) fn places(&self) -> impl Iterator<Item = ([f64; 2], &'a str)> + use<'a> {
+        self.ends.into_iter().zip(self.countries)
+    }
 }
 
 /// The roads between places whose countries have a code, those of the maps `apart` left out.
@@ -104,12 +112,18 @@ pub(super) fn borders_by_roads(borders: &[Border], roads: &[Course<'_>]) -> Vec<
             pulls.push(pull);
         }
     }
+    let moved = bend(&real, &pulls);
+    let wrong = |lines: &[Border]| {
+        beside(lines, lines, roads).len() as f64 / roads.len().max(1) as f64 * 100.0
+    };
     println!(
-        "borders: {} lines, moved where {passed} roads pass them and {} lie beside them",
+        "borders: {} lines, moved where {passed} roads pass them and {} lie beside them; {:.2} percent of the roads on the wrong side of one, from {:.2}",
         real.len(),
-        pulls.len() - passed
+        pulls.len() - passed,
+        wrong(&moved),
+        wrong(&real)
     );
-    bend(&real, &pulls)
+    moved
 }
 
 /// Where a line has to go: the place on the real line, and how far it is moved.

@@ -4,22 +4,33 @@
 use super::options::CoastMode;
 use map_tiles::{
     Area, Backdrop, Border, Box2, Building, Built, HomeBox, LAND_CELL_M, Land, LandSettings, Line,
-    Placement, Route, Window, World, WorldLand, WorldPlacement, WorldProjection, road_networks,
+    Placement, Route, SECTOR_M, Window, World, WorldLand, WorldPlacement, WorldProjection,
+    road_networks,
 };
 
 /// The least share of the picture that is land and sea as in the real world, for
-/// the world to go on past it. The pictures of the games agree to 95.2 (Europe) and
+/// the world to go on past it. The pictures of the games agree to 95.3 (Europe) and
 /// 97.7 percent (America): the rest is coast drawn a little apart, small lakes, and
 /// islands the game moved.
 const WORLD_AGREEMENT: f64 = 0.9;
 /// The spacing of the places compared, in game meters.
 const COMPARED_EVERY_M: f64 = 1000.0;
+/// How far from the roads a picture is used that is too large to be used whole, in meters.
+const AROUND_ROADS_M: f64 = 50_000.0;
+
+/// A drawn line between a country and land with no roads is the outline of an island or a strait
+/// if it is shorter than this and no real border is so near its middle, both in meters.
+const STRAIT_M: f64 = 15_000.0;
+const REAL_BORDER_NEAR_M: f64 = 5_000.0;
+
 /// The land of a map.
 pub(super) struct Ground {
     /// The land where the game's map is.
     pub(super) land: Land,
     /// The rest of the world, if the map is one of the real world.
     pub(super) world: Option<Rest>,
+    /// The borders of the countries: those on the picture, or the real ones.
+    pub(super) borders: Vec<Border>,
 }
 
 impl Ground {
@@ -40,11 +51,12 @@ impl Ground {
                 land: rest.land.with(&island, false),
                 ..rest
             }),
+            borders: self.borders,
         }
     }
 }
 
-/// The real world round a game's map.
+/// The world round a game's map: the real one, or that of a picture too large to be used whole.
 pub(super) struct Rest {
     /// The land of the whole world, in coarser cells.
     pub(super) land: Land,
@@ -52,8 +64,6 @@ pub(super) struct Rest {
     pub(super) seam: Box2,
     /// The game's own part: what its picture shows.
     pub(super) home: Box2,
-    /// The real borders of the whole world.
-    pub(super) borders: Vec<Border>,
 }
 
 /// `HomeBox` of a box in game meters.
@@ -96,14 +106,14 @@ pub(super) fn built_ground(buildings: &[Building], areas: &[Area]) -> Vec<Built>
 
 /// The land of the map: the coast of the picture the game
 /// draws under its map, else what the roads imply. With `beyond` a map of the real
-/// world goes on past the picture.
+/// world goes on past the picture: places of the map and the code of the country of each.
 pub(super) fn build_land(
     mode: CoastMode,
     lines: &[Line],
     routes: &[Route],
     backdrop: Option<&Result<GameBackdrop, String>>,
     built: &[Built],
-    beyond: bool,
+    beyond: Option<&[([f64; 2], &str)]>,
 ) -> Result<Option<Ground>, String> {
     let settings = LandSettings::default();
     if mode == CoastMode::Roads {
@@ -122,7 +132,13 @@ pub(super) fn build_land(
         .filter(|r| r.kind == "ferry")
         .map(|r| r.points.clone())
         .collect();
-    Ok(Land::from_lines(lines, &ferries, &settings).map(|land| Ground { land, world: None }))
+    Ok(
+        Land::from_lines(lines, &ferries, &settings).map(|land| Ground {
+            land,
+            world: None,
+            borders: Vec::new(),
+        }),
+    )
 }
 
 /// The land from the picture the game draws under its map, or why
@@ -133,7 +149,7 @@ fn backdrop_land(
     backdrop: Option<&Result<GameBackdrop, String>>,
     settings: &LandSettings,
     built: &[Built],
-    beyond: bool,
+    beyond: Option<&[([f64; 2], &str)]>,
 ) -> Result<Ground, String> {
     let GameBackdrop {
         picture,
@@ -153,27 +169,46 @@ fn backdrop_land(
             }
         }
     }
-    // The land is all of the picture, as far as the game draws it.
+    // The land is all of the picture, as far as the game draws it. Of a picture of the whole
+    // world there is only room for what is round the roads.
+    let is_whole = Land::has_room_for(picture.bounds(), settings.cell);
+    let margin = if is_whole {
+        1.0e7
+    } else {
+        println!("coast: the game's picture is used up to {AROUND_ROADS_M} m from the roads");
+        AROUND_ROADS_M
+    };
     let mut window = picture
-        .window(lo, hi, 1.0e7)
+        .window(lo, hi, margin)
         .ok_or("the roads are not on the picture")?;
     let points: Vec<[f64; 2]> = lines.iter().map(|l| l.a).collect();
     let mut shift = [0.0; 2];
     let mut settings = *settings;
     let mut rest = None;
+    let mut borders = Vec::new();
     if *editor_scale {
         // The picture was made for these coordinates. Roads over water should
         // stay bridges instead of growing new strips of land.
         settings.geo_reach = 0.0;
     } else {
         shift = window.align(&points).shift_m;
-        if beyond {
+        if let Some(places) = beyond {
             match world
                 .as_ref()
                 .map_err(Clone::clone)
                 .and_then(|placement| real_world(*placement, &window, (lo, hi)))
             {
-                Ok(found) => rest = Some(found),
+                Ok(mut found) => {
+                    borders =
+                        borders_of(picture, &window, places, std::mem::take(&mut found.borders));
+                    if is_whole && found.goes_on {
+                        rest = Some(found);
+                    } else if is_whole {
+                        println!(
+                            "coast: ends with the game's picture (far out it is not the real world)"
+                        );
+                    }
+                }
                 Err(why) => println!("coast: ends with the game's picture ({why})"),
             }
         }
@@ -216,20 +251,91 @@ fn backdrop_land(
         fit.road_cells,
         fit.off_land_p95_m / 1000.0
     );
-    let world = rest.and_then(|found| {
-        Some(Rest {
-            land: Land::from_world(&found.land, LAND_CELL_M)?,
-            seam: land.inner_box(),
-            home: found.shown,
-            borders: found.borders,
+    let world = if is_whole || beyond.is_none() {
+        rest.and_then(|found| {
+            Some(Rest {
+                land: Land::from_world(&found.land, LAND_CELL_M)?,
+                seam: land.inner_box(),
+                home: found.shown,
+            })
         })
-    });
-    Ok(Ground { land, world })
+    } else {
+        // The rest of the picture, in coarser cells.
+        picture.window(lo, hi, 1.0e7).and_then(|whole| {
+            Some(Rest {
+                land: Land::from_picture(&whole, LAND_CELL_M)?,
+                // Inside the window: the grid of the land is larger, and is sea past it.
+                seam: sectors_inside(window.bounds()),
+                home: window.bounds(),
+            })
+        })
+    };
+    Ok(Ground {
+        land,
+        world,
+        borders,
+    })
+}
+
+/// The largest box of whole sectors inside a box.
+fn sectors_inside((lo, hi): Box2) -> Box2 {
+    let sectors = |v: [f64; 2], round: fn(f64) -> f64| v.map(|v| round(v / SECTOR_M) * SECTOR_M);
+    (sectors(lo, f64::ceil), sectors(hi, f64::floor))
+}
+
+/// The borders drawn on the picture, which are those the player sees in the game, and the
+/// `real` ones that are missing there.
+fn borders_of(
+    picture: &Backdrop,
+    window: &Window,
+    places: &[([f64; 2], &str)],
+    real: Vec<Border>,
+) -> Vec<Border> {
+    let Some(drawn) = picture.drawn_borders(window, places) else {
+        println!("borders: those of the real world, as the game's picture has none");
+        return real;
+    };
+    let undivided: Vec<String> = drawn.undivided.iter().map(|pair| pair.join("-")).collect();
+    println!(
+        "borders: {} lines on the game's picture, and the real ones of the countries it has elsewhere ({}) or does not divide ({})",
+        drawn.borders.len(),
+        drawn.elsewhere.join(", "),
+        undivided.join(", ")
+    );
+    let is_missing = |border: &Border| {
+        let is_between = |[a, b]: &[String; 2]| {
+            let (a, b) = (border.side_of(a), border.side_of(b));
+            a.is_some() && b.is_some() && a != b
+        };
+        (drawn.elsewhere.iter()).any(|country| border.side_of(country).is_some())
+            || drawn.undivided.iter().any(is_between)
+    };
+    let mut borders = drawn.borders;
+    borders.retain(|border| !is_strait(border, &real));
+    borders.extend(real.into_iter().filter(is_missing));
+    borders
+}
+
+/// Whether a line of the picture parts a country from an island of its own: the outlines of both
+/// coasts touch in a narrow strait, and land with no roads says not whose it is.
+fn is_strait(border: &Border, real: &[Border]) -> bool {
+    let far = |a: &[f64; 2], b: &[f64; 2]| (a[0] - b[0]).hypot(a[1] - b[1]);
+    let length: f64 = border.points.windows(2).map(|p| far(&p[0], &p[1])).sum();
+    if !border.sides.iter().any(String::is_empty) || length > STRAIT_M {
+        return false;
+    }
+    let middle = border.points[border.points.len() / 2];
+    !real
+        .iter()
+        .flat_map(|border| &border.points)
+        .any(|at| far(at, &middle) <= REAL_BORDER_NEAR_M)
 }
 
 /// A real world found under a game's picture.
 struct Found {
     land: WorldLand,
+    /// Whether the picture shows it up to its edge, so that it can go on there.
+    goes_on: bool,
     /// The part of the picture that shows it.
     shown: Box2,
     borders: Vec<Border>,
@@ -243,23 +349,32 @@ fn real_world(placement: WorldPlacement, picture: &Window, roads: Box2) -> Resul
     let land = world.on(&projection);
     let compared = Compared::new(picture, &land);
     let shown = compared.shown(roads);
-    let agreement = compared.agreement(shown);
+    let agreement = compared.agreement(shown, |_| true);
+    // Far out the real world is bent on purpose (see `WorldProjection`), and the picture not.
+    let near = compared.agreement(shown, |at| projection.is_own_at(at));
     let [low, high] = shown;
     println!(
-        "coast: {:.1} percent of the game's picture is land and sea as in the real world, from ({:.0}, {:.0}) to ({:.0}, {:.0})",
+        "coast: {:.1} percent of the game's picture is land and sea as in the real world, {:.1} near its middle, from ({:.0}, {:.0}) to ({:.0}, {:.0})",
         agreement * 100.0,
+        near * 100.0,
         compared.at(low)[0],
         compared.at(low)[1],
         compared.at(high)[0],
         compared.at(high)[1],
     );
-    if agreement < WORLD_AGREEMENT {
+    let goes_on = agreement >= WORLD_AGREEMENT;
+    if !goes_on && near < WORLD_AGREEMENT {
         return Err("it does not show the real world".to_owned());
+    }
+    let mut borders = world.borders_on(&projection);
+    if !goes_on {
+        borders.retain(|border| border.points.iter().all(|at| projection.is_own_at(*at)));
     }
     Ok(Found {
         land,
+        goes_on,
         shown: (compared.at(low), compared.at(high)),
-        borders: world.borders_on(&projection),
+        borders,
     })
 }
 
@@ -356,10 +471,14 @@ impl Compared {
     }
 
     /// The share of the cells of a part that agree.
-    fn agreement(&self, [low, high]: Cells) -> f64 {
+    /// What share of the cells of a part that are `counted` is the same.
+    fn agreement(&self, [low, high]: Cells, counted: impl Fn([f64; 2]) -> bool) -> f64 {
         let (mut same, mut all) = (0, 0);
         for j in low[1]..high[1] {
             for i in low[0]..high[0] {
+                if !counted(self.at([i, j])) {
+                    continue;
+                }
                 all += 1;
                 same += usize::from(self.same[j * self.size[0] + i]);
             }
@@ -376,7 +495,8 @@ pub(super) struct GameBackdrop {
     world: Result<WorldPlacement, String>,
 }
 
-pub(super) fn game_backdrop(vfs: &mut scs_vfs::Vfs) -> Result<GameBackdrop, String> {
+/// Reads the picture and the place the game gives it on the map `module`.
+pub(super) fn game_backdrop(vfs: &mut scs_vfs::Vfs, module: &str) -> Result<GameBackdrop, String> {
     let text = |vfs: &mut scs_vfs::Vfs, path: &str| -> Result<String, String> {
         let bytes = vfs
             .read(path)
@@ -399,10 +519,15 @@ pub(super) fn game_backdrop(vfs: &mut scs_vfs::Vfs) -> Result<GameBackdrop, Stri
         (Placement { center, size_m }, Err(why))
     } else {
         let climate = text(vfs, "def/climate.sii")?;
-        (
-            Placement::from_world(center, size_km, definition_pair(&climate, "map_factor")?),
-            world_placement(&climate),
-        )
+        let placement = match map_scale(vfs, module) {
+            Ok(scale) => Placement::from_world(center, size_km, scale),
+            Err(why) => {
+                println!("coast: the size of the game's picture is estimated ({why})");
+                let map_factor = definition_pair(&climate, "map_factor")?;
+                Placement::from_map_factor(center, size_km, map_factor)
+            }
+        };
+        (placement, world_placement(&climate))
     };
     let picture = match backdrop_from_tiles(vfs, placement) {
         Ok(backdrop) => Ok(backdrop),
@@ -419,6 +544,15 @@ pub(super) fn game_backdrop(vfs: &mut scs_vfs::Vfs) -> Result<GameBackdrop, Stri
         editor_scale,
         world,
     })
+}
+
+/// The scale of the map `module`, by which the game sizes the picture under it.
+fn map_scale(vfs: &mut scs_vfs::Vfs, module: &str) -> Result<f64, String> {
+    let path = format!("map/{module}.mbd");
+    let file = vfs
+        .read(&path)
+        .map_err(|e| format!("{path} cannot be read: {e}"))?;
+    scs_map::parse_map_scale(&file).map_err(|e| format!("{path}: {e}"))
 }
 
 /// How the game's `climate.sii` puts the real world on its map. The comment in
@@ -694,5 +828,71 @@ mod tests {
         );
         assert_eq!(texture_path(b"nothing here"), None);
         assert_eq!(texture_path(b"\x01material/ui/map/map.dds"), None);
+    }
+
+    #[test]
+    fn a_picture_too_large_to_be_used_whole_is_used_round_the_roads_and_coarser_past_them() {
+        // 4,000 km wide, with land in the middle half of it from north to south.
+        const SIDE: usize = 1000;
+        let rgba = (0..SIDE * SIDE)
+            .flat_map(|k| {
+                let is_land = (SIDE / 4..SIDE * 3 / 4).contains(&(k % SIDE));
+                if is_land {
+                    [51, 51, 51, 255]
+                } else {
+                    [0, 0, 0, 255]
+                }
+            })
+            .collect();
+        let placement = Placement {
+            center: [0.0; 2],
+            size_m: [4_000_000.0; 2],
+        };
+        let backdrop = Ok(GameBackdrop {
+            picture: Backdrop::from_rgba(SIDE, SIDE, rgba, placement).unwrap(),
+            editor_scale: false,
+            world: Err("not known".to_owned()),
+        });
+        let roads: Vec<Line> = (0..200)
+            .map(|k| {
+                let x = f64::from(k) * 100.0 - 10_000.0;
+                Line {
+                    a: [x, 0.0],
+                    b: [x + 100.0, 0.0],
+                    class: map_tiles::RoadClass::Local,
+                    secret: false,
+                    level: 0,
+                }
+            })
+            .collect();
+        let settings = LandSettings::default();
+        let ground = backdrop_land(&roads, Some(&backdrop), &settings, &[], Some(&[])).unwrap();
+        let (lo, hi) = ground.land.inner_box();
+        assert!(hi[0] - lo[0] < 200_000.0, "{lo:?} {hi:?}");
+        let rest = ground.world.unwrap();
+        let (lo, hi) = rest.seam;
+        // Within a pixel of the picture, which is 4 km.
+        for edge in [-lo[0], hi[0], -lo[1], hi[1]] {
+            assert!((48_000.0..=64_000.0).contains(&edge), "{lo:?} {hi:?}");
+        }
+        let (lo, hi) = rest.land.land_bounds().unwrap();
+        assert!((lo[0] + 1.0e6).abs() < 10_000.0 && (hi[0] - 1.0e6).abs() < 10_000.0);
+        assert!(hi[1] - lo[1] > 3_900_000.0);
+        assert!(ground.borders.is_empty());
+    }
+
+    #[test]
+    fn a_short_line_to_nowhere_is_a_strait_unless_a_real_border_is_there() {
+        let line = |a: &str, b: &str, points: &[[f64; 2]]| Border {
+            sides: [a.to_owned(), b.to_owned()],
+            points: points.to_vec(),
+        };
+        let real = [line("dnk", "deu", &[[0.0, 0.0], [3000.0, 0.0]])];
+        let short = |z: f64| [[0.0, z], [2000.0, z], [4000.0, z]];
+        assert!(is_strait(&line("", "grc", &short(50_000.0)), &real));
+        assert!(!is_strait(&line("", "deu", &short(1000.0)), &real));
+        assert!(!is_strait(&line("alb", "grc", &short(50_000.0)), &real));
+        let long = [[0.0, 50_000.0], [20_000.0, 50_000.0]];
+        assert!(!is_strait(&line("", "grc", &long), &real));
     }
 }
